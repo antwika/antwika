@@ -50,8 +50,10 @@ Ports make every adapter replaceable. `test-kit` runs one system over
 hand-made columns and holds data files in memory. GPU code runs
 headless: tests use Mesa's software Vulkan driver (lavapipe), so compute
 and drawing code runs, and is covered, without a real GPU. The native
-plugin host loads fixture plugins that `build.rs` compiles from
-`fixtures/plugin.rs` without the workspace's crates.
+plugin host loads fixture plugins, and engine and composition tables,
+that `build.rs` compiles from `fixtures/` without the workspace's
+crates. The engine and composition plugins are tested through their C
+tables, linked in, by `antwika-runtime`'s and the shell's tests.
 
 The desktop window opens in a test only when `ANTWIKA_DISPLAY_TESTS=1`.
 `cargo xtask coverage` sets it whenever a display is available, as in
@@ -65,9 +67,8 @@ Every crate has 100% line coverage (D-27), measured with
 `cargo llvm-cov` and enforced by `cargo xtask coverage`, which fails on
 any uncovered line. Code that tests cannot reach is removed, not
 excluded. Code that only tests use is moved into `test-kit` or removed.
-The files in `coverage.ron` are the exception, each with its reason;
-whether to keep that list is an open question in
-[decisions.md](decisions.md#open-questions).
+The files in `coverage.ron` are the exception, each with its reason
+(D-56).
 
 ## Static checks
 

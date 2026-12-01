@@ -14,12 +14,14 @@ table drops that prefix.
 | `domain` | `packages/engine/domain` | Entities, sparse sets, fixed point, commands, templates, snapshots, RNG |
 | `ports` | `packages/engine/ports` | Port traits: system, compute, data source, storage, plugin host |
 | `use-cases` | `packages/engine/use-cases` | Wire, tick, build worlds from templates, replay |
+| `engine` | `packages/engine/runtime` | The engine as a plugin: instances behind a C table (D-57) |
 | `abi` | `packages/plugin/abi` | `repr(C)` descriptor, kernel context and API, command words, host-side adapter |
 | `host-native` | `packages/plugin/host-native` | Loads `.so`/`.dll` plugins, copying each first so it can be loaded again |
 | `host-static` | `packages/plugin/host-static` | Registers plugins linked into the app |
+| `runtime` | `packages/plugin/runtime` | The app's side of the engine and composition tables |
 | `schema` | `packages/schema/model` | Reads component schema files |
 | `codegen` | `packages/schema/codegen` | Generates Rust component types, from `build.rs` |
-| `composition` | `packages/composition` | Reads a composition, loads plugins and data, wires the instance |
+| `composition` | `packages/composition` | Builds tick 0 and the manifest from a composition; also a plugin (D-57) |
 | `compute-wgpu` | `packages/adapters/compute-wgpu` | Runs WGSL kernels |
 | `render-wgpu` | `packages/adapters/render-wgpu` | Scenes, key mips, the camera and the tilemap renderer |
 | `storage-fs` | `packages/adapters/storage-fs` | Files, saves and state textures on disk |
@@ -31,9 +33,8 @@ table drops that prefix.
 | `xtask` | `xtask` | Build and check tasks |
 
 The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`. The
-engine and the composition are libraries linked into the apps; making
-them plugins too (D-42) is an open question in
-[decisions.md](decisions.md#open-questions).
+desktop and web apps reach the engine and the composition only through
+`runtime`; the headless cli and inspector link them directly (D-57).
 
 ## Allowed dependencies
 
@@ -64,8 +65,10 @@ Rules that matter most:
 - `test-kit` is allowed only as a dev-dependency.
 
 **Adapters and the C boundary (D-42).** Adapters are Rust crates linked
-into the apps. Systems cross the C boundary as plugins; hot swapping
-covers systems and keeps all state.
+into the apps. The engine, the composition and the systems cross the C
+boundary as plugins, and the ports they need (data source, compute)
+cross as vtables. Hot swapping covers all three and keeps all state;
+changing an adapter means restarting the app.
 
 ## Folder layout
 
@@ -137,6 +140,19 @@ prelude with `is_alive`, `read_has`, `read_get`, `write_len`,
 `write_slot`, `write_get` and `write_set`, so a kernel reads the same
 columns its CPU twin does. The entry point is `main` with a workgroup
 size of 64.
+
+### Engine and composition plugins
+
+The engine library exports `antwika_engine_v1`, returning an
+`EngineApi`: create an instance from snapshot bytes, add a system
+plugin's descriptor, clear plugins, wire, lend a GPU as a
+`ComputeVtable`, tick, write the state as snapshot bytes, and load a
+snapshot. The composition library exports `antwika_composition_v1`,
+returning a `CompositionApi` whose `compose` reads files through a
+`DataVtable` and writes tick 0's snapshot and a manifest (name, plugins,
+appearance file, tick rate) as `key=value` lines. Every function reports
+failure with a status and a message written to a byte sink. Both tables
+start with the ABI version, which the runtime checks.
 
 ### Composition file
 

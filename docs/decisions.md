@@ -467,8 +467,25 @@ above; the ones that change a decision say so.
 - **Decision:** The files in `coverage.ron` may have uncovered lines,
   each for the reason it gives.
 
+### D-57 The engine and the composition are plugins
+
+- **Date:** 2026-12-02
+- **Decision:** The engine (`antwika-engine`) and the composition
+  (`antwika-composition`) are `cdylib`s with C function tables, like the
+  systems (D-05). Apps reach them only through `antwika-runtime`, which
+  holds the two tables, linked in on the web and by default, or loaded
+  from a folder with `--engine`. The engine takes an instance's state as
+  snapshot bytes, takes system plugins as their descriptors, and gives
+  the state back as snapshot bytes; the composition builds tick 0 and a
+  manifest. The data-source and compute ports cross as vtables (D-42).
+  F7 loads the engine and composition again and moves the state into a
+  new instance; F6 swaps the system plugins and keeps the old ones if the
+  new ones do not wire.
+- **Why:** The owner chose to build D-05 and D-42 as decided.
+- **Consequence:** The headless cli and inspector still link the engine
+  crates; the apps with a screen use the C tables. Plugin schema hashes
+  are checked when the engine adds a plugin, not when composing.
+
 ## Open questions
 
 - **The license** (D-33).
-- **Engine and composition as `cdylib`s (D-05, D-42).** The owner asked
-  for this on 2026-12-02; it is being built.

@@ -27,7 +27,7 @@ Other tools:
 
 | Task | What it does |
 | --- | --- |
-| `cargo xtask plugins [--release] [--windows]` | Builds every plugin into `target/<profile>/plugins/` |
+| `cargo xtask plugins [--release] [--windows]` | Builds every plugin, the engine and the composition into `target/<profile>/plugins/` |
 | `cargo xtask web [--release]` | Builds the web app into `target/web/` |
 | `cargo xtask serve` | Serves `target/web/` on <http://localhost:8080> |
 | `cargo xtask check-boundaries` | Crates use only what `boundaries.ron` allows |
@@ -39,27 +39,32 @@ Other tools:
 
 ```mermaid
 flowchart LR
-  app[app: desktop / web / cli / inspector] -->|reads with a data source| comp[composition file]
-  app -->|chooses| host[plugin host: native or static]
-  comp -->|names| sys[system plugins]
-  comp -->|names| data[schemas, templates, world, appearance]
-  host -->|loads and checks| sys
-  app -->|wires| instance[schedule + tick 0]
+  app[desktop / web] -->|runtime| comp[composition plugin]
+  app -->|runtime| engine[engine plugin]
+  comp -->|reads through a data vtable| data[composition file, schemas, templates, world]
+  app -->|plugin host| sys[system plugins]
+  sys -->|descriptors| engine
+  comp -->|tick 0 + manifest| app
+  app -->|snapshot| engine
 ```
 
-1. The app picks a data source (files on desktop, built-in files on the
-   web) and a plugin host (native with `--plugins`, otherwise the
-   plugins linked into the app).
-2. `compose` reads the composition and the schema files, and loads each
+1. The app picks a runtime (the engine and composition linked in, or
+   loaded with `--engine`), a data source (files on desktop, built-in
+   files on the web) and a plugin host (native with `--plugins`,
+   otherwise the plugins linked into the app).
+2. The composition reads the composition file, schemas, templates and
+   world, and returns tick 0's snapshot and a manifest naming the
+   plugins, the appearance and the tick rate.
+3. The engine creates an instance from that snapshot and adds each
    plugin, refusing one whose ABI version or schema hashes differ
    (D-34).
-3. It reads the templates and the world, and builds tick 0 from them.
-4. It wires the systems the composition names: one writer per component,
-   every component known, a GPU kernel for every system placed on the
-   GPU. A failure stops the launch with an error naming the plugin,
-   system, file or component.
-5. The app runs ticks at the composition's rate. Apps with a screen also
-   load the appearance, its tileset and atlas, and draw every frame.
+4. The engine wires the systems the state names: one writer per
+   component, every component known, a GPU kernel for every system
+   placed on the GPU. A failure stops the launch with an error naming
+   the plugin, system, file or component.
+5. The app runs ticks at the manifest's rate, reads the state back as
+   snapshot bytes, and draws it with the appearance, its tileset and
+   atlas.
 
 ## Desktop
 
@@ -70,13 +75,15 @@ cargo run -p antwika-desktop --release -- \
   --composition packages/games/logic-gates/compositions/logic-clock.ron
 ```
 
-With native plugins, which F6 loads again while the clock runs:
+With everything native, the engine, the composition and the systems
+loaded from `.so` files, which F6 (systems) and F7 (engine and
+composition) load again while the clock runs:
 
 ```sh
 cargo xtask plugins
 cargo run -p antwika-desktop --release -- \
   --composition packages/games/logic-gates/compositions/logic-clock.ron \
-  --plugins target/debug/plugins
+  --plugins target/debug/plugins --engine target/debug/plugins
 ```
 
 wgpu uses Vulkan under WSLg. If no Vulkan device is found,
@@ -118,7 +125,8 @@ cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 | Save snapshot | `F5` (binary) and `Shift+F5` (state texture) |
 | Load snapshot | `F9` |
 | Replay from the save and compare | `F10` |
-| Reload plugins | `F6` |
+| Reload the system plugins | `F6` |
+| Reload the engine and composition | `F7` |
 | Quit | Escape |
 
 ## Web

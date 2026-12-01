@@ -113,13 +113,13 @@ without WebGPU every system runs on the CPU.
 
 ## 9. Swappable at runtime, refused when unsafe
 
-Systems are plugins on desktop. A swap happens between ticks: the
-plugins are loaded again and the wiring is checked again (ABI version,
-schema hashes, one writer per component) against the running world,
-which keeps all its state. A swap that would break a rule is refused,
-and the instance keeps the old plugins. Whether the engine and the
-composition become plugins too is an open question in
-[decisions.md](decisions.md#open-questions).
+On desktop the engine, the composition and the systems are plugins.
+Swaps happen between ticks. Swapping systems loads them again and wires
+them against the running world (ABI version, schema hashes, one writer
+per component); a swap that would break a rule is refused and the old
+plugins stay. Swapping the engine snapshots the state, loads the new
+library and creates a new instance from the snapshot, so no state is
+lost (D-18, D-57).
 
 ## 10. Everything is observable
 
