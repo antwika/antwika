@@ -6,117 +6,102 @@ plugin ABI, the composition file, snapshots and state textures.
 
 ## Crates
 
-**Crate list (D-35).** Crate names start with `antwika-`; the
+**Crate list (D-35, D-49).** Crate names start with `antwika-`; the
 table drops that prefix.
 
-| Crate | Path | Kind | Purpose |
-| --- | --- | --- | --- |
-| `domain` | `packages/engine/domain` | lib | Entities, sparse sets, fixed point, commands, snapshot model, RNG |
-| `ports` | `packages/engine/ports` | lib | Port traits: render, compute, window/input, storage, clock, plugin host |
-| `use-cases` | `packages/engine/use-cases` | lib | Wire, tick, snapshot, replay, swap |
-| `engine` | `packages/engine/runtime` | cdylib + lib | The core behind a C API (desktop), or linked in (web) |
-| `abi` | `packages/plugin/abi` | lib | `repr(C)` types, plugin descriptor, port vtables, version handshake |
-| `host-native` | `packages/plugin/host-native` | lib | Loads `.so`/`.dll` plugins (libloading) |
-| `host-static` | `packages/plugin/host-static` | lib | Registers statically linked plugins (web) |
-| `composition` | `packages/composition` | cdylib + lib | Reads a composition file, loads plugins, wires the instance |
-| `schema` | `packages/schema/model` | lib | Schema file model, parsing, hashing |
-| `codegen` | `packages/schema/codegen` | lib | Generates Rust types from schemas, used from `build.rs` |
-| `render-wgpu` | `packages/adapters/render-wgpu` | lib | Keyed tilemap drawing, mip reduction |
-| `compute-wgpu` | `packages/adapters/compute-wgpu` | lib | Runs WGSL kernels on component columns |
-| `window-winit` | `packages/adapters/window-winit` | lib | Window, surface and input events |
-| `storage-fs` | `packages/adapters/storage-fs` | lib | Snapshots, textures and logs on disk |
-| `storage-web` | `packages/adapters/storage-web` | lib | The same in the browser (IndexedDB, downloads) |
-| `test-kit` | `packages/test-kit` | lib, dev only | Fake adapters, world builders, hash helpers |
-| `logic-gates-*` | `packages/games/logic-gates/...` | cdylib + lib | The prototype's systems, one crate per system |
-| `xtask` | `xtask` | bin | Build, check and coverage tasks |
+| Crate | Path | Purpose |
+| --- | --- | --- |
+| `domain` | `packages/engine/domain` | Entities, sparse sets, fixed point, commands, templates, snapshots, RNG |
+| `ports` | `packages/engine/ports` | Port traits: system, compute, data source, storage, plugin host |
+| `use-cases` | `packages/engine/use-cases` | Wire, tick, build worlds from templates, replay |
+| `abi` | `packages/plugin/abi` | `repr(C)` descriptor, kernel context and API, command words, host-side adapter |
+| `host-native` | `packages/plugin/host-native` | Loads `.so`/`.dll` plugins, copying each first so it can be loaded again |
+| `host-static` | `packages/plugin/host-static` | Registers plugins linked into the app |
+| `schema` | `packages/schema/model` | Reads component schema files |
+| `codegen` | `packages/schema/codegen` | Generates Rust component types, from `build.rs` |
+| `composition` | `packages/composition` | Reads a composition, loads plugins and data, wires the instance |
+| `compute-wgpu` | `packages/adapters/compute-wgpu` | Runs WGSL kernels |
+| `render-wgpu` | `packages/adapters/render-wgpu` | Scenes, key mips, the camera and the tilemap renderer |
+| `storage-fs` | `packages/adapters/storage-fs` | Files, saves and state textures on disk |
+| `storage-web` | `packages/adapters/storage-web` | Built-in data and in-memory saves in the browser |
+| `shell` | `packages/shell` | Session, controls and view, shared by the apps with a screen |
+| `test-kit` | `packages/test-kit` | Running one system, data in memory; dev only |
+| `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
+| `logic-gates-*` | `packages/games/logic-gates/systems/*` | The game's systems, one plugin each |
+| `xtask` | `xtask` | Build and check tasks |
 
-The apps (`apps/desktop`, `apps/web`, `apps/cli`, `apps/inspector`) are
-binary crates.
+The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`. The
+engine and the composition are libraries linked into the apps; making
+them plugins too (D-42) is an open question in
+[decisions.md](decisions.md#open-questions).
 
 ## Allowed dependencies
 
-Arrows point from a crate to what it may use. Anything not listed is
-forbidden, and `cargo xtask check-boundaries` fails on it.
+[`boundaries.ron`](../boundaries.ron) at the repository root lists, for
+every crate, the workspace crates it may use. `cargo xtask
+check-boundaries` compares it with `cargo metadata` and fails on
+anything else. In short:
 
 ```mermaid
 flowchart TD
-  apps[apps/*] --> engine & composition & adapters[adapters/*] & hosts[host-native / host-static]
-  composition --> abi & schema & hosts
-  engine --> usecases[use-cases]
-  engine --> abi
+  apps[apps/*] --> shell & composition & hosts[host-native / host-static] & adapters[adapters/*] & games
+  shell --> composition & render[render-wgpu] & storage[storage-fs]
+  composition --> usecases[use-cases] & schema
   usecases --> ports --> domain
-  usecases --> domain
+  hosts --> abi --> ports
   adapters --> ports
-  hosts --> abi
-  abi --> domain
   games[games/*] --> abi & domain
-  codegen --> schema
-  schema --> domain
+  codegen --> schema --> domain
 ```
 
 Rules that matter most:
 
-- `domain` depends on no other workspace crate, and on no external crate
-  with I/O, threads or floats in its public types.
+- `domain` uses no other workspace crate.
 - `use-cases` sees ports, never adapters.
-- Games see only `abi` and `domain`. A game never depends on the engine,
-  an adapter or another game.
+- Games see only `abi`, `domain` and their own components crate; the
+  components crate builds with `codegen`.
 - Nothing depends on an app.
 - `test-kit` is allowed only as a dev-dependency.
 
-The rules live in `boundaries.ron` at the repository root, which the check
-reads together with `cargo metadata`.
-
-**How adapters cross the C boundary (D-42).** Adapters are
-ordinary Rust crates linked into the apps; they are not plugins. The
-engine is a `cdylib`, so the app hands it each port as a `repr(C)` vtable
-defined in `abi`. `abi` provides both directions: wrapping a Rust port
-implementation as a vtable, and wrapping a vtable as a Rust port. Hot
-swapping therefore covers systems, the composition and the engine, but not
-adapters; changing an adapter means restarting the app.
+**Adapters and the C boundary (D-42).** Adapters are Rust crates linked
+into the apps. Systems cross the C boundary as plugins; hot swapping
+covers systems and keeps all state.
 
 ## Folder layout
 
-**Folder conventions (D-36).** Names say what a folder holds, so
-a reader can find things without opening files.
+**Folder conventions (D-36).** Names say what a folder holds.
 
 ```text
-apps/
-  desktop/  web/  cli/  inspector/
+apps/          cli/  desktop/  inspector/  web/
 packages/
-  engine/   domain/  ports/  use-cases/  runtime/
-  plugin/   abi/  host-native/  host-static/
-  adapters/ render-wgpu/  compute-wgpu/  window-winit/  storage-fs/  storage-web/
-  schema/   model/  codegen/
+  engine/      domain/  ports/  use-cases/
+  plugin/      abi/  host-native/  host-static/
+  adapters/    compute-wgpu/  render-wgpu/  storage-fs/  storage-web/
+  schema/      model/  codegen/
   composition/
+  shell/
   test-kit/
   games/
     logic-gates/
       data/
-        schemas/        one RON file per component
-        templates/      NAND-composed parts: not, and, or, xor, d-flip-flop, counter, decoder
-        worlds/         the clock world
-        tilesets/       PNG atlas + RON index
-      compositions/     logic-clock.ron
-      systems/
-        nand/  clock-source/  segment-display/
+        schemas/       one RON file per component
+        templates/     NAND-composed parts: not, and, or, xor, xnor, and3,
+                       d-latch, t-flip-flop, counter3, decoder, display, clock
+        worlds/        single-clock, clock-grid
+        tilesets/      gates.png and its index, made by scripts/tileset.py
+        appearance.ron how entities are drawn
+      compositions/    single-clock.ron, logic-clock.ron
+      components/      generated component types
+      systems/         nand/  clock-source/  segment-display/
+scripts/       tileset.py
 xtask/
 docs/
 ```
 
-Inside a crate:
-
-```text
-src/
-  lib.rs              re-exports only
-  <concept>/          one folder per concept, e.g. sparse_set/, fixed_point/
-    mod.rs
-    <type>.rs         one public type per file, named after it
-kernels/              systems only
-  cpu.rs
-  gpu.wgsl
-tests/                integration tests, named after the requirement or behavior
-```
+Inside a crate, `src/lib.rs` declares modules; each concept is a folder
+or file named after it, one public type per file where a concept has
+several. Systems keep their GPU kernel in `kernels/gpu.wgsl`. Tests that
+span modules are in `tests/`.
 
 ## Contracts
 
@@ -132,24 +117,39 @@ Every plugin exports one symbol, `antwika_plugin_v1`, returning a
 - `systems`: for each system its name, the components it reads, the
   components it writes, its CPU kernel and, optionally, its WGSL source.
 
-A CPU kernel is `extern "C" fn(ctx: *const TickContext, chunk: Range) -> Status`.
-The host owns all memory; a kernel only reads the columns of tick N and
-writes its own columns of tick N+1 and its command buffer.
+A CPU kernel is `unsafe extern "C" fn(context: *const KernelContext) -> u32`,
+returning `0` on success. The context holds the tick, the seed, every
+slot's generation, the read columns, the written columns (or the chunk
+of them this call owns), the settings, the tick's input and a command
+sink. The host owns all memory; a kernel reads tick N and writes only
+its own columns of tick N+1. Plugin authors implement the safe
+`CpuKernel` trait and export with `export_plugin!`.
+
+A command is sent as words and names components by their position in
+the system's `writes` (D-46).
+
+### GPU kernel
+
+A WGSL kernel gets three storage buffers: a header of offsets, the read
+data and the written values (D-47). The compute adapter prepends a
+prelude with `is_alive`, `read_has`, `read_get`, `write_len`,
+`write_slot`, `write_get` and `write_set`, so a kernel reads the same
+columns its CPU twin does. The entry point is `main` with a workgroup
+size of 64.
 
 ### Composition file
 
-A RON file that names the engine and plugins, the data folders, the world,
-tick rate, seed, and each system's placement and configuration:
+A RON file that names the plugins, the data folders, the appearance, the
+world, tick rate, seed, and each system's placement and configuration:
 
 ```ron
 Composition(
     name: "logic-clock",
-    engine: "antwika_engine",
     plugins: ["logic_gates_nand", "logic_gates_clock_source", "logic_gates_segment_display"],
     schemas: "../data/schemas",
     templates: "../data/templates",
-    world: "../data/worlds/clock.ron",
-    tilesets: ["../data/tilesets/gates.ron"],
+    appearance: Some("../data/appearance.ron"),
+    world: "../data/worlds/clock-grid.ron",
     ticks_per_second: 60,
     seed: 1,
     systems: [
@@ -188,7 +188,7 @@ the binary file, so it has the same hash.
 
 ### Schema migrations
 
-**Schema migrations (D-39).** A changed schema has a new version and a
+**Schema migrations (D-39), not built yet.** A changed schema has a new version and a
 migration file at `data/migrations/<component>/<from>-to-<to>.ron`, which
 renames, adds with a default, or drops fields. On load or hot swap the
 engine chains migrations from the saved version to the current one and

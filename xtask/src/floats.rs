@@ -171,6 +171,7 @@ mod tests {
             struct C;
             fn f() -> usize { 0 }
             struct D { inner: Vec<usize> }
+            struct E((u32, isize));
         ";
         assert!(problems("y.rs", source, false).is_empty());
         assert_eq!(
@@ -178,7 +179,8 @@ mod tests {
             vec![
                 "y.rs:2: usize in a struct",
                 "y.rs:3: isize in a struct",
-                "y.rs:6: usize in a struct"
+                "y.rs:6: usize in a struct",
+                "y.rs:7: isize in a struct"
             ]
         );
         assert!(problems("z.rs", "struct", true).is_empty());

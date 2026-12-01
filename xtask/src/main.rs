@@ -37,7 +37,15 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
 }
 
 fn output(program: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(program)
+    let mut command = Command::new(program);
+    // With a display (WSLg, or xvfb-run in CI) the window test runs too.
+    let display = ["DISPLAY", "WAYLAND_DISPLAY"]
+        .iter()
+        .any(|name| std::env::var(name).is_ok_and(|value| !value.is_empty()));
+    if display {
+        command.env("ANTWIKA_DISPLAY_TESTS", "1");
+    }
+    let out = command
         .args(args)
         .current_dir(root())
         .output()

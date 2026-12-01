@@ -364,6 +364,87 @@ Status: **design approved (2026-12-01)**. No implementation has started.
   time.
 - **Supersedes in part:** the join consequence of D-09.
 
+## Found while building (2026-12-01)
+
+The first implementation settled these. Each follows from the decisions
+above; the ones that change a decision say so.
+
+### D-46 Plugin commands name their own written components
+
+- **Decision:** A kernel's structural commands name components by their
+  position in the system's `writes`; the host maps them to ids. A
+  system changes the structure only of components it writes.
+- **Why:** Plugins do not know an instance's component ids.
+
+### D-47 GPU kernels: three bindings and a prelude
+
+- **Decision:** A GPU kernel gets a header, the read data and the
+  written values as three storage buffers, and a WGSL prelude with
+  lookups (`read_get`, `write_set`, `is_alive`, ...). GPU kernels write
+  values only and cannot send commands.
+- **Why:** One buffer per column would pass wgpu's default limit of
+  eight storage buffers.
+
+### D-48 Latches start asymmetric
+
+- **Decision:** Every NAND starts high, except a latch's `q` gate, which
+  starts low (the `nand-low` template).
+- **Why:** With one gate delay per tick, a latch whose outputs start
+  equal oscillates forever.
+
+### D-49 Shared app code lives in `shell`
+
+- **Decision:** The session, the controls and the view are the `shell`
+  package, used by the desktop and web apps. `test-kit`, `storage-web`
+  and `xtask` are crates too. `boundaries.ron` is the source of truth
+  for which crate may use which; `abi` uses `ports` (its host-side
+  adapter implements the system port), and `composition` uses
+  `use-cases`, `ports`, `schema` and `domain`.
+- **Supersedes in part:** D-35 (crate list) and the dependency diagram
+  in boundaries.md.
+
+### D-50 Game behavior tests live in the cli app
+
+- **Decision:** The clock's behavior tests and golden hashes are in
+  `apps/cli/tests`, not in the game's folder.
+- **Why:** Game crates may use only `abi` and `domain`; running a
+  composition needs the engine.
+
+### D-51 Pointer-sized integers: checked in state types only
+
+- **Decision:** `check-floats` refuses floats in every state crate, and
+  `usize` or `isize` in structs only in crates that define state types
+  (`domain`, the game's components).
+- **Why:** Bookkeeping structs in use cases, such as chunk sizes, are
+  not state.
+
+### D-52 Placement is state
+
+- **Decision:** A snapshot records each system's placement (D-12), so a
+  composition placed on the GPU and one placed on the CPU hash
+  differently. Parity compares one composition placed both ways.
+
+### D-53 Mip levels are sized as GPUs size them
+
+- **Decision:** Each key mip level is half the size of the one before,
+  rounded down; the last texel of an odd row or column also covers the
+  leftover tile.
+
 ## Open questions
 
-- The license (D-33).
+- **The license** (D-33).
+- **Engine and composition as `cdylib`s (D-05, D-42).** Systems are
+  native plugins and swap at runtime; the engine and the composition are
+  still Rust libraries linked into each app. Making them plugins means a
+  C API over the engine with ports as vtables. Build it now, or record
+  that systems are the swappable unit?
+- **Clock speed (D-32, R-35).** A toggle every 60 ticks makes a clock
+  period of 120 ticks, so the digit advances every two seconds, not
+  every second as R-35 says. Toggle every 30 ticks, or change R-35?
+- **Ripple glitches.** The ripple counter shows a wrong digit for up to
+  five ticks while it changes, as real ripple counters do. Keep it, or
+  build a synchronous counter?
+- **Coverage exceptions (D-27).** `coverage.ron` lists two files that
+  cannot be covered line for line: the window's translation of real
+  input events, and xtask's program runner. D-27 says unreachable code is
+  removed, not excluded. Accept the list, or find another way?

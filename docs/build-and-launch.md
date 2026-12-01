@@ -1,129 +1,156 @@
 # Building and launching
 
 This page describes how to build every target and how an instance is
-composed and started. None of it exists yet; it is the plan the code
-will follow.
+composed and started.
 
 ## Toolchain
 
-**Toolchain pinning (D-41).** `rust-toolchain.toml` pins an
-exact stable Rust version with the targets `wasm32-unknown-unknown` and
-`x86_64-pc-windows-gnu`. The pinned version is the minimum supported
-version too, and Renovate proposes updates. Host and plugins are always
-built by the same toolchain in the same workspace, even though the C ABI
-would allow otherwise.
+**Toolchain pinning (D-41).** `rust-toolchain.toml` pins an exact
+stable Rust version with the targets `wasm32-unknown-unknown` and
+`x86_64-pc-windows-gnu`; `rustup` installs it on first use. The pinned
+version is the minimum supported version too. Host and plugins are
+always built by the same toolchain in the same workspace.
 
 Other tools:
 
-- `cargo-llvm-cov` for coverage;
-- `wasm-bindgen-cli` for the web build;
-- MinGW-w64 (`gcc-mingw-w64-x86-64`) to build Windows binaries from WSL;
-- Mesa Vulkan drivers, for wgpu under WSLg and lavapipe in tests.
+- `cargo-llvm-cov` for coverage: `cargo install cargo-llvm-cov --locked`;
+- `wasm-bindgen-cli` for the web build, at the same version as the
+  `wasm-bindgen` crate in `Cargo.lock`:
+  `cargo install wasm-bindgen-cli --version <version> --locked`;
+- Mesa's Vulkan drivers, for wgpu under WSLg and for the software GPU
+  (lavapipe) in tests;
+- MinGW-w64 (`gcc-mingw-w64-x86-64`), only to build Windows binaries
+  from WSL.
 
-**Build tasks (D-44).** Builds that need more than `cargo build`
-go through `cargo xtask`, a Rust binary in the workspace, so no other
-scripting language is needed.
+**Build tasks (D-44).** Builds that need more than `cargo build` are
+`cargo xtask` tasks:
+
+| Task | What it does |
+| --- | --- |
+| `cargo xtask plugins [--release] [--windows]` | Builds every plugin into `target/<profile>/plugins/` |
+| `cargo xtask web [--release]` | Builds the web app into `target/web/` |
+| `cargo xtask serve` | Serves `target/web/` on <http://localhost:8080> |
+| `cargo xtask check-boundaries` | Crates use only what `boundaries.ron` allows |
+| `cargo xtask check-floats` | State crates hold no floats |
+| `cargo xtask coverage` | Every line is covered, apart from `coverage.ron` |
+| `cargo xtask check` | Everything CI checks |
 
 ## What an instance is made of
 
 ```mermaid
 flowchart LR
-  app[app: desktop / web / cli / inspector] -->|loads| engine[engine plugin]
-  app -->|loads| comp[composition plugin]
-  comp -->|reads| file[compositions/logic-clock.ron]
-  comp -->|loads| sys[system plugins]
-  comp -->|reads| data[schemas, templates, world, tilesets]
-  app -->|hands ports as vtables| engine
-  comp -->|wires and checks| engine
+  app[app: desktop / web / cli / inspector] -->|reads with a data source| comp[composition file]
+  app -->|chooses| host[plugin host: native or static]
+  comp -->|names| sys[system plugins]
+  comp -->|names| data[schemas, templates, world, appearance]
+  host -->|loads and checks| sys
+  app -->|wires| instance[schedule + tick 0]
 ```
 
-1. The app starts its adapters: window, renderer, compute, storage.
-2. It loads the engine plugin and the composition plugin.
-3. The composition plugin reads the composition file and loads the system
-   plugins it names, checking each plugin's ABI version and schema hashes.
-4. It loads the schemas, templates and world, and registers the systems
-   with their placement (CPU or GPU) and configuration.
-5. The engine checks the wiring: one writer per component, every read
-   component exists, every GPU kernel compiles. Any failure stops the
-   launch with an error naming the plugin, system or component.
-6. The engine builds tick 0 from the world, or loads a snapshot instead,
-   and starts ticking at the composition's rate.
+1. The app picks a data source (files on desktop, built-in files on the
+   web) and a plugin host (native with `--plugins`, otherwise the
+   plugins linked into the app).
+2. `compose` reads the composition and the schema files, and loads each
+   plugin, refusing one whose ABI version or schema hashes differ
+   (D-34).
+3. It reads the templates and the world, and builds tick 0 from them.
+4. It wires the systems the composition names: one writer per component,
+   every component known, a GPU kernel for every system placed on the
+   GPU. A failure stops the launch with an error naming the plugin,
+   system, file or component.
+5. The app runs ticks at the composition's rate. Apps with a screen also
+   load the appearance, its tileset and atlas, and draw every frame.
 
-On the web, steps 2 and 3 use the static host: the same plugins are
-compiled into the app and found by name.
+## Desktop
 
-## Building
-
-```sh
-cargo build                                  # all crates for this machine
-cargo xtask plugins                          # plugins into target/<profile>/plugins/
-cargo xtask plugins --target windows         # Windows .dll plugins from WSL
-cargo xtask web                              # WASM app into target/web/
-```
-
-`cargo xtask plugins` copies each `cdylib` into one folder, where the
-plugin host looks for `lib<name>.so` on Linux and `<name>.dll` on Windows.
-
-## Launching
-
-### Desktop, on Linux under WSLg
+### On Linux under WSLg
 
 ```sh
-cargo xtask plugins
-cargo run -p antwika-desktop -- \
+cargo run -p antwika-desktop --release -- \
   --composition packages/games/logic-gates/compositions/logic-clock.ron
 ```
 
-wgpu uses Vulkan through Mesa's Direct3D 12 driver under WSLg. If no
-Vulkan device is found, `WGPU_BACKEND=gl` falls back to OpenGL.
+With native plugins, which F6 loads again while the clock runs:
 
-### Desktop, on Windows
+```sh
+cargo xtask plugins
+cargo run -p antwika-desktop --release -- \
+  --composition packages/games/logic-gates/compositions/logic-clock.ron \
+  --plugins target/debug/plugins
+```
+
+wgpu uses Vulkan under WSLg. If no Vulkan device is found,
+`WGPU_BACKEND=gl` falls back to OpenGL. Saves go to the working folder,
+or to `--saves <dir>`.
+
+A screenshot without a window:
+
+```sh
+cargo run -p antwika-desktop --release -- \
+  --composition packages/games/logic-gates/compositions/single-clock.ron \
+  --screenshot clock.png --ticks 461 --size 960x640
+```
+
+`--zoom <pixels per tile>` and `--center <x>,<y>` frame it.
+
+### On Windows
 
 Built from WSL with the GNU target and started through WSL's Windows
 interop, or built natively on Windows with the MSVC toolchain:
 
 ```sh
-cargo xtask plugins --target windows
-cargo build -p antwika-desktop --target x86_64-pc-windows-gnu
-./target/x86_64-pc-windows-gnu/debug/antwika-desktop.exe \
+cargo xtask plugins --windows
+cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
+./target/x86_64-pc-windows-gnu/release/antwika-desktop.exe \
   --composition packages/games/logic-gates/compositions/logic-clock.ron
 ```
 
-### Web
-
-```sh
-cargo xtask web
-cargo xtask serve        # serves target/web/ on http://localhost:8080
-```
-
-The web build needs a browser with WebGPU to run GPU kernels and draws
-with WebGL2 otherwise; then every system runs on the CPU.
-
-### Headless
-
-```sh
-cargo run -p antwika-cli -- run    --composition <file> --ticks 600 --hash
-cargo run -p antwika-cli -- replay --snapshot <file> --inputs <log> --hash
-cargo run -p antwika-cli -- parity --composition <file> --ticks 600
-```
-
-### Inspector
-
-```sh
-cargo run -p antwika-inspector -- <snapshot.bin | state.png> [other]
-```
-
-With two files it shows the differences between them.
-
-## Controls in the prototype
+### Controls
 
 | Action | Key or input |
 | --- | --- |
 | Pan | Drag, or arrow keys |
 | Zoom | Mouse wheel, or `+` and `-` |
+| Fit the world on screen | Home |
 | Pause and resume | Space |
 | Step one tick | `.` while paused |
 | Speed down and up | `[` and `]` |
-| Save snapshot | `F5` (binary) and `Shift+F5` (texture) |
+| Save snapshot | `F5` (binary) and `Shift+F5` (state texture) |
 | Load snapshot | `F9` |
-| Replay from last save | `F10` |
+| Replay from the save and compare | `F10` |
+| Reload plugins | `F6` |
+| Quit | Escape |
+
+## Web
+
+```sh
+cargo xtask web --release
+cargo xtask serve        # http://localhost:8080
+```
+
+The page runs the grid of clocks with the plugins linked in and the
+game's files built in; saves last until the page closes. It draws with
+WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
+
+## Headless
+
+```sh
+cargo run -p antwika-cli -- run    --composition <file> --ticks 600
+cargo run -p antwika-cli -- run    --composition <file> --snapshot <in.bin|in.png> \
+                                   --inputs <log> --ticks 600      # a replay
+cargo run -p antwika-cli -- check  --composition <file> --ticks 600
+cargo run -p antwika-cli -- parity --composition <file> --ticks 600
+```
+
+`run` prints the tick and hash it ends at, and saves the final state
+with `--save <out.bin>` or `--texture <out.png>`. `check` proves threads
+and system order do not change the hash; `parity` proves CPU and GPU
+kernels agree.
+
+## Inspector
+
+```sh
+cargo run -p antwika-inspector -- show <snapshot.bin|state.png>
+cargo run -p antwika-inspector -- diff <a> <b>
+cargo run -p antwika-inspector -- step <snapshot> --composition <file> --ticks 3
+```

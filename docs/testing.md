@@ -6,16 +6,17 @@
 | --- | --- | --- |
 | Unit | One function or kernel does what it should | `#[cfg(test)]` beside the code |
 | Property | Laws hold for any input: fixed-point math, sparse-set merges, command ordering, snapshot round trips | `tests/` with proptest |
-| Determinism | The same snapshot and input give the same hash, twice, in parallel and serially | `tests/determinism*.rs`, `cli` |
-| Golden | Known ticks of known worlds have known hashes | `tests/golden/*.ron` |
-| Replay | Snapshot plus input log reaches the recorded hash | `cli replay` in tests |
-| CPU/GPU parity | Each GPU kernel gives the same columns as its CPU kernel | `tests/parity.rs` per system |
-| Boundary | Crates depend only on what [boundaries.md](boundaries.md) allows; state crates have no floats | `cargo xtask check-boundaries`, `check-floats` |
-| Game behavior | The clock shows 0–7 and repeats (R-34, R-35) | `packages/games/logic-gates/tests` |
+| Determinism | The same input gives the same hash with one thread, many chunks, or systems reversed | `use-cases` tick tests, `antwika-cli check` |
+| Golden | Known ticks of known worlds have known hashes | `apps/cli/tests/golden/hashes.ron` |
+| Replay | A snapshot, binary or texture, plus an input log reaches the recorded hash | `apps/cli/tests/commands.rs`, `packages/shell/tests/shell.rs` |
+| CPU/GPU parity | GPU kernels give the same state as CPU kernels | `antwika-cli parity`, `apps/cli/tests/commands.rs` |
+| Boundary | Crates depend only on what `boundaries.ron` allows; state crates have no floats | `cargo xtask check-boundaries`, `check-floats` |
+| Game behavior | The clock shows 0–7 and repeats; every part has its truth table (R-32 to R-35) | `apps/cli/tests/logic_clock.rs` |
 
-Render tests against reference images are not required (D-26). Drawing
-code is covered by headless tests that check what the adapter sends to
-wgpu, not by comparing pixels.
+Game behavior tests live in the cli app because game crates may not use
+the engine (D-50). Render tests against reference images are not
+required (D-26); the render tests draw a few tiles on the software GPU
+and check chosen pixels.
 
 ## Determinism tests
 
@@ -23,8 +24,8 @@ wgpu, not by comparing pixels.
   hashes.
 - **Scheduling:** run with one thread and with many, and with systems in
   reverse registration order; the hashes must match.
-- **Platforms:** CI computes golden hashes on Linux, Windows and WASM
-  (under Node) and they must be equal to the committed ones.
+- **Platforms:** CI checks the golden hashes on Linux and Windows.
+  Checking them in WASM is not set up yet.
 - **Round trips:** binary → texture → binary, and snapshot → load →
   snapshot, both give identical bytes.
 
@@ -37,44 +38,56 @@ The game tests run the clock composition in the `cli` and read the segment
 components at chosen ticks. They check that:
 
 - the digit passes 0 through 7 in order and wraps to 0;
-- a change happens every 60 ticks, plus the fixed propagation delay of the
-  gate chain;
-- every template (NOT, AND, OR, XOR, flip-flop, decoder) has the truth
-  table it claims, tested on its own small world.
+- the digit changes every 120 ticks (the clock toggles every 60), and
+  is read at tick 101 of each period, after the ripple has settled;
+- AND, OR, XOR and XNOR, each made of NANDs, have their truth tables,
+  fed every pair of constant levels in one small world; the flip-flops
+  and the decoder are proven by the clock's digits.
 
 ## Fakes and headless runs
 
-Ports make every adapter replaceable. `test-kit` provides fake adapters
-(in-memory storage, a manual clock, a recording renderer, scripted input)
-and builders for small worlds. GPU code runs headless: CI uses Mesa's
-software Vulkan driver (lavapipe), so compute and drawing code runs, and
-is covered, without a real GPU.
+Ports make every adapter replaceable. `test-kit` runs one system over
+hand-made columns and holds data files in memory. GPU code runs
+headless: tests use Mesa's software Vulkan driver (lavapipe), so compute
+and drawing code runs, and is covered, without a real GPU. The native
+plugin host loads fixture plugins that `build.rs` compiles from
+`fixtures/plugin.rs` without the workspace's crates.
+
+The desktop window opens in a test only when `ANTWIKA_DISPLAY_TESTS=1`.
+`cargo xtask coverage` sets it whenever a display is available, as in
+CI under `xvfb-run`; locally under WSLg the window appears for a
+moment. Under heavy parallel load the window test can fail to open
+the window; run it again on its own.
 
 ## Coverage policy
 
 Every crate has 100% line coverage (D-27), measured with
-`cargo llvm-cov` and enforced per crate by `cargo xtask coverage`.
-Code that tests cannot reach is removed, not excluded. Code that only
-tests use is moved into `test-kit` or removed.
+`cargo llvm-cov` and enforced by `cargo xtask coverage`, which fails on
+any uncovered line. Code that tests cannot reach is removed, not
+excluded. Code that only tests use is moved into `test-kit` or removed.
+The files in `coverage.ron` are the exception, each with its reason;
+whether to keep that list is an open question in
+[decisions.md](decisions.md#open-questions).
 
 ## Static checks
 
 - `cargo fmt --check`.
 - `cargo clippy -- -D warnings`, with `clippy::float_arithmetic`,
   `clippy::as_conversions` and `clippy::arithmetic_side_effects` denied in
-  state crates (`domain`, `use-cases`, `abi`, and every system crate).
-- `cargo xtask check-floats`: parses the state crates and refuses `f32`,
-  `f64`, `usize` and `isize` in state types and kernels.
+  state crates (`domain`, `use-cases`, and the game's crates). Test code
+  may use `as` and plain arithmetic.
+- `cargo xtask check-floats`: reads the state crates' sources, without
+  comments and strings, and refuses `f32`, `f64` and float literals, and
+  `usize` and `isize` in the structs of crates that define state types
+  (D-51).
 - `cargo xtask check-boundaries`: compares `cargo metadata` with
   `boundaries.ron`.
 
 ## Running tests
 
 ```sh
-cargo test                              # everything
+cargo test --workspace                  # everything
 cargo test -p antwika-domain            # one crate
-cargo xtask parity                      # CPU/GPU parity, needs a Vulkan or DX12 device
-cargo xtask golden                      # golden hashes on this platform
-cargo xtask coverage                    # coverage gate
+cargo xtask coverage                    # the coverage gate
 cargo xtask check                       # everything CI runs
 ```
