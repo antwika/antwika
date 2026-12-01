@@ -81,6 +81,35 @@ fn spawns_with_components() {
 }
 
 #[test]
+fn spawns_many_at_once() {
+    let mut world = world();
+    let spawned = world
+        .spawn_many(vec![vec![(0, vec![1])], vec![(2, vec![]), (0, vec![0])]])
+        .unwrap();
+    assert_eq!(spawned, vec![Entity::new(0, 0), Entity::new(1, 0)]);
+    assert_eq!(world.sets()[0].values(), &[1, 0]);
+    assert_eq!(
+        world.spawn_many(vec![vec![(9, vec![])]]),
+        Err(WorldError::InvalidSpawn)
+    );
+    let mut full = World::from_parts(
+        0,
+        0,
+        vec![],
+        EntityAllocator::with_limit(1),
+        vec![],
+        vec![],
+        vec![],
+    )
+    .unwrap();
+    assert_eq!(
+        full.spawn_many(vec![vec![], vec![]]),
+        Err(WorldError::Allocator(AllocatorError::Full))
+    );
+    assert_eq!(full.entities().alive_count(), 0);
+}
+
+#[test]
 fn applies_commands_in_canonical_order() {
     let mut world = world();
     let a = world.spawn(vec![(0, vec![0])]).unwrap();

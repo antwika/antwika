@@ -231,6 +231,41 @@ impl World {
         Ok(entity)
     }
 
+    /// Creates many entities at once, merging each component's values in
+    /// one pass, so building a large world stays linear.
+    ///
+    /// # Errors
+    ///
+    /// As [`World::spawn`]; nothing is spawned on error.
+    pub fn spawn_many(
+        &mut self,
+        entities: Vec<Vec<(u32, Vec<u32>)>>,
+    ) -> Result<Vec<Entity>, WorldError> {
+        let mut entities = entities;
+        for components in &mut entities {
+            components.sort();
+            if !self.valid_components(components) {
+                return Err(WorldError::InvalidSpawn);
+            }
+        }
+        let mut allocator = self.entities.clone();
+        let mut inserts: Vec<BTreeMap<u32, Vec<u32>>> = vec![BTreeMap::new(); self.sets.len()];
+        let mut spawned = Vec::with_capacity(entities.len());
+        for components in entities {
+            let entity = allocator.allocate().map_err(WorldError::Allocator)?;
+            for (id, value) in components {
+                inserts[to_usize(id)].insert(entity.slot, value);
+            }
+            spawned.push(entity);
+        }
+        self.entities = allocator;
+        for (set, inserts) in self.sets.iter_mut().zip(inserts) {
+            let inserts: Vec<(u32, Vec<u32>)> = inserts.into_iter().collect();
+            set.merge(&[], &inserts).map_err(WorldError::Storage)?;
+        }
+        Ok(spawned)
+    }
+
     /// Applies a tick's commands in canonical order: removals first (from
     /// despawns and removes), then inserts and spawns.
     pub fn apply(&mut self, commands: Vec<Command>) -> ApplyReport {

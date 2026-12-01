@@ -64,6 +64,7 @@ pub fn build_world(
         &mut nodes,
         &mut next_slot,
     )?;
+    let mut spawns = Vec::new();
     for (index, node) in nodes.iter().enumerate() {
         for entity in &node.template.entities {
             let position = (
@@ -83,9 +84,10 @@ pub fn build_world(
                 let value = encode_value(&nodes, index, schema, fields, position)?;
                 components.push((id, value));
             }
-            world.spawn(components).map_err(BuildError::World)?;
+            spawns.push(components);
         }
     }
+    world.spawn_many(spawns).map_err(BuildError::World)?;
     Ok(world)
 }
 
