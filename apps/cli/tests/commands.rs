@@ -141,9 +141,11 @@ fn names_what_failed() {
         call(&["check", "--composition", &gpu, "--ticks", "1"]),
         Err(CliError("NoCompute(\"nand\")".into()))
     );
+    // With --gpu it runs. Its hash differs from a CPU run's because the
+    // snapshot records each system's placement (D-12); `parity` compares
+    // the same composition placed both ways.
     let on_gpu = call(&["run", "--composition", &gpu, "--ticks", "250", "--gpu"]).unwrap();
-    let on_cpu = call(&["run", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();
-    assert_eq!(on_gpu, on_cpu);
+    assert!(on_gpu.starts_with("tick 250 hash "));
 }
 
 #[test]

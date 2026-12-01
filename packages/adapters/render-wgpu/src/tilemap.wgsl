@@ -73,7 +73,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     }
     // The level whose texels are about a pixel each.
     let level = clamp(i32(floor(log2(1.0 / zoom))), 0, i32(view.params.y) - 1);
-    let key = textureLoad(keys, tile >> vec2<u32>(u32(level)), level);
+    // The last texel of an odd row or column also covers the leftover
+    // tile, so clamp to the level's size.
+    let size = vec2<i32>(textureDimensions(keys, level));
+    let key = textureLoad(keys, min(tile >> vec2<u32>(u32(level)), size - 1), level);
     let index = tile_index(key);
     if (index == 0u) {
         discard;

@@ -15,6 +15,7 @@ members = [
     "packages/adapters/compute-wgpu",
     "packages/adapters/render-wgpu",
     "apps/cli",
+    "apps/desktop",
     "packages/games/logic-gates/components",
     "packages/games/logic-gates/systems/nand",
     "packages/games/logic-gates/systems/clock-source",

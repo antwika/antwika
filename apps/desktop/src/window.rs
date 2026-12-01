@@ -1,0 +1,245 @@
+//! The winit window. It needs a display, so it only translates events
+//! into [`Input`]s for [`Controls`] and frames into
+//! [`Session::advance`] and [`View::draw`].
+
+use crate::controls::{Controls, Input, KeyName};
+use crate::session::Session;
+use crate::view::{Assets, View};
+use antwika_compute_wgpu::WgpuCompute;
+use std::sync::Arc;
+use std::time::Instant;
+use winit::application::ApplicationHandler;
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::keyboard::{Key, NamedKey};
+use winit::window::{Window, WindowId};
+
+struct Gpu {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    view: View,
+}
+
+struct App {
+    controls: Controls,
+    assets: Assets,
+    gpu: Option<Gpu>,
+    last: Instant,
+    frames_left: Option<u64>,
+    error: Option<String>,
+    cursor: (f32, f32),
+    dragging: bool,
+}
+
+/// Opens the window and runs until it closes.
+///
+/// # Errors
+///
+/// No display, no GPU, or a tick that fails.
+pub fn run(session: Session, assets: Assets, frames: Option<u64>) -> Result<(), String> {
+    let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
+    let mut app = App {
+        controls: Controls::new(session),
+        assets,
+        gpu: None,
+        last: Instant::now(),
+        frames_left: frames,
+        error: None,
+        cursor: (0.0, 0.0),
+        dragging: false,
+    };
+    event_loop
+        .run_app(&mut app)
+        .map_err(|error| error.to_string())?;
+    app.error.map_or(Ok(()), Err)
+}
+
+fn key_name(key: &Key) -> Option<KeyName> {
+    Some(match key {
+        Key::Named(NamedKey::Escape) => KeyName::Escape,
+        Key::Named(NamedKey::Space) => KeyName::Space,
+        Key::Named(NamedKey::F5) => KeyName::F5,
+        Key::Named(NamedKey::F6) => KeyName::F6,
+        Key::Named(NamedKey::F9) => KeyName::F9,
+        Key::Named(NamedKey::F10) => KeyName::F10,
+        Key::Named(NamedKey::Home) => KeyName::Home,
+        Key::Named(NamedKey::ArrowLeft) => KeyName::Left,
+        Key::Named(NamedKey::ArrowRight) => KeyName::Right,
+        Key::Named(NamedKey::ArrowUp) => KeyName::Up,
+        Key::Named(NamedKey::ArrowDown) => KeyName::Down,
+        Key::Character(c) => KeyName::Char(c.to_string()),
+        _ => return None,
+    })
+}
+
+impl App {
+    fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Gpu, String> {
+        let attributes = Window::default_attributes().with_title("antwika");
+        let window = Arc::new(
+            event_loop
+                .create_window(attributes)
+                .map_err(|e| e.to_string())?,
+        );
+        let display = Box::new(event_loop.owned_display_handle());
+        let instance = wgpu::Instance::new(
+            wgpu::InstanceDescriptor::new_with_display_handle_from_env(display),
+        );
+        let surface = instance
+            .create_surface(Arc::clone(&window))
+            .map_err(|e| e.to_string())?;
+        let options = wgpu::RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        };
+        let adapter =
+            pollster::block_on(instance.request_adapter(&options)).map_err(|e| e.to_string())?;
+        let request = adapter.request_device(&wgpu::DeviceDescriptor::default());
+        let (device, queue) = pollster::block_on(request).map_err(|e| e.to_string())?;
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
+            .ok_or("the surface does not fit the adapter")?;
+        let formats = surface.get_capabilities(&adapter).formats;
+        config.format = formats
+            .iter()
+            .copied()
+            .find(wgpu::TextureFormat::is_srgb)
+            .unwrap_or(config.format);
+        surface.configure(&device, &config);
+        let compute =
+            WgpuCompute::from_device(device.clone(), queue.clone(), adapter.get_info().name);
+        self.controls.session.set_compute(Box::new(compute));
+        let screen = (config.width, config.height);
+        let world = self.controls.session.world();
+        let view = View::new(
+            device.clone(),
+            queue.clone(),
+            config.format,
+            &self.assets,
+            world,
+            screen,
+        )?;
+        Ok(Gpu {
+            window,
+            surface,
+            device,
+            queue,
+            config,
+            view,
+        })
+    }
+
+    fn input(&mut self, input: Input, event_loop: &ActiveEventLoop) {
+        if let Some(gpu) = self.gpu.as_mut() {
+            let screen = (gpu.config.width, gpu.config.height);
+            if !self.controls.handle(input, &mut gpu.view, screen) {
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+        let elapsed = self.last.elapsed();
+        self.last = Instant::now();
+        if let Err(error) = self.controls.session.advance(elapsed) {
+            self.error = Some(error);
+            return event_loop.exit();
+        }
+        let Some(gpu) = self.gpu.as_mut() else { return };
+        let frame = match gpu.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(frame)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            _ => return gpu.surface.configure(&gpu.device, &gpu.config),
+        };
+        let target = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        gpu.view.draw(
+            self.controls.session.world(),
+            &target,
+            (gpu.config.width, gpu.config.height),
+        );
+        gpu.queue.present(frame);
+        gpu.window.set_title(&self.controls.title());
+        if let Some(left) = self.frames_left.as_mut() {
+            *left = left.saturating_sub(1);
+            if *left == 0 {
+                event_loop.exit();
+            }
+        }
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.gpu.is_none() {
+            match self.open(event_loop) {
+                Ok(gpu) => self.gpu = Some(gpu),
+                Err(error) => {
+                    self.error = Some(error);
+                    event_loop.exit();
+                }
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(size) => {
+                if let Some(gpu) = self.gpu.as_mut() {
+                    gpu.config.width = size.width.max(1);
+                    gpu.config.height = size.height.max(1);
+                    gpu.surface.configure(&gpu.device, &gpu.config);
+                }
+            }
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.controls.shift = modifiers.state().shift_key()
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                if let Some(name) = key_name(&event.logical_key) {
+                    self.input(Input::Key(name), event_loop);
+                }
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                self.dragging = state == ElementState::Pressed;
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let now = (position.x as f32, position.y as f32);
+                let delta = (now.0 - self.cursor.0, now.1 - self.cursor.1);
+                self.cursor = now;
+                if self.dragging {
+                    self.input(Input::Drag(delta), event_loop);
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(position) => position.y as f32 / 40.0,
+                };
+                self.input(
+                    Input::Wheel {
+                        lines,
+                        at: self.cursor,
+                    },
+                    event_loop,
+                );
+            }
+            WindowEvent::RedrawRequested => self.frame(event_loop),
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _: &ActiveEventLoop) {
+        if let Some(gpu) = &self.gpu {
+            gpu.window.request_redraw();
+        }
+    }
+}

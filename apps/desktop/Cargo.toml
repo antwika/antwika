@@ -1,0 +1,36 @@
+[package]
+name = "antwika-desktop"
+description = "The windowed app: runs a composition, draws it, and lets the player zoom, pause, save and replay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "antwika-desktop"
+path = "src/main.rs"
+
+[dependencies]
+antwika-composition.workspace = true
+antwika-compute-wgpu.workspace = true
+antwika-domain.workspace = true
+antwika-host-native.workspace = true
+antwika-host-static.workspace = true
+antwika-ports.workspace = true
+antwika-render-wgpu.workspace = true
+antwika-storage-fs.workspace = true
+antwika-use-cases.workspace = true
+logic-gates-clock-source.workspace = true
+logic-gates-nand.workspace = true
+logic-gates-segment-display.workspace = true
+pollster.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+
+[dev-dependencies]
+antwika-render-wgpu.workspace = true
+antwika-test-kit.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

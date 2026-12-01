@@ -17,10 +17,7 @@ pub struct Composition {
     pub templates: String,
     /// The world file: the root template.
     pub world: String,
-    /// Tileset index files, for drawing.
-    #[serde(default)]
-    pub tilesets: Vec<String>,
-    /// The appearance file, for drawing.
+    /// The appearance file, for drawing; it names the tileset.
     #[serde(default)]
     pub appearance: Option<String>,
     /// Ticks per second at normal speed.

@@ -1,0 +1,137 @@
+//! Command-line options.
+
+/// Parsed options.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// The composition file.
+    pub composition: Option<String>,
+    /// The folder of native plugins, if not the built-in ones.
+    pub plugins: Option<String>,
+    /// The folder saves go to.
+    pub saves: String,
+    /// Where to write a screenshot instead of opening a window.
+    pub screenshot: Option<String>,
+    /// Ticks to run before the screenshot.
+    pub ticks: u64,
+    /// The screenshot's size in pixels.
+    pub size: (u32, u32),
+    /// Pixels per tile for the screenshot, or fit the world.
+    pub zoom: Option<f32>,
+    /// The tile at the screenshot's center, or the world's center.
+    pub center: Option<(f32, f32)>,
+    /// Close the window after this many frames, for smoke tests.
+    pub frames: Option<u64>,
+}
+
+impl Options {
+    /// Parses arguments, without the program name.
+    ///
+    /// # Errors
+    ///
+    /// An unknown option or a value that does not parse.
+    pub fn parse(args: &[String]) -> Result<Self, String> {
+        let mut options = Self {
+            composition: None,
+            plugins: None,
+            saves: ".".into(),
+            screenshot: None,
+            ticks: 0,
+            size: (1280, 720),
+            zoom: None,
+            center: None,
+            frames: None,
+        };
+        let mut args = args.iter();
+        while let Some(flag) = args.next() {
+            let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+            let bad = || format!("{flag}: `{value}` is not valid");
+            let pair = |separator: char| -> Result<(f32, f32), String> {
+                let (a, b) = value.split_once(separator).ok_or_else(bad)?;
+                Ok((a.parse().map_err(|_| bad())?, b.parse().map_err(|_| bad())?))
+            };
+            match flag.as_str() {
+                "--composition" => options.composition = Some(value.clone()),
+                "--plugins" => options.plugins = Some(value.clone()),
+                "--saves" => options.saves = value.clone(),
+                "--screenshot" => options.screenshot = Some(value.clone()),
+                "--ticks" => options.ticks = value.parse().map_err(|_| bad())?,
+                "--frames" => options.frames = Some(value.parse().map_err(|_| bad())?),
+                "--zoom" => options.zoom = Some(value.parse().map_err(|_| bad())?),
+                "--center" => options.center = Some(pair(',')?),
+                "--size" => {
+                    let (width, height) = value.split_once('x').ok_or_else(bad)?;
+                    options.size = (
+                        width.parse().map_err(|_| bad())?,
+                        height.parse().map_err(|_| bad())?,
+                    );
+                }
+                _ => return Err(format!("unknown option `{flag}`")),
+            }
+        }
+        Ok(options)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Result<Options, String> {
+        Options::parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn parses_every_option() {
+        let options = parse(&[
+            "--composition",
+            "c",
+            "--plugins",
+            "p",
+            "--saves",
+            "s",
+            "--screenshot",
+            "o.png",
+            "--ticks",
+            "9",
+            "--size",
+            "64x32",
+            "--zoom",
+            "2.5",
+            "--center",
+            "1,-2",
+            "--frames",
+            "3",
+        ])
+        .unwrap();
+        assert_eq!(options.composition.as_deref(), Some("c"));
+        assert_eq!(options.plugins.as_deref(), Some("p"));
+        assert_eq!(options.saves, "s");
+        assert_eq!(options.screenshot.as_deref(), Some("o.png"));
+        assert_eq!((options.ticks, options.size), (9, (64, 32)));
+        assert_eq!(
+            (options.zoom, options.center, options.frames),
+            (Some(2.5), Some((1.0, -2.0)), Some(3))
+        );
+    }
+
+    #[test]
+    fn refuses_bad_options() {
+        assert_eq!(parse(&["--ticks"]), Err("--ticks needs a value".into()));
+        assert_eq!(
+            parse(&["--ticks", "x"]),
+            Err("--ticks: `x` is not valid".into())
+        );
+        assert_eq!(
+            parse(&["--size", "64"]),
+            Err("--size: `64` is not valid".into())
+        );
+        assert!(parse(&["--size", "ax1"]).is_err());
+        assert!(parse(&["--size", "1xa"]).is_err());
+        assert!(parse(&["--center", "1"]).is_err());
+        assert!(parse(&["--center", "a,1"]).is_err());
+        assert!(parse(&["--center", "1,a"]).is_err());
+        assert!(parse(&["--frames", "a"]).is_err());
+        assert!(parse(&["--zoom", "a"]).is_err());
+        assert_eq!(parse(&["--fly", "1"]), Err("unknown option `--fly`".into()));
+    }
+}

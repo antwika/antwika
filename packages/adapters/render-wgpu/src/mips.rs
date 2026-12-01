@@ -13,37 +13,37 @@ pub struct Level {
     pub keys: Vec<Key>,
 }
 
-/// The next smaller level: each texel is the most common tile of the
-/// 2x2 block it covers, ties going to the lower index, so the result
-/// never depends on anything but the keys. Empty tiles count only when
-/// the whole block is empty.
+/// The next smaller level, sized as GPUs size mip levels: half, rounded
+/// down, at least one. Each texel is the most common tile of the 2x2
+/// block it covers (the last texel of an odd row or column also covers
+/// the leftover tile), ties going to the lower index, so the result never
+/// depends on anything but the keys. Empty tiles count only when the
+/// whole block is empty.
 #[must_use]
 pub fn reduce(level: &Level) -> Level {
-    let width = level.width.div_ceil(2).max(1);
-    let height = level.height.div_ceil(2).max(1);
-    let at = |x: u32, y: u32| -> Option<u16> {
-        (x < level.width && y < level.height)
-            .then(|| {
-                let i = usize::try_from(y.saturating_mul(level.width).saturating_add(x))
-                    .unwrap_or(usize::MAX);
-                level.keys.get(i).map(|&k| index(k))
-            })
-            .flatten()
+    let width = (level.width / 2).max(1);
+    let height = (level.height / 2).max(1);
+    let span = |texel: u32, size: u32, reduced: u32| {
+        let start = texel * 2;
+        let end = if texel + 1 == reduced {
+            size
+        } else {
+            start + 2
+        };
+        start..end.max(start + 1).min(size.max(start + 1))
     };
-    let mut keys = Vec::with_capacity(usize::try_from(width.saturating_mul(height)).unwrap_or(0));
+    let mut keys = Vec::with_capacity(usize::try_from(width * height).unwrap_or(0));
     for y in 0..height {
         for x in 0..width {
-            let (x2, y2) = (x.saturating_mul(2), y.saturating_mul(2));
-            let mut block: Vec<u16> = [
-                at(x2, y2),
-                at(x2 + 1, y2),
-                at(x2, y2 + 1),
-                at(x2 + 1, y2 + 1),
-            ]
-            .into_iter()
-            .flatten()
-            .filter(|&tile| tile != 0)
-            .collect();
+            let mut block: Vec<u16> = Vec::new();
+            for row in span(y, level.height, height) {
+                for column in span(x, level.width, width) {
+                    let i = usize::try_from(row * level.width + column).unwrap_or(usize::MAX);
+                    if let Some(&key) = level.keys.get(i).filter(|&&k| index(k) != 0) {
+                        block.push(index(key));
+                    }
+                }
+            }
             block.sort_unstable();
             let mut best = (0usize, 0u16);
             for run in block.chunk_by(|a, b| a == b) {
@@ -146,14 +146,17 @@ mod tests {
         assert_eq!((reduced.width, reduced.height), (2, 1));
         assert_eq!(tiles(&reduced), vec![3, 0]);
         assert_eq!(tiles(&reduce(&level(2, 2, &[7, 4, 0, 0]))), vec![4]);
-        assert_eq!(tiles(&reduce(&level(3, 1, &[1, 1, 9]))), vec![1, 9]);
+        // An odd width: the last texel covers three tiles.
+        assert_eq!(tiles(&reduce(&level(3, 1, &[9, 1, 1]))), vec![1]);
+        assert_eq!(tiles(&reduce(&level(1, 1, &[6]))), vec![6]);
     }
 
     #[test]
     fn chains_down_to_one_texel() {
         let levels = chain(5, 3, vec![key(1); 15]);
         let sizes: Vec<(u32, u32)> = levels.iter().map(|l| (l.width, l.height)).collect();
-        assert_eq!(sizes, vec![(5, 3), (3, 2), (2, 1), (1, 1)]);
+        // GPU sizes: 5x3, 2x1, 1x1.
+        assert_eq!(sizes, vec![(5, 3), (2, 1), (1, 1)]);
         assert_eq!(tiles(levels.last().unwrap()), vec![1]);
     }
 
