@@ -1,0 +1,13 @@
+// Files allowed to have uncovered lines, and why. Everything else must
+// be covered line for line (D-27); `cargo xtask coverage` fails
+// otherwise.
+[
+    (
+        file: "apps/desktop/src/window.rs",
+        reason: "Translating real keyboard, mouse and resize events: winit cannot construct them, so only a person or a display robot can. The window opens and draws in a test when ANTWIKA_DISPLAY_TESTS=1.",
+    ),
+    (
+        file: "xtask/src/main.rs",
+        reason: "Runs cargo, rustup and wasm-bindgen; what it decides is in xtask/src/lib.rs and tested.",
+    ),
+]

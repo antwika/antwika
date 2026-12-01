@@ -20,6 +20,7 @@ members = [
     "apps/desktop",
     "apps/inspector",
     "apps/web",
+    "xtask",
     "packages/games/logic-gates/components",
     "packages/games/logic-gates/systems/nand",
     "packages/games/logic-gates/systems/clock-source",
@@ -62,6 +63,7 @@ tempfile = "3"
 wgpu = "30"
 winit = "0.30"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [workspace.lints.rust]
 unused = { level = "deny", priority = -1 }

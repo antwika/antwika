@@ -1,0 +1,39 @@
+// Which workspace crate may depend on which (D-35, boundaries.md).
+// `cargo xtask check-boundaries` compares this with `cargo metadata`.
+//
+// A name ending in `*` matches every crate that starts with the rest.
+// Normal dependencies must be listed under `may_use`; build dependencies
+// under `build`. Dev-dependencies may be any crate that is not an app.
+// Nothing may depend on an app, and `dev_only` crates only as a
+// dev-dependency. Every workspace crate needs a rule.
+(
+    apps: ["antwika-cli", "antwika-desktop", "antwika-inspector", "antwika-web"],
+    dev_only: ["antwika-test-kit"],
+    rules: [
+        (crates: "antwika-domain", may_use: []),
+        (crates: "antwika-ports", may_use: ["antwika-domain"]),
+        (crates: "antwika-use-cases", may_use: ["antwika-domain", "antwika-ports"]),
+        (crates: "antwika-abi", may_use: ["antwika-domain", "antwika-ports"]),
+        (crates: "antwika-host-*", may_use: ["antwika-abi", "antwika-domain", "antwika-ports"]),
+        (crates: "antwika-schema", may_use: ["antwika-domain"]),
+        (crates: "antwika-codegen", may_use: ["antwika-domain", "antwika-schema"]),
+        (crates: "antwika-composition", may_use: ["antwika-domain", "antwika-ports", "antwika-schema", "antwika-use-cases"]),
+        (crates: "antwika-compute-wgpu", may_use: ["antwika-domain", "antwika-ports"]),
+        (crates: "antwika-render-wgpu", may_use: ["antwika-domain"]),
+        (crates: "antwika-storage-*", may_use: ["antwika-domain", "antwika-ports"]),
+        (crates: "antwika-shell", may_use: ["antwika-composition", "antwika-domain", "antwika-ports", "antwika-render-wgpu", "antwika-storage-fs", "antwika-use-cases"]),
+        (crates: "antwika-test-kit", may_use: ["antwika-domain", "antwika-ports"]),
+        (crates: "logic-gates-components", may_use: ["antwika-abi", "antwika-domain"], build: ["antwika-codegen"]),
+        (crates: "logic-gates-*", may_use: ["antwika-abi", "antwika-domain", "logic-gates-components"]),
+        (crates: "antwika-cli", may_use: ["antwika-*", "logic-gates-*"]),
+        (crates: "antwika-desktop", may_use: ["antwika-*", "logic-gates-*"]),
+        (crates: "antwika-inspector", may_use: ["antwika-*", "logic-gates-*"]),
+        (crates: "antwika-web", may_use: ["antwika-*", "logic-gates-*"]),
+        (crates: "xtask", may_use: []),
+    ],
+    // Crates that hold or change state: no floats (principle 4).
+    state: ["antwika-domain", "antwika-use-cases", "logic-gates-*"],
+    // Crates that define state types: no pointer-sized integers in their
+    // structs, which would differ between 32-bit WASM and 64-bit desktops.
+    state_types: ["antwika-domain", "logic-gates-components"],
+)

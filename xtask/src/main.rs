@@ -1,0 +1,261 @@
+//! `cargo xtask <task>`: build and check tasks (D-44). What each task
+//! decides is in the library; this file runs programs.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+use xtask::{boundaries, coverage, floats, plugins, serve};
+
+const USAGE: &str = "usage: cargo xtask <task>
+
+  plugins [--release] [--windows]   build the plugins into target/<profile>/plugins/
+  web [--release]                   build the web app into target/web/
+  serve                             serve target/web/ on http://localhost:8080
+  check-boundaries                  crates use only what boundaries.ron allows
+  check-floats                      state crates hold no floats
+  coverage                          every line is covered, apart from coverage.ron
+  check                             everything CI checks";
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the workspace")
+        .to_path_buf()
+}
+
+fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    eprintln!("$ {program} {}", args.join(" "));
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(root())
+        .status()
+        .map_err(|e| format!("{program}: {e}"))?;
+    status
+        .success()
+        .then_some(())
+        .ok_or_else(|| format!("{program} {} failed", args.join(" ")))
+}
+
+fn output(program: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new(program)
+        .args(args)
+        .current_dir(root())
+        .output()
+        .map_err(|e| format!("{program}: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{program} {} failed:\n{}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn workspace() -> Result<(boundaries::Boundaries, Vec<boundaries::Package>), String> {
+    let rules = boundaries::parse(
+        &std::fs::read_to_string(root().join("boundaries.ron")).map_err(|e| e.to_string())?,
+    )?;
+    let metadata = output("cargo", &["metadata", "--format-version", "1", "--no-deps"])?;
+    Ok((rules, boundaries::packages(&metadata)?))
+}
+
+fn report(task: &str, problems: Vec<String>) -> Result<(), String> {
+    if problems.is_empty() {
+        eprintln!("{task}: ok");
+        return Ok(());
+    }
+    Err(format!("{task}:\n  {}", problems.join("\n  ")))
+}
+
+fn check_boundaries() -> Result<(), String> {
+    let (rules, packages) = workspace()?;
+    report("check-boundaries", boundaries::check(&rules, &packages))
+}
+
+fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rust_files(&path, files);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            files.push(path);
+        }
+    }
+}
+
+fn check_floats() -> Result<(), String> {
+    let (rules, packages) = workspace()?;
+    let mut problems = Vec::new();
+    for package in packages
+        .iter()
+        .filter(|p| rules.state.iter().any(|s| boundaries::matches(s, &p.name)))
+    {
+        let mut files = Vec::new();
+        rust_files(&Path::new(&package.dir).join("src"), &mut files);
+        files.sort();
+        for file in files {
+            let source = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+            let relative = file
+                .strip_prefix(root())
+                .unwrap_or(&file)
+                .display()
+                .to_string();
+            let types = rules
+                .state_types
+                .iter()
+                .any(|s| boundaries::matches(s, &package.name));
+            problems.extend(floats::problems(&relative, &source, types));
+        }
+    }
+    report("check-floats", problems)
+}
+
+fn check_coverage() -> Result<(), String> {
+    let exceptions = coverage::parse(
+        &std::fs::read_to_string(root().join("coverage.ron")).map_err(|e| e.to_string())?,
+    )?;
+    let report_text = output(
+        "cargo",
+        &["llvm-cov", "--workspace", "--show-missing-lines"],
+    )?;
+    let root = root().display().to_string();
+    report(
+        "coverage",
+        coverage::uncovered(&report_text, &root, &exceptions),
+    )
+}
+
+fn build_plugins(release: bool, windows: bool) -> Result<(), String> {
+    let (_, packages) = workspace()?;
+    let dir = root()
+        .join("target")
+        .join(plugins::build_dir(windows, release));
+    std::fs::create_dir_all(dir.join("plugins")).map_err(|e| e.to_string())?;
+    for package in packages.iter().filter(|p| p.plugin) {
+        let mut args = vec!["build", "-p", &package.name, "--features", "export"];
+        if release {
+            args.push("--release");
+        }
+        if windows {
+            args.extend(["--target", plugins::WINDOWS]);
+        }
+        run("cargo", &args)?;
+        let file = plugins::library_file(&package.name, windows);
+        std::fs::copy(dir.join(&file), dir.join("plugins").join(&file))
+            .map_err(|e| format!("{file}: {e}"))?;
+    }
+    eprintln!("plugins in {}", dir.join("plugins").display());
+    Ok(())
+}
+
+fn build_web(release: bool) -> Result<(), String> {
+    let mut args = vec![
+        "build",
+        "-p",
+        "antwika-web",
+        "--target",
+        "wasm32-unknown-unknown",
+    ];
+    if release {
+        args.push("--release");
+    }
+    run("cargo", &args)?;
+    let profile = if release { "release" } else { "debug" };
+    let wasm = format!("target/wasm32-unknown-unknown/{profile}/antwika_web.wasm");
+    run(
+        "wasm-bindgen",
+        &[
+            "--target",
+            "web",
+            "--no-typescript",
+            "--out-dir",
+            "target/web",
+            &wasm,
+        ],
+    )?;
+    std::fs::copy(
+        root().join("apps/web/static/index.html"),
+        root().join("target/web/index.html"),
+    )
+    .map_err(|e| e.to_string())?;
+    eprintln!("web app in {}", root().join("target/web").display());
+    Ok(())
+}
+
+fn serve_web() -> Result<(), String> {
+    let listener = std::net::TcpListener::bind("127.0.0.1:8080").map_err(|e| e.to_string())?;
+    eprintln!("serving target/web/ on http://localhost:8080");
+    for stream in listener.incoming().flatten() {
+        let mut stream = stream;
+        let mut line = String::new();
+        let _ = BufReader::new(&stream).read_line(&mut line);
+        let file = serve::requested(&line).map(|path| root().join("target/web").join(path));
+        let response = match file.and_then(|path| Some((std::fs::read(&path).ok()?, path))) {
+            Some((body, path)) => {
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    serve::content_type(&path.to_string_lossy()),
+                    body.len()
+                );
+                [header.into_bytes(), body].concat()
+            }
+            None => {
+                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
+            }
+        };
+        let _ = stream.write_all(&response);
+    }
+    Ok(())
+}
+
+fn check() -> Result<(), String> {
+    run("cargo", &["fmt", "--all", "--check"])?;
+    run(
+        "cargo",
+        &[
+            "clippy",
+            "--workspace",
+            "--all-targets",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    check_boundaries()?;
+    check_floats()?;
+    run("cargo", &["test", "--workspace"])?;
+    check_coverage()?;
+    run(
+        "cargo",
+        &[
+            "build",
+            "-p",
+            "antwika-web",
+            "--target",
+            "wasm32-unknown-unknown",
+        ],
+    )
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let result = match args.first().map(String::as_str) {
+        Some("plugins") => build_plugins(flag("--release"), flag("--windows")),
+        Some("web") => build_web(flag("--release")),
+        Some("serve") => serve_web(),
+        Some("check-boundaries") => check_boundaries(),
+        Some("check-floats") => check_floats(),
+        Some("coverage") => check_coverage(),
+        Some("check") => check(),
+        _ => Err(USAGE.to_string()),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
