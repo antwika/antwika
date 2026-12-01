@@ -1,5 +1,6 @@
 //! What a CPU kernel receives, and the safe API plugin authors write
 //! kernels with.
+pub mod bridge;
 mod context;
 mod cpu_kernel;
 mod kernel;

@@ -38,6 +38,8 @@ fn writes_screenshots() {
 
 #[test]
 fn refuses_bad_starts() {
+    let engine = run(&["--composition", SINGLE_CLOCK, "--engine", "/nonexistent"]).unwrap_err();
+    assert!(engine.starts_with("NotFound"), "{engine}");
     assert!(
         run(&[])
             .unwrap_err()

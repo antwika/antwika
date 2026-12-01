@@ -10,6 +10,7 @@ pub mod command_words;
 pub mod descriptor;
 pub mod host;
 pub mod kernel;
+pub mod runtime;
 
 /// The ABI version this crate speaks. A plugin built for another
 /// version is refused.

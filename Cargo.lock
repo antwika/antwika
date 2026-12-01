@@ -116,6 +116,7 @@ dependencies = [
 name = "antwika-composition"
 version = "0.1.0"
 dependencies = [
+ "antwika-abi",
  "antwika-domain",
  "antwika-host-static",
  "antwika-ports",
@@ -142,12 +143,15 @@ dependencies = [
 name = "antwika-desktop"
 version = "0.1.0"
 dependencies = [
+ "antwika-abi",
  "antwika-composition",
  "antwika-compute-wgpu",
  "antwika-domain",
+ "antwika-engine",
  "antwika-host-native",
  "antwika-host-static",
  "antwika-ports",
+ "antwika-runtime",
  "antwika-shell",
  "antwika-storage-fs",
  "logic-gates-nand",
@@ -168,12 +172,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "antwika-engine"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-use-cases",
+]
+
+[[package]]
 name = "antwika-host-native"
 version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
  "antwika-ports",
+ "antwika-runtime",
  "libloading 0.9.1",
  "tempfile",
 ]
@@ -221,6 +236,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "antwika-runtime"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-composition",
+ "antwika-domain",
+ "antwika-engine",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "logic-gates-nand",
+ "logic-gates-segment-display",
+]
+
+[[package]]
 name = "antwika-schema"
 version = "0.1.0"
 dependencies = [
@@ -232,15 +262,17 @@ dependencies = [
 name = "antwika-shell"
 version = "0.1.0"
 dependencies = [
+ "antwika-abi",
  "antwika-composition",
  "antwika-compute-wgpu",
  "antwika-domain",
+ "antwika-engine",
  "antwika-host-static",
  "antwika-ports",
  "antwika-render-wgpu",
+ "antwika-runtime",
  "antwika-storage-fs",
  "antwika-test-kit",
- "antwika-use-cases",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -285,7 +317,9 @@ name = "antwika-web"
 version = "0.1.0"
 dependencies = [
  "antwika-composition",
+ "antwika-engine",
  "antwika-host-static",
+ "antwika-runtime",
  "antwika-shell",
  "antwika-storage-web",
  "console_error_panic_hook",

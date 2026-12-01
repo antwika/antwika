@@ -1,0 +1,85 @@
+//! What a composition says about its instance, besides tick 0.
+
+/// The composition's name, plugins, appearance file and tick rate,
+/// sent across as `key=value` lines.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Manifest {
+    /// The instance's name.
+    pub name: String,
+    /// The plugins to load, by name.
+    pub plugins: Vec<String>,
+    /// The appearance file's path, resolved, if any.
+    pub appearance: Option<String>,
+    /// Ticks per second at normal speed.
+    pub ticks_per_second: u32,
+}
+
+impl Manifest {
+    /// The text form.
+    #[must_use]
+    pub fn encode(&self) -> String {
+        let mut text = format!(
+            "name={}\nticks_per_second={}\n",
+            self.name, self.ticks_per_second
+        );
+        if let Some(appearance) = &self.appearance {
+            text.push_str(&format!("appearance={appearance}\n"));
+        }
+        for plugin in &self.plugins {
+            text.push_str(&format!("plugin={plugin}\n"));
+        }
+        text
+    }
+
+    /// Reads the text form; unknown keys are ignored.
+    ///
+    /// # Errors
+    ///
+    /// A line without `=`, or a tick rate that is not a number.
+    pub fn decode(text: &str) -> Result<Self, String> {
+        let mut manifest = Self::default();
+        for line in text.lines() {
+            let (key, value) = line
+                .split_once('=')
+                .ok_or_else(|| format!("manifest line `{line}`"))?;
+            match key {
+                "name" => manifest.name = value.to_string(),
+                "ticks_per_second" => {
+                    manifest.ticks_per_second =
+                        value.parse().map_err(|_| format!("tick rate `{value}`"))?;
+                }
+                "appearance" => manifest.appearance = Some(value.to_string()),
+                "plugin" => manifest.plugins.push(value.to_string()),
+                _ => {}
+            }
+        }
+        Ok(manifest)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips() {
+        let manifest = Manifest {
+            name: "n".into(),
+            plugins: vec!["a".into(), "b".into()],
+            appearance: Some("x/y.ron".into()),
+            ticks_per_second: 60,
+        };
+        assert_eq!(Manifest::decode(&manifest.encode()), Ok(manifest));
+        let plain = Manifest {
+            name: "p".into(),
+            ..Manifest::default()
+        };
+        assert_eq!(Manifest::decode(&plain.encode()), Ok(plain));
+        assert_eq!(
+            Manifest::decode("future=1\n").map(|m| m.ticks_per_second),
+            Ok(0)
+        );
+        assert!(Manifest::decode("nope").is_err());
+        assert!(Manifest::decode("ticks_per_second=x").is_err());
+    }
+}

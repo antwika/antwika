@@ -7,16 +7,19 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-antwika-composition.workspace = true
+antwika-abi.workspace = true
 antwika-domain.workspace = true
 antwika-ports.workspace = true
 antwika-render-wgpu.workspace = true
+antwika-runtime.workspace = true
 antwika-storage-fs.workspace = true
-antwika-use-cases.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
+antwika-composition.workspace = true
+antwika-domain.workspace = true
 antwika-compute-wgpu.workspace = true
+antwika-engine.workspace = true
 antwika-host-static.workspace = true
 antwika-test-kit.workspace = true
 logic-gates-nand.workspace = true

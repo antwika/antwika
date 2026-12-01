@@ -1,15 +1,16 @@
 //! A running instance: pacing, pausing, speed, saves, replays and hot
-//! swaps. No window here, so all of it is tested headless.
+//! swaps of plugins and of the engine itself. The session talks to the
+//! engine only through its C table (D-42), and holds no state of its own
+//! besides a decoded copy of the world for drawing.
 
-use antwika_composition::{Instance, rewire};
-use antwika_domain::snapshot::{SnapshotHash, decode, encode, to_texture};
+use antwika_abi::runtime::{Manifest, RawPlugin, RawPluginHost};
+use antwika_domain::snapshot::{SnapshotHash, decode, to_texture};
 use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
-use antwika_ports::plugin_host::PluginHost;
+use antwika_ports::data_source::DataSource;
 use antwika_ports::storage::Storage;
-use antwika_use_cases::replay::replay;
-use antwika_use_cases::tick::run_tick;
-use antwika_use_cases::wiring::Schedule;
+use antwika_runtime::{EngineInstance, Runtime};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Speeds as a fraction of the composition's tick rate.
@@ -29,6 +30,9 @@ const NORMAL: usize = 3;
 const MAX_TICKS_PER_FRAME: u32 = 256;
 const SNAPSHOT: &str = "snapshot.bin";
 const TEXTURE: &str = "snapshot.png";
+
+/// Makes a runtime: once at the start, and again for each engine reload.
+pub type RuntimeLoader = Box<dyn FnMut() -> Result<Runtime, String>>;
 
 /// What the player asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,42 +55,81 @@ pub enum Action {
     Replay,
     /// Load the plugins again and swap them in (D-18).
     Reload,
+    /// Load the engine and composition libraries again and move the state
+    /// into a new engine instance (D-18).
+    ReloadEngine,
 }
 
 /// A running instance.
 pub struct Session {
-    instance: Instance,
+    // The engine instance must be dropped before its runtime.
+    engine: EngineInstance,
+    runtime: Runtime,
+    loader: RuntimeLoader,
+    manifest: Manifest,
     world: World,
-    schedule: Schedule,
-    compute: Option<Box<dyn Compute>>,
+    host: Box<dyn RawPluginHost>,
     storage: Box<dyn Storage>,
-    host: Box<dyn PluginHost>,
-    saved: Option<World>,
+    compute: Option<Arc<dyn Compute>>,
+    saved: Option<Vec<u8>>,
     paused: bool,
     speed: usize,
     backlog: Duration,
 }
 
+fn decoded(snapshot: &[u8]) -> Result<World, String> {
+    decode(snapshot).map_err(|error| format!("snapshot: {error:?}"))
+}
+
+fn hash(snapshot: &[u8]) -> SnapshotHash {
+    SnapshotHash::of(snapshot)
+}
+
+fn agreement(same: bool) -> &'static str {
+    if same {
+        "same state"
+    } else {
+        "different state"
+    }
+}
+
 impl Session {
-    /// Starts at the instance's tick 0, running at normal speed.
-    #[must_use]
-    pub fn new(instance: Instance, storage: Box<dyn Storage>, host: Box<dyn PluginHost>) -> Self {
-        Self {
-            world: instance.world.clone(),
-            schedule: instance.schedule.clone(),
-            instance,
-            compute: None,
-            storage,
+    /// Loads a runtime, composes the instance at `path`, and starts it at
+    /// tick 0 with the plugins its manifest names, at normal speed.
+    ///
+    /// # Errors
+    ///
+    /// A runtime, composition or plugin that does not load, or wiring that
+    /// fails.
+    pub fn new(
+        mut loader: RuntimeLoader,
+        path: &str,
+        data: &dyn DataSource,
+        mut host: Box<dyn RawPluginHost>,
+        storage: Box<dyn Storage>,
+    ) -> Result<Self, String> {
+        let runtime = loader()?;
+        let (snapshot, manifest) = runtime.compose(path, data)?;
+        let engine = start(&runtime, &snapshot, host.as_mut(), &manifest, None)?;
+        Ok(Self {
+            engine,
+            runtime,
+            loader,
+            world: decoded(&snapshot)?,
+            manifest,
             host,
+            storage,
+            compute: None,
             saved: None,
             paused: false,
             speed: NORMAL,
             backlog: Duration::ZERO,
-        }
+        })
     }
 
-    /// Gives systems placed on the GPU a GPU.
-    pub fn set_compute(&mut self, compute: Box<dyn Compute>) {
+    /// Gives systems placed on the GPU a GPU, now and after engine reloads.
+    pub fn set_compute(&mut self, compute: Arc<dyn Compute>) {
+        self.engine.set_compute(Arc::clone(&compute));
         self.compute = Some(compute);
     }
 
@@ -96,10 +139,10 @@ impl Session {
         &self.world
     }
 
-    /// The instance, as composed.
+    /// What the composition said.
     #[must_use]
-    pub fn instance(&self) -> &Instance {
-        &self.instance
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
     }
 
     /// Whether ticking is paused.
@@ -120,16 +163,13 @@ impl Session {
         let state = if self.paused { " · paused" } else { "" };
         format!(
             "{} · tick {} · {speed}{state}",
-            self.instance.composition.name,
+            self.manifest.name,
             self.world.tick()
         )
     }
 
-    fn tick(&mut self) -> Result<(), String> {
-        let compute = self.compute.as_deref();
-        self.world = run_tick(&self.world, &self.schedule, compute)
-            .map_err(|error| format!("{error:?}"))?
-            .world;
+    fn refresh(&mut self) -> Result<(), String> {
+        self.world = decoded(&self.engine.snapshot())?;
         Ok(())
     }
 
@@ -139,7 +179,8 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn run(&mut self, count: u64) -> Result<(), String> {
-        (0..count).try_for_each(|_| self.tick())
+        self.engine.tick(count)?;
+        self.refresh()
     }
 
     /// Runs the ticks due after `elapsed` of real time, at most
@@ -154,23 +195,21 @@ impl Session {
             return Ok(0);
         }
         let (num, den) = SPEEDS[self.speed];
-        let per_second = u64::from(self.instance.composition.ticks_per_second.max(1)) * num;
+        let per_second = u64::from(self.manifest.ticks_per_second.max(1)) * num;
         let interval = Duration::from_nanos(1_000_000_000 * den / per_second);
         self.backlog += elapsed;
-        let mut ran = 0;
-        while self.backlog >= interval && ran < MAX_TICKS_PER_FRAME {
+        let mut due = 0;
+        while self.backlog >= interval && due < MAX_TICKS_PER_FRAME {
             self.backlog -= interval;
-            self.tick()?;
-            ran += 1;
+            due += 1;
         }
-        if ran == MAX_TICKS_PER_FRAME {
+        if due == MAX_TICKS_PER_FRAME {
             self.backlog = Duration::ZERO;
         }
-        Ok(ran)
-    }
-
-    fn hash(world: &World) -> SnapshotHash {
-        SnapshotHash::of(&encode(world))
+        if due > 0 {
+            self.run(u64::from(due))?;
+        }
+        Ok(due)
     }
 
     /// Does what the player asked; returns a message to show.
@@ -188,7 +227,7 @@ impl Session {
                 if !self.paused {
                     return Err("pause first, then step".into());
                 }
-                self.tick()?;
+                self.run(1)?;
                 Ok(format!("stepped to tick {}", self.world.tick()))
             }
             Action::Faster | Action::Slower => {
@@ -199,55 +238,94 @@ impl Session {
                 Ok(self.status())
             }
             Action::Save => {
+                let snapshot = self.engine.snapshot();
                 self.storage
-                    .write(SNAPSHOT, &encode(&self.world))
+                    .write(SNAPSHOT, &snapshot)
                     .map_err(|error| error.0)?;
-                self.saved = Some(self.world.clone());
+                self.saved = Some(snapshot);
                 Ok(format!("saved tick {} to {SNAPSHOT}", self.world.tick()))
             }
             Action::SaveTexture => {
                 let texture =
-                    to_texture(&encode(&self.world)).map_err(|error| format!("{error:?}"))?;
+                    to_texture(&self.engine.snapshot()).map_err(|error| format!("{error:?}"))?;
                 let png = antwika_storage_fs::encode_png(&texture)?;
                 self.storage.write(TEXTURE, &png).map_err(|error| error.0)?;
                 Ok(format!("saved tick {} to {TEXTURE}", self.world.tick()))
             }
             Action::Load => {
-                let bytes = self.storage.read(SNAPSHOT).map_err(|error| error.0)?;
-                let world = decode(&bytes).map_err(|error| format!("{SNAPSHOT}: {error:?}"))?;
-                self.schedule = rewire(&self.instance, &world, self.host.as_mut())
-                    .map_err(|error| error.to_string())?;
-                self.saved = Some(world.clone());
-                self.world = world;
+                let snapshot = self.storage.read(SNAPSHOT).map_err(|error| error.0)?;
+                self.engine
+                    .load(&snapshot)
+                    .map_err(|error| format!("{SNAPSHOT}: {error}"))?;
+                self.saved = Some(snapshot);
+                self.refresh()?;
                 Ok(format!("loaded tick {}", self.world.tick()))
             }
             Action::Replay => {
                 let saved = self.saved.clone().ok_or("save first, then replay")?;
-                let ticks = self.world.tick().saturating_sub(saved.tick());
-                let (schedule, compute) = (&self.schedule, self.compute.as_deref());
-                let replayed = replay(saved, vec![], ticks, schedule, compute).map_err(debug)?;
-                let same = Self::hash(&replayed) == Self::hash(&self.world);
+                let ticks = self.world.tick().saturating_sub(decoded(&saved)?.tick());
+                let compute = self.compute.as_ref();
+                let mut replayed = start(
+                    &self.runtime,
+                    &saved,
+                    self.host.as_mut(),
+                    &self.manifest,
+                    compute,
+                )?;
+                replayed.tick(ticks)?;
+                let same = hash(&replayed.snapshot()) == hash(&self.engine.snapshot());
                 Ok(format!("replayed {ticks} ticks: {}", agreement(same)))
             }
             Action::Reload => {
-                self.schedule = rewire(&self.instance, &self.world, self.host.as_mut())
-                    .map_err(|error| error.to_string())?;
+                self.engine
+                    .replace_plugins(raw_plugins(self.host.as_mut(), &self.manifest)?)?;
                 Ok(format!("reloaded plugins at tick {}", self.world.tick()))
+            }
+            Action::ReloadEngine => {
+                let runtime = (self.loader)()?;
+                let snapshot = self.engine.snapshot();
+                let compute = self.compute.as_ref();
+                let engine = start(
+                    &runtime,
+                    &snapshot,
+                    self.host.as_mut(),
+                    &self.manifest,
+                    compute,
+                )?;
+                self.engine = engine;
+                self.runtime = runtime;
+                Ok(format!("reloaded the engine at tick {}", self.world.tick()))
             }
         }
     }
 }
 
-fn debug(error: impl std::fmt::Debug) -> String {
-    format!("{error:?}")
+fn raw_plugins(
+    host: &mut dyn RawPluginHost,
+    manifest: &Manifest,
+) -> Result<Vec<RawPlugin>, String> {
+    manifest
+        .plugins
+        .iter()
+        .map(|name| host.raw(name).map_err(|error| format!("plugin: {error:?}")))
+        .collect()
 }
 
-fn agreement(same: bool) -> &'static str {
-    if same {
-        "same state"
-    } else {
-        "different state"
+/// A new engine instance at `snapshot`, with the manifest's plugins wired
+/// and the GPU lent, if any.
+fn start(
+    runtime: &Runtime,
+    snapshot: &[u8],
+    host: &mut dyn RawPluginHost,
+    manifest: &Manifest,
+    compute: Option<&Arc<dyn Compute>>,
+) -> Result<EngineInstance, String> {
+    let mut engine = runtime.engine(snapshot)?;
+    engine.replace_plugins(raw_plugins(host, manifest)?)?;
+    if let Some(compute) = compute {
+        engine.set_compute(Arc::clone(compute));
     }
+    Ok(engine)
 }
 
 #[cfg(test)]
@@ -258,6 +336,5 @@ mod tests {
     fn says_whether_states_agree() {
         assert_eq!(agreement(true), "same state");
         assert_eq!(agreement(false), "different state");
-        assert_eq!(debug("x"), "\"x\"");
     }
 }

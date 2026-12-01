@@ -95,7 +95,7 @@ static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
 #[cfg(not(no_entry))]
 #[unsafe(no_mangle)]
 pub extern "C" fn antwika_plugin_v1() -> *const PluginDescriptor {
-    &DESCRIPTOR
+    if cfg!(null_entry) { std::ptr::null() } else { &DESCRIPTOR }
 }
 
 #[cfg(no_entry)]

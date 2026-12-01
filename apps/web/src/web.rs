@@ -1,8 +1,7 @@
 //! The browser glue: a canvas, the event loop, and a GPU requested
 //! asynchronously, as browsers require.
 
-use antwika_shell::{Assets, Controls, Input, KeyName, Session, View, load_assets};
-use antwika_storage_web::MemoryStorage;
+use antwika_shell::{Assets, Controls, Input, KeyName, View, load_assets};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -53,13 +52,8 @@ pub fn start() {
 }
 
 fn run() -> Result<(), String> {
-    let instance = crate::instance()?;
-    let assets = load_assets(&instance, &crate::data())?;
-    let session = Session::new(
-        instance,
-        Box::new(MemoryStorage::default()),
-        Box::new(crate::host()),
-    );
+    let session = crate::session()?;
+    let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
     event_loop.spawn_app(App {
         controls: Controls::new(session),

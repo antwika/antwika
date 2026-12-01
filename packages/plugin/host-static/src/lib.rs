@@ -3,6 +3,7 @@
 
 use antwika_abi::descriptor::PluginDescriptor;
 use antwika_abi::host::load_descriptor;
+use antwika_abi::runtime::{RawPlugin, RawPluginHost};
 use antwika_domain::schema::SchemaHash;
 use antwika_ports::plugin_host::{LoadedPlugin, PluginError, PluginHost};
 use std::collections::BTreeMap;
@@ -28,6 +29,19 @@ impl StaticHost {
     pub fn with(mut self, name: &str, descriptor: DescriptorFn) -> Self {
         self.plugins.insert(name.to_string(), descriptor);
         self
+    }
+}
+
+impl RawPluginHost for StaticHost {
+    fn raw(&mut self, name: &str) -> Result<RawPlugin, PluginError> {
+        let descriptor = self
+            .plugins
+            .get(name)
+            .ok_or_else(|| PluginError::NotFound(name.to_string()))?;
+        Ok(RawPlugin {
+            descriptor: descriptor(),
+            library: None,
+        })
     }
 }
 
@@ -71,5 +85,7 @@ mod tests {
             host.load("other", &BTreeMap::new()).err(),
             Some(PluginError::NotFound("other".into()))
         );
+        assert!(std::ptr::eq(host.raw("empty").unwrap().descriptor, empty()));
+        assert!(host.raw("other").is_err());
     }
 }

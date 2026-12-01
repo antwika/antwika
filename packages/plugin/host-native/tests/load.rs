@@ -94,3 +94,53 @@ fn reports_libraries_that_cannot_be_loaded_or_copied() {
     ));
     assert_eq!(NativeHost::new(dir.path()).dir(), dir.path());
 }
+
+#[test]
+fn loads_engine_and_composition_libraries() {
+    let copies = tempfile::tempdir().unwrap();
+    let dir = |name: &str| format!("{}/{name}", env!("FIXTURE_DIR"));
+    assert!(
+        NativeHost::with_copies(dir("runtime"), copies.path())
+            .runtime()
+            .is_ok()
+    );
+    let old = NativeHost::with_copies(dir("runtime-old"), copies.path())
+        .runtime()
+        .err()
+        .unwrap();
+    assert!(old.contains("ABI 99"), "{old}");
+    let missing = NativeHost::with_copies(dir("nowhere"), copies.path())
+        .runtime()
+        .err()
+        .unwrap();
+    assert!(missing.starts_with("NotFound"), "{missing}");
+    // The engine is there but the composition is not.
+    let half = tempfile::tempdir().unwrap();
+    let engine = antwika_host_native::file_name("antwika_engine");
+    std::fs::copy(
+        format!("{}/{engine}", dir("runtime")),
+        half.path().join(&engine),
+    )
+    .unwrap();
+    assert!(
+        NativeHost::with_copies(half.path(), copies.path())
+            .runtime()
+            .is_err()
+    );
+}
+
+#[test]
+fn hands_out_raw_plugins() {
+    use antwika_abi::runtime::RawPluginHost;
+    let (mut host, _copies) = host();
+    let raw = host.raw("fixture").unwrap();
+    assert!(!raw.descriptor.is_null() && raw.library.is_some());
+    assert!(host.raw("missing").is_err());
+    assert_eq!(
+        host.raw("fixture_null").err(),
+        Some(PluginError::Invalid {
+            plugin: "fixture_null".into(),
+            reason: "null descriptor".into()
+        })
+    );
+}

@@ -1,0 +1,23 @@
+[package]
+name = "antwika-runtime"
+description = "The app's side of the engine and composition plugins: safe wrappers over their C tables"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-ports.workspace = true
+
+[dev-dependencies]
+antwika-composition.workspace = true
+antwika-domain.workspace = true
+antwika-engine.workspace = true
+antwika-host-static.workspace = true
+antwika-test-kit.workspace = true
+logic-gates-nand.workspace = true
+logic-gates-segment-display.workspace = true
+
+[lints]
+workspace = true

@@ -7,6 +7,9 @@ pub struct Options {
     pub composition: Option<String>,
     /// The folder of native plugins, if not the built-in ones.
     pub plugins: Option<String>,
+    /// The folder of the engine and composition libraries, if not the
+    /// built-in ones.
+    pub engine: Option<String>,
     /// The folder saves go to.
     pub saves: String,
     /// Where to write a screenshot instead of opening a window.
@@ -33,6 +36,7 @@ impl Options {
         let mut options = Self {
             composition: None,
             plugins: None,
+            engine: None,
             saves: ".".into(),
             screenshot: None,
             ticks: 0,
@@ -52,6 +56,7 @@ impl Options {
             match flag.as_str() {
                 "--composition" => options.composition = Some(value.clone()),
                 "--plugins" => options.plugins = Some(value.clone()),
+                "--engine" => options.engine = Some(value.clone()),
                 "--saves" => options.saves = value.clone(),
                 "--screenshot" => options.screenshot = Some(value.clone()),
                 "--ticks" => options.ticks = value.parse().map_err(|_| bad())?,
@@ -87,6 +92,8 @@ mod tests {
             "c",
             "--plugins",
             "p",
+            "--engine",
+            "e",
             "--saves",
             "s",
             "--screenshot",
@@ -105,6 +112,7 @@ mod tests {
         .unwrap();
         assert_eq!(options.composition.as_deref(), Some("c"));
         assert_eq!(options.plugins.as_deref(), Some("p"));
+        assert_eq!(options.engine.as_deref(), Some("e"));
         assert_eq!(options.saves, "s");
         assert_eq!(options.screenshot.as_deref(), Some("o.png"));
         assert_eq!((options.ticks, options.size), (9, (64, 32)));

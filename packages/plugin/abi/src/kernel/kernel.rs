@@ -161,7 +161,7 @@ unsafe fn column(view: &ColumnView) -> ColumnRef<'_> {
 /// # Safety
 ///
 /// A non-null pointer must be valid and unaliased for `len` words.
-unsafe fn slice_mut<'a>(ptr: *mut u32, len: u32) -> &'a mut [u32] {
+pub(crate) unsafe fn slice_mut<'a>(ptr: *mut u32, len: u32) -> &'a mut [u32] {
     if ptr.is_null() || len == 0 {
         return &mut [];
     }

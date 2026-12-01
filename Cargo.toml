@@ -4,9 +4,11 @@ members = [
     "packages/engine/domain",
     "packages/engine/ports",
     "packages/engine/use-cases",
+    "packages/engine/runtime",
     "packages/plugin/abi",
     "packages/plugin/host-static",
     "packages/plugin/host-native",
+    "packages/plugin/runtime",
     "packages/schema/model",
     "packages/schema/codegen",
     "packages/test-kit",
@@ -34,6 +36,7 @@ publish = false
 
 [workspace.dependencies]
 antwika-domain = { path = "packages/engine/domain" }
+antwika-engine = { path = "packages/engine/runtime" }
 antwika-ports = { path = "packages/engine/ports" }
 antwika-use-cases = { path = "packages/engine/use-cases" }
 antwika-abi = { path = "packages/plugin/abi" }
@@ -43,6 +46,7 @@ antwika-compute-wgpu = { path = "packages/adapters/compute-wgpu" }
 antwika-host-native = { path = "packages/plugin/host-native" }
 antwika-host-static = { path = "packages/plugin/host-static" }
 antwika-render-wgpu = { path = "packages/adapters/render-wgpu" }
+antwika-runtime = { path = "packages/plugin/runtime" }
 antwika-storage-fs = { path = "packages/adapters/storage-fs" }
 antwika-storage-web = { path = "packages/adapters/storage-web" }
 antwika-schema = { path = "packages/schema/model" }

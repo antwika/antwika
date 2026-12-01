@@ -1,0 +1,23 @@
+[package]
+name = "antwika-engine"
+description = "The engine as a plugin: instances made from snapshots, given systems, wired, ticked and saved, behind a C API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Exports the C entry point; on when built as a native plugin.
+export = []
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+antwika-ports.workspace = true
+antwika-use-cases.workspace = true
+
+[lints]
+workspace = true

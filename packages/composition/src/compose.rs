@@ -1,6 +1,7 @@
 //! Loads and wires an instance.
 
 use crate::{Composition, resolve};
+use antwika_abi::runtime::Manifest;
 use antwika_domain::schema::{ComponentSchema, SchemaHash};
 use antwika_domain::template::Template;
 use antwika_domain::world::World;
@@ -85,17 +86,14 @@ fn ron_files(data: &dyn DataSource, dir: &str) -> Result<Vec<String>, ComposeErr
         .collect())
 }
 
-/// Reads the composition at `path`, loads its schemas, plugins,
-/// templates and world, builds tick 0 and wires the systems.
+/// Reads the composition at `path` and its schemas, templates and world,
+/// and builds tick 0. Plugins are not loaded: whoever runs the instance
+/// loads the ones the manifest names, and the engine checks them.
 ///
 /// # Errors
 ///
 /// See [`ComposeError`].
-pub fn compose(
-    path: &str,
-    data: &dyn DataSource,
-    host: &mut dyn PluginHost,
-) -> Result<Instance, ComposeError> {
+pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manifest), ComposeError> {
     let composition: Composition = parse(data, path)?;
     let schema_dir = resolve(path, &composition.schemas);
     let mut schemas: Vec<ComponentSchema> = Vec::new();
@@ -107,17 +105,6 @@ pub fn compose(
             reason: error.0,
         })?;
         schemas.push(schema);
-    }
-    let hashes: BTreeMap<String, SchemaHash> = schemas
-        .iter()
-        .map(|schema| (schema.name.clone(), schema.hash()))
-        .collect();
-    let mut systems = Vec::new();
-    let mut plugins = Vec::new();
-    for name in &composition.plugins {
-        let plugin = host.load(name, &hashes).map_err(ComposeError::Plugin)?;
-        plugins.push(format!("{} {}", plugin.name, plugin.version));
-        systems.extend(plugin.systems);
     }
     let mut templates: Vec<Template> = ron_files(data, &resolve(path, &composition.templates))?
         .iter()
@@ -134,6 +121,44 @@ pub fn compose(
         composition.systems.clone(),
     )
     .map_err(ComposeError::Build)?;
+    let manifest = Manifest {
+        name: composition.name.clone(),
+        plugins: composition.plugins.clone(),
+        appearance: composition
+            .appearance
+            .as_deref()
+            .map(|relative| resolve(path, relative)),
+        ticks_per_second: composition.ticks_per_second,
+    };
+    Ok((world, manifest))
+}
+
+/// Composes an instance in one go, for tools that link the engine:
+/// [`compose_world`], then loading the manifest's plugins through `host`
+/// and wiring them.
+///
+/// # Errors
+///
+/// See [`ComposeError`].
+pub fn compose(
+    path: &str,
+    data: &dyn DataSource,
+    host: &mut dyn PluginHost,
+) -> Result<Instance, ComposeError> {
+    let composition: Composition = parse(data, path)?;
+    let (world, _) = compose_world(path, data)?;
+    let hashes: BTreeMap<String, SchemaHash> = world
+        .schemas()
+        .iter()
+        .map(|schema| (schema.name.clone(), schema.hash()))
+        .collect();
+    let mut systems = Vec::new();
+    let mut plugins = Vec::new();
+    for name in &composition.plugins {
+        let plugin = host.load(name, &hashes).map_err(ComposeError::Plugin)?;
+        plugins.push(format!("{} {}", plugin.name, plugin.version));
+        systems.extend(plugin.systems);
+    }
     let schedule = wire(&world, &systems).map_err(ComposeError::Wiring)?;
     Ok(Instance {
         path: path.to_string(),

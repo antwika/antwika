@@ -9,7 +9,7 @@ mod session;
 mod view;
 
 pub use controls::{Controls, Input, KeyName};
-pub use session::{Action, SPEEDS, Session};
+pub use session::{Action, RuntimeLoader, SPEEDS, Session};
 pub use view::{Assets, View, load_assets, screenshot};
 
 /// The size and framing of a screenshot.

@@ -1,7 +1,6 @@
 //! Loading what the world looks like, and drawing it.
 
 use crate::Framing;
-use antwika_composition::{Instance, resolve};
 use antwika_domain::world::World;
 use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, parse_appearance};
@@ -28,21 +27,16 @@ fn text(data: &dyn DataSource, path: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|_| format!("{path}: not UTF-8"))
 }
 
-/// Loads the appearance the composition names, and its tileset.
+/// Loads an appearance file and its tileset and atlas.
 ///
 /// # Errors
 ///
-/// No appearance in the composition, or a file that does not load.
-pub fn load_assets(instance: &Instance, data: &dyn DataSource) -> Result<Assets, String> {
-    let relative = instance
-        .composition
-        .appearance
-        .as_deref()
-        .ok_or("the composition names no appearance")?;
-    let appearance_path = resolve(&instance.path, relative);
-    let appearance = parse_appearance(&text(data, &appearance_path)?)
+/// No appearance, or a file that does not load.
+pub fn load_assets(appearance: Option<&str>, data: &dyn DataSource) -> Result<Assets, String> {
+    let appearance_path = appearance.ok_or("the composition names no appearance")?;
+    let appearance = parse_appearance(&text(data, appearance_path)?)
         .map_err(|e| format!("{appearance_path}: {e}"))?;
-    let tileset_path = resolve(&appearance_path, &appearance.tileset);
+    let tileset_path = resolve(appearance_path, &appearance.tileset);
     let tileset =
         parse_tileset(&text(data, &tileset_path)?).map_err(|e| format!("{tileset_path}: {e}"))?;
     let atlas_path = resolve(&tileset_path, &tileset.image);
@@ -55,6 +49,28 @@ pub fn load_assets(instance: &Instance, data: &dyn DataSource) -> Result<Assets,
         tileset,
         atlas,
     })
+}
+
+/// Joins `relative` to the folder of `file`, removing `.` and `..`.
+fn resolve(file: &str, relative: &str) -> String {
+    let joined = match file.rsplit_once('/') {
+        Some((dir, _)) if !relative.starts_with('/') => format!("{dir}/{relative}"),
+        _ => relative.to_string(),
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in joined.split('/') {
+        match part {
+            "." => {}
+            ".." if parts
+                .last()
+                .is_some_and(|last| *last != ".." && !last.is_empty()) =>
+            {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
 /// Draws `world` without a window, framed as asked.
@@ -136,5 +152,19 @@ impl View {
         self.renderer
             .upload(self.scene.bounds(), &self.scene.keys(world));
         self.renderer.draw(target, &self.camera, screen);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+
+    #[test]
+    fn resolves_paths_against_a_file() {
+        assert_eq!(resolve("a/b.ron", "../c"), "c");
+        assert_eq!(resolve("a/b.ron", "./c"), "a/c");
+        assert_eq!(resolve("x.ron", "t.ron"), "t.ron");
+        assert_eq!(resolve("a/b.ron", "/abs/t"), "/abs/t");
+        assert_eq!(resolve("../a/b.ron", "../../c"), "../../c");
     }
 }

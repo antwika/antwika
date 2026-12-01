@@ -11,12 +11,15 @@ name = "antwika-desktop"
 path = "src/main.rs"
 
 [dependencies]
+antwika-abi.workspace = true
 antwika-composition.workspace = true
 antwika-compute-wgpu.workspace = true
 antwika-domain.workspace = true
+antwika-engine.workspace = true
 antwika-host-native.workspace = true
 antwika-host-static.workspace = true
 antwika-ports.workspace = true
+antwika-runtime.workspace = true
 antwika-shell.workspace = true
 antwika-storage-fs.workspace = true
 logic-gates-nand.workspace = true

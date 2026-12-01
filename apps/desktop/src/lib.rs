@@ -6,29 +6,33 @@ mod window;
 
 pub use options::Options;
 
-use antwika_composition::compose;
+use antwika_abi::runtime::RawPluginHost;
 use antwika_host_native::NativeHost;
 use antwika_host_static::StaticHost;
-use antwika_ports::plugin_host::PluginHost;
-use antwika_shell::{Framing, Session, load_assets, screenshot};
+use antwika_runtime::Runtime;
+use antwika_shell::{Framing, RuntimeLoader, Session, load_assets, screenshot};
 use antwika_storage_fs::{FsData, FsStorage};
 
 /// How to use the app.
 pub const USAGE: &str = "usage:
-  antwika-desktop --composition <file> [--plugins <dir>] [--saves <dir>]
+  antwika-desktop --composition <file> [--plugins <dir>] [--engine <dir>]
+                  [--saves <dir>]
   antwika-desktop --composition <file> --screenshot <out.png> [--ticks <n>]
                   [--size <width>x<height>] [--zoom <pixels per tile>]
                   [--center <x>,<y>]
 
-Without --plugins the app uses the plugins built into it; with it, it
-loads them from that folder (build them with `cargo xtask plugins`), and
-F6 loads them again. --screenshot draws the state after --ticks ticks to
-a PNG without opening a window.
+Without --plugins the app uses the system plugins built into it, and
+without --engine its built-in engine and composition; with them, it
+loads those libraries from the folder (build them with `cargo xtask
+plugins`). F6 loads the plugins again and F7 the engine, keeping the
+state. --screenshot draws the state after --ticks ticks to a PNG
+without opening a window.
 
 keys: drag or arrows to pan, wheel or +/- to zoom, Home to fit,
       Space to pause, . to step, [ and ] for speed,
       F5 to save, Shift+F5 to save a state texture, F9 to load,
-      F10 to replay from the save, F6 to reload plugins, Esc to quit";
+      F10 to replay from the save, F6 to reload plugins,
+      F7 to reload the engine, Esc to quit";
 
 /// The plugins this app has built in.
 #[must_use]
@@ -41,10 +45,18 @@ pub fn built_in() -> StaticHost {
         )
 }
 
-fn host(options: &Options) -> Box<dyn PluginHost> {
+fn host(options: &Options) -> Box<dyn RawPluginHost> {
     match &options.plugins {
         Some(dir) => Box::new(NativeHost::new(dir)),
         None => Box::new(built_in()),
+    }
+}
+
+/// Loads the engine from `--engine`'s folder, or uses the built-in one.
+fn loader(options: &Options) -> RuntimeLoader {
+    match options.engine.clone() {
+        Some(dir) => Box::new(move || NativeHost::new(&dir).runtime()),
+        None => Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api())),
     }
 }
 
@@ -58,11 +70,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let Some(path) = options.composition.clone() else {
         return Err(format!("--composition is required\n\n{USAGE}"));
     };
-    let mut host = host(&options);
-    let instance = compose(&path, &FsData, host.as_mut()).map_err(|error| error.to_string())?;
-    let assets = load_assets(&instance, &FsData)?;
     let storage = Box::new(FsStorage::new(&options.saves));
-    let mut session = Session::new(instance, storage, host);
+    let mut session = Session::new(loader(&options), &path, &FsData, host(&options), storage)?;
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData)?;
     if let Some(out) = &options.screenshot {
         session.run(options.ticks)?;
         let framing = Framing {

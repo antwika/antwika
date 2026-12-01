@@ -10,9 +10,11 @@ publish.workspace = true
 antwika-abi.workspace = true
 antwika-domain.workspace = true
 antwika-ports.workspace = true
+antwika-runtime.workspace = true
 libloading.workspace = true
 
 [dev-dependencies]
+antwika-abi.workspace = true
 tempfile.workspace = true
 
 [lints]

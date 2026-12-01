@@ -9,12 +9,11 @@ fn main() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/plugin.rs");
     println!("cargo::rerun-if-changed={}", source.display());
     println!("cargo::rustc-env=FIXTURE_DIR={out}");
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/runtime.rs");
+    println!("cargo::rerun-if-changed={}", runtime.display());
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
-    for (name, cfg) in [
-        ("fixture", None),
-        ("fixture_old", Some("wrong_abi")),
-        ("fixture_empty", Some("no_entry")),
-    ] {
+    let compile = |source: &Path, name: &str, dir: &str, cfgs: &[&str]| {
+        std::fs::create_dir_all(dir).expect("a fixture folder");
         let mut command = Command::new(&rustc);
         command
             .args([
@@ -26,13 +25,34 @@ fn main() {
                 "--crate-name",
                 name,
                 "--out-dir",
-                &out,
+                dir,
             ])
-            .arg(&source);
-        if let Some(cfg) = cfg {
+            .arg(source);
+        for cfg in cfgs {
             command.args(["--cfg", cfg]);
         }
-        let status = command.status().expect("rustc runs");
-        assert!(status.success(), "the fixture {name} compiles");
+        assert!(
+            command.status().expect("rustc runs").success(),
+            "the fixture {name} compiles"
+        );
+    };
+    for (name, cfgs) in [
+        ("fixture", &[][..]),
+        ("fixture_old", &["wrong_abi"][..]),
+        ("fixture_empty", &["no_entry"][..]),
+        ("fixture_null", &["null_entry"][..]),
+    ] {
+        compile(&source, name, &out, cfgs);
+    }
+    // Engine and composition libraries, for the current ABI and an old one.
+    for (dir, extra) in [("runtime", &[][..]), ("runtime-old", &["wrong_abi"][..])] {
+        let dir = format!("{out}/{dir}");
+        compile(
+            &runtime,
+            "antwika_engine",
+            &dir,
+            &[&["engine"][..], extra].concat(),
+        );
+        compile(&runtime, "antwika_composition", &dir, extra);
     }
 }

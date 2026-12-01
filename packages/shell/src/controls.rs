@@ -15,6 +15,8 @@ pub enum KeyName {
     F5,
     /// Reload plugins.
     F6,
+    /// Reload the engine.
+    F7,
     /// Load.
     F9,
     /// Replay.
@@ -93,6 +95,7 @@ impl Controls {
                 KeyName::F5 if self.shift => self.act(Action::SaveTexture),
                 KeyName::F5 => self.act(Action::Save),
                 KeyName::F6 => self.act(Action::Reload),
+                KeyName::F7 => self.act(Action::ReloadEngine),
                 KeyName::F9 => self.act(Action::Load),
                 KeyName::F10 => self.act(Action::Replay),
                 KeyName::Home => view.fit(screen),

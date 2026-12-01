@@ -1,10 +1,22 @@
-//! The session and the view, without a window.
+//! The session, the controls and the view, without a window. The session
+//! drives the engine through its C table, linked in.
 
-use antwika_composition::{Instance, compose};
+use antwika_abi::runtime::{RawPlugin, RawPluginHost};
 use antwika_host_static::StaticHost;
-use antwika_shell::{Action, Framing, SPEEDS, Session, load_assets, screenshot};
+use antwika_ports::plugin_host::PluginError;
+use antwika_runtime::Runtime;
+use antwika_shell::{
+    Action, Assets, Controls, Framing, Input, KeyName, RuntimeLoader, SPEEDS, Session, View,
+    load_assets, screenshot,
+};
 use antwika_storage_fs::{FsData, FsStorage};
+use antwika_test_kit::MemoryData;
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
+
+const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
+const APPEARANCE: &str = "../../packages/games/logic-gates/data/appearance.ron";
 
 fn built_in() -> StaticHost {
     StaticHost::new()
@@ -15,24 +27,50 @@ fn built_in() -> StaticHost {
         )
 }
 
-const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
-
-fn instance(path: &str) -> Instance {
-    compose(path, &FsData, &mut built_in()).unwrap()
+fn loader() -> RuntimeLoader {
+    Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api()))
 }
 
-fn session(saves: &std::path::Path) -> Session {
+fn session_at(path: &str, saves: &Path, host: impl RawPluginHost + 'static) -> Session {
     Session::new(
-        instance(SINGLE_CLOCK),
+        loader(),
+        path,
+        &FsData,
+        Box::new(host),
         Box::new(FsStorage::new(saves)),
-        Box::new(built_in()),
     )
+    .unwrap()
+}
+
+fn session(saves: &Path) -> Session {
+    session_at(SINGLE_CLOCK, saves, built_in())
+}
+
+fn assets() -> Assets {
+    load_assets(Some(APPEARANCE), &FsData).unwrap()
+}
+
+/// Serves plugins `left` times, then refuses.
+struct Flaky {
+    inner: StaticHost,
+    left: u32,
+}
+
+impl RawPluginHost for Flaky {
+    fn raw(&mut self, name: &str) -> Result<RawPlugin, PluginError> {
+        if self.left == 0 {
+            return Err(PluginError::NotFound(name.into()));
+        }
+        self.left -= 1;
+        self.inner.raw(name)
+    }
 }
 
 #[test]
 fn runs_at_the_composition_rate_and_speed() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path());
+    assert_eq!(session.manifest().appearance.as_deref(), Some(APPEARANCE));
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 30);
     assert_eq!(session.status(), "single-clock · tick 30 · 1x");
     session.act(Action::Slower).unwrap();
@@ -70,7 +108,7 @@ fn pauses_and_steps() {
 }
 
 #[test]
-fn saves_loads_and_replays_to_the_same_state() {
+fn saves_loads_replays_and_swaps_plugins_and_the_engine() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path());
     assert_eq!(
@@ -97,18 +135,69 @@ fn saves_loads_and_replays_to_the_same_state() {
         session.act(Action::Reload).unwrap(),
         "reloaded plugins at tick 50"
     );
-    assert_eq!(session.instance().composition.name, "single-clock");
+    assert_eq!(
+        session.act(Action::ReloadEngine).unwrap(),
+        "reloaded the engine at tick 50"
+    );
+    session.run(10).unwrap();
+    assert_eq!(session.world().tick(), 60);
 }
 
 #[test]
-fn reports_what_could_not_be_done() {
+fn refuses_to_start_without_a_runtime_composition_or_plugins() {
+    let dir = tempfile::tempdir().unwrap();
+    let storage = || Box::new(FsStorage::new(dir.path()));
+    let failing: RuntimeLoader = Box::new(|| Err("no engine".into()));
+    let error = Session::new(
+        failing,
+        SINGLE_CLOCK,
+        &FsData,
+        Box::new(built_in()),
+        storage(),
+    )
+    .err();
+    assert_eq!(error.as_deref(), Some("no engine"));
+    assert!(
+        Session::new(
+            loader(),
+            "/nonexistent.ron",
+            &FsData,
+            Box::new(built_in()),
+            storage()
+        )
+        .is_err()
+    );
+    let error = Session::new(
+        loader(),
+        SINGLE_CLOCK,
+        &FsData,
+        Box::new(StaticHost::new()),
+        storage(),
+    )
+    .err()
+    .unwrap();
+    assert!(error.starts_with("plugin: NotFound"), "{error}");
+}
+
+#[test]
+fn reports_what_could_not_be_done_and_keeps_running() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing");
-    let mut session = Session::new(
-        instance(SINGLE_CLOCK),
-        Box::new(FsStorage::new(&missing)),
-        Box::new(StaticHost::new()),
-    );
+    let mut calls = 0;
+    let loader: RuntimeLoader = Box::new(move || {
+        calls += 1;
+        if calls > 1 {
+            Err("the engine library is gone".into())
+        } else {
+            Runtime::linked(antwika_engine::api(), antwika_composition::api())
+        }
+    });
+    let host = Flaky {
+        inner: built_in(),
+        left: 2,
+    };
+    let storage = Box::new(FsStorage::new(&missing));
+    let mut session = Session::new(loader, SINGLE_CLOCK, &FsData, Box::new(host), storage).unwrap();
     assert!(session.act(Action::Save).is_err());
     assert!(session.act(Action::SaveTexture).is_err());
     assert!(session.act(Action::Load).is_err());
@@ -118,22 +207,27 @@ fn reports_what_could_not_be_done() {
             .unwrap_err()
             .starts_with("plugin:")
     );
+    assert_eq!(
+        session.act(Action::ReloadEngine).err().as_deref(),
+        Some("the engine library is gone")
+    );
     std::fs::create_dir(&missing).unwrap();
     std::fs::write(missing.join("snapshot.bin"), b"junk").unwrap();
     assert!(
         session
             .act(Action::Load)
             .unwrap_err()
-            .starts_with("snapshot.bin")
+            .starts_with("snapshot.bin: snapshot:")
     );
-    std::fs::remove_file(missing.join("snapshot.bin")).unwrap();
+    session.run(3).unwrap();
     session.act(Action::Save).unwrap();
     assert!(
         session
-            .act(Action::Load)
+            .act(Action::Replay)
             .unwrap_err()
             .starts_with("plugin:")
     );
+    assert_eq!(session.world().tick(), 3);
 }
 
 #[test]
@@ -149,76 +243,75 @@ fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
         );
     let path = dir.path().join("gpu.ron");
     std::fs::write(&path, composition).unwrap();
-    let mut session = Session::new(
-        instance(&path.to_string_lossy()),
-        Box::new(FsStorage::new(dir.path())),
-        Box::new(built_in()),
-    );
+    let mut session = session_at(&path.to_string_lossy(), dir.path(), built_in());
     assert!(session.run(1).is_err());
     assert!(session.advance(Duration::from_secs(1)).is_err());
     session.act(Action::Save).unwrap();
     session.act(Action::TogglePause).unwrap();
     assert!(session.act(Action::Step).is_err());
-    session.set_compute(Box::new(antwika_compute_wgpu::WgpuCompute::new().unwrap()));
+    session.set_compute(Arc::new(antwika_compute_wgpu::WgpuCompute::new().unwrap()));
     session.act(Action::Step).unwrap();
     assert_eq!(
         session.act(Action::Replay).unwrap(),
         "replayed 1 ticks: same state"
     );
+    session.act(Action::ReloadEngine).unwrap();
+    session.act(Action::Step).unwrap();
 }
 
 #[test]
 fn loads_assets_and_draws_screenshots() {
-    let instance = instance(SINGLE_CLOCK);
-    let assets = load_assets(&instance, &FsData).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    let assets = assets();
     assert_eq!(assets.tileset.columns, 16);
-    let mut options = Framing {
+    let mut framing = Framing {
         size: (64, 48),
         zoom: None,
         center: None,
     };
-    let fitted = screenshot(&assets, &instance.world, &options).unwrap();
+    let fitted = screenshot(&assets, session.world(), &framing).unwrap();
     assert_eq!((fitted.width, fitted.height), (64, 48));
-    options.zoom = Some(16.0);
-    options.center = Some((0.5, 0.5));
-    let close = screenshot(&assets, &instance.world, &options).unwrap();
-    assert_ne!(close, fitted);
+    framing.zoom = Some(16.0);
+    framing.center = Some((0.5, 0.5));
+    assert_ne!(
+        screenshot(&assets, session.world(), &framing).unwrap(),
+        fitted
+    );
+    let mut broken = assets;
+    broken.appearance.position = "Nope".into();
+    assert!(screenshot(&broken, session.world(), &framing).is_err());
 }
 
 #[test]
 fn names_assets_that_do_not_load() {
-    let mut instance = instance(SINGLE_CLOCK);
-    let data = antwika_test_kit::MemoryData::new();
+    assert_eq!(
+        load_assets(None, &FsData).unwrap_err(),
+        "the composition names no appearance"
+    );
     assert!(
-        load_assets(&instance, &data)
+        load_assets(Some(APPEARANCE), &MemoryData::new())
             .unwrap_err()
             .contains("appearance.ron")
     );
-    instance.composition.appearance = None;
-    assert_eq!(
-        load_assets(&instance, &FsData).unwrap_err(),
-        "the composition names no appearance"
-    );
     let game = "../../packages/games/logic-gates";
     let read = |p: &str| std::fs::read(format!("{game}/{p}")).unwrap();
-    let mut instance = self::instance(SINGLE_CLOCK);
-    instance.path = "game/compositions/single-clock.ron".into();
-    let base = antwika_test_kit::MemoryData::new();
+    let base = MemoryData::new();
+    let appearance = "game/data/appearance.ron";
     let cases = [
-        base.clone().with("game/data/appearance.ron", vec![0xff]),
-        base.clone().with("game/data/appearance.ron", "("),
+        base.clone().with(appearance, vec![0xff]),
+        base.clone().with(appearance, "("),
+        base.clone().with(appearance, read("data/appearance.ron")),
         base.clone()
-            .with("game/data/appearance.ron", read("data/appearance.ron")),
-        base.clone()
-            .with("game/data/appearance.ron", read("data/appearance.ron"))
+            .with(appearance, read("data/appearance.ron"))
             .with("game/data/tilesets/gates.ron", "("),
         base.clone()
-            .with("game/data/appearance.ron", read("data/appearance.ron"))
+            .with(appearance, read("data/appearance.ron"))
             .with(
                 "game/data/tilesets/gates.ron",
                 read("data/tilesets/gates.ron"),
             ),
-        base.with("game/data/appearance.ron", read("data/appearance.ron"))
+        base.with(appearance, read("data/appearance.ron"))
             .with(
                 "game/data/tilesets/gates.ron",
                 read("data/tilesets/gates.ron"),
@@ -226,33 +319,29 @@ fn names_assets_that_do_not_load() {
             .with("game/data/tilesets/gates.png", "junk"),
     ];
     for data in cases {
-        assert!(load_assets(&instance, &data).is_err());
+        assert!(load_assets(Some(appearance), &data).is_err());
     }
-    let mut assets = load_assets(&self::instance(SINGLE_CLOCK), &FsData).unwrap();
-    assets.appearance.position = "Nope".into();
-    let options = Framing {
-        size: (8, 8),
-        zoom: None,
-        center: None,
-    };
-    assert!(screenshot(&assets, &self::instance(SINGLE_CLOCK).world, &options).is_err());
+    let whole = MemoryData::new()
+        .with("a/data/appearance.ron", read("data/appearance.ron"))
+        .with("a/data/tilesets/gates.ron", read("data/tilesets/gates.ron"))
+        .with("a/data/tilesets/gates.png", read("data/tilesets/gates.png"));
+    assert!(load_assets(Some("a/data/appearance.ron"), &whole).is_ok());
+}
+
+fn view(world: &antwika_domain::world::World) -> (View, wgpu::Device) {
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    (
+        View::new(device.clone(), queue, format, &assets(), world, (64, 48)).unwrap(),
+        device,
+    )
 }
 
 #[test]
 fn a_view_draws_frames_and_fits_the_world() {
-    let instance = instance(SINGLE_CLOCK);
-    let assets = load_assets(&instance, &FsData).unwrap();
-    let (device, queue) = antwika_render_wgpu::headless().unwrap();
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut view = antwika_shell::View::new(
-        device.clone(),
-        queue,
-        format,
-        &assets,
-        &instance.world,
-        (64, 48),
-    )
-    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path());
+    let (mut view, device) = view(session.world());
     let fitted = view.camera;
     view.camera.zoom *= 2.0;
     view.fit((64, 48));
@@ -267,45 +356,31 @@ fn a_view_draws_frames_and_fits_the_world() {
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
     view.draw(
-        &instance.world,
+        session.world(),
         &target.create_view(&Default::default()),
         (64, 48),
     );
-    let mut assets = assets;
-    assets.appearance.position = "Nope".into();
-    assert!(
-        antwika_shell::View::new(
-            device,
-            antwika_render_wgpu::headless().unwrap().1,
-            format,
-            &assets,
-            &instance.world,
-            (1, 1)
-        )
-        .is_err()
-    );
+    let mut broken = assets();
+    broken.appearance.position = "Nope".into();
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    assert!(View::new(device, queue, format, &broken, session.world(), (1, 1)).is_err());
 }
 
 #[test]
 fn controls_turn_input_into_actions_and_camera_moves() {
-    use antwika_shell::{Controls, Input, KeyName};
     let dir = tempfile::tempdir().unwrap();
-    let instance = instance(SINGLE_CLOCK);
-    let assets = load_assets(&instance, &FsData).unwrap();
-    let (device, queue) = antwika_render_wgpu::headless().unwrap();
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut view =
-        antwika_shell::View::new(device, queue, format, &assets, &instance.world, (64, 48))
-            .unwrap();
-    let mut controls = Controls::new(session(dir.path()));
+    let session = session(dir.path());
+    let (mut view, _device) = view(session.world());
+    let mut controls = Controls::new(session);
     let screen = (64, 48);
     let fitted = view.camera;
-    let press = |controls: &mut Controls, view: &mut antwika_shell::View, key: KeyName| {
+    let press = |controls: &mut Controls, view: &mut View, key: KeyName| {
         assert!(controls.handle(Input::Key(key), view, screen));
     };
     press(&mut controls, &mut view, KeyName::Space);
@@ -323,14 +398,15 @@ fn controls_turn_input_into_actions_and_camera_moves() {
     press(&mut controls, &mut view, KeyName::F9);
     press(&mut controls, &mut view, KeyName::F6);
     assert!(controls.title().contains("reloaded plugins"));
+    press(&mut controls, &mut view, KeyName::F7);
+    assert!(controls.title().contains("reloaded the engine"));
     for key in [KeyName::Left, KeyName::Right, KeyName::Up, KeyName::Down] {
         press(&mut controls, &mut view, key);
     }
     assert_eq!(view.camera, fitted);
-    press(&mut controls, &mut view, KeyName::Char("+".into()));
-    press(&mut controls, &mut view, KeyName::Char("=".into()));
-    press(&mut controls, &mut view, KeyName::Char("-".into()));
-    press(&mut controls, &mut view, KeyName::Char("x".into()));
+    for c in ["+", "=", "-", "x"] {
+        press(&mut controls, &mut view, KeyName::Char(c.into()));
+    }
     assert!(controls.handle(
         Input::Wheel {
             lines: 1.0,

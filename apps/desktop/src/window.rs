@@ -61,6 +61,7 @@ fn key_name(key: &Key) -> Option<KeyName> {
         Key::Named(NamedKey::Space) => KeyName::Space,
         Key::Named(NamedKey::F5) => KeyName::F5,
         Key::Named(NamedKey::F6) => KeyName::F6,
+        Key::Named(NamedKey::F7) => KeyName::F7,
         Key::Named(NamedKey::F9) => KeyName::F9,
         Key::Named(NamedKey::F10) => KeyName::F10,
         Key::Named(NamedKey::Home) => KeyName::Home,
@@ -109,7 +110,9 @@ impl App {
         surface.configure(&device, &config);
         let compute =
             WgpuCompute::from_device(device.clone(), queue.clone(), adapter.get_info().name);
-        self.controls.session.set_compute(Box::new(compute));
+        self.controls
+            .session
+            .set_compute(std::sync::Arc::new(compute));
         let screen = (config.width, config.height);
         let world = self.controls.session.world();
         let view = View::new(
