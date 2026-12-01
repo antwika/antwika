@@ -1,0 +1,19 @@
+[package]
+name = "antwika-host-native"
+description = "Loads plugins from shared libraries, and loads them again for hot swaps"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+antwika-ports.workspace = true
+libloading.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
