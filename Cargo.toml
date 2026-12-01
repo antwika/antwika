@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = [
+    "packages/engine/domain",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+blake3 = { version = "1", default-features = false }
+proptest = "1"
+serde = { version = "1", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+# One type per file, named after it (D-36), puts `entity/entity.rs` in
+# `entity/mod.rs`.
+module_inception = "allow"
