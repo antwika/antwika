@@ -12,6 +12,9 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
+/// The shortest time between title changes.
+const TITLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
+
 struct Gpu {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -26,6 +29,9 @@ struct App {
     assets: Assets,
     gpu: Option<Gpu>,
     last: Instant,
+    /// When the title last changed. Changing it redraws the title bar,
+    /// which every frame would be wasted work.
+    titled: Option<Instant>,
     frames_left: Option<u64>,
     error: Option<String>,
     cursor: (f32, f32),
@@ -38,12 +44,13 @@ struct App {
 ///
 /// No display, no GPU, or a tick that fails.
 pub fn run(session: Session, assets: Assets, frames: Option<u64>) -> Result<(), String> {
-    let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
+    let event_loop = event_loop()?;
     let mut app = App {
         controls: Controls::new(session),
         assets,
         gpu: None,
         last: Instant::now(),
+        titled: None,
         frames_left: frames,
         error: None,
         cursor: (0.0, 0.0),
@@ -53,6 +60,26 @@ pub fn run(session: Session, assets: Assets, frames: Option<u64>) -> Result<(), 
         .run_app(&mut app)
         .map_err(|error| error.to_string())?;
     app.error.map_or(Ok(()), Err)
+}
+
+/// The event loop. Under WSL it uses X11 (XWayland) when a display is
+/// there: WSLg's Wayland compositor drops this app's connection now and
+/// then ("Io error: Broken pipe"), its X11 server does not.
+#[cfg(target_os = "linux")]
+fn event_loop() -> Result<EventLoop<()>, String> {
+    let mut builder = EventLoop::builder();
+    let wsl = std::env::var_os("WSL_DISTRO_NAME").is_some();
+    let x11 = std::env::var_os("DISPLAY").is_some_and(|display| !display.is_empty());
+    if wsl && x11 {
+        winit::platform::x11::EventLoopBuilderExtX11::with_x11(&mut builder);
+    }
+    builder.build().map_err(|error| error.to_string())
+}
+
+/// The event loop.
+#[cfg(not(target_os = "linux"))]
+fn event_loop() -> Result<EventLoop<()>, String> {
+    EventLoop::new().map_err(|error| error.to_string())
 }
 
 fn key_name(key: &Key) -> Option<KeyName> {
@@ -164,7 +191,13 @@ impl App {
             (gpu.config.width, gpu.config.height),
         );
         gpu.queue.present(frame);
-        gpu.window.set_title(&self.controls.title());
+        if self
+            .titled
+            .is_none_or(|titled| titled.elapsed() >= TITLE_INTERVAL)
+        {
+            gpu.window.set_title(&self.controls.title());
+            self.titled = Some(Instant::now());
+        }
         if let Some(left) = self.frames_left.as_mut() {
             *left = left.saturating_sub(1);
             if *left == 0 {

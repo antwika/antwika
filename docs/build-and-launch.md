@@ -87,7 +87,9 @@ cargo run -p antwika-desktop --release -- \
 ```
 
 wgpu uses Vulkan under WSLg. If no Vulkan device is found,
-`WGPU_BACKEND=gl` falls back to OpenGL. Saves go to the working folder,
+`WGPU_BACKEND=gl` falls back to OpenGL. Under WSL the window opens
+through X11 (XWayland): WSLg's Wayland compositor drops the app's
+connection now and then, which shows as `Io error: Broken pipe`. Saves go to the working folder,
 or to `--saves <dir>`.
 
 A screenshot without a window:
