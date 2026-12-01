@@ -1,0 +1,28 @@
+[package]
+name = "antwika-shell"
+description = "What every app with a screen shares: the running session, the controls and the view"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-composition.workspace = true
+antwika-domain.workspace = true
+antwika-ports.workspace = true
+antwika-render-wgpu.workspace = true
+antwika-storage-fs.workspace = true
+antwika-use-cases.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+antwika-compute-wgpu.workspace = true
+antwika-host-static.workspace = true
+antwika-test-kit.workspace = true
+logic-gates-clock-source.workspace = true
+logic-gates-nand.workspace = true
+logic-gates-segment-display.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

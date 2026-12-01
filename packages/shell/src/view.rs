@@ -1,6 +1,6 @@
 //! Loading what the world looks like, and drawing it.
 
-use crate::Options;
+use crate::Framing;
 use antwika_composition::{Instance, resolve};
 use antwika_domain::world::World;
 use antwika_ports::data_source::DataSource;
@@ -57,12 +57,12 @@ pub fn load_assets(instance: &Instance, data: &dyn DataSource) -> Result<Assets,
     })
 }
 
-/// Draws `world` without a window, as the options say.
+/// Draws `world` without a window, framed as asked.
 ///
 /// # Errors
 ///
 /// An appearance that does not fit the world, or no GPU.
-pub fn screenshot(assets: &Assets, world: &World, options: &Options) -> Result<Image, String> {
+pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<Image, String> {
     let scene = Scene::new(world, &assets.appearance, &assets.tileset)
         .map_err(|error| format!("{error:?}"))?;
     let size = (options.size.0 as f32, options.size.1 as f32);

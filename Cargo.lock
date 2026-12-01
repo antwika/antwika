@@ -150,10 +150,8 @@ dependencies = [
  "antwika-host-native",
  "antwika-host-static",
  "antwika-ports",
- "antwika-render-wgpu",
+ "antwika-shell",
  "antwika-storage-fs",
- "antwika-test-kit",
- "antwika-use-cases",
  "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
@@ -232,6 +230,26 @@ version = "0.1.0"
 dependencies = [
  "antwika-domain",
  "ron",
+]
+
+[[package]]
+name = "antwika-shell"
+version = "0.1.0"
+dependencies = [
+ "antwika-composition",
+ "antwika-compute-wgpu",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-render-wgpu",
+ "antwika-storage-fs",
+ "antwika-test-kit",
+ "antwika-use-cases",
+ "logic-gates-clock-source",
+ "logic-gates-nand",
+ "logic-gates-segment-display",
+ "tempfile",
+ "wgpu",
 ]
 
 [[package]]

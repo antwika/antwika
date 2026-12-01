@@ -1,10 +1,23 @@
 //! The session and the view, without a window.
 
 use antwika_composition::{Instance, compose};
-use antwika_desktop::{Action, Options, SPEEDS, Session, built_in, load_assets, screenshot};
 use antwika_host_static::StaticHost;
+use antwika_shell::{Action, Framing, SPEEDS, Session, load_assets, screenshot};
 use antwika_storage_fs::{FsData, FsStorage};
 use std::time::Duration;
+
+fn built_in() -> StaticHost {
+    StaticHost::new()
+        .with("logic_gates_nand", logic_gates_nand::descriptor)
+        .with(
+            "logic_gates_clock_source",
+            logic_gates_clock_source::descriptor,
+        )
+        .with(
+            "logic_gates_segment_display",
+            logic_gates_segment_display::descriptor,
+        )
+}
 
 const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
 
@@ -163,8 +176,11 @@ fn loads_assets_and_draws_screenshots() {
     let instance = instance(SINGLE_CLOCK);
     let assets = load_assets(&instance, &FsData).unwrap();
     assert_eq!(assets.tileset.columns, 16);
-    let mut options = Options::parse(&[]).unwrap();
-    options.size = (64, 48);
+    let mut options = Framing {
+        size: (64, 48),
+        zoom: None,
+        center: None,
+    };
     let fitted = screenshot(&assets, &instance.world, &options).unwrap();
     assert_eq!((fitted.width, fitted.height), (64, 48));
     options.zoom = Some(16.0);
@@ -218,7 +234,11 @@ fn names_assets_that_do_not_load() {
     }
     let mut assets = load_assets(&self::instance(SINGLE_CLOCK), &FsData).unwrap();
     assets.appearance.position = "Nope".into();
-    let options = Options::parse(&[]).unwrap();
+    let options = Framing {
+        size: (8, 8),
+        zoom: None,
+        center: None,
+    };
     assert!(screenshot(&assets, &self::instance(SINGLE_CLOCK).world, &options).is_err());
 }
 
@@ -228,7 +248,7 @@ fn a_view_draws_frames_and_fits_the_world() {
     let assets = load_assets(&instance, &FsData).unwrap();
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut view = antwika_desktop::View::new(
+    let mut view = antwika_shell::View::new(
         device.clone(),
         queue,
         format,
@@ -263,7 +283,7 @@ fn a_view_draws_frames_and_fits_the_world() {
     let mut assets = assets;
     assets.appearance.position = "Nope".into();
     assert!(
-        antwika_desktop::View::new(
+        antwika_shell::View::new(
             device,
             antwika_render_wgpu::headless().unwrap().1,
             format,
@@ -277,19 +297,19 @@ fn a_view_draws_frames_and_fits_the_world() {
 
 #[test]
 fn controls_turn_input_into_actions_and_camera_moves() {
-    use antwika_desktop::{Controls, Input, KeyName};
+    use antwika_shell::{Controls, Input, KeyName};
     let dir = tempfile::tempdir().unwrap();
     let instance = instance(SINGLE_CLOCK);
     let assets = load_assets(&instance, &FsData).unwrap();
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let mut view =
-        antwika_desktop::View::new(device, queue, format, &assets, &instance.world, (64, 48))
+        antwika_shell::View::new(device, queue, format, &assets, &instance.world, (64, 48))
             .unwrap();
     let mut controls = Controls::new(session(dir.path()));
     let screen = (64, 48);
     let fitted = view.camera;
-    let mut press = |controls: &mut Controls, view: &mut antwika_desktop::View, key: KeyName| {
+    let press = |controls: &mut Controls, view: &mut antwika_shell::View, key: KeyName| {
         assert!(controls.handle(Input::Key(key), view, screen));
     };
     press(&mut controls, &mut view, KeyName::Space);

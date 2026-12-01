@@ -1,21 +1,16 @@
 //! The desktop app (D-29): a window on Linux under WSLg and on Windows.
 #![forbid(unsafe_code)]
 
-mod controls;
 mod options;
-mod session;
-mod view;
 mod window;
 
-pub use controls::{Controls, Input, KeyName};
 pub use options::Options;
-pub use session::{Action, SPEEDS, Session};
-pub use view::{Assets, View, load_assets, screenshot};
 
 use antwika_composition::compose;
 use antwika_host_native::NativeHost;
 use antwika_host_static::StaticHost;
 use antwika_ports::plugin_host::PluginHost;
+use antwika_shell::{Framing, Session, load_assets, screenshot};
 use antwika_storage_fs::{FsData, FsStorage};
 
 /// How to use the app.
@@ -74,7 +69,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut session = Session::new(instance, storage, host);
     if let Some(out) = &options.screenshot {
         session.run(options.ticks)?;
-        let image = screenshot(&assets, session.world(), &options)?;
+        let framing = Framing {
+            size: options.size,
+            zoom: options.zoom,
+            center: options.center,
+        };
+        let image = screenshot(&assets, session.world(), &framing)?;
         let texture = antwika_domain::snapshot::StateTexture {
             width: image.width,
             height: image.height,

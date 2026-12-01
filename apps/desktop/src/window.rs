@@ -2,10 +2,8 @@
 //! into [`Input`]s for [`Controls`] and frames into
 //! [`Session::advance`] and [`View::draw`].
 
-use crate::controls::{Controls, Input, KeyName};
-use crate::session::Session;
-use crate::view::{Assets, View};
 use antwika_compute_wgpu::WgpuCompute;
+use antwika_shell::{Assets, Controls, Input, KeyName, Session, View};
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
