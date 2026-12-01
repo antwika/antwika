@@ -108,24 +108,22 @@ of computing it.
   flip-flops must be templates composed of NANDs, defined in data (D-24).
 - **R-33** Each gate must read its inputs from tick N and write its output
   to tick N+1. A wire passes a value with no delay (D-22).
-- **R-34** The world must contain a clock source that toggles every 60
-  ticks, a 3-bit counter of flip-flops built from NANDs, a seven-segment
-  decoder built from NANDs, and seven segment tiles showing the digit
-  (D-23, D-32).
+- **R-34** The world must contain a clock made of gates (a ring of NOT
+  gates and a flip-flop that halves it), a synchronous 3-bit counter, a
+  seven-segment decoder and a display register, all built from NANDs,
+  and seven segments showing the digit (D-54, D-55).
 - **R-35** The digit must count 0, 1, …, 7 and then start again at 0,
-  advancing about once a second at 60 ticks per second (D-23, D-32).
+  changing every 60 ticks, with every segment changing on the same tick
+  (D-54, D-55).
 - **R-36** The player must be able to pan, zoom, pause, step one tick,
   change the speed, save, load and replay (D-25).
 - **R-37** Editing circuits is out of scope for the prototype (D-25).
 
-**Signal components (D-43).** Every signal source has a one-bit
-output component written by exactly one system: `NandOut` by the NAND
-system and `ClockOut` by the clock-source system, which also writes the
-`ClockPhase` counter it carries. A gate input is a component holding the
-entity it reads from (`InputA`, `InputB`). The NAND kernel reads the
-source's level from whichever output component it has. This keeps one
-writer per component (R-07) without merging the clock into the NAND
-system.
+**Signal components (D-43, D-54).** Every signal comes from a NAND
+gate's `NandOut`, written only by the NAND system. A gate input is a
+component holding the entity it reads from (`InputA`, `InputB`). A
+display segment's `SegmentInput` names a source and, optionally, its
+inverse (D-55).
 
 ## Quality
 

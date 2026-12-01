@@ -430,21 +430,45 @@ above; the ones that change a decision say so.
   rounded down; the last texel of an odd row or column also covers the
   leftover tile.
 
+## Decided 2026-12-02
+
+### D-54 The clock is made of gates
+
+- **Date:** 2026-12-02
+- **Decision:** The engine and the game have no clock primitive: the
+  clock-source system and the `ClockOut` and `ClockPhase` components are
+  gone, and NAND is the only system that computes signals. The clock is
+  a ring of 15 NOT gates whose levels start alternating, so it toggles
+  every 15 ticks; a toggle flip-flop halves it into a clock with a
+  60-tick period, and the digit changes every 60 ticks.
+- **Why:** The owner asked for a clock that toggles every tick and a
+  digit that changes every 60. A signal that toggles every tick is as
+  fast as the gates: every gate copy of it toggles in lockstep with it,
+  so no gate circuit can count or divide it. A ring oscillator needs no
+  clock at all, only starting levels in the templates.
+- **Supersedes:** D-23 (clock source) and D-32 (toggle every 60 ticks).
+
+### D-55 The digit changes in one step
+
+- **Date:** 2026-12-02
+- **Decision:** The counter is synchronous: its three flip-flops take
+  their next values on the same falling edge. A display register of
+  seven flip-flops takes the decoded digit on the rising edge, after the
+  counter and decoder have settled. A segment reads both outputs of its
+  flip-flop and follows them only while they disagree, so the tick a
+  latch's outputs briefly agree never shows, and every segment changes on
+  the same tick.
+- **Why:** The owner asked for a uniform swap; the ripple counter showed
+  wrong digits for up to five ticks.
+
+### D-56 Coverage exceptions are accepted for now
+
+- **Date:** 2026-12-02
+- **Decision:** The files in `coverage.ron` may have uncovered lines,
+  each for the reason it gives.
+
 ## Open questions
 
 - **The license** (D-33).
-- **Engine and composition as `cdylib`s (D-05, D-42).** Systems are
-  native plugins and swap at runtime; the engine and the composition are
-  still Rust libraries linked into each app. Making them plugins means a
-  C API over the engine with ports as vtables. Build it now, or record
-  that systems are the swappable unit?
-- **Clock speed (D-32, R-35).** A toggle every 60 ticks makes a clock
-  period of 120 ticks, so the digit advances every two seconds, not
-  every second as R-35 says. Toggle every 30 ticks, or change R-35?
-- **Ripple glitches.** The ripple counter shows a wrong digit for up to
-  five ticks while it changes, as real ripple counters do. Keep it, or
-  build a synchronous counter?
-- **Coverage exceptions (D-27).** `coverage.ron` lists two files that
-  cannot be covered line for line: the window's translation of real
-  input events, and xtask's program runner. D-27 says unreachable code is
-  removed, not excluded. Accept the list, or find another way?
+- **Engine and composition as `cdylib`s (D-05, D-42).** The owner asked
+  for this on 2026-12-02; it is being built.

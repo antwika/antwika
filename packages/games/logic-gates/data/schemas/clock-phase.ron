@@ -1,2 +1,0 @@
-// Ticks since a clock source last toggled.
-(name: "ClockPhase", version: 1, fields: [(name: "count", kind: U32)])

@@ -86,13 +86,14 @@ packages/
       data/
         schemas/       one RON file per component
         templates/     NAND-composed parts: not, and, or, xor, xnor, and3,
-                       d-latch, t-flip-flop, counter3, decoder, display, clock
+                       d-latch, d-flip-flop, t-flip-flop, ring, counter3,
+                       decoder, display-register, display, clock
         worlds/        single-clock, clock-grid
         tilesets/      gates.png and its index, made by scripts/tileset.py
         appearance.ron how entities are drawn
       compositions/    single-clock.ron, logic-clock.ron
       components/      generated component types
-      systems/         nand/  clock-source/  segment-display/
+      systems/         nand/  segment-display/
 scripts/       tileset.py
 xtask/
 docs/
@@ -145,7 +146,7 @@ world, tick rate, seed, and each system's placement and configuration:
 ```ron
 Composition(
     name: "logic-clock",
-    plugins: ["logic_gates_nand", "logic_gates_clock_source", "logic_gates_segment_display"],
+    plugins: ["logic_gates_nand", "logic_gates_segment_display"],
     schemas: "../data/schemas",
     templates: "../data/templates",
     appearance: Some("../data/appearance.ron"),
@@ -154,7 +155,6 @@ Composition(
     seed: 1,
     systems: [
         (name: "nand", run_on: Cpu, threads: Auto),
-        (name: "clock-source", run_on: Cpu, config: {"period": 60}),
         (name: "segment-display", run_on: Cpu),
     ],
 )

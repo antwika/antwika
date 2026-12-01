@@ -1,2 +1,0 @@
-// The output level of a clock source.
-(name: "ClockOut", version: 1, fields: [(name: "level", kind: Bool)])

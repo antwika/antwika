@@ -38,8 +38,8 @@ The game tests run the clock composition in the `cli` and read the segment
 components at chosen ticks. They check that:
 
 - the digit passes 0 through 7 in order and wraps to 0;
-- the digit changes every 120 ticks (the clock toggles every 60), and
-  is read at tick 101 of each period, after the ripple has settled;
+- it changes exactly every 60 ticks, and every tick from the first digit
+  on shows a whole digit, never a mix of two;
 - AND, OR, XOR and XNOR, each made of NANDs, have their truth tables,
   fed every pair of constant levels in one small world; the flip-flops
   and the decoder are proven by the clock's digits.

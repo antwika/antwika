@@ -1,7 +1,8 @@
 # antwika
 
 A deterministic, data-driven game engine in Rust, and its first game: a
-clock built from 106 NAND gates that counts 0 to 7 and repeats.
+clock built from 203 NAND gates, its own clock included, that counts 0
+to 7 and repeats, changing digit every 60 ticks.
 
 - State is integers only; the same snapshot and input give the same
   hash on Linux, Windows, the web and the GPU.
