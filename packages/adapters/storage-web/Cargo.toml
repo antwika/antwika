@@ -1,0 +1,13 @@
+[package]
+name = "antwika-storage-web"
+description = "Data built into the web app, and saves kept in memory"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-ports.workspace = true
+
+[lints]
+workspace = true

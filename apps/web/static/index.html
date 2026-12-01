@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>antwika</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0c0e14; overflow: hidden; }
+      canvas { width: 100%; height: 100%; display: block; outline: none; }
+      p { position: fixed; bottom: 0; margin: 8px; color: #8890a0; font: 13px sans-serif; }
+    </style>
+  </head>
+  <body>
+    <p>Drag or arrows to pan · wheel or +/- to zoom · Home to fit · Space to pause · . to step · [ ] speed · F5 save · F9 load · F10 replay</p>
+    <script type="module">
+      import init from "./antwika_web.js";
+      init();
+    </script>
+  </body>
+</html>

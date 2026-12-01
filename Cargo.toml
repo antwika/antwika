@@ -15,9 +15,11 @@ members = [
     "packages/adapters/storage-fs",
     "packages/adapters/compute-wgpu",
     "packages/adapters/render-wgpu",
+    "packages/adapters/storage-web",
     "apps/cli",
     "apps/desktop",
     "apps/inspector",
+    "apps/web",
     "packages/games/logic-gates/components",
     "packages/games/logic-gates/systems/nand",
     "packages/games/logic-gates/systems/clock-source",
@@ -42,6 +44,7 @@ antwika-host-native = { path = "packages/plugin/host-native" }
 antwika-host-static = { path = "packages/plugin/host-static" }
 antwika-render-wgpu = { path = "packages/adapters/render-wgpu" }
 antwika-storage-fs = { path = "packages/adapters/storage-fs" }
+antwika-storage-web = { path = "packages/adapters/storage-web" }
 antwika-schema = { path = "packages/schema/model" }
 antwika-shell = { path = "packages/shell" }
 antwika-test-kit = { path = "packages/test-kit" }

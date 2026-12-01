@@ -8,7 +8,6 @@ use antwika_domain::system_config::{Placement, Threads};
 use antwika_domain::world::{ApplyReport, World};
 use antwika_ports::compute::Compute;
 use antwika_ports::system::{ColumnWrite, KernelInput, KernelOutput};
-use std::num::NonZero;
 use std::thread::{Scope, ScopedJoinHandle};
 
 /// The next world and what applying its commands did.
@@ -270,7 +269,7 @@ fn thread_budget(_: Threads) -> usize {
 #[cfg(not(target_arch = "wasm32"))]
 fn thread_budget(threads: Threads) -> usize {
     match threads {
-        Threads::Auto => std::thread::available_parallelism().map_or(1, NonZero::get),
+        Threads::Auto => std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
         Threads::Count(count) => index(count).max(1),
     }
 }
