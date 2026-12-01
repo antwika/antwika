@@ -193,6 +193,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "antwika-inspector"
+version = "0.1.0"
+dependencies = [
+ "antwika-composition",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-storage-fs",
+ "antwika-use-cases",
+ "logic-gates-clock-source",
+ "logic-gates-nand",
+ "logic-gates-segment-display",
+ "tempfile",
+]
+
+[[package]]
 name = "antwika-ports"
 version = "0.1.0"
 dependencies = [

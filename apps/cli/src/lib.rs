@@ -10,12 +10,12 @@ pub use plugins::host;
 use antwika_composition::{Instance, compose};
 use antwika_compute_wgpu::WgpuCompute;
 use antwika_domain::input::{decode_log, encode_log};
-use antwika_domain::snapshot::{SnapshotHash, decode, encode, from_texture, to_texture};
+use antwika_domain::snapshot::{SnapshotHash, encode, to_texture};
 use antwika_domain::system_config::Placement;
 use antwika_domain::system_config::Threads;
 use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
-use antwika_storage_fs::{FsData, decode_png, encode_png};
+use antwika_storage_fs::{FsData, encode_png};
 use antwika_use_cases::tick::run_ticks;
 use antwika_use_cases::wiring::Schedule;
 use std::fmt;
@@ -190,14 +190,7 @@ fn all_equal(hashes: &[SnapshotHash]) -> Result<(), CliError> {
 ///
 /// A file that cannot be read or is not a snapshot.
 pub fn load(path: &str) -> Result<World, CliError> {
-    let bytes = std::fs::read(path).map_err(|error| CliError(format!("{path}: {error}")))?;
-    let bytes = if path.ends_with(".png") {
-        let texture = decode_png(&bytes).map_err(|error| CliError(format!("{path}: {error}")))?;
-        from_texture(&texture).map_err(|error| CliError(format!("{path}: {error:?}")))?
-    } else {
-        bytes
-    };
-    decode(&bytes).map_err(|error| CliError(format!("{path}: {error:?}")))
+    antwika_storage_fs::read_snapshot(path).map_err(CliError)
 }
 
 /// Writes an input log, for tests and tools that record input.

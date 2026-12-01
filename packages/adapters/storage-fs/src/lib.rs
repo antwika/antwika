@@ -2,7 +2,8 @@
 //! state textures as lossless PNG (D-38).
 #![forbid(unsafe_code)]
 
-use antwika_domain::snapshot::StateTexture;
+use antwika_domain::snapshot::{StateTexture, decode, from_texture};
+use antwika_domain::world::World;
 use antwika_ports::data_source::{DataError, DataSource};
 use antwika_ports::storage::{Storage, StorageError};
 use std::path::PathBuf;
@@ -100,6 +101,23 @@ pub fn decode_png(bytes: &[u8]) -> Result<StateTexture, String> {
     })
 }
 
+/// Reads a snapshot file: a state texture when the name ends in `.png`,
+/// the binary format otherwise.
+///
+/// # Errors
+///
+/// A file that cannot be read or is not a snapshot, named in the message.
+pub fn read_snapshot(path: &str) -> Result<World, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+    let bytes = if path.ends_with(".png") {
+        let texture = decode_png(&bytes).map_err(|error| format!("{path}: {error}"))?;
+        from_texture(&texture).map_err(|error| format!("{path}: {error:?}"))?
+    } else {
+        bytes
+    };
+    decode(&bytes).map_err(|error| format!("{path}: {error:?}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +156,38 @@ mod tests {
             rgba: vec![1, 2, 3, 4, 250, 251, 252, 253],
         };
         assert_eq!(decode_png(&encode_png(&texture).unwrap()), Ok(texture));
+    }
+
+    #[test]
+    fn reads_snapshots_in_either_form() {
+        use antwika_domain::snapshot::{encode, to_texture};
+        let dir = tempfile::tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name).to_string_lossy().to_string();
+        let world = World::new(vec![], 3).unwrap();
+        let bytes = encode(&world);
+        std::fs::write(path("a.bin"), &bytes).unwrap();
+        std::fs::write(
+            path("a.png"),
+            encode_png(&to_texture(&bytes).unwrap()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(read_snapshot(&path("a.bin")), Ok(world.clone()));
+        assert_eq!(read_snapshot(&path("a.png")), Ok(world));
+        std::fs::write(path("junk.png"), b"junk").unwrap();
+        std::fs::write(path("junk.bin"), b"junk").unwrap();
+        let blank = StateTexture {
+            width: 1024,
+            height: 1,
+            rgba: vec![0; 4096],
+        };
+        std::fs::write(path("blank.png"), encode_png(&blank).unwrap()).unwrap();
+        for name in ["missing", "junk.png", "junk.bin", "blank.png"] {
+            assert!(
+                read_snapshot(&path(name))
+                    .unwrap_err()
+                    .starts_with(&path(name))
+            );
+        }
     }
 
     #[test]

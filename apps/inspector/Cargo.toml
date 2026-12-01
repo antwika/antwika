@@ -1,0 +1,27 @@
+[package]
+name = "antwika-inspector"
+description = "Opens snapshots and state textures, compares states and steps through ticks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "antwika-inspector"
+path = "src/main.rs"
+
+[dependencies]
+antwika-composition.workspace = true
+antwika-domain.workspace = true
+antwika-host-static.workspace = true
+antwika-storage-fs.workspace = true
+antwika-use-cases.workspace = true
+logic-gates-clock-source.workspace = true
+logic-gates-nand.workspace = true
+logic-gates-segment-display.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

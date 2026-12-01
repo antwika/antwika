@@ -16,6 +16,7 @@ members = [
     "packages/adapters/render-wgpu",
     "apps/cli",
     "apps/desktop",
+    "apps/inspector",
     "packages/games/logic-gates/components",
     "packages/games/logic-gates/systems/nand",
     "packages/games/logic-gates/systems/clock-source",
@@ -47,7 +48,6 @@ logic-gates-components = { path = "packages/games/logic-gates/components" }
 logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }
 logic-gates-segment-display = { path = "packages/games/logic-gates/systems/segment-display" }
 blake3 = { version = "1", default-features = false }
-bytemuck = { version = "1", features = ["derive"] }
 libloading = "0.9"
 png = "0.18"
 pollster = "1"
