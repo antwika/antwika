@@ -1,0 +1,78 @@
+//! How a game's entities look: the appearance file.
+
+use serde::Deserialize;
+
+/// One rule: entities with `component` are drawn with `off` while
+/// `field` is zero and `on` otherwise.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TileRule {
+    /// The component that selects the rule.
+    pub component: String,
+    /// The field whose level picks the tile.
+    pub field: String,
+    /// The tile while the field is zero.
+    pub off: String,
+    /// The tile otherwise.
+    pub on: String,
+}
+
+/// A component field that names a signal's source.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SourceField {
+    /// The component.
+    pub component: String,
+    /// Its entity field.
+    pub field: String,
+}
+
+/// How wires are drawn: from every source field's entity to the entity
+/// holding the field.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct WireRule {
+    /// The fields that name sources.
+    pub sources: Vec<SourceField>,
+    /// The tile while the source is low.
+    pub off: String,
+    /// The tile while it is high.
+    pub on: String,
+}
+
+/// The appearance file.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Appearance {
+    /// The component with `x` and `y`, in tiles.
+    pub position: String,
+    /// The tileset index, relative to this file.
+    pub tileset: String,
+    /// Tile rules, first match wins.
+    pub tiles: Vec<TileRule>,
+    /// Wires, if drawn.
+    #[serde(default)]
+    pub wires: Option<WireRule>,
+    /// The background color, sRGB.
+    pub background: (u8, u8, u8),
+}
+
+/// Parses an appearance file.
+///
+/// # Errors
+///
+/// Text that is not an appearance file.
+pub fn parse_appearance(text: &str) -> Result<Appearance, String> {
+    ron::from_str(text).map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_game_appearance() {
+        let text = include_str!("../../../games/logic-gates/data/appearance.ron");
+        let appearance = parse_appearance(text).unwrap();
+        assert_eq!(appearance.position, "Position");
+        assert_eq!(appearance.tiles[0].on, "nand-on");
+        assert_eq!(appearance.wires.unwrap().sources.len(), 3);
+        assert!(parse_appearance("(").is_err());
+    }
+}

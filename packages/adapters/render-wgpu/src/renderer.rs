@@ -1,0 +1,505 @@
+//! The wgpu side: atlas, average colors, key textures and the pass.
+
+use crate::Key;
+use crate::camera::Camera;
+use crate::mips::{Chunk, chain, chunks, cut};
+use crate::scene::Bounds;
+use crate::tileset::Tileset;
+
+/// The largest chunk side, in tiles. WebGL2 guarantees 2048 texels.
+const CHUNK: u32 = 2048;
+
+/// An RGBA8 image, row by row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    /// Pixels across.
+    pub width: u32,
+    /// Pixels down.
+    pub height: u32,
+    /// Four bytes a pixel.
+    pub rgba: Vec<u8>,
+}
+
+impl Image {
+    /// Decodes an 8-bit RGBA PNG.
+    ///
+    /// # Errors
+    ///
+    /// Bytes that are not an 8-bit RGBA PNG.
+    pub fn from_png(bytes: &[u8]) -> Result<Self, String> {
+        let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+        let mut reader = decoder.read_info().map_err(|error| error.to_string())?;
+        let mut rgba = vec![0; reader.output_buffer_size().unwrap_or(0)];
+        let info = reader
+            .next_frame(&mut rgba)
+            .map_err(|error| error.to_string())?;
+        if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+            return Err("not an 8-bit RGBA image".into());
+        }
+        rgba.truncate(info.buffer_size());
+        Ok(Self {
+            width: info.width,
+            height: info.height,
+            rgba,
+        })
+    }
+
+    /// The color of one pixel.
+    #[must_use]
+    pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
+        let i = usize::try_from((y * self.width + x) * 4).unwrap_or(usize::MAX);
+        self.rgba
+            .get(i..i + 4)
+            .map_or([0; 4], |p| [p[0], p[1], p[2], p[3]])
+    }
+}
+
+struct GpuChunk {
+    chunk: Chunk,
+    texture: wgpu::Texture,
+    uniform: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+    levels: u32,
+}
+
+/// Draws a scene's keys with a tileset.
+pub struct Renderer {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    atlas: wgpu::TextureView,
+    colors: wgpu::TextureView,
+    columns: u32,
+    tile_size: u32,
+    background: wgpu::Color,
+    bounds: Bounds,
+    chunks: Vec<GpuChunk>,
+}
+
+fn texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    image: &Image,
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureView {
+    let size = wgpu::Extent3d {
+        width: image.width.max(1),
+        height: image.height.max(1),
+        depth_or_array_layers: 1,
+    };
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("tileset"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        texture.as_image_copy(),
+        &image.rgba,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * image.width),
+            rows_per_image: None,
+        },
+        size,
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+fn linear(channel: u8) -> f64 {
+    let c = f64::from(channel) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+impl Renderer {
+    /// Prepares the pipeline, the atlas and the average colors for
+    /// drawing to targets of `format`.
+    #[must_use]
+    pub fn new(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        tileset: &Tileset,
+        atlas: &Image,
+        background: (u8, u8, u8),
+    ) -> Self {
+        let colors = Image {
+            width: u32::try_from(tileset.tiles.len()).unwrap_or(1),
+            height: 1,
+            rgba: tileset
+                .tiles
+                .iter()
+                .flat_map(|t| [t.color.0, t.color.1, t.color.2, t.color.3])
+                .collect(),
+        };
+        let atlas = texture(&device, &queue, atlas, wgpu::TextureFormat::Rgba8UnormSrgb);
+        let colors = texture(
+            &device,
+            &queue,
+            &colors,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+        );
+        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty,
+            count: None,
+        };
+        let image = |sample_type| wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("tilemap"),
+            entries: &[
+                entry(
+                    0,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
+                entry(1, image(wgpu::TextureSampleType::Uint)),
+                entry(
+                    2,
+                    image(wgpu::TextureSampleType::Float { filterable: false }),
+                ),
+                entry(
+                    3,
+                    image(wgpu::TextureSampleType::Float { filterable: false }),
+                ),
+            ],
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("tilemap"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("tilemap.wgsl").into()),
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("tilemap"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("tilemap"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vertex"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            device,
+            queue,
+            pipeline,
+            layout,
+            atlas,
+            colors,
+            columns: tileset.columns,
+            tile_size: tileset.tile_size,
+            background: wgpu::Color {
+                r: linear(background.0),
+                g: linear(background.1),
+                b: linear(background.2),
+                a: 1.0,
+            },
+            bounds: Bounds::default(),
+            chunks: Vec::new(),
+        }
+    }
+
+    /// Uploads a frame's keys: `bounds.width` by `bounds.height`, row by
+    /// row. Textures are made again only when the bounds change.
+    pub fn upload(&mut self, bounds: Bounds, keys: &[Key]) {
+        if bounds != self.bounds || self.chunks.is_empty() {
+            self.bounds = bounds;
+            self.chunks = chunks(bounds.width, bounds.height, CHUNK)
+                .into_iter()
+                .map(|chunk| self.chunk(chunk))
+                .collect();
+        }
+        for gpu in &self.chunks {
+            let levels = chain(
+                gpu.chunk.width,
+                gpu.chunk.height,
+                cut(keys, bounds.width.max(1), gpu.chunk),
+            );
+            for (mip_level, level) in (0u32..).zip(&levels) {
+                let bytes: Vec<u8> = level.keys.iter().flatten().copied().collect();
+                self.queue.write_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &gpu.texture,
+                        mip_level,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    &bytes,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(4 * level.width),
+                        rows_per_image: None,
+                    },
+                    wgpu::Extent3d {
+                        width: level.width,
+                        height: level.height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
+    }
+
+    fn chunk(&self, chunk: Chunk) -> GpuChunk {
+        let levels = chain(
+            chunk.width,
+            chunk.height,
+            vec![crate::key(0); usize::try_from(chunk.width * chunk.height).unwrap_or(0)],
+        );
+        let levels = u32::try_from(levels.len()).unwrap_or(1);
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("keys"),
+            size: wgpu::Extent3d {
+                width: chunk.width,
+                height: chunk.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: levels,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Uint,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let uniform = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("view"),
+            size: 48,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let keys = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tilemap"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&keys),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&self.atlas),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&self.colors),
+                },
+            ],
+        });
+        GpuChunk {
+            chunk,
+            texture,
+            uniform,
+            bind_group,
+            levels,
+        }
+    }
+
+    /// Draws every chunk into `target`, one draw call each.
+    pub fn draw(&self, target: &wgpu::TextureView, camera: &Camera, screen: (u32, u32)) {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame"),
+            });
+        for gpu in &self.chunks {
+            let view = [
+                screen.0 as f32,
+                screen.1 as f32,
+                camera.center.0,
+                camera.center.1,
+                (self.bounds.x + gpu.chunk.x as i32) as f32,
+                (self.bounds.y + gpu.chunk.y as i32) as f32,
+                gpu.chunk.width as f32,
+                gpu.chunk.height as f32,
+                camera.zoom,
+                gpu.levels as f32,
+                self.columns as f32,
+                self.tile_size as f32,
+            ];
+            let bytes: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
+            self.queue.write_buffer(&gpu.uniform, 0, &bytes);
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("tilemap"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(self.background),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipeline);
+            for gpu in &self.chunks {
+                pass.set_bind_group(0, &gpu.bind_group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+        }
+        self.queue.submit([encoder.finish()]);
+    }
+}
+
+/// Opens a GPU without a window, for screenshots and tests.
+///
+/// # Errors
+///
+/// No adapter or device.
+pub fn headless() -> Result<(wgpu::Device, wgpu::Queue), String> {
+    let instance =
+        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+    let request = instance.request_adapter(&wgpu::RequestAdapterOptions::default());
+    let adapter = pollster::block_on(request).map_err(text)?;
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).map_err(text)
+}
+
+fn text(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+/// Draws keys into an image of `size` pixels, without a window.
+///
+/// # Errors
+///
+/// No GPU.
+pub fn render_offscreen(
+    tileset: &Tileset,
+    atlas: &Image,
+    background: (u8, u8, u8),
+    bounds: Bounds,
+    keys: &[Key],
+    camera: &Camera,
+    size: (u32, u32),
+) -> Result<Image, String> {
+    let (device, queue) = headless()?;
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(
+        device.clone(),
+        queue.clone(),
+        format,
+        tileset,
+        atlas,
+        background,
+    );
+    renderer.upload(bounds, keys);
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("screenshot"),
+        size: wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    renderer.draw(
+        &target.create_view(&wgpu::TextureViewDescriptor::default()),
+        camera,
+        size,
+    );
+    let row = (4 * size.0).div_ceil(256) * 256;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("screenshot"),
+        size: u64::from(row * size.1),
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("screenshot"),
+    });
+    encoder.copy_texture_to_buffer(
+        target.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: None,
+            },
+        },
+        wgpu::Extent3d {
+            width: size.0,
+            height: size.1,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    buffer.map_async(wgpu::MapMode::Read, .., |_| {});
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(text)?;
+    let mapped = buffer.get_mapped_range(..).map_err(text)?;
+    let mut rgba = Vec::new();
+    for y in 0..size.1 {
+        let start = usize::try_from(y * row).unwrap_or(usize::MAX);
+        rgba.extend_from_slice(&mapped[start..start + usize::try_from(4 * size.0).unwrap_or(0)]);
+    }
+    Ok(Image {
+        width: size.0,
+        height: size.1,
+        rgba,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_srgb_to_linear_light() {
+        assert_eq!(linear(0), 0.0);
+        assert!((linear(255) - 1.0).abs() < 1e-9);
+        assert_eq!(text("no adapter"), "no adapter");
+    }
+}

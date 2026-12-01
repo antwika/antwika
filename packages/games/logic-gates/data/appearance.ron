@@ -1,0 +1,23 @@
+// How the logic-gate world is drawn. An entity with a `Position` is drawn
+// with the first rule whose component it has: the `off` tile while the
+// field is zero, the `on` tile otherwise. Wires are drawn from each
+// signal's source to the entity that reads it, lit while the source is.
+(
+    position: "Position",
+    tileset: "tilesets/gates.ron",
+    tiles: [
+        (component: "NandOut", field: "level", off: "nand-off", on: "nand-on"),
+        (component: "ClockOut", field: "level", off: "clock-off", on: "clock-on"),
+        (component: "SegmentLit", field: "level", off: "segment-off", on: "segment-on"),
+    ],
+    wires: Some((
+        sources: [
+            (component: "InputA", field: "source"),
+            (component: "InputB", field: "source"),
+            (component: "SegmentInput", field: "source"),
+        ],
+        off: "wire-off",
+        on: "wire-on",
+    )),
+    background: (12, 14, 20),
+)

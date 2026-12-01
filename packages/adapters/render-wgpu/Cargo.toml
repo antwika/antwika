@@ -1,0 +1,22 @@
+[package]
+name = "antwika-render-wgpu"
+description = "Draws tilemaps with one draw call each, from keyed textures (D-20, D-21)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-domain.workspace = true
+png.workspace = true
+pollster.workspace = true
+ron.workspace = true
+serde.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+png.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true
