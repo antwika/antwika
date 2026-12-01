@@ -1,0 +1,369 @@
+# Decisions
+
+This file records the decisions made in the design interview, before any
+code is written. Each decision has an id (`D-nn`), a date and its reason.
+A decision is changed by superseding it with a new entry, not by
+rewriting it.
+
+Status: **design approved (2026-12-01)**. No implementation has started.
+
+## Original brief (2026-12-01, lightly edited for spelling)
+
+- Monorepo. Hexagonal architecture (engine core with domain models, ports
+  and use cases). Game implementation decoupled from engine core.
+- Data driven.
+- Moddable/extendable.
+- Tilemaps are rendered using keyed texture sampling, by sampling the pixel
+  color components to infer the index of a tile in a tileset to draw. One
+  draw call per rendered tilemap.
+- ECS operates on a Linear O(n), one pass per tick, pure systems operate on
+  component data arrays linearly. Order must not matter in a tick. State is
+  immutable within a tick, the outcome must be idempotent. Same input
+  deterministically produces the same output.
+- The logical and physical operations and state do not have any concept of
+  floats/doubles.
+- The exact state must both be snapshottable (exportable) and importable.
+  This is the basis of save/load and replay, and also debug functionality.
+- The concepts of floats/doubles may exist in functions that can't affect
+  state.
+- Complex/timing-based operations implement and carry state.
+- Extremely granular data components and extreme composition of entities.
+- Organize project hierarchy as `apps/` and `packages/`. Each app/package
+  should have a folder structure that makes it fairly easy for humans to
+  grasp at a glance the purpose of folders/files without opening them.
+- Consider encoding both entity component state and the systems
+  configuration into a save/loadable texture.
+- Clear and enforceable boundaries. Perhaps the engine is a compiled
+  dll/so, systems are separate dlls/so. Everything is wired using a
+  moddable/configurable/extendable dependency injection at startup (the DI,
+  and the composition, may be dll/so as well). In general an architecture
+  that is swappable at runtime.
+- Systems should be scalable horizontally and dispatchable to run on the
+  CPU and/or GPU.
+- Documentation to cover: a list of requirements, the architectural
+  principles, the boundaries, testing methodology, and compiling and wiring
+  an instance that can be launched.
+- Prototype game: simulates logic gates and an in-game clock that counts
+  and renders a digit from 0 to 7, then repeats.
+- The player can zoom in to see extreme detail, or out to see vast areas.
+
+## Decisions
+
+### D-01 Repository: `antwika/antwika`, fresh history
+
+- **Date:** 2026-12-01
+- **Decision:** The project lives at `~/dev/github/antwika/antwika`, remote
+  `github.com/antwika/antwika`, with a fresh git history. The previous C++
+  repository there is discarded.
+- **Notes:** The old checkout was moved to
+  `~/dev/github/antwika/antwika-cpp-old` locally and can be deleted. The
+  old history on GitHub stays until the first push of the new `main`.
+
+### D-02 Language: Rust
+
+- **Date:** 2026-12-01
+- **Decision:** Engine core, systems, composition and the game are written
+  in Rust, as a Cargo workspace.
+- **Why:** Crates give boundaries the compiler enforces, and lints can ban
+  floats in state crates.
+
+### D-03 GPU API: wgpu (WebGPU)
+
+- **Date:** 2026-12-01
+- **Decision:** Rendering and GPU-dispatched systems use wgpu.
+- **Why:** One API for render and compute shaders over Vulkan, DX12, Metal
+  and WebGPU, so the same code runs on every target platform.
+
+### D-04 Target platforms: Linux (WSL/WSLg), Windows native, Web (WASM)
+
+- **Date:** 2026-12-01
+- **Decision:** The prototype must run on Linux under WSL/WSLg, natively
+  on Windows, and in the browser via WASM. macOS is not a target.
+
+### D-05 Plugins: native C ABI on desktop, static on web
+
+- **Date:** 2026-12-01
+- **Decision:** One plugin-ABI crate defines the boundary. On desktop the
+  engine, DI/composition and systems are `cdylib`s with a stable C ABI,
+  loaded and swappable at runtime. On the web the same crates are compiled
+  in statically and wired by the same composition data.
+- **Why:** Rust's own ABI is not stable, so the boundary is C. The web has
+  no native libraries, so it gives up hot-swapping but keeps the wiring.
+
+### D-06 Tick model: read tick N, single writer to tick N+1
+
+- **Date:** 2026-12-01
+- **Decision:** Every system reads only the frozen state of tick N and
+  writes tick N+1. Each component array has exactly one writer system,
+  which is checked when the instance is wired.
+- **Why:** This makes order irrelevant within a tick, keeps systems
+  parallel, and makes each tick deterministic.
+
+### D-07 Numbers: fixed-point integer types
+
+- **Date:** 2026-12-01
+- **Decision:** Non-whole quantities in state use fixed-point integer
+  newtypes (for example an `i32` with a fixed number of fractional bits),
+  with overflow behavior defined per type. Floats are banned by lint in
+  crates that hold or change state.
+
+### D-08 Entity identity: generational index
+
+- **Date:** 2026-12-01
+- **Decision:** An entity is a `u32` slot index plus a `u32` generation.
+  Slots are reused; a reference with a stale generation is detected.
+
+### D-09 Component storage: sparse sets
+
+- **Date:** 2026-12-01
+- **Decision:** Each component type is a sparse set: a packed dense array
+  of values, a packed array of owning entities, and a sparse index from
+  entity slot to dense position.
+- **Why:** Compact when most entities lack a component, which fits
+  extremely granular components.
+- **Consequence:** Joins go through the sparse index; GPU upload sends the
+  dense arrays plus the index.
+- **Superseded in part by D-45:** the dense arrays stay sorted by entity
+  slot, so joins are linear merges instead of sparse-index lookups.
+
+### D-10 Structural changes: deferred commands in canonical order
+
+- **Date:** 2026-12-01
+- **Decision:** Spawning, despawning and adding or removing components are
+  commands emitted during tick N and applied between ticks N and N+1, in a
+  canonical sorted order (by kind, then entity, then component).
+- **Why:** The result never depends on system order or thread scheduling.
+
+### D-11 Component definitions: schema files, generated code
+
+- **Date:** 2026-12-01
+- **Decision:** Components are declared in data files (name and
+  fixed-size integer fields). A build step generates Rust types from them,
+  and the runtime registry loads the same schemas, so mods can add
+  components and snapshots describe themselves.
+
+### D-12 Snapshots: canonical binary, texture export
+
+- **Date:** 2026-12-01
+- **Decision:** A canonical binary format is the source of truth: schemas,
+  sparse sets, carried state such as RNG and timers, systems
+  configuration, and the tick number. It hashes for determinism checks. An
+  exporter and importer map the same state to a lossless texture for
+  viewing and for texture-based save/load.
+
+### D-13 Input: integer input log per tick
+
+- **Date:** 2026-12-01
+- **Decision:** Platform input becomes integer input events stamped with
+  the tick they apply to. A replay is an initial snapshot plus the input
+  log.
+
+### D-14 Camera and zoom: outside state
+
+- **Date:** 2026-12-01
+- **Decision:** The camera is presentation only. It may use floats and is
+  not in snapshots or replays. Zooming never changes simulation results.
+
+### D-15 Data format: RON
+
+- **Date:** 2026-12-01
+- **Decision:** Component schemas, entity templates, systems configuration
+  and composition are written in RON.
+
+### D-16 CPU/GPU dispatch: two kernels, parity tests
+
+- **Date:** 2026-12-01
+- **Decision:** A system declares a Rust CPU kernel and, optionally, a WGSL
+  compute kernel over the same component columns. Instance configuration
+  picks where each system runs. Parity tests compare snapshot hashes from
+  CPU and GPU runs.
+- **Why:** Integer-only math makes bit-identical results achievable.
+
+### D-17 Scaling: threads and GPU now, processes later
+
+- **Date:** 2026-12-01
+- **Decision:** Systems with disjoint writes run in parallel, and one
+  system's linear pass is split into chunks across a thread pool. Running
+  across processes or machines is designed for (snapshot plus input log)
+  but not built yet.
+
+### D-18 Hot swap: between ticks, state outside plugins
+
+- **Date:** 2026-12-01
+- **Decision:** Plugins hold no state; all state lives in component
+  storage. A swap happens between ticks: unload, load, check the wiring
+  again (single writer, schemas), continue. Schema changes go through
+  migration functions.
+
+### D-19 Randomness: counter-based RNG
+
+- **Date:** 2026-12-01
+- **Decision:** Random numbers are a stateless hash of (seed, tick, entity,
+  stream). The seed is in state. Results are the same on CPU and GPU and
+  do not depend on order.
+
+### D-20 Tilemap key texel: RGBA8, RG index, B variant, A flags
+
+- **Date:** 2026-12-01
+- **Decision:** Each key texel is RGBA8. R and G form a 16-bit tile index,
+  B is the variant or palette, and A holds flags (flip X, flip Y, rotate,
+  empty). One draw call per tilemap.
+- **Why:** Up to 65,536 tiles, stored losslessly as an ordinary PNG.
+
+### D-21 Zoom and level of detail: key mip chain plus tile colors
+
+- **Date:** 2026-12-01
+- **Decision:** The key texture has a mip chain built by a deterministic
+  "dominant tile" reduction. When a tile covers less than about one pixel,
+  the shader draws the tile's average color. Very large maps are split into
+  chunks, each still one draw call.
+
+### D-22 Signals: one gate delay per tick
+
+- **Date:** 2026-12-01
+- **Decision:** Each gate reads its inputs from tick N and writes its
+  output to tick N+1. A wire is a net whose value is read in the same tick
+  it is written, with no delay.
+- **Why:** Fits the single-writer tick model and models propagation delay.
+- **Superseded in part by D-43:** there are no net entities. A gate input
+  refers directly to the entity that drives it; wires are drawn, not
+  simulated.
+
+### D-23 Clock: built entirely from gates
+
+- **Date:** 2026-12-01
+- **Decision:** The prototype's clock is a clock source that toggles every
+  N ticks, a 3-bit counter of flip-flops made of gates, a seven-segment
+  decoder made of gates, and seven segment tiles. All of it is visible in
+  the world when zoomed in.
+
+### D-24 Gate set: NAND only
+
+- **Date:** 2026-12-01
+- **Decision:** NAND is the only primitive gate. NOT, AND, OR, XOR and
+  flip-flops are templates composed of NANDs and defined in data.
+
+### D-25 Player interaction in the prototype
+
+- **Date:** 2026-12-01
+- **Decision:** The player can pan and zoom; pause, step one tick and
+  change the speed; and save, load and replay. Editing circuits is out of
+  scope for the prototype.
+
+### D-26 Testing methodology
+
+- **Date:** 2026-12-01
+- **Decision:** Required kinds of tests:
+  - unit tests per system kernel, and property tests (proptest) for
+    fixed-point math, storage and command ordering;
+  - determinism: the same input twice gives the same snapshot hash; golden
+    snapshot hashes at known ticks; a replay reproduces the hash;
+  - CPU/GPU parity, and boundary checks: crates depend only on allowed
+    crates, and state crates contain no floats.
+- **Not required:** render tests against reference images.
+
+### D-27 Coverage: 100% in every crate
+
+- **Date:** 2026-12-01
+- **Decision:** Every crate, including platform adapters, has 100% line
+  coverage, measured with cargo-llvm-cov and enforced.
+- **Consequence:** Windowing, GPU and file system access sit behind ports
+  so adapters can be tested with fakes or headless backends.
+
+### D-28 Fixed-point default: Q16.16 in an `i32`, saturating
+
+- **Date:** 2026-12-01
+- **Decision:** The default fixed-point type is Q16.16 stored in an `i32`
+  (range ±32,768, precision 1/65,536). Overflow saturates.
+- **Why:** Native `i32` in WGSL, and four bytes per value in RGBA8
+  textures.
+
+### D-29 Apps: desktop, web, cli, inspector
+
+- **Date:** 2026-12-01
+- **Decision:** `apps/` holds:
+  - `desktop`: windowed launcher for Linux/WSLg and Windows (winit, wgpu)
+    that loads plugins as `.so`/`.dll`;
+  - `web`: WASM build with plugins linked statically;
+  - `cli`: headless runner for N ticks, replays, snapshot hashes and
+    CPU/GPU parity, used by tests and CI;
+  - `inspector`: debug tool that opens snapshots and textures, steps
+    through ticks and compares states.
+
+### D-30 Composition: RON file plus launcher
+
+- **Date:** 2026-12-01
+- **Decision:** A composition file lists the plugins, the systems, where
+  each runs (CPU or GPU), their configuration, the world and template data,
+  and the initial snapshot. A launcher (for example
+  `desktop --composition compositions/logic-clock.ron`) loads the DI
+  plugin, which wires everything and checks single writers and schemas
+  before tick 0.
+
+### D-31 CI, docs and releases from the start
+
+- **Date:** 2026-12-01
+- **Decision:**
+  - GitHub Actions CI: fmt, clippy (with the float ban), tests, coverage
+    gate, boundary checks, WASM build and Windows build.
+  - Docs pages in `docs/`: requirements, architectural principles,
+    boundaries, testing methodology, and building and launching.
+    `decisions.md` remains the decision log.
+  - Conventional Commits checked by commitlint, with releases by
+    semantic-release.
+
+### D-32 Tick rate: 60 ticks per second, clock every 60 ticks
+
+- **Date:** 2026-12-01
+- **Decision:** The prototype simulates at a fixed 60 ticks per second, and
+  the clock source toggles every 60 ticks, so the digit advances about once
+  a second at normal speed. Both values are in the composition data.
+
+### D-33 License: decided later
+
+- **Date:** 2026-12-01
+- **Decision:** The repository stays unlicensed for now.
+
+### D-34 Plugin ABI: version and schema-hash handshake
+
+- **Date:** 2026-12-01
+- **Decision:** Each plugin exports its ABI version and the hashes of the
+  component schemas it was built against. The loader refuses a mismatch
+  with an error that names the plugin and what differs.
+
+### D-35 to D-44: proposals P-01 to P-10 accepted
+
+- **Date:** 2026-12-01
+- **Decision:** All ten proposals written into the docs pages were accepted
+  as written. Each now carries its decision number in the page:
+
+| Decision | Was | Topic | Where |
+| --- | --- | --- | --- |
+| D-35 | P-01 | Crate list | [boundaries.md](boundaries.md#crates) |
+| D-36 | P-02 | Folder conventions | [boundaries.md](boundaries.md#folder-layout) |
+| D-37 | P-03 | Snapshot binary layout, BLAKE3 hash | [boundaries.md](boundaries.md#snapshot) |
+| D-38 | P-04 | State texture layout | [boundaries.md](boundaries.md#state-texture) |
+| D-39 | P-05 | Declarative schema migrations | [boundaries.md](boundaries.md#schema-migrations) |
+| D-40 | P-06 | 16 × 16 tiles, PNG atlas plus RON index | [requirements.md](requirements.md#rendering) |
+| D-41 | P-07 | Exact Rust version pinned, also the minimum | [build-and-launch.md](build-and-launch.md#toolchain) |
+| D-42 | P-08 | Adapters linked into apps, ports as C vtables | [boundaries.md](boundaries.md#allowed-dependencies) |
+| D-43 | P-09 | One output component per signal-source kind | [requirements.md](requirements.md#the-prototype-game-a-logic-gate-clock) |
+| D-44 | P-10 | Build tasks through `cargo xtask` | [build-and-launch.md](build-and-launch.md#toolchain) |
+
+- **Consequence of D-42:** hot swapping covers systems, the composition
+  and the engine, but not adapters.
+- **Consequence of D-43:** supersedes the "net" wording of D-22.
+
+### D-45 Sparse sets stay sorted by entity slot
+
+- **Date:** 2026-12-01
+- **Decision:** The dense arrays of every sparse set stay sorted by entity
+  slot. Joins are linear merges, and a tick's commands are merged in as a
+  sorted batch ([principles.md](principles.md#3-linear-passes-over-sorted-sparse-sets)).
+- **Why:** Linear time, no hashing, and the same visiting order every
+  time.
+- **Supersedes in part:** the join consequence of D-09.
+
+## Open questions
+
+- The license (D-33).
