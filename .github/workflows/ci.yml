@@ -1,0 +1,70 @@
+# Every check CI runs (D-31). The same checks run locally with
+# `cargo xtask check`.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, test and cover (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - name: Install a software GPU and a virtual display
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --locked
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo xtask check-boundaries
+      - run: cargo xtask check-floats
+      - name: Test and check coverage
+        env:
+          ANTWIKA_DISPLAY_TESTS: "1"
+          WGPU_BACKEND: vulkan
+        run: xvfb-run -a cargo xtask coverage
+
+  windows:
+    name: Test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      # Golden hashes must match Linux (R-03); GPU tests use WARP.
+      - run: cargo test --workspace
+
+  wasm:
+    name: Build the web app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p antwika-web --target wasm32-unknown-unknown --release
+
+  commits:
+    name: Conventional Commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: >-
+          npx --yes -p @commitlint/cli@19 -p @commitlint/config-conventional@19
+          commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
