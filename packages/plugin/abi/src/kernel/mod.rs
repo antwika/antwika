@@ -1,0 +1,9 @@
+//! What a CPU kernel receives, and the safe API plugin authors write
+//! kernels with.
+mod context;
+mod cpu_kernel;
+mod kernel;
+
+pub use context::{ColumnMut, ColumnView, CommandSink, ConfigEntry, InputView, KernelContext};
+pub use cpu_kernel::{CpuKernel, run_kernel};
+pub use kernel::{Kernel, WriteColumn};

@@ -1,0 +1,10 @@
+// A three-input AND from two ANDs.
+(
+    name: "and3",
+    inputs: ["a", "b", "c"],
+    outputs: {"out": Out("abc", "out")},
+    instances: [
+        (id: "ab", template: "and", inputs: {"a": Input("a"), "b": Input("b")}),
+        (id: "abc", template: "and", at: (0, 1), inputs: {"a": Out("ab", "out"), "b": Input("c")}),
+    ],
+)

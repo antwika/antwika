@@ -1,0 +1,18 @@
+// A NAND gate whose output starts low. A latch needs one, or its two
+// outputs start equal and oscillate forever.
+(
+    name: "nand-low",
+    inputs: ["a", "b"],
+    outputs: {"out": Entity("gate")},
+    entities: [
+        (
+            id: "gate",
+            components: {
+                "InputA": {"source": Signal(Input("a"))},
+                "InputB": {"source": Signal(Input("b"))},
+                "NandOut": {"level": Bool(false)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+    ],
+)

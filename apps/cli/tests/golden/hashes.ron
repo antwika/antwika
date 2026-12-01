@@ -1,0 +1,7 @@
+// Known ticks of known worlds and the hash each must reach on every
+// platform (D-26). Change a hash only on purpose, with the reason in
+// the commit body.
+[
+    (composition: "single-clock.ron", ticks: 1000, hash: "89486ea7b970d33ecfd34be13fefbab0c01d923116d2c1aedd2a6561840e6eb1"),
+    (composition: "logic-clock.ron", ticks: 60, hash: "8eb846fac34923b8aff3eb34750d8102a23fe43a9bcf8b93927c3335afb6da91"),
+]

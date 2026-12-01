@@ -1,0 +1,2 @@
+// The signal a display segment shows.
+(name: "SegmentInput", version: 1, fields: [(name: "source", kind: Entity)])

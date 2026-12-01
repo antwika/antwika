@@ -1,0 +1,11 @@
+// OR: NOT both inputs, then NAND.
+(
+    name: "or",
+    inputs: ["a", "b"],
+    outputs: {"out": Out("nand", "out")},
+    instances: [
+        (id: "not-a", template: "not", inputs: {"in": Input("a")}),
+        (id: "not-b", template: "not", at: (0, 1), inputs: {"in": Input("b")}),
+        (id: "nand", template: "nand", at: (1, 0), inputs: {"a": Out("not-a", "out"), "b": Out("not-b", "out")}),
+    ],
+)

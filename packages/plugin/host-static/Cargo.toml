@@ -1,0 +1,15 @@
+[package]
+name = "antwika-host-static"
+description = "Loads plugins that are compiled into the app (the web, tests)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+antwika-ports.workspace = true
+
+[lints]
+workspace = true

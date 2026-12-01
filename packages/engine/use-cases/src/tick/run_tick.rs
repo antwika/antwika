@@ -144,6 +144,7 @@ impl<'w> Context<'w> {
             seed: self.world.seed(),
             generations: self.world.entities().generations(),
             reads,
+            write_ids: &scheduled.writes,
             config: &scheduled.config.config,
             inputs: self.world.current_inputs(),
         }

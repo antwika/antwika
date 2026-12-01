@@ -1,0 +1,5 @@
+// One clock.
+(
+    name: "single-clock",
+    instances: [(id: "clock", template: "clock")],
+)

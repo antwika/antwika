@@ -1,0 +1,37 @@
+// One clock: a clock source, a 3-bit counter, a decoder and a digit.
+(
+    name: "clock",
+    entities: [
+        (
+            id: "source",
+            components: {
+                "ClockOut": {"level": Bool(false)},
+                "ClockPhase": {"count": Int(0)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+    ],
+    instances: [
+        (id: "counter", template: "counter3", at: (2, 0), inputs: {"clock": Entity("source")}),
+        (
+            id: "decoder",
+            template: "decoder",
+            at: (9, 0),
+            inputs: {
+                "q2": Out("counter", "q2"), "q2-bar": Out("counter", "q2-bar"),
+                "q1": Out("counter", "q1"), "q1-bar": Out("counter", "q1-bar"),
+                "q0": Out("counter", "q0"), "q0-bar": Out("counter", "q0-bar"),
+            },
+        ),
+        (
+            id: "display",
+            template: "display",
+            at: (25, 6),
+            inputs: {
+                "a": Out("decoder", "a"), "b": Out("decoder", "b"), "c": Out("decoder", "c"),
+                "d": Out("decoder", "d"), "e": Out("decoder", "e"), "f": Out("decoder", "f"),
+                "g": Out("decoder", "g"),
+            },
+        ),
+    ],
+)

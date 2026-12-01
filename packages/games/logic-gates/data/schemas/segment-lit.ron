@@ -1,0 +1,2 @@
+// Whether a display segment is lit.
+(name: "SegmentLit", version: 1, fields: [(name: "level", kind: Bool)])

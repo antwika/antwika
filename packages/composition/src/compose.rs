@@ -1,0 +1,174 @@
+//! Loads and wires an instance.
+
+use crate::{Composition, resolve};
+use antwika_domain::schema::{ComponentSchema, SchemaHash};
+use antwika_domain::template::Template;
+use antwika_domain::world::World;
+use antwika_ports::data_source::{DataError, DataSource};
+use antwika_ports::plugin_host::{PluginError, PluginHost};
+use antwika_ports::system::System;
+use antwika_use_cases::build::{BuildError, build_world};
+use antwika_use_cases::wiring::{Schedule, WiringError, wire};
+use serde::de::DeserializeOwned;
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+/// A composed instance, ready for tick 0.
+#[derive(Clone)]
+pub struct Instance {
+    /// The composition file's path.
+    pub path: String,
+    /// What it said.
+    pub composition: Composition,
+    /// Tick 0.
+    pub world: World,
+    /// The wired systems.
+    pub schedule: Schedule,
+    /// Every loaded system, scheduled or not.
+    pub systems: Vec<Arc<dyn System>>,
+    /// The loaded plugins, as `name version`.
+    pub plugins: Vec<String>,
+}
+
+/// Why an instance could not be composed. Each names the file or plugin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ComposeError {
+    /// A file could not be read.
+    Data(DataError),
+    /// A file is not valid.
+    Parse {
+        /// The file.
+        path: String,
+        /// What is wrong.
+        reason: String,
+    },
+    /// A plugin was refused.
+    Plugin(PluginError),
+    /// The world could not be built.
+    Build(BuildError),
+    /// The wiring rules were broken.
+    Wiring(WiringError),
+}
+
+impl fmt::Display for ComposeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Data(error) => write!(f, "{}: {}", error.path, error.reason),
+            Self::Parse { path, reason } => write!(f, "{path}: {reason}"),
+            Self::Plugin(error) => write!(f, "plugin: {error:?}"),
+            Self::Build(error) => write!(f, "world: {error:?}"),
+            Self::Wiring(error) => write!(f, "wiring: {error:?}"),
+        }
+    }
+}
+
+fn parse<T: DeserializeOwned>(data: &dyn DataSource, path: &str) -> Result<T, ComposeError> {
+    let bytes = data.read(path).map_err(ComposeError::Data)?;
+    let text = String::from_utf8(bytes).map_err(|_| ComposeError::Parse {
+        path: path.to_string(),
+        reason: "not UTF-8".into(),
+    })?;
+    ron::from_str(&text).map_err(|error| ComposeError::Parse {
+        path: path.to_string(),
+        reason: error.to_string(),
+    })
+}
+
+fn ron_files(data: &dyn DataSource, dir: &str) -> Result<Vec<String>, ComposeError> {
+    Ok(data
+        .list(dir)
+        .map_err(ComposeError::Data)?
+        .into_iter()
+        .filter(|name| name.ends_with(".ron"))
+        .map(|name| format!("{dir}/{name}"))
+        .collect())
+}
+
+/// Reads the composition at `path`, loads its schemas, plugins,
+/// templates and world, builds tick 0 and wires the systems.
+///
+/// # Errors
+///
+/// See [`ComposeError`].
+pub fn compose(
+    path: &str,
+    data: &dyn DataSource,
+    host: &mut dyn PluginHost,
+) -> Result<Instance, ComposeError> {
+    let composition: Composition = parse(data, path)?;
+    let schema_dir = resolve(path, &composition.schemas);
+    let mut schemas: Vec<ComponentSchema> = Vec::new();
+    for file in ron_files(data, &schema_dir)? {
+        let bytes = data.read(&file).map_err(ComposeError::Data)?;
+        let text = String::from_utf8_lossy(&bytes);
+        let schema = antwika_schema::parse_schema(&text).map_err(|error| ComposeError::Parse {
+            path: file.clone(),
+            reason: error.0,
+        })?;
+        schemas.push(schema);
+    }
+    let hashes: BTreeMap<String, SchemaHash> = schemas
+        .iter()
+        .map(|schema| (schema.name.clone(), schema.hash()))
+        .collect();
+    let mut systems = Vec::new();
+    let mut plugins = Vec::new();
+    for name in &composition.plugins {
+        let plugin = host.load(name, &hashes).map_err(ComposeError::Plugin)?;
+        plugins.push(format!("{} {}", plugin.name, plugin.version));
+        systems.extend(plugin.systems);
+    }
+    let mut templates: Vec<Template> = ron_files(data, &resolve(path, &composition.templates))?
+        .iter()
+        .map(|file| parse(data, file))
+        .collect::<Result<_, _>>()?;
+    let world_template: Template = parse(data, &resolve(path, &composition.world))?;
+    let root = world_template.name.clone();
+    templates.push(world_template);
+    let world = build_world(
+        schemas,
+        &templates,
+        &root,
+        composition.seed,
+        composition.systems.clone(),
+    )
+    .map_err(ComposeError::Build)?;
+    let schedule = wire(&world, &systems).map_err(ComposeError::Wiring)?;
+    Ok(Instance {
+        path: path.to_string(),
+        composition,
+        world,
+        schedule,
+        systems,
+        plugins,
+    })
+}
+
+/// Hot swap (D-18): loads the composition's plugins again and wires them
+/// against `world`, which keeps its state. The caller swaps between ticks
+/// and keeps the old schedule if this fails.
+///
+/// # Errors
+///
+/// A plugin that is refused or wiring that breaks a rule.
+pub fn rewire(
+    instance: &Instance,
+    world: &World,
+    host: &mut dyn PluginHost,
+) -> Result<Schedule, ComposeError> {
+    let hashes: BTreeMap<String, SchemaHash> = world
+        .schemas()
+        .iter()
+        .map(|schema| (schema.name.clone(), schema.hash()))
+        .collect();
+    let mut systems = Vec::new();
+    for name in &instance.composition.plugins {
+        systems.extend(
+            host.load(name, &hashes)
+                .map_err(ComposeError::Plugin)?
+                .systems,
+        );
+    }
+    wire(world, &systems).map_err(ComposeError::Wiring)
+}

@@ -1,0 +1,7 @@
+// Sixteen by sixteen clocks, to zoom out over.
+(
+    name: "clock-grid",
+    instances: [
+        (id: "clocks", template: "clock", repeat: Some((columns: 16, rows: 16, step: (34, 24)))),
+    ],
+)

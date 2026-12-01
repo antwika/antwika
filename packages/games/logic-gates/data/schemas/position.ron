@@ -1,0 +1,2 @@
+// Where an entity is drawn, in tiles.
+(name: "Position", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32)])

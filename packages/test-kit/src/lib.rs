@@ -1,0 +1,192 @@
+//! Test helpers. Used only as a dev-dependency.
+#![forbid(unsafe_code)]
+
+use antwika_domain::command::Command;
+use antwika_domain::storage::SparseSet;
+use antwika_ports::data_source::{DataError, DataSource};
+use antwika_ports::system::{ColumnWrite, KernelError, KernelInput, KernelOutput, System};
+use std::collections::BTreeMap;
+
+/// Builds a column of one-word values.
+///
+/// # Panics
+///
+/// Slots that are not ascending.
+#[must_use]
+pub fn column(words: u32, entries: &[(u32, &[u32])]) -> SparseSet {
+    SparseSet::from_parts(
+        words,
+        entries.iter().map(|(slot, _)| *slot).collect(),
+        entries
+            .iter()
+            .flat_map(|(_, value)| value.iter().copied())
+            .collect(),
+    )
+    .expect("ascending slots and matching values")
+}
+
+/// Runs one system's CPU kernel once, over all of each written column.
+/// Every slot below `slots` is alive at generation 0.
+///
+/// # Errors
+///
+/// The kernel's error.
+pub fn run_system(
+    system: &dyn System,
+    reads: &[SparseSet],
+    writes: &mut [SparseSet],
+    slots: u32,
+    config: &BTreeMap<String, i64>,
+) -> Result<Vec<Command>, KernelError> {
+    let generations = vec![0; usize::try_from(slots).unwrap_or(0)];
+    let views: Vec<_> = reads.iter().map(SparseSet::view).collect();
+    let write_ids: Vec<u32> = (0..u32::try_from(writes.len()).unwrap_or(0)).collect();
+    let input = KernelInput {
+        tick: 0,
+        seed: 0,
+        generations: &generations,
+        reads: &views,
+        write_ids: &write_ids,
+        config,
+        inputs: &[],
+    };
+    let mut output = KernelOutput {
+        writes: writes
+            .iter_mut()
+            .map(|set| {
+                let words = set.words();
+                let (slots, values) = set.split_mut();
+                ColumnWrite {
+                    words,
+                    slots,
+                    values,
+                }
+            })
+            .collect(),
+        commands: Vec::new(),
+    };
+    system.run_cpu(&input, &mut output)?;
+    Ok(output.commands)
+}
+
+/// Files held in memory, for composing without a disk.
+#[derive(Clone, Debug, Default)]
+pub struct MemoryData {
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl MemoryData {
+    /// No files.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds a file.
+    #[must_use]
+    pub fn with(mut self, path: &str, bytes: impl Into<Vec<u8>>) -> Self {
+        self.files.insert(path.to_string(), bytes.into());
+        self
+    }
+
+    /// Adds every file under `dir` on disk, at `prefix` plus its path
+    /// below `dir`.
+    ///
+    /// # Panics
+    ///
+    /// A folder that cannot be read.
+    #[must_use]
+    pub fn with_dir(mut self, dir: &std::path::Path, prefix: &str) -> Self {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .expect("readable folder")
+            .flatten()
+            .collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for entry in entries {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let path = format!("{prefix}/{name}");
+            if entry.path().is_dir() {
+                self = self.with_dir(&entry.path(), &path);
+            } else {
+                self = self.with(&path, std::fs::read(entry.path()).expect("readable file"));
+            }
+        }
+        self
+    }
+}
+
+impl DataSource for MemoryData {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        self.files.get(path).cloned().ok_or_else(|| DataError {
+            path: path.to_string(),
+            reason: "no such file".into(),
+        })
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        let prefix = format!("{dir}/");
+        let names: Vec<String> = self
+            .files
+            .keys()
+            .filter_map(|path| path.strip_prefix(&prefix))
+            .filter(|rest| !rest.contains('/'))
+            .map(str::to_string)
+            .collect();
+        if names.is_empty() {
+            return Err(DataError {
+                path: dir.to_string(),
+                reason: "no such folder".into(),
+            });
+        }
+        Ok(names)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use antwika_ports::system::SystemDescriptor;
+
+    struct Bump(SystemDescriptor);
+
+    impl System for Bump {
+        fn descriptor(&self) -> &SystemDescriptor {
+            &self.0
+        }
+
+        fn run_cpu(
+            &self,
+            input: &KernelInput<'_>,
+            output: &mut KernelOutput<'_>,
+        ) -> Result<(), KernelError> {
+            assert_eq!(input.generations.len(), 2);
+            output.writes[0].values[0] += input.reads[0].values[0];
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn holds_files_in_memory() {
+        let dir = std::env::temp_dir().join(format!("antwika-test-kit-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub/b.ron"), "b").unwrap();
+        let data = MemoryData::new().with("x/a.ron", "a").with_dir(&dir, "x");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(data.read("x/a.ron"), Ok(b"a".to_vec()));
+        assert_eq!(data.read("x/sub/b.ron"), Ok(b"b".to_vec()));
+        assert_eq!(data.list("x"), Ok(vec!["a.ron".to_string()]));
+        assert!(data.read("nope").is_err());
+        assert!(data.list("nope").is_err());
+    }
+
+    #[test]
+    fn runs_a_system_over_columns() {
+        let mut writes = [column(1, &[(0, &[1])])];
+        let reads = [column(1, &[(1, &[5])])];
+        let bump = Bump(SystemDescriptor::default());
+        assert_eq!(bump.descriptor().name, "");
+        let commands = run_system(&bump, &reads, &mut writes, 2, &BTreeMap::new());
+        assert_eq!(commands, Ok(vec![]));
+        assert_eq!(writes[0].values(), &[6]);
+    }
+}

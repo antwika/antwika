@@ -1,0 +1,121 @@
+//! Composes the logic-gate game from its real data files.
+
+use antwika_composition::{ComposeError, compose, rewire};
+use antwika_host_static::StaticHost;
+use antwika_ports::plugin_host::PluginError;
+use antwika_test_kit::MemoryData;
+use antwika_use_cases::tick::run_ticks;
+use antwika_use_cases::wiring::WiringError;
+use std::path::Path;
+
+const COMPOSITION: &str = "game/compositions/single-clock.ron";
+
+fn data() -> MemoryData {
+    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../games/logic-gates");
+    MemoryData::new()
+        .with_dir(&game.join("data"), "game/data")
+        .with_dir(&game.join("compositions"), "game/compositions")
+}
+
+fn host() -> StaticHost {
+    StaticHost::new()
+        .with("logic_gates_nand", logic_gates_nand::descriptor)
+        .with(
+            "logic_gates_clock_source",
+            logic_gates_clock_source::descriptor,
+        )
+        .with(
+            "logic_gates_segment_display",
+            logic_gates_segment_display::descriptor,
+        )
+}
+
+#[test]
+fn composes_and_runs_the_single_clock() {
+    let instance = compose(COMPOSITION, &data(), &mut host()).unwrap();
+    assert_eq!(instance.composition.name, "single-clock");
+    assert_eq!(instance.path, COMPOSITION);
+    assert_eq!(instance.plugins.len(), 3);
+    assert_eq!(instance.systems.len(), 3);
+    assert_eq!(instance.schedule.systems().len(), 3);
+    let nand = instance.world.component_id("NandOut").unwrap();
+    // 3 flip-flops of 9 NANDs, and a decoder of 79.
+    assert_eq!(instance.world.set(nand).unwrap().len(), 106);
+    let world = run_ticks(instance.world.clone(), &instance.schedule, None, 10).unwrap();
+    assert_eq!(world.tick(), 10);
+    assert!(rewire(&instance, &world, &mut host()).is_ok());
+    assert_eq!(
+        rewire(&instance, &world, &mut StaticHost::new()).err(),
+        Some(ComposeError::Plugin(PluginError::NotFound(
+            "logic_gates_nand".into()
+        )))
+    );
+}
+
+#[test]
+fn names_what_is_wrong() {
+    let composition = std::str::from_utf8(
+        &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION).unwrap(),
+    )
+    .unwrap()
+    .to_string();
+    let with = |path: &str, text: &str| data().with(path, text.as_bytes().to_vec());
+    let message =
+        |data: MemoryData, host: &mut StaticHost| compose(COMPOSITION, &data, host).err().unwrap();
+
+    assert!(matches!(
+        compose("nope.ron", &data(), &mut host()),
+        Err(ComposeError::Data(_))
+    ));
+
+    let not_utf8 = data().with(COMPOSITION, vec![0xff]);
+    assert_eq!(
+        message(not_utf8, &mut host()).to_string(),
+        format!("{COMPOSITION}: not UTF-8")
+    );
+    let bad_ron = message(with(COMPOSITION, "("), &mut host());
+    assert!(bad_ron.to_string().starts_with(COMPOSITION));
+
+    let bad_schema = message(
+        with(
+            "game/data/schemas/z.ron",
+            "(name: \"bad name\", version: 1, fields: [])",
+        ),
+        &mut host(),
+    );
+    assert!(matches!(bad_schema, ComposeError::Parse { .. }));
+
+    let bad_template = message(with("game/data/templates/zz.ron", "("), &mut host());
+    assert!(
+        bad_template
+            .to_string()
+            .starts_with("game/data/templates/zz.ron")
+    );
+
+    let no_schemas = composition.replace("../data/schemas", "../data/none");
+    let no_dir = message(with(COMPOSITION, &no_schemas), &mut host());
+    assert_eq!(no_dir.to_string(), "game/data/none: no such folder");
+
+    let no_plugin = message(data(), &mut StaticHost::new());
+    assert!(no_plugin.to_string().starts_with("plugin: NotFound"));
+
+    let bad_world = message(
+        with(
+            "game/data/worlds/single-clock.ron",
+            "(name: \"single-clock\", instances: [(id: \"x\", template: \"nope\")])",
+        ),
+        &mut host(),
+    );
+    assert!(bad_world.to_string().starts_with("world: UnknownTemplate"));
+
+    let two_writers = composition.replace(
+        "(name: \"segment-display\", run_on: Cpu)",
+        "(name: \"segment-display\", run_on: Gpu)",
+    );
+    let wiring = message(with(COMPOSITION, &two_writers), &mut host());
+    assert_eq!(
+        wiring,
+        ComposeError::Wiring(WiringError::NoGpuKernel("segment-display".into()))
+    );
+    assert!(wiring.to_string().starts_with("wiring: NoGpuKernel"));
+}

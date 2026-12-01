@@ -1,0 +1,9 @@
+// NOT: a NAND with both inputs tied together.
+(
+    name: "not",
+    inputs: ["in"],
+    outputs: {"out": Out("n", "out")},
+    instances: [
+        (id: "n", template: "nand", inputs: {"a": Input("in"), "b": Input("in")}),
+    ],
+)

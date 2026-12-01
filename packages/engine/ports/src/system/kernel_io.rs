@@ -16,6 +16,9 @@ pub struct KernelInput<'a> {
     pub generations: &'a [u32],
     /// The columns of the components the system reads, in declared order.
     pub reads: &'a [ColumnRef<'a>],
+    /// The ids of the components the system writes, in declared order,
+    /// for its commands.
+    pub write_ids: &'a [u32],
     /// The system's settings.
     pub config: &'a BTreeMap<String, i64>,
     /// The input events of this tick.
@@ -66,6 +69,7 @@ mod tests {
             seed: 0,
             generations: &[],
             reads: &[],
+            write_ids: &[],
             config: &config,
             inputs: &[],
         };

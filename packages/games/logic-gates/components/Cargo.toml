@@ -1,0 +1,17 @@
+[package]
+name = "logic-gates-components"
+description = "The logic-gate game's component types, generated from its schemas, and signal helpers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+
+[build-dependencies]
+antwika-codegen.workspace = true
+
+[lints]
+workspace = true

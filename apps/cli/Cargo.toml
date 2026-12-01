@@ -1,0 +1,29 @@
+[package]
+name = "antwika-cli"
+description = "Runs compositions without a window: ticks, hashes, replays and determinism checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "antwika-cli"
+path = "src/main.rs"
+
+[dependencies]
+antwika-composition.workspace = true
+antwika-domain.workspace = true
+antwika-host-static.workspace = true
+antwika-ports.workspace = true
+antwika-storage-fs.workspace = true
+antwika-use-cases.workspace = true
+logic-gates-clock-source.workspace = true
+logic-gates-nand.workspace = true
+logic-gates-segment-display.workspace = true
+
+[dev-dependencies]
+antwika-test-kit.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

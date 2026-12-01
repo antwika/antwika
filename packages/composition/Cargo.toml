@@ -1,0 +1,25 @@
+[package]
+name = "antwika-composition"
+description = "Reads a composition file, loads its plugins and data, and wires an instance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-domain.workspace = true
+antwika-ports.workspace = true
+antwika-schema.workspace = true
+antwika-use-cases.workspace = true
+ron.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+antwika-host-static.workspace = true
+antwika-test-kit.workspace = true
+logic-gates-clock-source.workspace = true
+logic-gates-nand.workspace = true
+logic-gates-segment-display.workspace = true
+
+[lints]
+workspace = true

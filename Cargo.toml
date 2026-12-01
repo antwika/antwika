@@ -4,6 +4,18 @@ members = [
     "packages/engine/domain",
     "packages/engine/ports",
     "packages/engine/use-cases",
+    "packages/plugin/abi",
+    "packages/plugin/host-static",
+    "packages/schema/model",
+    "packages/schema/codegen",
+    "packages/test-kit",
+    "packages/composition",
+    "packages/adapters/storage-fs",
+    "apps/cli",
+    "packages/games/logic-gates/components",
+    "packages/games/logic-gates/systems/nand",
+    "packages/games/logic-gates/systems/clock-source",
+    "packages/games/logic-gates/systems/segment-display",
 ]
 
 [workspace.package]
@@ -16,8 +28,22 @@ publish = false
 antwika-domain = { path = "packages/engine/domain" }
 antwika-ports = { path = "packages/engine/ports" }
 antwika-use-cases = { path = "packages/engine/use-cases" }
+antwika-abi = { path = "packages/plugin/abi" }
+antwika-codegen = { path = "packages/schema/codegen" }
+antwika-composition = { path = "packages/composition" }
+antwika-host-static = { path = "packages/plugin/host-static" }
+antwika-storage-fs = { path = "packages/adapters/storage-fs" }
+antwika-schema = { path = "packages/schema/model" }
+antwika-test-kit = { path = "packages/test-kit" }
+logic-gates-clock-source = { path = "packages/games/logic-gates/systems/clock-source" }
+logic-gates-components = { path = "packages/games/logic-gates/components" }
+logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }
+logic-gates-segment-display = { path = "packages/games/logic-gates/systems/segment-display" }
 blake3 = { version = "1", default-features = false }
+png = "0.18"
 proptest = "1"
+ron = "0.10"
+tempfile = "3"
 serde = { version = "1", features = ["derive"] }
 
 [workspace.lints.rust]
@@ -29,3 +55,7 @@ all = { level = "deny", priority = -1 }
 # One type per file, named after it (D-36), puts `entity/entity.rs` in
 # `entity/mod.rs`.
 module_inception = "allow"
+
+# Tests run whole worlds; unoptimized builds make them needlessly slow.
+[profile.dev]
+opt-level = 1

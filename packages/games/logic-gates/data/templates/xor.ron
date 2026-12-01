@@ -1,0 +1,12 @@
+// XOR from four NANDs.
+(
+    name: "xor",
+    inputs: ["a", "b"],
+    outputs: {"out": Out("n4", "out")},
+    instances: [
+        (id: "n1", template: "nand", at: (0, 1), inputs: {"a": Input("a"), "b": Input("b")}),
+        (id: "n2", template: "nand", at: (1, 0), inputs: {"a": Input("a"), "b": Out("n1", "out")}),
+        (id: "n3", template: "nand", at: (1, 2), inputs: {"a": Input("b"), "b": Out("n1", "out")}),
+        (id: "n4", template: "nand", at: (2, 1), inputs: {"a": Out("n2", "out"), "b": Out("n3", "out")}),
+    ],
+)

@@ -1,0 +1,10 @@
+// XNOR: XOR, then NOT.
+(
+    name: "xnor",
+    inputs: ["a", "b"],
+    outputs: {"out": Out("inverted", "out")},
+    instances: [
+        (id: "xor", template: "xor", inputs: {"a": Input("a"), "b": Input("b")}),
+        (id: "inverted", template: "not", at: (3, 1), inputs: {"in": Out("xor", "out")}),
+    ],
+)

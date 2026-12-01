@@ -1,0 +1,12 @@
+// A gated D latch: while `enable` is high, `q` follows `d`.
+(
+    name: "d-latch",
+    inputs: ["d", "enable"],
+    outputs: {"q": Out("q", "out"), "q-bar": Out("q-bar", "out")},
+    instances: [
+        (id: "set", template: "nand", inputs: {"a": Input("d"), "b": Input("enable")}),
+        (id: "reset", template: "nand", at: (0, 1), inputs: {"a": Out("set", "out"), "b": Input("enable")}),
+        (id: "q", template: "nand-low", at: (1, 0), inputs: {"a": Out("set", "out"), "b": Out("q-bar", "out")}),
+        (id: "q-bar", template: "nand", at: (1, 1), inputs: {"a": Out("reset", "out"), "b": Out("q", "out")}),
+    ],
+)

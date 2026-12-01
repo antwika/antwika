@@ -1,0 +1,45 @@
+// Turns a 3-bit number into the seven segments of a digit, a to g.
+// a, b and c use short forms; d to g OR together minterms.
+(
+    name: "decoder",
+    inputs: ["q2", "q2-bar", "q1", "q1-bar", "q0", "q0-bar"],
+    outputs: {
+        "a": Out("a", "out"), "b": Out("b", "out"), "c": Out("c", "out"),
+        "d": Out("d", "out"), "e": Out("e", "out"), "f": Out("f", "out"), "g": Out("g", "out"),
+    },
+    instances: [
+        (id: "m0", template: "and3", inputs: {"a": Input("q2-bar"), "b": Input("q1-bar"), "c": Input("q0-bar")}),
+        (id: "m2", template: "and3", at: (0, 3), inputs: {"a": Input("q2-bar"), "b": Input("q1"), "c": Input("q0-bar")}),
+        (id: "m3", template: "and3", at: (0, 6), inputs: {"a": Input("q2-bar"), "b": Input("q1"), "c": Input("q0")}),
+        (id: "m4", template: "and3", at: (0, 9), inputs: {"a": Input("q2"), "b": Input("q1-bar"), "c": Input("q0-bar")}),
+        (id: "m5", template: "and3", at: (0, 12), inputs: {"a": Input("q2"), "b": Input("q1-bar"), "c": Input("q0")}),
+        (id: "m6", template: "and3", at: (0, 15), inputs: {"a": Input("q2"), "b": Input("q1"), "c": Input("q0-bar")}),
+
+        // a = q1 OR (q2 XNOR q0)
+        (id: "a-xnor", template: "xnor", at: (3, 0), inputs: {"a": Input("q2"), "b": Input("q0")}),
+        (id: "a", template: "or", at: (8, 0), inputs: {"a": Input("q1"), "b": Out("a-xnor", "out")}),
+        // b = NOT (q2 AND (q1 XOR q0))
+        (id: "b-xor", template: "xor", at: (3, 4), inputs: {"a": Input("q1"), "b": Input("q0")}),
+        (id: "b", template: "nand", at: (7, 5), inputs: {"a": Input("q2"), "b": Out("b-xor", "out")}),
+        // c = NOT (NOT q2 AND q1 AND NOT q0)
+        (id: "c-and", template: "and", at: (3, 8), inputs: {"a": Input("q1"), "b": Input("q0-bar")}),
+        (id: "c", template: "nand", at: (6, 8), inputs: {"a": Input("q2-bar"), "b": Out("c-and", "out")}),
+        // d = 0, 2, 3, 5, 6
+        (id: "d1", template: "or", at: (3, 10), inputs: {"a": Out("m0", "out"), "b": Out("m2", "out")}),
+        (id: "d2", template: "or", at: (6, 10), inputs: {"a": Out("d1", "out"), "b": Out("m3", "out")}),
+        (id: "d3", template: "or", at: (9, 10), inputs: {"a": Out("d2", "out"), "b": Out("m5", "out")}),
+        (id: "d", template: "or", at: (12, 10), inputs: {"a": Out("d3", "out"), "b": Out("m6", "out")}),
+        // e = 0, 2, 6
+        (id: "e1", template: "or", at: (3, 13), inputs: {"a": Out("m0", "out"), "b": Out("m2", "out")}),
+        (id: "e", template: "or", at: (6, 13), inputs: {"a": Out("e1", "out"), "b": Out("m6", "out")}),
+        // f = 0, 4, 5, 6
+        (id: "f1", template: "or", at: (3, 16), inputs: {"a": Out("m0", "out"), "b": Out("m4", "out")}),
+        (id: "f2", template: "or", at: (6, 16), inputs: {"a": Out("f1", "out"), "b": Out("m5", "out")}),
+        (id: "f", template: "or", at: (9, 16), inputs: {"a": Out("f2", "out"), "b": Out("m6", "out")}),
+        // g = 2, 3, 4, 5, 6
+        (id: "g1", template: "or", at: (3, 19), inputs: {"a": Out("m2", "out"), "b": Out("m3", "out")}),
+        (id: "g2", template: "or", at: (6, 19), inputs: {"a": Out("g1", "out"), "b": Out("m4", "out")}),
+        (id: "g3", template: "or", at: (9, 19), inputs: {"a": Out("g2", "out"), "b": Out("m5", "out")}),
+        (id: "g", template: "or", at: (12, 19), inputs: {"a": Out("g3", "out"), "b": Out("m6", "out")}),
+    ],
+)

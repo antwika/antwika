@@ -1,0 +1,15 @@
+// One clock, for tests and close-up viewing.
+(
+    name: "single-clock",
+    plugins: ["logic_gates_nand", "logic_gates_clock_source", "logic_gates_segment_display"],
+    schemas: "../data/schemas",
+    templates: "../data/templates",
+    world: "../data/worlds/single-clock.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    systems: [
+        (name: "nand", run_on: Cpu, threads: Auto),
+        (name: "clock-source", run_on: Cpu, config: {"period": 60}),
+        (name: "segment-display", run_on: Cpu),
+    ],
+)

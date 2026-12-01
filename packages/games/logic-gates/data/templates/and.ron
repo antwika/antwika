@@ -1,0 +1,10 @@
+// AND: NAND, then NOT.
+(
+    name: "and",
+    inputs: ["a", "b"],
+    outputs: {"out": Out("inverted", "out")},
+    instances: [
+        (id: "nand", template: "nand", inputs: {"a": Input("a"), "b": Input("b")}),
+        (id: "inverted", template: "not", at: (1, 0), inputs: {"in": Out("nand", "out")}),
+    ],
+)

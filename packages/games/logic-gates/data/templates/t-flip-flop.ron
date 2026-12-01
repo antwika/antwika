@@ -1,0 +1,13 @@
+// A toggle flip-flop: two latches, master and slave, with the master's
+// input fed from the slave's inverted output. `q` toggles each time the
+// clock falls.
+(
+    name: "t-flip-flop",
+    inputs: ["clock"],
+    outputs: {"q": Out("slave", "q"), "q-bar": Out("slave", "q-bar")},
+    instances: [
+        (id: "clock-bar", template: "not", inputs: {"in": Input("clock")}),
+        (id: "master", template: "d-latch", at: (1, 0), inputs: {"d": Out("slave", "q-bar"), "enable": Input("clock")}),
+        (id: "slave", template: "d-latch", at: (3, 0), inputs: {"d": Out("master", "q"), "enable": Out("clock-bar", "out")}),
+    ],
+)

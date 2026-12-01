@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod compute;
+pub mod data_source;
 pub mod plugin_host;
 pub mod storage;
 pub mod system;

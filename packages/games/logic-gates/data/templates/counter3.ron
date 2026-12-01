@@ -1,0 +1,16 @@
+// A 3-bit ripple counter: each stage toggles when the one before it
+// falls, so it counts 0 to 7 and wraps.
+(
+    name: "counter3",
+    inputs: ["clock"],
+    outputs: {
+        "q0": Out("bit0", "q"), "q0-bar": Out("bit0", "q-bar"),
+        "q1": Out("bit1", "q"), "q1-bar": Out("bit1", "q-bar"),
+        "q2": Out("bit2", "q"), "q2-bar": Out("bit2", "q-bar"),
+    },
+    instances: [
+        (id: "bit0", template: "t-flip-flop", inputs: {"clock": Input("clock")}),
+        (id: "bit1", template: "t-flip-flop", at: (0, 3), inputs: {"clock": Out("bit0", "q")}),
+        (id: "bit2", template: "t-flip-flop", at: (0, 6), inputs: {"clock": Out("bit1", "q")}),
+    ],
+)
