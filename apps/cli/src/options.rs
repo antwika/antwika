@@ -11,6 +11,8 @@ pub enum Command {
     Run,
     /// Prove the result does not depend on threads or order.
     Check,
+    /// Prove GPU kernels give the same state as CPU kernels.
+    Parity,
 }
 
 /// Parsed options.
@@ -32,6 +34,8 @@ pub struct Options {
     pub save: Option<String>,
     /// Where to save the final state texture.
     pub texture: Option<String>,
+    /// Whether to open a GPU for systems placed on it.
+    pub gpu: bool,
 }
 
 impl Options {
@@ -46,6 +50,7 @@ impl Options {
             None | Some("help" | "--help" | "-h") => Command::Help,
             Some("run") => Command::Run,
             Some("check") => Command::Check,
+            Some("parity") => Command::Parity,
             Some(other) => return Err(CliError(format!("unknown command `{other}`"))),
         };
         let mut options = Self {
@@ -57,8 +62,13 @@ impl Options {
             inputs: None,
             save: None,
             texture: None,
+            gpu: false,
         };
         while let Some(flag) = args.next() {
+            if flag == "--gpu" {
+                options.gpu = true;
+                continue;
+            }
             let value = args
                 .next()
                 .cloned()
@@ -122,6 +132,8 @@ mod tests {
         assert_eq!(options.save.as_deref(), Some("o"));
         assert_eq!(options.texture.as_deref(), Some("t"));
         assert_eq!(parse(&["check"]).unwrap().command, Command::Check);
+        let parity = parse(&["parity", "--gpu"]).unwrap();
+        assert_eq!((parity.command, parity.gpu), (Command::Parity, true));
     }
 
     #[test]

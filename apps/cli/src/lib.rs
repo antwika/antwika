@@ -8,27 +8,35 @@ pub use options::{Command, Options};
 pub use plugins::host;
 
 use antwika_composition::{Instance, compose};
+use antwika_compute_wgpu::WgpuCompute;
 use antwika_domain::input::{decode_log, encode_log};
 use antwika_domain::snapshot::{SnapshotHash, decode, encode, from_texture, to_texture};
+use antwika_domain::system_config::Placement;
 use antwika_domain::system_config::Threads;
 use antwika_domain::world::World;
+use antwika_ports::compute::Compute;
 use antwika_storage_fs::{FsData, decode_png, encode_png};
 use antwika_use_cases::tick::run_ticks;
+use antwika_use_cases::wiring::Schedule;
 use std::fmt;
 use std::io::Write;
 
 /// How to use the app.
 pub const USAGE: &str = "usage:
-  antwika-cli run    --composition <file> [--ticks <n>] [--threads <n>]
+  antwika-cli run    --composition <file> [--ticks <n>] [--threads <n>] [--gpu]
                      [--snapshot <in.bin|in.png>] [--inputs <log>]
                      [--save <out.bin>] [--texture <out.png>]
   antwika-cli check  --composition <file> [--ticks <n>]
+  antwika-cli parity --composition <file> [--ticks <n>]
 
 `run` prints the tick and snapshot hash it ends at. With --snapshot it
 starts from a saved state instead of tick 0, and with --inputs it feeds
 a recorded input log: that is a replay. `check` runs the same ticks with
 one thread, with many small chunks, and with the systems in reverse
-order, and fails unless all three hashes are equal.";
+order, and fails unless all three hashes are equal. `parity` runs the
+same ticks with every system on the CPU and with every system that has
+a GPU kernel on the GPU, and fails unless the hashes are equal. --gpu
+opens a GPU for systems the composition places on it.";
 
 /// Why the app stopped.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +63,7 @@ pub fn run(args: &[String], out: &mut dyn Write) -> Result<(), CliError> {
         Command::Help => writeln!(out, "{USAGE}").map_err(err),
         Command::Run => run_command(&options, out),
         Command::Check => check_command(&options, out),
+        Command::Parity => parity_command(&options, out),
     }
 }
 
@@ -86,8 +95,13 @@ fn run_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError> {
             decode_log(&bytes).map_err(|error| CliError(format!("{path}: {error:?}")))?,
         );
     }
-    let world = run_ticks(world, &schedule, None, options.ticks)
-        .map_err(|error| CliError(format!("{error:?}")))?;
+    let compute = if options.gpu {
+        Some(WgpuCompute::new().map_err(|error| CliError(error.0))?)
+    } else {
+        None
+    };
+    let compute = compute.as_ref().map(|compute| compute as &dyn Compute);
+    let world = ticks(world, &schedule, compute, options.ticks)?;
     if let Some(path) = &options.save {
         write(path, &encode(&world))?;
     }
@@ -125,13 +139,41 @@ fn check_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError>
     ];
     let mut hashes = Vec::new();
     for (name, schedule) in &schedules {
-        let world = run_ticks(instance.world.clone(), schedule, None, options.ticks)
-            .map_err(|error| CliError(format!("{error:?}")))?;
+        let world = ticks(instance.world.clone(), schedule, None, options.ticks)?;
         writeln!(out, "{name}: {}", hash(&world)).map_err(err)?;
         hashes.push(hash(&world));
     }
     all_equal(&hashes)?;
     writeln!(out, "deterministic after {} ticks", options.ticks).map_err(err)
+}
+
+fn parity_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError> {
+    let instance = instance(options)?;
+    let compute = WgpuCompute::new().map_err(|error| CliError(error.0))?;
+    writeln!(out, "GPU: {}", compute.adapter()).map_err(err)?;
+    let mut hashes = Vec::new();
+    for (name, placement) in [("cpu", Placement::Cpu), ("gpu", Placement::Gpu)] {
+        let schedule = instance.schedule.clone().placed(placement);
+        let world = ticks(
+            instance.world.clone(),
+            &schedule,
+            Some(&compute),
+            options.ticks,
+        )?;
+        writeln!(out, "{name}: {}", hash(&world)).map_err(err)?;
+        hashes.push(hash(&world));
+    }
+    all_equal(&hashes)?;
+    writeln!(out, "CPU and GPU agree after {} ticks", options.ticks).map_err(err)
+}
+
+fn ticks(
+    world: World,
+    schedule: &Schedule,
+    compute: Option<&dyn Compute>,
+    count: u64,
+) -> Result<World, CliError> {
+    run_ticks(world, schedule, compute, count).map_err(|error| CliError(format!("{error:?}")))
 }
 
 fn all_equal(hashes: &[SnapshotHash]) -> Result<(), CliError> {

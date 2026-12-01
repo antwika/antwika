@@ -11,6 +11,7 @@ members = [
     "packages/test-kit",
     "packages/composition",
     "packages/adapters/storage-fs",
+    "packages/adapters/compute-wgpu",
     "apps/cli",
     "packages/games/logic-gates/components",
     "packages/games/logic-gates/systems/nand",
@@ -31,6 +32,7 @@ antwika-use-cases = { path = "packages/engine/use-cases" }
 antwika-abi = { path = "packages/plugin/abi" }
 antwika-codegen = { path = "packages/schema/codegen" }
 antwika-composition = { path = "packages/composition" }
+antwika-compute-wgpu = { path = "packages/adapters/compute-wgpu" }
 antwika-host-static = { path = "packages/plugin/host-static" }
 antwika-storage-fs = { path = "packages/adapters/storage-fs" }
 antwika-schema = { path = "packages/schema/model" }
@@ -40,10 +42,14 @@ logic-gates-components = { path = "packages/games/logic-gates/components" }
 logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }
 logic-gates-segment-display = { path = "packages/games/logic-gates/systems/segment-display" }
 blake3 = { version = "1", default-features = false }
+bytemuck = { version = "1", features = ["derive"] }
 png = "0.18"
+pollster = "1"
 proptest = "1"
 ron = "0.10"
 tempfile = "3"
+wgpu = "30"
+winit = "0.30"
 serde = { version = "1", features = ["derive"] }
 
 [workspace.lints.rust]

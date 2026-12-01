@@ -82,6 +82,15 @@ fn checks_determinism() {
 }
 
 #[test]
+fn cpu_and_gpu_kernels_agree() {
+    let out = call(&["parity", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();
+    assert!(
+        out.ends_with("CPU and GPU agree after 250 ticks\n"),
+        "{out}"
+    );
+}
+
+#[test]
 fn names_what_failed() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing").to_string_lossy().to_string();
@@ -132,6 +141,9 @@ fn names_what_failed() {
         call(&["check", "--composition", &gpu, "--ticks", "1"]),
         Err(CliError("NoCompute(\"nand\")".into()))
     );
+    let on_gpu = call(&["run", "--composition", &gpu, "--ticks", "250", "--gpu"]).unwrap();
+    let on_cpu = call(&["run", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();
+    assert_eq!(on_gpu, on_cpu);
 }
 
 #[test]
