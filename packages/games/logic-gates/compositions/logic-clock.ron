@@ -1,7 +1,7 @@
 // The prototype: a grid of clocks, each counting 0 to 7 (D-23, D-32).
 (
     name: "logic-clock",
-    plugins: ["logic_gates_nand", "logic_gates_clock_source", "logic_gates_segment_display"],
+    plugins: ["logic_gates_nand", "logic_gates_segment_display"],
     schemas: "../data/schemas",
     templates: "../data/templates",
     appearance: Some("../data/appearance.ron"),
@@ -10,7 +10,6 @@
     seed: 1,
     systems: [
         (name: "nand", run_on: Cpu, threads: Auto),
-        (name: "clock-source", run_on: Cpu, config: {"period": 60}),
         (name: "segment-display", run_on: Cpu),
     ],
 )

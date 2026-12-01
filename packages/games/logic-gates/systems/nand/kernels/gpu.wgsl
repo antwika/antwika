@@ -1,19 +1,13 @@
 // The NAND kernel on the GPU: the same rule as `src/lib.rs`, over the
 // same columns. The compute adapter prepends its prelude, which defines
 // `is_alive`, `read_has`, `read_get`, `write_len`, `write_slot` and
-// `write_set`. Reads: InputA, InputB, NandOut, ClockOut. Writes: NandOut.
+// `write_set`. Reads: InputA, InputB, NandOut. Writes: NandOut.
 
 fn level(slot: u32, generation: u32) -> bool {
     if (!is_alive(slot, generation)) {
         return false;
     }
-    if (read_has(2u, slot)) {
-        return read_get(2u, slot, 0u) != 0u;
-    }
-    if (read_has(3u, slot)) {
-        return read_get(3u, slot, 0u) != 0u;
-    }
-    return false;
+    return read_has(2u, slot) && read_get(2u, slot, 0u) != 0u;
 }
 
 @compute @workgroup_size(64)

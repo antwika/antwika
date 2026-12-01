@@ -10,7 +10,7 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use logic_gates_components::signal::Sources;
-use logic_gates_components::{ClockOut, InputA, InputB, NandOut};
+use logic_gates_components::{InputA, InputB, NandOut};
 
 /// The NAND kernel.
 pub struct Nand;
@@ -21,7 +21,6 @@ impl CpuKernel for Nand {
         let sources = Sources {
             generations: kernel.generations(),
             nand: kernel.read(2),
-            clock: kernel.read(3),
         };
         let [out] = kernel.writes() else {
             return Err(1);
@@ -39,19 +38,13 @@ impl CpuKernel for Nand {
     }
 }
 
-static READS: [FfiStr; 4] = [
+static READS: [FfiStr; 3] = [
     FfiStr::new(InputA::NAME),
     FfiStr::new(InputB::NAME),
     FfiStr::new(NandOut::NAME),
-    FfiStr::new(ClockOut::NAME),
 ];
 static WRITES: [FfiStr; 1] = [FfiStr::new(NandOut::NAME)];
-static SCHEMAS: [SchemaEntry; 4] = [
-    InputA::SCHEMA,
-    InputB::SCHEMA,
-    NandOut::SCHEMA,
-    ClockOut::SCHEMA,
-];
+static SCHEMAS: [SchemaEntry; 3] = [InputA::SCHEMA, InputB::SCHEMA, NandOut::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("nand"),
     reads: FfiSlice::new(&READS),
@@ -97,7 +90,7 @@ mod tests {
 
     #[test]
     fn computes_the_truth_table_from_tick_n() {
-        // Slots 0 and 1 are clocks, low and high. Gates 2 to 5 read every
+        // Slots 0 and 1 are gates, low and high. Gates 2 to 5 read every
         // pair, gate 6 reads a dead entity, gate 7 has no inputs.
         let (low, high) = (Entity::new(0, 0).to_words(), Entity::new(1, 0).to_words());
         let dead = Entity::new(0, 9).to_words();
@@ -113,6 +106,8 @@ mod tests {
             column(
                 1,
                 &[
+                    (0, &[0]),
+                    (1, &[1]),
                     (2, &[0]),
                     (3, &[0]),
                     (4, &[0]),
@@ -121,11 +116,10 @@ mod tests {
                     (7, &[0]),
                 ],
             ),
-            column(1, &[(0, &[0]), (1, &[1])]),
         ];
         let mut writes = [reads[2].clone()];
         run_system(system().as_ref(), &reads, &mut writes, 8, &BTreeMap::new()).unwrap();
-        assert_eq!(writes[0].values(), &[1, 1, 1, 0, 1, 1]);
+        assert_eq!(writes[0].values(), &[1, 1, 1, 1, 1, 0, 1, 1]);
     }
 
     #[test]

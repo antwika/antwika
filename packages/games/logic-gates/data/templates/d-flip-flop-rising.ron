@@ -1,0 +1,11 @@
+// A D flip-flop that takes `d` when the clock rises.
+(
+    name: "d-flip-flop-rising",
+    inputs: ["d", "clock"],
+    outputs: {"q": Out("slave", "q"), "q-bar": Out("slave", "q-bar")},
+    instances: [
+        (id: "clock-bar", template: "not", inputs: {"in": Input("clock")}),
+        (id: "master", template: "d-latch", at: (1, 0), inputs: {"d": Input("d"), "enable": Out("clock-bar", "out")}),
+        (id: "slave", template: "d-latch", at: (3, 0), inputs: {"d": Out("master", "q"), "enable": Input("clock")}),
+    ],
+)

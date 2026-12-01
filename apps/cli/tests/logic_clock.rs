@@ -11,7 +11,7 @@ use std::path::Path;
 
 const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
 /// Where the clock template puts its display.
-const DISPLAY: (i32, i32) = (25, 6);
+const DISPLAY: (i32, i32) = (36, 8);
 /// One tile of each segment, relative to the display.
 const SEGMENTS: [(char, (i32, i32)); 7] = [
     ('a', (2, 0)),
@@ -50,22 +50,30 @@ fn digit(world: &World) -> Option<usize> {
 }
 
 #[test]
-fn the_clock_counts_zero_to_seven_and_repeats() {
+fn the_digit_changes_in_one_step_every_60_ticks() {
     let instance = compose(SINGLE_CLOCK, &FsData, &mut antwika_cli::host()).unwrap();
-    // The clock toggles every 60 ticks and the counter steps on each
-    // falling edge, so the digit changes every 120 ticks. Tick 101 of
-    // each period is well after the ripple has settled.
-    let mut world = run_ticks(instance.world, &instance.schedule, None, 101).unwrap();
-    let mut shown = vec![digit(&world)];
-    for _ in 0..9 {
-        world = run_ticks(world, &instance.schedule, None, 120).unwrap();
-        shown.push(digit(&world));
+    let mut world = instance.world;
+    // (tick, digit) for each change, and every shown state is a whole digit.
+    let mut changes: Vec<(u64, usize)> = Vec::new();
+    let mut last = None;
+    for _ in 0..(22 + 60 * 9) {
+        world = run_ticks(world, &instance.schedule, None, 1).unwrap();
+        let shown = digit(&world);
+        if world.tick() >= 22 {
+            assert!(shown.is_some(), "a partial digit at tick {}", world.tick());
+        }
+        if shown != last && shown.is_some() {
+            changes.push((world.tick(), shown.unwrap_or_default()));
+        }
+        last = shown;
     }
-    let expected: Vec<Option<usize>> = [0, 1, 2, 3, 4, 5, 6, 7, 0, 1]
-        .into_iter()
-        .map(Some)
+    let digits: Vec<usize> = changes.iter().map(|change| change.1).collect();
+    assert_eq!(digits, vec![0, 1, 2, 3, 4, 5, 6, 7, 0, 1]);
+    let gaps: Vec<u64> = changes
+        .windows(2)
+        .map(|pair| pair[1].0 - pair[0].0)
         .collect();
-    assert_eq!(shown, expected);
+    assert_eq!(gaps, vec![60; 9]);
 }
 
 /// Every two-input part, fed every pair of constant levels; each output
@@ -100,7 +108,7 @@ fn every_part_has_its_truth_table() {
                 r#"(id: "{part}{column}", template: "{part}", at: ({x}, {y}), inputs: {{"a": Out("{a}", "out"), "b": Out("{b}", "out")}})"#
             ));
             probes.push(format!(
-                r#"(id: "probe-{part}{column}", at: ({x}, {}), components: {{"SegmentInput": {{"source": Signal(Out("{part}{column}", "out"))}}, "SegmentLit": {{"level": Bool(false)}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#,
+                r#"(id: "probe-{part}{column}", at: ({x}, {}), components: {{"SegmentInput": {{"source": Signal(Out("{part}{column}", "out")), "inverse": Signal(None)}}, "SegmentLit": {{"level": Bool(false)}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#,
                 y + 5
             ));
         }

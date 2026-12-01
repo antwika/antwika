@@ -1,5 +1,6 @@
-// A 3-bit ripple counter: each stage toggles when the one before it
-// falls, so it counts 0 to 7 and wraps.
+// A synchronous 3-bit counter: all three flip-flops take their next value
+// on the same falling clock edge, so the bits change on the same tick.
+// Next value: bit0 flips, bit1 ^= bit0, bit2 ^= bit1 & bit0.
 (
     name: "counter3",
     inputs: ["clock"],
@@ -9,8 +10,11 @@
         "q2": Out("bit2", "q"), "q2-bar": Out("bit2", "q-bar"),
     },
     instances: [
-        (id: "bit0", template: "t-flip-flop", inputs: {"clock": Input("clock")}),
-        (id: "bit1", template: "t-flip-flop", at: (0, 3), inputs: {"clock": Out("bit0", "q")}),
-        (id: "bit2", template: "t-flip-flop", at: (0, 6), inputs: {"clock": Out("bit1", "q")}),
+        (id: "bit0", template: "d-flip-flop", inputs: {"d": Out("bit0", "q-bar"), "clock": Input("clock")}),
+        (id: "bit1", template: "d-flip-flop", at: (0, 3), inputs: {"d": Out("next1", "out"), "clock": Input("clock")}),
+        (id: "bit2", template: "d-flip-flop", at: (0, 6), inputs: {"d": Out("next2", "out"), "clock": Input("clock")}),
+        (id: "next1", template: "xor", at: (6, 3), inputs: {"a": Out("bit1", "q"), "b": Out("bit0", "q")}),
+        (id: "carry", template: "and", at: (6, 7), inputs: {"a": Out("bit1", "q"), "b": Out("bit0", "q")}),
+        (id: "next2", template: "xor", at: (9, 6), inputs: {"a": Out("bit2", "q"), "b": Out("carry", "out")}),
     ],
 )

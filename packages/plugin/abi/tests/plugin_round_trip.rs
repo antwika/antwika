@@ -260,3 +260,29 @@ fn refuses_mismatched_plugins() {
         })
     );
 }
+
+#[test]
+fn runs_over_an_empty_written_column() {
+    let plugin = load();
+    let a = SparseSet::new(1);
+    let reads = [a.view()];
+    let config = BTreeMap::new();
+    let input = KernelInput {
+        tick: 0,
+        seed: 0,
+        generations: &[0],
+        reads: &reads,
+        write_ids: &[0],
+        config: &config,
+        inputs: &[],
+    };
+    let mut output = KernelOutput {
+        writes: vec![ColumnWrite {
+            words: 1,
+            slots: &[],
+            values: &mut [],
+        }],
+        commands: vec![],
+    };
+    assert_eq!(plugin.systems[0].run_cpu(&input, &mut output), Ok(()));
+}

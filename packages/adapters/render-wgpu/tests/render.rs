@@ -49,8 +49,8 @@ fn zoomed_in_pixels_come_from_the_atlas() {
     );
     let atlas = atlas();
     // Inner pixels, away from the rounded corners.
-    assert_eq!(image.pixel(8, 8), atlas.pixel(5 * 16 + 8, 8));
-    assert_eq!(image.pixel(24, 8), atlas.pixel(6 * 16 + 8, 8));
+    assert_eq!(image.pixel(8, 8), atlas.pixel(3 * 16 + 8, 8));
+    assert_eq!(image.pixel(24, 8), atlas.pixel(4 * 16 + 8, 8));
     // A transparent corner shows the background.
     assert_eq!(image.pixel(0, 0), [12, 14, 20, 255]);
 }
@@ -69,7 +69,7 @@ fn flags_and_empty_tiles_change_what_is_drawn() {
         hidden,
     );
     assert_eq!(image.pixel(24, 8), [12, 14, 20, 255]);
-    let mut turned = key(tileset.index("clock-on").unwrap());
+    let mut turned = key(tileset.index("nand-on").unwrap());
     turned[3] = flags::FLIP_X | flags::FLIP_Y | flags::ROTATE;
     let image = draw(
         Camera {
@@ -95,7 +95,7 @@ fn zoomed_out_tiles_are_their_average_color() {
         (2, 1),
         segment_on,
     );
-    let (r, g, b, a) = tileset.tiles[6].color;
+    let (r, g, b, a) = tileset.tiles[4].color;
     let over = |c: u8, bg: u8| (u32::from(c) + u32::from(bg) * (255 - u32::from(a)) / 255) as u8;
     let [pr, pg, pb, _] = image.pixel(1, 0);
     // The GPU blends in linear light, this estimate in sRGB: allow a

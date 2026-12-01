@@ -98,7 +98,6 @@ dependencies = [
  "antwika-storage-fs",
  "antwika-test-kit",
  "antwika-use-cases",
- "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -123,7 +122,6 @@ dependencies = [
  "antwika-schema",
  "antwika-test-kit",
  "antwika-use-cases",
- "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "ron",
@@ -152,7 +150,6 @@ dependencies = [
  "antwika-ports",
  "antwika-shell",
  "antwika-storage-fs",
- "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "pollster",
@@ -199,7 +196,6 @@ dependencies = [
  "antwika-host-static",
  "antwika-storage-fs",
  "antwika-use-cases",
- "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -245,7 +241,6 @@ dependencies = [
  "antwika-storage-fs",
  "antwika-test-kit",
  "antwika-use-cases",
- "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -294,7 +289,6 @@ dependencies = [
  "antwika-shell",
  "antwika-storage-web",
  "console_error_panic_hook",
- "logic-gates-clock-source",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "wasm-bindgen",
@@ -1130,17 +1124,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "logic-gates-clock-source"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-domain",
- "antwika-ports",
- "antwika-test-kit",
- "logic-gates-components",
-]
 
 [[package]]
 name = "logic-gates-components"

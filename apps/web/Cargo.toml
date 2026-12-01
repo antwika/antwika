@@ -13,7 +13,6 @@ crate-type = ["cdylib", "rlib"]
 antwika-composition.workspace = true
 antwika-host-static.workspace = true
 antwika-storage-web.workspace = true
-logic-gates-clock-source.workspace = true
 logic-gates-nand.workspace = true
 logic-gates-segment-display.workspace = true
 

@@ -20,10 +20,6 @@ fn saved(dir: &tempfile::TempDir, ticks: u64) -> (String, String) {
     let mut host = antwika_host_static::StaticHost::new()
         .with("logic_gates_nand", logic_gates_nand::descriptor)
         .with(
-            "logic_gates_clock_source",
-            logic_gates_clock_source::descriptor,
-        )
-        .with(
             "logic_gates_segment_display",
             logic_gates_segment_display::descriptor,
         );
@@ -57,11 +53,11 @@ fn shows_diffs_and_steps_saved_states() {
     let shown = call(&["show", &png]).unwrap();
     assert!(shown.starts_with("tick      60\n"), "{shown}");
     assert!(shown.contains("NandOut"));
-    assert!(shown.contains("clock-source") && shown.contains("period=60"));
+    assert!(shown.contains("segment-display"));
     assert_eq!(call(&["diff", &bin, &png]).unwrap(), "no differences\n");
     let stepped = call(&["step", &bin, "--composition", SINGLE_CLOCK, "--ticks", "3"]).unwrap();
     assert!(stepped.starts_with("tick: 60 -> 63\n"), "{stepped}");
-    assert!(stepped.contains("ClockPhase: 1 values differ"));
+    assert!(stepped.contains("NandOut:"), "{stepped}");
     assert!(stepped.contains("  ...") || stepped.contains("NandOut"));
     assert!(
         call(&["step", &bin, "--composition", SINGLE_CLOCK])
@@ -91,6 +87,7 @@ fn reports_every_kind_of_difference() {
     b.apply(vec![Command::Despawn(Entity::new(6, 0))]);
     b.set_systems(vec![SystemConfig {
         name: "s".into(),
+        config: [("period".to_string(), 3)].into(),
         ..SystemConfig::default()
     }])
     .unwrap();
@@ -113,6 +110,7 @@ fn reports_every_kind_of_difference() {
     c.apply(vec![Command::Despawn(Entity::new(0, 0))]);
     assert!(diff(&a, &c).contains("slot 0: [0] -> absent"));
     assert!(show(&b).contains("inputs    0 pending"));
+    assert!(show(&b).contains("period=3"));
 }
 
 #[test]

@@ -295,7 +295,7 @@ mod tests {
         .unwrap()
     }
 
-    /// A clock at (0, 0) lit, a gate at (3, 2) reading it, and a gate
+    /// A lit gate at (0, 0), a gate at (3, 2) reading it, and a gate
     /// without position.
     fn world() -> World {
         let entity = |kind| (kind, FieldKind::Entity);
@@ -303,7 +303,6 @@ mod tests {
             vec![
                 schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
                 schema("NandOut", &[("level", FieldKind::Bool)]),
-                schema("ClockOut", &[("level", FieldKind::Bool)]),
                 schema("SegmentLit", &[("level", FieldKind::Bool)]),
                 schema("InputA", &[entity("source")]),
                 schema("InputB", &[entity("source")]),
@@ -313,15 +312,10 @@ mod tests {
         )
         .unwrap();
         let id = |name| world.component_id(name).unwrap();
-        let (pos, nand, clock, input_a, input_b) = (
-            id("Position"),
-            id("NandOut"),
-            id("ClockOut"),
-            id("InputA"),
-            id("InputB"),
-        );
+        let (pos, nand, input_a, input_b) =
+            (id("Position"), id("NandOut"), id("InputA"), id("InputB"));
         let clock_entity = world
-            .spawn(vec![(pos, vec![0, 0]), (clock, vec![1])])
+            .spawn(vec![(pos, vec![0, 0]), (nand, vec![1])])
             .unwrap();
         world
             .spawn(vec![
@@ -358,7 +352,7 @@ mod tests {
         let keys = scene.keys(&world);
         let at = |x: usize, y: usize| crate::index(keys[y * 4 + x]);
         let tiles = tileset();
-        assert_eq!(at(0, 0), tiles.index("clock-on").unwrap());
+        assert_eq!(at(0, 0), tiles.index("nand-on").unwrap());
         assert_eq!(at(3, 2), tiles.index("nand-off").unwrap());
         assert_eq!(at(1, 0), tiles.index("wire-on").unwrap());
         assert_eq!(at(3, 1), tiles.index("wire-on").unwrap());

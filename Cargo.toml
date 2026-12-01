@@ -23,7 +23,6 @@ members = [
     "xtask",
     "packages/games/logic-gates/components",
     "packages/games/logic-gates/systems/nand",
-    "packages/games/logic-gates/systems/clock-source",
     "packages/games/logic-gates/systems/segment-display",
 ]
 
@@ -49,7 +48,6 @@ antwika-storage-web = { path = "packages/adapters/storage-web" }
 antwika-schema = { path = "packages/schema/model" }
 antwika-shell = { path = "packages/shell" }
 antwika-test-kit = { path = "packages/test-kit" }
-logic-gates-clock-source = { path = "packages/games/logic-gates/systems/clock-source" }
 logic-gates-components = { path = "packages/games/logic-gates/components" }
 logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }
 logic-gates-segment-display = { path = "packages/games/logic-gates/systems/segment-display" }

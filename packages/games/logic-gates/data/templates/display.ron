@@ -1,111 +1,111 @@
-// A seven-segment digit, five tiles wide and nine tall. Each segment
-// is three tiles that show the same signal.
+// A seven-segment digit, five tiles wide and nine tall. Each segment is
+// three tiles; each reads a flip-flop's two outputs (see SegmentInput).
 (
     name: "display",
-    inputs: ["a", "b", "c", "d", "e", "f", "g"],
+    inputs: ["a", "a-bar", "b", "b-bar", "c", "c-bar", "d", "d-bar", "e", "e-bar", "f", "f-bar", "g", "g-bar"],
     entities: [
         (id: "a0", at: (1, 0), components: {
-            "SegmentInput": {"source": Signal(Input("a"))},
+            "SegmentInput": {"source": Signal(Input("a")), "inverse": Signal(Input("a-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "a1", at: (2, 0), components: {
-            "SegmentInput": {"source": Signal(Input("a"))},
+            "SegmentInput": {"source": Signal(Input("a")), "inverse": Signal(Input("a-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "a2", at: (3, 0), components: {
-            "SegmentInput": {"source": Signal(Input("a"))},
+            "SegmentInput": {"source": Signal(Input("a")), "inverse": Signal(Input("a-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "b0", at: (4, 1), components: {
-            "SegmentInput": {"source": Signal(Input("b"))},
+            "SegmentInput": {"source": Signal(Input("b")), "inverse": Signal(Input("b-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "b1", at: (4, 2), components: {
-            "SegmentInput": {"source": Signal(Input("b"))},
+            "SegmentInput": {"source": Signal(Input("b")), "inverse": Signal(Input("b-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "b2", at: (4, 3), components: {
-            "SegmentInput": {"source": Signal(Input("b"))},
+            "SegmentInput": {"source": Signal(Input("b")), "inverse": Signal(Input("b-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "c0", at: (4, 5), components: {
-            "SegmentInput": {"source": Signal(Input("c"))},
+            "SegmentInput": {"source": Signal(Input("c")), "inverse": Signal(Input("c-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "c1", at: (4, 6), components: {
-            "SegmentInput": {"source": Signal(Input("c"))},
+            "SegmentInput": {"source": Signal(Input("c")), "inverse": Signal(Input("c-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "c2", at: (4, 7), components: {
-            "SegmentInput": {"source": Signal(Input("c"))},
+            "SegmentInput": {"source": Signal(Input("c")), "inverse": Signal(Input("c-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "d0", at: (1, 8), components: {
-            "SegmentInput": {"source": Signal(Input("d"))},
+            "SegmentInput": {"source": Signal(Input("d")), "inverse": Signal(Input("d-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "d1", at: (2, 8), components: {
-            "SegmentInput": {"source": Signal(Input("d"))},
+            "SegmentInput": {"source": Signal(Input("d")), "inverse": Signal(Input("d-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "d2", at: (3, 8), components: {
-            "SegmentInput": {"source": Signal(Input("d"))},
+            "SegmentInput": {"source": Signal(Input("d")), "inverse": Signal(Input("d-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "e0", at: (0, 5), components: {
-            "SegmentInput": {"source": Signal(Input("e"))},
+            "SegmentInput": {"source": Signal(Input("e")), "inverse": Signal(Input("e-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "e1", at: (0, 6), components: {
-            "SegmentInput": {"source": Signal(Input("e"))},
+            "SegmentInput": {"source": Signal(Input("e")), "inverse": Signal(Input("e-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "e2", at: (0, 7), components: {
-            "SegmentInput": {"source": Signal(Input("e"))},
+            "SegmentInput": {"source": Signal(Input("e")), "inverse": Signal(Input("e-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "f0", at: (0, 1), components: {
-            "SegmentInput": {"source": Signal(Input("f"))},
+            "SegmentInput": {"source": Signal(Input("f")), "inverse": Signal(Input("f-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "f1", at: (0, 2), components: {
-            "SegmentInput": {"source": Signal(Input("f"))},
+            "SegmentInput": {"source": Signal(Input("f")), "inverse": Signal(Input("f-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "f2", at: (0, 3), components: {
-            "SegmentInput": {"source": Signal(Input("f"))},
+            "SegmentInput": {"source": Signal(Input("f")), "inverse": Signal(Input("f-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "g0", at: (1, 4), components: {
-            "SegmentInput": {"source": Signal(Input("g"))},
+            "SegmentInput": {"source": Signal(Input("g")), "inverse": Signal(Input("g-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "g1", at: (2, 4), components: {
-            "SegmentInput": {"source": Signal(Input("g"))},
+            "SegmentInput": {"source": Signal(Input("g")), "inverse": Signal(Input("g-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),
         (id: "g2", at: (3, 4), components: {
-            "SegmentInput": {"source": Signal(Input("g"))},
+            "SegmentInput": {"source": Signal(Input("g")), "inverse": Signal(Input("g-bar"))},
             "SegmentLit": {"level": Bool(false)},
             "Position": {"x": X(0), "y": Y(0)},
         }),

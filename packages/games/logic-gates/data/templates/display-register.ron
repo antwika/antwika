@@ -1,0 +1,24 @@
+// Holds the decoded digit and shows it only when the clock rises, after
+// the counter and decoder have settled: the digit changes in one step.
+(
+    name: "display-register",
+    inputs: ["clock", "a", "b", "c", "d", "e", "f", "g"],
+    outputs: {
+        "a": Out("a", "q"), "a-bar": Out("a", "q-bar"),
+        "b": Out("b", "q"), "b-bar": Out("b", "q-bar"),
+        "c": Out("c", "q"), "c-bar": Out("c", "q-bar"),
+        "d": Out("d", "q"), "d-bar": Out("d", "q-bar"),
+        "e": Out("e", "q"), "e-bar": Out("e", "q-bar"),
+        "f": Out("f", "q"), "f-bar": Out("f", "q-bar"),
+        "g": Out("g", "q"), "g-bar": Out("g", "q-bar"),
+    },
+    instances: [
+        (id: "a", template: "d-flip-flop-rising", at: (0, 0), inputs: {"d": Input("a"), "clock": Input("clock")}),
+        (id: "b", template: "d-flip-flop-rising", at: (0, 3), inputs: {"d": Input("b"), "clock": Input("clock")}),
+        (id: "c", template: "d-flip-flop-rising", at: (0, 6), inputs: {"d": Input("c"), "clock": Input("clock")}),
+        (id: "d", template: "d-flip-flop-rising", at: (0, 9), inputs: {"d": Input("d"), "clock": Input("clock")}),
+        (id: "e", template: "d-flip-flop-rising", at: (0, 12), inputs: {"d": Input("e"), "clock": Input("clock")}),
+        (id: "f", template: "d-flip-flop-rising", at: (0, 15), inputs: {"d": Input("f"), "clock": Input("clock")}),
+        (id: "g", template: "d-flip-flop-rising", at: (0, 18), inputs: {"d": Input("g"), "clock": Input("clock")}),
+    ],
+)

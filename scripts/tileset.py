@@ -33,19 +33,6 @@ def gate(body, edge):
     return tile
 
 
-def clock(color, background):
-    tile = blank()
-    for y in range(1, 15):
-        for x in range(1, 15):
-            tile[y][x] = background
-    wave = [(2, 11), (5, 11), (5, 4), (9, 4), (9, 11), (13, 11), (13, 4)]
-    for (x0, y0), (x1, y1) in zip(wave, wave[1:]):
-        for x in range(min(x0, x1), max(x0, x1) + 1):
-            for y in range(min(y0, y1), max(y0, y1) + 1):
-                tile[y][x] = color
-    return tile
-
-
 def segment(color):
     tile = blank()
     for y in range(1, 15):
@@ -69,8 +56,6 @@ TILES = [
     ("empty", blank()),
     ("nand-off", gate((40, 52, 70, 255), (110, 130, 160, 255))),
     ("nand-on", gate((60, 200, 110, 255), (170, 255, 200, 255))),
-    ("clock-off", clock((120, 110, 60, 255), (35, 32, 20, 255))),
-    ("clock-on", clock((255, 220, 70, 255), (70, 60, 20, 255))),
     ("segment-off", segment((55, 22, 22, 255))),
     ("segment-on", segment((255, 90, 40, 255))),
     ("wire-off", wire((70, 78, 92, 255))),

@@ -55,7 +55,7 @@ mod tests {
         let tileset = parse_tileset(text).unwrap();
         assert_eq!((tileset.tile_size, tileset.columns), (16, 16));
         assert_eq!(tileset.index("empty"), Some(0));
-        assert_eq!(tileset.index("wire-on"), Some(8));
+        assert_eq!(tileset.index("wire-on"), Some(6));
         assert_eq!(tileset.index("nope"), None);
         assert!(parse_tileset("(").is_err());
     }

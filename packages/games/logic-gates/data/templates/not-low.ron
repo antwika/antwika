@@ -1,0 +1,9 @@
+// A NOT gate whose output starts low.
+(
+    name: "not-low",
+    inputs: ["in"],
+    outputs: {"out": Out("n", "out")},
+    instances: [
+        (id: "n", template: "nand-low", inputs: {"a": Input("in"), "b": Input("in")}),
+    ],
+)

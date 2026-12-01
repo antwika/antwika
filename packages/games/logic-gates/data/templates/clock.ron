@@ -1,22 +1,17 @@
-// One clock: a clock source, a 3-bit counter, a decoder and a digit.
+// One clock, made only of NAND gates: a 15-gate ring that toggles every
+// 15 ticks, a flip-flop that halves it into a 60-tick clock, a
+// synchronous 3-bit counter, a decoder, and a register that shows each
+// new digit in one step. The digit changes every 60 ticks.
 (
     name: "clock",
-    entities: [
-        (
-            id: "source",
-            components: {
-                "ClockOut": {"level": Bool(false)},
-                "ClockPhase": {"count": Int(0)},
-                "Position": {"x": X(0), "y": Y(0)},
-            },
-        ),
-    ],
     instances: [
-        (id: "counter", template: "counter3", at: (2, 0), inputs: {"clock": Entity("source")}),
+        (id: "ring", template: "ring"),
+        (id: "halver", template: "t-flip-flop", at: (0, 2), inputs: {"clock": Out("ring", "out")}),
+        (id: "counter", template: "counter3", at: (0, 5), inputs: {"clock": Out("halver", "q")}),
         (
             id: "decoder",
             template: "decoder",
-            at: (9, 0),
+            at: (14, 2),
             inputs: {
                 "q2": Out("counter", "q2"), "q2-bar": Out("counter", "q2-bar"),
                 "q1": Out("counter", "q1"), "q1-bar": Out("counter", "q1-bar"),
@@ -24,13 +19,28 @@
             },
         ),
         (
-            id: "display",
-            template: "display",
-            at: (25, 6),
+            id: "register",
+            template: "display-register",
+            at: (29, 2),
             inputs: {
+                "clock": Out("halver", "q"),
                 "a": Out("decoder", "a"), "b": Out("decoder", "b"), "c": Out("decoder", "c"),
                 "d": Out("decoder", "d"), "e": Out("decoder", "e"), "f": Out("decoder", "f"),
                 "g": Out("decoder", "g"),
+            },
+        ),
+        (
+            id: "display",
+            template: "display",
+            at: (36, 8),
+            inputs: {
+                "a": Out("register", "a"), "a-bar": Out("register", "a-bar"),
+                "b": Out("register", "b"), "b-bar": Out("register", "b-bar"),
+                "c": Out("register", "c"), "c-bar": Out("register", "c-bar"),
+                "d": Out("register", "d"), "d-bar": Out("register", "d-bar"),
+                "e": Out("register", "e"), "e-bar": Out("register", "e-bar"),
+                "f": Out("register", "f"), "f-bar": Out("register", "f-bar"),
+                "g": Out("register", "g"), "g-bar": Out("register", "g-bar"),
             },
         ),
     ],

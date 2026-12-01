@@ -21,10 +21,6 @@ fn host() -> StaticHost {
     StaticHost::new()
         .with("logic_gates_nand", logic_gates_nand::descriptor)
         .with(
-            "logic_gates_clock_source",
-            logic_gates_clock_source::descriptor,
-        )
-        .with(
             "logic_gates_segment_display",
             logic_gates_segment_display::descriptor,
         )
@@ -35,12 +31,14 @@ fn composes_and_runs_the_single_clock() {
     let instance = compose(COMPOSITION, &data(), &mut host()).unwrap();
     assert_eq!(instance.composition.name, "single-clock");
     assert_eq!(instance.path, COMPOSITION);
-    assert_eq!(instance.plugins.len(), 3);
-    assert_eq!(instance.systems.len(), 3);
-    assert_eq!(instance.schedule.systems().len(), 3);
+    assert_eq!(instance.plugins.len(), 2);
+    assert_eq!(instance.systems.len(), 2);
+    assert_eq!(instance.schedule.systems().len(), 2);
     let nand = instance.world.component_id("NandOut").unwrap();
-    // 3 flip-flops of 9 NANDs, and a decoder of 79.
-    assert_eq!(instance.world.set(nand).unwrap().len(), 106);
+    // A 15-gate ring, a halving flip-flop and three counter flip-flops of
+    // 9 NANDs, 10 for the counter's logic, a decoder of 79 and a register
+    // of seven flip-flops.
+    assert_eq!(instance.world.set(nand).unwrap().len(), 203);
     let world = run_ticks(instance.world.clone(), &instance.schedule, None, 10).unwrap();
     assert_eq!(world.tick(), 10);
     assert!(rewire(&instance, &world, &mut host()).is_ok());

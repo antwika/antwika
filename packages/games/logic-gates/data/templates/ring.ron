@@ -1,0 +1,25 @@
+// The clock, made of gates: a ring of 15 NOT gates. Their levels start
+// alternating, which leaves one place where a gate disagrees with its
+// input; that place travels one gate per tick, so every gate toggles
+// every 15 ticks.
+(
+    name: "ring",
+    outputs: {"out": Out("n14", "out")},
+    instances: [
+        (id: "n0", template: "not", at: (0, 0), inputs: {"in": Out("n14", "out")}),
+        (id: "n1", template: "not-low", at: (1, 0), inputs: {"in": Out("n0", "out")}),
+        (id: "n2", template: "not", at: (2, 0), inputs: {"in": Out("n1", "out")}),
+        (id: "n3", template: "not-low", at: (3, 0), inputs: {"in": Out("n2", "out")}),
+        (id: "n4", template: "not", at: (4, 0), inputs: {"in": Out("n3", "out")}),
+        (id: "n5", template: "not-low", at: (5, 0), inputs: {"in": Out("n4", "out")}),
+        (id: "n6", template: "not", at: (6, 0), inputs: {"in": Out("n5", "out")}),
+        (id: "n7", template: "not-low", at: (7, 0), inputs: {"in": Out("n6", "out")}),
+        (id: "n8", template: "not", at: (8, 0), inputs: {"in": Out("n7", "out")}),
+        (id: "n9", template: "not-low", at: (9, 0), inputs: {"in": Out("n8", "out")}),
+        (id: "n10", template: "not", at: (10, 0), inputs: {"in": Out("n9", "out")}),
+        (id: "n11", template: "not-low", at: (11, 0), inputs: {"in": Out("n10", "out")}),
+        (id: "n12", template: "not", at: (12, 0), inputs: {"in": Out("n11", "out")}),
+        (id: "n13", template: "not-low", at: (13, 0), inputs: {"in": Out("n12", "out")}),
+        (id: "n14", template: "not", at: (14, 0), inputs: {"in": Out("n13", "out")}),
+    ],
+)

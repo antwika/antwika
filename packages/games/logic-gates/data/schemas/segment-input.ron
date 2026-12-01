@@ -1,2 +1,5 @@
-// The signal a display segment shows.
-(name: "SegmentInput", version: 1, fields: [(name: "source", kind: Entity)])
+// What a display segment shows: the level of `source`. With an `inverse`
+// (the other output of the same flip-flop), the segment follows `source`
+// only while the two disagree and holds during the tick a latch's outputs
+// briefly agree, so every segment of a digit changes on the same tick.
+(name: "SegmentInput", version: 2, fields: [(name: "source", kind: Entity), (name: "inverse", kind: Entity)])

@@ -7,7 +7,6 @@
     tileset: "tilesets/gates.ron",
     tiles: [
         (component: "NandOut", field: "level", off: "nand-off", on: "nand-on"),
-        (component: "ClockOut", field: "level", off: "clock-off", on: "clock-on"),
         (component: "SegmentLit", field: "level", off: "segment-off", on: "segment-on"),
     ],
     wires: Some((

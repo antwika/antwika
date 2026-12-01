@@ -18,7 +18,6 @@ antwika-host-static.workspace = true
 antwika-ports.workspace = true
 antwika-storage-fs.workspace = true
 antwika-use-cases.workspace = true
-logic-gates-clock-source.workspace = true
 logic-gates-nand.workspace = true
 logic-gates-segment-display.workspace = true
 

@@ -2,6 +2,6 @@
 // platform (D-26). Change a hash only on purpose, with the reason in
 // the commit body.
 [
-    (composition: "single-clock.ron", ticks: 1000, hash: "89486ea7b970d33ecfd34be13fefbab0c01d923116d2c1aedd2a6561840e6eb1"),
-    (composition: "logic-clock.ron", ticks: 60, hash: "8eb846fac34923b8aff3eb34750d8102a23fe43a9bcf8b93927c3335afb6da91"),
+    (composition: "single-clock.ron", ticks: 1000, hash: "48a7b59958f5fb086d33dcafcfa542fc89686ab9ba2b91b575933fdb83020adb"),
+    (composition: "logic-clock.ron", ticks: 60, hash: "bf6e40480e27e06539a663c568b867dd96a82b4ea0266872d070162c9cd12286"),
 ]
