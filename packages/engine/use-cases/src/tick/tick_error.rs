@@ -1,0 +1,27 @@
+//! Why a tick failed.
+
+use antwika_ports::compute::ComputeError;
+use antwika_ports::system::KernelError;
+
+/// Why a tick could not be computed. The world is left at tick N.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TickError {
+    /// The schedule was wired for other schemas.
+    ScheduleMismatch,
+    /// A CPU kernel failed.
+    Kernel {
+        /// The system.
+        system: String,
+        /// Its report.
+        error: KernelError,
+    },
+    /// A system is placed on the GPU but no compute adapter was given.
+    NoCompute(String),
+    /// A GPU kernel failed.
+    Compute {
+        /// The system.
+        system: String,
+        /// The adapter's report.
+        error: ComputeError,
+    },
+}

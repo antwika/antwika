@@ -99,6 +99,11 @@ impl SparseSet {
         &mut self.values
     }
 
+    /// The slots and, for a writer to change in place, the values.
+    pub fn split_mut(&mut self) -> (&[u32], &mut [u32]) {
+        (&self.slots, &mut self.values)
+    }
+
     /// A read-only view.
     #[must_use]
     pub fn view(&self) -> ColumnRef<'_> {
@@ -155,24 +160,17 @@ impl SparseSet {
         let mut new = inserts.iter().peekable();
         let mut removes = removes.iter().copied().peekable();
         loop {
-            let insert = match (old.peek(), new.peek()) {
-                (None, None) => break,
-                (Some(&(_, o)), Some((n, _))) if *n > o => None,
-                (Some(_), None) => None,
-                _ => new.next(),
-            };
-            let (slot, value) = match insert {
-                Some((slot, value)) => {
+            let next = match (old.peek(), new.peek()) {
+                (Some(&(_, o)), Some((n, _))) if *n > o => {
+                    old.next().map(|(i, s)| (s, self.value_at(i)))
+                }
+                (Some(_), None) => old.next().map(|(i, s)| (s, self.value_at(i))),
+                _ => new.next().map(|(slot, value)| {
                     old.next_if(|&(_, o)| o == *slot);
                     (*slot, value.as_slice())
-                }
-                None => {
-                    let Some((index, slot)) = old.next() else {
-                        break;
-                    };
-                    (slot, self.value_at(index))
-                }
+                }),
             };
+            let Some((slot, value)) = next else { break };
             while removes.next_if(|&r| r < slot).is_some() {}
             if removes.next_if(|&r| r == slot).is_some() {
                 continue;
@@ -277,6 +275,9 @@ mod tests {
     fn values_change_in_place() {
         let mut set = set(&[(1, 10)]);
         set.values_mut()[0] = 11;
+        let (slots, values) = set.split_mut();
+        assert_eq!(slots, &[1]);
+        values[0] = 11;
         assert_eq!(set.get(1), Some(&[11][..]));
     }
 

@@ -12,6 +12,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "antwika-ports"
+version = "0.1.0"
+dependencies = [
+ "antwika-domain",
+]
+
+[[package]]
+name = "antwika-use-cases"
+version = "0.1.0"
+dependencies = [
+ "antwika-domain",
+ "antwika-ports",
+]
+
+[[package]]
 name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

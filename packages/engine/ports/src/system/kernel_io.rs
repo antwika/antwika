@@ -1,0 +1,76 @@
+//! What a kernel receives and produces.
+
+use antwika_domain::command::Command;
+use antwika_domain::input::InputEvent;
+use antwika_domain::storage::ColumnRef;
+use std::collections::BTreeMap;
+
+/// The frozen state of tick N, as one kernel run sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct KernelInput<'a> {
+    /// The tick being computed from.
+    pub tick: u64,
+    /// The world's random seed.
+    pub seed: u64,
+    /// The generation of every slot, to check entity references.
+    pub generations: &'a [u32],
+    /// The columns of the components the system reads, in declared order.
+    pub reads: &'a [ColumnRef<'a>],
+    /// The system's settings.
+    pub config: &'a BTreeMap<String, i64>,
+    /// The input events of this tick.
+    pub inputs: &'a [InputEvent],
+}
+
+/// One written column, or the part of it this run owns.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ColumnWrite<'a> {
+    /// Words per value.
+    pub words: u32,
+    /// The slots of the values below.
+    pub slots: &'a [u32],
+    /// The values of tick N+1, filled with tick N's values to start.
+    pub values: &'a mut [u32],
+}
+
+/// What a kernel run writes: its columns of tick N+1 and its commands.
+#[derive(Debug, Default)]
+pub struct KernelOutput<'a> {
+    /// The written columns, in declared order.
+    pub writes: Vec<ColumnWrite<'a>>,
+    /// Structural changes for the end of the tick.
+    pub commands: Vec<Command>,
+}
+
+/// A kernel's report that it could not finish.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KernelError(pub String);
+
+impl KernelInput<'_> {
+    /// An integer setting, or `default` when unset.
+    #[must_use]
+    pub fn setting(&self, key: &str, default: i64) -> i64 {
+        self.config.get(key).copied().unwrap_or(default)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_settings_with_defaults() {
+        let config = BTreeMap::from([("period".to_string(), 60)]);
+        let input = KernelInput {
+            tick: 0,
+            seed: 0,
+            generations: &[],
+            reads: &[],
+            config: &config,
+            inputs: &[],
+        };
+        assert_eq!(input.setting("period", 1), 60);
+        assert_eq!(input.setting("missing", 1), 1);
+        assert!(KernelOutput::default().writes.is_empty());
+    }
+}

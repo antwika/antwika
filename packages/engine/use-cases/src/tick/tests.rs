@@ -1,0 +1,220 @@
+use super::*;
+use crate::fakes::{Copy, Counter, Failing, FakeCompute, Panicking, Spawner, descriptor, schema};
+use crate::wiring::{Schedule, wire};
+use antwika_domain::input::InputEvent;
+use antwika_domain::schema::FieldKind;
+use antwika_domain::snapshot::{SnapshotHash, encode};
+use antwika_domain::system_config::{Placement, SystemConfig, Threads};
+use antwika_domain::world::World;
+use antwika_ports::system::System;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+fn config(name: &str, run_on: Placement, threads: Threads) -> SystemConfig {
+    SystemConfig {
+        name: name.into(),
+        run_on,
+        threads,
+        config: BTreeMap::from([("step".to_string(), 3)]),
+    }
+}
+
+/// A world with `n` entities that each have `A`, `B`, `C` and `Count`.
+fn world(n: u32, systems: Vec<SystemConfig>) -> World {
+    let mut world = World::new(
+        vec![
+            schema("A", &[FieldKind::U32]),
+            schema("B", &[FieldKind::U32]),
+            schema("C", &[FieldKind::U32]),
+            schema("Count", &[FieldKind::U32]),
+            schema("Marker", &[]),
+        ],
+        1,
+    )
+    .unwrap();
+    for i in 0..n {
+        world
+            .spawn(vec![
+                (0, vec![i]),
+                (1, vec![0]),
+                (2, vec![0]),
+                (3, vec![i * 10]),
+                (4, vec![]),
+            ])
+            .unwrap();
+    }
+    world.set_systems(systems).unwrap();
+    world
+}
+
+fn systems() -> Vec<Arc<dyn System>> {
+    vec![
+        Arc::new(Copy(descriptor(
+            "copy",
+            &["A"],
+            &["B", "C"],
+            Some("copy-wgsl"),
+        ))),
+        Arc::new(Counter(descriptor("count", &[], &["Count"], None))),
+        Arc::new(Spawner(descriptor("spawn", &[], &[], None))),
+        Arc::new(Failing(descriptor("fail", &[], &[], None))),
+        Arc::new(Panicking(descriptor("panic", &[], &[], None))),
+        Arc::new(Copy(descriptor("marker", &["A"], &["Marker"], None))),
+        Arc::new(Copy(descriptor("gpu-fail", &["A"], &["A"], Some("fail")))),
+    ]
+}
+
+fn schedule(world: &World) -> Schedule {
+    wire(world, &systems()).unwrap()
+}
+
+fn hash(world: &World) -> SnapshotHash {
+    SnapshotHash::of(&encode(world))
+}
+
+#[test]
+fn every_system_reads_tick_n_and_writes_tick_n_plus_one() {
+    let world = world(
+        3,
+        vec![
+            config("copy", Placement::Cpu, Threads::Count(1)),
+            config("count", Placement::Cpu, Threads::Auto),
+        ],
+    );
+    let outcome = run_tick(&world, &schedule(&world), None).unwrap();
+    let next = outcome.world;
+    assert_eq!(next.tick(), 1);
+    assert_eq!(next.sets()[1].values(), &[1, 2, 3]);
+    assert_eq!(next.sets()[2].values(), &[1, 2, 3]);
+    assert_eq!(next.sets()[3].values(), &[3, 13, 23]);
+    assert_eq!(world.sets()[3].values(), &[0, 10, 20]);
+}
+
+#[test]
+fn threads_chunks_and_order_do_not_change_the_result() {
+    let systems = vec![
+        config("copy", Placement::Cpu, Threads::Auto),
+        config("count", Placement::Cpu, Threads::Auto),
+    ];
+    let world = world(1000, systems);
+    let base = schedule(&world);
+    let one = run_ticks(
+        world.clone(),
+        &base.clone().threaded(Threads::Count(1)),
+        None,
+        5,
+    )
+    .unwrap();
+    let many = run_ticks(
+        world.clone(),
+        &base.clone().threaded(Threads::Count(7)).with_min_chunk(10),
+        None,
+        5,
+    )
+    .unwrap();
+    let reversed = run_ticks(
+        world,
+        &base
+            .reversed()
+            .threaded(Threads::Count(3))
+            .with_min_chunk(1),
+        None,
+        5,
+    )
+    .unwrap();
+    assert_eq!(hash(&one), hash(&many));
+    assert_eq!(hash(&one), hash(&reversed));
+}
+
+#[test]
+fn marker_writes_are_not_split() {
+    let world = world(
+        50,
+        vec![config("marker", Placement::Cpu, Threads::Count(4))],
+    );
+    let schedule = schedule(&world).with_min_chunk(1);
+    assert!(run_tick(&world, &schedule, None).is_ok());
+}
+
+#[test]
+fn applies_commands_from_input_after_the_tick() {
+    let mut world = world(0, vec![config("spawn", Placement::Cpu, Threads::Auto)]);
+    world.push_inputs([InputEvent {
+        tick: 0,
+        kind: 0,
+        words: vec![42],
+    }]);
+    let outcome = run_tick(&world, &schedule(&world), None).unwrap();
+    assert_eq!(outcome.report.applied, 1);
+    assert_eq!(outcome.world.sets()[0].values(), &[42]);
+}
+
+#[test]
+fn runs_gpu_placed_systems_through_compute() {
+    let world = world(2, vec![config("copy", Placement::Gpu, Threads::Auto)]);
+    let compute = FakeCompute(Arc::new(Copy(descriptor(
+        "copy",
+        &["A"],
+        &["B", "C"],
+        None,
+    ))));
+    let gpu = run_tick(&world, &schedule(&world), Some(&compute))
+        .unwrap()
+        .world;
+    let cpu = run_tick(&world, &schedule(&world).placed(Placement::Cpu), None)
+        .unwrap()
+        .world;
+    assert_eq!(hash(&gpu), hash(&cpu));
+    assert_eq!(
+        run_tick(&world, &schedule(&world), None),
+        Err(TickError::NoCompute("copy".into()))
+    );
+}
+
+#[test]
+fn reports_failures() {
+    let world = world(1, vec![config("fail", Placement::Cpu, Threads::Auto)]);
+    assert_eq!(
+        run_tick(&world, &schedule(&world), None),
+        Err(TickError::Kernel {
+            system: "fail".into(),
+            error: antwika_ports::system::KernelError("broken".into())
+        })
+    );
+    assert!(run_ticks(world.clone(), &schedule(&world), None, 2).is_err());
+    let world = self::world(1, vec![config("gpu-fail", Placement::Gpu, Threads::Auto)]);
+    let compute = FakeCompute(Arc::new(Failing(descriptor("x", &[], &[], None))));
+    assert_eq!(
+        run_tick(&world, &schedule(&world), Some(&compute)),
+        Err(TickError::Compute {
+            system: "gpu-fail".into(),
+            error: antwika_ports::compute::ComputeError("no device".into())
+        })
+    );
+    let world = self::world(1, vec![config("copy", Placement::Gpu, Threads::Auto)]);
+    assert!(matches!(
+        run_tick(&world, &schedule(&world), Some(&compute)),
+        Err(TickError::Compute { .. })
+    ));
+    let other = World::new(vec![], 0).unwrap();
+    assert_eq!(
+        run_tick(&other, &schedule(&world), None),
+        Err(TickError::ScheduleMismatch)
+    );
+}
+
+#[test]
+#[should_panic(expected = "kernel panicked")]
+fn a_panicking_kernel_on_another_thread_panics_the_tick() {
+    let world = world(
+        100,
+        vec![config("panic", Placement::Cpu, Threads::Count(4))],
+    );
+    let schedule = wire(
+        &world,
+        &[Arc::new(Panicking(descriptor("panic", &[], &["Count"], None))) as Arc<dyn System>],
+    )
+    .unwrap()
+    .with_min_chunk(1);
+    let _ = run_tick(&world, &schedule, None);
+}

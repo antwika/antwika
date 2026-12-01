@@ -2,6 +2,8 @@
 resolver = "3"
 members = [
     "packages/engine/domain",
+    "packages/engine/ports",
+    "packages/engine/use-cases",
 ]
 
 [workspace.package]
@@ -11,6 +13,9 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
+antwika-domain = { path = "packages/engine/domain" }
+antwika-ports = { path = "packages/engine/ports" }
+antwika-use-cases = { path = "packages/engine/use-cases" }
 blake3 = { version = "1", default-features = false }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }
