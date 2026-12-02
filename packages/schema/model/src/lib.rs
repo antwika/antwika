@@ -9,10 +9,12 @@
 //! ```
 //!
 //! A merged component's fields each name how contributions combine,
-//! `(name: "push", kind: Fx, merge: Some(Sum))` (D-71).
+//! `(name: "push", kind: Fx, merge: Some(Sum))` (D-71). A number whose
+//! total the engine keeps the same from tick to tick is conserved,
+//! `(name: "amount", kind: U32, conserved: true)` (D-79).
 #![forbid(unsafe_code)]
 
-use antwika_domain::schema::ComponentSchema;
+use antwika_domain::schema::{ComponentSchema, FieldKind};
 
 /// Why a schema file could not be read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,13 +78,24 @@ pub fn parse_schema(text: &str) -> Result<ComponentSchema, SchemaError> {
             }
         }
     }
+    // Conserved (D-79): a number, whose value persists.
+    let number = |kind| matches!(kind, FieldKind::U32 | FieldKind::I32 | FieldKind::Fx);
+    if let Some(field) = schema
+        .fields
+        .iter()
+        .find(|field| field.conserved && (!number(field.kind) || field.merge.is_some()))
+    {
+        return Err(SchemaError(format!(
+            "field `{}` cannot be conserved",
+            field.name
+        )));
+    }
     Ok(schema)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use antwika_domain::schema::FieldKind;
 
     #[test]
     fn parses_a_schema_file() {
@@ -131,5 +144,25 @@ mod tests {
             ),
             Err(SchemaError("field `hit` cannot merge by Sum".into()))
         );
+    }
+
+    #[test]
+    fn only_numbers_that_persist_are_conserved() {
+        let energy = parse_schema(
+            r#"(name: "Energy", version: 1, fields: [(name: "amount", kind: U32, conserved: true), (name: "most", kind: U32)])"#,
+        )
+        .unwrap();
+        assert_eq!(energy.conserved(), vec![("amount", 0, FieldKind::U32)]);
+        for refused in [
+            r#"(name: "A", version: 1, fields: [(name: "on", kind: Bool, conserved: true)])"#,
+            r#"(name: "A", version: 1, fields: [(name: "x", kind: U32, merge: Some(Sum), conserved: true)])"#,
+        ] {
+            assert!(
+                parse_schema(refused)
+                    .unwrap_err()
+                    .0
+                    .ends_with("cannot be conserved")
+            );
+        }
     }
 }

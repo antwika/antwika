@@ -261,6 +261,7 @@ fn several_systems_contribute_to_a_merged_component() {
         name: name.into(),
         kind,
         merge: Some(merge),
+        conserved: false,
     };
     let push = antwika_domain::schema::ComponentSchema {
         name: "Push".into(),
@@ -291,4 +292,57 @@ fn several_systems_contribute_to_a_merged_component() {
     let next = run_tick(&world, &schedule, None).unwrap().world;
     // Each counted up from nothing: 3 and 4 sum to 7, and either hit.
     assert_eq!(next.set(0).unwrap().values(), &[7, 1, 7, 1]);
+}
+
+#[test]
+fn a_tick_that_makes_or_loses_a_conserved_quantity_fails() {
+    use antwika_domain::schema::{ComponentSchema, FieldSchema};
+    let energy = ComponentSchema {
+        name: "Energy".into(),
+        version: 1,
+        fields: ["amount", "charge"]
+            .into_iter()
+            .zip([FieldKind::U32, FieldKind::I32])
+            .map(|(name, kind)| FieldSchema {
+                name: name.into(),
+                kind,
+                merge: None,
+                conserved: true,
+            })
+            .collect(),
+    };
+    let mut world = World::new(vec![energy], 0).unwrap();
+    for _ in 0..2 {
+        world
+            .spawn(vec![(0, vec![5, (-3i32).cast_unsigned()])])
+            .unwrap();
+    }
+    let step = |step: i64| SystemConfig {
+        name: "count".into(),
+        config: BTreeMap::from([("step".to_string(), step)]),
+        ..SystemConfig::default()
+    };
+    let loaded: Vec<Arc<dyn System>> = vec![Arc::new(Counter(descriptor(
+        "count",
+        &[],
+        &["Energy"],
+        None,
+    )))];
+    // Counting by nothing keeps the total; counting up makes energy.
+    world.set_systems(vec![step(0)]).unwrap();
+    let schedule = wire(&world, &loaded).unwrap();
+    assert!(run_tick(&world, &schedule, None).is_ok());
+    world.set_systems(vec![step(1)]).unwrap();
+    let schedule = wire(&world, &loaded).unwrap();
+    let mut changed = world.clone();
+    assert_eq!(
+        tick(&mut changed, &schedule, None),
+        Err(TickError::Unconserved {
+            component: "Energy".into(),
+            field: "amount".into(),
+            before: 10,
+            after: 12,
+        })
+    );
+    assert_eq!(changed, world, "left as it was");
 }

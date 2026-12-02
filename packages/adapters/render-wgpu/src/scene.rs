@@ -644,6 +644,7 @@ mod tests {
                     name: (*n).into(),
                     kind: *k,
                     merge: None,
+                    conserved: false,
                 })
                 .collect(),
         }

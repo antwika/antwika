@@ -24,4 +24,16 @@ pub enum TickError {
         /// The adapter's report.
         error: ComputeError,
     },
+    /// A conserved field's total over every entity changed (D-79):
+    /// something was made from nothing, or lost.
+    Unconserved {
+        /// The component.
+        component: String,
+        /// The field.
+        field: String,
+        /// Its total at tick N.
+        before: i128,
+        /// Its total the tick would have left.
+        after: i128,
+    },
 }

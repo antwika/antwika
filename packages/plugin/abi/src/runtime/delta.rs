@@ -122,6 +122,7 @@ mod tests {
                 name: "v".into(),
                 kind: FieldKind::U32,
                 merge: None,
+                conserved: false,
             }],
         };
         let mut world = World::new(vec![schema], 0).unwrap();

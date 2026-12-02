@@ -17,6 +17,7 @@ pub fn schema(name: &str, kinds: &[FieldKind]) -> ComponentSchema {
                 name: format!("f{index}"),
                 kind,
                 merge: None,
+                conserved: false,
             })
             .collect(),
     }

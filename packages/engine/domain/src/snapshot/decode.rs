@@ -79,13 +79,18 @@ fn read_schemas(body: &mut ByteReader<'_>) -> Result<Vec<ComponentSchema>, Snaps
                     let code = body.u32()?;
                     let kind = FieldKind::from_code(code & 0xff)
                         .ok_or(SnapshotError::InvalidData("field kind"))?;
-                    let merge = match code >> 8 {
+                    let merge = match code >> 8 & 0xff {
                         0 => None,
                         rule => Some(
                             Merge::from_code(rule).ok_or(SnapshotError::InvalidData("merge"))?,
                         ),
                     };
-                    Ok(FieldSchema { name, kind, merge })
+                    Ok(FieldSchema {
+                        name,
+                        kind,
+                        merge,
+                        conserved: code >> 16 == 1,
+                    })
                 })
                 .collect::<Result<_, SnapshotError>>()?;
             Ok(ComponentSchema {

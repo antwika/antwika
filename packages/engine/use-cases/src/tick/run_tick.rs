@@ -23,9 +23,10 @@ type Job<'scope> = ScopedJoinHandle<'scope, Result<Vec<Command>, TickError>>;
 ///
 /// # Errors
 ///
-/// A schedule for other schemas, a failed kernel, or a GPU placement
-/// without `compute`. When several kernels fail, the first in schedule
-/// order is reported. The world is unchanged on error.
+/// A schedule for other schemas, a failed kernel, a GPU placement
+/// without `compute`, or a conserved field whose total the tick would
+/// change (D-79). When several kernels fail, the first in schedule order
+/// is reported. The world is unchanged on error.
 pub fn tick(
     world: &mut World,
     schedule: &Schedule,
@@ -97,6 +98,10 @@ pub fn tick(
     for result in results {
         commands.extend(result?);
     }
+    // What the conservation law holds to, and the world to go back to
+    // should the tick break it.
+    let conserved = totals(world);
+    let backup = (!conserved.is_empty()).then(|| world.clone());
     // A merged component's contributions, combined word by word.
     let mut contributions: BTreeMap<u32, (SparseSet, Vec<SparseSet>)> = BTreeMap::new();
     for (id, set) in columns.into_iter().flatten() {
@@ -117,8 +122,50 @@ pub fn tick(
         world.sets_mut()[index(id)] = merge_sets(first, &others, &codes);
     }
     let report = world.apply(commands);
+    let broken = conserved
+        .into_iter()
+        .zip(totals(world))
+        .find(|(was, now)| was.2 != now.2);
+    if let (Some(((component, field, before), (.., after))), Some(backup)) = (broken, backup) {
+        *world = backup;
+        return Err(TickError::Unconserved {
+            component,
+            field,
+            before,
+            after,
+        });
+    }
     world.advance();
     Ok(report)
+}
+
+/// The total over every entity of each conserved field, by component
+/// and field, in schema order (D-79).
+fn totals(world: &World) -> Vec<(String, String, i128)> {
+    world
+        .schemas()
+        .iter()
+        .zip(world.sets())
+        .flat_map(|(schema, set)| {
+            let words = usize::try_from(set.words()).unwrap_or(1).max(1);
+            schema
+                .conserved()
+                .into_iter()
+                .map(move |(field, offset, kind)| {
+                    let at = usize::try_from(offset).unwrap_or(0);
+                    let total = set
+                        .values()
+                        .chunks(words)
+                        .filter_map(|value| value.get(at))
+                        .map(|&word| match kind {
+                            FieldKind::U32 => i128::from(word),
+                            _ => i128::from(word.cast_signed()),
+                        })
+                        .sum();
+                    (schema.name.clone(), field.to_string(), total)
+                })
+        })
+        .collect()
 }
 
 /// Runs `ticks` ticks.

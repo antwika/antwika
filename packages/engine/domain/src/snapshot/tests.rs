@@ -14,6 +14,7 @@ fn world() -> World {
             name: "value".into(),
             kind,
             merge: None,
+            conserved: false,
         }],
     };
     let mut world = World::new(
@@ -250,9 +251,28 @@ fn merged_schemas_round_trip() {
             name: "x".into(),
             kind: FieldKind::Fx,
             merge: Some(crate::schema::Merge::Sum),
+            conserved: false,
         }],
     };
     let mut world = World::new(vec![push], 1).unwrap();
     world.spawn(vec![(0, vec![5])]).unwrap();
     assert_eq!(decode(&encode(&world)).unwrap(), world);
+}
+
+#[test]
+fn conserved_schemas_round_trip_and_hash_apart() {
+    let energy = |conserved| ComponentSchema {
+        name: "Energy".into(),
+        version: 1,
+        fields: vec![FieldSchema {
+            name: "amount".into(),
+            kind: FieldKind::U32,
+            merge: None,
+            conserved,
+        }],
+    };
+    let mut world = World::new(vec![energy(true)], 1).unwrap();
+    world.spawn(vec![(0, vec![5])]).unwrap();
+    assert_eq!(decode(&encode(&world)).unwrap(), world);
+    assert_ne!(energy(true).hash(), energy(false).hash());
 }

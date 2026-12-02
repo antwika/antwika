@@ -161,6 +161,7 @@ fn only_a_merged_component_takes_several_writers() {
                     name: "x".into(),
                     kind: FieldKind::Fx,
                     merge: Some(Merge::Sum),
+                    conserved: false,
                 }],
             },
         ],
