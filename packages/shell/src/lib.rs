@@ -1,15 +1,18 @@
 //! The shell: what the desktop and web apps share. A [`Session`] runs an
 //! instance in real time, [`Controls`] turn input into actions and
-//! camera moves, and a [`View`] draws the world. None of it needs a
+//! camera moves, and a [`View`] draws the world and the sheet of what
+//! is picked (D-93). None of it needs a
 //! window, so all of it is tested headless.
 #![forbid(unsafe_code)]
 
 mod controls;
 mod session;
+mod sheet;
 mod view;
 
-pub use controls::{Controls, Input, KeyName};
+pub use controls::{Controls, Input, KeyName, Pointer};
 pub use session::{Action, RuntimeLoader, SPEEDS, Session};
+pub use sheet::{Line, frame, panel, pick, place, sheet};
 pub use view::{Assets, View, load_assets, screenshot};
 
 /// The size and framing of a screenshot.

@@ -1,10 +1,13 @@
 //! Loading what the world looks like, and drawing it.
 
 use crate::Framing;
+use crate::sheet::{frame, panel, pick, place, sheet};
+use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
 use antwika_ports::data_source::DataSource;
-use antwika_render_wgpu::appearance::{Appearance, parse_appearance};
+use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
 use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
@@ -99,18 +102,23 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         Layers {
             keys: scene.layers(),
             sprites: scene.sprites(),
+            overlay: &Overlay::default(),
         },
         &camera,
         options.size,
     )
 }
 
-/// A window's drawing: the scene, the renderer and the camera.
+/// A window's drawing: the scene, the renderer and the camera, and what
+/// is picked, whose sheet it shows (D-93).
 pub struct View {
     scene: Scene,
     renderer: Renderer,
     /// Where the view looks.
     pub camera: Camera,
+    position: String,
+    inspect: Option<Inspect>,
+    picked: Option<Entity>,
 }
 
 impl View {
@@ -144,7 +152,35 @@ impl View {
             scene,
             renderer,
             camera,
+            position: assets.appearance.position.clone(),
+            inspect: assets.appearance.inspect.clone(),
+            picked: None,
         })
+    }
+
+    /// Picks what is under the pixel `pixel` on the level shown, if the
+    /// appearance has a sheet for it; otherwise picks nothing.
+    pub fn pick(&mut self, world: &World, pixel: (f32, f32), screen: (u32, u32)) {
+        let at = self
+            .camera
+            .world_at(pixel, (screen.0 as f32, screen.1 as f32));
+        let tile = (at.0.floor() as i32, at.1.floor() as i32);
+        let level = self.level();
+        self.picked = self
+            .inspect
+            .as_ref()
+            .and_then(|inspect| pick(world, inspect, &self.position, tile, level));
+    }
+
+    /// What is picked.
+    #[must_use]
+    pub fn picked(&self) -> Option<Entity> {
+        self.picked
+    }
+
+    /// Picks nothing.
+    pub fn unpick(&mut self) {
+        self.picked = None;
     }
 
     /// Shows the level `by` levels down from the one shown, `by` below
@@ -177,8 +213,35 @@ impl View {
     ) {
         let changed = self.scene.update(world);
         self.renderer.update(self.scene.layers(), &changed);
-        self.renderer
-            .draw(target, &self.camera, screen, self.scene.sprites(), blend);
+        let lines = self
+            .inspect
+            .as_ref()
+            .zip(self.picked)
+            .and_then(|(inspect, picked)| sheet(world, inspect, picked));
+        let mut overlay = lines.map_or_else(Overlay::default, |lines| panel(&lines, screen));
+        // A frame round what is picked, if it is on the level shown.
+        let placed = self
+            .inspect
+            .as_ref()
+            .zip(self.picked)
+            .and_then(|(inspect, picked)| place(world, inspect, &self.position, picked))
+            .filter(|&(_, level)| level == self.level());
+        if let Some(((x, y), _)) = placed {
+            let camera = &self.camera;
+            let corner = (
+                (x - camera.center.0) * camera.zoom + screen.0 as f32 / 2.0,
+                (y - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
+            );
+            frame(&mut overlay, corner, camera.zoom);
+        }
+        self.renderer.draw(
+            target,
+            &self.camera,
+            screen,
+            self.scene.sprites(),
+            blend,
+            &overlay,
+        );
     }
 }
 

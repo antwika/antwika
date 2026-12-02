@@ -3,7 +3,7 @@
 //! [`Session::advance`] and [`View::draw`].
 
 use antwika_compute_wgpu::WgpuCompute;
-use antwika_shell::{Assets, Controls, Input, KeyName, Session, View};
+use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, Session, View};
 use std::sync::Arc;
 use std::time::Instant;
 use winit::application::ApplicationHandler;
@@ -34,8 +34,7 @@ struct App {
     titled: Option<Instant>,
     frames_left: Option<u64>,
     error: Option<String>,
-    cursor: (f32, f32),
-    dragging: bool,
+    pointer: Pointer,
 }
 
 /// Opens the window and runs until it closes.
@@ -53,8 +52,7 @@ pub fn run(session: Session, assets: Assets, frames: Option<u64>) -> Result<(), 
         titled: None,
         frames_left: frames,
         error: None,
-        cursor: (0.0, 0.0),
-        dragging: false,
+        pointer: Pointer::default(),
     };
     event_loop
         .run_app(&mut app)
@@ -250,14 +248,16 @@ impl ApplicationHandler for App {
                 button: MouseButton::Left,
                 ..
             } => {
-                self.dragging = state == ElementState::Pressed;
+                if state == ElementState::Pressed {
+                    self.pointer.press();
+                } else if let Some(input) = self.pointer.release() {
+                    self.input(input, event_loop);
+                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let now = (position.x as f32, position.y as f32);
-                let delta = (now.0 - self.cursor.0, now.1 - self.cursor.1);
-                self.cursor = now;
-                if self.dragging {
-                    self.input(Input::Drag(delta), event_loop);
+                if let Some(input) = self.pointer.moved(now) {
+                    self.input(input, event_loop);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -268,7 +268,7 @@ impl ApplicationHandler for App {
                 self.input(
                     Input::Wheel {
                         lines,
-                        at: self.cursor,
+                        at: self.pointer.at(),
                     },
                     event_loop,
                 );

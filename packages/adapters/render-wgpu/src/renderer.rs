@@ -4,6 +4,7 @@
 use crate::Key;
 use crate::camera::Camera;
 use crate::mips::{Chunk, Level, chain, chunks, cut};
+use crate::overlay::{CELL, Overlay};
 use crate::scene::{Bounds, Sprite};
 use crate::tileset::Tileset;
 
@@ -207,7 +208,118 @@ pub struct Renderer {
     sprite_group: wgpu::BindGroup,
     /// The sprite instances, grown as needed.
     instances: Option<wgpu::Buffer>,
+    overlay_pipeline: wgpu::RenderPipeline,
+    overlay_uniform: wgpu::Buffer,
+    overlay_group: wgpu::BindGroup,
+    /// The overlay's instances, grown as needed (D-93).
+    overlay_instances: Option<wgpu::Buffer>,
 }
+
+/// The overlay's pipeline, uniform and bind group, over the font (D-93).
+fn overlay_parts(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    format: wgpu::TextureFormat,
+) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
+    let font = texture(
+        device,
+        queue,
+        &crate::overlay::font_image(),
+        wgpu::TextureFormat::Rgba8Unorm,
+    );
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("overlay"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+        ],
+    });
+    let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("overlay view"),
+        size: 16,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("overlay"),
+        layout: &layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&font),
+            },
+        ],
+    });
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("overlay"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("overlay.wgsl").into()),
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("overlay"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let attributes =
+        wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Uint32, 3 => Unorm8x4];
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("overlay"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vertex"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: OVERLAY_INSTANCE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &attributes,
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fragment"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleStrip,
+            ..wgpu::PrimitiveState::default()
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    (pipeline, uniform, group)
+}
+
+/// The bytes of one overlay instance: corner, size, glyph and color.
+const OVERLAY_INSTANCE: u64 = 24;
 
 /// The sprites' pipeline, uniform and bind group, over the atlas and the
 /// average colors.
@@ -417,6 +529,8 @@ impl Renderer {
         );
         let (sprite_pipeline, sprite_uniform, sprite_group) =
             sprite_parts(&device, format, &atlas, &colors);
+        let (overlay_pipeline, overlay_uniform, overlay_group) =
+            overlay_parts(&device, &queue, format);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -505,6 +619,10 @@ impl Renderer {
             sprite_uniform,
             sprite_group,
             instances: None,
+            overlay_pipeline,
+            overlay_uniform,
+            overlay_group,
+            overlay_instances: None,
         }
     }
 
@@ -623,6 +741,7 @@ impl Renderer {
         screen: (u32, u32),
         sprites: &[Vec<Sprite>],
         blend: f32,
+        overlay: &Overlay,
     ) {
         let (bytes, ranges) = instances(sprites, blend);
         let size = u64::try_from(bytes.len()).unwrap_or(0);
@@ -708,7 +827,61 @@ impl Renderer {
                 }
             }
         }
+        self.draw_overlay(&mut encoder, target, screen, overlay);
         self.queue.submit([encoder.finish()]);
+    }
+
+    /// Draws `overlay` over what is on `target` (D-93).
+    fn draw_overlay(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        screen: (u32, u32),
+        overlay: &Overlay,
+    ) {
+        let bytes = crate::overlay::instances(overlay);
+        let count = u32::try_from(overlay.quads().len()).unwrap_or(0);
+        if count == 0 {
+            return;
+        }
+        let size = u64::try_from(bytes.len()).unwrap_or(0);
+        if self
+            .overlay_instances
+            .as_ref()
+            .is_none_or(|buffer| buffer.size() < size)
+        {
+            self.overlay_instances = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("overlay"),
+                size: size.next_power_of_two(),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        let instances = self.overlay_instances.as_ref().expect("made above");
+        self.queue.write_buffer(instances, 0, &bytes);
+        let view = [screen.0 as f32, screen.1 as f32, CELL.0, CELL.1];
+        let view: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
+        self.queue.write_buffer(&self.overlay_uniform, 0, &view);
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("overlay"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.overlay_pipeline);
+        pass.set_bind_group(0, &self.overlay_group, &[]);
+        pass.set_vertex_buffer(0, instances.slice(..));
+        pass.draw(0..4, 0..count);
     }
 }
 
@@ -737,6 +910,8 @@ pub struct Layers<'a> {
     pub keys: &'a [Vec<Key>],
     /// Each layer's sprites.
     pub sprites: &'a [Vec<Sprite>],
+    /// What is drawn over it all (D-93).
+    pub overlay: &'a Overlay,
 }
 
 /// Draws layers of keys, bottom first, each with its sprites where they
@@ -785,6 +960,7 @@ pub fn render_offscreen(
         size,
         layers.sprites,
         1.0,
+        layers.overlay,
     );
     let row = (4 * size.0).div_ceil(256) * 256;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {

@@ -51,6 +51,50 @@ pub enum Input {
     },
     /// A drag by pixels.
     Drag((f32, f32)),
+    /// A click at a pixel, which picks what is there (D-93).
+    Click((f32, f32)),
+}
+
+/// The most a press may move, in pixels, and still be a click.
+const CLICK: f32 = 4.0;
+
+/// The mouse's left button and where the cursor is: moving while held
+/// drags, and let go where it was pressed, give or take a few pixels, it
+/// clicks (D-93).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Pointer {
+    at: (f32, f32),
+    held: bool,
+    travelled: f32,
+}
+
+impl Pointer {
+    /// Where the cursor is.
+    #[must_use]
+    pub fn at(&self) -> (f32, f32) {
+        self.at
+    }
+
+    /// The button goes down.
+    pub fn press(&mut self) {
+        (self.held, self.travelled) = (true, 0.0);
+    }
+
+    /// The cursor moves to `now`: a drag, if the button is held.
+    pub fn moved(&mut self, now: (f32, f32)) -> Option<Input> {
+        let delta = (now.0 - self.at.0, now.1 - self.at.1);
+        self.at = now;
+        self.travelled += delta.0.abs() + delta.1.abs();
+        self.held.then_some(Input::Drag(delta))
+    }
+
+    /// The button comes up: a click, if it hardly moved since it went
+    /// down.
+    pub fn release(&mut self) -> Option<Input> {
+        let click = self.held && self.travelled < CLICK;
+        self.held = false;
+        click.then_some(Input::Click(self.at))
+    }
 }
 
 /// The session plus what the controls remember.
@@ -112,16 +156,18 @@ impl Controls {
         }
         let size = (screen.0 as f32, screen.1 as f32);
         let center = (size.0 / 2.0, size.1 / 2.0);
-        let camera = &mut view.camera;
         match input {
-            Input::Wheel { lines, at } => camera.zoom_at(1.2f32.powf(lines), at, size),
-            Input::Drag(delta) => camera.pan(delta),
+            Input::Wheel { lines, at } => view.camera.zoom_at(1.2f32.powf(lines), at, size),
+            Input::Drag(delta) => view.camera.pan(delta),
+            Input::Click(at) => view.pick(self.session.world(), at, screen),
             Input::KeyUp(key) => {
                 if let Some(kind) = claimed(&self.session, &key) {
                     self.session.input(kind, false);
                 }
             }
             Input::Key(key) => match key {
+                // Escape puts a sheet away first, then quits.
+                KeyName::Escape if view.picked().is_some() => view.unpick(),
                 KeyName::Escape => return false,
                 KeyName::Space => self.act(Action::TogglePause),
                 KeyName::F5 if self.shift => self.act(Action::SaveTexture),
@@ -131,16 +177,16 @@ impl Controls {
                 KeyName::F9 => self.act(Action::Load),
                 KeyName::F10 => self.act(Action::Replay),
                 KeyName::Home => view.fit(screen),
-                KeyName::Left => camera.pan((PAN, 0.0)),
-                KeyName::Right => camera.pan((-PAN, 0.0)),
-                KeyName::Up => camera.pan((0.0, PAN)),
-                KeyName::Down => camera.pan((0.0, -PAN)),
+                KeyName::Left => view.camera.pan((PAN, 0.0)),
+                KeyName::Right => view.camera.pan((-PAN, 0.0)),
+                KeyName::Up => view.camera.pan((0.0, PAN)),
+                KeyName::Down => view.camera.pan((0.0, -PAN)),
                 KeyName::Char(c) => match c.as_str() {
                     "." => self.act(Action::Step),
                     "[" => self.act(Action::Slower),
                     "]" => self.act(Action::Faster),
-                    "+" | "=" => camera.zoom_at(1.25, center, size),
-                    "-" => camera.zoom_at(0.8, center, size),
+                    "+" | "=" => view.camera.zoom_at(1.25, center, size),
+                    "-" => view.camera.zoom_at(0.8, center, size),
                     // A level deeper, or a level up (D-84).
                     ">" => view.change_level(1),
                     "<" => view.change_level(-1),

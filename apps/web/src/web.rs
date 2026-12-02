@@ -1,7 +1,7 @@
 //! The browser glue: a canvas, the event loop, and a GPU requested
 //! asynchronously, as browsers require.
 
-use antwika_shell::{Assets, Controls, Input, KeyName, View, load_assets};
+use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, View, load_assets};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -28,8 +28,7 @@ struct App {
     gpu: Rc<RefCell<Option<Gpu>>>,
     view: Option<View>,
     last: f64,
-    cursor: (f32, f32),
-    dragging: bool,
+    pointer: Pointer,
 }
 
 fn now() -> f64 {
@@ -65,8 +64,7 @@ fn run() -> Result<(), String> {
         gpu: Rc::new(RefCell::new(None)),
         view: None,
         last: now(),
-        cursor: (0.0, 0.0),
-        dragging: false,
+        pointer: Pointer::default(),
     });
     Ok(())
 }
@@ -233,14 +231,16 @@ impl ApplicationHandler for App {
                 button: MouseButton::Left,
                 ..
             } => {
-                self.dragging = state == ElementState::Pressed;
+                if state == ElementState::Pressed {
+                    self.pointer.press();
+                } else if let Some(input) = self.pointer.release() {
+                    self.input(input);
+                }
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let now = (position.x as f32, position.y as f32);
-                let delta = (now.0 - self.cursor.0, now.1 - self.cursor.1);
-                self.cursor = now;
-                if self.dragging {
-                    self.input(Input::Drag(delta));
+                if let Some(input) = self.pointer.moved(now) {
+                    self.input(input);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -250,7 +250,7 @@ impl ApplicationHandler for App {
                 };
                 self.input(Input::Wheel {
                     lines,
-                    at: self.cursor,
+                    at: self.pointer.at(),
                 });
             }
             WindowEvent::RedrawRequested => self.frame(),

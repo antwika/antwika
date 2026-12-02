@@ -938,6 +938,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
+            inspect: None,
             bounds: Some((0, 0, 4, 3)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -1035,6 +1036,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
+            inspect: None,
             bounds: Some((0, 0, 1, 1)),
         };
         let tiles = tileset();
@@ -1156,6 +1158,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
+            inspect: None,
             bounds: Some((0, 0, 8, 3)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -1236,6 +1239,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
+            inspect: None,
             bounds: Some((0, 0, 2, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -1316,6 +1320,7 @@ mod tests {
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
+            inspect: None,
             bounds: Some((0, 0, 3, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();

@@ -12,6 +12,7 @@
 pub mod appearance;
 pub mod camera;
 pub mod mips;
+pub mod overlay;
 mod renderer;
 pub mod scene;
 pub mod tileset;

@@ -64,6 +64,142 @@ pub struct WireRule {
     pub on: String,
 }
 
+/// How a character sheet shows what an entity is (D-93): what a click
+/// can pick, how things are named, and the sheet's sections.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Inspect {
+    /// The components that make an entity worth picking.
+    pub select: Vec<String>,
+    /// How entities are named: the first that fits names it.
+    #[serde(default)]
+    pub names: Vec<Naming>,
+    /// The sheet, section by section.
+    pub sections: Vec<Section>,
+    /// How things hang from one another, for parts and what is held.
+    #[serde(default)]
+    pub links: Links,
+}
+
+/// How things hang from one another (D-76): a component naming what a
+/// thing hangs from in `to` and how in `how`, as a part, held, or
+/// inside. Games' Attached, by default.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Links {
+    /// The component.
+    pub component: String,
+    /// The field naming what it hangs from.
+    pub to: String,
+    /// The field saying how.
+    pub how: String,
+    /// How a part hangs from its body.
+    pub part: u32,
+    /// How a thing hangs from what holds it.
+    pub held: u32,
+    /// How a thing hangs from what it is inside.
+    pub inside: u32,
+}
+
+impl Default for Links {
+    fn default() -> Self {
+        Self {
+            component: "Attached".into(),
+            to: "to".into(),
+            how: "how".into(),
+            part: 1,
+            held: 2,
+            inside: 3,
+        }
+    }
+}
+
+/// One way of naming an entity: those with `component` are called
+/// `name`, or, if `values` are listed, the value of `field` picks one.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Naming {
+    /// The component.
+    pub component: String,
+    /// The field whose value picks from `values`.
+    #[serde(default)]
+    pub field: String,
+    /// Names by the field's value; past the end, the last.
+    #[serde(default)]
+    pub values: Vec<String>,
+    /// The name, when no values are listed.
+    #[serde(default)]
+    pub name: String,
+}
+
+/// A field shown: its value, a word for it from `values` if listed, or
+/// the name of the entity it names; then `then`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Field {
+    /// The field.
+    pub field: String,
+    /// Words by value; past the end, the last.
+    #[serde(default)]
+    pub values: Vec<String>,
+    /// What follows it.
+    #[serde(default)]
+    pub then: String,
+}
+
+/// A line of an entity's own: `label`, then fields of `component`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Row {
+    /// What the line is.
+    pub label: String,
+    /// The component.
+    pub component: String,
+    /// Its fields shown.
+    pub fields: Vec<Field>,
+}
+
+/// What a section lists.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub enum Rows {
+    /// Lines of the entity's own components.
+    Fields(Vec<Row>),
+    /// Each of its parts with `component`, by name, with those fields;
+    /// if `less` names two fields, only those whose first is less than
+    /// the second, as health below its most.
+    Parts {
+        /// The component a part must have to be listed.
+        component: String,
+        /// Its fields shown.
+        fields: Vec<Field>,
+        /// Two fields: only parts with the first less than the second.
+        #[serde(default)]
+        less: Option<(String, String)>,
+    },
+    /// What its parts hold, and what is inside that.
+    Held,
+    /// Each entity whose `component` names it in the field `by`, newest
+    /// first by the field `newest` if named, at most `last` if not 0.
+    Refers {
+        /// The component.
+        component: String,
+        /// The field that names the entity.
+        by: String,
+        /// The fields shown.
+        fields: Vec<Field>,
+        /// The field to list them by, highest first.
+        #[serde(default)]
+        newest: String,
+        /// How many to list at most; all if 0.
+        #[serde(default)]
+        last: usize,
+    },
+}
+
+/// One section of a character sheet.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Section {
+    /// Its heading.
+    pub title: String,
+    /// What it lists.
+    pub rows: Rows,
+}
+
 /// The appearance file.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Appearance {
@@ -90,6 +226,9 @@ pub struct Appearance {
     /// state if unset.
     #[serde(default)]
     pub bounds: Option<(i32, i32, u32, u32)>,
+    /// The character sheet, if things can be picked and looked at.
+    #[serde(default)]
+    pub inspect: Option<Inspect>,
 }
 
 /// Parses an appearance file.

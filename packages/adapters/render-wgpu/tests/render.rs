@@ -1,6 +1,7 @@
 //! Draws keys on a real (or software) GPU and reads the pixels back.
 
 use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::{Bounds, Sprite};
 use antwika_render_wgpu::tileset::parse_tileset;
 use antwika_render_wgpu::{Image, Layers, flags, key, render_offscreen};
@@ -39,6 +40,7 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
         Layers {
             keys: &[keys.to_vec()],
             sprites: &[],
+            overlay: &Overlay::default(),
         },
         &camera,
         size,
@@ -173,9 +175,56 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         from: (0.0, 0.0),
         to: (0.0, 0.0),
     };
-    renderer.draw(&view, &camera, (4, 4), &[], 1.0);
-    renderer.draw(&view, &camera, (4, 4), &[vec![sprite; 3]], 1.0);
-    renderer.draw(&view, &camera, (4, 4), &[vec![sprite]], 1.0);
+    let none = Overlay::default();
+    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &none);
+    renderer.draw(&view, &camera, (4, 4), &[vec![sprite; 3]], 1.0, &none);
+    renderer.draw(&view, &camera, (4, 4), &[vec![sprite]], 1.0, &none);
+    // So does the overlay.
+    let mut some = Overlay::default();
+    some.fill((0.0, 0.0), (1.0, 1.0), [255; 4]);
+    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &some);
+    some.text((0.0, 0.0), 1.0, [255; 4], "more and more");
+    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &some);
+    renderer.draw(&view, &camera, (4, 4), &[], 1.0, &some);
+}
+
+#[test]
+fn the_overlay_draws_boxes_and_text_over_the_world_in_screen_pixels() {
+    let tileset = tileset();
+    let mut overlay = Overlay::default();
+    // A half-clear red box over the left half; a white `I` at (20, 0),
+    // twice size: its top bar runs from x 22 to 31, rows 0 and 1.
+    overlay.fill((0.0, 0.0), (16.0, 16.0), [255, 0, 0, 255]);
+    overlay.text((20.0, 0.0), 2.0, [255, 255, 255, 255], "I");
+    let image = render_offscreen(
+        &tileset,
+        &atlas(),
+        BACKGROUND,
+        Bounds {
+            x: 0,
+            y: 0,
+            width: 1,
+            height: 1,
+        },
+        Layers {
+            keys: &[vec![key(0)]],
+            sprites: &[],
+            overlay: &overlay,
+        },
+        &Camera {
+            center: (0.5, 0.5),
+            zoom: 16.0,
+        },
+        (32, 16),
+    )
+    .unwrap();
+    assert_eq!(image.pixel(4, 4), [255, 0, 0, 255]);
+    assert_eq!(image.pixel(25, 0), [255, 255, 255, 255]);
+    assert_eq!(
+        &image.pixel(20, 0)[..3],
+        &[BACKGROUND.0, BACKGROUND.1, BACKGROUND.2],
+        "beside it"
+    );
 }
 
 #[test]
@@ -235,6 +284,7 @@ fn upper_layers_are_drawn_over_lower_ones() {
         Layers {
             keys: &layers,
             sprites: &[],
+            overlay: &Overlay::default(),
         },
         &camera,
         (16, 16),
@@ -279,6 +329,7 @@ fn field(layers: &[Vec<[u8; 4]>], sprites: &[Vec<Sprite>], zoom: f32) -> Image {
         Layers {
             keys: layers,
             sprites,
+            overlay: &Overlay::default(),
         },
         &camera,
         size,

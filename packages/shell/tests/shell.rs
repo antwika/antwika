@@ -6,8 +6,8 @@ use antwika_host_static::StaticHost;
 use antwika_ports::plugin_host::PluginError;
 use antwika_runtime::Runtime;
 use antwika_shell::{
-    Action, Assets, Controls, Framing, Input, KeyName, RuntimeLoader, SPEEDS, Session, View,
-    load_assets, screenshot,
+    Action, Assets, Controls, Framing, Input, KeyName, Pointer, RuntimeLoader, SPEEDS, Session,
+    View, load_assets, screenshot,
 };
 use antwika_storage_fs::{FsData, FsStorage};
 use antwika_test_kit::MemoryData;
@@ -474,4 +474,18 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
     );
     assert!(controls.handle(Input::Key(KeyName::F10), &mut view, screen));
     assert_eq!(controls.message, "replayed 13 ticks: same state");
+}
+
+#[test]
+fn a_press_let_go_in_place_clicks_and_one_moved_far_drags() {
+    let mut pointer = Pointer::default();
+    assert_eq!(pointer.moved((10.0, 10.0)), None, "not held");
+    pointer.press();
+    assert_eq!(pointer.moved((11.0, 10.0)), Some(Input::Drag((1.0, 0.0))));
+    assert_eq!(pointer.release(), Some(Input::Click((11.0, 10.0))));
+    assert_eq!(pointer.release(), None, "not held");
+    pointer.press();
+    pointer.moved((30.0, 10.0));
+    assert_eq!(pointer.release(), None, "a drag");
+    assert_eq!(pointer.at(), (30.0, 10.0));
 }
