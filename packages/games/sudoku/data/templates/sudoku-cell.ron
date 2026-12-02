@@ -1,5 +1,5 @@
 // One sudoku cell, empty until the puzzle is made.
 (
     name: "sudoku-cell",
-    entities: [(id: "cell", components: {"SudokuCell": {}, "Position": {"x": X(0), "y": Y(0)}})],
+    entities: [(id: "cell", components: {"SudokuCell": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
 )

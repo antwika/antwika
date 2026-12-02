@@ -3,7 +3,8 @@
 //! number keys, marks digits that clash with their row, column or box,
 //! and colors the board when it is solved. Input kinds: 0 to 3 the
 //! cursor left, right, up and down, 10 to 19 the digits 0 to 9 (0
-//! clears), 20 a new puzzle.
+//! clears), 20 a new puzzle. A cell is where its Tile says, and the
+//! shared `place` draws it there (D-70).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -19,7 +20,7 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
-use common_components::Position;
+use common_components::Tile;
 use common_components::rules::presses;
 use components::{Sudoku, SudokuCell};
 use std::collections::BTreeSet;
@@ -41,9 +42,9 @@ impl CpuKernel for SudokuGame {
         let mut placed: Vec<(i32, i32, u32)> = positions
             .slots
             .iter()
-            .zip(positions.values.chunks(Position::WORDS))
+            .zip(positions.values.chunks(Tile::WORDS))
             .map(|(&slot, words)| {
-                let at = Position::read(words);
+                let at = Tile::read(words);
                 (at.y, at.x, slot)
             })
             .collect();
@@ -245,9 +246,9 @@ fn solutions(grid: &mut [u8; 81], limit: u32) -> u32 {
     found
 }
 
-static READS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
+static READS: [FfiStr; 1] = [FfiStr::new(Tile::NAME)];
 static WRITES: [FfiStr; 2] = [FfiStr::new(Sudoku::NAME), FfiStr::new(SudokuCell::NAME)];
-static SCHEMAS: [SchemaEntry; 3] = [Position::SCHEMA, Sudoku::SCHEMA, SudokuCell::SCHEMA];
+static SCHEMAS: [SchemaEntry; 3] = [Tile::SCHEMA, Sudoku::SCHEMA, SudokuCell::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("sudoku"),
     reads: FfiSlice::new(&READS),
@@ -284,7 +285,7 @@ mod tests {
         assert!(
             run_system(
                 system().as_ref(),
-                &[column(Position::WORDS as u32, &[])],
+                &[column(Tile::WORDS as u32, &[])],
                 &mut [],
                 0,
                 &BTreeMap::new()
