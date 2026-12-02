@@ -25,17 +25,17 @@ pub const COMPOSITION: &str = "games/logic-gates/compositions/logic-clock.ron";
 #[must_use]
 pub fn composition(hash: &str) -> &'static str {
     match hash.trim_start_matches('#') {
-        "pong" => "games/arcade/compositions/pong.ron",
-        "breakout" => "games/arcade/compositions/breakout.ron",
-        "snake" => "games/arcade/compositions/snake.ron",
-        "gems" => "games/arcade/compositions/gems.ron",
-        "race" => "games/arcade/compositions/race.ron",
-        "platformer" => "games/arcade/compositions/platformer.ron",
-        "colony" => "games/arcade/compositions/colony.ron",
-        "idle" => "games/arcade/compositions/idle.ron",
-        "dungeon" => "games/arcade/compositions/dungeon.ron",
-        "defense" => "games/arcade/compositions/defense.ron",
-        "sudoku" => "games/arcade/compositions/sudoku.ron",
+        "pong" => "games/pong/compositions/pong.ron",
+        "breakout" => "games/breakout/compositions/breakout.ron",
+        "snake" => "games/snake/compositions/snake.ron",
+        "gems" => "games/gems/compositions/gems.ron",
+        "race" => "games/race/compositions/race.ron",
+        "platformer" => "games/platformer/compositions/platformer.ron",
+        "colony" => "games/colony/compositions/colony.ron",
+        "idle" => "games/idle/compositions/idle.ron",
+        "dungeon" => "games/dungeon/compositions/dungeon.ron",
+        "defense" => "games/defense/compositions/defense.ron",
+        "sudoku" => "games/sudoku/compositions/sudoku.ron",
         _ => COMPOSITION,
     }
 }
@@ -55,18 +55,18 @@ pub fn host() -> StaticHost {
             "logic_gates_segment_display",
             logic_gates_segment_display::descriptor,
         )
-        .with("arcade_input", arcade_input::descriptor)
-        .with("arcade_pong", arcade_pong::descriptor)
-        .with("arcade_breakout", arcade_breakout::descriptor)
-        .with("arcade_snake", arcade_snake::descriptor)
-        .with("arcade_gems", arcade_gems::descriptor)
-        .with("arcade_race", arcade_race::descriptor)
-        .with("arcade_platformer", arcade_platformer::descriptor)
-        .with("arcade_colony", arcade_colony::descriptor)
-        .with("arcade_idle", arcade_idle::descriptor)
-        .with("arcade_dungeon", arcade_dungeon::descriptor)
-        .with("arcade_defense", arcade_defense::descriptor)
-        .with("arcade_sudoku", arcade_sudoku::descriptor)
+        .with("common_input", common_input::descriptor)
+        .with("game_pong", game_pong::descriptor)
+        .with("game_breakout", game_breakout::descriptor)
+        .with("game_snake", game_snake::descriptor)
+        .with("game_gems", game_gems::descriptor)
+        .with("game_race", game_race::descriptor)
+        .with("game_platformer", game_platformer::descriptor)
+        .with("game_colony", game_colony::descriptor)
+        .with("game_idle", game_idle::descriptor)
+        .with("game_dungeon", game_dungeon::descriptor)
+        .with("game_defense", game_defense::descriptor)
+        .with("game_sudoku", game_sudoku::descriptor)
 }
 
 /// Starts a session of `composition`: the linked engine and composition, the

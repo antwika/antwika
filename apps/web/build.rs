@@ -1,4 +1,4 @@
-//! Builds the game's data and compositions into the app: a browser has
+//! Builds the games' data and compositions into the app: a browser has
 //! no file system.
 
 use std::fmt::Write as _;
@@ -30,12 +30,22 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
 
 fn main() {
     let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games");
+    println!("cargo::rerun-if-changed={}", games.display());
+    let mut names: Vec<String> = std::fs::read_dir(&games)
+        .expect("readable folder")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_string())
+        .collect();
+    names.sort();
     let mut files = Vec::new();
-    for game in ["logic-gates", "arcade"] {
+    // Every game's data and compositions, and the data games share.
+    for game in names {
         for dir in ["data", "compositions"] {
-            let path = games.join(game).join(dir);
-            println!("cargo::rerun-if-changed={}", path.display());
-            walk(&path, &format!("games/{game}/{dir}"), &mut files);
+            let path = games.join(&game).join(dir);
+            if path.is_dir() {
+                println!("cargo::rerun-if-changed={}", path.display());
+                walk(&path, &format!("games/{game}/{dir}"), &mut files);
+            }
         }
     }
     let mut code = format!(

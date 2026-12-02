@@ -1,0 +1,23 @@
+// How the dungeon is drawn: a decided cell shows its tile, an undecided
+// one a shade, lighter the fewer tiles it may still be.
+(
+    position: "Position",
+    tileset: "tilesets/dungeon.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 48, 32)),
+    tiles: [
+        (
+            component: "DungeonTile",
+            field: "glyph",
+            values: [
+                "rock", "floor", "wall-n", "wall-s", "wall-e",
+                "wall-w", "corner-nw", "corner-ne", "corner-sw", "corner-se",
+                "door-n", "door-s", "door-e", "door-w", "corridor-ew",
+                "corridor-ns", "corridor-ne", "corridor-nw", "corridor-se", "corridor-sw",
+                "corridor-new", "corridor-sew", "corridor-nse", "corridor-nsw", "corridor-nsew",
+                "unknown-0", "unknown-1", "unknown-2", "unknown-3",
+            ],
+        ),
+    ],
+    background: (10, 10, 14),
+)

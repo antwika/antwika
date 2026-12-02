@@ -1,0 +1,17 @@
+// How the race is drawn: cars over the track, whose tarmac is the
+// background; below it the time, lap, place and the start lights.
+(
+    position: "Position",
+    tileset: "tilesets/race.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 48, 28)),
+    tiles: [
+        (component: "Car", field: "look", group: "cars"),
+        (component: "Ground", field: "kind", values: ["turf", "finish", "tree"]),
+        (component: "Wall", field: "", on: "barrier"),
+        (component: "Lamp", field: "lit", values: ["lamp-off", "lamp-red", "lamp-green"]),
+        (component: "Icon", field: "kind", values: ["clock", "flag", "trophy"]),
+        (component: "Readout", field: "glyph", group: "readout"),
+    ],
+    background: (82, 84, 90),
+)

@@ -429,9 +429,9 @@ fn controls_turn_input_into_actions_and_camera_moves() {
 fn keys_the_game_claims_steer_it_and_replay_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let host = StaticHost::new()
-        .with("arcade_input", arcade_input::descriptor)
-        .with("arcade_snake", arcade_snake::descriptor);
-    let snake = "../../packages/games/arcade/compositions/snake.ron";
+        .with("common_input", common_input::descriptor)
+        .with("game_snake", game_snake::descriptor);
+    let snake = "../../packages/games/snake/compositions/snake.ron";
     let session = session_at(snake, dir.path(), host);
     assert_eq!(session.input_kind("ArrowUp"), Some(2));
     assert_eq!(session.input_kind("F1"), None);

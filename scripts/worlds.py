@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the arcade worlds too big to keep by hand: the platformer's
+"""Writes the game worlds too big to keep by hand: the platformer's
 level and the race track (D-65). Each is drawn as a map, kept as a
 comment at the top of its world file, and written out as entities and
 template instances, a row's run of equal tiles as one repeated
@@ -9,7 +9,6 @@ Run from the repository root: python3 scripts/worlds.py
 """
 import math
 
-WORLDS = "packages/games/arcade/data/worlds"
 POSITION = '"Position": {"x": X(0), "y": Y(0)}'
 
 
@@ -238,7 +237,7 @@ def race():
 
 def main():
     for name, make in [("platformer", platformer), ("race", race)]:
-        with open(f"{WORLDS}/{name}.ron", "w") as file:
+        with open(f"packages/games/{name}/data/world.ron", "w") as file:
             file.write(make())
 
 

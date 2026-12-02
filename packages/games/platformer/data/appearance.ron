@@ -1,0 +1,18 @@
+// How the platformer is drawn: the 32 columns of the level in view, which
+// the game scrolls, under a row of readouts; the hero over everything.
+(
+    position: "Position",
+    tileset: "tilesets/platformer.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 32, 16)),
+    tiles: [
+        (component: "Hero", field: "pose", values: ["hero-right", "hero-left", "hero-run-right", "hero-run-left", "hero-jump-right", "hero-jump-left", "hero-hurt", "hero-cheer"]),
+        (component: "Crawler", field: "look", values: ["beetle-0", "beetle-1", "beetle-flat"]),
+        (component: "Icon", field: "kind", values: ["coin", "heart", "flag", "cloud", "bush", "pennant"]),
+        (component: "Coin", field: "", on: "coin"),
+        (component: "Goal", field: "", on: "pole"),
+        (component: "Block", field: "kind", values: ["grass", "soil", "masonry", "crate", "crate-spent", "slab"]),
+        (component: "Readout", field: "glyph", group: "readout"),
+    ],
+    background: (120, 190, 240),
+)

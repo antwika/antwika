@@ -1,0 +1,17 @@
+[package]
+name = "common-components"
+description = "Component types the games share, generated from their schemas, and the rules the games share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+
+[build-dependencies]
+antwika-codegen.workspace = true
+
+[lints]
+workspace = true

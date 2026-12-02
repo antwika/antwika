@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Draws the tilesets: PNG atlases 16 tiles wide of 16x16 tiles, each
 with a RON index giving every tile's name and average color (D-40).
+Every game but the logic gates draws from one list of tiles, and gets an
+atlas of the tiles its appearance names, directly or by group (D-68).
 
 Run from the repository root: python3 scripts/tileset.py
 """
 import math
+import os
+import re
 import struct
 import zlib
 
@@ -99,7 +103,7 @@ def food():
     return tile
 
 
-ARCADE = [
+TILES = [
     ("empty", blank()),
     ("wall", block((90, 96, 110, 255), (130, 136, 150, 255))),
     ("paddle", block((200, 240, 255, 255), (120, 200, 230, 255))),
@@ -805,21 +809,31 @@ GEMS = [(f"gem-{kind}{'' if look == 'plain' else '-' + look}", gem(kind, look))
 ]
 
 
-ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS
+TILES += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS
 
 # Named lists of tiles an appearance rule can pick from by value (D-67).
+# Named lists of tiles an appearance rule can pick from by value (D-67).
 GROUPS = {
-    "arcade": {
-        "readout": ["empty"] + [name for name, _ in FONT_TILES],
-        "gems": [name for name, _ in GEMS if name.startswith("gem-")],
-        "cars": [name for name, _ in RACE if name.startswith("car-")],
-    },
+    "readout": ["empty"] + [name for name, _ in FONT_TILES],
+    "gems": [name for name, _ in GEMS if name.startswith("gem-")],
+    "cars": [name for name, _ in RACE if name.startswith("car-")],
 }
 
-TILESETS = {
-    "gates": ("packages/games/logic-gates/data/tilesets", GATES),
-    "arcade": ("packages/games/arcade/data/tilesets", ARCADE),
-}
+GAMES = ["pong", "breakout", "snake", "sudoku", "defense", "dungeon", "idle", "colony", "platformer", "race", "gems"]
+
+
+def game_tileset(game):
+    """The tiles and groups a game's appearance names, "empty" first."""
+    with open(f"packages/games/{game}/data/appearance.ron") as file:
+        named = set(re.findall(r'"([^"]*)"', file.read()))
+    groups = {group: members for group, members in GROUPS.items() if group in named}
+    named |= {member for members in groups.values() for member in members}
+    tiles = [(name, tile) for name, tile in TILES if name == "empty" or name in named]
+    return f"packages/games/{game}/data/tilesets", tiles, groups
+
+
+TILESETS = {"gates": ("packages/games/logic-gates/data/tilesets", GATES, {})}
+TILESETS.update({game: game_tileset(game) for game in GAMES})
 
 
 def average(tile):
@@ -838,7 +852,7 @@ def png(width, height, rows):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
 
-def write(name, out, tiles):
+def write(name, out, tiles, groups):
     rows_of_tiles = math.ceil(len(tiles) / COLUMNS)
     width, height = COLUMNS * SIZE, rows_of_tiles * SIZE
     atlas = [[(0, 0, 0, 0)] * width for _ in range(height)]
@@ -862,7 +876,6 @@ def write(name, out, tiles):
     for tile_name, tile in tiles:
         lines.append(f'        (name: "{tile_name}", color: {average(tile)}),')
     lines.append("    ],")
-    groups = GROUPS.get(name, {})
     if groups:
         names = {tile_name for tile_name, _ in tiles}
         lines.append("    groups: {")
@@ -877,8 +890,9 @@ def write(name, out, tiles):
 
 
 def main():
-    for name, (out, tiles) in TILESETS.items():
-        write(name, out, tiles)
+    for name, (out, tiles, groups) in TILESETS.items():
+        os.makedirs(out, exist_ok=True)
+        write(name, out, tiles, groups)
 
 
 if __name__ == "__main__":

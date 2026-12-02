@@ -27,17 +27,18 @@
         (crates: "antwika-test-kit", may_use: ["antwika-domain", "antwika-ports"]),
         (crates: "logic-gates-components", may_use: ["antwika-abi", "antwika-domain"], build: ["antwika-codegen"]),
         (crates: "logic-gates-*", may_use: ["antwika-abi", "antwika-domain", "logic-gates-components"]),
-        (crates: "arcade-components", may_use: ["antwika-abi", "antwika-domain"], build: ["antwika-codegen"]),
-        (crates: "arcade-*", may_use: ["antwika-abi", "antwika-domain", "arcade-components"]),
-        (crates: "antwika-cli", may_use: ["antwika-*", "logic-gates-*", "arcade-*"]),
-        (crates: "antwika-desktop", may_use: ["antwika-*", "logic-gates-*", "arcade-*"]),
-        (crates: "antwika-inspector", may_use: ["antwika-*", "logic-gates-*", "arcade-*"]),
-        (crates: "antwika-web", may_use: ["antwika-*", "logic-gates-*", "arcade-*"]),
+        (crates: "common-components", may_use: ["antwika-abi", "antwika-domain"], build: ["antwika-codegen"]),
+        (crates: "common-*", may_use: ["antwika-abi", "antwika-domain", "common-components"]),
+        (crates: "game-*", may_use: ["antwika-abi", "antwika-domain", "common-components"], build: ["antwika-codegen"]),
+        (crates: "antwika-cli", may_use: ["antwika-*", "logic-gates-*", "common-*", "game-*"]),
+        (crates: "antwika-desktop", may_use: ["antwika-*", "logic-gates-*", "common-*", "game-*"]),
+        (crates: "antwika-inspector", may_use: ["antwika-*", "logic-gates-*", "common-*", "game-*"]),
+        (crates: "antwika-web", may_use: ["antwika-*", "logic-gates-*", "common-*", "game-*"]),
         (crates: "xtask", may_use: []),
     ],
     // Crates that hold or change state: no floats (principle 4).
-    state: ["antwika-domain", "antwika-use-cases", "logic-gates-*", "arcade-*"],
+    state: ["antwika-domain", "antwika-use-cases", "logic-gates-*", "common-*", "game-*"],
     // Crates that define state types: no pointer-sized integers in their
     // structs, which would differ between 32-bit WASM and 64-bit desktops.
-    state_types: ["antwika-domain", "logic-gates-components", "arcade-components"],
+    state_types: ["antwika-domain", "logic-gates-components", "common-components"],
 )

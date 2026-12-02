@@ -16,8 +16,8 @@ antwika-storage-fs.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
-arcade-input.workspace = true
-arcade-snake.workspace = true
+common-input.workspace = true
+game-snake.workspace = true
 antwika-composition.workspace = true
 antwika-domain.workspace = true
 antwika-compute-wgpu.workspace = true
