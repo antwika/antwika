@@ -3,7 +3,7 @@
 // against three rivals; the player's car is the red one.
 (
     name: "race",
-    plugins: ["common_input", "game_race"],
+    plugins: ["common_input", "common_systems", "game_race"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates", "../data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -14,5 +14,8 @@
     systems: [
         (name: "input"),
         (name: "race"),
+        (name: "physics"),
+        (name: "place"),
+        (name: "readout"),
     ],
 )

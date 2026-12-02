@@ -7,6 +7,13 @@
 //! after the race's laps, a car finishes and coasts to a stop. Once the
 //! player finishes, the race starts over. Input kinds: 0 and 1 steer left
 //! and right, 2 speeds up, 3 brakes and backs up.
+//!
+//! The shared systems do the moving (D-70): a car is a Body that
+//! `physics` moves at the speed and heading the race asks of its Motor,
+//! stopping it against the barriers, which are solid tiles; the race
+//! bounces it back off what it ran into. A car's Tile is where it starts,
+//! and the race starts over by putting new cars there. `place` draws
+//! everything and `readout` the time, lap and place.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -18,14 +25,14 @@ pub mod components {
     include!(concat!(env!("OUT_DIR"), "/components.rs"));
 }
 
+use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
-use common_components::rules::{
-    held, homes, is_held, placed, record_homes, show_numbers, toward, value_mut,
-};
-use common_components::{Held, Level, Position, Readout, Wall};
+use antwika_domain::storage::ColumnRef;
+use common_components::rules::{entity, held, is_held, split, toward, value_mut};
+use common_components::{Body, Contact, Held, Motor, Number, Position, Tile, Velocity, Wall};
 use components::{Car, Ground, Lamp, Race, Waypoint};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -61,6 +68,19 @@ const TOP: [Fx; 4] = [
     Fx::from_bits(13435),
     Fx::from_bits(12780),
 ];
+/// A car is a point: a body this small always covers one tile.
+const POINT: Fx = Fx::from_bits(1);
+/// Physics gives a car its asked-for speed at once.
+const GRIP: Fx = Fx::ONE;
+/// Write positions, in `WRITES` order, then the components the race
+/// only spawns with, in `SPAWNS` order.
+const CAR: u32 = 0;
+const MOTOR: u32 = 3;
+const TILE_S: u32 = 5;
+const BODY_S: u32 = 6;
+const VELOCITY_S: u32 = 7;
+const CONTACT_S: u32 = 8;
+const POSITION_S: u32 = 9;
 /// A waypoint is passed within this distance, squared, in tiles.
 const NEAR: i64 = 9;
 /// The cosine of each heading, as fixed point bits; the sine is four
@@ -151,6 +171,7 @@ fn clear(from: (Fx, Fx), heading: u32, wall: &BTreeSet<(i32, i32)>) -> bool {
 /// that way as is clear of barriers.
 fn drive(
     car: &Car,
+    at: (Fx, Fx),
     keys: u32,
     line: &[(Fx, Fx)],
     wall: &BTreeSet<(i32, i32)>,
@@ -177,15 +198,12 @@ fn drive(
     let target = line
         .get(usize::try_from(car.next).unwrap_or(0))
         .copied()
-        .unwrap_or((car.x, car.y));
-    let aim = heading_to(
-        target.0.saturating_sub(car.x),
-        target.1.saturating_sub(car.y),
-    );
+        .unwrap_or(at);
+    let aim = heading_to(target.0.saturating_sub(at.0), target.1.saturating_sub(at.1));
     let way = [0, 15, 1, 14, 2, 13, 3]
         .into_iter()
         .map(|offset| aim.saturating_add(offset) % 16)
-        .find(|&heading| clear((car.x, car.y), heading, wall))
+        .find(|&heading| clear(at, heading, wall))
         .unwrap_or(aim);
     let (steer, off) = turn(car.heading, way);
     let goal = if car.stuck > 0 {
@@ -198,19 +216,86 @@ fn drive(
     (steer, goal)
 }
 
+/// The tiles of the given slots.
+fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
+    slots
+        .iter()
+        .filter_map(|&slot| {
+            let tile = Tile::read(tiles.get(slot)?);
+            Some((slot, (tile.x, tile.y)))
+        })
+        .collect()
+}
+
+/// Whether a car going `heading` at `speed` was moving toward what it
+/// ran into on its last move, at `at`: the barrier it bounces off.
+fn into(contact: &Contact, at: (Fx, Fx), heading: u32, speed: Fx) -> bool {
+    let (cos, sin) = unit(heading);
+    let (across, down) = (cos.saturating_mul(speed), sin.saturating_mul(speed));
+    let toward = |hit: bool, line: i32, from: Fx, way: Fx| {
+        hit && way != Fx::ZERO && (line > from.floor()) == (way > Fx::ZERO)
+    };
+    toward(contact.side, contact.column, at.0, across)
+        || toward(contact.floor || contact.ceiling, contact.row, at.1, down)
+}
+
+/// The words of a new car at the start: its middle, standing still.
+fn new_car(driver: u32, next: u32, home: (i32, i32)) -> PluginCommand {
+    let (x, y) = middle(home);
+    let car = Car {
+        speed: Fx::ZERO,
+        heading: 0,
+        wait: 0,
+        stuck: 0,
+        lap: 0,
+        next,
+        place: 0,
+        driver,
+        look: driver.min(3).saturating_mul(8),
+    };
+    let body = Body {
+        x,
+        y,
+        w: POINT,
+        h: POINT,
+    };
+    let (tile, at) = (
+        Tile {
+            x: home.0,
+            y: home.1,
+        },
+        Position {
+            x: home.0,
+            y: home.1,
+        },
+    );
+    PluginCommand::Spawn(vec![
+        (CAR, car.to_words()),
+        (MOTOR, Motor::default().to_words()),
+        (TILE_S, tile.to_words()),
+        (BODY_S, body.to_words()),
+        (VELOCITY_S, Velocity::default().to_words()),
+        (CONTACT_S, Contact::default().to_words()),
+        (POSITION_S, at.to_words()),
+    ])
+}
+
 impl CpuKernel for Racing {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let keys = held(kernel.read(0));
         let (grounds, walls, waypoints) = (kernel.read(1), kernel.read(2), kernel.read(3));
-        let [cars, races, lamps, levels, positions, readouts] = kernel.writes() else {
+        let (tiles, bodies, contacts) = (kernel.read(4), kernel.read(5), kernel.read(6));
+        let generations = kernel.generations();
+        let mut commands = Vec::new();
+        let [cars, races, lamps, motors, numbers] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = races.values.get_mut(..Race::WORDS) else {
             return Ok(());
         };
         let mut race = Race::read(state);
-        let tiles = |placed: Vec<(u32, (i32, i32))>| -> BTreeSet<(i32, i32)> {
+        let set = |placed: Vec<(u32, (i32, i32))>| -> BTreeSet<(i32, i32)> {
             placed.into_iter().map(|(_, at)| at).collect()
         };
         let slow: Vec<u32> = grounds
@@ -223,10 +308,10 @@ impl CpuKernel for Racing {
                     .is_some_and(|words| Ground::read(words).kind != FINISH)
             })
             .collect();
-        let turf = tiles(placed(&slow, positions));
-        let wall = tiles(placed(walls.slots, positions));
+        let turf = set(tiles_of(&slow, tiles));
+        let wall = set(tiles_of(walls.slots, tiles));
         // The racing line, in order.
-        let mut line: Vec<(u32, (i32, i32))> = placed(waypoints.slots, positions)
+        let mut line: Vec<(u32, (i32, i32))> = tiles_of(waypoints.slots, tiles)
             .into_iter()
             .filter_map(|(slot, at)| Some((Waypoint::read(waypoints.get(slot)?).order, at)))
             .collect();
@@ -235,9 +320,6 @@ impl CpuKernel for Racing {
         let last = u32::try_from(line.len()).unwrap_or(0).saturating_sub(1);
 
         let mut reset = race.started == 0;
-        if reset {
-            record_homes(levels, positions);
-        }
         match race.phase {
             COUNTDOWN => {
                 race.timer = race.timer.saturating_add(1);
@@ -260,38 +342,40 @@ impl CpuKernel for Racing {
                 finished: 0,
                 ..race
             };
-            let homes = homes(levels);
+            // New cars where the cars started.
             for (slot, value) in cars.entries() {
-                let car = Car::read(value);
-                let (x, y) = middle(homes.get(&slot).copied().unwrap_or_default());
-                Car {
-                    x,
-                    y,
-                    speed: Fx::ZERO,
-                    heading: 0,
-                    wait: 0,
-                    stuck: 0,
-                    lap: 0,
-                    next: last,
-                    place: 0,
-                    driver: car.driver,
-                    look: 0,
-                }
-                .write(value);
+                let home = tiles.get(slot).map_or((0, 0), |words| {
+                    let tile = Tile::read(words);
+                    (tile.x, tile.y)
+                });
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
+                commands.push(new_car(Car::read(value).driver, last, home));
             }
         }
         let racing = race.phase != COUNTDOWN;
 
-        for (_, value) in cars.entries() {
+        // Each car and where it is; none while new ones take their place.
+        let mut all: Vec<(Car, (Fx, Fx))> = Vec::new();
+        for (slot, value) in cars.entries().filter(|_| !reset) {
             let mut car = Car::read(value);
-            let (steer, goal) = drive(&car, keys, &line, &wall, racing);
+            let body = bodies.get(slot).map_or(Body::default(), Body::read);
+            let at = (body.x, body.y);
+            let contact = contacts.get(slot).map_or(Contact::default(), Contact::read);
+            if into(&contact, at, car.heading, car.speed) {
+                // Bounce back off the barrier.
+                car.speed = car.speed.saturating_neg().saturating_div(Fx::from_int(2));
+                if car.driver > 0 {
+                    car.stuck = BACK_OFF;
+                }
+            }
+            let (steer, goal) = drive(&car, at, keys, &line, &wall, racing);
             car.wait = car.wait.saturating_sub(1);
             car.stuck = car.stuck.saturating_sub(1);
             if steer != 0 && car.wait == 0 {
                 car.heading = car.heading.wrapping_add_signed(steer) % 16;
                 car.wait = STEER;
             }
-            let grass = turf.contains(&(car.x.floor(), car.y.floor()));
+            let grass = turf.contains(&(at.0.floor(), at.1.floor()));
             let by = if goal == Fx::ZERO {
                 DRAG
             } else if car.speed > goal {
@@ -304,26 +388,18 @@ impl CpuKernel for Racing {
                 car.speed = car.speed.saturating_sub(GRASS_DRAG).max(GRASS);
             }
             let (cos, sin) = unit(car.heading);
-            let ahead = (
-                car.x.saturating_add(cos.saturating_mul(car.speed)),
-                car.y.saturating_add(sin.saturating_mul(car.speed)),
-            );
-            let (from, to) = (
-                (car.x.floor(), car.y.floor()),
-                (ahead.0.floor(), ahead.1.floor()),
-            );
-            if blocked(from, to, &wall) {
-                // Bounce back off the barrier.
-                car.speed = car.speed.saturating_neg().saturating_div(Fx::from_int(2));
-                if car.driver > 0 {
-                    car.stuck = BACK_OFF;
-                }
-            } else {
-                (car.x, car.y) = ahead;
-            }
+            let motor = Motor {
+                goal: cos.saturating_mul(car.speed),
+                goal_y: sin.saturating_mul(car.speed),
+                accel: GRIP,
+                ..Motor::default()
+            };
+            value_mut(motors, slot)
+                .into_iter()
+                .for_each(|words| motor.write(words));
             let near = line
                 .get(usize::try_from(car.next).unwrap_or(0))
-                .is_some_and(|&point| distance((car.x, car.y), point) < NEAR);
+                .is_some_and(|&point| distance(at, point) < NEAR);
             if near && car.place == 0 && racing {
                 if car.next == last && car.lap >= race.laps {
                     race.finished = race.finished.saturating_add(1);
@@ -346,12 +422,12 @@ impl CpuKernel for Racing {
                 .saturating_mul(8)
                 .saturating_add(car.heading.saturating_add(1) / 2 % 8);
             car.write(value);
+            all.push((car, at));
         }
 
         // Where each car is in the race: finished cars by place, then by
         // laps and waypoints passed, then by how near the next one is.
-        let all: Vec<Car> = cars.entries().map(|(_, value)| Car::read(value)).collect();
-        let order = |car: &Car| {
+        let order = |(car, at): &(Car, (Fx, Fx))| {
             let point = line
                 .get(usize::try_from(car.next).unwrap_or(0))
                 .copied()
@@ -364,16 +440,16 @@ impl CpuKernel for Racing {
                 finished,
                 Reverse(car.place),
                 passed,
-                Reverse(distance((car.x, car.y), point)),
+                Reverse(distance(*at, point)),
             )
         };
-        let player = all.iter().find(|car| car.driver == 0);
+        let player = all.iter().find(|(car, _)| car.driver == 0);
         let standing = player.map_or(0, |player| {
             let mine = order(player);
             let ahead = all.iter().filter(|other| order(other) > mine).count();
             u32::try_from(ahead).unwrap_or(0).saturating_add(1)
         });
-        let lap = player.map_or(0, |player| player.lap.clamp(1, race.laps.max(1)));
+        let lap = player.map_or(0, |(player, _)| player.lap.clamp(1, race.laps.max(1)));
 
         for (_, value) in lamps.entries() {
             let mut lamp = Lamp::read(value);
@@ -387,60 +463,65 @@ impl CpuKernel for Racing {
             lamp.write(value);
         }
         race.write(state);
-        for (slot, value) in cars.entries() {
-            let car = Car::read(value);
-            value_mut(positions, slot).into_iter().for_each(|words| {
-                Position {
-                    x: car.x.floor(),
-                    y: car.y.floor(),
-                }
-                .write(words);
-            });
+        let shown = [race.time / 60, lap, standing];
+        for (_, value) in numbers.entries() {
+            let mut number = Number::read(value);
+            let shows = shown
+                .get(usize::try_from(number.source).unwrap_or(usize::MAX))
+                .copied()
+                .unwrap_or(0);
+            (number.low, number.high) = split(u64::from(shows));
+            number.write(value);
         }
-        show_numbers(
-            readouts,
-            positions,
-            &[
-                u64::from(race.time / 60),
-                u64::from(lap),
-                u64::from(standing),
-            ],
-        );
+        commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
-static READS: [FfiStr; 4] = [
+static READS: [FfiStr; 7] = [
     FfiStr::new(Held::NAME),
     FfiStr::new(Ground::NAME),
     FfiStr::new(Wall::NAME),
     FfiStr::new(Waypoint::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Contact::NAME),
 ];
-static WRITES: [FfiStr; 6] = [
+static WRITES: [FfiStr; 5] = [
     FfiStr::new(Car::NAME),
     FfiStr::new(Race::NAME),
     FfiStr::new(Lamp::NAME),
-    FfiStr::new(Level::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Readout::NAME),
+    FfiStr::new(Motor::NAME),
+    FfiStr::new(Number::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 10] = [
+static SPAWNS: [FfiStr; 5] = [
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Position::NAME),
+];
+static SCHEMAS: [SchemaEntry; 14] = [
     Held::SCHEMA,
     Ground::SCHEMA,
     Wall::SCHEMA,
     Waypoint::SCHEMA,
+    Tile::SCHEMA,
+    Body::SCHEMA,
+    Contact::SCHEMA,
     Car::SCHEMA,
     Race::SCHEMA,
     Lamp::SCHEMA,
-    Level::SCHEMA,
+    Motor::SCHEMA,
+    Number::SCHEMA,
+    Velocity::SCHEMA,
     Position::SCHEMA,
-    Readout::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("race"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Racing>,
 }];
@@ -474,15 +555,17 @@ mod tests {
             Car::WORDS,
             Race::WORDS,
             Lamp::WORDS,
-            Level::WORDS,
-            Position::WORDS,
-            Readout::WORDS,
+            Motor::WORDS,
+            Number::WORDS,
         ]);
         let reads = [
             column(1, &[]),
             column(1, &[]),
             column(0, &[]),
             column(1, &[]),
+            column(Tile::WORDS as u32, &[]),
+            column(Body::WORDS as u32, &[]),
+            column(Contact::WORDS as u32, &[]),
         ];
         run_system(system().as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }

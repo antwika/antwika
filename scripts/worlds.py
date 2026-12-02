@@ -10,6 +10,7 @@ Run from the repository root: python3 scripts/worlds.py
 import math
 
 POSITION = '"Position": {"x": X(0), "y": Y(0)}'
+TILE = '"Tile": {"x": X(0), "y": Y(0)}'
 
 
 def runs(row, joins=None):
@@ -210,15 +211,18 @@ def race():
     entities = [
         '(id: "keyboard", components: {"Held": {"bits": Int(0)}})',
         '(id: "race", components: {"Race": {"laps": Int(3)}})',
+    ]
+    entities += [f'(id: "number-{i}", components: {{"Number": {{"source": Int({i})}}}})' for i in range(3)]
+    entities += [
         f'(id: "clock", at: (1, 27), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
         f'(id: "lap", at: (8, 27), components: {{"Icon": {{"kind": Int(1)}}, {POSITION}}})',
         f'(id: "place", at: (13, 27), components: {{"Icon": {{"kind": Int(2)}}, {POSITION}}})',
     ]
     entities += [f'(id: "lamp-{i}", at: ({22 + i}, 27), components: {{"Lamp": {{"index": Int({i})}}, {POSITION}}})' for i in range(3)]
-    entities += [f'(id: "car-{i}", at: ({x}, {y}), components: {{"Car": {{"driver": Int({d})}}, "Level": {{}}, {POSITION}}})'
+    entities += [f'(id: "car-{i}", at: ({x}, {y}), components: {{"Car": {{"driver": Int({d})}}, {TILE}, {POSITION}}})'
                  for i, ((x, y), d) in enumerate(zip(cars, drivers))]
-    entities += [f'(id: "waypoint-{i}", at: ({x}, {y}), components: {{"Waypoint": {{"order": Int({i})}}, {POSITION}}})' for i, (x, y) in enumerate(points)]
-    entities += [f'(id: "tree-{i}", at: ({x}, {y}), components: {{"Ground": {{"kind": Int(2)}}, {POSITION}}})' for i, (x, y) in enumerate(trees)]
+    entities += [f'(id: "waypoint-{i}", at: ({x}, {y}), components: {{"Waypoint": {{"order": Int({i})}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(points)]
+    entities += [f'(id: "tree-{i}", at: ({x}, {y}), components: {{"Ground": {{"kind": Int(2)}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(trees)]
     instances = [
         '(id: "time", template: "readout", at: (2, 27), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}})',
         '(id: "laps", template: "readout", at: (9, 27), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}})',

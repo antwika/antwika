@@ -1,5 +1,5 @@
 // One tile of a race field off the tarmac; give the kind when placing it.
 (
     name: "ground",
-    entities: [(id: "tile", components: {"Ground": {}, "Position": {"x": X(0), "y": Y(0)}})],
+    entities: [(id: "tile", components: {"Ground": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
 )
