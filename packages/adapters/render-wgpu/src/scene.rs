@@ -3,7 +3,9 @@
 //! Positions and wires are read once, when the scene is built; levels
 //! are read every frame by [`Scene::update`]. A dynamic scene draws each
 //! rule's entities on a layer of their own, so a sprite shows what lies
-//! under it (D-66).
+//! under it (D-66). There, an entity between tiles, or moved since the
+//! last tick, is a [`Sprite`] instead, drawn on its layer where it is
+//! between where it was and where it is (D-74).
 
 use crate::appearance::Appearance;
 use crate::tileset::Tileset;
@@ -44,6 +46,42 @@ struct Drawn {
     tile: usize,
 }
 
+/// The farthest, in tiles, an entity is drawn moving in one tick; one
+/// that jumps farther is drawn where it is now.
+const SNAP: f32 = 2.0;
+
+/// One tile of an entity drawn between tiles: its tile, and its top left
+/// corner, in tiles, at the last tick and now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sprite {
+    /// The tile index to draw.
+    pub tile: u16,
+    /// Where it was drawn at the tick before.
+    pub from: (f32, f32),
+    /// Where it is drawn now.
+    pub to: (f32, f32),
+}
+
+impl Sprite {
+    /// Where it is drawn `blend` of the way from the tick before to now.
+    #[must_use]
+    pub fn at(&self, blend: f32) -> (f32, f32) {
+        let blend = blend.clamp(0.0, 1.0);
+        (
+            self.from.0 + (self.to.0 - self.from.0) * blend,
+            self.from.1 + (self.to.1 - self.from.1) * blend,
+        )
+    }
+}
+
+/// What a dynamic scene draws in one frame.
+struct Frame {
+    layers: Vec<Vec<Key>>,
+    top: Vec<Key>,
+    sprites: Vec<Vec<Sprite>>,
+    points: BTreeMap<Entity, (f32, f32)>,
+}
+
 /// A signal source and every wire tile it lights, once per wire.
 #[derive(Clone, Debug)]
 struct Source {
@@ -60,6 +98,16 @@ pub struct Scene {
     dynamic: bool,
     /// The position component and the offsets of its `x` and `y`.
     position: (u32, usize, usize),
+    /// The offsets of its `dx` and `dy`, if it has them.
+    nudge: Option<(usize, usize)>,
+    /// The tick the points below were read at.
+    tick: Option<u64>,
+    /// Where each drawn entity's top left corner is now, in tiles, and
+    /// where it was at the tick before.
+    points: BTreeMap<Entity, (f32, f32)>,
+    before: BTreeMap<Entity, (f32, f32)>,
+    /// In a dynamic scene, the sprites of each layer.
+    sprites: Vec<Vec<Sprite>>,
     rules: Vec<Rule>,
     drawn: Vec<Drawn>,
     rule_of_slot: Vec<Option<usize>>,
@@ -125,6 +173,9 @@ impl Scene {
         let (position_id, _) = field_index(world, &appearance.position, "x")?;
         let (_, y_offset) = field_index(world, &appearance.position, "y")?;
         let (_, x_offset) = field_index(world, &appearance.position, "x")?;
+        let nudge = field_index(world, &appearance.position, "dx")
+            .and_then(|(_, dx)| Ok((dx, field_index(world, &appearance.position, "dy")?.1)))
+            .ok();
         let positions = world.set(position_id).map(|set| set.view());
         let position = |slot: u32| {
             positions
@@ -276,6 +327,11 @@ impl Scene {
             bounds,
             dynamic: appearance.dynamic,
             position: (position_id, x_offset, y_offset),
+            nudge,
+            tick: None,
+            points: BTreeMap::new(),
+            before: BTreeMap::new(),
+            sprites: vec![Vec::new(); layers],
             rules,
             rule_of_slot,
             wire_tiles,
@@ -361,16 +417,22 @@ impl Scene {
     /// several wires is lit if any is.
     pub fn update(&mut self, world: &World) -> Vec<usize> {
         if self.dynamic {
-            let (layers, top) = self.draw_all(world);
-            let changed = (0..top.len())
+            if self.tick != Some(world.tick()) {
+                self.before = std::mem::take(&mut self.points);
+                self.tick = Some(world.tick());
+            }
+            let frame = self.draw_all(world);
+            let changed = (0..frame.top.len())
                 .filter(|&tile| {
-                    layers
+                    frame
+                        .layers
                         .iter()
                         .zip(&self.layers)
                         .any(|(now, before)| now[tile] != before[tile])
                 })
                 .collect();
-            (self.layers, self.top) = (layers, top);
+            (self.layers, self.top) = (frame.layers, frame.top);
+            (self.sprites, self.points) = (frame.sprites, frame.points);
             return changed;
         }
         let mut touched: Vec<usize> = Vec::new();
@@ -415,16 +477,25 @@ impl Scene {
 
     /// Every entity with a position, drawn where it is now by every rule
     /// that matches it, each on its rule's layer: rules listed first on the layers above, later
-    /// slots over earlier ones, clipped to the bounds. Returns the layers,
-    /// bottom first, and the topmost key of each tile.
-    fn draw_all(&self, world: &World) -> (Vec<Vec<Key>>, Vec<Key>) {
+    /// slots over earlier ones, clipped to the bounds. One between tiles,
+    /// or moved since the tick before, is a sprite on its layer instead.
+    /// Returns the layers, bottom first, the topmost key of each tile,
+    /// counting sprites on their tiles, the sprites of each layer, and
+    /// where each entity is now.
+    #[allow(clippy::too_many_lines)]
+    fn draw_all(&self, world: &World) -> Frame {
         let tiles = self.top.len();
-        let mut layers = vec![vec![key(0); tiles]; self.layers.len()];
-        let mut topmost = vec![key(0); tiles];
+        let mut frame = Frame {
+            layers: vec![vec![key(0); tiles]; self.layers.len()],
+            top: vec![key(0); tiles],
+            sprites: vec![Vec::new(); self.layers.len()],
+            points: BTreeMap::new(),
+        };
         let (id, x_offset, y_offset) = self.position;
         let Some(positions) = world.set(id) else {
-            return (layers, topmost);
+            return frame;
         };
+        let generations = world.entities().generations();
         let words = usize::try_from(positions.words()).unwrap_or(1).max(1);
         let width = i64::from(self.bounds.width);
         let height = i64::from(self.bounds.height);
@@ -454,6 +525,22 @@ impl Scene {
                 i64::from(at[x_offset].cast_signed()),
                 i64::from(at[y_offset].cast_signed()),
             );
+            // Fixed point, 16 bits of fraction.
+            let (dx, dy) = self.nudge.map_or((0, 0), |(dx, dy)| {
+                (at[dx].cast_signed(), at[dy].cast_signed())
+            });
+            let fraction = |bits: i32| bits as f32 / 65536.0;
+            let to = (left as f32 + fraction(dx), top as f32 + fraction(dy));
+            let generation = generations.get(slot as usize).copied().unwrap_or(0);
+            let entity = Entity::new(slot, generation);
+            frame.points.insert(entity, to);
+            let from = self
+                .before
+                .get(&entity)
+                .copied()
+                .filter(|from| (from.0 - to.0).abs() <= SNAP && (from.1 - to.1).abs() <= SNAP)
+                .unwrap_or(to);
+            let moving = from != to || dx != 0 || dy != 0;
             let (w, h) = self.rules[rule].size;
             for y in top..top + i64::from(h) {
                 for x in left..left + i64::from(w) {
@@ -461,13 +548,22 @@ impl Scene {
                         (x - i64::from(self.bounds.x), y - i64::from(self.bounds.y));
                     if (0..width).contains(&column) && (0..height).contains(&row) {
                         let cell = usize::try_from(row * width + column).unwrap_or(0);
-                        layers[layer][cell] = key(tile);
-                        topmost[cell] = key(tile);
+                        frame.top[cell] = key(tile);
+                        if moving {
+                            let (across, down) = ((x - left) as f32, (y - top) as f32);
+                            frame.sprites[layer].push(Sprite {
+                                tile,
+                                from: (from.0 + across, from.1 + down),
+                                to: (to.0 + across, to.1 + down),
+                            });
+                        } else {
+                            frame.layers[layer][cell] = key(tile);
+                        }
                     }
                 }
             }
         }
-        (layers, topmost)
+        frame
     }
 
     /// The topmost key of each tile in the last state [`Scene::update`]
@@ -485,6 +581,13 @@ impl Scene {
     #[must_use]
     pub fn layers(&self) -> &[Vec<Key>] {
         &self.layers
+    }
+
+    /// The sprites of every layer, bottom first: none in a scene that is
+    /// not dynamic.
+    #[must_use]
+    pub fn sprites(&self) -> &[Vec<Sprite>] {
+        &self.sprites
     }
 }
 
@@ -905,5 +1008,87 @@ mod tests {
                 .count(),
             2
         );
+    }
+
+    #[test]
+    fn things_between_tiles_or_moving_are_sprites_drawn_between() {
+        let mut world = World::new(
+            vec![
+                schema(
+                    "Position",
+                    &[
+                        ("x", FieldKind::I32),
+                        ("y", FieldKind::I32),
+                        ("dx", FieldKind::Fx),
+                        ("dy", FieldKind::Fx),
+                    ],
+                ),
+                schema("Wall", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, wall) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Wall").unwrap(),
+        );
+        let half = 1u32 << 15;
+        // A wall half a tile right of (1, 0), one resting on (3, 0), and
+        // one on (0, 2) that will jump.
+        for at in [[1, 0, half, 0], [3, 0, 0, 0], [0, 2, 0, 0]] {
+            world
+                .spawn(vec![(pos, at.to_vec()), (wall, vec![])])
+                .unwrap();
+        }
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Wall".into(),
+                field: String::new(),
+                off: "nand-on".into(),
+                on: "nand-on".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+            }],
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            bounds: Some((0, 0, 8, 3)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
+        let gate = tileset().index("nand-on").unwrap();
+        scene.update(&world);
+        let sprite = |from, to| Sprite {
+            tile: gate,
+            from,
+            to,
+        };
+        assert_eq!(scene.sprites(), &[vec![sprite((1.5, 0.0), (1.5, 0.0))]]);
+        // Every wall counts on its tile; only the resting ones are on the
+        // grid.
+        assert_eq!(crate::index(scene.keys()[1]), gate);
+        assert_eq!(crate::index(scene.layers()[0][1]), 0);
+        assert_eq!(crate::index(scene.layers()[0][3]), gate);
+        // A tick later the resting wall has moved a tile and the third
+        // five: the first slides, the second is drawn where it is now.
+        let values = world.sets_mut()[pos as usize].values_mut();
+        (values[4], values[8]) = (4, 5);
+        world.set_tick(1);
+        scene.update(&world);
+        assert_eq!(
+            scene.sprites(),
+            &[vec![
+                sprite((1.5, 0.0), (1.5, 0.0)),
+                sprite((3.0, 0.0), (4.0, 0.0)),
+            ]]
+        );
+        assert_eq!(crate::index(scene.layers()[0][2 * 8 + 5]), gate);
+        assert_eq!(scene.sprites()[0][1].at(0.25), (3.25, 0.0));
+        assert_eq!(scene.sprites()[0][1].at(2.0), (4.0, 0.0));
+        // Drawn again in the same tick, it still slides from where it was.
+        scene.update(&world);
+        assert_eq!(scene.sprites()[0].len(), 2);
     }
 }

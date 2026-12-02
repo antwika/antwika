@@ -7,7 +7,7 @@ use antwika_render_wgpu::appearance::{Appearance, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
-use antwika_render_wgpu::{Image, Renderer, render_offscreen};
+use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
 
 /// The appearance, the tileset and its atlas.
 #[derive(Clone, Debug)]
@@ -96,7 +96,10 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         &assets.atlas,
         background,
         scene.bounds(),
-        scene.layers(),
+        Layers {
+            keys: scene.layers(),
+            sprites: scene.sprites(),
+        },
         &camera,
         options.size,
     )
@@ -150,11 +153,19 @@ impl View {
     }
 
     /// Draws the current state of `world`, sending only the tiles that
-    /// changed since the last frame.
-    pub fn draw(&mut self, world: &World, target: &wgpu::TextureView, screen: (u32, u32)) {
+    /// changed since the last frame, and what moves `blend` of the way
+    /// from where it was at the tick before to where it is.
+    pub fn draw(
+        &mut self,
+        world: &World,
+        target: &wgpu::TextureView,
+        screen: (u32, u32),
+        blend: f32,
+    ) {
         let changed = self.scene.update(world);
         self.renderer.update(self.scene.layers(), &changed);
-        self.renderer.draw(target, &self.camera, screen);
+        self.renderer
+            .draw(target, &self.camera, screen, self.scene.sprites(), blend);
     }
 }
 

@@ -16,7 +16,7 @@ mod renderer;
 pub mod scene;
 pub mod tileset;
 
-pub use renderer::{Image, Renderer, headless, render_offscreen};
+pub use renderer::{Image, Layers, Renderer, headless, render_offscreen};
 
 /// Key flags in the alpha byte.
 pub mod flags {

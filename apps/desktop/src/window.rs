@@ -189,6 +189,7 @@ impl App {
             self.controls.session.world(),
             &target,
             (gpu.config.width, gpu.config.height),
+            self.controls.session.blend(),
         );
         gpu.queue.present(frame);
         if self

@@ -73,6 +73,9 @@ fn runs_at_the_composition_rate_and_speed() {
     assert_eq!(session.manifest().appearance.as_deref(), Some(APPEARANCE));
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 30);
     assert_eq!(session.status(), "single-clock · tick 30 · 1x");
+    // Half a tick on, things are drawn halfway from the last tick.
+    assert_eq!(session.advance(Duration::from_micros(8_333)).unwrap(), 0);
+    assert!((session.blend() - 0.5).abs() < 0.01, "{}", session.blend());
     session.act(Action::Slower).unwrap();
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 15);
     assert!(session.status().ends_with("1/2x"));
@@ -102,6 +105,7 @@ fn pauses_and_steps() {
     assert_eq!(session.act(Action::TogglePause).unwrap(), "paused");
     assert!(session.paused());
     assert_eq!(session.advance(Duration::from_secs(1)).unwrap(), 0);
+    assert_eq!(session.blend(), 1.0, "paused, as it is");
     assert_eq!(session.act(Action::Step).unwrap(), "stepped to tick 1");
     assert!(session.status().ends_with("paused"));
     assert_eq!(session.act(Action::TogglePause).unwrap(), "running");
@@ -364,6 +368,7 @@ fn a_view_draws_frames_and_fits_the_world() {
         session.world(),
         &target.create_view(&Default::default()),
         (64, 48),
+        session.blend(),
     );
     let mut broken = assets();
     broken.appearance.position = "Nope".into();

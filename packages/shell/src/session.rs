@@ -177,6 +177,24 @@ impl Session {
         self.paused
     }
 
+    /// How far real time is into the next tick, from 0 to 1, for drawing
+    /// things between where they were and where they are (D-74); 1 while
+    /// paused, which shows the state as it is.
+    #[must_use]
+    pub fn blend(&self) -> f32 {
+        if self.paused {
+            return 1.0;
+        }
+        (self.backlog.as_secs_f32() / self.interval().as_secs_f32()).clamp(0.0, 1.0)
+    }
+
+    /// Real time between two ticks at the current speed.
+    fn interval(&self) -> Duration {
+        let (num, den) = SPEEDS[self.speed];
+        let per_second = u64::from(self.manifest.ticks_per_second.max(1)) * num;
+        Duration::from_nanos(1_000_000_000 * den / per_second)
+    }
+
     /// A line for the window title.
     #[must_use]
     pub fn status(&self) -> String {
@@ -221,9 +239,7 @@ impl Session {
         if self.paused {
             return Ok(0);
         }
-        let (num, den) = SPEEDS[self.speed];
-        let per_second = u64::from(self.manifest.ticks_per_second.max(1)) * num;
-        let interval = Duration::from_nanos(1_000_000_000 * den / per_second);
+        let interval = self.interval();
         self.backlog += elapsed;
         let mut due = 0;
         while self.backlog >= interval && due < MAX_TICKS_PER_FRAME {

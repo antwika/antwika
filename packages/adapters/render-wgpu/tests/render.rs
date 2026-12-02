@@ -1,9 +1,9 @@
 //! Draws keys on a real (or software) GPU and reads the pixels back.
 
 use antwika_render_wgpu::camera::Camera;
-use antwika_render_wgpu::scene::Bounds;
+use antwika_render_wgpu::scene::{Bounds, Sprite};
 use antwika_render_wgpu::tileset::parse_tileset;
-use antwika_render_wgpu::{Image, flags, key, render_offscreen};
+use antwika_render_wgpu::{Image, Layers, flags, key, render_offscreen};
 
 const BACKGROUND: (u8, u8, u8) = (12, 14, 20);
 
@@ -36,7 +36,10 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
         &atlas(),
         BACKGROUND,
         bounds,
-        &[keys.to_vec()],
+        Layers {
+            keys: &[keys.to_vec()],
+            sprites: &[],
+        },
         &camera,
         size,
     )
@@ -159,14 +162,20 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    renderer.draw(
-        &target.create_view(&Default::default()),
-        &Camera {
-            center: (0.5, 0.5),
-            zoom: 4.0,
-        },
-        (4, 4),
-    );
+    let camera = Camera {
+        center: (0.5, 0.5),
+        zoom: 4.0,
+    };
+    let view = target.create_view(&Default::default());
+    // Sprites take a buffer, made again only when more of them come.
+    let sprite = Sprite {
+        tile: 1,
+        from: (0.0, 0.0),
+        to: (0.0, 0.0),
+    };
+    renderer.draw(&view, &camera, (4, 4), &[], 1.0);
+    renderer.draw(&view, &camera, (4, 4), &[vec![sprite; 3]], 1.0);
+    renderer.draw(&view, &camera, (4, 4), &[vec![sprite]], 1.0);
 }
 
 #[test]
@@ -223,7 +232,10 @@ fn upper_layers_are_drawn_over_lower_ones() {
         &atlas(),
         BACKGROUND,
         bounds,
-        &layers,
+        Layers {
+            keys: &layers,
+            sprites: &[],
+        },
         &camera,
         (16, 16),
     )
@@ -243,4 +255,86 @@ fn upper_layers_are_drawn_over_lower_ones() {
         .find(|&(x, y)| at(segment, x, y)[3] == 0 && at(gate, x, y)[3] == 255)
         .unwrap();
     assert_eq!(image.pixel(x, y), at(gate, x, y));
+}
+
+/// A segment drawn on a 2 by 1 field, 16 pixels a tile, by the given
+/// layers and sprites.
+fn field(layers: &[Vec<[u8; 4]>], sprites: &[Vec<Sprite>], zoom: f32) -> Image {
+    let bounds = Bounds {
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 1,
+    };
+    let camera = Camera {
+        center: (1.0, 0.5),
+        zoom,
+    };
+    let size = (2 * zoom as u32, zoom as u32);
+    render_offscreen(
+        &tileset(),
+        &atlas(),
+        BACKGROUND,
+        bounds,
+        Layers {
+            keys: layers,
+            sprites,
+        },
+        &camera,
+        size,
+    )
+    .expect("a GPU or a software Vulkan driver")
+}
+
+#[test]
+fn sprites_draw_like_the_grid_and_between_its_tiles() {
+    let tileset = tileset();
+    let (segment, gate) = (
+        tileset.index("segment-on").unwrap(),
+        tileset.index("nand-on").unwrap(),
+    );
+    let empty = vec![key(0); 2];
+    let sprite = |tile, x| Sprite {
+        tile,
+        from: (x, 0.0),
+        to: (x, 0.0),
+    };
+    // On a whole tile, a sprite is what the grid draws.
+    let grid = field(&[vec![key(segment), key(0)]], &[], 16.0);
+    let drawn = field(
+        std::slice::from_ref(&empty),
+        &[vec![sprite(segment, 0.0)]],
+        16.0,
+    );
+    assert_eq!(drawn, grid);
+    // Half a tile on, it is drawn half a tile on.
+    let half = field(
+        std::slice::from_ref(&empty),
+        &[vec![sprite(segment, 0.5)]],
+        16.0,
+    );
+    let atlas = atlas();
+    let at = |index: u16, x: u32, y: u32| atlas.pixel(u32::from(index) * 16 + x, y);
+    for (x, y) in [(3, 8), (8, 8), (12, 4)] {
+        assert_eq!(half.pixel(8 + x, y), at(segment, x, y), "({x}, {y})");
+    }
+    // Zoomed out, it is its tile's average color, as on the grid.
+    let far = field(
+        std::slice::from_ref(&empty),
+        &[vec![sprite(segment, 0.0)]],
+        1.0,
+    );
+    let grid = field(&[vec![key(segment), key(0)]], &[], 1.0);
+    assert_eq!(far.pixel(0, 0), grid.pixel(0, 0));
+    // A sprite on the lower layer is under the upper layer's tiles.
+    let under = field(
+        &[empty.clone(), vec![key(gate), key(0)]],
+        &[vec![sprite(segment, 0.0)], Vec::new()],
+        16.0,
+    );
+    let (x, y) = (0..16)
+        .flat_map(|y| (0..16).map(move |x| (x, y)))
+        .find(|&(x, y)| at(gate, x, y)[3] == 255 && at(segment, x, y)[3] == 255)
+        .unwrap();
+    assert_eq!(under.pixel(x, y), at(gate, x, y));
 }

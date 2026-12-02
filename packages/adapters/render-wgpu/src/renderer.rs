@@ -1,13 +1,16 @@
-//! The wgpu side: atlas, average colors, key textures and the pass.
+//! The wgpu side: atlas, average colors, key textures, sprites and the
+//! pass.
 
 use crate::Key;
 use crate::camera::Camera;
 use crate::mips::{Chunk, Level, chain, chunks, cut};
-use crate::scene::Bounds;
+use crate::scene::{Bounds, Sprite};
 use crate::tileset::Tileset;
 
 /// The largest chunk side, in tiles. WebGL2 guarantees 2048 texels.
 const CHUNK: u32 = 2048;
+/// Bytes a sprite instance: its corner, two floats, and its tile.
+const INSTANCE: u64 = 12;
 
 /// An RGBA8 image, row by row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -199,6 +202,135 @@ pub struct Renderer {
     bounds: Bounds,
     /// Each layer's chunks, bottom layer first.
     planes: Vec<Vec<GpuChunk>>,
+    sprite_pipeline: wgpu::RenderPipeline,
+    sprite_uniform: wgpu::Buffer,
+    sprite_group: wgpu::BindGroup,
+    /// The sprite instances, grown as needed.
+    instances: Option<wgpu::Buffer>,
+}
+
+/// The sprites' pipeline, uniform and bind group, over the atlas and the
+/// average colors.
+fn sprite_parts(
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    atlas: &wgpu::TextureView,
+    colors: &wgpu::TextureView,
+) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
+    let entry = |binding, visibility, ty| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty,
+        count: None,
+    };
+    let image = wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+        view_dimension: wgpu::TextureViewDimension::D2,
+        multisampled: false,
+    };
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("sprites"),
+        entries: &[
+            entry(
+                0,
+                wgpu::ShaderStages::VERTEX_FRAGMENT,
+                wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+            ),
+            entry(1, wgpu::ShaderStages::FRAGMENT, image),
+            entry(2, wgpu::ShaderStages::FRAGMENT, image),
+        ],
+    });
+    let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("sprite view"),
+        size: 32,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("sprites"),
+        layout: &layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(atlas),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(colors),
+            },
+        ],
+    });
+    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("sprites"),
+        source: wgpu::ShaderSource::Wgsl(include_str!("sprites.wgsl").into()),
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("sprites"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Uint32];
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("sprites"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vertex"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[Some(wgpu::VertexBufferLayout {
+                array_stride: INSTANCE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &attributes,
+            })],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fragment"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format,
+                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleStrip,
+            ..wgpu::PrimitiveState::default()
+        },
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    (pipeline, uniform, group)
+}
+
+/// Each layer's sprites as instance bytes, `blend` of the way from the
+/// tick before to now, and the range of instances of each layer.
+fn instances(sprites: &[Vec<Sprite>], blend: f32) -> (Vec<u8>, Vec<std::ops::Range<u32>>) {
+    let mut bytes = Vec::new();
+    let mut ranges = Vec::new();
+    let mut start = 0u32;
+    for layer in sprites {
+        for sprite in layer {
+            let (x, y) = sprite.at(blend);
+            bytes.extend(x.to_le_bytes());
+            bytes.extend(y.to_le_bytes());
+            bytes.extend(u32::from(sprite.tile).to_le_bytes());
+        }
+        let end = start + u32::try_from(layer.len()).unwrap_or(0);
+        ranges.push(start..end);
+        start = end;
+    }
+    (bytes, ranges)
 }
 
 fn texture(
@@ -283,6 +415,8 @@ impl Renderer {
             &colors,
             wgpu::TextureFormat::Rgba8UnormSrgb,
         );
+        let (sprite_pipeline, sprite_uniform, sprite_group) =
+            sprite_parts(&device, format, &atlas, &colors);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -367,6 +501,10 @@ impl Renderer {
             },
             bounds: Bounds::default(),
             planes: Vec::new(),
+            sprite_pipeline,
+            sprite_uniform,
+            sprite_group,
+            instances: None,
         }
     }
 
@@ -476,8 +614,44 @@ impl Renderer {
     }
 
     /// Draws every chunk into `target`, one draw call each, the bottom
-    /// layer first.
-    pub fn draw(&self, target: &wgpu::TextureView, camera: &Camera, screen: (u32, u32)) {
+    /// layer first, each layer's sprites over its chunks, `blend` of the
+    /// way from where they were at the tick before to where they are.
+    pub fn draw(
+        &mut self,
+        target: &wgpu::TextureView,
+        camera: &Camera,
+        screen: (u32, u32),
+        sprites: &[Vec<Sprite>],
+        blend: f32,
+    ) {
+        let (bytes, ranges) = instances(sprites, blend);
+        let size = u64::try_from(bytes.len()).unwrap_or(0);
+        if self
+            .instances
+            .as_ref()
+            .is_none_or(|buffer| buffer.size() < size)
+        {
+            self.instances = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("sprites"),
+                size: size.next_power_of_two().max(INSTANCE),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }));
+        }
+        let instances = self.instances.as_ref().expect("made above");
+        self.queue.write_buffer(instances, 0, &bytes);
+        let view = [
+            screen.0 as f32,
+            screen.1 as f32,
+            camera.center.0,
+            camera.center.1,
+            camera.zoom,
+            self.columns as f32,
+            self.tile_size as f32,
+            0.0,
+        ];
+        let view: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
+        self.queue.write_buffer(&self.sprite_uniform, 0, &view);
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -518,10 +692,20 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
-            for gpu in self.planes.iter().flatten() {
-                pass.set_bind_group(0, &gpu.bind_group, &[]);
-                pass.draw(0..3, 0..1);
+            let empty = 0..0;
+            for (layer, plane) in self.planes.iter().enumerate() {
+                pass.set_pipeline(&self.pipeline);
+                for gpu in plane {
+                    pass.set_bind_group(0, &gpu.bind_group, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+                let range = ranges.get(layer).unwrap_or(&empty);
+                if !range.is_empty() {
+                    pass.set_pipeline(&self.sprite_pipeline);
+                    pass.set_bind_group(0, &self.sprite_group, &[]);
+                    pass.set_vertex_buffer(0, instances.slice(..));
+                    pass.draw(0..4, range.clone());
+                }
             }
         }
         self.queue.submit([encoder.finish()]);
@@ -545,8 +729,18 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Draws layers of keys, bottom first, into an image of `size` pixels,
-/// without a window.
+/// What to draw in one frame: layers of keys, bottom first, and each
+/// layer's sprites.
+#[derive(Clone, Copy, Debug)]
+pub struct Layers<'a> {
+    /// Each layer's keys, row by row.
+    pub keys: &'a [Vec<Key>],
+    /// Each layer's sprites.
+    pub sprites: &'a [Vec<Sprite>],
+}
+
+/// Draws layers of keys, bottom first, each with its sprites where they
+/// are now, into an image of `size` pixels, without a window.
 ///
 /// # Errors
 ///
@@ -556,7 +750,7 @@ pub fn render_offscreen(
     atlas: &Image,
     background: (u8, u8, u8),
     bounds: Bounds,
-    layers: &[Vec<Key>],
+    layers: Layers<'_>,
     camera: &Camera,
     size: (u32, u32),
 ) -> Result<Image, String> {
@@ -570,7 +764,7 @@ pub fn render_offscreen(
         atlas,
         background,
     );
-    renderer.upload(bounds, layers);
+    renderer.upload(bounds, layers.keys);
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("screenshot"),
         size: wgpu::Extent3d {
@@ -589,6 +783,8 @@ pub fn render_offscreen(
         &target.create_view(&wgpu::TextureViewDescriptor::default()),
         camera,
         size,
+        layers.sprites,
+        1.0,
     );
     let row = (4 * size.0).div_ceil(256) * 256;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
