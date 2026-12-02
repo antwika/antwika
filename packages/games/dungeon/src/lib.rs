@@ -5,7 +5,8 @@
 //! whose edges no longer match. A cell left with none is a contradiction,
 //! and the attempt starts over. A finished dungeon stays a while, then a
 //! new one grows; input kind 0 starts one at once. Settings: `width` and
-//! `height` in cells, `speed` in cells a tick, `pause` in ticks.
+//! `height` in cells, `speed` in cells a tick, `pause` in ticks. A
+//! cell is where its Tile says; the shared `place` draws it (D-70).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -21,7 +22,7 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
-use common_components::Position;
+use common_components::Tile;
 use components::{Dungeon, DungeonTile};
 
 /// The dungeon kernel.
@@ -243,9 +244,9 @@ impl CpuKernel for DungeonGenerator {
         let places: Vec<(u32, usize)> = positions
             .slots
             .iter()
-            .zip(positions.values.chunks(Position::WORDS))
+            .zip(positions.values.chunks(Tile::WORDS))
             .filter_map(|(&slot, words)| {
-                let at = Position::read(words);
+                let at = Tile::read(words);
                 let (x, y) = (usize::try_from(at.x).ok()?, usize::try_from(at.y).ok()?);
                 (x < width && y < height)
                     .then_some((slot, y.saturating_mul(width).saturating_add(x)))
@@ -317,9 +318,9 @@ impl CpuKernel for DungeonGenerator {
     }
 }
 
-static READS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
+static READS: [FfiStr; 1] = [FfiStr::new(Tile::NAME)];
 static WRITES: [FfiStr; 2] = [FfiStr::new(Dungeon::NAME), FfiStr::new(DungeonTile::NAME)];
-static SCHEMAS: [SchemaEntry; 3] = [Position::SCHEMA, Dungeon::SCHEMA, DungeonTile::SCHEMA];
+static SCHEMAS: [SchemaEntry; 3] = [Tile::SCHEMA, Dungeon::SCHEMA, DungeonTile::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("dungeon"),
     reads: FfiSlice::new(&READS),
@@ -356,7 +357,7 @@ mod tests {
         assert!(
             run_system(
                 system().as_ref(),
-                &[column(Position::WORDS as u32, &[])],
+                &[column(Tile::WORDS as u32, &[])],
                 &mut [],
                 0,
                 &BTreeMap::new()
@@ -387,10 +388,7 @@ mod tests {
     fn starts_over_after_a_contradiction() {
         // Rock or floor west of a door facing west: neither fits. Tile 2
         // has no place in the grid.
-        let reads = [column(
-            Position::WORDS as u32,
-            &[(0, &[0, 0]), (1, &[1, 0])],
-        )];
+        let reads = [column(Tile::WORDS as u32, &[(0, &[0, 0]), (1, &[1, 0])])];
         let mut writes = [
             column(Dungeon::WORDS as u32, &[(3, &[0, 0, 0])]),
             column(

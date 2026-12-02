@@ -2,7 +2,7 @@
 // one grows four seconds after each is done; Space starts one at once.
 (
     name: "dungeon",
-    plugins: ["game_dungeon"],
+    plugins: ["common_systems", "game_dungeon"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates", "../data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -10,5 +10,8 @@
     ticks_per_second: 60,
     seed: 1,
     inputs: {"Space": 0},
-    systems: [(name: "dungeon", config: {"width": 48, "height": 32, "speed": 12, "pause": 240})],
+    systems: [
+        (name: "dungeon", config: {"width": 48, "height": 32, "speed": 12, "pause": 240}),
+        (name: "place"),
+    ],
 )
