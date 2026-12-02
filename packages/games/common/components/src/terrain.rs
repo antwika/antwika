@@ -60,6 +60,11 @@ pub struct Terrain {
     /// The things and stairs of each chunk, in order.
     by_chunk: BTreeMap<Spot, Vec<Spot>>,
     edge: Edge,
+    /// The chunks' column as last read, to tell what changed.
+    slots: Vec<u32>,
+    values: Vec<u32>,
+    /// The least and greatest chunk coordinates, each axis on its own.
+    extent: Option<(Spot, Spot)>,
 }
 
 /// Where the ground ends.
@@ -88,19 +93,63 @@ impl Terrain {
         stairs: &[u32],
         bounds: Option<(i32, i32)>,
     ) -> Self {
+        let mut terrain = Self::default();
+        terrain.refresh(chunks, solids, tiles, sizes, stairs, bounds);
+        terrain
+    }
+
+    /// Brings ground kept from an earlier tick up to what [`Terrain::new`]
+    /// would make of the world now, and says which chunks changed: their
+    /// rock, what stands on them, or whether they are there at all. It
+    /// compares the chunks' bits themselves, not their versions, and
+    /// reads again only those that differ.
+    pub fn refresh(
+        &mut self,
+        chunks: ColumnRef<'_>,
+        solids: &[u32],
+        tiles: ColumnRef<'_>,
+        sizes: ColumnRef<'_>,
+        stairs: &[u32],
+        bounds: Option<(i32, i32)>,
+    ) -> BTreeSet<Spot> {
         let words = Chunk::WORDS;
-        let chunks: BTreeMap<Spot, ([u32; 16], u32)> = chunks
-            .values
-            .chunks(words)
-            .map(|value| {
-                let chunk = Chunk::read(value);
-                let mut rows = [0; 16];
-                rows.iter_mut()
-                    .zip(value.iter().skip(ROWS))
-                    .for_each(|(row, &bits)| *row = bits);
-                ((chunk.cx, chunk.cy, chunk.z), (rows, chunk.version))
-            })
-            .collect();
+        let read = |value: &[u32]| {
+            let chunk = Chunk::read(value);
+            let mut rows = [0; 16];
+            rows.iter_mut()
+                .zip(value.iter().skip(ROWS))
+                .for_each(|(row, &bits)| *row = bits);
+            ((chunk.cx, chunk.cy, chunk.z), (rows, chunk.version))
+        };
+        let mut dirty = BTreeSet::new();
+        if self.slots == chunks.slots && self.values.len() == chunks.values.len() {
+            let pairs = self.values.chunks(words).zip(chunks.values.chunks(words));
+            for (before, now) in pairs.filter(|(before, now)| before != now) {
+                let (old, _) = read(before);
+                let (spot, value) = read(now);
+                self.chunks.remove(&old);
+                self.chunks.insert(spot, value);
+                dirty.extend([old, spot]);
+            }
+        } else {
+            let fresh: BTreeMap<Spot, ([u32; 16], u32)> =
+                chunks.values.chunks(words).map(read).collect();
+            let changed = |spot: &&Spot| self.chunks.get(spot) != fresh.get(spot);
+            dirty.extend(self.chunks.keys().chain(fresh.keys()).filter(changed));
+            self.chunks = fresh;
+            self.slots = chunks.slots.to_vec();
+        }
+        self.values.clear();
+        self.values.extend_from_slice(chunks.values);
+        if !dirty.is_empty() {
+            self.extent = self.chunks.keys().fold(None, |extent, &(x, y, z)| {
+                let ((lx, ly, lz), (hx, hy, hz)) = extent.unwrap_or(((x, y, z), (x, y, z)));
+                Some((
+                    (lx.min(x), ly.min(y), lz.min(z)),
+                    (hx.max(x), hy.max(y), hz.max(z)),
+                ))
+            });
+        }
         let tile = |slot: u32| tiles.get(slot).map(Tile::read);
         let things: BTreeSet<Spot> = solids
             .iter()
@@ -122,8 +171,8 @@ impl Terrain {
             .iter()
             .filter_map(|&slot| tile(slot).map(|tile| (tile.x, tile.y, tile.z)))
             .collect();
-        let edge = match bounds {
-            _ if !chunks.is_empty() => Edge::Chunks,
+        self.edge = match bounds {
+            _ if !self.chunks.is_empty() => Edge::Chunks,
             Some((w, h)) => Edge::Bounds(w, h),
             None => Edge::Endless,
         };
@@ -135,13 +184,30 @@ impl Terrain {
             spots.sort_unstable();
             spots.dedup();
         });
-        Self {
-            chunks,
-            things,
-            stairs,
-            by_chunk,
-            edge,
-        }
+        let moved = |chunk: &&Spot| self.by_chunk.get(chunk) != by_chunk.get(chunk);
+        dirty.extend(self.by_chunk.keys().chain(by_chunk.keys()).filter(moved));
+        (self.things, self.stairs, self.by_chunk) = (things, stairs, by_chunk);
+        dirty
+    }
+
+    /// Whether there are chunks at all.
+    #[must_use]
+    pub fn chunked(&self) -> bool {
+        !self.chunks.is_empty()
+    }
+
+    /// Whether any chunk may lie in the box of chunks from `low` to
+    /// `high`: whether the box meets that of all the chunks.
+    #[must_use]
+    pub fn holds(&self, low: Spot, high: Spot) -> bool {
+        self.extent.is_some_and(|(least, most)| {
+            low.0 <= most.0
+                && low.1 <= most.1
+                && low.2 <= most.2
+                && high.0 >= least.0
+                && high.1 >= least.1
+                && high.2 >= least.2
+        })
     }
 
     /// Whether `at` is solid rock: rock in its chunk, or in no chunk at

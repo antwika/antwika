@@ -13,16 +13,24 @@
 //! chunks has no chart: its walkers search all of it.
 
 use antwika_abi::command_words::PluginCommand;
-use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::nav::{Chart, estimate, step};
+use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
+use common_components::atlas::Atlas;
+use common_components::nav::{estimate, step};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, SIDE, STRAIGHT, Spot, Terrain};
-use common_components::{Destination, Energy, Exertion, Hop, Rest, Route, Walker};
+use common_components::{Destination, Energy, Exertion, Rest, Route, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// How many of its next tiles a plan looks along for one it can walk
-/// straight to.
-const AHEAD: usize = 4;
+/// What walk keeps of a world from one tick to the next (D-86): the
+/// ground as it last read it, and the atlas charted from it.
+#[derive(Default)]
+struct Ways {
+    terrain: Terrain,
+    atlas: Atlas,
+}
+
+/// What walk keeps, by world.
+static WAYS: Memo<Ways> = Memo::new();
 
 /// Where a walker may stop for `target`: on it, or, when it cannot be
 /// walked on, beside it, four ways.
@@ -65,18 +73,21 @@ pub struct Walk;
 
 impl CpuKernel for Walk {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        WAYS.with(kernel.lineage(), |ways| walk(kernel, ways))
+    }
+}
+
+/// A tick of walking, with what was kept from the last.
+#[allow(clippy::too_many_lines)]
+fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
+    {
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let bounds = (setting("width", 64), setting("height", 64));
         let plans = usize::try_from(setting("plans", 256)).unwrap_or(0);
         let step_work = u32::try_from(setting("step", 0)).unwrap_or(0);
         let (generations, tick) = (kernel.generations(), kernel.tick());
-        let (destinations, energies, rests, hops) = (
-            kernel.read(0),
-            kernel.read(4),
-            kernel.read(5),
-            kernel.read(8),
-        );
-        let terrain = Terrain::new(
+        let (destinations, energies, rests) = (kernel.read(0), kernel.read(4), kernel.read(5));
+        let changed = ways.terrain.refresh(
             kernel.read(6),
             kernel.read(1).slots,
             kernel.read(2),
@@ -84,11 +95,9 @@ impl CpuKernel for Walk {
             kernel.read(7).slots,
             Some(bounds),
         );
-        let charted = !terrain.chunks().is_empty();
-        let chart = Chart::new(hops.values.chunks(Hop::WORDS).map(|words| {
-            let hop = Hop::read(words);
-            ((hop.x, hop.y, hop.z), (hop.tx, hop.ty, hop.tz), hop.cost)
-        }));
+        ways.atlas.forget(&changed);
+        let (terrain, atlas) = (&ways.terrain, &mut ways.atlas);
+        let charted = terrain.chunked();
         let [walkers, exertions, routes] = kernel.writes() else {
             return Err(1);
         };
@@ -114,7 +123,7 @@ impl CpuKernel for Walk {
                     .map(Destination::read)
                     .filter(|destination| destination.set && walker.wait == 0 && !spent)
                     .map(|destination| (destination.x, destination.y, destination.z))
-                    .filter(|&target| !goals(&terrain, target).contains(&at));
+                    .filter(|&target| !goals(terrain, target).contains(&at));
                 let going = Going {
                     walker,
                     weak,
@@ -137,7 +146,7 @@ impl CpuKernel for Walk {
                     && (route.gx, route.gy, route.gz) == target
                     && (route.x, route.y, route.z) != at
             });
-            let nearest = goals(&terrain, target)
+            let nearest = goals(terrain, target)
                 .into_iter()
                 .min_by_key(|&end| (estimate(at, end), end));
             going.toward = match route {
@@ -156,37 +165,15 @@ impl CpuKernel for Walk {
         planning.rotate_left(turn);
         planning.truncate(plans);
         let planning: BTreeSet<usize> = planning.into_iter().collect();
-        let mut sharing: BTreeMap<Spot, usize> = BTreeMap::new();
-        let mut planners: Vec<&mut Going> = going
+        let planners = going
             .iter_mut()
             .enumerate()
-            .filter(|(index, _)| planning.contains(index))
-            .map(|(_, (_, going))| going)
-            .collect();
-        for target in planners.iter().filter_map(|going| going.target) {
-            let count = sharing.entry(target).or_default();
-            *count = count.saturating_add(1);
-        }
-        let mut flows = BTreeMap::new();
-        for going in &mut planners {
+            .filter(|(index, _)| planning.contains(index));
+        for (_, (_, going)) in planners {
             let at = going.at();
-            going.toward = going.target.and_then(|target| {
-                let ends = goals(&terrain, target);
-                if sharing.get(&target).is_some_and(|&count| count > 1) {
-                    let flow = flows
-                        .entry(target)
-                        .or_insert_with(|| chart.flow(&terrain, &ends));
-                    chart.next(&terrain, at, &ends, flow)
-                } else {
-                    let way = chart.plan(&terrain, at, &ends)?;
-                    way.iter()
-                        .take(AHEAD)
-                        .rev()
-                        .find(|&&next| terrain.clear(at, next))
-                        .or(way.first())
-                        .copied()
-                }
-            });
+            going.toward = going
+                .target
+                .and_then(|target| atlas.plan(terrain, at, &goals(terrain, target)));
         }
         let slack = if charted { SIDE } else { i32::MAX };
         let mut commands = Vec::new();
@@ -194,7 +181,7 @@ impl CpuKernel for Walk {
             let at = going.at();
             let mut walker = going.walker;
             if let (Some(target), Some(toward)) = (going.target, going.toward) {
-                let next = step(&terrain, at, toward, slack);
+                let next = step(terrain, at, toward, slack);
                 if let Some((x, y, z)) = next {
                     (walker.step_x, walker.step_y) =
                         (x.saturating_sub(walker.x), y.saturating_sub(walker.y));
@@ -252,8 +239,7 @@ mod tests {
     use crate::testing::system;
     use antwika_domain::command::Command;
     use antwika_domain::storage::SparseSet;
-    use antwika_test_kit::{column, run_system};
-    use common_components::nav::{gates, hops};
+    use antwika_test_kit::{column, run_system, run_system_in};
     use common_components::terrain::chunk_of;
     use common_components::{Chunk, Size, Solid, Tile};
 
@@ -411,7 +397,7 @@ mod tests {
     ];
 
     /// The ground of `levels`, rows of `#` for rock, with `stairs` down
-    /// from them, charted: the walk system's reads but its Destinations.
+    /// from them: the walk system's reads but its Destinations.
     fn charted(levels: &[Vec<String>], stairs: &[Spot]) -> Vec<SparseSet> {
         let mut chunks: BTreeMap<Spot, [u32; 16]> = BTreeMap::new();
         for (z, rows) in levels.iter().enumerate() {
@@ -460,36 +446,6 @@ mod tests {
             .collect();
         let stairs = column(0, &stairs);
         let empty = column(Size::WORDS as u32, &[]);
-        let terrain = Terrain::new(
-            chunks.view(),
-            &[],
-            tiles.view(),
-            empty.view(),
-            stairs.slots(),
-            None,
-        );
-        let hops: Vec<Vec<u32>> = terrain
-            .chunks()
-            .into_iter()
-            .flat_map(|chunk| hops(&terrain, chunk, &gates(&terrain, chunk)))
-            .map(|((x, y, z), (tx, ty, tz), cost)| {
-                Hop {
-                    x,
-                    y,
-                    z,
-                    tx,
-                    ty,
-                    tz,
-                    cost,
-                }
-                .to_words()
-            })
-            .collect();
-        let hops: Vec<(u32, &[u32])> = hops
-            .iter()
-            .enumerate()
-            .map(|(i, words)| (300_000 + i as u32, words.as_slice()))
-            .collect();
         vec![
             column(0, &[]),
             column(Solid::WORDS as u32, &[]),
@@ -499,7 +455,6 @@ mod tests {
             column(Rest::WORDS as u32, &[]),
             chunks,
             stairs,
-            column(Hop::WORDS as u32, &hops),
         ]
     }
 
@@ -566,9 +521,18 @@ mod tests {
         let mut last = at(&writes);
         let mut still = 0;
         let mut tick = 0;
+        // One world throughout, so walk keeps its atlas from tick to tick.
+        let lineage = antwika_domain::world::Lineage::new().get();
         while still < 4 && tick < ticks {
-            let commands =
-                run_system(system.as_ref(), &reads, &mut writes, slots, &config).unwrap();
+            let commands = run_system_in(
+                lineage,
+                system.as_ref(),
+                &reads,
+                &mut writes,
+                slots,
+                &config,
+            )
+            .unwrap();
             assert_eq!(commands, vec![], "every walker has a Route");
             let now = at(&writes);
             // Stopped when no one has moved for a few ticks.
@@ -706,5 +670,66 @@ mod tests {
             &lost[..lost.len().min(5)]
         );
         assert!(ticks < 3000);
+    }
+
+    #[test]
+    fn walkers_find_their_way_down_sixty_four_levels() {
+        let mut seed = 11;
+        let levels: Vec<Vec<String>> = (0..64).map(|_| level(32, 16, &mut seed)).collect();
+        // Three stairs from each level to the next, where both are open.
+        let mut stairs = Vec::new();
+        for z in 0..63 {
+            let mut found = 0;
+            while found < 3 {
+                let (x, y) = (next(&mut seed) as usize % 32, next(&mut seed) as usize % 32);
+                let open = |z: usize| levels[z].as_bytes_at(x, y) == b'.';
+                if open(z) && open(z + 1) && !stairs.contains(&(x as i32, y as i32, z as i32)) {
+                    stairs.push((x as i32, y as i32, z as i32));
+                    found += 1;
+                }
+            }
+        }
+        let reads = charted(&levels, &stairs);
+        let open: Vec<Spot> = (0..64)
+            .flat_map(|z| (0..32).flat_map(move |y| (0..32).map(move |x| (x, y, z))))
+            .filter(|&(x, y, z)| levels[z].as_bytes_at(x, y) == b'.')
+            .map(|(x, y, z)| (x as i32, y as i32, z as i32))
+            .collect();
+        let mut pick = |low: i32, high: i32| loop {
+            let at = open[next(&mut seed) as usize % open.len()];
+            if (low..=high).contains(&at.2) {
+                break at;
+            }
+        };
+        // A few go from the top to the bottom; most a few levels.
+        let mut trips: Vec<(Spot, Spot)> = (0..12).map(|_| (pick(0, 1), pick(62, 63))).collect();
+        trips.extend((0..120).map(|_| {
+            let from = pick(0, 63);
+            (from, pick((from.2 - 3).max(0), (from.2 + 3).min(63)))
+        }));
+        let (ends, ticks) = walk(reads, &trips, 64, 20_000);
+        let lost: Vec<_> = trips
+            .iter()
+            .zip(&ends)
+            .filter(|((_, goal), end)| goal != *end)
+            .collect();
+        assert!(
+            lost.is_empty(),
+            "{} lost, e.g. {:?}",
+            lost.len(),
+            &lost[..lost.len().min(5)]
+        );
+        assert!(ticks < 20_000);
+    }
+
+    /// The byte at column `x` of row `y` of a level.
+    trait At {
+        fn as_bytes_at(&self, x: usize, y: usize) -> u8;
+    }
+
+    impl At for Vec<String> {
+        fn as_bytes_at(&self, x: usize, y: usize) -> u8 {
+            self[y].as_bytes()[x]
+        }
     }
 }

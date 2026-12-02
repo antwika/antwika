@@ -1,5 +1,0 @@
-// One leg of the chart of the ground (D-85): walking from the gate at
-// `x`, `y`, `z` to the one at `tx`, `ty`, `tz` costs `cost`, ten for a
-// straight step and fourteen for a diagonal one. The `chart` system
-// keeps them; `walk` plans long ways over them.
-(name: "Hop", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32), (name: "tx", kind: I32), (name: "ty", kind: I32), (name: "tz", kind: I32), (name: "cost", kind: U32)])

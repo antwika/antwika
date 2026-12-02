@@ -1,5 +1,0 @@
-// That the chunk at `cx`, `cy` on level `z` is charted (D-85), from the
-// ground that `stamp` sums up: its own and its neighbours' versions and
-// what stands on them. When the ground changes, so does the stamp, and
-// the chunk is charted again.
-(name: "Charted", version: 1, fields: [(name: "cx", kind: I32), (name: "cy", kind: I32), (name: "z", kind: I32), (name: "stamp", kind: U32)])

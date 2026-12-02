@@ -1,17 +1,11 @@
-//! Finding the way across large ground of many levels (D-85).
+//! The ground a step at a time, and chunk by chunk (D-85).
 //!
-//! The ground is charted chunk by chunk: each chunk's gates, the middle
-//! tile of every open stretch of its edge and every stair in it, and its
-//! hops, what it costs to walk from each of its gates to the others
-//! inside it and across into the next chunk or down a stair. A long way
-//! is planned over gates and hops only, with A* and a heuristic that
-//! never overestimates; a walker then needs only its next gate, which it
-//! walks to in a straight line when nothing is in the way, searching the
-//! tiles near it only when something is. One search back from a goal
-//! serves every walker going there.
-//!
-//! Gates and hops are named by their tiles, so a chunk charted again
-//! replaces its own without touching anyone's names for the others.
+//! A chunk's gates are the middle tile of every open stretch of its edge
+//! and every stair in it, and its hops what it costs to walk from each
+//! gate to the others inside it and across into the next chunk or down
+//! a stair; the [`crate::atlas`] charts the ground from them. A walker
+//! steps toward where it heads in a straight line when nothing is in the
+//! way, and searches the tiles near it only when something is.
 
 use crate::terrain::{DIAGONAL, SIDE, STRAIGHT, Spot, Terrain, chunk_of};
 use std::cmp::Reverse;
@@ -137,171 +131,6 @@ pub fn hops(terrain: &Terrain, chunk: Spot, gates: &[Spot]) -> Vec<(Spot, Spot, 
     hops
 }
 
-/// The charted ground: every gate and where its hops go.
-#[derive(Clone, Debug, Default)]
-pub struct Chart {
-    hops: BTreeMap<Spot, Vec<(Spot, u32)>>,
-}
-
-impl Chart {
-    /// The chart of `hops`, as `(from, to, cost)`.
-    #[must_use]
-    pub fn new(hops: impl IntoIterator<Item = (Spot, Spot, u32)>) -> Self {
-        let mut chart = Self::default();
-        for (from, to, cost) in hops {
-            chart.hops.entry(from).or_default().push((to, cost));
-        }
-        chart
-            .hops
-            .values_mut()
-            .for_each(|hops| hops.sort_unstable());
-        chart
-    }
-
-    fn from(&self, gate: Spot) -> &[(Spot, u32)] {
-        self.hops.get(&gate).map_or(&[], Vec::as_slice)
-    }
-
-    /// What it costs to get from every gate to the nearest of `goals`:
-    /// one search back from them, for every walker going there. Hops cost
-    /// the same both ways, so the search follows them backwards.
-    #[must_use]
-    pub fn flow(&self, terrain: &Terrain, goals: &[Spot]) -> BTreeMap<Spot, u32> {
-        let mut back: BTreeMap<Spot, Vec<(Spot, u32)>> = BTreeMap::new();
-        for (&from, hops) in &self.hops {
-            for &(to, cost) in hops {
-                back.entry(to).or_default().push((from, cost));
-            }
-        }
-        let mut costs: BTreeMap<Spot, u32> = BTreeMap::new();
-        let mut open = BinaryHeap::new();
-        // The goals' own chunks: their gates, at what it costs to walk
-        // from them to the goal.
-        for &goal in goals {
-            for (gate, cost) in reach(terrain, goal, within(chunk_of(goal))) {
-                if self.hops.contains_key(&gate) && costs.get(&gate).is_none_or(|&best| cost < best)
-                {
-                    costs.insert(gate, cost);
-                    open.push(Reverse((cost, gate)));
-                }
-            }
-        }
-        while let Some(Reverse((cost, at))) = open.pop() {
-            let fresh = costs.get(&at) == Some(&cost);
-            let back = back.get(&at).filter(|_| fresh);
-            for &(previous, step) in back.map_or(&[][..], Vec::as_slice) {
-                let total = cost.saturating_add(step);
-                if costs.get(&previous).is_none_or(|&best| total < best) {
-                    costs.insert(previous, total);
-                    open.push(Reverse((total, previous)));
-                }
-            }
-        }
-        costs
-    }
-
-    /// Where a walker on `from` should head first to reach the nearest
-    /// of `goals`: a goal it can walk to inside its own chunk, or the
-    /// gate of its chunk from which the way, by `flow`, costs least.
-    #[must_use]
-    pub fn next(
-        &self,
-        terrain: &Terrain,
-        from: Spot,
-        goals: &[Spot],
-        flow: &BTreeMap<Spot, u32>,
-    ) -> Option<Spot> {
-        let here = reach(terrain, from, within(chunk_of(from)));
-        let direct = goals
-            .iter()
-            .filter_map(|goal| Some((*here.get(goal)?, *goal)))
-            .min();
-        // Another gate of this chunk, or, from a gate, one of its hops:
-        // each is strictly nearer the goal by the flow, so a walker that
-        // keeps taking the cheapest never goes round in circles.
-        let through = here
-            .iter()
-            .filter(|&(&gate, _)| gate != from)
-            .filter_map(|(&gate, &cost)| Some((cost.saturating_add(*flow.get(&gate)?), gate)))
-            .min();
-        let onward = self
-            .from(from)
-            .iter()
-            .filter_map(|&(to, cost)| Some((cost.saturating_add(*flow.get(&to)?), to)))
-            .min();
-        [direct, through, onward]
-            .into_iter()
-            .flatten()
-            .min()
-            .map(|(_, at)| at)
-    }
-
-    /// The way from `from` to the nearest of `goals`, as the gates it
-    /// passes and the goal: A* over gates and hops, from the gates `from`
-    /// reaches in its chunk to the gates that reach a goal in theirs.
-    #[must_use]
-    pub fn plan(&self, terrain: &Terrain, from: Spot, goals: &[Spot]) -> Option<Vec<Spot>> {
-        // What each gate near a goal still costs to the goal.
-        let mut last_leg: BTreeMap<Spot, (u32, Spot)> = BTreeMap::new();
-        for &goal in goals {
-            for (gate, cost) in reach(terrain, goal, within(chunk_of(goal))) {
-                if gate == from || self.hops.contains_key(&gate) {
-                    let leg = last_leg.entry(gate).or_insert((cost, goal));
-                    *leg = (*leg).min((cost, goal));
-                }
-            }
-        }
-        let guess = |at: Spot| {
-            goals
-                .iter()
-                .map(|&goal| estimate(at, goal))
-                .min()
-                .unwrap_or(0)
-        };
-        let mut came: BTreeMap<Spot, Spot> = BTreeMap::new();
-        let mut costs: BTreeMap<Spot, u32> = BTreeMap::new();
-        let mut open = BinaryHeap::new();
-        // From `from` to the gates of its chunk, and to a goal in it.
-        for (gate, cost) in reach(terrain, from, within(chunk_of(from))) {
-            if gate == from || self.hops.contains_key(&gate) || last_leg.contains_key(&gate) {
-                costs.insert(gate, cost);
-                came.insert(gate, from);
-                open.push(Reverse((cost.saturating_add(guess(gate)), cost, gate)));
-            }
-        }
-        let mut best: Option<(u32, Spot)> = None;
-        while let Some(Reverse((_, cost, at))) = open.pop() {
-            if best.is_some_and(|(total, _)| total <= cost) {
-                break;
-            }
-            let fresh = costs.get(&at) == Some(&cost);
-            if let Some(&(leg, _)) = last_leg.get(&at).filter(|_| fresh) {
-                let found = (cost.saturating_add(leg), at);
-                best = Some(best.map_or(found, |known| known.min(found)));
-            }
-            for &(next, step) in self.from(at).iter().filter(|_| fresh) {
-                let total = cost.saturating_add(step);
-                if costs.get(&next).is_none_or(|&known| total < known) {
-                    costs.insert(next, total);
-                    came.insert(next, at);
-                    open.push(Reverse((total.saturating_add(guess(next)), total, next)));
-                }
-            }
-        }
-        let (_, end) = best?;
-        let mut way = vec![last_leg.get(&end).map_or(end, |&(_, goal)| goal)];
-        let mut at = end;
-        while at != from {
-            way.push(at);
-            at = *came.get(&at)?;
-        }
-        way.reverse();
-        // The goal itself may be the last gate.
-        way.dedup();
-        Some(way)
-    }
-}
-
 /// The first step from `from` toward `to`: along the straight line when
 /// it is clear, otherwise the first step of the cheapest way to it that
 /// keeps within `slack` tiles of the box round the two; none when there
@@ -360,7 +189,7 @@ pub fn step(terrain: &Terrain, from: Spot, to: Spot, slack: i32) -> Option<Spot>
 
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{Chunk, Size, Tile};
     use antwika_domain::storage::SparseSet;
@@ -428,132 +257,6 @@ mod tests {
             &stair_slots,
             None,
         )
-    }
-
-    /// Every chunk of `terrain` charted.
-    pub(crate) fn chart(terrain: &Terrain) -> Chart {
-        Chart::new(terrain.chunks().into_iter().flat_map(|chunk| {
-            let gates = gates(terrain, chunk);
-            hops(terrain, chunk, &gates)
-        }))
-    }
-
-    /// What the cheapest way costs, by Dijkstra over every tile.
-    fn cheapest(terrain: &Terrain, from: Spot, to: Spot) -> Option<u32> {
-        reach(terrain, from, |_| true).get(&to).copied()
-    }
-
-    /// What walking a plan costs, leg by leg through each tile.
-    fn walked(terrain: &Terrain, from: Spot, way: &[Spot]) -> u32 {
-        let mut at = from;
-        let mut total = 0;
-        for &next in way {
-            total += cheapest(terrain, at, next).unwrap();
-            at = next;
-        }
-        total
-    }
-
-    const MAZE: [&str; 20] = [
-        "################################",
-        "#..............#...............#",
-        "#.############.#.#############.#",
-        "#.#..........#.#.#...........#.#",
-        "#.#.########.#.#.#.#########.#.#",
-        "#.#.#......#.#...#.#.......#.#.#",
-        "#.#.#.####.#.#####.#.#####.#.#.#",
-        "#.#.#.#..#.#.......#.#...#.#.#.#",
-        "#.#.#.#..#.#########.#...#.#.#.#",
-        "#.#...#..#...........#...#...#.#",
-        "#.#####..#############...#####.#",
-        "#.......................#......#",
-        "#######################.#.######",
-        "#.....................#.#......#",
-        "#.###################.#.######.#",
-        "#.#.................#.#......#.#",
-        "#.#.###############.#.######.#.#",
-        "#...#...............#........#.#",
-        "#####.########################.#",
-        "################################",
-    ];
-
-    #[test]
-    fn plans_reach_the_goal_through_mazes_close_to_the_cheapest_way() {
-        let terrain = ground(&[&MAZE]);
-        let chart = chart(&terrain);
-        for (from, to) in [
-            ((1, 1, 0), (30, 17, 0)),
-            ((5, 17, 0), (14, 3, 0)),
-            ((7, 7, 0), (24, 8, 0)),
-        ] {
-            let way = chart.plan(&terrain, from, &[to]).unwrap();
-            assert_eq!(way.last(), Some(&to));
-            let best = cheapest(&terrain, from, to).unwrap();
-            let got = walked(&terrain, from, &way);
-            // Gates in the middle of each opening cost a little extra.
-            assert!(
-                got <= best + best / 4 + 40,
-                "{from:?} to {to:?}: {got} against {best}"
-            );
-        }
-        // Walled off: no plan.
-        assert_eq!(chart.plan(&terrain, (1, 1, 0), &[(0, 0, 0)]), None);
-        // Already in the goal's chunk.
-        assert_eq!(
-            chart.plan(&terrain, (1, 1, 0), &[(3, 1, 0)]),
-            Some(vec![(3, 1, 0)])
-        );
-    }
-
-    #[test]
-    fn plans_take_the_stairs_between_levels() {
-        let top = [
-            "##################",
-            "#...............>#",
-            "##################",
-        ];
-        let bottom = [
-            "##################",
-            "#...............>#",
-            "##################",
-        ];
-        let terrain = ground(&[&top, &bottom]);
-        let chart = chart(&terrain);
-        let way = chart.plan(&terrain, (1, 1, 0), &[(1, 1, 1)]).unwrap();
-        assert!(
-            way.contains(&(16, 1, 0)) && way.contains(&(16, 1, 1)),
-            "{way:?}"
-        );
-    }
-
-    #[test]
-    fn one_flow_serves_every_walker_going_the_same_way() {
-        let terrain = ground(&[&MAZE]);
-        let chart = chart(&terrain);
-        let goal = (30, 17, 0);
-        let flow = chart.flow(&terrain, &[goal]);
-        for from in [(1, 1, 0), (5, 17, 0), (7, 7, 0)] {
-            // Walking from gate to gate by the flow gets there.
-            let mut at = from;
-            for _ in 0..40 {
-                let next = chart.next(&terrain, at, &[goal], &flow).unwrap();
-                at = next;
-                if at == goal {
-                    break;
-                }
-            }
-            assert_eq!(at, goal, "from {from:?}");
-        }
-        // Nothing reaches a walled-off goal.
-        assert_eq!(
-            chart.next(
-                &terrain,
-                (1, 1, 0),
-                &[(0, 0, 0)],
-                &chart.flow(&terrain, &[(0, 0, 0)])
-            ),
-            None
-        );
     }
 
     #[test]
