@@ -1101,6 +1101,20 @@ above; the ones that change a decision say so.
   needs run lower before seeing to them. Regard only grows warmer for
   now: no dwarf yet does another harm.
 
+### D-83 Feelings shown: faces and hearts
+
+- **Date:** 2026-12-02
+- **Decision:** What a dwarf feels shows over it. Each dwarf has two
+  more parts, drawn with it wherever it goes: a Face, whose look follows
+  its mood in five steps from miserable to content, and a heart (Fond),
+  shown only while a dwarf it thinks warmly of stands beside it. A new
+  colony system, `faces`, sets both from Mood and Regard; the shared
+  `place` draws them, hiding the heart when it should not show.
+- **Why:** The owner asked to see the dwarves' feelings.
+- **Consequence:** The faces lag the mood by a tick, as everything drawn
+  does. Warmth from working side by side builds slowly, so the heart
+  shows from a warmth of a hundred, a tenth of the most.
+
 ## Open questions
 
 - **The license** (D-33).
