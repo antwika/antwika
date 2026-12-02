@@ -1,6 +1,7 @@
 //! A tileset's index file.
 
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// One tile: its name and average color, premultiplied sRGB.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -23,6 +24,10 @@ pub struct Tileset {
     pub image: String,
     /// The tiles; a tile's index is its position.
     pub tiles: Vec<TileInfo>,
+    /// Named lists of tiles, for rules that pick a tile by value from
+    /// one, so appearances need not list them again.
+    #[serde(default)]
+    pub groups: BTreeMap<String, Vec<String>>,
 }
 
 impl Tileset {
@@ -57,6 +62,12 @@ mod tests {
         assert_eq!(tileset.index("empty"), Some(0));
         assert_eq!(tileset.index("wire-on"), Some(6));
         assert_eq!(tileset.index("nope"), None);
+        assert!(tileset.groups.is_empty());
+        let grouped = parse_tileset(
+            "(tile_size: 1, columns: 1, image: \"\", tiles: [], groups: {\"g\": [\"a\"]})",
+        )
+        .unwrap();
+        assert_eq!(grouped.groups["g"], vec!["a".to_string()]);
         assert!(parse_tileset("(").is_err());
     }
 }

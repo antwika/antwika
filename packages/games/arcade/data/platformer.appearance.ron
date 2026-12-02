@@ -12,7 +12,7 @@
         (component: "Coin", field: "", on: "coin"),
         (component: "Goal", field: "", on: "pole"),
         (component: "Block", field: "kind", values: ["grass", "soil", "masonry", "crate", "crate-spent", "slab"]),
-        (component: "Readout", field: "glyph", values: ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"]),
+        (component: "Readout", field: "glyph", group: "readout"),
     ],
     background: (120, 190, 240),
 )

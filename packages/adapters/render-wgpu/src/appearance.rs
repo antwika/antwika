@@ -22,6 +22,10 @@ pub struct TileRule {
     /// a dynamic appearance.
     #[serde(default)]
     pub values: Vec<String>,
+    /// A group of the tileset to take `values` from, instead of listing
+    /// them.
+    #[serde(default)]
+    pub group: String,
     /// Tiles across and down the entity covers, from its position; only
     /// in a dynamic appearance. One tile if unset.
     #[serde(default)]

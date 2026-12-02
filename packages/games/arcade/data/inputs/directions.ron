@@ -1,0 +1,7 @@
+// The arrows, and W, A, S and D, as directions: input kinds 0 to 3 are
+// left, right, up and down. A composition names this file in its
+// `input_maps` and claims its own other keys in `inputs` (D-67).
+{
+    "ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "ArrowDown": 3,
+    "a": 0, "d": 1, "w": 2, "s": 3,
+}

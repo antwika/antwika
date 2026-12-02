@@ -7,9 +7,9 @@
     bounds: Some((0, 0, 8, 10)),
     tiles: [
         (component: "Cursor", field: "state", values: ["pick", "pick-held"]),
-        (component: "Gem", field: "look", values: ["gem-0", "gem-1", "gem-2", "gem-3", "gem-4", "gem-5", "gem-0-star", "gem-1-star", "gem-2-star", "gem-3-star", "gem-4-star", "gem-5-star", "gem-0-clear", "gem-1-clear", "gem-2-clear", "gem-3-clear", "gem-4-clear", "gem-5-clear"]),
+        (component: "Gem", field: "look", group: "gems"),
         (component: "Icon", field: "kind", values: ["star", "swap"]),
-        (component: "Readout", field: "glyph", values: ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"]),
+        (component: "Readout", field: "glyph", group: "readout"),
     ],
     background: (36, 34, 56),
 )

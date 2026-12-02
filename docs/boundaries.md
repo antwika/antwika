@@ -186,7 +186,10 @@ Composition(
 
 A game that takes keys maps their names to input kinds, which its
 systems read as input events (D-58):
-`inputs: {"ArrowLeft": 0, "ArrowRight": 1, "a": 0, "d": 1}`.
+`inputs: {"ArrowLeft": 0, "ArrowRight": 1, "a": 0, "d": 1}`. Maps that
+several games share live in files a composition lists first, its own
+`inputs` over them (D-67):
+`input_maps: ["../data/inputs/directions.ron"], inputs: {"Space": 4}`.
 
 ### Snapshot
 

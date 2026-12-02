@@ -644,6 +644,25 @@ above; the ones that change a decision say so.
   are plain frames now. Sudoku keeps its cursor in its cell styles: its
   cells are opaque and it has no cursor entity.
 
+### D-67 Shared tile lists and key maps
+
+- **Date:** 2026-12-02
+- **Decision:** A tileset index may hold named `groups` of tiles, which
+  `scripts/tileset.py` writes next to the tiles, and an appearance rule
+  may take its `values` from a group (`group: "readout"`) instead of
+  listing them. A composition may list `input_maps`, RON files of keys
+  like its `inputs`, read in order, with its own `inputs` over them. The
+  arcade tileset groups the readout glyphs, the gems and the cars, and
+  seven arcade games share `data/inputs/directions.ron` for the arrows
+  and W, A, S and D.
+- **Why:** Six appearances listed the same 17 readout tiles, and seven
+  compositions the same eight direction keys; a tile renamed or a key
+  added had to be changed in every copy.
+- **Consequence:** Breakout and the platformer now also claim the keys
+  they do not use from the shared map, so those keys no longer pan the
+  view while they play. A group or input map that is missing stops the
+  launch with an error naming it.
+
 ## Open questions
 
 - **The license** (D-33).

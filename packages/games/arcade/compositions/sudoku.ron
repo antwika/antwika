@@ -9,9 +9,8 @@
     world: "../data/worlds/sudoku.ron",
     ticks_per_second: 60,
     seed: 1,
+    input_maps: ["../data/inputs/directions.ron"],
     inputs: {
-        "ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "ArrowDown": 3,
-        "a": 0, "d": 1, "w": 2, "s": 3,
         "0": 10, "1": 11, "2": 12, "3": 13, "4": 14, "5": 15, "6": 16, "7": 17, "8": 18, "9": 19,
         "n": 20,
     },

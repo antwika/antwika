@@ -8,7 +8,7 @@
     world: "../data/worlds/breakout.ron",
     ticks_per_second: 60,
     seed: 1,
-    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "a": 0, "d": 1},
+    input_maps: ["../data/inputs/directions.ron"],
     systems: [
         (name: "input"),
         (

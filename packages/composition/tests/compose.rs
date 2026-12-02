@@ -1,6 +1,6 @@
 //! Composes the logic-gate game from its real data files.
 
-use antwika_composition::{ComposeError, compose, rewire};
+use antwika_composition::{ComposeError, compose, compose_world, rewire};
 use antwika_host_static::StaticHost;
 use antwika_ports::plugin_host::PluginError;
 use antwika_test_kit::MemoryData;
@@ -116,4 +116,36 @@ fn names_what_is_wrong() {
         ComposeError::Wiring(WiringError::NoGpuKernel("segment-display".into()))
     );
     assert!(wiring.to_string().starts_with("wiring: NoGpuKernel"));
+}
+
+#[test]
+fn input_maps_are_read_in_order_under_the_composition_s_own_keys() {
+    let composition = std::str::from_utf8(
+        &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION).unwrap(),
+    )
+    .unwrap()
+    .replace(
+        "    systems:",
+        "    input_maps: [\"../data/a.ron\", \"../data/b.ron\"],\n    inputs: {\"x\": 9},\n    systems:",
+    );
+    let data = data()
+        .with(COMPOSITION, composition.as_bytes().to_vec())
+        .with(
+            "game/data/a.ron",
+            b"{\"w\": 1, \"x\": 1, \"y\": 1}".to_vec(),
+        )
+        .with("game/data/b.ron", b"{\"y\": 2}".to_vec());
+    let (_, manifest) = compose_world(COMPOSITION, &data).unwrap();
+    assert_eq!(
+        manifest.inputs,
+        vec![("w".into(), 1), ("x".into(), 9), ("y".into(), 2)]
+    );
+    let missing = data.with("game/data/b.ron", b"(".to_vec());
+    assert!(
+        compose_world(COMPOSITION, &missing)
+            .err()
+            .unwrap()
+            .to_string()
+            .starts_with("game/data/b.ron")
+    );
 }

@@ -807,6 +807,15 @@ GEMS = [(f"gem-{kind}{'' if look == 'plain' else '-' + look}", gem(kind, look))
 
 ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS
 
+# Named lists of tiles an appearance rule can pick from by value (D-67).
+GROUPS = {
+    "arcade": {
+        "readout": ["empty"] + [name for name, _ in FONT_TILES],
+        "gems": [name for name, _ in GEMS if name.startswith("gem-")],
+        "cars": [name for name, _ in RACE if name.startswith("car-")],
+    },
+}
+
 TILESETS = {
     "gates": ("packages/games/logic-gates/data/tilesets", GATES),
     "arcade": ("packages/games/arcade/data/tilesets", ARCADE),
@@ -852,7 +861,17 @@ def write(name, out, tiles):
     ]
     for tile_name, tile in tiles:
         lines.append(f'        (name: "{tile_name}", color: {average(tile)}),')
-    lines += ["    ],", ")", ""]
+    lines.append("    ],")
+    groups = GROUPS.get(name, {})
+    if groups:
+        names = {tile_name for tile_name, _ in tiles}
+        lines.append("    groups: {")
+        for group, members in groups.items():
+            assert all(member in names for member in members), group
+            listed = ", ".join(f'"{member}"' for member in members)
+            lines.append(f'        "{group}": [{listed}],')
+        lines.append("    },")
+    lines += [")", ""]
     with open(f"{out}/{name}.ron", "w") as file:
         file.write("\n".join(lines))
 

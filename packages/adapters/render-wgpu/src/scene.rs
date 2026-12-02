@@ -90,6 +90,8 @@ pub enum SceneError {
     UnknownField(String),
     /// The appearance names a tile the tileset lacks.
     UnknownTile(String),
+    /// The appearance names a tile group the tileset lacks.
+    UnknownGroup(String),
 }
 
 fn field_index(world: &World, component: &str, field: &str) -> Result<(u32, usize), SceneError> {
@@ -142,8 +144,15 @@ impl Scene {
                     let (component, field) = field_index(world, &rule.component, &rule.field)?;
                     (component, Some(field))
                 };
-                let values = rule
-                    .values
+                let names = if rule.group.is_empty() {
+                    &rule.values
+                } else {
+                    tileset
+                        .groups
+                        .get(&rule.group)
+                        .ok_or_else(|| SceneError::UnknownGroup(rule.group.clone()))?
+                };
+                let values = names
                     .iter()
                     .map(|name| tile(tileset, name))
                     .collect::<Result<Vec<_>, _>>()?;
@@ -709,6 +718,7 @@ mod tests {
             off: "nand-off".into(),
             on: "nand-on".into(),
             values: Vec::new(),
+            group: String::new(),
             size,
         };
         let appearance = Appearance {
@@ -759,6 +769,23 @@ mod tests {
             Scene::new(&world, &by_value, &tiles).err(),
             Some(SceneError::UnknownTile("nope".into()))
         );
+        // Or a group of the tileset gives them.
+        let mut grouped = tiles.clone();
+        grouped
+            .groups
+            .insert("levels".into(), vec!["nand-off".into(), "wire-on".into()]);
+        by_value.tiles[1].group = "levels".into();
+        let mut scene = Scene::new(&world, &by_value, &grouped).unwrap();
+        scene.update(&world);
+        assert_eq!(
+            crate::index(scene.keys()[10]),
+            tiles.index("wire-on").unwrap()
+        );
+        by_value.tiles[1].group = "none".into();
+        assert_eq!(
+            Scene::new(&world, &by_value, &grouped).err(),
+            Some(SceneError::UnknownGroup("none".into()))
+        );
         // A world without positions draws nothing.
         assert_eq!(scene.update(&World::new(vec![], 0).unwrap()), vec![0, 10]);
     }
@@ -793,6 +820,7 @@ mod tests {
             off: String::new(),
             on: on.into(),
             values: Vec::new(),
+            group: String::new(),
             size: None,
         };
         let appearance = Appearance {

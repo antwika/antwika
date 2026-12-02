@@ -112,6 +112,12 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
         .collect::<Result<_, _>>()?;
     let world_template: Template = parse(data, &resolve(path, &composition.world))?;
     let root = world_template.name.clone();
+    let mut inputs: BTreeMap<String, u32> = BTreeMap::new();
+    for map in &composition.input_maps {
+        let keys: BTreeMap<String, u32> = parse(data, &resolve(path, map))?;
+        inputs.extend(keys);
+    }
+    inputs.extend(composition.inputs.clone());
     templates.push(world_template);
     let world = build_world(
         schemas,
@@ -129,11 +135,7 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
             .as_deref()
             .map(|relative| resolve(path, relative)),
         ticks_per_second: composition.ticks_per_second,
-        inputs: composition
-            .inputs
-            .iter()
-            .map(|(key, kind)| (key.clone(), *kind))
-            .collect(),
+        inputs: inputs.into_iter().collect(),
     };
     Ok((world, manifest))
 }

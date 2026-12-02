@@ -9,7 +9,8 @@
     world: "../data/worlds/platformer.ron",
     ticks_per_second: 60,
     seed: 1,
-    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "Space": 2, "a": 0, "d": 1, "w": 2},
+    input_maps: ["../data/inputs/directions.ron"],
+    inputs: {"Space": 2},
     systems: [
         (name: "input"),
         (name: "platformer", config: {"view": 32}),

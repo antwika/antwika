@@ -648,6 +648,7 @@ mod tests {
             columns: 1,
             image: String::new(),
             tiles: vec![],
+            groups: std::collections::BTreeMap::new(),
         };
         let atlas = Image {
             width: 1,
