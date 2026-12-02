@@ -502,6 +502,37 @@ def trader():
     return tile
 
 
+def face(look):
+    """A small face in the top right corner: 0 miserable to 4 content."""
+    colors = [(90, 110, 200, 255), (130, 170, 225, 255), (205, 205, 205, 255), (250, 210, 80, 255), (120, 220, 110, 255)]
+    tile = disc(colors[look], 3.3, (12.5, 3.5))
+    ink = (40, 30, 30, 255)
+    tile[2][11] = tile[2][14] = ink
+    mouth = {
+        0: [(11, 5), (12, 4), (13, 4), (14, 5)],
+        1: [(11, 5), (12, 4), (13, 4), (14, 5)],
+        2: [(11, 5), (12, 5), (13, 5), (14, 5)],
+        3: [(11, 4), (12, 5), (13, 5), (14, 4)],
+        4: [(10, 4), (11, 5), (12, 5), (13, 5), (14, 5), (15, 4)],
+    }[look]
+    for x, y in mouth:
+        tile[y][x] = ink
+    if look == 0:
+        tile[3][15] = (90, 170, 255, 255)
+    return tile
+
+
+def fond():
+    """A small heart in the top left corner."""
+    tile = blank()
+    for y in range(7):
+        for x in range(7):
+            cx, cy = x + 0.5, y + 0.5
+            if (cx - 2) ** 2 + (cy - 2) ** 2 <= 2.3 or (cx - 5) ** 2 + (cy - 2) ** 2 <= 2.3 or (cy >= 2 and abs(cx - 3.5) <= 6 - cy):
+                tile[y][x] = (235, 60, 90, 255)
+    return tile
+
+
 COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep"])] + [
     ("water", water()),
     ("bed", bed()),
@@ -513,7 +544,8 @@ COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink",
     ("mining-pick", pick()),
     ("purse", purse()),
     ("trader", trader()),
-]
+    ("fond", fond()),
+] + [(f"face-{name}", face(i)) for i, name in enumerate(["miserable", "glum", "even", "glad", "content"])]
 
 def sprite(rows, palette):
     assert len(rows) == SIZE and all(len(row) == SIZE for row in rows), rows

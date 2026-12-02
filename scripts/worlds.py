@@ -375,6 +375,11 @@ def colony():
         entities += [hand(f"{dwarf}-hand-{side}", dwarf) for side in range(2)]
         entities.append(f'(id: "{dwarf}-mouth", components: {{"Mouth": {{}}, {attached(dwarf, 1)}}})')
         entities.append(f'(id: "{dwarf}-eye", components: {{"Eye": {{}}, {attached(dwarf, 1)}}})')
+        # What shows how it feels: its face, and a heart near a friend (D-83).
+        entities.append(f'(id: "{dwarf}-face", at: ({x}, {y}), components: {{"Face": {{"look": Int(2)}}, {attached(dwarf, 1)}, {POSITION}}})')
+        entities.append(
+            f'(id: "{dwarf}-fond", at: ({x}, {y}), components: {{"Fond": {{}}, "Hide": {{"hidden": Bool(true)}}, {attached(dwarf, 1)}, {POSITION}}})'
+        )
         # What it knows of its own things to start with (D-78).
         for owned, holder in [(f"purse-{i}", f"{dwarf}-hand-0"), (f"pick-{i}", f"{dwarf}-hand-1")]:
             entities.append(
@@ -432,7 +437,8 @@ def colony():
         "where its own purse and pick are (D-78). Dwarves, food and the earth",
         "hold energy, and dwarves, the pool and the earth water, which only",
         "move between them (D-79, D-80). The dwarves are, in turn, diligent,",
-        "kind, thrifty, lazy and even-tempered (D-82).",
+        "kind, thrifty, lazy and even-tempered (D-82); a face over each shows",
+        "its mood, and a heart a friend beside it (D-83).",
     ]
     return world("colony", comment, rows, entities, instances)
 

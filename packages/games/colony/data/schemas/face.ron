@@ -1,0 +1,3 @@
+// A dwarf's face, shown over it: `look` 0 miserable, 1 glum, 2 even,
+// 3 glad, 4 content, from its Mood (D-83).
+(name: "Face", version: 1, fields: [(name: "look", kind: U32)])

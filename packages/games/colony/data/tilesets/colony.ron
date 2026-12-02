@@ -38,6 +38,12 @@
         (name: "mining-pick", color: (12, 11, 10, 19)),
         (name: "purse", color: (49, 33, 17, 84)),
         (name: "trader", color: (39, 41, 27, 88)),
+        (name: "fond", color: (18, 5, 7, 20)),
+        (name: "face-miserable", color: (12, 14, 25, 37)),
+        (name: "face-glum", color: (17, 21, 28, 37)),
+        (name: "face-even", color: (26, 26, 26, 37)),
+        (name: "face-glad", color: (31, 26, 10, 37)),
+        (name: "face-content", color: (15, 26, 13, 37)),
     ],
     groups: {
         "readout": ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"],

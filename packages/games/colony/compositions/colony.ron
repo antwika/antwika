@@ -21,6 +21,7 @@
         (name: "energy"),
         (name: "water"),
         (name: "rest"),
+        (name: "faces"),
         (name: "walk", config: {"width": 40, "height": 30, "step": 1}),
         (name: "place"),
         (name: "readout"),

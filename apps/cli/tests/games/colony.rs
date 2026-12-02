@@ -267,13 +267,18 @@ fn dwarves_without_coins_eat_mushrooms() {
         .iter()
         .map(|(slot, _)| *slot)
         .collect();
-    let world = run(world, &schedule, vec![], 600);
-    let left = values(&world, "Food");
-    assert!(
-        wild.iter()
-            .all(|slot| left.iter().all(|(other, _)| other != slot)),
-        "all three eaten"
-    );
+    // A slot freed by an eaten mushroom may go to one sprouted later, so
+    // each counts as eaten the first time its slot is empty.
+    let mut eaten = vec![false; wild.len()];
+    let mut world = world;
+    for _ in 0..60 {
+        world = run(world, &schedule, vec![], 10);
+        let left = values(&world, "Food");
+        for (gone, slot) in eaten.iter_mut().zip(&wild) {
+            *gone |= left.iter().all(|(other, _)| other != slot);
+        }
+    }
+    assert!(eaten.iter().all(|&gone| gone), "all three eaten");
 }
 
 #[test]
@@ -489,4 +494,26 @@ fn hardship_sours_a_mood() {
         .map(|(_, mood)| mood[0] as i32)
         .collect();
     assert!(moods.iter().all(|&mood| mood < 0), "{moods:?}");
+}
+
+#[test]
+fn faces_show_moods_and_hearts_show_friends_side_by_side() {
+    let (mut world, schedule) = start("colony", None);
+    let fonds: Vec<u32> = values(&world, "Fond")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let (mut looks, mut hearts) = (Vec::new(), 0);
+    for _ in 0..240 {
+        world = run(world, &schedule, vec![], 30);
+        looks.extend(values(&world, "Face").iter().map(|(_, face)| face[0]));
+        hearts += values(&world, "Hide")
+            .iter()
+            .filter(|(slot, hide)| fonds.contains(slot) && hide[0] == 0)
+            .count();
+    }
+    looks.sort_unstable();
+    looks.dedup();
+    assert!(looks.len() > 1, "{looks:?}");
+    assert!(hearts > 0, "no heart ever shown");
 }

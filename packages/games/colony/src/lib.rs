@@ -63,12 +63,12 @@ use common_components::grid::{Grid, beside, in_sight, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
 use common_components::rules::{entity, split, value_mut};
 use common_components::{
-    Attached, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Lie, Mouth,
+    Attached, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Hide, Lie, Mouth,
     Number, Position, Recall, Rest, Solid, Tile, Walker, Wall, Water,
 };
 use components::{
-    Bed, Coin, Colony, Dwarf, Key, Market, Meal, Mood, Ore, Pick, Pool, Purse, Regard, Temper,
-    Trader,
+    Bed, Coin, Colony, Dwarf, Face, Fond, Key, Market, Meal, Mood, Ore, Pick, Pool, Purse, Regard,
+    Temper, Trader,
 };
 use std::collections::BTreeMap;
 
@@ -165,6 +165,56 @@ impl CpuKernel for Trade {
             market.write(value);
         }
         commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
+/// The faces kernel (D-83): each dwarf's face shows its mood, and its
+/// heart shows while a dwarf it thinks warmly of stands beside it.
+pub struct Faces;
+
+impl CpuKernel for Faces {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let [attached, moods, regards, walkers, fonds] =
+            [0, 1, 2, 3, 4].map(|index| kernel.read(index));
+        let links = Links::new(attached.slots, attached.values, kernel.generations());
+        let [faces, hides] = kernel.writes() else {
+            return Err(1);
+        };
+        let mood_of = |body: u32| moods.get(body).map_or(0, |words| Mood::read(words).level);
+        let at = |body: u32| {
+            walkers
+                .get(body)
+                .map(Walker::read)
+                .map(|walker| (walker.x, walker.y))
+        };
+        for (part, words) in faces.entries() {
+            let mood = links.body(part).map_or(0, mood_of);
+            Face {
+                look: mind::look(mood),
+            }
+            .write(words);
+        }
+        for (part, words) in hides.entries() {
+            let body = links.body(part).filter(|_| fonds.get(part).is_some());
+            let near_friend = body.is_some_and(|body| {
+                regards
+                    .values
+                    .chunks(Regard::WORDS)
+                    .map(Regard::read)
+                    .any(|regard| {
+                        regard.who.slot == body
+                            && regard.warmth >= mind::FOND
+                            && at(body)
+                                .zip(at(regard.whom.slot))
+                                .is_some_and(|(a, b)| near(a, b))
+                    })
+            });
+            Hide {
+                hidden: !near_friend,
+            }
+            .write(words);
+        }
         Ok(())
     }
 }
@@ -1307,7 +1357,7 @@ static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 36] = [
+static SCHEMAS: [SchemaEntry; 39] = [
     Dwarf::SCHEMA,
     Water::SCHEMA,
     Rest::SCHEMA,
@@ -1316,6 +1366,9 @@ static SCHEMAS: [SchemaEntry; 36] = [
     Temper::SCHEMA,
     Mood::SCHEMA,
     Regard::SCHEMA,
+    Face::SCHEMA,
+    Fond::SCHEMA,
+    Hide::SCHEMA,
     Colony::SCHEMA,
     Pool::SCHEMA,
     Bed::SCHEMA,
@@ -1358,7 +1411,15 @@ static SPROUT_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SYSTEMS: [SystemEntry; 3] = [
+static FACES_READS: [FfiStr; 5] = [
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Mood::NAME),
+    FfiStr::new(Regard::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Fond::NAME),
+];
+static FACES_WRITES: [FfiStr; 2] = [FfiStr::new(Face::NAME), FfiStr::new(Hide::NAME)];
+static SYSTEMS: [SystemEntry; 4] = [
     SystemEntry {
         name: FfiStr::new("tasks"),
         reads: FfiSlice::new(&TASKS_READS),
@@ -1382,6 +1443,14 @@ static SYSTEMS: [SystemEntry; 3] = [
         spawns: FfiSlice::new(&SPROUT_SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Sprout>,
+    },
+    SystemEntry {
+        name: FfiStr::new("faces"),
+        reads: FfiSlice::new(&FACES_READS),
+        writes: FfiSlice::new(&FACES_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<Faces>,
     },
 ];
 
@@ -1410,7 +1479,7 @@ mod tests {
     #[test]
     fn fail_without_their_written_columns_and_tasks_wait_for_a_colony() {
         // Sprout writes nothing, so it has nothing to miss.
-        for index in 0..2 {
+        for index in [0, 1, 3] {
             assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
         }
         let mut writes = empty(&[

@@ -1,0 +1,3 @@
+// A small heart shown over a dwarf while a dwarf it thinks warmly of is
+// beside it, hidden otherwise (D-83).
+(name: "Fond", version: 1, fields: [])

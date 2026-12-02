@@ -10,7 +10,8 @@
 // where its own purse and pick are (D-78). Dwarves, food and the earth
 // hold energy, and dwarves, the pool and the earth water, which only
 // move between them (D-79, D-80). The dwarves are, in turn, diligent,
-// kind, thrifty, lazy and even-tempered (D-82).
+// kind, thrifty, lazy and even-tempered (D-82); a face over each shows
+// its mood, and a heart a friend beside it (D-83).
 //
 // ########################################
 // ########################################
@@ -55,6 +56,8 @@
         (id: "dwarf-0-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-0-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}}),
         (id: "dwarf-0-eye", components: {"Eye": {}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}}),
+        (id: "dwarf-0-face", at: (18, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-0-fond", at: (18, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-0-knows-purse-0", at: (18, 15), components: {"Recall": {"who": Signal(Entity("dwarf-0")), "what": Signal(Entity("purse-0")), "by": Signal(Entity("dwarf-0-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "dwarf-0-knows-pick-0", at: (18, 15), components: {"Recall": {"who": Signal(Entity("dwarf-0")), "what": Signal(Entity("pick-0")), "by": Signal(Entity("dwarf-0-hand-1")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "purse-0", at: (18, 15), components: {"Purse": {}, "Container": {"capacity": Int(1000)}, "Attached": {"to": Signal(Entity("dwarf-0-hand-0")), "how": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
@@ -74,6 +77,8 @@
         (id: "dwarf-1-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-1-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}}),
         (id: "dwarf-1-eye", components: {"Eye": {}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}}),
+        (id: "dwarf-1-face", at: (19, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-1-fond", at: (19, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-1-knows-purse-1", at: (19, 15), components: {"Recall": {"who": Signal(Entity("dwarf-1")), "what": Signal(Entity("purse-1")), "by": Signal(Entity("dwarf-1-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "dwarf-1-knows-pick-1", at: (19, 15), components: {"Recall": {"who": Signal(Entity("dwarf-1")), "what": Signal(Entity("pick-1")), "by": Signal(Entity("dwarf-1-hand-1")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "purse-1", at: (19, 15), components: {"Purse": {}, "Container": {"capacity": Int(1000)}, "Attached": {"to": Signal(Entity("dwarf-1-hand-0")), "how": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
@@ -93,6 +98,8 @@
         (id: "dwarf-2-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-2-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}}),
         (id: "dwarf-2-eye", components: {"Eye": {}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}}),
+        (id: "dwarf-2-face", at: (20, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-2-fond", at: (20, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-2-knows-purse-2", at: (20, 15), components: {"Recall": {"who": Signal(Entity("dwarf-2")), "what": Signal(Entity("purse-2")), "by": Signal(Entity("dwarf-2-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "dwarf-2-knows-pick-2", at: (20, 15), components: {"Recall": {"who": Signal(Entity("dwarf-2")), "what": Signal(Entity("pick-2")), "by": Signal(Entity("dwarf-2-hand-1")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "purse-2", at: (20, 15), components: {"Purse": {}, "Container": {"capacity": Int(1000)}, "Attached": {"to": Signal(Entity("dwarf-2-hand-0")), "how": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
@@ -112,6 +119,8 @@
         (id: "dwarf-3-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-3-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}}),
         (id: "dwarf-3-eye", components: {"Eye": {}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}}),
+        (id: "dwarf-3-face", at: (21, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-3-fond", at: (21, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-3-knows-purse-3", at: (21, 15), components: {"Recall": {"who": Signal(Entity("dwarf-3")), "what": Signal(Entity("purse-3")), "by": Signal(Entity("dwarf-3-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "dwarf-3-knows-pick-3", at: (21, 15), components: {"Recall": {"who": Signal(Entity("dwarf-3")), "what": Signal(Entity("pick-3")), "by": Signal(Entity("dwarf-3-hand-1")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "purse-3", at: (21, 15), components: {"Purse": {}, "Container": {"capacity": Int(1000)}, "Attached": {"to": Signal(Entity("dwarf-3-hand-0")), "how": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
@@ -131,6 +140,8 @@
         (id: "dwarf-4-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-4-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}}),
         (id: "dwarf-4-eye", components: {"Eye": {}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}}),
+        (id: "dwarf-4-face", at: (22, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-4-fond", at: (22, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-4-knows-purse-4", at: (22, 15), components: {"Recall": {"who": Signal(Entity("dwarf-4")), "what": Signal(Entity("purse-4")), "by": Signal(Entity("dwarf-4-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "dwarf-4-knows-pick-4", at: (22, 15), components: {"Recall": {"who": Signal(Entity("dwarf-4")), "what": Signal(Entity("pick-4")), "by": Signal(Entity("dwarf-4-hand-1")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
         (id: "purse-4", at: (22, 15), components: {"Purse": {}, "Container": {"capacity": Int(1000)}, "Attached": {"to": Signal(Entity("dwarf-4-hand-0")), "how": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),

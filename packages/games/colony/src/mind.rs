@@ -61,6 +61,22 @@ pub fn moved(mood: i32, change: i32, tick: u64) -> i32 {
         .clamp(-MOOD, MOOD)
 }
 
+/// How warmly a dwarf must think of another to be glad to see it beside
+/// it, with a heart shown (D-83).
+pub const FOND: i32 = 100;
+
+/// The face a mood shows (D-83): 0 miserable, 1 glum, 2 even, 3 glad,
+/// 4 content.
+pub fn look(mood: i32) -> u32 {
+    match mood {
+        ..-500 => 0,
+        -500..-100 => 1,
+        -100..=100 => 2,
+        101..=500 => 3,
+        _ => 4,
+    }
+}
+
 /// A regard moved by what happened, within the bounds of a mood.
 pub fn warmed(warmth: i32, change: i32) -> i32 {
     warmth.saturating_add(change).clamp(-MOOD, MOOD)
@@ -81,5 +97,6 @@ mod tests {
         assert_eq!(moved(-999, -50, 1), -1000);
         assert_eq!(moved(0, ATE_MEAL, 8), 150);
         assert_eq!(warmed(990, FED_ME), 1000);
+        assert_eq!([-900, -300, 0, 300, 900].map(look), [0, 1, 2, 3, 4]);
     }
 }
