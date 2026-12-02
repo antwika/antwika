@@ -7,9 +7,12 @@ type Board = [[Option<u32>; 8]; 8];
 /// A started game on a board of kinds, 0 to 5, or a to f for stars of
 /// those kinds; `phase` 4 lets it settle first.
 fn game_on(rows: [&str; 8], phase: u32) -> String {
-    let entities = vec![format!(
-        r#"(id: "game", components: {{"Gems": {{"started": Int(1), "phase": Int({phase}), "timer": Int(1)}}}})"#
-    )];
+    let entities = vec![
+        format!(
+            r#"(id: "game", components: {{"Gems": {{"started": Int(1), "phase": Int({phase}), "timer": Int(1)}}}})"#
+        ),
+        r#"(id: "score", components: {"Number": {"source": Int(0)}})"#.to_string(),
+    ];
     let legend = |tile: char| {
         let (kind, star) = match tile {
             '0'..='5' => (u32::from(tile) - u32::from('0'), 0),
@@ -17,7 +20,7 @@ fn game_on(rows: [&str; 8], phase: u32) -> String {
             _ => return None,
         };
         Some(format!(
-            r#""Gem": {{"kind": Int({kind}), "star": Int({star})}}"#
+            r#""Gem": {{"kind": Int({kind}), "star": Int({star})}}, "Tile": {{"x": X(0), "y": Y(0)}}"#
         ))
     };
     world_from_map(
@@ -34,10 +37,20 @@ fn game(world: &World) -> Vec<u32> {
     values(world, "Gems")[0].1[1..9].to_vec()
 }
 
+/// The cell an entity's Tile keeps.
+fn cell(world: &World, slot: u32) -> (i32, i32) {
+    let tile = values(world, "Tile")
+        .into_iter()
+        .find(|(at, _)| *at == slot)
+        .unwrap()
+        .1;
+    (tile[0].cast_signed(), tile[1].cast_signed())
+}
+
 fn board(world: &World) -> Board {
     let mut board = [[None; 8]; 8];
     for (slot, gem) in values(world, "Gem") {
-        let (x, y) = position(world, slot);
+        let (x, y) = cell(world, slot);
         if (0..8).contains(&x) && (0..8).contains(&y) {
             board[y as usize][x as usize] = Some(gem[0]);
         }
@@ -107,7 +120,7 @@ fn the_board_fills_up_without_lines_and_waits_for_a_move() {
     assert!(!has_line(&board));
     assert_eq!(game(&world)[..4], [0, 0, 0, 0]);
     let (cursor, state) = values(&world, "Cursor")[0].clone();
-    assert_eq!((position(&world, cursor), state), ((0, 0), vec![0]));
+    assert_eq!((cell(&world, cursor), state), ((0, 0), vec![0]));
 }
 
 #[test]

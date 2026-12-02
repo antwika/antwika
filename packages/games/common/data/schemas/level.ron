@@ -1,5 +1,0 @@
-// Where an entity starts, in tiles. The world file places it with its
-// Position; the game copies that here on its first tick. The platformer
-// draws everything with one where the view shows it; the race starts its
-// cars here.
-(name: "Level", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32)])

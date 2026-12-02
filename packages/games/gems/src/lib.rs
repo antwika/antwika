@@ -7,6 +7,9 @@
 //! column when it is cleared. A board with no move left is shuffled.
 //! Input kinds: 0 to 3 the cursor left, right, up and down (or, with a
 //! gem picked up, the swap), 4 picks a gem up or puts it down.
+//!
+//! Gems and the cursor keep their cells in Tiles, which the shared
+//! `place` draws (D-70); `readout` shows the score and moves.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -23,8 +26,8 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
-use common_components::rules::{arrow, entity, presses, show_numbers, value_mut};
-use common_components::{Cursor, Position, Readout};
+use common_components::rules::{arrow, entity, presses, split, value_mut};
+use common_components::{Cursor, Number, Position, Tile};
 use components::{Gem, Gems};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -51,9 +54,11 @@ const POINTS: u32 = 10;
 /// The pick key's input kind.
 const PICK: u32 = 4;
 
-/// Write positions, in `WRITES` order.
+/// Write positions, in `WRITES` order, then the one component the game
+/// only spawns with.
 const GEM: u32 = 0;
-const POSITION: u32 = 2;
+const TILE: u32 = 2;
+const POSITION_S: u32 = 5;
 
 /// Kinds by cell, `None` where no gem rests.
 type Grid = [[Option<u32>; 8]; 8];
@@ -207,7 +212,7 @@ impl CpuKernel for MatchThree {
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut commands = Vec::new();
-        let [gems, states, positions, readouts, cursors] = kernel.writes() else {
+        let [gems, states, tiles, numbers, cursors] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = states.values.get_mut(..Gems::WORDS) else {
@@ -219,7 +224,7 @@ impl CpuKernel for MatchThree {
             .iter()
             .zip(gems.values.chunks(Gem::WORDS))
             .filter_map(|(&slot, words)| {
-                let at = Position::read(value_mut(positions, slot)?);
+                let at = Tile::read(value_mut(tiles, slot)?);
                 Some(Piece {
                     slot,
                     gem: Gem::read(words),
@@ -237,7 +242,8 @@ impl CpuKernel for MatchThree {
             };
             commands.push(PluginCommand::Spawn(vec![
                 (GEM, gem.to_words()),
-                (POSITION, Position { x, y }.to_words()),
+                (TILE, Tile { x, y }.to_words()),
+                (POSITION_S, Position { x, y }.to_words()),
             ]));
         };
 
@@ -383,8 +389,8 @@ impl CpuKernel for MatchThree {
         }
         for (slot, value) in cursors.entries() {
             Cursor { state: game.picked }.write(value);
-            value_mut(positions, slot).into_iter().for_each(|words| {
-                Position {
+            value_mut(tiles, slot).into_iter().for_each(|words| {
+                Tile {
                     x: game.cursor_x,
                     y: game.cursor_y,
                 }
@@ -395,22 +401,25 @@ impl CpuKernel for MatchThree {
             value_mut(gems, piece.slot)
                 .into_iter()
                 .for_each(|words| piece.gem.write(words));
-            value_mut(positions, piece.slot)
-                .into_iter()
-                .for_each(|words| {
-                    Position {
-                        x: piece.x,
-                        y: piece.y,
-                    }
-                    .write(words);
-                });
+            value_mut(tiles, piece.slot).into_iter().for_each(|words| {
+                Tile {
+                    x: piece.x,
+                    y: piece.y,
+                }
+                .write(words);
+            });
         }
         game.write(state);
-        show_numbers(
-            readouts,
-            positions,
-            &[u64::from(game.score), u64::from(game.moves)],
-        );
+        let shown = [game.score, game.moves];
+        for (_, value) in numbers.entries() {
+            let mut number = Number::read(value);
+            let shows = shown
+                .get(usize::try_from(number.source).unwrap_or(usize::MAX))
+                .copied()
+                .unwrap_or(0);
+            (number.low, number.high) = split(u64::from(shows));
+            number.write(value);
+        }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
@@ -419,22 +428,24 @@ impl CpuKernel for MatchThree {
 static WRITES: [FfiStr; 5] = [
     FfiStr::new(Gem::NAME),
     FfiStr::new(Gems::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Readout::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Number::NAME),
     FfiStr::new(Cursor::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 5] = [
+static SPAWNS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
+static SCHEMAS: [SchemaEntry; 6] = [
     Gem::SCHEMA,
     Gems::SCHEMA,
-    Position::SCHEMA,
-    Readout::SCHEMA,
+    Tile::SCHEMA,
+    Number::SCHEMA,
     Cursor::SCHEMA,
+    Position::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("gems"),
     reads: FfiSlice::new(&[]),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<MatchThree>,
 }];
@@ -478,8 +489,8 @@ mod tests {
         let mut writes: Vec<_> = empty(&[
             Gem::WORDS,
             Gems::WORDS,
-            Position::WORDS,
-            Readout::WORDS,
+            Tile::WORDS,
+            Number::WORDS,
             Cursor::WORDS,
         ]);
         run_system(system().as_ref(), &[], &mut writes, 0, &BTreeMap::new()).unwrap();
