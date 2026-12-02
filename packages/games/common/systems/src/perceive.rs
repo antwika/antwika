@@ -1,6 +1,7 @@
 //! Seeing and remembering things (D-78).
 //!
-//! A body with eyes sees things within `sight` tiles, across, down and
+//! A body with eyes looks round once every `every` ticks, each in its
+//! turn, and sees things within `sight` tiles, across, down and
 //! up through the levels, that neither rock nor anything solid stands
 //! between, nor a floor: a body sees another level only through air
 //! (D-89). It sees things lying there, held there, and, within its
@@ -106,6 +107,12 @@ impl CpuKernel for Perceive {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let sight = i32::try_from(kernel.setting("sight", 6)).unwrap_or(6);
+        // Each body looks round once every `every` ticks, in turn.
+        let every = u64::try_from(kernel.setting("every", 1))
+            .unwrap_or(1)
+            .max(1);
+        let now = kernel.tick();
+        let looking = |body: u32| u64::from(body).wrapping_add(now).is_multiple_of(every);
         let [eyes, walkers, tiles, attached, solids, sizes, locks, chunks] =
             [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
         let (healths, heards) = (kernel.read(9), kernel.read(10));
@@ -155,13 +162,39 @@ impl CpuKernel for Perceive {
             .copied()
             .filter(|&slot| world.links.of(slot).is_some_and(|link| link.how != PART))
             .collect();
+        // Every thing where it is, filed by areas as wide as sight, so that
+        // a body looks only at those in the areas round its own.
+        let reach = sight.max(1);
+        let area = |(x, y, z): Spot| {
+            (
+                x.div_euclid(reach),
+                y.div_euclid(reach),
+                z.div_euclid(reach),
+            )
+        };
+        let mut filed: BTreeMap<Spot, Vec<(u32, Spot)>> = BTreeMap::new();
+        for (thing, at) in things
+            .iter()
+            .filter_map(|&thing| Some((thing, world.spot(thing)?)))
+        {
+            filed.entry(area(at)).or_default().push((thing, at));
+        }
         let mut seen: BTreeMap<(u32, u32), Recall> = BTreeMap::new();
-        for (&body, &sense) in &senses {
-            for &thing in &things {
-                let Some((x, y, z)) = world.spot(thing).filter(|_| world.sees(sense, thing, 8))
-                else {
-                    continue;
-                };
+        for (&body, &sense) in senses.iter().filter(|&(&body, _)| looking(body)) {
+            let (ax, ay, az) = area(sense.at);
+            let around = (-1..=1).flat_map(|dz| {
+                (-1..=1).flat_map(move |dy| {
+                    (-1..=1).map(move |dx| {
+                        (
+                            ax.saturating_add(dx),
+                            ay.saturating_add(dy),
+                            az.saturating_add(dz),
+                        )
+                    })
+                })
+            });
+            let near = around.flat_map(|cell| filed.get(&cell).into_iter().flatten());
+            for &(thing, (x, y, z)) in near.filter(|&&(thing, _)| world.sees(sense, thing, 8)) {
                 let link = world.links.of(thing).unwrap_or_default();
                 let recall = Recall {
                     who: entity(generations, body),
@@ -237,14 +270,15 @@ impl CpuKernel for Perceive {
                     };
                 }
                 None => {
-                    // Where it would be seen, if it were still there.
+                    // Where it would be seen, if it were still there and the
+                    // body looked round this tick.
                     let looked = !alive(generations, memory.what)
                         || if memory.how == INSIDE {
                             world.looks_into(sense, memory.by.slot, 8)
                         } else {
                             world.in_view(sense, (memory.x, memory.y, memory.z))
                         };
-                    memory.gone |= looked;
+                    memory.gone |= looked && looking(memory.who.slot);
                 }
             }
             if memory.gone && !memory.mine {
@@ -650,5 +684,70 @@ mod tests {
             1,
             "it knew better"
         );
+    }
+
+    #[test]
+    fn a_body_looks_round_only_in_its_turn() {
+        // Bodies 0 and 1 at (0, 0) and (0, 5), each with an eye, both near
+        // coin 6 at (0, 2), and each remembering coin 7 at (0, 1), which is
+        // gone from there. Looking every other tick, at tick 0 only body 0
+        // looks: it sees coin 6 and finds coin 7 gone; body 1 does neither.
+        let walker = |y| {
+            Walker {
+                y,
+                ..Walker::default()
+            }
+            .to_words()
+        };
+        let reads = [
+            column(0, &[(2, &[]), (3, &[])]),
+            column(Walker::WORDS as u32, &[(0, &walker(0)), (1, &walker(5))]),
+            column(
+                Tile::WORDS as u32,
+                &[
+                    (6, &Tile::at(0, 2).to_words()),
+                    (7, &Tile::at(9, 9).to_words()),
+                ],
+            ),
+            column(
+                Attached::WORDS as u32,
+                &[
+                    (2, &link(0, PART)),
+                    (3, &link(1, PART)),
+                    (6, &link(0, LOOSE)),
+                    (7, &link(0, LOOSE)),
+                ],
+            ),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+        ];
+        let remembers = |who| {
+            Recall {
+                mine: false,
+                ..Recall::read(&memory(who, Entity::new(7, 0), (0, 1), LOOSE, 0))
+            }
+            .to_words()
+        };
+        let mut writes = [column(
+            Recall::WORDS as u32,
+            &[(20, &remembers(0)), (21, &remembers(1))],
+        )];
+        let config = Map::from([("sight".to_string(), 6), ("every".to_string(), 2)]);
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            30,
+            &config,
+        )
+        .unwrap();
+        let seen: Vec<u32> = spawned(&commands)
+            .iter()
+            .map(|(_, words)| Recall::read(words).who.slot)
+            .collect();
+        assert_eq!(seen, vec![0]);
+        let gone = |slot| Recall::read(writes[0].get(slot).unwrap()).gone;
+        assert_eq!((gone(20), gone(21)), (true, false));
     }
 }
