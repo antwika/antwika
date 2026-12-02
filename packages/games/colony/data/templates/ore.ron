@@ -1,0 +1,5 @@
+// One tile of gold ore: rock, drawn as ore, that pays whoever mines it.
+(
+    name: "ore",
+    entities: [(id: "ore", components: {"Wall": {}, "Ore": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
+)

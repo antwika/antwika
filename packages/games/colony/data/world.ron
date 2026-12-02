@@ -1,18 +1,52 @@
-// The dwarf colony: a 40 by 30 cave of rock around a small cavern with a
-// pool, three beds, five dwarves and three mushrooms; below the cave, the
-// rock mined and the mushrooms left. The dwarves start with different
-// needs so they do not all stop work at once.
+// The dwarf colony, 40 by 30: # rock, $ gold ore, . the cavern, d dwarves,
+// w the pool, b beds, m mushrooms, M the trader's stall. Below the cave:
+// rock mined, gold in the dwarves' purses, the price of a meal and the
+// meals the stall has. The dwarves start with different needs so they
+// do not all stop work at once, and with ten gold each.
+//
+// ########################################
+// ########################################
+// ########################################
+// ########################################
+// ########################################
+// ####$$$#################################
+// ######$$#######################$########
+// #######$#######################$########
+// ###############################$########
+// ###################$##########$#########
+// ##################$############$########
+// ###############..........#######$#######
+// ############$##.ww..M..b.#######$#######
+// ############$##.ww.......###############
+// ###########$###........b.#$#############
+// ##########$####...ddddd..##$############
+// ########$$#####........b.##$############
+// ########$#$####..m.m.m...##$$$$#########
+// ###########$###..........##$#$$$$#######
+// ###########$##############$####$########
+// ##########$$############################
+// ############$#######$$##################
+// ############$######$$###################
+// #################################$$#####
+// ####$##$##########################$$####
+// ###$$$$############################$$###
+// ##$#####################################
+// ########################################
+// ########################################
+// ########################################
 (
     name: "colony",
     entities: [
         (id: "colony", components: {"Colony": {}}),
-        (id: "mined-number", components: {"Number": {"source": Int(0)}}),
-        (id: "food-number", components: {"Number": {"source": Int(1)}}),
-        (id: "dwarf-0", at: (18, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(300), "hunger": Int(200), "tiredness": Int(900)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-1", at: (19, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(800), "hunger": Int(1100), "tiredness": Int(200)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-2", at: (20, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(100), "hunger": Int(600), "tiredness": Int(1500)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-3", at: (21, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(1000), "hunger": Int(400), "tiredness": Int(600)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-4", at: (22, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(500), "hunger": Int(1300), "tiredness": Int(1800)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "number-0", components: {"Number": {"source": Int(0)}}),
+        (id: "number-1", components: {"Number": {"source": Int(1)}}),
+        (id: "number-2", components: {"Number": {"source": Int(2)}}),
+        (id: "number-3", components: {"Number": {"source": Int(3)}}),
+        (id: "dwarf-0", at: (18, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(300), "hunger": Int(200), "tiredness": Int(900)}, "Purse": {"gold": Int(10)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-1", at: (19, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(800), "hunger": Int(1100), "tiredness": Int(200)}, "Purse": {"gold": Int(10)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-2", at: (20, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(100), "hunger": Int(600), "tiredness": Int(1500)}, "Purse": {"gold": Int(10)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-3", at: (21, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(1000), "hunger": Int(400), "tiredness": Int(600)}, "Purse": {"gold": Int(10)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-4", at: (22, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(500), "hunger": Int(1300), "tiredness": Int(1800)}, "Purse": {"gold": Int(10)}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "pool-0", at: (16, 12), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "pool-1", at: (17, 12), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "pool-2", at: (16, 13), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
@@ -23,15 +57,136 @@
         (id: "mushroom-0", at: (17, 17), components: {"Food": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "mushroom-1", at: (19, 17), components: {"Food": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "mushroom-2", at: (21, 17), components: {"Food": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "stone", at: (1, 30), components: {"Icon": {"kind": Int(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "mushrooms", at: (9, 30), components: {"Icon": {"kind": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "market", at: (20, 12), components: {"Market": {"stock": Int(6), "price": Int(3), "restock": Int(600)}, "Sale": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "icon-0", at: (1, 30), components: {"Icon": {"kind": Int(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "icon-1", at: (9, 30), components: {"Icon": {"kind": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "icon-2", at: (17, 30), components: {"Icon": {"kind": Int(2)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "icon-3", at: (25, 30), components: {"Icon": {"kind": Int(3)}, "Position": {"x": X(0), "y": Y(0)}}),
     ],
     instances: [
-        (id: "above", template: "rock", repeat: Some((columns: 40, rows: 11, step: (1, 1)))),
-        (id: "below", template: "rock", at: (0, 19), repeat: Some((columns: 40, rows: 11, step: (1, 1)))),
-        (id: "west", template: "rock", at: (0, 11), repeat: Some((columns: 15, rows: 8, step: (1, 1)))),
-        (id: "east", template: "rock", at: (25, 11), repeat: Some((columns: 15, rows: 8, step: (1, 1)))),
-        (id: "mined", template: "readout", at: (2, 30), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}}),
-        (id: "food", template: "readout", at: (10, 30), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}}),
+        (id: "readout-0", template: "readout", at: (2, 30), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}}),
+        (id: "readout-1", template: "readout", at: (10, 30), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}}),
+        (id: "readout-2", template: "readout", at: (18, 30), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(2)}}),
+        (id: "readout-3", template: "readout", at: (26, 30), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(3)}}),
+        (id: "rock-0-0", template: "rock", at: (0, 0), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-1", template: "rock", at: (0, 1), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-2", template: "rock", at: (0, 2), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-3", template: "rock", at: (0, 3), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-4", template: "rock", at: (0, 4), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-5", template: "rock", at: (0, 5), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "ore-4-5", template: "ore", at: (4, 5), repeat: Some((columns: 3, rows: 1, step: (1, 0)))),
+        (id: "rock-7-5", template: "rock", at: (7, 5), repeat: Some((columns: 33, rows: 1, step: (1, 0)))),
+        (id: "rock-0-6", template: "rock", at: (0, 6), repeat: Some((columns: 6, rows: 1, step: (1, 0)))),
+        (id: "ore-6-6", template: "ore", at: (6, 6), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-8-6", template: "rock", at: (8, 6), repeat: Some((columns: 23, rows: 1, step: (1, 0)))),
+        (id: "ore-31-6", template: "ore", at: (31, 6)),
+        (id: "rock-32-6", template: "rock", at: (32, 6), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "rock-0-7", template: "rock", at: (0, 7), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "ore-7-7", template: "ore", at: (7, 7)),
+        (id: "rock-8-7", template: "rock", at: (8, 7), repeat: Some((columns: 23, rows: 1, step: (1, 0)))),
+        (id: "ore-31-7", template: "ore", at: (31, 7)),
+        (id: "rock-32-7", template: "rock", at: (32, 7), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "rock-0-8", template: "rock", at: (0, 8), repeat: Some((columns: 31, rows: 1, step: (1, 0)))),
+        (id: "ore-31-8", template: "ore", at: (31, 8)),
+        (id: "rock-32-8", template: "rock", at: (32, 8), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "rock-0-9", template: "rock", at: (0, 9), repeat: Some((columns: 19, rows: 1, step: (1, 0)))),
+        (id: "ore-19-9", template: "ore", at: (19, 9)),
+        (id: "rock-20-9", template: "rock", at: (20, 9), repeat: Some((columns: 10, rows: 1, step: (1, 0)))),
+        (id: "ore-30-9", template: "ore", at: (30, 9)),
+        (id: "rock-31-9", template: "rock", at: (31, 9), repeat: Some((columns: 9, rows: 1, step: (1, 0)))),
+        (id: "rock-0-10", template: "rock", at: (0, 10), repeat: Some((columns: 18, rows: 1, step: (1, 0)))),
+        (id: "ore-18-10", template: "ore", at: (18, 10)),
+        (id: "rock-19-10", template: "rock", at: (19, 10), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "ore-31-10", template: "ore", at: (31, 10)),
+        (id: "rock-32-10", template: "rock", at: (32, 10), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "rock-0-11", template: "rock", at: (0, 11), repeat: Some((columns: 15, rows: 1, step: (1, 0)))),
+        (id: "rock-25-11", template: "rock", at: (25, 11), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "ore-32-11", template: "ore", at: (32, 11)),
+        (id: "rock-33-11", template: "rock", at: (33, 11), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "rock-0-12", template: "rock", at: (0, 12), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "ore-12-12", template: "ore", at: (12, 12)),
+        (id: "rock-13-12", template: "rock", at: (13, 12), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-25-12", template: "rock", at: (25, 12), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "ore-32-12", template: "ore", at: (32, 12)),
+        (id: "rock-33-12", template: "rock", at: (33, 12), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "rock-0-13", template: "rock", at: (0, 13), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "ore-12-13", template: "ore", at: (12, 13)),
+        (id: "rock-13-13", template: "rock", at: (13, 13), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-25-13", template: "rock", at: (25, 13), repeat: Some((columns: 15, rows: 1, step: (1, 0)))),
+        (id: "rock-0-14", template: "rock", at: (0, 14), repeat: Some((columns: 11, rows: 1, step: (1, 0)))),
+        (id: "ore-11-14", template: "ore", at: (11, 14)),
+        (id: "rock-12-14", template: "rock", at: (12, 14), repeat: Some((columns: 3, rows: 1, step: (1, 0)))),
+        (id: "rock-25-14", template: "rock", at: (25, 14)),
+        (id: "ore-26-14", template: "ore", at: (26, 14)),
+        (id: "rock-27-14", template: "rock", at: (27, 14), repeat: Some((columns: 13, rows: 1, step: (1, 0)))),
+        (id: "rock-0-15", template: "rock", at: (0, 15), repeat: Some((columns: 10, rows: 1, step: (1, 0)))),
+        (id: "ore-10-15", template: "ore", at: (10, 15)),
+        (id: "rock-11-15", template: "rock", at: (11, 15), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "rock-25-15", template: "rock", at: (25, 15), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "ore-27-15", template: "ore", at: (27, 15)),
+        (id: "rock-28-15", template: "rock", at: (28, 15), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "rock-0-16", template: "rock", at: (0, 16), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "ore-8-16", template: "ore", at: (8, 16), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-10-16", template: "rock", at: (10, 16), repeat: Some((columns: 5, rows: 1, step: (1, 0)))),
+        (id: "rock-25-16", template: "rock", at: (25, 16), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "ore-27-16", template: "ore", at: (27, 16)),
+        (id: "rock-28-16", template: "rock", at: (28, 16), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "rock-0-17", template: "rock", at: (0, 17), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "ore-8-17", template: "ore", at: (8, 17)),
+        (id: "rock-9-17", template: "rock", at: (9, 17)),
+        (id: "ore-10-17", template: "ore", at: (10, 17)),
+        (id: "rock-11-17", template: "rock", at: (11, 17), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "rock-25-17", template: "rock", at: (25, 17), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "ore-27-17", template: "ore", at: (27, 17), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "rock-31-17", template: "rock", at: (31, 17), repeat: Some((columns: 9, rows: 1, step: (1, 0)))),
+        (id: "rock-0-18", template: "rock", at: (0, 18), repeat: Some((columns: 11, rows: 1, step: (1, 0)))),
+        (id: "ore-11-18", template: "ore", at: (11, 18)),
+        (id: "rock-12-18", template: "rock", at: (12, 18), repeat: Some((columns: 3, rows: 1, step: (1, 0)))),
+        (id: "rock-25-18", template: "rock", at: (25, 18), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "ore-27-18", template: "ore", at: (27, 18)),
+        (id: "rock-28-18", template: "rock", at: (28, 18)),
+        (id: "ore-29-18", template: "ore", at: (29, 18), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "rock-33-18", template: "rock", at: (33, 18), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "rock-0-19", template: "rock", at: (0, 19), repeat: Some((columns: 11, rows: 1, step: (1, 0)))),
+        (id: "ore-11-19", template: "ore", at: (11, 19)),
+        (id: "rock-12-19", template: "rock", at: (12, 19), repeat: Some((columns: 14, rows: 1, step: (1, 0)))),
+        (id: "ore-26-19", template: "ore", at: (26, 19)),
+        (id: "rock-27-19", template: "rock", at: (27, 19), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "ore-31-19", template: "ore", at: (31, 19)),
+        (id: "rock-32-19", template: "rock", at: (32, 19), repeat: Some((columns: 8, rows: 1, step: (1, 0)))),
+        (id: "rock-0-20", template: "rock", at: (0, 20), repeat: Some((columns: 10, rows: 1, step: (1, 0)))),
+        (id: "ore-10-20", template: "ore", at: (10, 20), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-12-20", template: "rock", at: (12, 20), repeat: Some((columns: 28, rows: 1, step: (1, 0)))),
+        (id: "rock-0-21", template: "rock", at: (0, 21), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "ore-12-21", template: "ore", at: (12, 21)),
+        (id: "rock-13-21", template: "rock", at: (13, 21), repeat: Some((columns: 7, rows: 1, step: (1, 0)))),
+        (id: "ore-20-21", template: "ore", at: (20, 21), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-22-21", template: "rock", at: (22, 21), repeat: Some((columns: 18, rows: 1, step: (1, 0)))),
+        (id: "rock-0-22", template: "rock", at: (0, 22), repeat: Some((columns: 12, rows: 1, step: (1, 0)))),
+        (id: "ore-12-22", template: "ore", at: (12, 22)),
+        (id: "rock-13-22", template: "rock", at: (13, 22), repeat: Some((columns: 6, rows: 1, step: (1, 0)))),
+        (id: "ore-19-22", template: "ore", at: (19, 22), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-21-22", template: "rock", at: (21, 22), repeat: Some((columns: 19, rows: 1, step: (1, 0)))),
+        (id: "rock-0-23", template: "rock", at: (0, 23), repeat: Some((columns: 33, rows: 1, step: (1, 0)))),
+        (id: "ore-33-23", template: "ore", at: (33, 23), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-35-23", template: "rock", at: (35, 23), repeat: Some((columns: 5, rows: 1, step: (1, 0)))),
+        (id: "rock-0-24", template: "rock", at: (0, 24), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "ore-4-24", template: "ore", at: (4, 24)),
+        (id: "rock-5-24", template: "rock", at: (5, 24), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "ore-7-24", template: "ore", at: (7, 24)),
+        (id: "rock-8-24", template: "rock", at: (8, 24), repeat: Some((columns: 26, rows: 1, step: (1, 0)))),
+        (id: "ore-34-24", template: "ore", at: (34, 24), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-36-24", template: "rock", at: (36, 24), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "rock-0-25", template: "rock", at: (0, 25), repeat: Some((columns: 3, rows: 1, step: (1, 0)))),
+        (id: "ore-3-25", template: "ore", at: (3, 25), repeat: Some((columns: 4, rows: 1, step: (1, 0)))),
+        (id: "rock-7-25", template: "rock", at: (7, 25), repeat: Some((columns: 28, rows: 1, step: (1, 0)))),
+        (id: "ore-35-25", template: "ore", at: (35, 25), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "rock-37-25", template: "rock", at: (37, 25), repeat: Some((columns: 3, rows: 1, step: (1, 0)))),
+        (id: "rock-0-26", template: "rock", at: (0, 26), repeat: Some((columns: 2, rows: 1, step: (1, 0)))),
+        (id: "ore-2-26", template: "ore", at: (2, 26)),
+        (id: "rock-3-26", template: "rock", at: (3, 26), repeat: Some((columns: 37, rows: 1, step: (1, 0)))),
+        (id: "rock-0-27", template: "rock", at: (0, 27), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-28", template: "rock", at: (0, 28), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "rock-0-29", template: "rock", at: (0, 29), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
     ],
 )

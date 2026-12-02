@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes the game worlds too big to keep by hand: the platformer's
-level, the race track (D-65) and the ants' field (D-71). Each is drawn as a map, kept as a
+level, the race track (D-65), the ants' field (D-71) and the dwarf
+colony's cave (D-75). Each is drawn as a map, kept as a
 comment at the top of its world file, and written out as entities and
 template instances, a row's run of equal tiles as one repeated
 instance. Edit the map here, not the world file.
@@ -300,8 +301,82 @@ def ants():
     return world("ants", comment, rows, entities, instances)
 
 
+def colony():
+    """The dwarf colony's cave, 40 by 30, and a row of readouts below it:
+    rock round a cavern, with veins of gold ore in the rock (D-75)."""
+    width, height = 40, 30
+    grid = [["#"] * width for _ in range(height)]
+    for y in range(11, 19):
+        for x in range(15, 25):
+            grid[y][x] = "."
+    # Veins: short wandering runs of ore from fixed starts, by a small
+    # fixed generator so the map is the same every time it is made.
+    state = 7
+
+    def next_value(n):
+        nonlocal state
+        state = (state * 1103515245 + 12345) % (1 << 31)
+        return (state >> 16) % n
+
+    starts = [(26, 14), (12, 12), (19, 9), (21, 21), (31, 6), (6, 5), (33, 23), (7, 24), (29, 17), (10, 17)]
+    steps = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1)]
+    for x, y in starts:
+        for _ in range(7):
+            if 0 < x < width - 1 and 0 < y < height - 1 and grid[y][x] == "#":
+                grid[y][x] = "$"
+            dx, dy = steps[next_value(len(steps))]
+            x, y = x + dx, y + dy
+    dwarves = [(18, 15), (19, 15), (20, 15), (21, 15), (22, 15)]
+    needs = [(300, 200, 900), (800, 1100, 200), (100, 600, 1500), (1000, 400, 600), (500, 1300, 1800)]
+    pool = [(16, 12), (17, 12), (16, 13), (17, 13)]
+    beds = [(23, 12), (23, 14), (23, 16)]
+    mushrooms = [(17, 17), (19, 17), (21, 17)]
+    market = (20, 12)
+    for tile, places in [("d", dwarves), ("w", pool), ("b", beds), ("m", mushrooms), ("M", [market])]:
+        for x, y in places:
+            assert grid[y][x] == ".", (x, y)
+            grid[y][x] = tile
+    rows = ["".join(r) for r in grid]
+    entities = [
+        '(id: "colony", components: {"Colony": {}})',
+    ]
+    entities += [f'(id: "number-{i}", components: {{"Number": {{"source": Int({i})}}}})' for i in range(4)]
+    entities += [
+        f'(id: "dwarf-{i}", at: ({x}, {y}), components: {{"Dwarf": {{}}, "Needs": {{"thirst": Int({t}), "hunger": Int({h}), '
+        f'"tiredness": Int({r})}}, "Purse": {{"gold": Int(10)}}, "Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, '
+        f'"Destination": {{}}, {POSITION}}})'
+        for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs))
+    ]
+    entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Water": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
+    entities += [f'(id: "bed-{i}", at: ({x}, {y}), components: {{"Bed": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(beds)]
+    entities += [f'(id: "mushroom-{i}", at: ({x}, {y}), components: {{"Food": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(mushrooms)]
+    entities.append(
+        f'(id: "market", at: {market}, components: {{"Market": {{"stock": Int(6), "price": Int(3), "restock": Int(600)}}, '
+        f'"Sale": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})'
+    )
+    entities += [f'(id: "icon-{i}", at: ({1 + 8 * i}, {height}), components: {{"Icon": {{"kind": Int({i})}}, {POSITION}}})' for i in range(4)]
+    instances = [
+        f'(id: "readout-{i}", template: "readout", at: ({2 + 8 * i}, {height}), repeat: Some((columns: 5, rows: 1, step: (1, 0))), '
+        f'set: {{"Readout": {{"source": Int({i})}}}})'
+        for i in range(4)
+    ]
+    for y, row in enumerate(rows):
+        for x, tile, length in runs(row, joins="#$"):
+            if tile in "#$":
+                template = "rock" if tile == "#" else "ore"
+                instances.append(f'(id: "{template}-{x}-{y}", template: "{template}", at: ({x}, {y}){repeat(length)})')
+    comment = [
+        f"The dwarf colony, {width} by {height}: # rock, $ gold ore, . the cavern, d dwarves,",
+        "w the pool, b beds, m mushrooms, M the trader's stall. Below the cave:",
+        "rock mined, gold in the dwarves' purses, the price of a meal and the",
+        "meals the stall has. The dwarves start with different needs so they",
+        "do not all stop work at once, and with ten gold each.",
+    ]
+    return world("colony", comment, rows, entities, instances)
+
+
 def main():
-    for name, make in [("platformer", platformer), ("race", race), ("ants", ants)]:
+    for name, make in [("platformer", platformer), ("race", race), ("ants", ants), ("colony", colony)]:
         with open(f"packages/games/{name}/data/world.ron", "w") as file:
             file.write(make())
 

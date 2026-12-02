@@ -23,6 +23,7 @@
         (name: "font-B", color: (75, 75, 72, 80)),
         (name: "font-T", color: (41, 41, 40, 44)),
         (name: "font-Q", color: (64, 64, 61, 68)),
+        (name: "coin", color: (104, 86, 26, 112)),
         (name: "dwarf-mine", color: (56, 43, 44, 89)),
         (name: "dwarf-drink", color: (53, 50, 52, 92)),
         (name: "dwarf-eat", color: (57, 46, 28, 85)),
@@ -31,6 +32,9 @@
         (name: "bed", color: (84, 46, 43, 129)),
         (name: "mushroom", color: (49, 20, 18, 60)),
         (name: "stone", color: (96, 84, 72, 255)),
+        (name: "ore", color: (104, 90, 72, 255)),
+        (name: "market", color: (105, 67, 53, 149)),
+        (name: "meal", color: (33, 22, 13, 46)),
     ],
     groups: {
         "readout": ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"],

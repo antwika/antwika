@@ -1,15 +1,22 @@
 //! The dwarf colony: dwarves that grow thirsty, hungry and tired, and see
-//! to the worst need past its limit by walking to water, a mushroom or a
-//! free bed; otherwise they mine the nearest rock they can reach. Mined
-//! rock opens the cave and now and then turns up a mushroom.
+//! to the worst need past its limit by walking to water, a meal or a
+//! free bed; otherwise they mine, gold ore first if they can reach some.
+//! Mined rock opens the cave and now and then turns up a mushroom; mined
+//! ore pays the miner in gold. A hungry dwarf that can pay buys a meal at
+//! the trader's stall, which brings meals in slowly and charges more the
+//! fewer it has left; one that cannot eats a mushroom if there is one
+//! (D-75).
 //!
-//! The colony decides; the shared systems do the rest (D-70). Its two
+//! The colony decides; the shared systems do the rest (D-70). Its three
 //! systems:
 //!
 //! - `needs` raises each dwarf's thirst, hunger and tiredness, and lowers
 //!   them while it drinks, eats or sleeps.
 //! - `tasks` picks each dwarf's task and where it heads, mines rock and
-//!   eats mushrooms, and keeps the colony's numbers.
+//!   ore, pays for meals and eats mushrooms, and keeps the colony's
+//!   numbers. What it buys at the stall it notes in the stall's Sale.
+//! - `market` keeps the stall: takes what was sold off its stock and into
+//!   its till, brings in a meal now and then, and sets the price.
 //!
 //! The shared `walk` moves the dwarves to where `tasks` sends them,
 //! `place` draws everything and `readout` shows the numbers. Settings
@@ -35,7 +42,7 @@ use antwika_domain::storage::ColumnRef;
 use common_components::grid::{Grid, beside, reached};
 use common_components::rules::{entity, split, value_mut};
 use common_components::{Destination, Food, Number, Position, Solid, Tile, Walker, Wall};
-use components::{Bed, Colony, Dwarf, Needs, Water};
+use components::{Bed, Colony, Dwarf, Market, Needs, Ore, Purse, Sale, Water};
 
 /// Tasks.
 const MINE: u32 = 0;
@@ -54,6 +61,49 @@ const SIP: u32 = 25;
 const REST: u32 = 5;
 /// One mined tile in this many turns up a mushroom.
 const MUSHROOM_ODDS: u32 = 12;
+/// Gold a mined tile of ore pays.
+const ORE_GOLD: u32 = 6;
+/// The most meals the stall has, and ticks between two it brings in.
+const MAX_STOCK: u32 = 6;
+const RESTOCK: u32 = 600;
+/// A meal's price with the stall full, and how much more each meal
+/// short of full makes it.
+const BASE_PRICE: u32 = 3;
+const SCARCITY: u32 = 2;
+
+/// What a meal costs with `stock` meals left.
+fn price(stock: u32) -> u32 {
+    MAX_STOCK
+        .saturating_sub(stock)
+        .saturating_mul(SCARCITY)
+        .saturating_add(BASE_PRICE)
+}
+
+/// The market kernel.
+pub struct Trade;
+
+impl CpuKernel for Trade {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let sales = kernel.read(0);
+        let [markets] = kernel.writes() else {
+            return Err(1);
+        };
+        for (slot, value) in markets.entries() {
+            let mut market = Market::read(value);
+            let sale = sales.get(slot).map_or(Sale::default(), Sale::read);
+            market.stock = market.stock.saturating_sub(sale.meals);
+            market.till = market.till.saturating_add(sale.gold);
+            market.restock = market.restock.saturating_sub(1);
+            if market.restock == 0 {
+                market.stock = market.stock.saturating_add(1).min(MAX_STOCK);
+                market.restock = RESTOCK;
+            }
+            market.price = price(market.stock);
+            market.write(value);
+        }
+        Ok(())
+    }
+}
 
 /// The needs kernel.
 pub struct SeeToNeeds;
@@ -129,6 +179,7 @@ impl CpuKernel for Tasks {
             kernel.read(6),
             kernel.read(7),
         );
+        let (ores, markets) = (kernel.read(8), kernel.read(9));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut grid = Grid::new(width, height);
@@ -139,7 +190,18 @@ impl CpuKernel for Tasks {
         let pools = tiles_of(waters.slots, tiles);
         let bed_at = tiles_of(beds.slots, tiles);
         let mut mushrooms = tiles_of(foods.slots, tiles);
-        let [dwarves, destinations, colonies, numbers] = kernel.writes() else {
+        let ore: Vec<(i32, i32)> = tiles_of(ores.slots, tiles)
+            .into_iter()
+            .map(|(_, tile)| tile)
+            .collect();
+        // The stall: where it is, and what it has and asks this tick.
+        let stall = tiles_of(markets.slots, tiles)
+            .into_iter()
+            .next()
+            .and_then(|(slot, tile)| Some((slot, tile, Market::read(markets.get(slot)?))));
+        let mut stock = stall.map_or(0, |(_, _, market)| market.stock);
+        let mut sold = Sale::default();
+        let [dwarves, destinations, colonies, numbers, purses, sales] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
@@ -169,6 +231,12 @@ impl CpuKernel for Tasks {
                 continue;
             };
             let need = needs.get(slot).map_or(Needs::default(), Needs::read);
+            let purse = value_mut(purses, slot);
+            let mut gold = purse.as_deref().map_or(0, |words| Purse::read(words).gold);
+            // A meal at the stall, if the dwarf can pay for one.
+            let meal = stall
+                .filter(|(_, _, market)| stock > 0 && purse.is_some() && gold >= market.price)
+                .map(|(_, tile, market)| (tile, market.price));
             let mut dwarf = Dwarf::read(value);
             let mut target = Destination::read(target_words);
             let here = (walker.x, walker.y);
@@ -182,7 +250,7 @@ impl CpuKernel for Tasks {
             };
             // The worst need past its limit takes over from mining.
             if dwarf.task == MINE {
-                called_for(&need, !mushrooms.is_empty())
+                called_for(&need, meal.is_some() || !mushrooms.is_empty())
                     .into_iter()
                     .for_each(|task| stop(&mut dwarf, &mut target, task));
             }
@@ -193,31 +261,38 @@ impl CpuKernel for Tasks {
                     .any(|&(other, claim)| other != slot && claim == tile)
             };
             // A target that went away, or none yet: the nearest free one.
+            let at_stall = target.set && stall.is_some_and(|(_, tile, _)| tile == at);
             let gone = match dwarf.task {
                 MINE => !rock.iter().any(|(_, tile)| *tile == at),
-                EAT => !mushrooms.iter().any(|(_, tile)| *tile == at),
+                EAT => !at_stall && !mushrooms.iter().any(|(_, tile)| *tile == at),
                 _ => !target.set,
             };
             if gone {
                 let free = |tiles: &[(u32, (i32, i32))], tile: (i32, i32)| {
                     tiles.iter().any(|(_, at)| *at == tile) && !taken(tile)
                 };
+                // The nearest free rock it can mine, of those `worth` it.
+                let dig = |worth: &dyn Fn((i32, i32)) -> bool| {
+                    let fits = |tile: (i32, i32), stand| {
+                        worth(tile) && inner(tile) && beside(tile, stand) && !taken(tile)
+                    };
+                    grid.route(here, |stand| {
+                        rock.iter().any(|(_, tile)| fits(*tile, stand))
+                    })
+                    .and_then(|(_, stand)| {
+                        rock.iter()
+                            .map(|(_, tile)| *tile)
+                            .find(|tile| fits(*tile, stand))
+                    })
+                };
                 let found = match dwarf.task {
-                    MINE => grid
-                        .route(here, |stand| {
-                            rock.iter().any(|(_, tile)| {
-                                inner(*tile) && beside(*tile, stand) && !taken(*tile)
-                            })
-                        })
-                        .and_then(|(_, stand)| {
-                            rock.iter()
-                                .map(|(_, tile)| *tile)
-                                .find(|tile| inner(*tile) && beside(*tile, stand) && !taken(*tile))
-                        }),
+                    // Ore it can reach first, then any rock.
+                    MINE => dig(&|tile| ore.contains(&tile)).or_else(|| dig(&|_| true)),
                     DRINK => pools.first().map(|(_, pool)| *pool),
-                    EAT => grid
-                        .route(here, |tile| free(&mushrooms, tile))
-                        .map(|(_, tile)| tile),
+                    EAT => meal.map(|(tile, _)| tile).or_else(|| {
+                        grid.route(here, |tile| free(&mushrooms, tile))
+                            .map(|(_, tile)| tile)
+                    }),
                     _ => grid
                         .route(here, |tile| free(&bed_at, tile))
                         .map(|(_, tile)| tile),
@@ -230,15 +305,34 @@ impl CpuKernel for Tasks {
                 dwarf.progress = 0;
             }
             let at = (target.x, target.y);
+            let at_stall = target.set && stall.is_some_and(|(_, tile, _)| tile == at);
             dwarf.working = target.set && reached(&grid, here, at);
             if dwarf.working {
                 dwarf.progress = dwarf.progress.saturating_add(1);
+            }
+            // At the stall, a meal is paid for before it is eaten; one
+            // the dwarf can no longer pay for is not eaten.
+            let paying = dwarf.task == EAT && at_stall && dwarf.progress == 1;
+            if paying {
+                match meal {
+                    Some((_, cost)) => {
+                        gold = gold.saturating_sub(cost);
+                        stock = stock.saturating_sub(1);
+                        sold.meals = sold.meals.saturating_add(1);
+                        sold.gold = sold.gold.saturating_add(cost);
+                    }
+                    None => stop(&mut dwarf, &mut target, MINE),
+                }
             }
             match dwarf.task {
                 MINE if dwarf.progress >= DIG => {
                     for (mined, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
                         commands.push(PluginCommand::Despawn(entity(generations, mined)));
                         colony.mined = colony.mined.saturating_add(1);
+                        if ore.contains(&tile) {
+                            gold = gold.saturating_add(ORE_GOLD);
+                            colony.gold = colony.gold.saturating_add(ORE_GOLD);
+                        }
                         if random_u32(seed, tick, mined, 0).is_multiple_of(MUSHROOM_ODDS) {
                             fresh = fresh.saturating_add(1);
                             commands.push(PluginCommand::Spawn(vec![
@@ -273,13 +367,25 @@ impl CpuKernel for Tasks {
             }
             dwarf.write(value);
             target.write(target_words);
+            purse
+                .into_iter()
+                .for_each(|words| Purse { gold }.write(words));
         }
         colony.write(state);
+        stall
+            .and_then(|(slot, _, _)| value_mut(sales, slot))
+            .into_iter()
+            .for_each(|words| sold.write(words));
+        let held = purses
+            .values
+            .chunks(Purse::WORDS)
+            .map(|words| u64::from(Purse::read(words).gold))
+            .sum();
         let shown = [
             u64::from(colony.mined),
-            u64::try_from(mushrooms.len())
-                .unwrap_or(0)
-                .saturating_add(fresh),
+            held,
+            u64::from(stall.map_or(0, |(_, _, market)| market.price)),
+            u64::from(stock),
         ];
         for (_, value) in numbers.entries() {
             let mut number = Number::read(value);
@@ -298,13 +404,13 @@ impl CpuKernel for Tasks {
 
 /// The components `tasks` spawns mushrooms with, by their place after
 /// its writes.
-const SPAWN_FOOD: u32 = 4;
-const SPAWN_TILE: u32 = 5;
-const SPAWN_POSITION: u32 = 6;
+const SPAWN_FOOD: u32 = 6;
+const SPAWN_TILE: u32 = 7;
+const SPAWN_POSITION: u32 = 8;
 
 static NEEDS_READS: [FfiStr; 1] = [FfiStr::new(Dwarf::NAME)];
 static NEEDS_WRITES: [FfiStr; 1] = [FfiStr::new(Needs::NAME)];
-static TASKS_READS: [FfiStr; 8] = [
+static TASKS_READS: [FfiStr; 10] = [
     FfiStr::new(Needs::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -313,19 +419,25 @@ static TASKS_READS: [FfiStr; 8] = [
     FfiStr::new(Water::NAME),
     FfiStr::new(Bed::NAME),
     FfiStr::new(Food::NAME),
+    FfiStr::new(Ore::NAME),
+    FfiStr::new(Market::NAME),
 ];
-static TASKS_WRITES: [FfiStr; 4] = [
+static TASKS_WRITES: [FfiStr; 6] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Destination::NAME),
     FfiStr::new(Colony::NAME),
     FfiStr::new(Number::NAME),
+    FfiStr::new(Purse::NAME),
+    FfiStr::new(Sale::NAME),
 ];
+static MARKET_READS: [FfiStr; 1] = [FfiStr::new(Sale::NAME)];
+static MARKET_WRITES: [FfiStr; 1] = [FfiStr::new(Market::NAME)];
 static TASKS_SPAWNS: [FfiStr; 3] = [
     FfiStr::new(Food::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Position::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 13] = [
+static SCHEMAS: [SchemaEntry; 17] = [
     Dwarf::SCHEMA,
     Needs::SCHEMA,
     Colony::SCHEMA,
@@ -339,8 +451,12 @@ static SCHEMAS: [SchemaEntry; 13] = [
     Food::SCHEMA,
     Number::SCHEMA,
     Position::SCHEMA,
+    Ore::SCHEMA,
+    Purse::SCHEMA,
+    Market::SCHEMA,
+    Sale::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 2] = [
+static SYSTEMS: [SystemEntry; 3] = [
     SystemEntry {
         name: FfiStr::new("needs"),
         reads: FfiSlice::new(&NEEDS_READS),
@@ -356,6 +472,14 @@ static SYSTEMS: [SystemEntry; 2] = [
         spawns: FfiSlice::new(&TASKS_SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Tasks>,
+    },
+    SystemEntry {
+        name: FfiStr::new("market"),
+        reads: FfiSlice::new(&MARKET_READS),
+        writes: FfiSlice::new(&MARKET_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<Trade>,
     },
 ];
 
@@ -383,7 +507,7 @@ mod tests {
 
     #[test]
     fn fail_without_their_written_columns_and_tasks_wait_for_a_colony() {
-        for index in 0..2 {
+        for index in 0..3 {
             assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
         }
         let mut writes = empty(&[
@@ -391,8 +515,10 @@ mod tests {
             Destination::WORDS,
             Colony::WORDS,
             Number::WORDS,
+            Purse::WORDS,
+            Sale::WORDS,
         ]);
-        let reads: Vec<_> = (0..8).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..10).map(|_| column(0, &[])).collect();
         run_system(system(1).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -413,16 +539,59 @@ mod tests {
 
     #[test]
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
-        let colony = Colony { mined: 0 }.to_words();
+        let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..8).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..10).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
             column(Colony::WORDS as u32, &[(1, &colony)]),
             column(Number::WORDS as u32, &[]),
+            column(Purse::WORDS as u32, &[]),
+            column(Sale::WORDS as u32, &[]),
         ];
         run_system(system(1).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
+    }
+
+    #[test]
+    fn the_stall_sells_off_its_stock_brings_more_in_and_prices_by_it() {
+        let market = |stock, restock| {
+            Market {
+                stock,
+                price: 0,
+                till: 0,
+                restock,
+            }
+            .to_words()
+        };
+        let sale = Sale { meals: 2, gold: 9 }.to_words();
+        // Stall 0 sold two meals; stall 1, full, brings one in, which it
+        // has no room for.
+        let reads = [column(Sale::WORDS as u32, &[(0, &sale)])];
+        let mut writes = [column(
+            Market::WORDS as u32,
+            &[(0, &market(5, 10)), (1, &market(MAX_STOCK, 1))],
+        )];
+        run_system(system(2).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
+        let read = |slot| Market::read(writes[0].get(slot).unwrap());
+        assert_eq!(
+            read(0),
+            Market {
+                stock: 3,
+                price: BASE_PRICE + 3 * SCARCITY,
+                till: 9,
+                restock: 9
+            }
+        );
+        assert_eq!(
+            read(1),
+            Market {
+                stock: MAX_STOCK,
+                price: BASE_PRICE,
+                till: 0,
+                restock: RESTOCK
+            }
+        );
     }
 }

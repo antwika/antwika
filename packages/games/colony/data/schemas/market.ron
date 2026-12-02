@@ -1,0 +1,7 @@
+// The trader's stall: the meals it has, what one costs now, the gold it
+// has taken, and ticks until it brings another meal. A meal costs more
+// the fewer the stall has left (D-75).
+(name: "Market", version: 1, fields: [
+    (name: "stock", kind: U32), (name: "price", kind: U32),
+    (name: "till", kind: U32), (name: "restock", kind: U32),
+])

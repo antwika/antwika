@@ -1,2 +1,3 @@
-// The colony: how many rock tiles its dwarves have mined.
-(name: "Colony", version: 1, fields: [(name: "mined", kind: U32)])
+// The colony: how many rock tiles its dwarves have mined, and how much
+// gold they have dug out of the ore among them.
+(name: "Colony", version: 2, fields: [(name: "mined", kind: U32), (name: "gold", kind: U32)])

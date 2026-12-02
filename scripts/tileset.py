@@ -421,11 +421,57 @@ def stone():
     return tile
 
 
+def ore():
+    """Stone with gold in it."""
+    tile = stone()
+    gold, glint = (230, 180, 50, 255), (255, 235, 140, 255)
+    for x, y in [(3, 3), (4, 3), (4, 4), (10, 2), (11, 3), (7, 7), (8, 7), (8, 8), (12, 10), (13, 10), (3, 11), (4, 12), (9, 13), (10, 13)]:
+        tile[y][x] = gold
+    for x, y in [(4, 3), (8, 7), (12, 10)]:
+        tile[y][x] = glint
+    return tile
+
+
+def market():
+    """The trader's stall: a striped awning over a counter."""
+    tile = blank()
+    red, white, wood, dark = (200, 50, 50, 255), (240, 235, 220, 255), (150, 100, 55, 255), (100, 65, 35, 255)
+    for y in range(1, 6):
+        for x in range(1, 15):
+            tile[y][x] = red if (x // 2) % 2 == 0 else white
+    for x in range(1, 15):
+        tile[6][x] = red if x % 2 == 0 else (0, 0, 0, 0)
+    for y in range(6, 15):
+        tile[y][2] = tile[y][13] = dark
+    for y in range(10, 15):
+        for x in range(2, 14):
+            tile[y][x] = wood if y > 10 else dark
+    for x, color in [(5, (220, 60, 60, 255)), (8, (240, 200, 60, 255)), (11, (90, 170, 80, 255))]:
+        tile[9][x] = tile[9][x + 1] = color
+    return tile
+
+
+def meal():
+    """A bowl of stew."""
+    tile = blank()
+    for y in range(8, 13):
+        for x in range(3 + (y - 8) // 2, 13 - (y - 8) // 2):
+            tile[y][x] = (170, 110, 60, 255)
+    for x in range(3, 13):
+        tile[8][x] = (200, 120, 50, 255)
+    for x, y in [(6, 4), (7, 3), (9, 5), (10, 4)]:
+        tile[y][x] = (230, 230, 230, 255)
+    return tile
+
+
 COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep"])] + [
     ("water", water()),
     ("bed", bed()),
     ("mushroom", mushroom()),
     ("stone", stone()),
+    ("ore", ore()),
+    ("market", market()),
+    ("meal", meal()),
 ]
 
 def sprite(rows, palette):
