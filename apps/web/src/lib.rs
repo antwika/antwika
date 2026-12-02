@@ -56,6 +56,7 @@ pub fn host() -> StaticHost {
             logic_gates_segment_display::descriptor,
         )
         .with("common_input", common_input::descriptor)
+        .with("common_systems", common_systems::descriptor)
         .with("game_pong", game_pong::descriptor)
         .with("game_breakout", game_breakout::descriptor)
         .with("game_snake", game_snake::descriptor)

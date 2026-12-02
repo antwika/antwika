@@ -1,0 +1,2 @@
+// A thing drawn where the View shows it rather than where it is.
+(name: "Scrolls", version: 1, fields: [])

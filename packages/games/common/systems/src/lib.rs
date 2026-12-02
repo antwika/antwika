@@ -1,0 +1,151 @@
+//! The systems games share, one plugin of five (D-70). Each owns the
+//! components it writes; a game drives them through the components it
+//! writes itself:
+//!
+//! - `place` draws things where they are: Position from a Body, a Walker
+//!   or a Tile, less the View for things that Scroll, hidden ones out of
+//!   sight.
+//! - `walk` moves each Walker a step at a time toward its Destination,
+//!   the shortest way round Solid tiles.
+//! - `physics` moves each Body by its Velocity, which its Motor and
+//!   Gravity change, and stops it against Solid tiles, noting the
+//!   Contact.
+//! - `camera` keeps the View on the body that is Followed.
+//! - `readout` shows each Number on the readouts of its source.
+#![deny(
+    clippy::float_arithmetic,
+    clippy::as_conversions,
+    clippy::arithmetic_side_effects
+)]
+
+mod camera;
+mod physics;
+mod place;
+mod readout;
+mod walk;
+
+use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
+use antwika_abi::kernel::run_kernel;
+use antwika_abi::{ABI_VERSION, export_plugin};
+use common_components::{
+    Body, Contact, Destination, Follow, Gravity, Hide, Motor, Number, Position, Readout, Scrolls,
+    Solid, Tile, Velocity, View, Walker,
+};
+
+pub use physics::{advance, span};
+
+static PLACE_READS: [FfiStr; 6] = [
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Scrolls::NAME),
+    FfiStr::new(View::NAME),
+    FfiStr::new(Hide::NAME),
+];
+static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
+static WALK_READS: [FfiStr; 3] = [
+    FfiStr::new(Destination::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Tile::NAME),
+];
+static WALK_WRITES: [FfiStr; 1] = [FfiStr::new(Walker::NAME)];
+static PHYSICS_READS: [FfiStr; 4] = [
+    FfiStr::new(Motor::NAME),
+    FfiStr::new(Gravity::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Tile::NAME),
+];
+static PHYSICS_WRITES: [FfiStr; 3] = [
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+];
+static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body::NAME)];
+static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
+static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
+static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
+static SCHEMAS: [SchemaEntry; 16] = [
+    Body::SCHEMA,
+    Contact::SCHEMA,
+    Destination::SCHEMA,
+    Follow::SCHEMA,
+    Gravity::SCHEMA,
+    Hide::SCHEMA,
+    Motor::SCHEMA,
+    Number::SCHEMA,
+    Position::SCHEMA,
+    Readout::SCHEMA,
+    Scrolls::SCHEMA,
+    Solid::SCHEMA,
+    Tile::SCHEMA,
+    Velocity::SCHEMA,
+    View::SCHEMA,
+    Walker::SCHEMA,
+];
+static SYSTEMS: [SystemEntry; 5] = [
+    SystemEntry {
+        name: FfiStr::new("place"),
+        reads: FfiSlice::new(&PLACE_READS),
+        writes: FfiSlice::new(&PLACE_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<place::Place>,
+    },
+    SystemEntry {
+        name: FfiStr::new("walk"),
+        reads: FfiSlice::new(&WALK_READS),
+        writes: FfiSlice::new(&WALK_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<walk::Walk>,
+    },
+    SystemEntry {
+        name: FfiStr::new("physics"),
+        reads: FfiSlice::new(&PHYSICS_READS),
+        writes: FfiSlice::new(&PHYSICS_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<physics::Physics>,
+    },
+    SystemEntry {
+        name: FfiStr::new("camera"),
+        reads: FfiSlice::new(&CAMERA_READS),
+        writes: FfiSlice::new(&CAMERA_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<camera::Camera>,
+    },
+    SystemEntry {
+        name: FfiStr::new("readout"),
+        reads: FfiSlice::new(&READOUT_READS),
+        writes: FfiSlice::new(&READOUT_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<readout::ShowNumbers>,
+    },
+];
+
+export_plugin!(PluginDescriptor {
+    abi_version: ABI_VERSION,
+    name: FfiStr::new("common_systems"),
+    version: FfiStr::new(env!("CARGO_PKG_VERSION")),
+    schemas: FfiSlice::new(&SCHEMAS),
+    systems: FfiSlice::new(&SYSTEMS),
+});
+
+#[cfg(test)]
+pub(crate) mod testing {
+    use antwika_host_static::load_alone;
+    use antwika_ports::system::System;
+    use std::sync::Arc;
+
+    /// One of the plugin's systems, by name.
+    pub fn system(name: &str) -> Arc<dyn System> {
+        load_alone(super::descriptor)
+            .unwrap()
+            .systems
+            .into_iter()
+            .find(|system| system.descriptor().name == name)
+            .unwrap()
+    }
+}

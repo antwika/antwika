@@ -1,0 +1,9 @@
+// What a body's driver asks of the physics system: the speed across to
+// reach (`goal`) and how much nearer it gets each tick (`accel`); a
+// jump of `jump` tiles a tick upward if it stands on something; while
+// `cut` is above 0, no faster upward than that; and `launch`, above 0, an
+// upward speed it gets at once, floor or not.
+(name: "Motor", version: 1, fields: [
+    (name: "goal", kind: Fx), (name: "accel", kind: Fx),
+    (name: "jump", kind: Fx), (name: "cut", kind: Fx), (name: "launch", kind: Fx),
+])

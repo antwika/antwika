@@ -1,0 +1,3 @@
+// A box that moves with fixed-point precision: its left edge and top,
+// and its width and height, in tiles. The physics system moves it.
+(name: "Body", version: 1, fields: [(name: "x", kind: Fx), (name: "y", kind: Fx), (name: "w", kind: Fx), (name: "h", kind: Fx)])

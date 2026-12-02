@@ -1,0 +1,3 @@
+// The first column and row in view; the camera system moves it, and
+// things that Scroll are drawn less this.
+(name: "View", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32)])

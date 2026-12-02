@@ -1,0 +1,4 @@
+// Where a thing that does not move by itself is, in tiles: a rock, a
+// block, a coin. Things that move have a Walker or a Body instead; the
+// place system draws each where it is (D-70).
+(name: "Tile", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32)])

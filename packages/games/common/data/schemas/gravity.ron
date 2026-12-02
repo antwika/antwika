@@ -1,0 +1,2 @@
+// How hard a body falls: speed gained a tick, and the fastest it falls.
+(name: "Gravity", version: 1, fields: [(name: "pull", kind: Fx), (name: "max", kind: Fx)])

@@ -1,0 +1,2 @@
+// A body's speed in tiles a tick, as the physics system last moved it.
+(name: "Velocity", version: 1, fields: [(name: "vx", kind: Fx), (name: "vy", kind: Fx)])

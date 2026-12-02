@@ -1,0 +1,3 @@
+// A number to show: the readouts of `source` show it, from its low and
+// high words.
+(name: "Number", version: 1, fields: [(name: "source", kind: U32), (name: "low", kind: U32), (name: "high", kind: U32)])

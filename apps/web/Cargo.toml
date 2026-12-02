@@ -18,6 +18,7 @@ antwika-shell.workspace = true
 antwika-storage-web.workspace = true
 game-breakout.workspace = true
 common-input.workspace = true
+common-systems.workspace = true
 game-pong.workspace = true
 game-snake.workspace = true
 game-gems.workspace = true

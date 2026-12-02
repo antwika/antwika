@@ -99,6 +99,7 @@ dependencies = [
  "antwika-test-kit",
  "antwika-use-cases",
  "common-input",
+ "common-systems",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -167,6 +168,7 @@ dependencies = [
  "antwika-shell",
  "antwika-storage-fs",
  "common-input",
+ "common-systems",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -236,6 +238,7 @@ dependencies = [
  "antwika-storage-fs",
  "antwika-use-cases",
  "common-input",
+ "common-systems",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -361,6 +364,7 @@ dependencies = [
  "antwika-shell",
  "antwika-storage-web",
  "common-input",
+ "common-systems",
  "console_error_panic_hook",
  "game-breakout",
  "game-colony",
@@ -656,6 +660,18 @@ dependencies = [
 
 [[package]]
 name = "common-input"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "common-components",
+]
+
+[[package]]
+name = "common-systems"
 version = "0.1.0"
 dependencies = [
  "antwika-abi",

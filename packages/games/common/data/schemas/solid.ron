@@ -1,0 +1,3 @@
+// A tile nothing walks into or passes through: walkers go round it and
+// bodies stop against it.
+(name: "Solid", version: 1, fields: [])

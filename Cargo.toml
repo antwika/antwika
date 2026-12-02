@@ -28,6 +28,7 @@ members = [
     "packages/games/logic-gates/systems/segment-display",
     "packages/games/common/components",
     "packages/games/common/input",
+    "packages/games/common/systems",
     "packages/games/pong",
     "packages/games/breakout",
     "packages/games/snake",
@@ -69,6 +70,7 @@ logic-gates-components = { path = "packages/games/logic-gates/components" }
 game-breakout = { path = "packages/games/breakout" }
 common-components = { path = "packages/games/common/components" }
 common-input = { path = "packages/games/common/input" }
+common-systems = { path = "packages/games/common/systems" }
 game-pong = { path = "packages/games/pong" }
 game-snake = { path = "packages/games/snake" }
 game-sudoku = { path = "packages/games/sudoku" }

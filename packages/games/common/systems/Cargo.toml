@@ -1,0 +1,27 @@
+[package]
+name = "common-systems"
+description = "The systems games share, as a plugin: placing, walking, physics, the camera and readouts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Exports the C entry point; on when built as a native plugin.
+export = []
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+common-components.workspace = true
+
+[dev-dependencies]
+antwika-host-static.workspace = true
+antwika-ports.workspace = true
+antwika-test-kit.workspace = true
+
+[lints]
+workspace = true

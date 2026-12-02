@@ -1,0 +1,2 @@
+// The body the camera keeps in view.
+(name: "Follow", version: 1, fields: [])
