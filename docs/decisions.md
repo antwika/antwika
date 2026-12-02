@@ -881,6 +881,43 @@ above; the ones that change a decision say so.
   purses, the till and the last tick's sale hold what the dwarves
   started with and all that was mined.
 
+### D-76 Bodies of parts, and things held in hands
+
+- **Date:** 2026-12-02
+- **Decision:** A creature is a body made of parts, and what it carries
+  are things, each an entity, handled the way bodies handle things.
+  - **Parts.** A hand is an entity Attached to its body as a part, with
+    a Hand. A body has as many hands as are attached to it: none, two
+    or many.
+  - **Things** have an Attached: loose on their Tile, held in a hand,
+    or inside a Container. A hand holds one thing. `place` draws a held
+    thing where its holder is and hides one shut inside a container.
+  - **Acts.** A creature's mind asks each hand, through its Grip, to
+    take a thing or to put what it holds into a container, into another
+    hand, or on the ground. The shared `grasp` system, the only one
+    that moves things, does it if the body can, and says in the hand's
+    Deed whether it did. A hand takes what lies within reach, or what is
+    inside a container it can get at: one within reach that no one
+    holds, or one another hand of the same body holds. So a coin comes
+    out of a held purse only with two hands, one holding the purse. A
+    thing is handed over into an empty hand of a body within reach.
+  - **In the colony** each dwarf holds its purse of coins in one hand
+    and its pick in the other, and mines only with the pick in hand.
+    Mined ore drops coins; the miner puts its pick down, takes the
+    coins up one at a time into its purse, and takes the pick again. To
+    buy a meal it takes coins from its purse one at a time and puts them
+    in the till; the trader, a body with hands too, takes a meal from
+    its larder and hands it to the dwarf, which eats it from its hand.
+    The till, larder and every coin are things; the gold of D-75 is now
+    coins, not a number.
+- **Why:** The owner asked for creatures composed of parts, two-handed
+  dwarves, and physical handling: a dwarf without hands cannot carry,
+  and taking a coin from a purse takes two hands.
+- **Consequence:** Every handling takes a tick to ask and a tick to see
+  done, so paying for a meal takes several ticks a coin. Spawns that
+  are exactly alike are one spawn (D-10), so the coins dug from one
+  tile at once carry a `mark` that tells them apart.
+
 ## Open questions
 
 - **The license** (D-33).
