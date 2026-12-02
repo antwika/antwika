@@ -1,0 +1,3 @@
+// What a character is called (D-93): the `index` of its name in the
+// names the colony's appearance lists, which its sheet shows.
+(name: "Name", version: 1, fields: [(name: "index", kind: U32)])

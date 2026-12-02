@@ -7,7 +7,7 @@ use antwika_ports::plugin_host::PluginError;
 use antwika_runtime::Runtime;
 use antwika_shell::{
     Action, Assets, Controls, Framing, Input, KeyName, Pointer, RuntimeLoader, SPEEDS, Session,
-    View, load_assets, screenshot,
+    View, load_assets, screenshot, sheet,
 };
 use antwika_storage_fs::{FsData, FsStorage};
 use antwika_test_kit::MemoryData;
@@ -488,4 +488,94 @@ fn a_press_let_go_in_place_clicks_and_one_moved_far_drags() {
     pointer.moved((30.0, 10.0));
     assert_eq!(pointer.release(), None, "a drag");
     assert_eq!(pointer.at(), (30.0, 10.0));
+}
+
+#[test]
+fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let session = session_at(colony, dir.path(), host);
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let screen = (1000, 700);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut view = View::new(
+        device.clone(),
+        queue,
+        format,
+        &assets,
+        session.world(),
+        screen,
+    )
+    .unwrap();
+    let mut controls = Controls::new(session);
+    // The middle of a tile on screen.
+    let pixel = |view: &View, (x, y): (f32, f32)| {
+        let camera = view.camera;
+        (
+            (x + 0.5 - camera.center.0) * camera.zoom + screen.0 as f32 / 2.0,
+            (y + 0.5 - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
+        )
+    };
+    // Rock picks nothing; the first dwarf, at (18, 15), is Dorna.
+    assert!(controls.handle(Input::Click(pixel(&view, (1.0, 1.0))), &mut view, screen));
+    assert_eq!(view.picked(), None);
+    assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
+    let picked = view.picked().unwrap();
+    let inspect = assets.appearance.inspect.as_ref().unwrap();
+    let lines: Vec<String> = sheet(controls.session.world(), inspect, picked)
+        .unwrap()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert_eq!(lines[0], "Dorna");
+    for line in [
+        "Task: mining",
+        "hand: purse",
+        "  10 coin",
+        "hand: pick",
+        "With: nobody",
+    ] {
+        assert!(lines.contains(&line.to_string()), "{line:?} in {lines:?}");
+    }
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("Energy: 2800/3000")),
+        "{lines:?}"
+    );
+    // Drawn over the world.
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: screen.0,
+            height: screen.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    view.draw(
+        controls.session.world(),
+        &target.create_view(&Default::default()),
+        screen,
+        1.0,
+    );
+    // Escape puts the sheet away, and then quits.
+    assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
+    assert_eq!(view.picked(), None);
+    view.draw(
+        controls.session.world(),
+        &target.create_view(&Default::default()),
+        screen,
+        1.0,
+    );
+    assert!(!controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
 }

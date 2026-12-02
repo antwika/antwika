@@ -317,6 +317,7 @@ dependencies = [
  "antwika-test-kit",
  "common-input",
  "common-systems",
+ "game-colony",
  "game-snake",
  "logic-gates-nand",
  "logic-gates-segment-display",

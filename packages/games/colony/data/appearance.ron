@@ -32,4 +32,43 @@
         (component: "Chunk", tile: "stone"),
     ],
     background: (74, 60, 48),
+    // A click on a dwarf or the trader shows its sheet (D-93).
+    inspect: Some((
+        select: ["Dwarf", "Trader"],
+        names: [
+            (component: "Name", field: "index", values: ["Dorna", "Brakk", "Helvi", "Torgun", "Masa", "Odelia"]),
+            (component: "Limb", field: "kind", values: ["head", "neck", "chest", "belly", "hips", "upper arm", "forearm", "thigh", "shin"]),
+            (component: "Hand", name: "hand"),
+            (component: "Foot", name: "foot"),
+            (component: "Mouth", name: "mouth"),
+            (component: "Eye", name: "eye"),
+            (component: "Ear", name: "ear"),
+            (component: "Heart", name: "heart"),
+            (component: "Stomach", name: "stomach"),
+            (component: "Purse", name: "purse"),
+            (component: "Pick", name: "pick"),
+            (component: "Coin", name: "coin"),
+            (component: "Food", name: "mushroom"),
+            (component: "Meal", name: "meal"),
+            (component: "Key", name: "key"),
+        ],
+        sections: [
+            (title: "Vitals", rows: Fields([
+                (label: "Energy", component: "Energy", fields: [(field: "amount", then: "/"), (field: "most")]),
+                (label: "Water", component: "Water", fields: [(field: "amount", then: "/"), (field: "most")]),
+                (label: "Rest", component: "Rest", fields: [(field: "amount", then: "/"), (field: "most", then: " "), (field: "asleep", values: ["", "asleep"])]),
+                (label: "Mood", component: "Mood", fields: [(field: "level")]),
+                (label: "Company", component: "Chatter", fields: [(field: "company", then: "/"), (field: "most")]),
+            ])),
+            (title: "Doing", rows: Fields([
+                (label: "Task", component: "Dwarf", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking"], then: " "), (field: "working", values: ["", "(at it)"])]),
+                (label: "With", component: "Dwarf", fields: [(field: "aid")]),
+            ])),
+            (title: "Injuries", rows: Parts(component: "Health", fields: [(field: "amount", then: "/"), (field: "most")], less: Some(("amount", "most")))),
+            (title: "Carrying", rows: Held),
+            (title: "Feelings", rows: Refers(component: "Regard", by: "who", fields: [(field: "whom", then: " "), (field: "warmth")])),
+            (title: "Heard", rows: Refers(component: "Heard", by: "who", fields: [(field: "speaker", then: ": "), (field: "topic", values: ["", "news of", "help!", "chat", "gossip of"], then: " "), (field: "about")], newest: "said", last: 4)),
+            (title: "Said", rows: Refers(component: "Utterance", by: "speaker", fields: [(field: "topic", values: ["", "news of", "help!", "chat", "gossip of"], then: " "), (field: "about")], newest: "said", last: 3)),
+        ],
+    )),
 )

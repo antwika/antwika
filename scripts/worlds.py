@@ -414,7 +414,7 @@ def colony():
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]})}}, "Mood": {{}}, '
             f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, '
-            f'"Exertion": {{}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
+            f'"Exertion": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True)
@@ -444,7 +444,7 @@ def colony():
         f'(id: "larder", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(6)}}, {TILE}}})',
         f'(id: "till", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(100000)}}, '
         f'"Lock": {{"key": {ref("till-key")}, "slot": Bool(true)}}, {TILE}}})',
-        f'(id: "trader", at: ({mx}, {my}), components: {{"Trader": {{}}, {TILE}, {POSITION}}})',
+        f'(id: "trader", at: ({mx}, {my}), components: {{"Trader": {{}}, "Name": {{"index": Int(5)}}, {TILE}, {POSITION}}})',
     ]
     entities += anatomy("trader", False)
     entities.append(thing("till-key", market, '"Key": {}', "trader-hand-1", 2))
@@ -501,7 +501,8 @@ def colony():
         "fat on the belly and thighs, for when the blood runs low (D-91). Each",
         "hears with two ears, and the dwarves talk: they tell where food and",
         "coins lie, cry for help when spent, and seek a friend's company,",
-        "gossiping now and then (D-92).",
+        "gossiping now and then (D-92). Each has a name, and a sheet a click",
+        "shows (D-93).",
     ]
     return world("colony", comment, rows, entities, instances)
 
