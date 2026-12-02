@@ -949,6 +949,40 @@ above; the ones that change a decision say so.
   things a mind could choose to do; the colony's dwarves do none of
   them yet. A dwarf with no hands goes hungry unless another feeds it.
 
+### D-78 Seeing, remembering, and knowing what is one's own
+
+- **Date:** 2026-12-02
+- **Decision:** Minds decide from what their bodies have perceived, not
+  from the world.
+  - **Perception.** A body sees with its Eye parts: things within its
+    sight, six tiles in the colony, that nothing solid stands between,
+    lying or held there, and, within its reach, inside containers not
+    locked against it. Without eyes it sees nothing. By touch it knows
+    what its own parts hold and what is inside what they hold.
+  - **Memory.** A new shared `perceive` system keeps a Recall entity for
+    each thing a body has seen: where, how it was attached and to what,
+    and when. A body that looks where it remembers a thing, and does not
+    see it there, marks the memory gone; a gone memory of a thing that
+    is not its own is forgotten.
+  - **Ownership** is a memory marked `mine`, not a field: the Dwarf no
+    longer names its purse and pick. A dwarf starts out knowing where
+    its own things are; one that finds its pick or purse gone searches
+    round where it last saw it until it sees it again.
+  - **In the colony** dwarves know the coins in their purses, the coins
+    lying near them and the mushrooms they have seen only by perceiving
+    them, and the trader serves meals it has seen in its larder. The
+    cave itself (rock, ore, water, beds, the stall) and the price of a
+    meal are still known without looking, and a dwarf that has paid
+    still tells the trader so.
+- **Why:** The owner asked that dwarves keep track of their things as
+  bodies would: by seeing and remembering, so that a thing out of sight
+  can be lost, looked for and found.
+- **Consequence:** A memory trails the world by two ticks: one to see,
+  one to decide. A dwarf believes its purse holds the coins it last saw
+  there, so a theft from a purse it is not holding goes unnoticed until
+  it looks inside. Every body with eyes looks at every thing each tick,
+  which costs more as things multiply.
+
 ## Open questions
 
 - **The license** (D-33).
