@@ -419,11 +419,25 @@ def colony():
         f'set: {{"Readout": {{"source": Int({i})}}}})'
         for i in range(4)
     ]
-    for y, row in enumerate(rows):
-        for x, tile, length in runs(row, joins="#$"):
-            if tile in "#$":
-                template = "rock" if tile == "#" else "ore"
-                instances.append(f'(id: "{template}-{x}-{y}", template: "{template}", at: ({x}, {y}){repeat(length)})')
+    # The rock and the gold ore as the bits of 16 by 16 chunks (D-84): a
+    # bit for each tile, set where there is rock, or ore; past the cave's
+    # edge, which is rock all round, nothing.
+    def chunk_rows(cx, cy, marks):
+        words = []
+        for row in range(16):
+            y, bits = cy * 16 + row, 0
+            for column in range(16):
+                x = cx * 16 + column
+                if y < height and x < width and rows[y][x] in marks:
+                    bits |= 1 << column
+            words.append(f'"row{row}": Int({bits})')
+        return ", ".join(words)
+
+    for cy in range((height + 15) // 16):
+        for cx in range((width + 15) // 16):
+            at = f'"cx": Int({cx}), "cy": Int({cy})'
+            entities.append(f'(id: "chunk-{cx}-{cy}", components: {{"Chunk": {{{at}, {chunk_rows(cx, cy, "#$")}}}}})')
+            entities.append(f'(id: "lode-{cx}-{cy}", components: {{"Lode": {{{at}, {chunk_rows(cx, cy, "$")}}}}})')
     comment = [
         f"The dwarf colony, {width} by {height}: # rock, $ gold ore, . the cavern, d dwarves,",
         "w the pool, b beds, m mushrooms, M the trader's stall. Below the cave:",

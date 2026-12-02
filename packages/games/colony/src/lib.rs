@@ -54,7 +54,7 @@ pub mod components {
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
-use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
+use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
@@ -62,12 +62,13 @@ use antwika_domain::storage::ColumnRef;
 use common_components::grid::{Grid, beside, in_sight, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
 use common_components::rules::{entity, split, value_mut};
+use common_components::terrain::{SIDE, Terrain, set_rock};
 use common_components::{
-    Attached, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Hide, Lie, Mouth,
-    Number, Position, Recall, Rest, Solid, Tile, Walker, Wall, Water,
+    Attached, Chunk, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Hide, Lie,
+    Mouth, Number, Position, Recall, Rest, Size, Solid, Tile, Walker, Water,
 };
 use components::{
-    Bed, Coin, Colony, Dwarf, Face, Fond, Key, Market, Meal, Mood, Ore, Pick, Pool, Purse, Regard,
+    Bed, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool, Purse, Regard,
     Temper, Trader,
 };
 use std::collections::BTreeMap;
@@ -231,11 +232,18 @@ impl CpuKernel for Sprout {
         if !tick.is_multiple_of(SPROUT_EVERY) || foods.slots.len() >= MOST_MUSHROOMS {
             return Ok(());
         }
-        let taken: Vec<(i32, i32)> = tiles_of(solids.slots, tiles)
-            .into_iter()
-            .chain(tiles_of(foods.slots, tiles))
-            .map(|(_, tile)| tile)
-            .collect();
+        let ground = Terrain::new(
+            kernel.read(3),
+            solids.slots,
+            tiles,
+            kernel.read(4),
+            &[],
+            None,
+        );
+        let foods = tiles_of(foods.slots, tiles);
+        let taken = |(x, y): (i32, i32)| {
+            !ground.open((x, y, 0)) || foods.iter().any(|&(_, food)| food == (x, y))
+        };
         // A few tries at a tile inside the border, open and bare.
         let spot = (0..8).find_map(|attempt| {
             let random = random_u32(seed, tick, attempt, 2);
@@ -245,7 +253,7 @@ impl CpuKernel for Sprout {
                     .saturating_add(1)
             };
             let tile = (pick(random & 0xffff, width), pick(random >> 16, height));
-            (!taken.contains(&tile)).then_some(tile)
+            (!taken(tile)).then_some(tile)
         });
         let empty = Energy {
             amount: 0,
@@ -277,6 +285,38 @@ impl CpuKernel for Sprout {
 
 /// The tasks kernel.
 pub struct Tasks;
+
+/// The tiles of the first level whose bits are set in a column of
+/// chunk-shaped bits, rows from `rows` on, each with the slot it is in.
+/// The cave's chunks set no bits past its edge.
+fn bits(column: &mut WriteColumn<'_>, rows: usize) -> Vec<(u32, (i32, i32))> {
+    let mut set = Vec::new();
+    for (slot, words) in column.entries() {
+        let [cx, cy, z] = [0, 1, 2].map(|i| words.get(i).copied().unwrap_or(0).cast_signed());
+        let level = words.get(rows..).unwrap_or_default().iter().take(16);
+        for (row, &bits) in level.enumerate().filter(|_| z == 0) {
+            for bit in (0..16).filter(|&bit| bits >> bit & 1 == 1) {
+                let x = cx.saturating_mul(SIDE).saturating_add(bit);
+                let y = cy
+                    .saturating_mul(SIDE)
+                    .saturating_add(i32::try_from(row).unwrap_or(0));
+                set.push((slot, (x, y)));
+            }
+        }
+    }
+    set
+}
+
+/// Clears the bit of `tile` in chunk-shaped bits whose rows start at
+/// `rows`.
+fn clear_bit(words: &mut [u32], rows: usize, tile: (i32, i32)) {
+    let row = usize::try_from(tile.1.rem_euclid(SIDE)).unwrap_or(0);
+    let bit = u32::try_from(tile.0.rem_euclid(SIDE)).unwrap_or(0);
+    words
+        .get_mut(rows.saturating_add(row))
+        .into_iter()
+        .for_each(|bits| *bits &= !(1u32 << bit));
+}
 
 /// Where the entities of `slots` are, by their Tile.
 fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
@@ -401,11 +441,9 @@ impl CpuKernel for Tasks {
             walkers,
             solids,
             tiles,
-            rocks,
             pool_marks,
             beds,
             foods,
-            ores,
             markets,
             attached,
             deeds,
@@ -421,7 +459,7 @@ impl CpuKernel for Tasks {
             rests,
             tempers,
         ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
@@ -445,7 +483,6 @@ impl CpuKernel for Tasks {
         for (_, tile) in tiles_of(solids.slots, tiles) {
             grid.set_blocked(tile, true);
         }
-        let mut rock = tiles_of(rocks.slots, tiles);
         let pools = tiles_of(pool_marks.slots, tiles);
         let water_in = |slot: u32| {
             waters
@@ -473,10 +510,6 @@ impl CpuKernel for Tasks {
                 ))
             })
             .sum();
-        let ore: Vec<(i32, i32)> = tiles_of(ores.slots, tiles)
-            .into_iter()
-            .map(|(_, tile)| tile)
-            .collect();
         let stall = tiles_of(markets.slots, tiles)
             .into_iter()
             .next()
@@ -501,10 +534,23 @@ impl CpuKernel for Tasks {
             lies,
             moods,
             regards,
+            chunks,
+            lodes,
         ] = kernel.writes()
         else {
             return Err(1);
         };
+        // Rock and ore within the cave, on its one level, by the slot of
+        // the chunk or lode each is in (D-84).
+        let mut rock = bits(chunks, 4);
+        let ore: Vec<(i32, i32)> = bits(lodes, 3).into_iter().map(|(_, tile)| tile).collect();
+        let lode_of: BTreeMap<(i32, i32), u32> = bits(lodes, 3)
+            .into_iter()
+            .map(|(slot, tile)| (tile, slot))
+            .collect();
+        for &(_, tile) in &rock {
+            grid.set_blocked(tile, true);
+        }
         let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
             return Ok(());
         };
@@ -1104,8 +1150,19 @@ impl CpuKernel for Tasks {
             }
             match dwarf.task {
                 MINE if dwarf.progress >= DIG => {
-                    for (mined, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
-                        commands.push(PluginCommand::Despawn(entity(generations, mined)));
+                    for (chunk, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
+                        value_mut(chunks, chunk).into_iter().for_each(|words| {
+                            set_rock(words, (tile.0, tile.1, 0), false);
+                        });
+                        lode_of
+                            .get(&tile)
+                            .and_then(|&lode| value_mut(lodes, lode))
+                            .into_iter()
+                            .for_each(|words| clear_bit(words, 3, tile));
+                        // What turns up is the tile's own luck.
+                        let mined =
+                            u32::try_from(tile.1.saturating_mul(width).saturating_add(tile.0))
+                                .unwrap_or(0);
                         colony.mined = colony.mined.saturating_add(1);
                         // A thing lying on the mined tile, with `more`.
                         let lying = |kind, words, more: &[(u32, Vec<u32>)]| {
@@ -1275,13 +1332,13 @@ impl CpuKernel for Tasks {
 const WRITE_REGARD: u32 = 9;
 /// The components `tasks` spawns mushrooms and coins with, by their
 /// place after its writes.
-const SPAWN_FOOD: u32 = 10;
-const SPAWN_COIN: u32 = 11;
-const SPAWN_ATTACHED: u32 = 12;
-const SPAWN_TILE: u32 = 13;
-const SPAWN_POSITION: u32 = 14;
-const SPAWN_ENERGY: u32 = 15;
-const SPAWN_GROW: u32 = 16;
+const SPAWN_FOOD: u32 = 12;
+const SPAWN_COIN: u32 = 13;
+const SPAWN_ATTACHED: u32 = 14;
+const SPAWN_TILE: u32 = 15;
+const SPAWN_POSITION: u32 = 16;
+const SPAWN_ENERGY: u32 = 17;
+const SPAWN_GROW: u32 = 18;
 /// The components `market` spawns meals with.
 const TRADE_MEAL: u32 = 1;
 const TRADE_ATTACHED: u32 = 2;
@@ -1290,16 +1347,14 @@ const TRADE_POSITION: u32 = 4;
 const TRADE_ENERGY: u32 = 5;
 const TRADE_GROW: u32 = 6;
 
-static TASKS_READS: [FfiStr; 23] = [
+static TASKS_READS: [FfiStr; 21] = [
     FfiStr::new(Water::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
-    FfiStr::new(Wall::NAME),
     FfiStr::new(Pool::NAME),
     FfiStr::new(Bed::NAME),
     FfiStr::new(Food::NAME),
-    FfiStr::new(Ore::NAME),
     FfiStr::new(Market::NAME),
     FfiStr::new(Attached::NAME),
     FfiStr::new(Deed::NAME),
@@ -1315,7 +1370,7 @@ static TASKS_READS: [FfiStr; 23] = [
     FfiStr::new(Rest::NAME),
     FfiStr::new(Temper::NAME),
 ];
-static TASKS_WRITES: [FfiStr; 10] = [
+static TASKS_WRITES: [FfiStr; 12] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Destination::NAME),
     FfiStr::new(Colony::NAME),
@@ -1326,6 +1381,8 @@ static TASKS_WRITES: [FfiStr; 10] = [
     FfiStr::new(Lie::NAME),
     FfiStr::new(Mood::NAME),
     FfiStr::new(Regard::NAME),
+    FfiStr::new(Chunk::NAME),
+    FfiStr::new(Lode::NAME),
 ];
 static TASKS_SPAWNS: [FfiStr; 7] = [
     FfiStr::new(Food::NAME),
@@ -1365,11 +1422,11 @@ static SCHEMAS: [SchemaEntry; 39] = [
     Destination::SCHEMA,
     Solid::SCHEMA,
     Tile::SCHEMA,
-    Wall::SCHEMA,
+    Chunk::SCHEMA,
     Food::SCHEMA,
     Number::SCHEMA,
     Position::SCHEMA,
-    Ore::SCHEMA,
+    Lode::SCHEMA,
     Market::SCHEMA,
     Attached::SCHEMA,
     Deed::SCHEMA,
@@ -1387,10 +1444,12 @@ static SCHEMAS: [SchemaEntry; 39] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SPROUT_READS: [FfiStr; 3] = [
+static SPROUT_READS: [FfiStr; 5] = [
     FfiStr::new(Food::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
+    FfiStr::new(Chunk::NAME),
+    FfiStr::new(Size::NAME),
 ];
 static SPROUT_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Food::NAME),
@@ -1482,8 +1541,10 @@ mod tests {
             Lie::WORDS,
             Mood::WORDS,
             Regard::WORDS,
+            Chunk::WORDS,
+            Lode::WORDS,
         ]);
-        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
         run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -1526,7 +1587,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
@@ -1538,6 +1599,8 @@ mod tests {
             column(Lie::WORDS as u32, &[]),
             column(Mood::WORDS as u32, &[]),
             column(Regard::WORDS as u32, &[]),
+            column(Chunk::WORDS as u32, &[]),
+            column(Lode::WORDS as u32, &[]),
         ];
         run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);

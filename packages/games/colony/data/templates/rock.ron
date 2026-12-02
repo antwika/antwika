@@ -1,5 +1,0 @@
-// One tile of rock: drawn as a wall, solid until mined.
-(
-    name: "rock",
-    entities: [(id: "rock", components: {"Wall": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
-)

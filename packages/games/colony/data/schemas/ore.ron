@@ -1,2 +1,0 @@
-// A rock tile with gold in it: mining it pays the miner (D-75).
-(name: "Ore", version: 1, fields: [])

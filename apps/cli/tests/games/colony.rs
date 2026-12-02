@@ -32,6 +32,14 @@ fn levels(world: &World, kind: &str) -> Vec<u32> {
         .collect()
 }
 
+/// The tiles of rock in the cave's chunks (D-84).
+fn rock(world: &World) -> u32 {
+    values(world, "Chunk")
+        .iter()
+        .map(|(_, chunk)| chunk[4..20].iter().map(|row| row.count_ones()).sum::<u32>())
+        .sum()
+}
+
 /// Each dwarf's energy.
 fn energies(world: &World) -> Vec<u32> {
     levels(world, "Energy")
@@ -129,7 +137,7 @@ fn dwarves(world: &World) -> Vec<(u32, u32, u32)> {
 #[test]
 fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let (mut world, schedule) = start("colony", None);
-    let walls = count(&world, "Wall");
+    let walls = rock(&world);
     let dwarves_count = count(&world, "Dwarf");
     let mut tasks = vec![[false; 5]; dwarves_count];
     // The lowest each dwarf's energy, water and rest fell.
@@ -161,7 +169,7 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     );
     let colony = values(&world, "Colony")[0].1.clone();
     let (mined, dug) = (colony[0], colony[1]);
-    assert_eq!(count(&world, "Wall"), walls - mined as usize);
+    assert_eq!(rock(&world), walls - mined);
     // Coins were dug and gathered, and none came from nowhere or went
     // nowhere; with mushrooms growing free, few if any were spent.
     assert!(dug > 0);
@@ -306,10 +314,9 @@ fn meals_cost_more_as_the_larder_empties_and_the_trader_brings_more() {
     // With nobody able to pay, no coins and no ore to dig them from, the
     // trader brings meals into a larder of two, one every 600 ticks, and
     // the price falls as it fills.
-    let sold_off = ["meal-2", "meal-3", "meal-4", "meal-5", "coin-"]
+    let sold_off = ["meal-2", "meal-3", "meal-4", "meal-5", "coin-", "lode-"]
         .iter()
-        .fold(colony_world(), |world, gone| without(&world, gone))
-        .replace(r#"template: "ore""#, r#"template: "rock""#);
+        .fold(colony_world(), |world, gone| without(&world, gone));
     let (world, schedule) = start("colony", Some(&sold_off));
     let world = run(world, &schedule, vec![], 2);
     assert_eq!((stock(&world), market(&world)[0]), (2, 11));
@@ -481,12 +488,11 @@ fn each_dwarf_has_its_own_temper_mood_and_regard_for_the_others() {
 #[test]
 fn hardship_sours_a_mood() {
     // Starving, with no food in the cave and nothing to buy it with.
-    let world = ["mushroom-", "coin-", "meal-"]
+    let world = ["mushroom-", "coin-", "meal-", "lode-"]
         .iter()
         .fold(starving(&colony_world()), |world, gone| {
             without(&world, gone)
-        })
-        .replace(r#"template: "ore""#, r#"template: "rock""#);
+        });
     let (world, schedule) = start("colony", Some(&world));
     let world = run(world, &schedule, vec![], 300);
     let moods: Vec<i32> = values(&world, "Mood")

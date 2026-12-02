@@ -1,8 +1,9 @@
 // How the dwarf colony is drawn: each dwarf's face and, near a friend,
 // a heart over everything (D-83); dwarves under them, each showing its
 // task, and the trader over its stall; then the things that can be
-// carried, which a dwarf holding them stands in front of; ore over the
-// rock it is in; mined ground is the background.
+// carried, which a dwarf holding them stands in front of; under it all,
+// the ground: ore over the rock it is in, from the bits of the cave's
+// chunks (D-84); mined ground is the background.
 (
     position: "Position",
     tileset: "tilesets/colony.ron",
@@ -19,12 +20,14 @@
         (component: "Pick", field: "", on: "mining-pick"),
         (component: "Purse", field: "", on: "purse"),
         (component: "Market", field: "", on: "market"),
-        (component: "Ore", field: "", on: "ore"),
         (component: "Bed", field: "", on: "bed"),
         (component: "Pool", field: "", on: "water"),
-        (component: "Wall", field: "", on: "stone"),
         (component: "Icon", field: "kind", values: ["stone", "coin", "meal", "market"]),
         (component: "Readout", field: "glyph", group: "readout"),
+    ],
+    terrain: [
+        (component: "Lode", tile: "ore"),
+        (component: "Chunk", tile: "stone"),
     ],
     background: (74, 60, 48),
 )
