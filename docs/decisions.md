@@ -1193,6 +1193,73 @@ above; the ones that change a decision say so.
   stand in each other's way. A world with no chunks has no chart: its
   walkers search all of it, as before.
 
+### D-86 A world's lineage, and what kernels keep between ticks
+
+- **Date:** 2026-12-02
+- **Decision:** Every world has a lineage, a number no other world in
+  the process has: a new world gets a new one, and so does every copy
+  of a world, a world restored after a failed tick among them, since it
+  is a copy. The lineage is no part of the world's state: worlds equal
+  in all else are equal, and snapshots do not hold it. Each kernel call
+  is given its world's lineage, which made this ABI version 6.
+  - **A memo** lets a kernel keep what it works out from a world under
+    the world's lineage, to use again the next tick. It holds the four
+    worlds used last and forgets the one used longest ago.
+  - **The rule:** what a kernel keeps must never change what it
+    computes. It keeps only what it can work out again from the world,
+    and checks it against the world before using it. A kernel that
+    finds nothing kept, after a restore, a load or in another process,
+    computes the same, only more slowly.
+- **Why:** A vast world cannot be read whole every tick. Walk needs the
+  ground and its chart from one tick to the next, and without a place
+  to keep them it rebuilt both from every chunk each tick (D-85).
+- **Consequence:** Replays and snapshots stay deterministic, as kernels
+  may not depend on what they kept. A forked or restored world starts
+  cold and is slower for a tick or so. Tests run each system call as a
+  world of its own unless they name a lineage.
+
+### D-87 Finding the way in tiers of regions
+
+- **Date:** 2026-12-02
+- **Decision:** Walk charts the ground itself, in tiers, and keeps the
+  chart in its memo (D-86). This replaces the chart system and its Hop
+  and Charted entities, and the searches back from a goal over the
+  whole chart (D-85).
+  - **The ground** walk keeps is brought up to date each tick by
+    comparing the chunks' bits and the solid things and stairs on them
+    with what it read the tick before. A change makes walk forget what
+    it charted of that chunk and those beside, above and below it.
+  - **Tiers.** A chunk's gates that its hops join make its regions,
+    tier 1. An area of tier 2 is four by four chunks and four levels
+    deep, of tier 3 four of those each way, and of tier 4 four of
+    those: its regions are the regions below joined by the ways between
+    them inside it. Each region has a tile standing for it and its ways
+    out of its area.
+  - **A plan** climbs the tiers until the walker and its goal share a
+    region, or else searches the highest tier for the way to the goal's
+    region, and then comes down: at each tier it searches only the
+    regions within the first two of the way above it, for the way into
+    the second. At the bottom it searches the gates of two regions, and
+    the walker heads for the farthest of the next few that it can walk
+    straight to. What one plan searches depends on the size of the
+    areas, not of the world.
+  - **Charting** is done when a plan first needs it, and only what it
+    needs, then kept until the ground changes.
+- **Why:** The owner asked how this scales to deep worlds, such as 64
+  levels, and then for the fixes: keeping the chart between ticks, a
+  coarser map of regions above the chunks, and a search that heads for
+  the stairs.
+- **Consequence:** A test sends walkers down sixty-four levels joined
+  by a few stairs each, and every one arrives. Another, following a
+  plan from the top of sixty-four levels of 64 by 64 tiles to the
+  bottom, charts each chunk once, and no plan searches more than a few
+  hundred regions and gates. Ways are good, not shortest: costs between
+  regions are reckoned from the tiles standing for them. The first plan
+  across a vast new world charts what it crosses then and there, which
+  is slow once. A kept chart is lost when the world is copied or
+  restored. Solid things are still read whole each tick, as is the
+  chunks' column, if only to compare it.
+
 ## Open questions
 
 - **The license** (D-33).
