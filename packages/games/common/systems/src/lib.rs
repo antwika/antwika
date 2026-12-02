@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of seven (D-70). Each owns the
+//! The systems games share, one plugin of eight (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -17,6 +17,8 @@
 //! - `grasp` carries out what hands are asked to do: take a thing, put
 //!   it in a container, a hand, a mouth or on the ground, as bodies can
 //!   (D-76, D-77).
+//! - `perceive` keeps what each body remembers of things, from what it
+//!   sees with its eyes and holds (D-78).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -26,6 +28,7 @@
 mod camera;
 mod grasp;
 mod paddles;
+mod perceive;
 mod physics;
 mod place;
 mod readout;
@@ -35,9 +38,9 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Follow, Gravity, Grip, Hand,
-    Held, Hide, Kick, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Scrolls, Size, Solid,
-    Tile, Velocity, View, Walker,
+    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Eye, Follow, Gravity, Grip,
+    Hand, Held, Hide, Kick, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Recall, Scrolls,
+    Size, Solid, Tile, Velocity, View, Walker,
 };
 
 pub use physics::{advance, span};
@@ -92,7 +95,17 @@ static GRASP_WRITES: [FfiStr; 3] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Deed::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 28] = [
+static PERCEIVE_READS: [FfiStr; 7] = [
+    FfiStr::new(Eye::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Size::NAME),
+    FfiStr::new(Lock::NAME),
+];
+static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
+static SCHEMAS: [SchemaEntry; 30] = [
     Held::SCHEMA,
     Paddle::SCHEMA,
     Bouncy::SCHEMA,
@@ -121,8 +134,10 @@ static SCHEMAS: [SchemaEntry; 28] = [
     Deed::SCHEMA,
     Mouth::SCHEMA,
     Lock::SCHEMA,
+    Eye::SCHEMA,
+    Recall::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 7] = [
+static SYSTEMS: [SystemEntry; 8] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -178,6 +193,14 @@ static SYSTEMS: [SystemEntry; 7] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<grasp::Grasp>,
+    },
+    SystemEntry {
+        name: FfiStr::new("perceive"),
+        reads: FfiSlice::new(&PERCEIVE_READS),
+        writes: FfiSlice::new(&PERCEIVE_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<perceive::Perceive>,
     },
 ];
 

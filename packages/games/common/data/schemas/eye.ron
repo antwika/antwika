@@ -1,0 +1,3 @@
+// A part a body sees with (D-78). A body with none sees nothing, and
+// knows only what it holds.
+(name: "Eye", version: 1, fields: [])
