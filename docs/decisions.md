@@ -486,6 +486,47 @@ above; the ones that change a decision say so.
   crates; the apps with a screen use the C tables. Plugin schema hashes
   are checked when the engine adds a plugin, not when composing.
 
+### D-58 Games claim keys, and key events reach systems as input
+
+- **Date:** 2026-12-02
+- **Decision:** A composition's `inputs` map key names (`ArrowLeft`,
+  `Space`, `w`) to input kinds. While a game claims a key, pressing it
+  sends an input event with the word 1 and releasing it the word 0,
+  stamped with the tick about to run (D-13), instead of the key's camera
+  or session action. The events cross the engine table as `push_input`
+  (ABI 3). The session keeps the events since the last save or load, and
+  a replay pushes them into the replaying instance.
+- **Why:** The arcade games need held keys; claiming only the keys a game
+  names leaves every other control as it was.
+- **Consequence:** A game's keys hide the arrow-key panning while it
+  runs; the mouse still pans.
+
+### D-59 Appearances can redraw every entity each frame
+
+- **Date:** 2026-12-02
+- **Decision:** An appearance with `dynamic: true` draws every entity that
+  has a position and a matching rule where it is now, each frame, inside
+  fixed `bounds`. A rule with an empty `field` marks an entity that is
+  always drawn with its `on` tile, and `size` lets one entity cover
+  several tiles. Wires are not drawn in a dynamic scene.
+- **Why:** The logic-gate scene places each entity once and only relights
+  tiles; balls, paddles and snakes move, spawn and despawn.
+
+### D-60 Pong, breakout and snake as arcade prototypes
+
+- **Date:** 2026-12-02
+- **Decision:** A second game package, `packages/games/arcade`, holds
+  three games that are not built from gates. Each game is one system
+  plugin that writes everything it moves, so every component keeps one
+  writer (D-21); an `input` plugin turns key events into a `Held`
+  bitmask; shared rules (paddle movement) live in `arcade-components`.
+  Speeds are fixed point (D-08), and randomness comes from the seeded
+  RNG (D-10).
+- **Why:** The owner asked for prototypes of more games, to try the
+  engine beyond circuits.
+- **Consequence:** The host turns a plugin's spawn components into the
+  world's component order, so a plugin can list them in its own order.
+
 ## Open questions
 
 - **The license** (D-33).

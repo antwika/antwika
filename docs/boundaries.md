@@ -30,6 +30,8 @@ table drops that prefix.
 | `test-kit` | `packages/test-kit` | Running one system, data in memory; dev only |
 | `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
 | `logic-gates-*` | `packages/games/logic-gates/systems/*` | The game's systems, one plugin each |
+| `arcade-components` | `packages/games/arcade/components` | The arcade games' generated component types and shared rules |
+| `arcade-*` | `packages/games/arcade/systems/*` | Input, pong, breakout and snake, one plugin each (D-60) |
 | `xtask` | `xtask` | Build and check tasks |
 
 The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`. The
@@ -151,10 +153,12 @@ snapshot, and write a delta: what changed since the last delta. A delta
 is the whole snapshot after creating or loading an instance or after a
 tick that spawned or removed something, and otherwise only the tick and
 the values of the columns systems wrote, which is what an app needs each
-frame. Adding the delta made this ABI version 2. The composition library exports `antwika_composition_v1`,
-returning a `CompositionApi` whose `compose` reads files through a
-`DataVtable` and writes tick 0's snapshot and a manifest (name, plugins,
-appearance file, tick rate) as `key=value` lines. Every function reports
+frame, and queue an input event for a tick (D-58). Adding the delta
+made this ABI version 2, and input version 3. The composition library
+exports `antwika_composition_v1`, returning a `CompositionApi` whose
+`compose` reads files through a `DataVtable` and writes tick 0's
+snapshot and a manifest (name, plugins, appearance file, tick rate, the
+keys the game claims) as `key=value` lines. Every function reports
 failure with a status and a message written to a byte sink. Both tables
 start with the ABI version, which the runtime checks.
 
@@ -179,6 +183,10 @@ Composition(
     ],
 )
 ```
+
+A game that takes keys maps their names to input kinds, which its
+systems read as input events (D-58):
+`inputs: {"ArrowLeft": 0, "ArrowRight": 1, "a": 0, "d": 1}`.
 
 ### Snapshot
 

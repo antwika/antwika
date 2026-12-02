@@ -125,6 +125,14 @@ component holding the entity it reads from (`InputA`, `InputB`). A
 display segment's `SegmentInput` names a source and, optionally, its
 inverse (D-55).
 
+## Arcade prototypes
+
+- **R-42** Pong, breakout and snake must run as compositions of the
+  arcade package, each played with the keys its composition claims
+  (D-58, D-60).
+- **R-43** Their moving entities must be drawn where they are each frame
+  (D-59).
+
 ## Quality
 
 - **R-38** Every crate must have 100% line coverage (D-27).

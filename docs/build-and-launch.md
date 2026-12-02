@@ -92,6 +92,24 @@ through X11 (XWayland): WSLg's Wayland compositor drops the app's
 connection now and then, which shows as `Io error: Broken pipe`. Saves go to the working folder,
 or to `--saves <dir>`.
 
+### The arcade games
+
+Pong, breakout and snake (D-60) are compositions of the arcade package:
+
+```sh
+cargo run -p antwika-desktop --release -- \
+  --composition packages/games/arcade/compositions/pong.ron
+```
+
+`breakout.ron` and `snake.ron` start the others. The keys each game
+claims (D-58) steer it instead of panning:
+
+| Game | Keys |
+| --- | --- |
+| Pong | W and S for the left paddle, the up and down arrows for the right |
+| Breakout | The left and right arrows, or A and D |
+| Snake | The arrows, or W, A, S and D |
+
 A screenshot without a window:
 
 ```sh
@@ -139,7 +157,8 @@ cargo xtask serve        # http://localhost:8080
 ```
 
 The page runs the grid of clocks with the plugins linked in and the
-game's files built in; saves last until the page closes. It draws with
+game's files built in; `#pong`, `#breakout` and `#snake` after the
+address start an arcade game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ## Headless
