@@ -592,6 +592,38 @@ above; the ones that change a decision say so.
 - **Consequence:** Needs are plain counters with fixed limits; a dwarf
   with no mushroom in reach keeps mining until one turns up.
 
+### D-65 A platformer, a race and match three
+
+- **Date:** 2026-12-02
+- **Decision:** Three more arcade prototypes, each one system plugin:
+  - **The platformer** is a side scroller: a hero runs and jumps with
+    fixed-point speed and gravity (a jump let go of early ends lower),
+    picks up coins, empties crates by hitting them from below, and
+    stomps beetles that otherwise hurt it. A hurt hero starts the level
+    over; three hurts, the game. The level is wider than the view, and
+    the system scrolls it: every entity with a `Level` (its place in the
+    level, copied from its Position on the first tick) is drawn where
+    the view shows it, and the HUD, without one, stays put. The renderer
+    is unchanged.
+  - **The race** is top down: four cars steer in 16 directions, slow on
+    grass and bounce off barriers. Rivals steer for the next waypoint of
+    the racing line, try nearby headings when a barrier is in the way,
+    and back off one they hit. A lap counts after every waypoint and the
+    finish line; the race starts over once the player finishes.
+  - **Match three** swaps a picked gem with a neighbor; lines of three
+    clear, gems fall and new ones fall in, and lines made by falling
+    carry the chain on, scoring more each step. Four in a line leave a
+    star gem, which clears its row and column; a board with no move is
+    shuffled.
+- **Why:** The owner asked for a side scroller in the vein of the
+  classic platformers, a small racing game, and a gem-matching game, all
+  with their own original look.
+- **Consequence:** A dynamic scene draws one tile a cell (D-59), so what
+  is drawn on top hides what is under it: the race draws the tarmac as
+  the background and the grass as tiles, trees and barriers are drawn on
+  grass, and the gem under the cursor is a framed tile of its own rather
+  than a cursor drawn over it. The view scrolls a tile at a time.
+
 ## Open questions
 
 - **The license** (D-33).

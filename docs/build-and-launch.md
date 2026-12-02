@@ -94,9 +94,10 @@ or to `--saves <dir>`.
 
 ### The arcade games
 
-Pong, breakout and snake (D-60), and sudoku, castle defense, a dungeon
-generator and an idle game (D-63), and a dwarf colony (D-64), are
-compositions of the arcade package:
+Pong, breakout and snake (D-60); sudoku, castle defense, a dungeon
+generator and an idle game (D-63); a dwarf colony (D-64); and a
+platformer, a race and match three (D-65) are compositions of the arcade
+package:
 
 ```sh
 cargo run -p antwika-desktop --release -- \
@@ -104,8 +105,9 @@ cargo run -p antwika-desktop --release -- \
 ```
 
 `breakout.ron`, `snake.ron`, `sudoku.ron`, `defense.ron`, `dungeon.ron`,
-`idle.ron` and `colony.ron` start the others. The keys each game claims (D-58) steer
-it instead of panning:
+`idle.ron`, `colony.ron`, `platformer.ron`, `race.ron` and `gems.ron`
+start the others. The keys each game claims (D-58) steer it instead of
+panning:
 
 | Game | Keys |
 | --- | --- |
@@ -117,6 +119,9 @@ it instead of panning:
 | Dungeon | Space grows a new dungeon at once |
 | Idle | Space digs, 1 to 6 buy producers |
 | Dwarf colony | None: the dwarves look after themselves |
+| Platformer | The left and right arrows (or A and D) run, the up arrow, W or Space jumps |
+| Race | The up arrow (or W) speeds up, the down arrow (or S) brakes and backs up, the left and right arrows (or A and D) steer |
+| Match three | The arrows (or W, A, S and D) move the cursor, Space picks a gem up, an arrow then swaps it |
 
 A screenshot without a window:
 
@@ -166,8 +171,8 @@ cargo xtask serve        # http://localhost:8080
 
 The page runs the grid of clocks with the plugins linked in and the
 game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
-`#defense`, `#dungeon`, `#idle` or `#colony` after the address starts an arcade
-game instead; saves last until the page closes. It draws with
+`#defense`, `#dungeon`, `#idle`, `#colony`, `#platformer`, `#race` or
+`#gems` after the address starts an arcade game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ## Headless

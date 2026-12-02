@@ -31,7 +31,7 @@ table drops that prefix.
 | `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
 | `logic-gates-*` | `packages/games/logic-gates/systems/*` | The game's systems, one plugin each |
 | `arcade-components` | `packages/games/arcade/components` | The arcade games' generated component types and shared rules |
-| `arcade-*` | `packages/games/arcade/systems/*` | Input, pong, breakout and snake, one plugin each (D-60) |
+| `arcade-*` | `packages/games/arcade/systems/*` | The input system and each arcade game, one plugin each (D-60) |
 | `xtask` | `xtask` | Build and check tasks |
 
 The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`. The

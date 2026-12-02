@@ -137,6 +137,10 @@ inverse (D-55).
   and the dungeons must come from the seed (D-63).
 - **R-45** In the dwarf colony, every dwarf must in turn mine, drink, eat
   and sleep, and no need may grow far past its limit (D-64).
+- **R-46** The platformer's view must follow the hero through a level
+  wider than it; a race lap must count only after every waypoint; the
+  gems must never wait for a move with a line on the board or without a
+  move to make (D-65).
 
 ## Quality
 
