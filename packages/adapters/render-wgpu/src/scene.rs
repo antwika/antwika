@@ -38,6 +38,21 @@ struct Rule {
     size: (u32, u32),
 }
 
+/// A terrain rule, resolved: the component, the offsets of its `cx`,
+/// `cy`, `z` and first row, and the tile.
+#[derive(Clone, Copy, Debug)]
+struct Ground {
+    component: u32,
+    cx: usize,
+    cy: usize,
+    z: usize,
+    rows: usize,
+    tile: u16,
+}
+
+/// A chunk's side, in tiles.
+const SIDE: i64 = 16;
+
 /// A drawn entity.
 #[derive(Clone, Copy, Debug)]
 struct Drawn {
@@ -113,6 +128,8 @@ pub struct Scene {
     /// In a dynamic scene, the sprites of each layer.
     sprites: Vec<Vec<Sprite>>,
     rules: Vec<Rule>,
+    /// In a dynamic scene, the ground drawn from bits, under the rules.
+    ground: Vec<Ground>,
     drawn: Vec<Drawn>,
     rule_of_slot: Vec<Option<usize>>,
     sources: Vec<Source>,
@@ -233,6 +250,22 @@ impl Scene {
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
+        let ground = appearance
+            .terrain
+            .iter()
+            .filter(|_| appearance.dynamic)
+            .map(|rule| {
+                let at = |field| field_index(world, &rule.component, field);
+                Ok(Ground {
+                    component: at("cx")?.0,
+                    cx: at("cx")?.1,
+                    cy: at("cy")?.1,
+                    z: at("z")?.1,
+                    rows: at("row0")?.1,
+                    tile: tile(tileset, &rule.tile)?,
+                })
+            })
+            .collect::<Result<Vec<_>, SceneError>>()?;
         let slots = world.entities().generations().len();
         let mut rule_of_slot = vec![None; slots];
         let mut drawn = Vec::new();
@@ -326,7 +359,7 @@ impl Scene {
             .map(|(entity, tiles)| Source { entity, tiles })
             .collect();
         let layers = if appearance.dynamic {
-            rules.len().max(1)
+            rules.len().max(1).saturating_add(ground.len())
         } else {
             1
         };
@@ -342,6 +375,7 @@ impl Scene {
             before: BTreeMap::new(),
             sprites: vec![Vec::new(); layers],
             rules,
+            ground,
             rule_of_slot,
             wire_tiles,
             lit: vec![0; tiles],
@@ -511,6 +545,7 @@ impl Scene {
             sprites: vec![Vec::new(); self.layers.len()],
             points: BTreeMap::new(),
         };
+        self.draw_ground(world, &mut frame);
         let (id, x_offset, y_offset) = self.position;
         let Some(positions) = world.set(id) else {
             return frame;
@@ -546,7 +581,7 @@ impl Scene {
         drawn.sort_by_key(|&(rule, slot, _)| (std::cmp::Reverse(rule), slot));
         for (rule, slot, at) in drawn {
             let tile = self.tile_of(world, slot, rule);
-            let layer = self.rules.len().saturating_sub(1).saturating_sub(rule);
+            let layer = (self.layers.len().saturating_sub(1)).saturating_sub(rule);
             let (left, top) = (
                 i64::from(at[x_offset].cast_signed()),
                 i64::from(at[y_offset].cast_signed()),
@@ -590,6 +625,42 @@ impl Scene {
             }
         }
         frame
+    }
+
+    /// The ground on the level shown, on the bottom layers: each set bit
+    /// of a terrain rule's chunks, within the bounds.
+    fn draw_ground(&self, world: &World, frame: &mut Frame) {
+        let (width, height) = (i64::from(self.bounds.width), i64::from(self.bounds.height));
+        let layers = self.ground.len();
+        // Rules listed first are drawn last, on top.
+        let sets = self
+            .ground
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(index, ground)| Some((index, ground, world.set(ground.component)?)));
+        for (index, ground, set) in sets {
+            let layer = layers.saturating_sub(1).saturating_sub(index);
+            let words = usize::try_from(set.words()).unwrap_or(1).max(1);
+            for chunk in set.values().chunks(words) {
+                let word = |offset: usize| i64::from(chunk[offset].cast_signed());
+                if word(ground.z) != i64::from(self.level) {
+                    continue;
+                }
+                let (left, top) = (word(ground.cx) * SIDE, word(ground.cy) * SIDE);
+                for (row, &bits) in chunk[ground.rows..ground.rows + 16].iter().enumerate() {
+                    for bit in (0..16).filter(|bit| bits >> bit & 1 == 1) {
+                        let column = left + i64::from(bit) - i64::from(self.bounds.x);
+                        let line = top + row as i64 - i64::from(self.bounds.y);
+                        if (0..width).contains(&column) && (0..height).contains(&line) {
+                            let cell = usize::try_from(line * width + column).unwrap_or(0);
+                            frame.layers[layer][cell] = key(ground.tile);
+                            frame.top[cell] = key(ground.tile);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The topmost key of each tile in the last state [`Scene::update`]
@@ -656,7 +727,7 @@ fn bounds(points: impl Iterator<Item = (i32, i32)>) -> Bounds {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::appearance::{TileRule, parse_appearance};
+    use crate::appearance::{TerrainRule, TileRule, parse_appearance};
     use crate::tileset::parse_tileset;
     use antwika_domain::schema::{ComponentSchema, FieldKind, FieldSchema};
 
@@ -863,6 +934,7 @@ mod tests {
                 rule("Wall", "", Some((2, 1))),
                 rule("NandOut", "level", None),
             ],
+            terrain: Vec::new(),
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -959,6 +1031,7 @@ mod tests {
             position: "Position".into(),
             tileset: String::new(),
             tiles: vec![marker("Cursor", "wire-on"), marker("Wall", "nand-off")],
+            terrain: Vec::new(),
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1079,6 +1152,7 @@ mod tests {
                 group: String::new(),
                 size: None,
             }],
+            terrain: Vec::new(),
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1158,6 +1232,7 @@ mod tests {
                 group: String::new(),
                 size: None,
             }],
+            terrain: Vec::new(),
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1176,5 +1251,88 @@ mod tests {
         scene.show_level(1);
         scene.update(&world);
         assert_eq!(drawn(&scene), vec![false, true]);
+    }
+
+    #[test]
+    fn a_dynamic_scene_draws_ground_from_chunk_bits_under_everything() {
+        let mut fields = vec![
+            ("cx", FieldKind::I32),
+            ("cy", FieldKind::I32),
+            ("z", FieldKind::I32),
+        ];
+        let rows: Vec<String> = (0..16).map(|row| format!("row{row}")).collect();
+        fields.extend(rows.iter().map(|row| (row.as_str(), FieldKind::U32)));
+        let mut world = World::new(
+            vec![
+                schema(
+                    "Position",
+                    &[
+                        ("x", FieldKind::I32),
+                        ("y", FieldKind::I32),
+                        ("z", FieldKind::I32),
+                    ],
+                ),
+                schema("Wall", &[]),
+                schema("Chunk", &fields),
+                schema("Lode", &fields),
+            ],
+            0,
+        )
+        .unwrap();
+        let id = |name| world.component_id(name).unwrap();
+        let (pos, wall, chunk, lode) = (id("Position"), id("Wall"), id("Chunk"), id("Lode"));
+        // Rock at tiles 0 and 1 of the first row of chunk (0, 0), ore in
+        // tile 1; rock at 2 on level 1, and in a chunk past the bounds; a
+        // wall over tile 0.
+        let bits = |cx: u32, z: u32, row0: u32| {
+            let mut words = vec![cx, 0, z, row0];
+            words.extend([0; 15]);
+            words
+        };
+        world.spawn(vec![(chunk, bits(0, 0, 0b11))]).unwrap();
+        world.spawn(vec![(chunk, bits(0, 1, 0b100))]).unwrap();
+        world.spawn(vec![(chunk, bits(5, 0, 1))]).unwrap();
+        world.spawn(vec![(lode, bits(0, 0, 0b10))]).unwrap();
+        world
+            .spawn(vec![(pos, vec![0, 0, 0]), (wall, vec![])])
+            .unwrap();
+        let ground = |component: &str, tile: &str| TerrainRule {
+            component: component.into(),
+            tile: tile.into(),
+        };
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Wall".into(),
+                field: String::new(),
+                off: "nand-on".into(),
+                on: "nand-on".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+            }],
+            terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            bounds: Some((0, 0, 3, 1)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
+        let tiles = tileset();
+        let named = |name| key(tiles.index(name).unwrap());
+        scene.update(&world);
+        assert_eq!(scene.layers().len(), 3);
+        assert_eq!(scene.keys(), &[named("nand-on"), named("nand-off"), key(0)]);
+        assert_eq!(scene.layers()[0][..2], [named("wire-off"); 2]);
+        scene.show_level(1);
+        scene.update(&world);
+        assert_eq!(scene.keys(), &[key(0), key(0), named("wire-off")]);
+        // A terrain rule needs a chunk's fields.
+        let broken = Appearance {
+            terrain: vec![ground("Wall", "wire-off")],
+            ..appearance
+        };
+        assert!(Scene::new(&world, &broken, &tileset()).is_err());
     }
 }

@@ -32,6 +32,17 @@ pub struct TileRule {
     pub size: Option<(u32, u32)>,
 }
 
+/// Ground drawn from bits (D-84): every entity with `component`, which has
+/// a chunk's `cx`, `cy` and `z` and its sixteen rows from `row0` on, is
+/// drawn with `tile` on each tile whose bit is set.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct TerrainRule {
+    /// The component with the bits.
+    pub component: String,
+    /// The tile a set bit is drawn with.
+    pub tile: String,
+}
+
 /// A component field that names a signal's source.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SourceField {
@@ -62,6 +73,10 @@ pub struct Appearance {
     pub tileset: String,
     /// Tile rules, first match wins.
     pub tiles: Vec<TileRule>,
+    /// Ground drawn from bits, under everything else, first listed on
+    /// top; only in a dynamic appearance.
+    #[serde(default)]
+    pub terrain: Vec<TerrainRule>,
     /// Wires, if drawn.
     #[serde(default)]
     pub wires: Option<WireRule>,
