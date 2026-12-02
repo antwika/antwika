@@ -48,8 +48,18 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
     .expect("a GPU or a software Vulkan driver")
 }
 
+/// One test at a time on the GPU: the software Vulkan driver the tests
+/// run on without a GPU crashes, now and then, with devices made on
+/// several threads at once.
+fn gpu() -> std::sync::MutexGuard<'static, ()> {
+    static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    GPU.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[test]
 fn zoomed_in_pixels_come_from_the_atlas() {
+    let _gpu = gpu();
     let segment_on = key(tileset().index("segment-on").unwrap());
     // 16 pixels a tile: the 32 by 16 image is exactly the two tiles.
     let image = draw(
@@ -70,6 +80,7 @@ fn zoomed_in_pixels_come_from_the_atlas() {
 
 #[test]
 fn flags_and_empty_tiles_change_what_is_drawn() {
+    let _gpu = gpu();
     let tileset = tileset();
     let mut hidden = key(tileset.index("segment-on").unwrap());
     hidden[3] = flags::EMPTY;
@@ -97,6 +108,7 @@ fn flags_and_empty_tiles_change_what_is_drawn() {
 
 #[test]
 fn zoomed_out_tiles_are_their_average_color() {
+    let _gpu = gpu();
     let tileset = tileset();
     let segment_on = key(tileset.index("segment-on").unwrap());
     // One pixel a tile.
@@ -131,6 +143,7 @@ fn zoomed_out_tiles_are_their_average_color() {
 
 #[test]
 fn uploads_again_without_new_textures_when_bounds_stay() {
+    let _gpu = gpu();
     let (device, queue) =
         antwika_render_wgpu::headless().expect("a GPU or a software Vulkan driver");
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -190,6 +203,7 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
 
 #[test]
 fn the_overlay_draws_boxes_and_text_over_the_world_in_screen_pixels() {
+    let _gpu = gpu();
     let tileset = tileset();
     let mut overlay = Overlay::default();
     // A half-clear red box over the left half; a white `I` at (20, 0),
@@ -260,6 +274,7 @@ fn decodes_only_rgba_pngs() {
 
 #[test]
 fn upper_layers_are_drawn_over_lower_ones() {
+    let _gpu = gpu();
     let tileset = tileset();
     let (gate, segment) = (
         tileset.index("nand-on").unwrap(),
@@ -339,6 +354,7 @@ fn field(layers: &[Vec<[u8; 4]>], sprites: &[Vec<Sprite>], zoom: f32) -> Image {
 
 #[test]
 fn sprites_draw_like_the_grid_and_between_its_tiles() {
+    let _gpu = gpu();
     let tileset = tileset();
     let (segment, gate) = (
         tileset.index("segment-on").unwrap(),

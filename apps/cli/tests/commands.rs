@@ -15,6 +15,15 @@ fn call(args: &[&str]) -> Result<String, CliError> {
     Ok(String::from_utf8(out).unwrap())
 }
 
+/// One test at a time on the GPU: the software Vulkan driver the tests
+/// run on without a GPU crashes, now and then, with devices made on
+/// several threads at once.
+fn gpu() -> std::sync::MutexGuard<'static, ()> {
+    static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    GPU.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[test]
 fn prints_usage() {
     assert!(call(&["help"]).unwrap().starts_with("usage:"));
@@ -83,6 +92,7 @@ fn checks_determinism() {
 
 #[test]
 fn cpu_and_gpu_kernels_agree() {
+    let _gpu = gpu();
     let out = call(&["parity", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();
     assert!(
         out.ends_with("CPU and GPU agree after 250 ticks\n"),
@@ -92,6 +102,7 @@ fn cpu_and_gpu_kernels_agree() {
 
 #[test]
 fn ants_merging_on_the_gpu_agree_with_the_cpu() {
+    let _gpu = gpu();
     // A thousand ants, many to a tile, merge their scent atomically on
     // the GPU (D-71).
     let ants = "../../packages/games/ants/compositions/ants.ron";
@@ -104,6 +115,7 @@ fn ants_merging_on_the_gpu_agree_with_the_cpu() {
 
 #[test]
 fn names_what_failed() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing").to_string_lossy().to_string();
     let junk = dir.path().join("junk.png").to_string_lossy().to_string();

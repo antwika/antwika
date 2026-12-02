@@ -213,6 +213,16 @@ impl Compute for WgpuCompute {
 }
 
 #[cfg(test)]
+/// One test at a time on the GPU: the software Vulkan driver the tests
+/// run on without a GPU crashes, now and then, with devices made on
+/// several threads at once.
+fn gpu() -> std::sync::MutexGuard<'static, ()> {
+    static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    GPU.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use antwika_domain::storage::SparseSet;
@@ -263,6 +273,7 @@ mod tests {
 
     #[test]
     fn runs_a_kernel_over_columns_and_caches_its_pipeline() {
+        let _gpu = gpu();
         let compute = WgpuCompute::new().expect("a GPU or a software Vulkan driver");
         assert!(!compute.adapter().is_empty());
         let (mut slots, mut values) = ((0..3).collect::<Vec<u32>>(), vec![1, 1, 1]);
@@ -277,6 +288,7 @@ mod tests {
 
     #[test]
     fn reports_kernels_that_do_not_compile() {
+        let _gpu = gpu();
         let compute = WgpuCompute::new().expect("a GPU or a software Vulkan driver");
         let (mut slots, mut values) = (vec![0], vec![0]);
         assert!(run(&compute, "fn main( {", &mut slots, &mut values).is_err());
@@ -311,6 +323,7 @@ mod merging {
 
     #[test]
     fn many_invocations_merge_into_one_value_in_any_order() {
+        let _gpu = gpu();
         let compute = WgpuCompute::new().expect("a GPU or a software Vulkan driver");
         let rule = |merge, kind| Merge::word_code(Some(merge), kind);
         let rules = [
