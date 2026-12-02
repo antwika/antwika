@@ -210,6 +210,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "antwika-gui"
+version = "0.1.0"
+
+[[package]]
 name = "antwika-host-native"
 version = "0.1.0"
 dependencies = [
@@ -309,6 +313,7 @@ dependencies = [
  "antwika-compute-wgpu",
  "antwika-domain",
  "antwika-engine",
+ "antwika-gui",
  "antwika-host-static",
  "antwika-ports",
  "antwika-render-wgpu",

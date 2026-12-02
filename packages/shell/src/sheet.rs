@@ -4,8 +4,9 @@
 use antwika_domain::entity::Entity;
 use antwika_domain::schema::FieldKind;
 use antwika_domain::world::World;
+use antwika_gui::{Item, Paint, Panel};
 use antwika_render_wgpu::appearance::{Field, Inspect, Rows};
-use antwika_render_wgpu::overlay::{CELL, Overlay};
+use antwika_render_wgpu::overlay::Overlay;
 use std::collections::BTreeMap;
 
 /// One line of a sheet.
@@ -352,39 +353,42 @@ pub fn frame(overlay: &mut Overlay, corner: (f32, f32), size: f32) {
     overlay.fill((x + size - line, y), (line, size), gold);
 }
 
-/// The widest a line of a sheet is drawn, in characters.
-const WIDTH: usize = 34;
-
-/// The sheet's lines in a panel at the right of a screen of `screen`
-/// pixels, twice size on a wide one.
+/// The sheet's lines as a panel: the first its title, the rest its
+/// headings and text (D-94).
 #[must_use]
-pub fn panel(lines: &[Line], screen: (u32, u32)) -> Overlay {
-    let scale = if screen.0 >= 900 { 2.0 } else { 1.0 };
-    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
-    let margin = 4.0 * scale;
-    let width = cell * WIDTH as f32 + margin * 2.0;
-    let height = row * lines.len() as f32 + margin * 2.0;
-    let left = screen.0 as f32 - width - margin;
-    let mut overlay = Overlay::default();
-    // A little space before each heading but the first.
-    let gaps = lines.iter().skip(1).filter(|line| line.heading).count();
-    let height = height + row / 2.0 * gaps as f32;
-    overlay.fill((left, margin), (width, height), [18, 18, 26, 230]);
-    let mut top = margin * 2.0;
-    for (index, line) in lines.iter().enumerate() {
-        let color = if line.heading {
-            [240, 200, 90, 255]
-        } else {
-            [230, 230, 225, 255]
-        };
-        if line.heading && index > 0 {
-            top += row / 2.0;
+pub fn panel(lines: &[Line]) -> Panel {
+    let mut lines = lines.iter();
+    let title = lines
+        .next()
+        .map(|line| line.text.clone())
+        .unwrap_or_default();
+    let items = lines
+        .map(|line| {
+            if line.heading {
+                Item::Heading(line.text.clone())
+            } else {
+                Item::Text(line.text.clone())
+            }
+        })
+        .collect();
+    Panel { title, items }
+}
+
+/// What a laid panel paints, drawn into `overlay`.
+pub fn paint(overlay: &mut Overlay, paints: &[Paint]) {
+    for paint in paints {
+        match paint {
+            Paint::Fill { rect, color } => overlay.fill((rect.x, rect.y), (rect.w, rect.h), *color),
+            Paint::Text {
+                at,
+                scale,
+                color,
+                text,
+            } => {
+                overlay.text(*at, *scale, *color, text);
+            }
         }
-        let text: String = line.text.chars().take(WIDTH).collect();
-        overlay.text((left + margin, top), scale, color, &text);
-        top += row;
     }
-    overlay
 }
 
 #[cfg(test)]
@@ -730,18 +734,27 @@ mod tests {
     }
 
     #[test]
-    fn a_panel_sits_at_the_right_twice_size_on_a_wide_screen() {
-        let lines = [Line::heading("Dorna"), Line::text("x".repeat(50))];
-        let wide = panel(&lines, (1000, 600));
-        let narrow = panel(&lines, (400, 300));
-        let background = |overlay: &Overlay| overlay.quads()[0];
+    fn a_sheet_is_a_panel_titled_by_its_first_line_and_painted_into_the_overlay() {
+        let lines = [
+            Line::heading("Dorna"),
+            Line::heading("Vitals"),
+            Line::text("Energy: 5"),
+        ];
+        let panel = panel(&lines);
+        assert_eq!(panel.title, "Dorna");
         assert_eq!(
-            background(&wide).at.0 + background(&wide).size.0,
-            1000.0 - 8.0
+            panel.items,
+            vec![
+                Item::Heading("Vitals".into()),
+                Item::Text("Energy: 5".into())
+            ]
         );
-        assert_eq!(background(&narrow).size.0, 6.0 * 34.0 + 8.0);
-        // Five letters, and the line cut to thirty-four.
-        assert_eq!(wide.quads().len(), 1 + 5 + 34);
-        assert_eq!(wide.quads()[1].color, [240, 200, 90, 255]);
+        assert_eq!(super::panel(&[]).title, "");
+        let laid = antwika_gui::lay(&panel, (1000.0, 600.0), &mut antwika_gui::Scroll::default());
+        let mut overlay = Overlay::default();
+        paint(&mut overlay, &laid.paints);
+        assert!(overlay.quads().len() > 10);
+        // The gui lays text out in the overlay's own font.
+        assert_eq!(antwika_gui::CELL, antwika_render_wgpu::overlay::CELL);
     }
 }

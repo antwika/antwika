@@ -420,7 +420,14 @@ fn controls_turn_input_into_actions_and_camera_moves() {
         &mut view,
         screen
     ));
-    assert!(controls.handle(Input::Drag((3.0, 4.0)), &mut view, screen));
+    assert!(controls.handle(
+        Input::Drag {
+            by: (3.0, 4.0),
+            at: (1.0, 1.0)
+        },
+        &mut view,
+        screen
+    ));
     assert_ne!(view.camera, fitted);
     press(&mut controls, &mut view, KeyName::Home);
     assert_eq!(view.camera, fitted);
@@ -481,7 +488,13 @@ fn a_press_let_go_in_place_clicks_and_one_moved_far_drags() {
     let mut pointer = Pointer::default();
     assert_eq!(pointer.moved((10.0, 10.0)), None, "not held");
     pointer.press();
-    assert_eq!(pointer.moved((11.0, 10.0)), Some(Input::Drag((1.0, 0.0))));
+    assert_eq!(
+        pointer.moved((11.0, 10.0)),
+        Some(Input::Drag {
+            by: (1.0, 0.0),
+            at: (10.0, 10.0)
+        })
+    );
     assert_eq!(pointer.release(), Some(Input::Click((11.0, 10.0))));
     assert_eq!(pointer.release(), None, "not held");
     pointer.press();
@@ -562,6 +575,37 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
+    view.draw(
+        controls.session.world(),
+        &target.create_view(&Default::default()),
+        screen,
+        1.0,
+    );
+    // What is over the panel is the panel's: a click there picks
+    // nothing else, and the wheel and a drag there leave the camera be.
+    let laid = view.panel().unwrap().clone();
+    let inside = (laid.body.x + 5.0, laid.body.y + 5.0);
+    let camera = view.camera;
+    for input in [
+        Input::Click(inside),
+        Input::Wheel {
+            lines: -1.0,
+            at: inside,
+        },
+        Input::Drag {
+            by: (0.0, -40.0),
+            at: inside,
+        },
+        Input::KeyUp(KeyName::Left),
+    ] {
+        assert!(controls.handle(input, &mut view, screen));
+    }
+    assert_eq!((view.picked(), view.camera), (Some(picked), camera));
+    // Its close box puts it away.
+    let close = (laid.close.x + 2.0, laid.close.y + 2.0);
+    assert!(controls.handle(Input::Click(close), &mut view, screen));
+    assert_eq!((view.picked(), view.panel()), (None, None));
+    assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
     view.draw(
         controls.session.world(),
         &target.create_view(&Default::default()),

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 antwika-abi.workspace = true
 antwika-domain.workspace = true
+antwika-gui.workspace = true
 antwika-ports.workspace = true
 antwika-render-wgpu.workspace = true
 antwika-runtime.workspace = true

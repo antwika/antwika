@@ -49,8 +49,13 @@ pub enum Input {
         /// The cursor.
         at: (f32, f32),
     },
-    /// A drag by pixels.
-    Drag((f32, f32)),
+    /// A drag by pixels, from where the cursor was.
+    Drag {
+        /// How far.
+        by: (f32, f32),
+        /// Where it was.
+        at: (f32, f32),
+    },
     /// A click at a pixel, which picks what is there (D-93).
     Click((f32, f32)),
 }
@@ -82,10 +87,10 @@ impl Pointer {
 
     /// The cursor moves to `now`: a drag, if the button is held.
     pub fn moved(&mut self, now: (f32, f32)) -> Option<Input> {
-        let delta = (now.0 - self.at.0, now.1 - self.at.1);
+        let (at, by) = (self.at, (now.0 - self.at.0, now.1 - self.at.1));
         self.at = now;
-        self.travelled += delta.0.abs() + delta.1.abs();
-        self.held.then_some(Input::Drag(delta))
+        self.travelled += by.0.abs() + by.1.abs();
+        self.held.then_some(Input::Drag { by, at })
     }
 
     /// The button comes up: a click, if it hardly moved since it went
@@ -154,11 +159,15 @@ impl Controls {
             self.session.input(kind, true);
             return true;
         }
+        // A panel takes what is over it (D-94).
+        if view.offer(&input) {
+            return true;
+        }
         let size = (screen.0 as f32, screen.1 as f32);
         let center = (size.0 / 2.0, size.1 / 2.0);
         match input {
             Input::Wheel { lines, at } => view.camera.zoom_at(1.2f32.powf(lines), at, size),
-            Input::Drag(delta) => view.camera.pan(delta),
+            Input::Drag { by, .. } => view.camera.pan(by),
             Input::Click(at) => view.pick(self.session.world(), at, screen),
             Input::KeyUp(key) => {
                 if let Some(kind) = claimed(&self.session, &key) {

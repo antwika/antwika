@@ -12,7 +12,7 @@ mod view;
 
 pub use controls::{Controls, Input, KeyName, Pointer};
 pub use session::{Action, RuntimeLoader, SPEEDS, Session};
-pub use sheet::{Line, frame, panel, pick, place, sheet};
+pub use sheet::{Line, frame, paint, panel, pick, place, sheet};
 pub use view::{Assets, View, load_assets, screenshot};
 
 /// The size and framing of a screenshot.

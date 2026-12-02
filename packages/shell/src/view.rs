@@ -1,9 +1,11 @@
 //! Loading what the world looks like, and drawing it.
 
 use crate::Framing;
-use crate::sheet::{frame, panel, pick, place, sheet};
+use crate::controls::Input;
+use crate::sheet::{frame, paint, panel, pick, place, sheet};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
+use antwika_gui::{Event, Laid, Response, Scroll, lay, respond};
 use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
@@ -119,6 +121,10 @@ pub struct View {
     position: String,
     inspect: Option<Inspect>,
     picked: Option<Entity>,
+    /// The sheet's panel as last laid out, and how far it is scrolled
+    /// (D-94).
+    laid: Option<Laid>,
+    scroll: Scroll,
 }
 
 impl View {
@@ -155,6 +161,8 @@ impl View {
             position: assets.appearance.position.clone(),
             inspect: assets.appearance.inspect.clone(),
             picked: None,
+            laid: None,
+            scroll: Scroll::default(),
         })
     }
 
@@ -170,6 +178,31 @@ impl View {
             .inspect
             .as_ref()
             .and_then(|inspect| pick(world, inspect, &self.position, tile, level));
+        self.scroll = Scroll::default();
+    }
+
+    /// Offers `input` to the panel on screen: whether it took it, as it
+    /// takes all that is over it. A click on its close box puts it away.
+    pub fn offer(&mut self, input: &Input) -> bool {
+        let event = match *input {
+            Input::Wheel { lines, at } => Event::Wheel { lines, at },
+            Input::Click(at) => Event::Click(at),
+            Input::Drag { by, at } => Event::Drag { by, at },
+            Input::Key(_) | Input::KeyUp(_) => return false,
+        };
+        let response = self.laid.as_ref().map_or(Response::Ignored, |laid| {
+            respond(laid, &mut self.scroll, event)
+        });
+        if response == Response::Close {
+            self.unpick();
+        }
+        response != Response::Ignored
+    }
+
+    /// The sheet's panel as last drawn, if one is open.
+    #[must_use]
+    pub fn panel(&self) -> Option<&Laid> {
+        self.laid.as_ref()
     }
 
     /// What is picked.
@@ -181,6 +214,7 @@ impl View {
     /// Picks nothing.
     pub fn unpick(&mut self) {
         self.picked = None;
+        self.laid = None;
     }
 
     /// Shows the level `by` levels down from the one shown, `by` below
@@ -218,7 +252,9 @@ impl View {
             .as_ref()
             .zip(self.picked)
             .and_then(|(inspect, picked)| sheet(world, inspect, picked));
-        let mut overlay = lines.map_or_else(Overlay::default, |lines| panel(&lines, screen));
+        let screen_size = (screen.0 as f32, screen.1 as f32);
+        self.laid = lines.map(|lines| lay(&panel(&lines), screen_size, &mut self.scroll));
+        let mut overlay = Overlay::default();
         // A frame round what is picked, if it is on the level shown.
         let placed = self
             .inspect
@@ -233,6 +269,10 @@ impl View {
                 (y - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
             );
             frame(&mut overlay, corner, camera.zoom);
+        }
+        // The panel over all else.
+        if let Some(laid) = &self.laid {
+            paint(&mut overlay, &laid.paints);
         }
         self.renderer.draw(
             target,
