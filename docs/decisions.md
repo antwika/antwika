@@ -823,6 +823,34 @@ above; the ones that change a decision say so.
   and a game that puts a body back where it started does so by
   spawning it anew.
 
+### D-74 Smooth movement: sub-tile places, sprites and blending between ticks
+
+- **Date:** 2026-12-02
+- **Decision:** Movement is drawn smoothly in two steps.
+  - **In the simulation**, Position keeps its tile and gains `dx` and
+    `dy`: how far from that tile, in fixed point, the thing is drawn.
+    `place` takes them from a body's middle, and from how far a walker
+    is through its step, which `walk` notes in the walker's `step_x` and
+    `step_y`. Game logic and readouts still read the tile; only a
+    renderer reads the offset, so the state stays integer and the same
+    on every machine.
+  - **In the renderer**, a dynamic scene keeps the grid for things that
+    rest on a tile. A thing between tiles, or moved since the tick
+    before, is a sprite: an instanced quad drawn from the same atlas
+    and in the same way as the grid, on its rule's layer, between that
+    layer's grid and the next. A sprite is drawn between where it was
+    at the tick before and where it is now, by how far real time is
+    into the next tick, which the session reports (1 while paused). A
+    jump of more than two tiles in a tick is drawn at once, not slid.
+- **Why:** The owner asked for smooth walking: a dwarf jumped a tile
+  every four ticks, and a body moved in fixed point was drawn snapped
+  to whole tiles.
+- **Consequence:** What is drawn trails the state by up to a tick. A
+  thing that only ever moves a whole tile at a time (a snake, a
+  paddle, a gem) slides across that tile within one tick rather than
+  over its whole step. A view that scrolls by whole tiles still moves
+  everything it scrolls a tile at a time.
+
 ## Open questions
 
 - **The license** (D-33).
