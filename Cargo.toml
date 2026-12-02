@@ -38,6 +38,7 @@ members = [
     "packages/games/idle",
     "packages/games/colony",
     "packages/games/gems",
+    "packages/games/ants",
     "packages/games/race",
     "packages/games/platformer",
 ]
@@ -79,6 +80,7 @@ game-dungeon = { path = "packages/games/dungeon" }
 game-idle = { path = "packages/games/idle" }
 game-colony = { path = "packages/games/colony" }
 game-gems = { path = "packages/games/gems" }
+game-ants = { path = "packages/games/ants" }
 game-race = { path = "packages/games/race" }
 game-platformer = { path = "packages/games/platformer" }
 logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }

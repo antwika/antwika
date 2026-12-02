@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes the game worlds too big to keep by hand: the platformer's
-level and the race track (D-65). Each is drawn as a map, kept as a
+level, the race track (D-65) and the ants' field (D-71). Each is drawn as a map, kept as a
 comment at the top of its world file, and written out as entities and
 template instances, a row's run of equal tiles as one repeated
 instance. Edit the map here, not the world file.
@@ -244,8 +244,60 @@ def race():
     return world("race", comment, rows, entities, instances)
 
 
+def ants():
+    """The ants' field, 64 by 40, and a row of readouts below it: a nest
+    on the left, two piles of sugar on the right and rocks between. Every
+    tile is a patch, made row by row, so the n-th patch is at (n mod 64,
+    n div 64): the ants find the tile under them by index (D-71)."""
+    width, height = 64, 40
+    grid = [["."] * width for _ in range(height)]
+
+    def area(x0, y0, x1, y1, tile):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                grid[y][x] = tile
+
+    area(0, 0, width - 1, 0, "#")
+    area(0, height - 1, width - 1, height - 1, "#")
+    area(0, 0, 0, height - 1, "#")
+    area(width - 1, 0, width - 1, height - 1, "#")
+    area(8, 18, 10, 20, "N")
+    area(53, 7, 55, 9, "S")
+    area(50, 30, 52, 32, "S")
+    area(30, 4, 31, 22, "#")
+    area(40, 18, 41, 36, "#")
+    area(18, 28, 30, 29, "#")
+    rows = ["".join(r) for r in grid]
+    kinds = {".": 0, "N": 1, "S": 2, "#": 3}
+    nest = (9, 19)
+    half = 1 << 15
+    entities = [
+        '(id: "haul", components: {"Haul": {}})',
+        '(id: "hill", components: {"Hill": {}})',
+        '(id: "delivered", components: {"Number": {"source": Int(0)}})',
+        f'(id: "sugar-icon", at: (1, {height}), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
+    ]
+    instances = [
+        f'(id: "delivered-readout", template: "readout", at: (2, {height}), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}})',
+    ]
+    for y, row in enumerate(rows):
+        for x, tile, length in runs(row):
+            instances.append(f'(id: "patch-{x}-{y}", template: "patch", at: ({x}, {y}){repeat(length)}, set: {{"Patch": {{"kind": Int({kinds[tile]})}}}})')
+    # 1024 ants at the nest, 128 setting off in each of 8 directions.
+    for heading in range(8):
+        body = (f'"Body": {{"x": FxBits({(nest[0] << 16) + half}), "y": FxBits({(nest[1] << 16) + half}), '
+                f'"w": FxBits({half}), "h": FxBits({half})}}')
+        instances.append(f'(id: "ants-{heading}", template: "ant", at: {nest}, repeat: Some((columns: 128, rows: 1, step: (0, 0))), '
+                         f'set: {{"Ant": {{"heading": Int({heading})}}, {body}}})')
+    comment = [
+        f"The ants' field, {width} by {height}: . earth, N the nest, S sugar, # rock. Below",
+        "it, the sugar brought home. 1024 ants start at the nest.",
+    ]
+    return world("ants", comment, rows, entities, instances)
+
+
 def main():
-    for name, make in [("platformer", platformer), ("race", race)]:
+    for name, make in [("platformer", platformer), ("race", race), ("ants", ants)]:
         with open(f"packages/games/{name}/data/world.ron", "w") as file:
             file.write(make())
 

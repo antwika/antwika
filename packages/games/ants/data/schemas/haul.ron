@@ -1,0 +1,2 @@
+// The sugar ants brought home this tick (D-71).
+(name: "Haul", version: 1, fields: [(name: "count", kind: U32, merge: Some(Sum))])

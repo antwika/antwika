@@ -1,0 +1,16 @@
+// How the ants are drawn: ants over the nest, the sugar and rocks, over
+// the scent trails, on the earth; below, the sugar brought home.
+(
+    position: "Position",
+    tileset: "tilesets/ants.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 64, 41)),
+    tiles: [
+        (component: "Ant", field: "carrying", values: ["ant", "ant-sugar"]),
+        (component: "Patch", field: "kind", values: ["empty", "nest", "sugar", "stone"]),
+        (component: "Trail", field: "look", values: ["empty", "home-1", "home-2", "home-3", "home-4", "food-1", "food-2", "food-3", "food-4"]),
+        (component: "Icon", field: "kind", values: ["sugar"]),
+        (component: "Readout", field: "glyph", group: "readout"),
+    ],
+    background: (120, 92, 62),
+)

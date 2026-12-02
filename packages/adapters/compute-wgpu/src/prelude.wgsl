@@ -57,6 +57,18 @@ fn read_get(column: u32, slot: u32, word: u32) -> u32 {
     return data[header[base + 3u] + index * header[base] + word];
 }
 
+// A read column's length, and its value at a dense index rather than
+// by slot.
+fn read_len(column: u32) -> u32 { return header[read_base(column) + 2u]; }
+
+fn read_at(column: u32, index: u32, word: u32) -> u32 {
+    if (index >= read_len(column)) {
+        return 0u;
+    }
+    let base = read_base(column);
+    return data[header[base + 3u] + index * header[base] + word];
+}
+
 fn write_len(column: u32) -> u32 { return header[write_base(column) + 2u]; }
 
 fn write_slot(column: u32, index: u32) -> u32 {

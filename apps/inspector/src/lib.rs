@@ -35,6 +35,7 @@ fn host() -> StaticHost {
         .with("game_breakout", game_breakout::descriptor)
         .with("game_snake", game_snake::descriptor)
         .with("game_gems", game_gems::descriptor)
+        .with("game_ants", game_ants::descriptor)
         .with("game_race", game_race::descriptor)
         .with("game_platformer", game_platformer::descriptor)
         .with("game_colony", game_colony::descriptor)

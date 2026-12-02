@@ -49,6 +49,7 @@ pub fn built_in() -> StaticHost {
         .with("game_breakout", game_breakout::descriptor)
         .with("game_snake", game_snake::descriptor)
         .with("game_gems", game_gems::descriptor)
+        .with("game_ants", game_ants::descriptor)
         .with("game_race", game_race::descriptor)
         .with("game_platformer", game_platformer::descriptor)
         .with("game_colony", game_colony::descriptor)
@@ -87,6 +88,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut session = Session::new(loader(&options), &path, &FsData, host(&options), storage)?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &FsData)?;
     if let Some(out) = &options.screenshot {
+        // Without a window, a GPU of its own for systems placed on it.
+        let compute = antwika_compute_wgpu::WgpuCompute::new().map_err(|error| error.0)?;
+        session.set_compute(std::sync::Arc::new(compute));
         session.run(options.ticks)?;
         let framing = Framing {
             size: options.size,

@@ -1,0 +1,5 @@
+// One tile of the ants' field; give the kind when placing it.
+(
+    name: "patch",
+    entities: [(id: "patch", components: {"Patch": {}, "Scent": {}, "Trail": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
+)

@@ -809,7 +809,52 @@ GEMS = [(f"gem-{kind}{'' if look == 'plain' else '-' + look}", gem(kind, look))
 ]
 
 
-TILES += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS
+def ant(carrying):
+    tile = blank()
+    body = (40, 24, 16, 255)
+    for cx, cy, r in [(5, 8, 1.6), (8, 8, 1.4), (11, 8, 2.2)]:
+        part = disc(body, r, (cx, cy))
+        for y in range(SIZE):
+            for x in range(SIZE):
+                if part[y][x][3]:
+                    tile[y][x] = part[y][x]
+    for x in (6, 8, 10):
+        tile[6][x - 1] = tile[10][x - 1] = tile[5][x] = tile[11][x] = body
+    if carrying:
+        for x, y in [(2, 7), (3, 7), (2, 8), (3, 8)]:
+            tile[y][x] = (250, 250, 245, 255)
+    return tile
+
+
+def nest():
+    tile = disc((92, 64, 40, 255), 7)
+    hole = disc((30, 20, 12, 255), 2)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if hole[y][x][3]:
+                tile[y][x] = hole[y][x]
+    return tile
+
+
+def sugar():
+    tile = blank()
+    for ox, oy in [(3, 8), (8, 5), (9, 10)]:
+        for y in range(oy, oy + 4):
+            for x in range(ox, ox + 4):
+                tile[y][x] = (250, 250, 245, 255) if (x + y) % 3 else (210, 214, 225, 255)
+    return tile
+
+
+def scent(color, strength):
+    alpha = 40 + strength * 35
+    return [[(*color, alpha) if (x + y) % 2 == 0 else (*color, alpha // 2) for x in range(SIZE)] for y in range(SIZE)]
+
+
+ANTS = [("ant", ant(False)), ("ant-sugar", ant(True)), ("nest", nest()), ("sugar", sugar())] + [
+    (f"home-{level}", scent((80, 140, 230), level)) for level in range(1, 5)
+] + [(f"food-{level}", scent((240, 190, 60), level)) for level in range(1, 5)]
+
+TILES += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS + ANTS
 
 # Named lists of tiles an appearance rule can pick from by value (D-67).
 # Named lists of tiles an appearance rule can pick from by value (D-67).
@@ -819,7 +864,7 @@ GROUPS = {
     "cars": [name for name, _ in RACE if name.startswith("car-")],
 }
 
-GAMES = ["pong", "breakout", "snake", "sudoku", "defense", "dungeon", "idle", "colony", "platformer", "race", "gems"]
+GAMES = ["pong", "breakout", "snake", "sudoku", "defense", "dungeon", "idle", "colony", "platformer", "race", "gems", "ants"]
 
 
 def game_tileset(game):

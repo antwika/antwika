@@ -413,8 +413,8 @@ impl Scene {
         touched
     }
 
-    /// Every entity with a position and a rule, drawn where it is now on
-    /// its rule's layer: rules listed first on the layers above, later
+    /// Every entity with a position, drawn where it is now by every rule
+    /// that matches it, each on its rule's layer: rules listed first on the layers above, later
     /// slots over earlier ones, clipped to the bounds. Returns the layers,
     /// bottom first, and the topmost key of each tile.
     fn draw_all(&self, world: &World) -> (Vec<Vec<Key>>, Vec<Key>) {
@@ -432,13 +432,17 @@ impl Scene {
             .slots()
             .iter()
             .zip(positions.values().chunks(words))
-            .filter_map(|(&slot, at)| {
-                let rule = self.rules.iter().position(|rule| {
-                    world
-                        .set(rule.component)
-                        .is_some_and(|set| set.contains(slot))
-                })?;
-                Some((rule, slot, at))
+            .flat_map(|(&slot, at)| {
+                // Every rule that matches, each on its own layer.
+                self.rules
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, rule)| {
+                        world
+                            .set(rule.component)
+                            .is_some_and(|set| set.contains(slot))
+                    })
+                    .map(move |(rule, _)| (rule, slot, at))
             })
             .collect();
         // Rules listed first are drawn last, on top.
@@ -808,12 +812,9 @@ mod tests {
             id(&world, "Wall"),
             id(&world, "Cursor"),
         );
-        // The cursor comes first, the wall over it in slot order.
+        // One entity, both a wall and a cursor: drawn by both rules.
         world
-            .spawn(vec![(pos, vec![0, 0]), (cursor, vec![])])
-            .unwrap();
-        world
-            .spawn(vec![(pos, vec![0, 0]), (wall, vec![])])
+            .spawn(vec![(pos, vec![0, 0]), (wall, vec![]), (cursor, vec![])])
             .unwrap();
         let marker = |component: &str, on: &str| TileRule {
             component: component.into(),

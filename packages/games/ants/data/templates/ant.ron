@@ -1,0 +1,5 @@
+// An ant; give its heading and Body when placing it.
+(
+    name: "ant",
+    entities: [(id: "ant", components: {"Ant": {}, "Body": {}, "Position": {"x": X(0), "y": Y(0)}})],
+)

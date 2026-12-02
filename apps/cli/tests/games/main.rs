@@ -173,4 +173,5 @@ mod platformer;
 
 mod race;
 
+mod ants;
 mod gems;

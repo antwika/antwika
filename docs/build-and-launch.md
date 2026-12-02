@@ -96,9 +96,9 @@ or to `--saves <dir>`.
 
 Pong, breakout and snake (D-60); sudoku, castle defense, a dungeon
 generator and an idle game (D-63); a dwarf colony (D-64); and a
-platformer, a race and match three (D-65) are each a package of their
-own under `packages/games`, built on what `packages/games/common` holds
-(D-68):
+platformer, a race and match three (D-65); and an ant colony (D-72) are
+each a package of their own under `packages/games`, built on what
+`packages/games/common` holds (D-68):
 
 ```sh
 cargo run -p antwika-desktop --release -- \
@@ -106,7 +106,7 @@ cargo run -p antwika-desktop --release -- \
 ```
 
 `breakout`, `snake`, `sudoku`, `defense`, `dungeon`, `idle`, `colony`,
-`platformer`, `race` and `gems` start the others the same way:
+`platformer`, `race`, `gems` and `ants` start the others the same way:
 `packages/games/<game>/compositions/<game>.ron`. The keys each game
 claims (D-58) steer it instead of panning:
 
@@ -123,6 +123,7 @@ claims (D-58) steer it instead of panning:
 | Platformer | The left and right arrows (or A and D) run, the up arrow, W or Space jumps |
 | Race | The up arrow (or W) speeds up, the down arrow (or S) brakes and backs up, the left and right arrows (or A and D) steer |
 | Match three | The arrows (or W, A, S and D) move the cursor, Space picks a gem up, an arrow then swaps it |
+| Ant colony | None: the ants run on the GPU |
 
 A screenshot without a window:
 
@@ -173,7 +174,7 @@ cargo xtask serve        # http://localhost:8080
 The page runs the grid of clocks with the plugins linked in and the
 game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
 `#defense`, `#dungeon`, `#idle`, `#colony`, `#platformer`, `#race` or
-`#gems` after the address starts that game instead; saves last until the page closes. It draws with
+`#gems` or `#ants` after the address starts that game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ## Headless

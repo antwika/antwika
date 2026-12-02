@@ -24,6 +24,7 @@ common-systems.workspace = true
 game-pong.workspace = true
 game-snake.workspace = true
 game-gems.workspace = true
+game-ants.workspace = true
 game-race.workspace = true
 game-platformer.workspace = true
 game-colony.workspace = true

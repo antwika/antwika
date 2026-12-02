@@ -1,0 +1,2 @@
+// A tile of the ants' field: 0 earth, 1 the nest, 2 sugar, 3 rock.
+(name: "Patch", version: 1, fields: [(name: "kind", kind: U32)])

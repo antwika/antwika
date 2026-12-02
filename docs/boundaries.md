@@ -156,7 +156,7 @@ merge (D-71) version 5.
 A WGSL kernel gets four storage buffers: a header of offsets, the read
 data, the written values (D-47), and the accumulators of merged
 components (D-71). The compute adapter prepends a prelude with
-`is_alive`, `read_has`, `read_get`, `write_len`, `write_slot`,
+`is_alive`, `read_has`, `read_get`, `read_len`, `read_at`, `write_len`, `write_slot`,
 `write_get` and `write_set`, so a kernel reads the same columns its CPU
 twin does, and `write_index`, `merge_sum_u`, `merge_sum_i`,
 `merge_min_u`, `merge_min_i`, `merge_max_u`, `merge_max_i`, `merge_any`

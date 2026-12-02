@@ -143,6 +143,10 @@ inverse (D-55).
   move to make (D-65).
 - **R-47** In a dynamic scene, an entity's clear pixels must show the
   entities drawn under it (D-66).
+- **R-48** A merged component must combine every system's
+  contributions, and every invocation's on the GPU, to the same value in
+  any order; the ants must reach the same state on the CPU and the GPU
+  (D-71, D-72).
 
 ## Quality
 

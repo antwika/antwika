@@ -91,6 +91,18 @@ fn cpu_and_gpu_kernels_agree() {
 }
 
 #[test]
+fn ants_merging_on_the_gpu_agree_with_the_cpu() {
+    // A thousand ants, many to a tile, merge their scent atomically on
+    // the GPU (D-71).
+    let ants = "../../packages/games/ants/compositions/ants.ron";
+    let out = call(&["parity", "--composition", ants, "--ticks", "300"]).unwrap();
+    assert!(
+        out.ends_with("CPU and GPU agree after 300 ticks\n"),
+        "{out}"
+    );
+}
+
+#[test]
 fn names_what_failed() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing").to_string_lossy().to_string();

@@ -1,0 +1,4 @@
+// The scent left on a tile this tick, by every ant on it and by the nest
+// and the sugar (D-71): toward sugar, left by ants carrying it home, and
+// toward home, left by ants out looking.
+(name: "Scent", version: 1, fields: [(name: "food", kind: U32, merge: Some(Sum)), (name: "home", kind: U32, merge: Some(Sum))])

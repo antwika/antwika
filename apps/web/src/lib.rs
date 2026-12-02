@@ -29,6 +29,7 @@ pub fn composition(hash: &str) -> &'static str {
         "breakout" => "games/breakout/compositions/breakout.ron",
         "snake" => "games/snake/compositions/snake.ron",
         "gems" => "games/gems/compositions/gems.ron",
+        "ants" => "games/ants/compositions/ants.ron",
         "race" => "games/race/compositions/race.ron",
         "platformer" => "games/platformer/compositions/platformer.ron",
         "colony" => "games/colony/compositions/colony.ron",
@@ -61,6 +62,7 @@ pub fn host() -> StaticHost {
         .with("game_breakout", game_breakout::descriptor)
         .with("game_snake", game_snake::descriptor)
         .with("game_gems", game_gems::descriptor)
+        .with("game_ants", game_ants::descriptor)
         .with("game_race", game_race::descriptor)
         .with("game_platformer", game_platformer::descriptor)
         .with("game_colony", game_colony::descriptor)
@@ -107,6 +109,7 @@ mod tests {
             "platformer",
             "race",
             "gems",
+            "ants",
         ] {
             assert_eq!(
                 session(composition(&format!("#{game}")))

@@ -1,0 +1,4 @@
+// An ant: which of 8 ways it heads (0 east, then clockwise), whether it
+// carries sugar, and ticks since it last left the nest or sugar, which
+// thins the scent it leaves. Where it is is its Body.
+(name: "Ant", version: 1, fields: [(name: "heading", kind: U32), (name: "carrying", kind: Bool), (name: "trip", kind: U32)])

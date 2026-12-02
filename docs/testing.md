@@ -9,10 +9,10 @@
 | Determinism | The same input gives the same hash with one thread, many chunks, or systems reversed | `use-cases` tick tests, `antwika-cli check` |
 | Golden | Known ticks of known worlds have known hashes | `apps/cli/tests/golden/hashes.ron` |
 | Replay | A snapshot, binary or texture, plus an input log reaches the recorded hash | `apps/cli/tests/commands.rs`, `packages/shell/tests/shell.rs` |
-| CPU/GPU parity | GPU kernels give the same state as CPU kernels | `antwika-cli parity`, `apps/cli/tests/commands.rs` |
+| CPU/GPU parity | GPU kernels give the same state as CPU kernels, the clock and the ants' merging among them (R-48) | `antwika-cli parity`, `apps/cli/tests/commands.rs` |
 | Boundary | Crates depend only on what `boundaries.ron` allows; state crates have no floats | `cargo xtask check-boundaries`, `check-floats` |
 | Game behavior | The clock shows 0–7 and repeats; every part has its truth table (R-32 to R-35) | `apps/cli/tests/logic_clock.rs` |
-| Game behavior | Each game plays from scripted key presses, one a tick (R-42 to R-46) | `apps/cli/tests/games/`, a module per game |
+| Game behavior | Each game plays from scripted key presses, one a tick (R-42 to R-48) | `apps/cli/tests/games/`, a module per game |
 
 Game behavior tests live in the cli app because game crates may not use
 the engine (D-50). Render tests against reference images are not

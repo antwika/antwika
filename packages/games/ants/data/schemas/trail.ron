@@ -1,0 +1,4 @@
+// The scent a tile holds, fading a little each tick as new scent adds
+// to it, and how it is drawn: 0 not at all, 1 to 4 home trails, 5 to 8
+// sugar trails, stronger ones higher.
+(name: "Trail", version: 1, fields: [(name: "food", kind: U32), (name: "home", kind: U32), (name: "look", kind: U32)])

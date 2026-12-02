@@ -768,6 +768,27 @@ above; the ones that change a decision say so.
   sum it saturates partway can differ from the GPU's exact one only when
   a partial sum leaves the field's range, which merged fields avoid.
 
+### D-72 An ant colony on the GPU, and entities drawn by every rule
+
+- **Date:** 2026-12-02
+- **Decision:** A twelfth game, `packages/games/ants`, needs merging on
+  the GPU (D-71): a thousand ants look for sugar and carry it home by
+  scent. The `ants` system runs on the GPU, with a CPU twin that
+  matches it bit for bit: every ant leaves scent on the tile under it,
+  thinning the longer it has been away, many ants to a tile, so the
+  tile's Scent is a merged sum, added atomically; a delivery adds to a
+  merged Haul. The CPU's `lure` adds the nest's and the sugar's scent to
+  the same Scent, so CPU and GPU contributions merge. `trail` keeps each
+  tile's scent, fading, and `tally` counts the sugar. Tiles are made row
+  by row, so a kernel finds the one under an ant by index, with the
+  prelude's new `read_at`. `antwika-cli parity` proves the CPU and GPU
+  agree. Separately, a dynamic scene draws an entity by every rule that
+  matches it, each on its own layer (D-66), so a tile shows its patch
+  and its trail; and a screenshot without a window opens a GPU for
+  systems placed on it.
+- **Why:** The owner asked for a case that needs merging on the GPU:
+  many invocations writing one value is exactly what a swarm does.
+
 ## Open questions
 
 - **The license** (D-33).

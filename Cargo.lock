@@ -100,6 +100,7 @@ dependencies = [
  "antwika-use-cases",
  "common-input",
  "common-systems",
+ "game-ants",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -169,6 +170,7 @@ dependencies = [
  "antwika-storage-fs",
  "common-input",
  "common-systems",
+ "game-ants",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -239,6 +241,7 @@ dependencies = [
  "antwika-use-cases",
  "common-input",
  "common-systems",
+ "game-ants",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -366,6 +369,7 @@ dependencies = [
  "common-input",
  "common-systems",
  "console_error_panic_hook",
+ "game-ants",
  "game-breakout",
  "game-colony",
  "game-defense",
@@ -947,6 +951,19 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "game-ants"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-codegen",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "common-components",
 ]
 
 [[package]]

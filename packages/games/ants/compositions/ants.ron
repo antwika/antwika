@@ -1,0 +1,22 @@
+// An ant colony: a thousand ants find sugar and carry it home by scent.
+// The ants run on the GPU; the scent they leave, many on one tile, and
+// the sugar they bring home are merged on it, with the nest's and the
+// sugar's own scent from the CPU (D-71). It takes no keys.
+(
+    name: "ants",
+    plugins: ["common_systems", "game_ants"],
+    schemas: ["../../common/data/schemas", "../data/schemas"],
+    templates: ["../../common/data/templates", "../data/templates"],
+    appearance: Some("../data/appearance.ron"),
+    world: "../data/world.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    systems: [
+        (name: "ants", run_on: Gpu),
+        (name: "lure"),
+        (name: "trail"),
+        (name: "tally"),
+        (name: "place"),
+        (name: "readout"),
+    ],
+)
