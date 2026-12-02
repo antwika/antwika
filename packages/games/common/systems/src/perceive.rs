@@ -19,8 +19,9 @@ use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, near, works};
 use common_components::rules::entity;
+use common_components::speech::TELL;
 use common_components::terrain::{Spot, Terrain};
-use common_components::{Lock, Recall, Tile, Walker};
+use common_components::{Heard, Lock, Recall, Tile, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The perceive kernel. Setting: `sight`, how far a body sees.
@@ -62,44 +63,6 @@ impl World<'_> {
             })
     }
 
-    /// Whether nothing blocks the sight between two tiles, not counting
-    /// them: neither rock nor anything solid on the line between, and,
-    /// where the line goes from one level to the next, no floor (D-89).
-    fn clear(&self, from: Spot, to: Spot) -> bool {
-        let delta = |a: i32, b: i32| i64::from(b).saturating_sub(i64::from(a));
-        let (dx, dy, dz) = (
-            delta(from.0, to.0),
-            delta(from.1, to.1),
-            delta(from.2, to.2),
-        );
-        let steps = dx.abs().max(dy.abs()).max(dz.abs());
-        // The tile `i` of `steps` along, rounded to the nearest.
-        let along = |start: i32, delta: i64, i: i64| {
-            let twice = delta
-                .saturating_mul(i)
-                .saturating_mul(2)
-                .saturating_add(steps);
-            let offset = twice.div_euclid(steps.saturating_mul(2).max(1));
-            i32::try_from(i64::from(start).saturating_add(offset)).unwrap_or(start)
-        };
-        let point = |i: i64| {
-            (
-                along(from.0, dx, i),
-                along(from.1, dy, i),
-                along(from.2, dz, i),
-            )
-        };
-        let end = |at: Spot| at == from || at == to;
-        (1..=steps).all(|i| {
-            let (before, at) = (point(i.saturating_sub(1)), point(i));
-            // Down or up a level, through the upper tile's missing floor.
-            let upper = (at.0, at.1, before.2.min(at.2));
-            let level = before.2 == at.2
-                || (self.terrain.air(upper) && (end(upper) || self.terrain.open(upper)));
-            level && (end(at) || self.terrain.open(at))
-        })
-    }
-
     /// Whether `senses` would see a thing at `at`, if it were there.
     fn in_view(&self, senses: Senses, at: Spot) -> bool {
         let range = self.sight.unsigned_abs();
@@ -107,7 +70,7 @@ impl World<'_> {
             && at.0.abs_diff(senses.at.0) <= range
             && at.1.abs_diff(senses.at.1) <= range
             && at.2.abs_diff(senses.at.2) <= range
-            && self.clear(senses.at, at)
+            && self.terrain.sees(senses.at, at)
     }
 
     /// Whether `senses` can look inside `container`: within reach, not
@@ -145,7 +108,7 @@ impl CpuKernel for Perceive {
         let sight = i32::try_from(kernel.setting("sight", 6)).unwrap_or(6);
         let [eyes, walkers, tiles, attached, solids, sizes, locks, chunks] =
             [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
-        let healths = kernel.read(9);
+        let (healths, heards) = (kernel.read(9), kernel.read(10));
         let generations = kernel.generations();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
@@ -215,8 +178,45 @@ impl CpuKernel for Perceive {
                     seen: tick,
                     mine: false,
                     gone: false,
+                    told: Entity::NONE,
                 };
                 seen.insert((body, thing), recall);
+            }
+        }
+        // What each body was told where a thing is, heard last tick, but
+        // for what it has seen as lately or since (D-92).
+        let known: BTreeMap<(u32, u32), u32> = memories
+            .values
+            .chunks(Recall::WORDS)
+            .map(Recall::read)
+            .map(|memory| ((memory.who.slot, memory.what.slot), memory.seen))
+            .collect();
+        let told = heards
+            .values
+            .chunks(Heard::WORDS)
+            .map(Heard::read)
+            .filter(|heard| {
+                heard.topic == TELL
+                    && tick.wrapping_sub(heard.said) == 2
+                    && alive(generations, heard.about)
+            });
+        for heard in told {
+            let key = (heard.who.slot, heard.about.slot);
+            let fresher = known.get(&key).is_some_and(|&seen| seen >= heard.said);
+            if !fresher {
+                seen.entry(key).or_insert(Recall {
+                    who: heard.who,
+                    what: heard.about,
+                    by: Entity::NONE,
+                    x: heard.x,
+                    y: heard.y,
+                    z: heard.z,
+                    how: LOOSE,
+                    seen: heard.said,
+                    mine: false,
+                    gone: false,
+                    told: heard.speaker,
+                });
             }
         }
         let mut commands = Vec::new();
@@ -268,7 +268,7 @@ mod tests {
     use super::*;
     use crate::testing::system;
     use antwika_domain::command::Command;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{column, run_system, spawned};
     use common_components::{Air, Attached, Chunk, Health};
     use std::collections::BTreeMap as Map;
 
@@ -292,6 +292,7 @@ mod tests {
             mine: what.generation == 1,
             gone: false,
             z: 0,
+            told: Entity::NONE,
         }
         .to_words()
     }
@@ -580,5 +581,74 @@ mod tests {
             vec![(0, 6, 1), (0, 9, 0), (2, 6, 1), (2, 7, 1), (2, 9, 0)]
         );
         assert_eq!(despawned, 1, "coin 8 is not where it was remembered");
+    }
+
+    #[test]
+    fn bodies_remember_where_they_are_told_things_are_unless_they_know_better() {
+        // Blind body 0 heard body 7 tell of coin 6 at (5, 5), and of coin 8,
+        // which it saw itself since; and heard idle talk.
+        let tell = |about, said, topic| {
+            Heard {
+                who: Entity::new(0, 0),
+                speaker: Entity::new(7, 0),
+                topic,
+                about: Entity::new(about, 0),
+                x: 5,
+                y: 5,
+                said,
+                ..Heard::default()
+            }
+            .to_words()
+        };
+        let reads = [
+            column(0, &[]),
+            column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
+            column(Tile::WORDS as u32, &[(6, &Tile::at(9, 9).to_words())]),
+            column(
+                Attached::WORDS as u32,
+                &[(6, &link(0, LOOSE)), (8, &link(0, LOOSE))],
+            ),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+            column(Chunk::WORDS as u32, &[]),
+            column(Air::WORDS as u32, &[]),
+            column(Health::WORDS as u32, &[]),
+            column(
+                Heard::WORDS as u32,
+                &[
+                    (40, &tell(6, u32::MAX - 1, TELL)),
+                    (41, &tell(8, u32::MAX - 1, TELL)),
+                    (42, &tell(6, u32::MAX - 1, TELL + 2)),
+                ],
+            ),
+        ];
+        let known = Recall {
+            seen: u32::MAX,
+            ..Recall::read(&memory(0, Entity::new(8, 0), (1, 1), LOOSE, 0))
+        };
+        let mut writes = [column(Recall::WORDS as u32, &[(20, &known.to_words())])];
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            100,
+            &Map::new(),
+        )
+        .unwrap();
+        let told: Vec<Recall> = spawned(&commands)
+            .iter()
+            .map(|(_, words)| Recall::read(words))
+            .collect();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(
+            (told[0].what.slot, told[0].x, told[0].y, told[0].told.slot),
+            (6, 5, 5, 7)
+        );
+        assert_eq!(
+            Recall::read(writes[0].get(20).unwrap()).x,
+            1,
+            "it knew better"
+        );
     }
 }

@@ -359,6 +359,45 @@ impl Terrain {
         steps
     }
 
+    /// Whether nothing blocks sight, or sound, between two tiles, not
+    /// counting them: neither rock nor anything solid on the line
+    /// between, and, where the line goes from one level to the next, no
+    /// floor (D-89, D-92).
+    #[must_use]
+    pub fn sees(&self, from: Spot, to: Spot) -> bool {
+        let delta = |a: i32, b: i32| i64::from(b).saturating_sub(i64::from(a));
+        let (dx, dy, dz) = (
+            delta(from.0, to.0),
+            delta(from.1, to.1),
+            delta(from.2, to.2),
+        );
+        let steps = dx.abs().max(dy.abs()).max(dz.abs());
+        // The tile `i` of `steps` along, rounded to the nearest.
+        let along = |start: i32, delta: i64, i: i64| {
+            let twice = delta
+                .saturating_mul(i)
+                .saturating_mul(2)
+                .saturating_add(steps);
+            let offset = twice.div_euclid(steps.saturating_mul(2).max(1));
+            i32::try_from(i64::from(start).saturating_add(offset)).unwrap_or(start)
+        };
+        let point = |i: i64| {
+            (
+                along(from.0, dx, i),
+                along(from.1, dy, i),
+                along(from.2, dz, i),
+            )
+        };
+        let end = |at: Spot| at == from || at == to;
+        (1..=steps).all(|i| {
+            let (before, at) = (point(i.saturating_sub(1)), point(i));
+            // Down or up a level, through the upper tile's missing floor.
+            let upper = (at.0, at.1, before.2.min(at.2));
+            let level = before.2 == at.2 || (self.air(upper) && (end(upper) || self.open(upper)));
+            level && (end(at) || self.open(at))
+        })
+    }
+
     /// Whether a body moving by `gait` can go straight from `from` to
     /// `to` without searching: on one level, each step of the line
     /// between them, drawn as Bresenham draws it, is one it can take; on

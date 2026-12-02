@@ -1,0 +1,11 @@
+//! What bodies say to one another (D-92): the topics of an Utterance.
+
+/// Where a thing is: at the Utterance's place.
+pub const TELL: u32 = 1;
+/// Help, for the speaker lies spent or starving at the place.
+pub const HELP: u32 = 2;
+/// Talk for its own sake, which warms speaker and listener to each
+/// other.
+pub const CHAT: u32 = 3;
+/// What the speaker feels about another body, `about`: its feeling.
+pub const GOSSIP: u32 = 4;

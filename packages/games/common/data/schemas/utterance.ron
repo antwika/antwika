@@ -1,0 +1,11 @@
+// Something said aloud (D-92), where its Tile is: by `speaker`, of the
+// kind `topic` (1 telling where a thing is, 2 asking for help, 3 talk
+// for its own sake, 4 gossip about another), about the thing or body
+// `about` at `x`, `y`, `z`, with `feeling` for it, on tick `said`. Every
+// body with a working ear near enough, and nothing in the way, hears it
+// once; it lingers a little, to be seen, then is gone.
+(name: "Utterance", version: 1, fields: [
+    (name: "speaker", kind: Entity), (name: "topic", kind: U32), (name: "about", kind: Entity),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "feeling", kind: I32), (name: "said", kind: U32),
+])

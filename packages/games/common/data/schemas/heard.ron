@@ -1,0 +1,8 @@
+// What the body `who` heard (D-92): what `speaker` said, as an
+// Utterance has it. The hear system keeps it a while, for minds to act
+// on, then forgets it.
+(name: "Heard", version: 1, fields: [
+    (name: "who", kind: Entity), (name: "speaker", kind: Entity), (name: "topic", kind: U32), (name: "about", kind: Entity),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "feeling", kind: I32), (name: "said", kind: U32),
+])

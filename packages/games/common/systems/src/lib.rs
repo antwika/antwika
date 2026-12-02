@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of twelve (D-70). Each owns the
+//! The systems games share, one plugin of thirteen (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -21,8 +21,8 @@
 //!   it in a container, a hand, a mouth or on the ground, as bodies can
 //!   (D-76, D-77).
 //! - `perceive` keeps what each body remembers of things, from what it
-//!   sees with its eyes and holds (D-78), round rock (D-84) and
-//!   through air to other levels (D-89).
+//!   sees with its eyes and holds (D-78), round rock (D-84) and through
+//!   air to other levels (D-89), and from what it is told (D-92).
 //! - `energy` moves energy between bodies, food and the earth: bodies
 //!   burn it working, mouths eat it, stomachs digest it into the blood,
 //!   hearts send the blood to every part, growing things draw it, and
@@ -30,6 +30,7 @@
 //! - `water` moves water the same way: bodies lose it to the earth and
 //!   drink it from pools, which the earth seeps back into (D-80).
 //! - `rest` tires bodies awake and rests them asleep (D-80).
+//! - `hear` lets bodies with ears hear what is said near them (D-92).
 //! - `health` hurts parts, starves those with no energy left and mends
 //!   those with energy to spare (D-90).
 #![deny(
@@ -43,6 +44,7 @@ mod energy;
 mod flow;
 mod grasp;
 mod health;
+mod hear;
 mod paddles;
 mod perceive;
 mod physics;
@@ -56,11 +58,11 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Earth,
-    Energy, Exertion, Eye, Fat, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heart, Held,
-    Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Recall, Rest,
-    Route, Scrolls, Seep, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep, Velocity, View, Walker,
-    Water, Wing,
+    Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Ear, Earth,
+    Energy, Exertion, Eye, Fat, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heard,
+    Heart, Held, Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Number, Paddle, Position, Readout,
+    Recall, Rest, Route, Scrolls, Seep, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep,
+    Utterance, Velocity, View, Walker, Water, Wing,
 };
 
 pub use physics::{advance, span};
@@ -130,7 +132,7 @@ static GRASP_WRITES: [FfiStr; 3] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Deed::NAME),
 ];
-static PERCEIVE_READS: [FfiStr; 10] = [
+static PERCEIVE_READS: [FfiStr; 11] = [
     FfiStr::new(Eye::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Tile::NAME),
@@ -141,6 +143,7 @@ static PERCEIVE_READS: [FfiStr; 10] = [
     FfiStr::new(Chunk::NAME),
     FfiStr::new(Air::NAME),
     FfiStr::new(Health::NAME),
+    FfiStr::new(Heard::NAME),
 ];
 static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
 static ENERGY_READS: [FfiStr; 10] = [
@@ -170,9 +173,25 @@ static WATER_READS: [FfiStr; 9] = [
 static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
 static HEALTH_READS: [FfiStr; 2] = [FfiStr::new(Harm::NAME), FfiStr::new(Energy::NAME)];
 static HEALTH_WRITES: [FfiStr; 1] = [FfiStr::new(Health::NAME)];
+static HEAR_READS: [FfiStr; 10] = [
+    FfiStr::new(Utterance::NAME),
+    FfiStr::new(Ear::NAME),
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Chunk::NAME),
+    FfiStr::new(Air::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Size::NAME),
+    FfiStr::new(Health::NAME),
+];
+static HEAR_WRITES: [FfiStr; 1] = [FfiStr::new(Heard::NAME)];
 static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
 static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
-static SCHEMAS: [SchemaEntry; 53] = [
+static SCHEMAS: [SchemaEntry; 56] = [
+    Ear::SCHEMA,
+    Utterance::SCHEMA,
+    Heard::SCHEMA,
     Fat::SCHEMA,
     Health::SCHEMA,
     Harm::SCHEMA,
@@ -227,7 +246,7 @@ static SCHEMAS: [SchemaEntry; 53] = [
     Rest::SCHEMA,
     Lie::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 12] = [
+static SYSTEMS: [SystemEntry; 13] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -315,6 +334,14 @@ static SYSTEMS: [SystemEntry; 12] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<health::Mend>,
+    },
+    SystemEntry {
+        name: FfiStr::new("hear"),
+        reads: FfiSlice::new(&HEAR_READS),
+        writes: FfiSlice::new(&HEAR_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<hear::Hear>,
     },
     SystemEntry {
         name: FfiStr::new("rest"),

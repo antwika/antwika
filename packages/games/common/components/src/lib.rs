@@ -15,6 +15,7 @@ pub mod grid;
 pub mod hold;
 pub mod nav;
 pub mod rules;
+pub mod speech;
 pub mod terrain;
 
 impl Destination {

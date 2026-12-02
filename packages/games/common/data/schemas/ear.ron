@@ -1,0 +1,3 @@
+// A part to hear with (D-92). A body hears what is said near it while
+// one of its ears works.
+(name: "Ear", version: 1, fields: [])
