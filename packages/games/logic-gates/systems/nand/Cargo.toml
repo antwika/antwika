@@ -19,6 +19,7 @@ antwika-domain.workspace = true
 logic-gates-components.workspace = true
 
 [dev-dependencies]
+antwika-host-static.workspace = true
 antwika-ports.workspace = true
 antwika-test-kit.workspace = true
 

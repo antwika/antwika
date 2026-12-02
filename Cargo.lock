@@ -388,6 +388,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -399,6 +400,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -419,6 +421,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -430,6 +433,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -441,6 +445,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -452,6 +457,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -463,6 +469,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -474,6 +481,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -485,6 +493,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -496,6 +505,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -507,6 +517,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -518,6 +529,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "arcade-components",
@@ -1365,6 +1377,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "logic-gates-components",
@@ -1376,6 +1389,7 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
  "logic-gates-components",

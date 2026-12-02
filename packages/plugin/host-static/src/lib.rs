@@ -32,6 +32,31 @@ impl StaticHost {
     }
 }
 
+/// Loads a compiled-in plugin against the schemas it declares itself:
+/// for a plugin's own tests, which run its systems without a
+/// composition.
+///
+/// # Errors
+///
+/// A descriptor the host would refuse.
+pub fn load_alone(descriptor: DescriptorFn) -> Result<LoadedPlugin, PluginError> {
+    let descriptor = descriptor();
+    // SAFETY: as in `StaticHost::load`, the descriptor and all it points
+    // at are `'static`.
+    let schemas = unsafe { descriptor.schemas.as_slice() }
+        .iter()
+        // SAFETY: as above.
+        .filter_map(|entry| {
+            Some((
+                unsafe { entry.component.as_str() }?.to_string(),
+                SchemaHash(entry.hash),
+            ))
+        })
+        .collect();
+    // SAFETY: as above.
+    unsafe { load_descriptor(descriptor, &schemas, None) }
+}
+
 impl RawPluginHost for StaticHost {
     fn raw(&mut self, name: &str) -> Result<RawPlugin, PluginError> {
         let descriptor = self
@@ -64,7 +89,7 @@ impl PluginHost for StaticHost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use antwika_abi::descriptor::{FfiSlice, FfiStr};
+    use antwika_abi::descriptor::{FfiSlice, FfiStr, SchemaEntry};
 
     fn empty() -> &'static PluginDescriptor {
         static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
@@ -87,5 +112,25 @@ mod tests {
         );
         assert!(std::ptr::eq(host.raw("empty").unwrap().descriptor, empty()));
         assert!(host.raw("other").is_err());
+    }
+
+    #[test]
+    fn loads_a_plugin_alone_against_its_own_schemas() {
+        fn one_schema() -> &'static PluginDescriptor {
+            static SCHEMAS: [SchemaEntry; 1] = [SchemaEntry {
+                component: FfiStr::new("A"),
+                hash: [7; 32],
+            }];
+            static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
+                abi_version: antwika_abi::ABI_VERSION,
+                name: FfiStr::new("one"),
+                version: FfiStr::new("0"),
+                schemas: FfiSlice::new(&SCHEMAS),
+                systems: FfiSlice::new(&[]),
+            };
+            &DESCRIPTOR
+        }
+        assert_eq!(load_alone(one_schema).unwrap().name, "one");
+        assert_eq!(load_alone(empty).unwrap().systems.len(), 0);
     }
 }

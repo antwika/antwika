@@ -25,6 +25,16 @@ pub fn column(words: u32, entries: &[(u32, &[u32])]) -> SparseSet {
     .expect("ascending slots and matching values")
 }
 
+/// Empty columns of the given words per value, as a system's columns
+/// before any entity has them.
+#[must_use]
+pub fn empty(words: &[usize]) -> Vec<SparseSet> {
+    words
+        .iter()
+        .map(|&words| column(u32::try_from(words).unwrap_or(u32::MAX), &[]))
+        .collect()
+}
+
 /// Runs one system's CPU kernel once, over all of each written column.
 /// Every slot below `slots` is alive at generation 0.
 ///

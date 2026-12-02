@@ -334,27 +334,14 @@ export_plugin!(PluginDescriptor {
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
-    use antwika_abi::host::load_descriptor;
-    use antwika_domain::schema::SchemaHash;
+    use antwika_host_static::load_alone;
     use antwika_ports::system::System;
     use antwika_test_kit::{column, run_system};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
     fn system() -> Arc<dyn System> {
-        let schemas: BTreeMap<String, SchemaHash> = SCHEMAS
-            .iter()
-            // SAFETY: static strings.
-            .map(|entry| {
-                (
-                    unsafe { entry.component.as_str() }.unwrap().to_string(),
-                    SchemaHash(entry.hash),
-                )
-            })
-            .collect();
-        // SAFETY: the descriptor is static.
-        let plugin = unsafe { load_descriptor(descriptor(), &schemas, None) }.unwrap();
-        Arc::clone(&plugin.systems[0])
+        load_alone(descriptor).unwrap().systems.remove(0)
     }
 
     #[test]

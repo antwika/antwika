@@ -432,27 +432,14 @@ export_plugin!(PluginDescriptor {
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
-    use antwika_abi::host::load_descriptor;
-    use antwika_domain::schema::SchemaHash;
+    use antwika_host_static::load_alone;
     use antwika_ports::system::System;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{column, empty, run_system};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
     fn system() -> Arc<dyn System> {
-        let schemas: BTreeMap<String, SchemaHash> = SCHEMAS
-            .iter()
-            // SAFETY: static strings.
-            .map(|entry| {
-                (
-                    unsafe { entry.component.as_str() }.unwrap().to_string(),
-                    SchemaHash(entry.hash),
-                )
-            })
-            .collect();
-        // SAFETY: the descriptor is static.
-        let plugin = unsafe { load_descriptor(descriptor(), &schemas, None) }.unwrap();
-        Arc::clone(&plugin.systems[0])
+        load_alone(descriptor).unwrap().systems.remove(0)
     }
 
     #[test]
@@ -471,7 +458,7 @@ mod tests {
 
     #[test]
     fn waits_without_a_castle() {
-        let mut writes: Vec<_> = [
+        let mut writes: Vec<_> = empty(&[
             Castle::WORDS,
             Tower::WORDS,
             Enemy::WORDS,
@@ -480,10 +467,7 @@ mod tests {
             Cursor::WORDS,
             Readout::WORDS,
             Position::WORDS,
-        ]
-        .iter()
-        .map(|&words| column(words as u32, &[]))
-        .collect();
+        ]);
         assert!(run_system(system().as_ref(), &[], &mut writes, 0, &BTreeMap::new()).is_ok());
     }
 

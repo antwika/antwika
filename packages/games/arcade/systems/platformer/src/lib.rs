@@ -569,32 +569,19 @@ export_plugin!(PluginDescriptor {
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
-    use antwika_abi::host::load_descriptor;
-    use antwika_domain::schema::SchemaHash;
+    use antwika_host_static::load_alone;
     use antwika_ports::system::System;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{column, empty, run_system};
     use std::sync::Arc;
 
     fn system() -> Arc<dyn System> {
-        let schemas: BTreeMap<String, SchemaHash> = SCHEMAS
-            .iter()
-            // SAFETY: static strings.
-            .map(|entry| {
-                (
-                    unsafe { entry.component.as_str() }.unwrap().to_string(),
-                    SchemaHash(entry.hash),
-                )
-            })
-            .collect();
-        // SAFETY: the descriptor is static.
-        let plugin = unsafe { load_descriptor(descriptor(), &schemas, None) }.unwrap();
-        Arc::clone(&plugin.systems[0])
+        load_alone(descriptor).unwrap().systems.remove(0)
     }
 
     #[test]
     fn fails_without_its_written_columns_and_waits_for_a_hero() {
         assert!(run_system(system().as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
-        let mut writes: Vec<_> = [
+        let mut writes: Vec<_> = empty(&[
             Hero::WORDS,
             Crawler::WORDS,
             Block::WORDS,
@@ -603,10 +590,7 @@ mod tests {
             Level::WORDS,
             Position::WORDS,
             Readout::WORDS,
-        ]
-        .iter()
-        .map(|&words| column(words as u32, &[]))
-        .collect();
+        ]);
         let reads = [column(1, &[]), column(0, &[])];
         run_system(system().as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
