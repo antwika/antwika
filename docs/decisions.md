@@ -702,6 +702,41 @@ above; the ones that change a decision say so.
   that a game's own system still has to give a new entity: a mushroom
   turned up while mining, a beetle at the start of a level.
 
+### D-70 Fine-grained components and shared systems
+
+- **Date:** 2026-12-02
+- **Decision:** A game's state is split into small components, each
+  written by one system, and what is not particular to a game is done
+  by systems in `common-systems`:
+  - **place** writes Position from where a thing is: its Body, its
+    Walker or its Tile, less the View for things that Scroll, out of
+    sight while Hidden. Position is only for drawing.
+  - **walk** moves each Walker a step every period toward its
+    Destination, the shortest way round Solid tiles, stopping beside a
+    Solid destination.
+  - **physics** moves each Body by its Velocity, which its Motor (speed
+    to reach, jump, cut, launch) and Gravity change, stops it against
+    Solid tiles and notes the Contact.
+  - **camera** keeps the View on the Body that is Followed.
+  - **readout** shows each Number on the readouts of its source.
+
+  A game keeps only its decisions. The dwarf colony is two systems:
+  `needs` raises and lowers a dwarf's Needs, `tasks` picks its task
+  (Dwarf) and Destination, mines and eats. The platformer is one, `play`,
+  which drives the hero from the keys and the beetles by their rules
+  through their Motors, keeps coins, crates and lives, and spawns the
+  hero and beetles at their Start marks, again when the level starts
+  over. The other nine games follow once this shape is reviewed.
+- **Why:** The owner asked for finer components and reusable behavior:
+  a dwarf was one component holding its task, target, progress and
+  needs, written by one system that also walked it and drew it.
+- **Consequence:** Systems see one another's writes a tick later (D-06),
+  so a decision takes a tick to become a move and a move a tick to be
+  drawn, and readouts show the numbers of the tick before. One writer
+  per component still holds, so the parts of a game that all write the
+  same components (the platformer's motors) stay in one system. Systems
+  spawn with components they do not write (D-69).
+
 ## Open questions
 
 - **The license** (D-33).

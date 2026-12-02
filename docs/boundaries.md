@@ -31,7 +31,7 @@ table drops that prefix.
 | `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
 | `logic-gates-*` | `packages/games/logic-gates/systems/*` | The game's systems, one plugin each |
 | `common-components` | `packages/games/common/components` | The component types games share, generated from `common/data/schemas`, and the rules games share (D-68) |
-| `common-*` | `packages/games/common/*` | Plugins games share: `common-input`, which keys are held |
+| `common-*` | `packages/games/common/*` | Plugins games share: `common-input`, which keys are held, and `common-systems`: place, walk, physics, camera and readout (D-70) |
 | `game-*` | `packages/games/<game>` | One game each: its plugin and its own component types, generated from its `data/schemas` (D-68) |
 | `xtask` | `xtask` | Build and check tasks |
 
@@ -103,6 +103,8 @@ packages/
     common/            what the other games share (D-68)
       components/      shared component types and rules
       input/           the input plugin
+      systems/         the shared systems: place, walk, physics, camera,
+                       readout
       data/            shared schemas, templates (readout, wall) and
                        input maps
     pong/  breakout/  snake/  sudoku/  defense/  dungeon/  idle/
