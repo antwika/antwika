@@ -1,0 +1,3 @@
+// Speed added to a body this tick, from every system that kicks it
+// (D-71): a paddle's spin, a blast.
+(name: "Kick", version: 1, fields: [(name: "x", kind: Fx, merge: Some(Sum)), (name: "y", kind: Fx, merge: Some(Sum))])

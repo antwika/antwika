@@ -1,12 +1,14 @@
 // What a body's drivers ask of the physics system, merged from every
-// system that drives it (D-71): the speed across to reach (`goal`, their
-// sum) and how much nearer it gets each tick (`accel`); a jump of `jump`
-// tiles a tick upward if it stands on something; while `cut` is above 0,
-// no faster upward than that; and `launch`, above 0, an upward speed it
-// gets at once, floor or not. Of those, the most anyone asks. A body no
-// one drives this tick keeps its speed.
-(name: "Motor", version: 2, fields: [
-    (name: "goal", kind: Fx, merge: Some(Sum)), (name: "accel", kind: Fx, merge: Some(Max)),
+// system that drives it (D-71): the speed across to reach (`goal`) and,
+// for a body that does not fall, down (`goal_y`), their sums; how much
+// nearer it gets each tick (`accel`); a jump of `jump` tiles a tick
+// upward if it stands on something; while `cut` is above 0, no faster
+// upward than that; and `launch`, above 0, an upward speed it gets at
+// once, floor or not. Of those, the most anyone asks. A body no one
+// drives this tick keeps its speed.
+(name: "Motor", version: 3, fields: [
+    (name: "goal", kind: Fx, merge: Some(Sum)), (name: "goal_y", kind: Fx, merge: Some(Sum)),
+    (name: "accel", kind: Fx, merge: Some(Max)),
     (name: "jump", kind: Fx, merge: Some(Max)), (name: "cut", kind: Fx, merge: Some(Max)),
     (name: "launch", kind: Fx, merge: Some(Max)),
 ])

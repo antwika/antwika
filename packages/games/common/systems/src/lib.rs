@@ -7,8 +7,9 @@
 //!   sight.
 //! - `walk` moves each Walker a step at a time toward its Destination,
 //!   the shortest way round Solid tiles.
-//! - `physics` moves each Body by its Velocity, which its Motor and
-//!   Gravity change, and stops it against Solid tiles, noting the
+//! - `physics` moves each Body by its Velocity, which its Motor, Kicks
+//!   and Gravity change, and stops it against Solid tiles, those a Size
+//!   covers too, or bounces it off them if it is Bouncy, noting the
 //!   Contact.
 //! - `camera` keeps the View on the body that is Followed.
 //! - `readout` shows each Number on the readouts of its source.
@@ -28,8 +29,8 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Body, Contact, Destination, Follow, Gravity, Hide, Motor, Number, Position, Readout, Scrolls,
-    Solid, Tile, Velocity, View, Walker,
+    Body, Bouncy, Contact, Destination, Follow, Gravity, Hide, Kick, Motor, Number, Position,
+    Readout, Scrolls, Size, Solid, Tile, Velocity, View, Walker,
 };
 
 pub use physics::{advance, span};
@@ -43,17 +44,21 @@ static PLACE_READS: [FfiStr; 6] = [
     FfiStr::new(Hide::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 3] = [
+static WALK_READS: [FfiStr; 4] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
+    FfiStr::new(Size::NAME),
 ];
 static WALK_WRITES: [FfiStr; 1] = [FfiStr::new(Walker::NAME)];
-static PHYSICS_READS: [FfiStr; 4] = [
+static PHYSICS_READS: [FfiStr; 7] = [
     FfiStr::new(Motor::NAME),
     FfiStr::new(Gravity::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
+    FfiStr::new(Size::NAME),
+    FfiStr::new(Bouncy::NAME),
+    FfiStr::new(Kick::NAME),
 ];
 static PHYSICS_WRITES: [FfiStr; 3] = [
     FfiStr::new(Body::NAME),
@@ -64,7 +69,10 @@ static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body:
 static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
 static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
 static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
-static SCHEMAS: [SchemaEntry; 16] = [
+static SCHEMAS: [SchemaEntry; 19] = [
+    Bouncy::SCHEMA,
+    Kick::SCHEMA,
+    Size::SCHEMA,
     Body::SCHEMA,
     Contact::SCHEMA,
     Destination::SCHEMA,

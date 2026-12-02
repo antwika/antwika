@@ -1,0 +1,3 @@
+// How many tiles across and down a Solid thing covers from its Tile: a
+// paddle, a brick two tiles wide. One tile if it has none.
+(name: "Size", version: 1, fields: [(name: "w", kind: U32), (name: "h", kind: U32)])

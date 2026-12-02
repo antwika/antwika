@@ -37,6 +37,7 @@ fn drive(hero: &mut Hero, keys: u32) -> Motor {
         jump: if fresh { JUMP } else { Fx::ZERO },
         cut: if jump { Fx::ZERO } else { CUT },
         launch: Fx::ZERO,
+        goal_y: Fx::ZERO,
     }
 }
 

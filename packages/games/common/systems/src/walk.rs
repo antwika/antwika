@@ -1,8 +1,8 @@
 //! Walkers stepping toward their destinations.
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::grid::{Grid, reached};
-use common_components::{Destination, Tile, Walker};
+use common_components::grid::{Grid, covered, reached};
+use common_components::{Destination, Walker};
 
 /// The walk kernel. Settings: the grid's `width` and `height`.
 pub struct Walk;
@@ -12,9 +12,8 @@ impl CpuKernel for Walk {
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let mut grid = Grid::new(setting("width", 64), setting("height", 64));
         let (destinations, solids, tiles) = (kernel.read(0), kernel.read(1), kernel.read(2));
-        for words in solids.slots.iter().filter_map(|&slot| tiles.get(slot)) {
-            let tile = Tile::read(words);
-            grid.set_blocked((tile.x, tile.y), true);
+        for tile in covered(solids.slots, tiles, kernel.read(3)) {
+            grid.set_blocked(tile, true);
         }
         let [walkers] = kernel.writes() else {
             return Err(1);
@@ -47,7 +46,7 @@ mod tests {
     use super::*;
     use crate::testing::system;
     use antwika_test_kit::{column, run_system};
-    use common_components::Solid;
+    use common_components::{Solid, Tile};
     use std::collections::BTreeMap;
 
     #[test]
@@ -79,6 +78,7 @@ mod tests {
             ),
             column(Solid::WORDS as u32, &[(9, &[])]),
             column(Tile::WORDS as u32, &[(9, &Tile { x: 1, y: 0 }.to_words())]),
+            column(2, &[]),
         ];
         let mut writes = [column(
             Walker::WORDS as u32,

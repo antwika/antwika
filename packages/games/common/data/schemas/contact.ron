@@ -1,6 +1,6 @@
-// What a body ran into on its last move: a tile beside it, the floor,
-// or a ceiling, and the row of that ceiling.
-(name: "Contact", version: 1, fields: [
-    (name: "side", kind: Bool), (name: "floor", kind: Bool),
-    (name: "ceiling", kind: Bool), (name: "row", kind: I32),
+// What a body ran into on its last move: a tile beside it, and that
+// tile's column; the floor or a ceiling, and that row.
+(name: "Contact", version: 2, fields: [
+    (name: "side", kind: Bool), (name: "column", kind: I32),
+    (name: "floor", kind: Bool), (name: "ceiling", kind: Bool), (name: "row", kind: I32),
 ])

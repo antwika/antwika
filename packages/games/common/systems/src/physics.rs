@@ -2,8 +2,9 @@
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::fixed_point::Fx;
+use common_components::grid::covered;
 use common_components::rules::{toward, value_mut};
-use common_components::{Body, Contact, Gravity, Motor, Tile, Velocity};
+use common_components::{Body, Contact, Gravity, Kick, Motor, Velocity};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
@@ -45,19 +46,34 @@ pub fn advance(
     Some(line)
 }
 
-/// One tick of a body: its motor and gravity change its velocity, then
-/// it moves across and up or down, stopping at solid tiles.
+/// What acts on a body this tick.
+#[derive(Clone, Copy, Debug, Default)]
+struct Forces {
+    motor: Motor,
+    kick: Kick,
+    gravity: Option<Gravity>,
+    bouncy: bool,
+    /// Whether it stood on something last tick.
+    floor: bool,
+}
+
+/// One tick of a body: its motor, kicks and gravity change its
+/// velocity, then it moves across and up or down, stopping at solid
+/// tiles, or bouncing off them.
 fn step(
     body: &mut Body,
     velocity: &mut Velocity,
-    motor: &Motor,
-    gravity: Option<Gravity>,
-    floor: bool,
+    forces: &Forces,
     solid: impl Fn(i32, i32) -> bool,
 ) -> Contact {
+    let motor = &forces.motor;
     // A merged motor nobody drove asks for nothing.
-    velocity.vx = toward(velocity.vx, motor.goal, motor.accel.max(Fx::ZERO));
-    if motor.jump > Fx::ZERO && floor {
+    let accel = motor.accel.max(Fx::ZERO);
+    velocity.vx = toward(velocity.vx, motor.goal, accel);
+    if forces.gravity.is_none() {
+        velocity.vy = toward(velocity.vy, motor.goal_y, accel);
+    }
+    if motor.jump > Fx::ZERO && forces.floor {
         velocity.vy = motor.jump.saturating_neg();
     }
     if motor.launch > Fx::ZERO {
@@ -66,22 +82,33 @@ fn step(
     if motor.cut > Fx::ZERO {
         velocity.vy = velocity.vy.max(motor.cut.saturating_neg());
     }
-    gravity.into_iter().for_each(|gravity| {
+    velocity.vx = velocity.vx.saturating_add(forces.kick.x);
+    velocity.vy = velocity.vy.saturating_add(forces.kick.y);
+    forces.gravity.into_iter().for_each(|gravity| {
         velocity.vy = velocity.vy.saturating_add(gravity.pull).min(gravity.max);
     });
-    let (y, h) = (body.y, body.h);
+    let (y, h, across) = (body.y, body.h, velocity.vx);
     let side = advance(&mut body.x, &mut velocity.vx, body.w, |column| {
         span(y, h).any(|row| solid(column, row))
-    })
-    .is_some();
-    let (x, w, falling) = (body.x, body.w, velocity.vy > Fx::ZERO);
+    });
+    let (x, w, down) = (body.x, body.w, velocity.vy);
     let stop = advance(&mut body.y, &mut velocity.vy, body.h, |row| {
         span(x, w).any(|column| solid(column, row))
     });
+    // A bouncy body turns back the way it came.
+    if forces.bouncy {
+        if side.is_some() {
+            velocity.vx = across.saturating_neg();
+        }
+        if stop.is_some() {
+            velocity.vy = down.saturating_neg();
+        }
+    }
     Contact {
-        side,
-        floor: falling && stop.is_some(),
-        ceiling: !falling && stop.is_some(),
+        side: side.is_some(),
+        column: side.unwrap_or(0),
+        floor: down > Fx::ZERO && stop.is_some(),
+        ceiling: down <= Fx::ZERO && stop.is_some(),
         row: stop.unwrap_or(0),
     }
 }
@@ -94,15 +121,8 @@ impl CpuKernel for Physics {
             kernel.read(2),
             kernel.read(3),
         );
-        let solid: BTreeSet<(i32, i32)> = solids
-            .slots
-            .iter()
-            .filter_map(|&slot| tiles.get(slot))
-            .map(|words| {
-                let tile = Tile::read(words);
-                (tile.x, tile.y)
-            })
-            .collect();
+        let (sizes, bouncies, kicks) = (kernel.read(4), kernel.read(5), kernel.read(6));
+        let solid: BTreeSet<(i32, i32)> = covered(solids.slots, tiles, sizes).into_iter().collect();
         let [bodies, velocities, contacts] = kernel.writes() else {
             return Err(1);
         };
@@ -114,10 +134,14 @@ impl CpuKernel for Physics {
                 continue;
             };
             let mut velocity = Velocity::read(velocity_words);
-            let motor = motors.get(slot).map_or(Motor::default(), Motor::read);
-            let gravity = gravities.get(slot).map(Gravity::read);
-            let floor = Contact::read(contact_words).floor;
-            let contact = step(&mut body, &mut velocity, &motor, gravity, floor, |x, y| {
+            let forces = Forces {
+                motor: motors.get(slot).map_or(Motor::default(), Motor::read),
+                kick: kicks.get(slot).map_or(Kick::default(), Kick::read),
+                gravity: gravities.get(slot).map(Gravity::read),
+                bouncy: bouncies.get(slot).is_some(),
+                floor: Contact::read(contact_words).floor,
+            };
+            let contact = step(&mut body, &mut velocity, &forces, |x, y| {
                 solid.contains(&(x, y))
             });
             body.write(value);
@@ -134,7 +158,7 @@ mod tests {
     use super::*;
     use crate::testing::system;
     use antwika_test_kit::{column, run_system};
-    use common_components::Solid;
+    use common_components::{Solid, Tile};
     use std::collections::BTreeMap;
 
     const HALF: Fx = Fx::from_bits(1 << 15);
@@ -149,25 +173,77 @@ mod tests {
             h: HALF,
         };
         let mut velocity = Velocity::default();
-        let push = |goal| Motor {
-            goal,
-            accel: Fx::ONE,
-            ..Motor::default()
+        let push = |goal| Forces {
+            motor: Motor {
+                goal,
+                accel: Fx::ONE,
+                ..Motor::default()
+            },
+            ..Forces::default()
         };
-        assert!(step(&mut body, &mut velocity, &push(Fx::ONE), None, false, wall).side);
+        let hit = step(&mut body, &mut velocity, &push(Fx::ONE), wall);
+        assert!(hit.side && hit.column == 3);
         assert_eq!(body.x, Fx::from_int(3).saturating_sub(HALF));
         body.x = Fx::from_int(4);
         let back = HALF.saturating_neg();
-        assert!(step(&mut body, &mut velocity, &push(back), None, false, wall).side);
+        assert!(step(&mut body, &mut velocity, &push(back), wall).side);
         assert_eq!(body.x, Fx::from_int(4));
         let ceiling = |_: i32, y: i32| y == 0;
         body.y = Fx::from_int(1);
-        let launch = Motor {
-            launch: HALF,
-            ..Motor::default()
+        let launch = Forces {
+            motor: Motor {
+                launch: HALF,
+                ..Motor::default()
+            },
+            ..Forces::default()
         };
-        let hit = step(&mut body, &mut velocity, &launch, None, false, ceiling);
+        let hit = step(&mut body, &mut velocity, &launch, ceiling);
         assert!(hit.ceiling && !hit.floor && hit.row == 0);
+    }
+
+    #[test]
+    fn bouncy_bodies_turn_back_and_kicks_and_steering_add_speed() {
+        let open = |_: i32, _: i32| false;
+        let wall = |x: i32, y: i32| x == 3 || y == 3;
+        let mut body = Body {
+            x: Fx::from_int(2),
+            y: Fx::from_int(2),
+            w: HALF,
+            h: HALF,
+        };
+        let mut velocity = Velocity {
+            vx: Fx::ONE,
+            vy: Fx::ONE,
+        };
+        let bounce = Forces {
+            bouncy: true,
+            ..Forces::default()
+        };
+        let hit = step(&mut body, &mut velocity, &bounce, wall);
+        assert!(hit.side && hit.floor);
+        assert_eq!(
+            (velocity.vx, velocity.vy),
+            (Fx::ONE.saturating_neg(), Fx::ONE.saturating_neg())
+        );
+        let kick = Forces {
+            kick: Kick {
+                x: Fx::ONE,
+                y: Fx::ONE,
+            },
+            ..Forces::default()
+        };
+        step(&mut body, &mut velocity, &kick, open);
+        assert_eq!((velocity.vx, velocity.vy), (Fx::ZERO, Fx::ZERO));
+        let steer = Forces {
+            motor: Motor {
+                goal_y: HALF,
+                accel: Fx::ONE,
+                ..Motor::default()
+            },
+            ..Forces::default()
+        };
+        step(&mut body, &mut velocity, &steer, open);
+        assert_eq!(velocity.vy, HALF, "steered down: nothing pulls it");
     }
 
     #[test]
@@ -207,6 +283,9 @@ mod tests {
             column(Gravity::WORDS as u32, &[(0, &gravity), (1, &gravity)]),
             column(Solid::WORDS as u32, &[(9, &[])]),
             column(Tile::WORDS as u32, &[(9, &Tile { x: 0, y: 3 }.to_words())]),
+            column(2, &[]),
+            column(0, &[]),
+            column(2, &[]),
         ];
         let mut writes = [
             column(

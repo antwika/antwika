@@ -1,6 +1,30 @@
-//! A grid of tiles, some blocked, and the shortest way across it.
+//! A grid of tiles, some blocked, and the shortest way across it; and
+//! the tiles solid things cover.
 
+use crate::{Size, Tile};
+use antwika_domain::storage::ColumnRef;
 use std::collections::VecDeque;
+
+/// Every tile the entities of `slots` cover: from their Tile, across
+/// and down their Size, or the one tile without.
+#[must_use]
+pub fn covered(slots: &[u32], tiles: ColumnRef<'_>, sizes: ColumnRef<'_>) -> Vec<(i32, i32)> {
+    slots
+        .iter()
+        .filter_map(|&slot| {
+            let tile = Tile::read(tiles.get(slot)?);
+            let size = sizes.get(slot).map_or(Size { w: 1, h: 1 }, Size::read);
+            let (w, h) = (
+                i32::try_from(size.w).unwrap_or(1),
+                i32::try_from(size.h).unwrap_or(1),
+            );
+            Some((0..h).flat_map(move |dy| {
+                (0..w).map(move |dx| (tile.x.saturating_add(dx), tile.y.saturating_add(dy)))
+            }))
+        })
+        .flatten()
+        .collect()
+}
 
 /// The four tiles beside a tile: up, right, down, left.
 const STEPS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
@@ -136,5 +160,17 @@ mod tests {
             "an open one must be walked onto"
         );
         assert!(reached(&grid, (1, 2), (1, 2)));
+    }
+
+    #[test]
+    fn solid_things_cover_their_size() {
+        use antwika_domain::storage::SparseSet;
+        let tiles = SparseSet::from_parts(2, vec![1, 2, 3], vec![5, 6, 0, 0, 9, 9]).unwrap();
+        let sizes = SparseSet::from_parts(2, vec![2], vec![2, 1]).unwrap();
+        // Slot 1 one tile, slot 2 two across, slot 4 no tile at all.
+        assert_eq!(
+            covered(&[1, 2, 4], tiles.view(), sizes.view()),
+            vec![(5, 6), (0, 0), (1, 0)]
+        );
     }
 }
