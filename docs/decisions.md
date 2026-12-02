@@ -1292,6 +1292,25 @@ above; the ones that change a decision say so.
   nothing yet pushes a body. A fall moves a walker a level a tick and
   is drawn as a jump from level to level.
 
+### D-89 Sight across levels
+
+- **Date:** 2026-12-02
+- **Decision:** A body sees up and down through the levels as well as
+  across them. Sight is a line through the levels, within `sight`
+  tiles every way, that neither rock nor anything solid stands on, and
+  that goes from one level to the next only through a tile with no
+  floor (D-88): a body sees down a shaft or a chasm, and up out of it,
+  but not through a floor. A Recall now holds the level the thing was
+  seen on, so a body that looks where it remembers a thing on another
+  level, and does not find it, knows it is gone. A body reaches into a
+  container only on its own level.
+- **Why:** The owner asked that sight see across levels, after fliers
+  and air came in.
+- **Consequence:** Ground with no Air has a floor everywhere, so sight
+  there keeps to one level, as before. The colony's minds still read
+  only where a thing was across and down, not its level, which is
+  enough while the cave has one.
+
 ## Open questions
 
 - **The license** (D-33).
