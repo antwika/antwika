@@ -296,3 +296,43 @@ fn a_copy_can_follow_another_tick() {
     world.set_tick(42);
     assert_eq!(world.tick(), 42);
 }
+
+#[test]
+fn takes_back_what_commands_and_replaced_storage_changed() {
+    let mut world = world();
+    let a = world.spawn(vec![(0, vec![0])]).unwrap();
+    let b = world.spawn(vec![(0, vec![1]), (2, vec![])]).unwrap();
+    let before = world.clone();
+    let mut undo = Undo::default();
+    // Nothing to keep for no commands.
+    world.apply_keeping(Vec::new(), &mut undo);
+    let replaced = world.replace_set(1, SparseSet::new(0)).unwrap();
+    undo.keep(1, replaced);
+    assert_eq!(world.replace_set(9, SparseSet::new(0)), None);
+    world.apply_keeping(
+        vec![
+            Command::Despawn(b),
+            Command::Remove {
+                entity: a,
+                component: 0,
+            },
+            Command::Insert {
+                entity: a,
+                component: 2,
+                value: vec![],
+            },
+            Command::Insert {
+                entity: a,
+                component: 9,
+                value: vec![],
+            },
+            Command::Spawn(vec![(1, vec![])]),
+        ],
+        &mut undo,
+    );
+    assert_ne!(world, before);
+    world.undo(undo);
+    assert_eq!(world, before);
+    world.undo(Undo::default());
+    assert_eq!(world, before, "an empty undo changes nothing");
+}

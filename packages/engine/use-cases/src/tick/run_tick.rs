@@ -6,7 +6,7 @@ use antwika_domain::command::Command;
 use antwika_domain::schema::{ComponentSchema, FieldKind, Merge};
 use antwika_domain::storage::{ColumnRef, SparseSet};
 use antwika_domain::system_config::{Placement, Threads};
-use antwika_domain::world::{ApplyReport, World};
+use antwika_domain::world::{ApplyReport, Undo, World};
 use antwika_ports::compute::Compute;
 use antwika_ports::system::{ColumnWrite, KernelInput, KernelOutput};
 use std::collections::BTreeMap;
@@ -98,10 +98,17 @@ pub fn tick(
     for result in results {
         commands.extend(result?);
     }
-    // What the conservation law holds to, and the world to go back to
-    // should the tick break it.
+    // What the conservation law holds to, and what the tick changed,
+    // to put back should it break the law: only the storage it replaces
+    // and the commands touch, never the whole world (D-96).
     let conserved = totals(world);
-    let backup = (!conserved.is_empty()).then(|| world.clone());
+    let mut undo = (!conserved.is_empty()).then(Undo::default);
+    let mut replace = |world: &mut World, id: u32, set: SparseSet| {
+        let old = world.replace_set(id, set);
+        if let (Some(undo), Some(old)) = (undo.as_mut(), old) {
+            undo.keep(id, old);
+        }
+    };
     // A merged component's contributions, combined word by word.
     let mut contributions: BTreeMap<u32, (SparseSet, Vec<SparseSet>)> = BTreeMap::new();
     for (id, set) in columns.into_iter().flatten() {
@@ -114,20 +121,26 @@ pub fn tick(
             Entry::Vacant(first) if merged => {
                 first.insert((set, Vec::new()));
             }
-            _ => world.sets_mut()[index(id)] = set,
+            _ => replace(world, id, set),
         }
     }
     for (id, (first, others)) in contributions {
         let codes = world.schemas()[index(id)].word_merges();
-        world.sets_mut()[index(id)] = merge_sets(first, &others, &codes);
+        let set = merge_sets(first, &others, &codes);
+        replace(world, id, set);
     }
-    let report = world.apply(commands);
+    let Some(mut undo) = undo else {
+        let report = world.apply(commands);
+        world.advance();
+        return Ok(report);
+    };
+    let report = world.apply_keeping(commands, &mut undo);
     let broken = conserved
         .into_iter()
         .zip(totals(world))
         .find(|(was, now)| was.2 != now.2);
-    if let (Some(((component, field, before), (.., after))), Some(backup)) = (broken, backup) {
-        *world = backup;
+    if let Some(((component, field, before), (.., after))) = broken {
+        world.undo(undo);
         return Err(TickError::Unconserved {
             component,
             field,

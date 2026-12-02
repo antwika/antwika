@@ -1,7 +1,7 @@
 //! The world: tick, seed, schemas, entities, components, systems and
 //! pending input.
 
-use super::{ApplyReport, Lineage};
+use super::{ApplyReport, Lineage, Undo};
 use crate::command::{Command, canonical_order};
 use crate::convert::{to_u32, to_usize};
 use crate::entity::{AllocatorError, Entity, EntityAllocator};
@@ -280,6 +280,59 @@ impl World {
             set.merge(&[], &inserts).map_err(WorldError::Storage)?;
         }
         Ok(spawned)
+    }
+
+    /// Replaces a component's storage and returns what it held; `None`
+    /// for an unknown id, which changes nothing.
+    pub fn replace_set(&mut self, id: u32, set: SparseSet) -> Option<SparseSet> {
+        self.sets
+            .get_mut(to_usize(id))
+            .map(|old| std::mem::replace(old, set))
+    }
+
+    /// Applies commands as [`World::apply`] does, first keeping in `undo`
+    /// the entities and the storage of every component the commands may
+    /// change, and nothing else.
+    pub fn apply_keeping(&mut self, commands: Vec<Command>, undo: &mut Undo) -> ApplyReport {
+        if !commands.is_empty() {
+            undo.keep_entities(&self.entities);
+            for id in self.touched(&commands) {
+                undo.keep(id, self.sets[to_usize(id)].clone());
+            }
+        }
+        self.apply(commands)
+    }
+
+    /// Puts back what `undo` kept: the storage, the last kept first, so
+    /// that the earliest copy of a component wins, and the entities.
+    pub fn undo(&mut self, undo: Undo) {
+        let (sets, entities) = undo.into_parts();
+        for (id, set) in sets {
+            self.replace_set(id, set);
+        }
+        if let Some(entities) = entities {
+            self.entities = entities;
+        }
+    }
+
+    /// The components whose storage commands may change: those named,
+    /// and every one that holds a despawned entity.
+    fn touched(&self, commands: &[Command]) -> BTreeSet<u32> {
+        let mut touched = BTreeSet::new();
+        for command in commands {
+            match command {
+                Command::Despawn(entity) => touched.extend(
+                    (0..to_u32(self.sets.len()))
+                        .filter(|&id| self.sets[to_usize(id)].contains(entity.slot)),
+                ),
+                Command::Remove { component, .. } | Command::Insert { component, .. } => {
+                    touched.insert(*component);
+                }
+                Command::Spawn(components) => touched.extend(components.iter().map(|(id, _)| *id)),
+            }
+        }
+        touched.retain(|&id| to_usize(id) < self.sets.len());
+        touched
     }
 
     /// Applies a tick's commands in canonical order: removals first (from
