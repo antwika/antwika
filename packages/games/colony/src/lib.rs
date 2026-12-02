@@ -525,6 +525,14 @@ impl CpuKernel for Tasks {
             .filter(|heard| heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED)
             .map(|heard| (heard.who.slot, heard.speaker.slot))
             .collect();
+        // What each heard said last tick, by who heard it.
+        let mut lately: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
+        for one in heard
+            .into_iter()
+            .filter(|heard| now.wrapping_sub(heard.said) == 2)
+        {
+            lately.entry(one.who.slot).or_default().push(one);
+        }
         // What each dwarf remembers, by who remembers it (D-78).
         let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
         for words in memories.values.chunks(Recall::WORDS) {
@@ -725,11 +733,11 @@ impl CpuKernel for Tasks {
             // speaker; gossip moves it toward the speaker's feeling for
             // another, if it thinks well of the speaker.
             let fresh = |topic: u32| {
-                heard.iter().filter(move |heard| {
-                    heard.who.slot == slot
-                        && heard.topic == topic
-                        && now.wrapping_sub(heard.said) == 2
-                })
+                lately
+                    .get(&slot)
+                    .into_iter()
+                    .flatten()
+                    .filter(move |heard| heard.topic == topic)
             };
             for talk in fresh(CHAT_TALK) {
                 feeling = feeling.saturating_add(mind::CHATTED);

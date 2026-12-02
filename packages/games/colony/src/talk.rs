@@ -18,6 +18,7 @@ use common_components::rules::entity;
 use common_components::speech::{CHAT, GOSSIP, HELP, TELL};
 use common_components::terrain::Spot;
 use common_components::{Energy, Heard, Position, Recall, Tile, Utterance, Walker};
+use std::collections::BTreeMap;
 
 /// How often a dwarf may speak, in ticks.
 const SPEAK_EVERY: u32 = 30;
@@ -59,21 +60,23 @@ impl CpuKernel for Talk {
                 .map(Walker::read)
                 .map(|walker| (walker.x, walker.y, walker.z))
         };
-        let heard: Vec<Heard> = heards
-            .values
-            .chunks(Heard::WORDS)
-            .map(Heard::read)
-            .collect();
-        let recalled: Vec<Recall> = memories
-            .values
-            .chunks(Recall::WORDS)
-            .map(Recall::read)
-            .collect();
-        let felt: Vec<Regard> = regards
-            .values
-            .chunks(Regard::WORDS)
-            .map(Regard::read)
-            .collect();
+        // What each dwarf heard, remembers and feels, by whose it is.
+        let mut heard: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
+        for words in heards.values.chunks(Heard::WORDS) {
+            let one = Heard::read(words);
+            heard.entry(one.who.slot).or_default().push(one);
+        }
+        let mut recalled: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
+        for words in memories.values.chunks(Recall::WORDS) {
+            let one = Recall::read(words);
+            recalled.entry(one.who.slot).or_default().push(one);
+        }
+        let mut felt: BTreeMap<u32, Vec<Regard>> = BTreeMap::new();
+        for words in regards.values.chunks(Regard::WORDS) {
+            let one = Regard::read(words);
+            felt.entry(one.who.slot).or_default().push(one);
+        }
+
         let [chatters] = kernel.writes() else {
             return Err(1);
         };
@@ -82,10 +85,8 @@ impl CpuKernel for Talk {
             let mut chatter = Chatter::read(words);
             // Alone, company runs down; talk heard fills it.
             let lonely = u32::from(tick.is_multiple_of(LONELY_EVERY));
-            let talked_to = heard.iter().filter(|heard| {
-                heard.who.slot == slot
-                    && (heard.topic == CHAT || heard.topic == GOSSIP)
-                    && now.wrapping_sub(heard.said) == 2
+            let talked_to = heard.get(&slot).into_iter().flatten().filter(|heard| {
+                (heard.topic == CHAT || heard.topic == GOSSIP) && now.wrapping_sub(heard.said) == 2
             });
             let cheered = u32::try_from(talked_to.count())
                 .unwrap_or(0)
@@ -122,20 +123,22 @@ impl CpuKernel for Talk {
                 .filter(|&(_, there)| near(there));
             // What it feels most strongly about another, but its partner.
             let strongest = felt
-                .iter()
+                .get(&slot)
+                .into_iter()
+                .flatten()
                 .filter(|regard| {
-                    regard.who.slot == slot
-                        && regard.warmth.unsigned_abs() >= FOND.unsigned_abs()
+                    regard.warmth.unsigned_abs() >= FOND.unsigned_abs()
                         && partner.is_none_or(|(aid, _)| aid != regard.whom)
                 })
                 .max_by_key(|regard| (regard.warmth.unsigned_abs(), regard.whom.slot))
                 .copied();
             // The latest thing it saw itself lying loose, not told of yet.
             let news = recalled
-                .iter()
+                .get(&slot)
+                .into_iter()
+                .flatten()
                 .filter(|memory| {
-                    memory.who.slot == slot
-                        && !memory.gone
+                    !memory.gone
                         && memory.how == LOOSE
                         && memory.told == Entity::NONE
                         && memory.what != chatter.last
