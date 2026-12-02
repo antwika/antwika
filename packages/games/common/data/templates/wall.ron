@@ -1,5 +1,6 @@
-// One wall tile. Rows and columns of walls are this template repeated.
+// One wall tile, solid. Rows and columns of walls are this template
+// repeated.
 (
     name: "wall",
-    entities: [(id: "tile", components: {"Wall": {}, "Position": {"x": X(0), "y": Y(0)}})],
+    entities: [(id: "tile", components: {"Wall": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
 )

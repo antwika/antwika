@@ -1,8 +1,9 @@
 // Pong for two players at one keyboard: W and S, and the up and down
-// arrows.
+// arrows. The shared systems move the paddles and the ball; `pong`
+// scores and serves (D-70).
 (
     name: "pong",
-    plugins: ["common_input", "game_pong"],
+    plugins: ["common_input", "common_systems", "game_pong"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -12,6 +13,9 @@
     inputs: {"ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "ArrowDown": 3, "w": 4, "s": 5},
     systems: [
         (name: "input"),
+        (name: "paddles"),
         (name: "pong", config: {"width": 64, "height": 32}),
+        (name: "physics"),
+        (name: "place"),
     ],
 )

@@ -1,7 +1,9 @@
-// Breakout: the left and right arrows, or A and D.
+// Breakout: the left and right arrows, or A and D. The shared systems
+// move the paddle and the ball; `breakout` breaks bricks and serves
+// (D-70).
 (
     name: "breakout",
-    plugins: ["common_input", "game_breakout"],
+    plugins: ["common_input", "common_systems", "game_breakout"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates", "../data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -11,9 +13,12 @@
     input_maps: ["../../common/data/inputs/directions.ron"],
     systems: [
         (name: "input"),
+        (name: "paddles"),
         (
             name: "breakout",
             config: {"width": 48, "height": 36, "columns": 11, "rows": 6, "left": 2, "top": 3, "step": 4, "brick_width": 3},
         ),
+        (name: "physics"),
+        (name: "place"),
     ],
 )

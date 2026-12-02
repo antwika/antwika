@@ -1,2 +1,3 @@
-// A brick, `width` tiles wide; a ball breaks it.
-(name: "Brick", version: 1, fields: [(name: "width", kind: U32)])
+// A brick: a ball breaks it. Its Tile and Size say where it is and how
+// wide; it is Solid, so the ball bounces off it.
+(name: "Brick", version: 2, fields: [])

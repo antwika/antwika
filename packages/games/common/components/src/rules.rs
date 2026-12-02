@@ -1,10 +1,10 @@
 //! Rules games share: finding a value in a written column,
 //! entities by slot, where entities are, keys held and pressed, moving a
-//! paddle, a bounce and a speed that eases toward a goal, numbers in two
+//! paddle, a speed that eases toward a goal, numbers in two
 //! words, numbers as readout glyphs, and the places a world gave its
 //! entities.
 
-use crate::{Held, Level, Paddle, Position, Readout};
+use crate::{Held, Level, Paddle, Position, Readout, Tile};
 use antwika_abi::kernel::{Kernel, WriteColumn};
 use antwika_domain::entity::Entity;
 use antwika_domain::fixed_point::Fx;
@@ -82,7 +82,7 @@ pub fn is_held(held: u32, bit: u32) -> bool {
 
 /// Moves a paddle one tile toward the held direction, every other tick,
 /// within its range.
-pub fn move_paddle(paddle: &Paddle, at: &mut Position, held: u32, tick: u64) {
+pub fn move_paddle(paddle: &Paddle, at: &mut Tile, held: u32, tick: u64) {
     if !tick.is_multiple_of(2) {
         return;
     }
@@ -96,20 +96,6 @@ pub fn move_paddle(paddle: &Paddle, at: &mut Position, held: u32, tick: u64) {
     *along = along
         .saturating_add(step)
         .clamp(paddle.min, paddle.max.max(paddle.min));
-}
-
-/// Keeps `at` between `low` and `high` by bouncing: past either, it is
-/// mirrored back inside and `speed` turns around.
-pub fn reflect(at: &mut Fx, speed: &mut Fx, low: Fx, high: Fx) {
-    if *at < low {
-        *at = low.saturating_add(low.saturating_sub(*at));
-        *speed = speed.saturating_neg();
-    } else if *at >= high {
-        *at = high
-            .saturating_sub(at.saturating_sub(high))
-            .saturating_sub(Fx::from_bits(1));
-        *speed = speed.saturating_neg();
-    }
 }
 
 /// `value` moved toward `goal` by at most `by`.
@@ -344,17 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn bounces_and_eases() {
-        let (low, high) = (fx(1), fx(4));
-        let (mut at, mut speed) = (Fx::from_bits(1 << 15), fx(-1));
-        reflect(&mut at, &mut speed, low, high);
-        assert_eq!((at, speed), (Fx::from_bits(3 << 15), fx(1)));
-        let mut at = fx(5);
-        reflect(&mut at, &mut speed, low, high);
-        assert_eq!((at, speed), (Fx::from_bits((3 << 16) - 1), fx(-1)));
-        let mut at = fx(2);
-        reflect(&mut at, &mut speed, low, high);
-        assert_eq!((at, speed), (fx(2), fx(-1)));
+    fn eases() {
         assert_eq!(
             toward(Fx::ZERO, fx(1), Fx::from_bits(1 << 15)),
             Fx::from_bits(1 << 15)
@@ -423,7 +399,7 @@ mod tests {
             min: 1,
             max: 4,
         };
-        let mut at = Position { x: 2, y: 4 };
+        let mut at = Tile { x: 2, y: 4 };
         move_paddle(&paddle, &mut at, 0b10, 0);
         assert_eq!(at.y, 4);
         move_paddle(&paddle, &mut at, 0b01, 1);

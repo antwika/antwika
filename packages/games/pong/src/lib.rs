@@ -1,7 +1,11 @@
-//! The pong system: paddles move while their keys are held, the ball
-//! bounces off the walls and the paddles, and a ball past a paddle scores
-//! for the other side, marks the point and serves again. Settings: the
-//! field's `width` and `height`.
+//! Pong: two paddles, a ball and the score. The shared systems do the
+//! moving (D-70): `paddles` moves each paddle while its keys are held,
+//! and `physics` moves the ball, which bounces off the walls and the
+//! paddles, all solid. The game's `pong` system keeps the rest: a ball
+//! hit off the middle of a paddle leaves at a steeper angle, a Kick
+//! (D-71); a ball past a paddle scores for the other side, marks the
+//! point, and a new one is served toward the side that lost it.
+//! Settings: the field's `width` and `height`.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -19,8 +23,8 @@ use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::rng::random_u32;
-use common_components::rules::{fx, held, move_paddle, reflect, value_mut};
-use common_components::{Ball, Held, Paddle, Position};
+use common_components::rules::{entity, fx, value_mut};
+use common_components::{Ball, Body, Bouncy, Contact, Kick, Paddle, Position, Tile, Velocity};
 use components::{Point, Score};
 
 /// The pong kernel.
@@ -28,64 +32,136 @@ pub struct Pong;
 
 /// Half a tile a tick: the serve's speed across.
 const SPEED: Fx = Fx::from_bits(1 << 15);
+/// How much steeper a ball leaves per tile off a paddle's middle, and
+/// the steepest.
+const SPIN: i32 = 1 << 12;
 
-/// A paddle as the ball sees it: column, top row and length.
-struct Bat {
-    x: i32,
-    y: i32,
-    length: i32,
+/// Write positions, then the components `pong` serves a ball with.
+const KICK: u32 = 1;
+const POINT_S: u32 = 2;
+const TILE_S: u32 = 3;
+const POSITION_S: u32 = 4;
+const BALL_S: u32 = 5;
+const BODY_S: u32 = 6;
+const VELOCITY_S: u32 = 7;
+const CONTACT_S: u32 = 8;
+const BOUNCY_S: u32 = 9;
+
+/// A ball from the middle toward the side that just lost the point.
+fn serve((width, height): (i32, i32), left_lost: bool, random: u32) -> Vec<(u32, Vec<u32>)> {
+    let half = Fx::from_bits(1 << 15);
+    let body = Body {
+        x: fx(width / 2).saturating_sub(half),
+        y: fx(height / 2).saturating_sub(half),
+        w: Fx::ONE,
+        h: Fx::ONE,
+    };
+    let slope = Fx::from_bits(
+        i32::try_from(random % (1 << 14))
+            .unwrap_or(0)
+            .saturating_add(1 << 12),
+    );
+    let velocity = Velocity {
+        vx: if left_lost {
+            SPEED.saturating_neg()
+        } else {
+            SPEED
+        },
+        vy: if random & (1 << 20) == 0 {
+            slope
+        } else {
+            slope.saturating_neg()
+        },
+    };
+    vec![
+        (KICK, Kick::default().to_words()),
+        (BALL_S, vec![]),
+        (BODY_S, body.to_words()),
+        (VELOCITY_S, velocity.to_words()),
+        (CONTACT_S, Contact::default().to_words()),
+        (BOUNCY_S, vec![]),
+        (
+            POSITION_S,
+            Position {
+                x: width / 2,
+                y: height / 2,
+            }
+            .to_words(),
+        ),
+    ]
 }
 
 impl CpuKernel for Pong {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let width = i32::try_from(kernel.setting("width", 64)).unwrap_or(64);
         let height = i32::try_from(kernel.setting("height", 32)).unwrap_or(32);
-        let (keys, paddles) = (held(kernel.read(0)), kernel.read(1));
+        let (balls, bodies, velocities, contacts) = (
+            kernel.read(0),
+            kernel.read(1),
+            kernel.read(2),
+            kernel.read(3),
+        );
+        let (paddles, tiles) = (kernel.read(4), kernel.read(5));
+        let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
+        // Each paddle's column, top row and length.
+        let bats: Vec<(i32, i32, i32)> = paddles
+            .slots
+            .iter()
+            .zip(paddles.values.chunks(Paddle::WORDS))
+            .filter_map(|(&slot, words)| {
+                let tile = Tile::read(tiles.get(slot)?);
+                let length = i32::try_from(Paddle::read(words).length).unwrap_or(1);
+                Some((tile.x, tile.y, length))
+            })
+            .collect();
+        let [scores, kicks] = kernel.writes() else {
+            return Err(1);
+        };
         let mut commands = Vec::new();
-        {
-            let [balls, positions, scores, _points] = kernel.writes() else {
-                return Err(1);
-            };
-            let mut bats = Vec::new();
-            for (&slot, words) in paddles
-                .slots
-                .iter()
-                .zip(paddles.values.chunks(Paddle::WORDS.max(1)))
-            {
-                let paddle = Paddle::read(words);
-                let Some(value) = value_mut(positions, slot) else {
-                    continue;
-                };
-                let mut at = Position::read(value);
-                move_paddle(&paddle, &mut at, keys, tick);
-                at.write(value);
-                bats.push(Bat {
-                    x: at.x,
-                    y: at.y,
-                    length: i32::try_from(paddle.length).unwrap_or(1),
-                });
-            }
-            for (slot, value) in balls.entries() {
-                let mut ball = Ball::read(value);
-                let scored = step(
-                    &mut ball,
-                    &bats,
-                    (width, height),
-                    random_u32(seed, tick, slot, 0),
-                );
-                ball.write(value);
-                if let Some(value) = value_mut(positions, slot) {
-                    Position {
-                        x: ball.x.floor(),
-                        y: ball.y.floor(),
+        for &slot in balls.slots {
+            let body = bodies.get(slot).map_or(Body::default(), Body::read);
+            let velocity = velocities
+                .get(slot)
+                .map_or(Velocity::default(), Velocity::read);
+            let contact = contacts.get(slot).map_or(Contact::default(), Contact::read);
+            let row = body.y.saturating_add(Fx::from_bits(1 << 15)).floor();
+            // Off a paddle's middle, the ball leaves at a steeper angle.
+            let hit = bats.iter().find(|(x, y, length)| {
+                contact.side
+                    && contact.column == *x
+                    && (*y..y.saturating_add(*length)).contains(&row)
+            });
+            hit.into_iter().for_each(|&(_, y, length)| {
+                let offset = row
+                    .saturating_sub(y)
+                    .saturating_mul(2)
+                    .saturating_sub(length.saturating_sub(1));
+                let steeper = velocity
+                    .vy
+                    .saturating_add(Fx::from_bits(offset.saturating_mul(SPIN)))
+                    .clamp(SPEED.saturating_neg(), SPEED);
+                value_mut(kicks, slot).into_iter().for_each(|words| {
+                    Kick {
+                        x: Fx::ZERO,
+                        y: steeper.saturating_sub(velocity.vy),
                     }
-                    .write(value);
-                }
-                let Some(left) = scored else { continue };
-                if let Some(value) = scores.values.get_mut(..Score::WORDS) {
+                    .write(words);
+                });
+            });
+            let column = body.x.floor();
+            if (0..width).contains(&column) {
+                continue;
+            }
+            // Past a paddle: a point, and a new ball.
+            let left_scored = column >= width;
+            scores
+                .values
+                .get_mut(..Score::WORDS)
+                .into_iter()
+                .for_each(|value| {
                     let mut score = Score::read(value);
-                    let count = if left {
+                    let count = if left_scored {
                         &mut score.left
                     } else {
                         &mut score.right
@@ -94,102 +170,68 @@ impl CpuKernel for Pong {
                     let points = i32::try_from(*count).unwrap_or(i32::MAX);
                     score.write(value);
                     let half = width / 2;
-                    let x = if left {
+                    let x = if left_scored {
                         half.saturating_sub(points.saturating_mul(2))
                     } else {
                         half.saturating_add(points.saturating_mul(2))
                     };
-                    let at = Position { x, y: 1 }.to_words();
-                    commands.push(PluginCommand::Spawn(vec![(1, at), (3, vec![])]));
-                }
-            }
+                    commands.push(PluginCommand::Spawn(vec![
+                        (POINT_S, vec![]),
+                        (TILE_S, Tile { x, y: 1 }.to_words()),
+                        (POSITION_S, Position { x, y: 1 }.to_words()),
+                    ]));
+                });
+            commands.push(PluginCommand::Despawn(entity(generations, slot)));
+            let mut ball = serve(
+                (width, height),
+                !left_scored,
+                random_u32(seed, tick, slot, 0),
+            );
+            ball.sort_by_key(|(at, _)| *at);
+            commands.push(PluginCommand::Spawn(ball));
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
-/// Moves the ball one tick: walls, paddles, and the goals. Returns which
-/// side scored, `true` for the left player, after serving again.
-fn step(ball: &mut Ball, bats: &[Bat], (width, height): (i32, i32), random: u32) -> Option<bool> {
-    ball.x = ball.x.saturating_add(ball.vx);
-    ball.y = ball.y.saturating_add(ball.vy);
-    reflect(
-        &mut ball.y,
-        &mut ball.vy,
-        fx(1),
-        fx(height.saturating_sub(1)),
-    );
-    let (column, row) = (ball.x.floor(), ball.y.floor());
-    for bat in bats {
-        let toward =
-            (bat.x < width / 2 && ball.vx < Fx::ZERO) || (bat.x >= width / 2 && ball.vx > Fx::ZERO);
-        let within = row >= bat.y && row < bat.y.saturating_add(bat.length);
-        if toward && within && column == bat.x {
-            ball.vx = ball.vx.saturating_neg();
-            ball.x = fx(if ball.vx > Fx::ZERO {
-                bat.x.saturating_add(1)
-            } else {
-                bat.x.saturating_sub(1)
-            });
-            // Off center, the ball leaves at a steeper angle.
-            let offset = row
-                .saturating_sub(bat.y)
-                .saturating_mul(2)
-                .saturating_sub(bat.length.saturating_sub(1));
-            ball.vy = Fx::from_bits(offset.saturating_mul(1 << 12))
-                .saturating_add(ball.vy)
-                .clamp(fx(-1).saturating_div(fx(2)), SPEED);
-        }
-    }
-    let scored = if column < 0 {
-        Some(false)
-    } else if column >= width {
-        Some(true)
-    } else {
-        None
-    }?;
-    // Serve from the middle toward the side that just lost the point.
-    ball.x = fx(width / 2);
-    ball.y = fx(height / 2);
-    ball.vx = if scored {
-        SPEED
-    } else {
-        SPEED.saturating_neg()
-    };
-    let slope = Fx::from_bits(
-        i32::try_from(random % (1 << 14))
-            .unwrap_or(0)
-            .saturating_add(1 << 12),
-    );
-    ball.vy = if random & (1 << 20) == 0 {
-        slope
-    } else {
-        slope.saturating_neg()
-    };
-    Some(scored)
-}
-
-static READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Paddle::NAME)];
-static WRITES: [FfiStr; 4] = [
+static READS: [FfiStr; 6] = [
     FfiStr::new(Ball::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Score::NAME),
-    FfiStr::new(Point::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Paddle::NAME),
+    FfiStr::new(Tile::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 6] = [
-    Held::SCHEMA,
-    Paddle::SCHEMA,
+static WRITES: [FfiStr; 2] = [FfiStr::new(Score::NAME), FfiStr::new(Kick::NAME)];
+static SPAWNS: [FfiStr; 8] = [
+    FfiStr::new(Point::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Position::NAME),
+    FfiStr::new(Ball::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Bouncy::NAME),
+];
+static SCHEMAS: [SchemaEntry; 11] = [
     Ball::SCHEMA,
-    Position::SCHEMA,
+    Body::SCHEMA,
+    Velocity::SCHEMA,
+    Contact::SCHEMA,
+    Paddle::SCHEMA,
+    Tile::SCHEMA,
     Score::SCHEMA,
+    Kick::SCHEMA,
     Point::SCHEMA,
+    Position::SCHEMA,
+    Bouncy::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("pong"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Pong>,
 }];
@@ -207,91 +249,27 @@ export_plugin!(PluginDescriptor {
 mod tests {
     use super::*;
     use antwika_host_static::load_alone;
-    use antwika_ports::system::System;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{column, empty, run_system};
     use std::collections::BTreeMap;
-    use std::sync::Arc;
-
-    fn system() -> Arc<dyn System> {
-        load_alone(descriptor).unwrap().systems.remove(0)
-    }
-
-    /// A component's words.
-    fn words(len: usize, write: impl FnOnce(&mut [u32])) -> Vec<u32> {
-        let mut words = vec![0; len];
-        write(&mut words);
-        words
-    }
 
     #[test]
-    fn fails_without_its_written_columns() {
-        assert!(run_system(system().as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
-    }
-
-    fn ball(x: i32, y: i32, vx: i32, vy: i32) -> Vec<u32> {
-        // In quarters of a tile.
-        let q = |n: i32| Fx::from_bits(n * (1 << 14));
-        words(Ball::WORDS, |w| {
-            Ball {
-                x: q(x),
-                y: q(y),
-                vx: q(vx),
-                vy: q(vy),
-            }
-            .write(w)
-        })
-    }
-
-    #[test]
-    fn plays_on_without_positions_or_a_score() {
-        let paddle = words(Paddle::WORDS, |w| {
-            Paddle {
-                axis: 0,
-                length: 5,
-                minus: 0,
-                plus: 1,
-                min: 1,
-                max: 26,
-            }
-            .write(w)
-        });
-        // Slot 1 is past the right goal, slot 2 at the bottom wall, slot 3
-        // just right of the left paddle at slot 4.
-        let reads = [
-            column(1, &[]),
-            column(Paddle::WORDS as u32, &[(0, &paddle[..]), (4, &paddle[..])]),
-        ];
-        let at = words(Position::WORDS, |w| Position { x: 2, y: 13 }.write(w));
-        let mut writes = [
-            column(
-                Ball::WORDS as u32,
-                &[
-                    (1, &ball(255, 60, 2, 0)[..]),
-                    (2, &ball(40, 123, 1, 2)[..]),
-                    (3, &ball(13, 60, -2, 0)[..]),
-                ],
-            ),
-            column(
-                Position::WORDS as u32,
-                &[(2, &[0, 0]), (3, &[0, 0]), (4, &at[..])],
-            ),
-            column(Score::WORDS as u32, &[]),
-            column(0, &[]),
-        ];
-        let commands =
-            run_system(system().as_ref(), &reads, &mut writes, 5, &BTreeMap::new()).unwrap();
-        // Served again from the middle, with no score to count it in.
-        assert_eq!(
-            writes[0].get(1).unwrap()[0],
-            fx(32).to_bits().cast_unsigned()
-        );
-        assert!(commands.is_empty());
-        let bottom = writes[0].get(2).unwrap().to_vec();
-        assert!(bottom[3].cast_signed() < 0, "bounced off the bottom");
-        let bat = writes[0].get(3).unwrap().to_vec();
-        assert_eq!(
-            (bat[0], bat[2].cast_signed() > 0),
-            (fx(3).to_bits().cast_unsigned(), true)
-        );
+    fn fails_without_its_written_columns_and_serves_either_way() {
+        let system = load_alone(descriptor).unwrap().systems.remove(0);
+        assert!(run_system(system.as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
+        let reads: Vec<_> = (0..6).map(|_| column(0, &[])).collect();
+        let mut writes = empty(&[Score::WORDS, Kick::WORDS]);
+        run_system(system.as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+        let velocity = |serve: Vec<(u32, Vec<u32>)>| {
+            Velocity::read(
+                &serve
+                    .into_iter()
+                    .find(|(at, _)| *at == VELOCITY_S)
+                    .unwrap()
+                    .1,
+            )
+        };
+        assert!(velocity(serve((64, 32), true, 0)).vx < Fx::ZERO);
+        let right = velocity(serve((64, 32), false, 1 << 20));
+        assert!(right.vx > Fx::ZERO && right.vy < Fx::ZERO);
     }
 }

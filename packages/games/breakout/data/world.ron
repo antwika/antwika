@@ -10,6 +10,9 @@
             at: (20, 34),
             components: {
                 "Paddle": {"axis": Int(1), "length": Int(7), "minus": Int(0), "plus": Int(1), "min": Int(1), "max": Int(40)},
+                "Tile": {"x": X(0), "y": Y(0)},
+                "Solid": {},
+                "Size": {"w": Int(7), "h": Int(1)},
                 "Position": {"x": X(0), "y": Y(0)},
             },
         ),
@@ -17,7 +20,12 @@
             id: "ball",
             at: (23, 30),
             components: {
-                "Ball": {"x": FxBits(1507328), "y": FxBits(1966080), "vx": FxBits(16384), "vy": FxBits(-32768)},
+                "Ball": {},
+                "Body": {"x": FxBits(1507328), "y": FxBits(1966080), "w": FxBits(65536), "h": FxBits(65536)},
+                "Velocity": {"vx": FxBits(16384), "vy": FxBits(-32768)},
+                "Contact": {},
+                "Bouncy": {},
+                "Kick": {},
                 "Position": {"x": X(0), "y": Y(0)},
             },
         ),

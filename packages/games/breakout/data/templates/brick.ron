@@ -1,5 +1,5 @@
 // One brick, three tiles wide.
 (
     name: "brick",
-    entities: [(id: "brick", components: {"Brick": {"width": Int(3)}, "Position": {"x": X(0), "y": Y(0)}})],
+    entities: [(id: "brick", components: {"Brick": {}, "Solid": {}, "Size": {"w": Int(3), "h": Int(1)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}})],
 )

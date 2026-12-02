@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of five (D-70). Each owns the
+//! The systems games share, one plugin of six (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -12,6 +12,7 @@
 //!   covers too, or bounces it off them if it is Bouncy, noting the
 //!   Contact.
 //! - `camera` keeps the View on the body that is Followed.
+//! - `paddles` moves each Paddle's Tile while its keys are held.
 //! - `readout` shows each Number on the readouts of its source.
 #![deny(
     clippy::float_arithmetic,
@@ -20,6 +21,7 @@
 )]
 
 mod camera;
+mod paddles;
 mod physics;
 mod place;
 mod readout;
@@ -29,8 +31,8 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Body, Bouncy, Contact, Destination, Follow, Gravity, Hide, Kick, Motor, Number, Position,
-    Readout, Scrolls, Size, Solid, Tile, Velocity, View, Walker,
+    Body, Bouncy, Contact, Destination, Follow, Gravity, Held, Hide, Kick, Motor, Number, Paddle,
+    Position, Readout, Scrolls, Size, Solid, Tile, Velocity, View, Walker,
 };
 
 pub use physics::{advance, span};
@@ -65,11 +67,15 @@ static PHYSICS_WRITES: [FfiStr; 3] = [
     FfiStr::new(Velocity::NAME),
     FfiStr::new(Contact::NAME),
 ];
+static PADDLES_READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Paddle::NAME)];
+static PADDLES_WRITES: [FfiStr; 1] = [FfiStr::new(Tile::NAME)];
 static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body::NAME)];
 static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
 static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
 static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
-static SCHEMAS: [SchemaEntry; 19] = [
+static SCHEMAS: [SchemaEntry; 21] = [
+    Held::SCHEMA,
+    Paddle::SCHEMA,
     Bouncy::SCHEMA,
     Kick::SCHEMA,
     Size::SCHEMA,
@@ -90,7 +96,15 @@ static SCHEMAS: [SchemaEntry; 19] = [
     View::SCHEMA,
     Walker::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 5] = [
+static SYSTEMS: [SystemEntry; 6] = [
+    SystemEntry {
+        name: FfiStr::new("paddles"),
+        reads: FfiSlice::new(&PADDLES_READS),
+        writes: FfiSlice::new(&PADDLES_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<paddles::Paddles>,
+    },
     SystemEntry {
         name: FfiStr::new("place"),
         reads: FfiSlice::new(&PLACE_READS),

@@ -1,6 +1,7 @@
 // Pong on a 64 by 32 field: walls above and below, a paddle at each end
 // (W and S on the left, the up and down arrows on the right), a ball and
-// the score. Speeds are fixed point: 32768 is half a tile a tick.
+// the score. Speeds are fixed point: 32768 is half a tile a tick. Walls
+// and paddles are solid; the ball bounces off them (D-70).
 (
     name: "pong",
     entities: [
@@ -11,6 +12,9 @@
             at: (2, 13),
             components: {
                 "Paddle": {"axis": Int(0), "length": Int(5), "minus": Int(4), "plus": Int(5), "min": Int(1), "max": Int(26)},
+                "Tile": {"x": X(0), "y": Y(0)},
+                "Solid": {},
+                "Size": {"w": Int(1), "h": Int(5)},
                 "Position": {"x": X(0), "y": Y(0)},
             },
         ),
@@ -19,6 +23,9 @@
             at: (61, 13),
             components: {
                 "Paddle": {"axis": Int(0), "length": Int(5), "minus": Int(2), "plus": Int(3), "min": Int(1), "max": Int(26)},
+                "Tile": {"x": X(0), "y": Y(0)},
+                "Solid": {},
+                "Size": {"w": Int(1), "h": Int(5)},
                 "Position": {"x": X(0), "y": Y(0)},
             },
         ),
@@ -26,7 +33,12 @@
             id: "ball",
             at: (32, 16),
             components: {
-                "Ball": {"x": FxBits(2097152), "y": FxBits(1048576), "vx": FxBits(32768), "vy": FxBits(12288)},
+                "Ball": {},
+                "Body": {"x": FxBits(2064384), "y": FxBits(1015808), "w": FxBits(65536), "h": FxBits(65536)},
+                "Velocity": {"vx": FxBits(32768), "vy": FxBits(12288)},
+                "Contact": {},
+                "Bouncy": {},
+                "Kick": {},
                 "Position": {"x": X(0), "y": Y(0)},
             },
         ),

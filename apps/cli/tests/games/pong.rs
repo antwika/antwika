@@ -3,10 +3,25 @@
 use super::*;
 
 fn paddles(world: &World) -> Vec<(i32, i32)> {
+    let tiles = values(world, "Tile");
     values(world, "Paddle")
         .iter()
-        .map(|(slot, _)| position(world, *slot))
+        .map(|(slot, _)| {
+            let tile = &tiles.iter().find(|(at, _)| at == slot).unwrap().1;
+            (tile[0].cast_signed(), tile[1].cast_signed())
+        })
         .collect()
+}
+
+/// The ball's speed across.
+fn across(world: &World) -> i32 {
+    let ball = values(world, "Ball")[0].0;
+    values(world, "Velocity")
+        .into_iter()
+        .find(|(slot, _)| *slot == ball)
+        .unwrap()
+        .1[0]
+        .cast_signed()
 }
 
 #[test]
@@ -28,8 +43,7 @@ fn the_ball_bounces_off_a_paddle_in_its_way() {
     let (world, schedule) = start("pong", None);
     // The right paddle goes down to meet the ball.
     let world = run(world, &schedule, vec![key(0, 3, true)], 62);
-    let ball = values(&world, "Ball")[0].1.clone();
-    assert!(ball[2].cast_signed() < 0, "the ball heads left again");
+    assert!(across(&world) < 0, "the ball heads left again");
     assert_eq!(values(&world, "Score")[0].1, vec![0, 0]);
 }
 

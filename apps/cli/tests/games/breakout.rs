@@ -8,13 +8,29 @@ const ONE_BRICK: &str = r#"(
         (id: "keyboard", components: {"Held": {"bits": Int(0)}}),
         (id: "paddle", at: (20, 34), components: {
             "Paddle": {"axis": Int(1), "length": Int(7), "minus": Int(0), "plus": Int(1), "min": Int(1), "max": Int(40)},
+            "Tile": {"x": X(0), "y": Y(0)}, "Solid": {}, "Size": {"w": Int(7), "h": Int(1)},
             "Position": {"x": X(0), "y": Y(0)}}),
         (id: "ball", at: (23, 30), components: {
-            "Ball": {"x": FxBits(1507328), "y": FxBits(1966080), "vx": FxBits(16384), "vy": FxBits(-32768)},
+            "Ball": {},
+            "Body": {"x": FxBits(1507328), "y": FxBits(1966080), "w": FxBits(65536), "h": FxBits(65536)},
+            "Velocity": {"vx": FxBits(16384), "vy": FxBits(-32768)},
+            "Contact": {}, "Bouncy": {}, "Kick": {},
             "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "brick", at: (32, 10), components: {"Brick": {"width": Int(3)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "brick", at: (32, 10), components: {"Brick": {}, "Solid": {}, "Size": {"w": Int(3), "h": Int(1)},
+            "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
     ],
 )"#;
+
+/// The ball's speed down the screen.
+fn down(world: &World) -> i32 {
+    let ball = values(world, "Ball")[0].0;
+    values(world, "Velocity")
+        .into_iter()
+        .find(|(slot, _)| *slot == ball)
+        .unwrap()
+        .1[1]
+        .cast_signed()
+}
 
 #[test]
 fn breaking_the_last_brick_brings_a_new_wall() {
@@ -27,22 +43,23 @@ fn breaking_the_last_brick_brings_a_new_wall() {
 #[test]
 fn the_paddle_moves_bounces_the_ball_and_loses_it() {
     let falling = ONE_BRICK.replace(
-        "FxBits(16384), \"vy\": FxBits(-32768)",
-        "FxBits(0), \"vy\": FxBits(32768)",
+        "\"vx\": FxBits(16384), \"vy\": FxBits(-32768)",
+        "\"vx\": FxBits(0), \"vy\": FxBits(32768)",
     );
     let (world, schedule) = start("breakout", Some(&falling));
     let bounced = run(world.clone(), &schedule, vec![], 10);
-    assert!(
-        values(&bounced, "Ball")[0].1[3].cast_signed() < 0,
-        "bounced off the paddle"
-    );
+    assert!(down(&bounced) < 0, "bounced off the paddle");
     // Moved away, the paddle misses: the ball is served again above it.
     let missed = run(world, &schedule, vec![key(0, 0, true)], 20);
     let paddle = values(&missed, "Paddle")[0].0;
     // Held keys reach the game a tick after they are pressed.
-    assert_eq!(position(&missed, paddle), (11, 34));
-    let ball = values(&missed, "Ball")[0].1.clone();
-    assert!(ball[3].cast_signed() < 0, "served upward");
+    let tile = values(&missed, "Tile")
+        .into_iter()
+        .find(|(slot, _)| *slot == paddle)
+        .unwrap()
+        .1;
+    assert_eq!(tile, vec![11, 34]);
+    assert!(down(&missed) < 0, "served upward");
 }
 
 #[test]

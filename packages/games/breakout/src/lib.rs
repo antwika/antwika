@@ -1,9 +1,12 @@
-//! The breakout system: the paddle moves while its keys are held, the
-//! ball bounces off walls, the paddle and bricks, a brick it hits breaks,
-//! a fresh wall of bricks comes when the last one breaks, and a ball lost
-//! past the paddle is served again from it. Settings: the field's `width`
-//! and `height`, and the wall's `columns`, `rows`, `left`, `top`, `step`
-//! and `brick_width`.
+//! Breakout: a paddle, a ball and a wall of bricks. The shared systems do
+//! the moving (D-70): `paddles` moves the paddle while its keys are held,
+//! and `physics` moves the ball, which bounces off the walls, the paddle
+//! and the bricks, all solid. The game's `breakout` system keeps the
+//! rest: a brick the ball hits breaks; off the paddle's middle the ball
+//! leaves at a slant, a Kick (D-71); a fresh wall comes when the last
+//! brick breaks; and a ball lost past the paddle is served again above
+//! it. Settings: the field's `width` and `height`, and the wall's
+//! `columns`, `rows`, `left`, `top`, `step` and `brick_width`.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -19,26 +22,105 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use antwika_domain::entity::Entity;
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::rng::random_u32;
-use common_components::rules::{fx, held, move_paddle, reflect, value_mut};
-use common_components::{Ball, Held, Paddle, Position};
+use common_components::grid::covered;
+use common_components::rules::{entity, fx, value_mut};
+use common_components::{
+    Ball, Body, Bouncy, Contact, Kick, Paddle, Position, Size, Solid, Tile, Velocity,
+};
 use components::Brick;
+use std::collections::BTreeSet;
 
 /// The breakout kernel.
 pub struct Breakout;
 
 /// Half a tile a tick: the ball's speed up the screen.
 const SPEED: Fx = Fx::from_bits(1 << 15);
+/// How much the ball slants per tile off the paddle's middle.
+const SLANT: i32 = 1 << 13;
+
+/// Write positions, then the components `breakout` spawns with.
+const KICK: u32 = 0;
+const BALL_S: u32 = 1;
+const BODY_S: u32 = 2;
+const VELOCITY_S: u32 = 3;
+const CONTACT_S: u32 = 4;
+const BOUNCY_S: u32 = 5;
+const POSITION_S: u32 = 6;
+const BRICK_S: u32 = 7;
+const TILE_S: u32 = 8;
+const SOLID_S: u32 = 9;
+const SIZE_S: u32 = 10;
 
 fn setting(kernel: &Kernel<'_>, key: &str, default: i32) -> i32 {
     i32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
 }
 
+/// A ball just above the paddle, moving up at a random slant.
+fn serve((at, length): (Tile, i32), random: u32) -> Vec<(u32, Vec<u32>)> {
+    let x = at.x.saturating_add(length / 2);
+    let y = at.y.saturating_sub(1);
+    let slant = Fx::from_bits(
+        i32::try_from(random % (1 << 14))
+            .unwrap_or(0)
+            .saturating_add(1 << 12),
+    );
+    let velocity = Velocity {
+        vx: if random & (1 << 20) == 0 {
+            slant
+        } else {
+            slant.saturating_neg()
+        },
+        vy: SPEED.saturating_neg(),
+    };
+    let body = Body {
+        x: fx(x),
+        y: fx(y),
+        w: Fx::ONE,
+        h: Fx::ONE,
+    };
+    vec![
+        (KICK, Kick::default().to_words()),
+        (BALL_S, vec![]),
+        (BODY_S, body.to_words()),
+        (VELOCITY_S, velocity.to_words()),
+        (CONTACT_S, Contact::default().to_words()),
+        (BOUNCY_S, vec![]),
+        (POSITION_S, Position { x, y }.to_words()),
+    ]
+}
+
+/// A wall of bricks: `columns` by `rows` from `left`, `top`, a brick
+/// every `step` tiles, each `brick_width` wide.
+fn new_wall([columns, rows, left, top, step, brick_width]: [i32; 6]) -> Vec<PluginCommand> {
+    let mut commands = Vec::new();
+    for row in 0..rows {
+        for column in 0..columns {
+            let (x, y) = (
+                left.saturating_add(column.saturating_mul(step)),
+                top.saturating_add(row),
+            );
+            let size = Size {
+                w: u32::try_from(brick_width).unwrap_or(1),
+                h: 1,
+            };
+            commands.push(PluginCommand::Spawn(vec![
+                (POSITION_S, Position { x, y }.to_words()),
+                (BRICK_S, vec![]),
+                (TILE_S, Tile { x, y }.to_words()),
+                (SOLID_S, vec![]),
+                (SIZE_S, size.to_words()),
+            ]));
+        }
+    }
+    commands
+}
+
 impl CpuKernel for Breakout {
+    #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (width, height) = (setting(kernel, "width", 48), setting(kernel, "height", 36));
+        let height = setting(kernel, "height", 36);
         let layout = [
             setting(kernel, "columns", 11),
             setting(kernel, "rows", 6),
@@ -47,171 +129,138 @@ impl CpuKernel for Breakout {
             setting(kernel, "step", 4),
             setting(kernel, "brick_width", 3),
         ];
-        let (keys, paddles) = (held(kernel.read(0)), kernel.read(1));
+        let (balls, bodies, velocities, contacts) = (
+            kernel.read(0),
+            kernel.read(1),
+            kernel.read(2),
+            kernel.read(3),
+        );
+        let (paddles, tiles, bricks, sizes) = (
+            kernel.read(4),
+            kernel.read(5),
+            kernel.read(6),
+            kernel.read(7),
+        );
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
+        let bat = paddles
+            .slots
+            .iter()
+            .zip(paddles.values.chunks(Paddle::WORDS))
+            .find_map(|(&slot, words)| {
+                let tile = Tile::read(tiles.get(slot)?);
+                Some((tile, i32::try_from(Paddle::read(words).length).unwrap_or(1)))
+            })
+            .unwrap_or((Tile { x: 1, y: 2 }, 1));
+        let [kicks] = kernel.writes() else {
+            return Err(1);
+        };
+        let mut wall: Vec<(u32, BTreeSet<(i32, i32)>)> = bricks
+            .slots
+            .iter()
+            .map(|&slot| (slot, covered(&[slot], tiles, sizes).into_iter().collect()))
+            .collect();
         let mut commands = Vec::new();
-        {
-            let [balls, positions, bricks] = kernel.writes() else {
-                return Err(1);
-            };
-            let mut bat = None;
-            for (&slot, words) in paddles
-                .slots
-                .iter()
-                .zip(paddles.values.chunks(Paddle::WORDS.max(1)))
+        let mut broken = 0u32;
+        for &slot in balls.slots {
+            let body = bodies.get(slot).map_or(Body::default(), Body::read);
+            let velocity = velocities
+                .get(slot)
+                .map_or(Velocity::default(), Velocity::read);
+            let contact = contacts.get(slot).map_or(Contact::default(), Contact::read);
+            let (column, row) = (body.x.floor(), body.y.floor());
+            // The tiles the ball ran into: beside it, or above or below.
+            let mut struck: Vec<(i32, i32)> = Vec::new();
+            if contact.side {
+                struck.push((contact.column, row));
+            }
+            if contact.floor || contact.ceiling {
+                struck.push((column, contact.row));
+            }
+            for (brick, _) in wall.extract_if(.., |(_, covers)| {
+                struck.iter().any(|tile| covers.contains(tile))
+            }) {
+                commands.push(PluginCommand::Despawn(entity(generations, brick)));
+                broken = broken.saturating_add(1);
+            }
+            // Off the paddle's middle, the ball leaves at a slant.
+            let (at, length) = bat;
+            if contact.floor
+                && contact.row == at.y
+                && (at.x..at.x.saturating_add(length)).contains(&column)
             {
-                let paddle = Paddle::read(words);
-                let Some(value) = value_mut(positions, slot) else {
-                    continue;
-                };
-                let mut at = Position::read(value);
-                move_paddle(&paddle, &mut at, keys, tick);
-                at.write(value);
-                bat = Some((at, i32::try_from(paddle.length).unwrap_or(1)));
-            }
-            let mut wall: Vec<(u32, Position, i32)> = Vec::new();
-            let widths: Vec<(u32, u32)> = bricks
-                .slots
-                .iter()
-                .zip(bricks.values.chunks(Brick::WORDS))
-                .map(|(&slot, words)| (slot, Brick::read(words).width))
-                .collect();
-            for (slot, width) in widths {
-                let Some(value) = value_mut(positions, slot) else {
-                    continue;
-                };
-                wall.push((
-                    slot,
-                    Position::read(value),
-                    i32::try_from(width).unwrap_or(1),
-                ));
-            }
-            let mut broken = 0u32;
-            for (slot, value) in balls.entries() {
-                let mut ball = Ball::read(value);
-                ball.x = ball.x.saturating_add(ball.vx);
-                ball.y = ball.y.saturating_add(ball.vy);
-                bounce_walls(&mut ball, width);
-                let (column, row) = (ball.x.floor(), ball.y.floor());
-                if let Some((at, length)) = &bat
-                    && ball.vy > Fx::ZERO
-                    && row == at.y
-                    && column >= at.x
-                    && column < at.x.saturating_add(*length)
-                {
-                    ball.vy = ball.vy.saturating_neg();
-                    ball.y = fx(at.y.saturating_sub(1));
-                    let offset = column
-                        .saturating_sub(at.x)
-                        .saturating_mul(2)
-                        .saturating_sub(length.saturating_sub(1));
-                    ball.vx = Fx::from_bits(offset.saturating_mul(1 << 13))
-                        .clamp(SPEED.saturating_neg(), SPEED);
-                }
-                let hit = wall.iter().position(|(_, brick, width)| {
-                    row == brick.y && column >= brick.x && column < brick.x.saturating_add(*width)
-                });
-                if let Some(hit) = hit {
-                    let (brick, _, _) = wall.remove(hit);
-                    let generation = generations
-                        .get(usize::try_from(brick).unwrap_or(usize::MAX))
-                        .copied()
-                        .unwrap_or(0);
-                    commands.push(PluginCommand::Despawn(Entity::new(brick, generation)));
-                    ball.vy = ball.vy.saturating_neg();
-                    broken = broken.saturating_add(1);
-                }
-                if row >= height {
-                    serve(&mut ball, bat.as_ref(), random_u32(seed, tick, slot, 0));
-                }
-                ball.write(value);
-                if let Some(value) = value_mut(positions, slot) {
-                    Position {
-                        x: ball.x.floor(),
-                        y: ball.y.floor(),
+                let offset = column
+                    .saturating_sub(at.x)
+                    .saturating_mul(2)
+                    .saturating_sub(length.saturating_sub(1));
+                let slant = Fx::from_bits(offset.saturating_mul(SLANT))
+                    .clamp(SPEED.saturating_neg(), SPEED);
+                value_mut(kicks, slot).into_iter().for_each(|words| {
+                    Kick {
+                        x: slant.saturating_sub(velocity.vx),
+                        y: Fx::ZERO,
                     }
-                    .write(value);
-                }
+                    .write(words);
+                });
             }
-            if broken > 0 && wall.is_empty() {
-                commands.extend(new_wall(layout));
+            // Lost past the paddle: served again.
+            if row >= height {
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
+                let mut ball = serve(bat, random_u32(seed, tick, slot, 0));
+                ball.sort_by_key(|(at, _)| *at);
+                commands.push(PluginCommand::Spawn(ball));
             }
+        }
+        if broken > 0 && wall.is_empty() {
+            commands.extend(new_wall(layout));
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
-fn bounce_walls(ball: &mut Ball, width: i32) {
-    reflect(
-        &mut ball.x,
-        &mut ball.vx,
-        fx(1),
-        fx(width.saturating_sub(1)),
-    );
-    // No bottom: a ball below the paddle is lost.
-    reflect(&mut ball.y, &mut ball.vy, fx(1), Fx::MAX);
-}
-
-/// Puts the ball just above the paddle, moving up at a random slant.
-fn serve(ball: &mut Ball, bat: Option<&(Position, i32)>, random: u32) {
-    let (at, length) = bat.map_or((Position { x: 1, y: 2 }, 1), |(at, length)| (*at, *length));
-    ball.x = fx(at.x.saturating_add(length / 2));
-    ball.y = fx(at.y.saturating_sub(1));
-    ball.vy = SPEED.saturating_neg();
-    let slant = Fx::from_bits(
-        i32::try_from(random % (1 << 14))
-            .unwrap_or(0)
-            .saturating_add(1 << 12),
-    );
-    ball.vx = if random & (1 << 20) == 0 {
-        slant
-    } else {
-        slant.saturating_neg()
-    };
-}
-
-/// Spawns a wall of bricks: `columns` by `rows` from `left`, `top`, a
-/// brick every `step` tiles, each `brick_width` wide.
-fn new_wall([columns, rows, left, top, step, brick_width]: [i32; 6]) -> Vec<PluginCommand> {
-    let mut commands = Vec::new();
-    for row in 0..rows {
-        for column in 0..columns {
-            let at = Position {
-                x: left.saturating_add(column.saturating_mul(step)),
-                y: top.saturating_add(row),
-            };
-            let brick = Brick {
-                width: u32::try_from(brick_width).unwrap_or(1),
-            };
-            commands.push(PluginCommand::Spawn(vec![
-                (1, at.to_words()),
-                (2, brick.to_words()),
-            ]));
-        }
-    }
-    commands
-}
-
-static READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Paddle::NAME)];
-static WRITES: [FfiStr; 3] = [
+static READS: [FfiStr; 8] = [
     FfiStr::new(Ball::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Paddle::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Brick::NAME),
+    FfiStr::new(Size::NAME),
+];
+static WRITES: [FfiStr; 1] = [FfiStr::new(Kick::NAME)];
+static SPAWNS: [FfiStr; 10] = [
+    FfiStr::new(Ball::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Bouncy::NAME),
     FfiStr::new(Position::NAME),
     FfiStr::new(Brick::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Size::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 5] = [
-    Held::SCHEMA,
-    Paddle::SCHEMA,
+static SCHEMAS: [SchemaEntry; 12] = [
     Ball::SCHEMA,
-    Position::SCHEMA,
+    Body::SCHEMA,
+    Velocity::SCHEMA,
+    Contact::SCHEMA,
+    Paddle::SCHEMA,
+    Tile::SCHEMA,
     Brick::SCHEMA,
+    Size::SCHEMA,
+    Kick::SCHEMA,
+    Bouncy::SCHEMA,
+    Position::SCHEMA,
+    Solid::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("breakout"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Breakout>,
 }];
@@ -229,81 +278,27 @@ export_plugin!(PluginDescriptor {
 mod tests {
     use super::*;
     use antwika_host_static::load_alone;
-    use antwika_ports::system::System;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{column, empty, run_system};
     use std::collections::BTreeMap;
-    use std::sync::Arc;
-
-    fn system() -> Arc<dyn System> {
-        load_alone(descriptor).unwrap().systems.remove(0)
-    }
-
-    /// A component's words.
-    fn words(len: usize, write: impl FnOnce(&mut [u32])) -> Vec<u32> {
-        let mut words = vec![0; len];
-        write(&mut words);
-        words
-    }
 
     #[test]
-    fn fails_without_its_written_columns() {
-        assert!(run_system(system().as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
-    }
-
-    #[test]
-    fn plays_on_without_positions() {
-        let q = |n: i32| Fx::from_bits(n * (1 << 14));
-        let paddle = words(Paddle::WORDS, |w| {
-            Paddle {
-                axis: 1,
-                length: 7,
-                minus: 0,
-                plus: 1,
-                min: 1,
-                max: 40,
-            }
-            .write(w)
-        });
-        let brick = words(Brick::WORDS, |w| Brick { width: 3 }.write(w));
-        // Slot 1 hits the left wall, slot 2 the top; the paddle at 0 and
-        // the brick at 3 have no position.
-        let reads = [
-            column(1, &[]),
-            column(Paddle::WORDS as u32, &[(0, &paddle[..])]),
-        ];
-        let left = words(Ball::WORDS, |w| {
-            Ball {
-                x: q(5),
-                y: q(80),
-                vx: q(-2),
-                vy: q(-2),
-            }
-            .write(w)
-        });
-        let top = words(Ball::WORDS, |w| {
-            Ball {
-                x: q(80),
-                y: q(5),
-                vx: q(1),
-                vy: q(-2),
-            }
-            .write(w)
-        });
-        let mut writes = [
-            column(Ball::WORDS as u32, &[(1, &left[..]), (2, &top[..])]),
-            column(Position::WORDS as u32, &[(1, &[0, 0])]),
-            column(Brick::WORDS as u32, &[(3, &brick[..])]),
-        ];
-        let commands =
-            run_system(system().as_ref(), &reads, &mut writes, 4, &BTreeMap::new()).unwrap();
-        assert!(commands.is_empty());
-        assert!(
-            writes[0].get(1).unwrap()[2].cast_signed() > 0,
-            "bounced off the left wall"
-        );
-        assert!(
-            writes[0].get(2).unwrap()[3].cast_signed() > 0,
-            "bounced off the top"
-        );
+    fn fails_without_its_written_columns_and_serves_above_the_paddle() {
+        let system = load_alone(descriptor).unwrap().systems.remove(0);
+        assert!(run_system(system.as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
+        let reads: Vec<_> = (0..8).map(|_| column(0, &[])).collect();
+        let mut writes = empty(&[Kick::WORDS]);
+        run_system(system.as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+        let velocity = |random| {
+            let ball = serve((Tile { x: 4, y: 9 }, 3), random);
+            Velocity::read(
+                &ball
+                    .into_iter()
+                    .find(|(at, _)| *at == VELOCITY_S)
+                    .unwrap()
+                    .1,
+            )
+        };
+        assert!(velocity(0).vx > Fx::ZERO && velocity(1 << 20).vx < Fx::ZERO);
+        assert_eq!(new_wall([2, 1, 0, 0, 3, 2]).len(), 2);
     }
 }
