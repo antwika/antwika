@@ -12,6 +12,7 @@ include!(concat!(env!("OUT_DIR"), "/components.rs"));
 
 pub mod grid;
 pub mod hold;
+pub mod nav;
 pub mod rules;
 pub mod terrain;
 

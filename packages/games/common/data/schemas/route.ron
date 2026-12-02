@@ -1,0 +1,4 @@
+// Where a walker is heading on its way to its Destination (D-85): the
+// tile `x`, `y`, `z` it walks to next, while `set`, planned for the goal
+// `gx`, `gy`, `gz`. A new goal, or reaching the tile, plans again.
+(name: "Route", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32), (name: "gx", kind: I32), (name: "gy", kind: I32), (name: "gz", kind: I32), (name: "set", kind: Bool)])

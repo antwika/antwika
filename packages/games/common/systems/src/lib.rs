@@ -1,12 +1,15 @@
-//! The systems games share, one plugin of eleven (D-70). Each owns the
+//! The systems games share, one plugin of twelve (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
 //! - `place` draws things where they are: Position from a Body, a Walker
 //!   or a Tile, less the View for things that Scroll, hidden ones out of
 //!   sight.
+//! - `chart` charts each Chunk of the ground as Hops between its gates,
+//!   again only when its ground changes (D-85).
 //! - `walk` moves each Walker a step at a time toward its Destination,
-//!   the shortest way round Solid tiles.
+//!   round rock and Solid things, eight ways and up and down Stairs,
+//!   planning long ways over the chart (D-85).
 //! - `physics` moves each Body by its Velocity, which its Motor, Kicks
 //!   and Gravity change, and stops it against Solid tiles, those a Size
 //!   covers too, or bounces it off them if it is Bouncy, noting the
@@ -32,6 +35,7 @@
 )]
 
 mod camera;
+mod chart;
 mod energy;
 mod flow;
 mod grasp;
@@ -48,10 +52,10 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Drink, Earth, Energy, Exertion,
-    Eye, Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lie, Lock, Motor, Mouth, Number,
-    Paddle, Position, Readout, Recall, Rest, Scrolls, Seep, Size, Solid, Sweat, Tile, Upkeep,
-    Velocity, View, Walker, Water,
+    Attached, Body, Bouncy, Charted, Chunk, Contact, Container, Deed, Destination, Drink, Earth,
+    Energy, Exertion, Eye, Follow, Gravity, Grip, Grow, Hand, Held, Hide, Hop, Kick, Lie, Lock,
+    Motor, Mouth, Number, Paddle, Position, Readout, Recall, Rest, Route, Scrolls, Seep, Size,
+    Solid, Stair, Sweat, Tile, Upkeep, Velocity, View, Walker, Water,
 };
 
 pub use physics::{advance, span};
@@ -66,15 +70,30 @@ static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 6] = [
+static CHART_READS: [FfiStr; 5] = [
+    FfiStr::new(Chunk::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Size::NAME),
+    FfiStr::new(Stair::NAME),
+];
+static CHART_WRITES: [FfiStr; 2] = [FfiStr::new(Hop::NAME), FfiStr::new(Charted::NAME)];
+static WALK_READS: [FfiStr; 9] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Size::NAME),
     FfiStr::new(Energy::NAME),
     FfiStr::new(Rest::NAME),
+    FfiStr::new(Chunk::NAME),
+    FfiStr::new(Stair::NAME),
+    FfiStr::new(Hop::NAME),
 ];
-static WALK_WRITES: [FfiStr; 2] = [FfiStr::new(Walker::NAME), FfiStr::new(Exertion::NAME)];
+static WALK_WRITES: [FfiStr; 3] = [
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Exertion::NAME),
+    FfiStr::new(Route::NAME),
+];
 static PHYSICS_READS: [FfiStr; 7] = [
     FfiStr::new(Motor::NAME),
     FfiStr::new(Gravity::NAME),
@@ -140,7 +159,12 @@ static WATER_READS: [FfiStr; 8] = [
 static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
 static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
 static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
-static SCHEMAS: [SchemaEntry; 41] = [
+static SCHEMAS: [SchemaEntry; 46] = [
+    Chunk::SCHEMA,
+    Stair::SCHEMA,
+    Hop::SCHEMA,
+    Charted::SCHEMA,
+    Route::SCHEMA,
     Held::SCHEMA,
     Paddle::SCHEMA,
     Bouncy::SCHEMA,
@@ -183,7 +207,7 @@ static SCHEMAS: [SchemaEntry; 41] = [
     Rest::SCHEMA,
     Lie::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 11] = [
+static SYSTEMS: [SystemEntry; 12] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -199,6 +223,14 @@ static SYSTEMS: [SystemEntry; 11] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<place::Place>,
+    },
+    SystemEntry {
+        name: FfiStr::new("chart"),
+        reads: FfiSlice::new(&CHART_READS),
+        writes: FfiSlice::new(&CHART_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<chart::Chart>,
     },
     SystemEntry {
         name: FfiStr::new("walk"),
