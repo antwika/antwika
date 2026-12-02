@@ -8,7 +8,7 @@
     dynamic: true,
     bounds: Some((0, 0, 40, 31)),
     tiles: [
-        (component: "Dwarf", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep"]),
+        (component: "Dwarf", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat"]),
         (component: "Trader", field: "", on: "trader"),
         (component: "Food", field: "", on: "mushroom"),
         (component: "Meal", field: "", on: "meal"),
@@ -18,7 +18,7 @@
         (component: "Market", field: "", on: "market"),
         (component: "Ore", field: "", on: "ore"),
         (component: "Bed", field: "", on: "bed"),
-        (component: "Water", field: "", on: "water"),
+        (component: "Pool", field: "", on: "water"),
         (component: "Wall", field: "", on: "stone"),
         (component: "Icon", field: "kind", values: ["stone", "coin", "meal", "market"]),
         (component: "Readout", field: "glyph", group: "readout"),

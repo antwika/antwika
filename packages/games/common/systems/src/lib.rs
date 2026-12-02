@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of nine (D-70). Each owns the
+//! The systems games share, one plugin of eleven (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -22,6 +22,9 @@
 //! - `energy` moves energy between bodies, food and the earth: bodies
 //!   burn it working, mouths eat it, growing things draw it, and none is
 //!   ever made or lost (D-79).
+//! - `water` moves water the same way: bodies lose it to the earth and
+//!   drink it from pools, which the earth seeps back into (D-80).
+//! - `rest` tires bodies awake and rests them asleep (D-80).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -30,21 +33,25 @@
 
 mod camera;
 mod energy;
+mod flow;
 mod grasp;
 mod paddles;
 mod perceive;
 mod physics;
 mod place;
 mod readout;
+mod rest;
 mod walk;
+mod water;
 
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Earth, Energy, Exertion, Eye,
-    Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lock, Motor, Mouth, Number, Paddle,
-    Position, Readout, Recall, Scrolls, Size, Solid, Tile, Upkeep, Velocity, View, Walker,
+    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Drink, Earth, Energy, Exertion,
+    Eye, Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lie, Lock, Motor, Mouth, Number,
+    Paddle, Position, Readout, Recall, Rest, Scrolls, Seep, Size, Solid, Sweat, Tile, Upkeep,
+    Velocity, View, Walker, Water,
 };
 
 pub use physics::{advance, span};
@@ -59,12 +66,13 @@ static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 5] = [
+static WALK_READS: [FfiStr; 6] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Size::NAME),
     FfiStr::new(Energy::NAME),
+    FfiStr::new(Rest::NAME),
 ];
 static WALK_WRITES: [FfiStr; 2] = [FfiStr::new(Walker::NAME), FfiStr::new(Exertion::NAME)];
 static PHYSICS_READS: [FfiStr; 7] = [
@@ -119,7 +127,20 @@ static ENERGY_READS: [FfiStr; 6] = [
     FfiStr::new(Mouth::NAME),
 ];
 static ENERGY_WRITES: [FfiStr; 1] = [FfiStr::new(Energy::NAME)];
-static SCHEMAS: [SchemaEntry; 35] = [
+static WATER_READS: [FfiStr; 8] = [
+    FfiStr::new(Sweat::NAME),
+    FfiStr::new(Seep::NAME),
+    FfiStr::new(Earth::NAME),
+    FfiStr::new(Drink::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Mouth::NAME),
+    FfiStr::new(Attached::NAME),
+];
+static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
+static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
+static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
+static SCHEMAS: [SchemaEntry; 41] = [
     Held::SCHEMA,
     Paddle::SCHEMA,
     Bouncy::SCHEMA,
@@ -155,8 +176,14 @@ static SCHEMAS: [SchemaEntry; 35] = [
     Upkeep::SCHEMA,
     Grow::SCHEMA,
     Earth::SCHEMA,
+    Water::SCHEMA,
+    Sweat::SCHEMA,
+    Seep::SCHEMA,
+    Drink::SCHEMA,
+    Rest::SCHEMA,
+    Lie::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 9] = [
+static SYSTEMS: [SystemEntry; 11] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -228,6 +255,22 @@ static SYSTEMS: [SystemEntry; 9] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<energy::Flow>,
+    },
+    SystemEntry {
+        name: FfiStr::new("water"),
+        reads: FfiSlice::new(&WATER_READS),
+        writes: FfiSlice::new(&WATER_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<water::Waters>,
+    },
+    SystemEntry {
+        name: FfiStr::new("rest"),
+        reads: FfiSlice::new(&REST_READS),
+        writes: FfiSlice::new(&REST_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<rest::Sleep>,
     },
 ];
 

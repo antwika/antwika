@@ -1,0 +1,3 @@
+// What a body's mind asks of it this tick: to drink `from` a water source
+// beside it, sip by sip, while its mouth is free; none, not to (D-80).
+(name: "Drink", version: 1, fields: [(name: "from", kind: Entity)])

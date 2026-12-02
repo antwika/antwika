@@ -1,0 +1,4 @@
+// Water a thing holds: `amount` of at most `most` (D-80). Water is
+// conserved like energy (D-79): bodies, pools and the earth's
+// groundwater pass it between them, and only the water system moves it.
+(name: "Water", version: 1, fields: [(name: "amount", kind: U32, conserved: true), (name: "most", kind: U32)])

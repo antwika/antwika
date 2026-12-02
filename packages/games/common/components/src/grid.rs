@@ -112,6 +112,27 @@ impl Grid {
     }
 }
 
+/// Whether a body at `from` sees `to`: no farther than `range` tiles,
+/// corners too, and nothing blocked between them, not counting either.
+#[must_use]
+pub fn in_sight(grid: &Grid, from: (i32, i32), to: (i32, i32), range: u32) -> bool {
+    let (dx, dy) = (
+        i64::from(to.0).saturating_sub(i64::from(from.0)),
+        i64::from(to.1).saturating_sub(i64::from(from.1)),
+    );
+    let steps = dx.abs().max(dy.abs());
+    let along = |start: i32, delta: i64, i: i64| {
+        let twice = delta
+            .saturating_mul(i)
+            .saturating_mul(2)
+            .saturating_add(steps);
+        let offset = twice.div_euclid(steps.saturating_mul(2).max(1));
+        i32::try_from(i64::from(start).saturating_add(offset)).unwrap_or(start)
+    };
+    steps <= i64::from(range)
+        && (1..steps).all(|i| grid.open((along(from.0, dx, i), along(from.1, dy, i))))
+}
+
 /// Whether two tiles are side by side.
 #[must_use]
 pub fn beside(a: (i32, i32), b: (i32, i32)) -> bool {
@@ -129,6 +150,15 @@ pub fn reached(grid: &Grid, at: (i32, i32), target: (i32, i32)) -> bool {
 #[allow(clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sees_within_range_past_nothing_blocked() {
+        let mut grid = Grid::new(5, 5);
+        grid.set_blocked((2, 2), true);
+        assert!(in_sight(&grid, (0, 0), (3, 1), 3));
+        assert!(!in_sight(&grid, (0, 0), (4, 4), 9), "blocked at (2, 2)");
+        assert!(!in_sight(&grid, (0, 0), (4, 0), 3), "too far");
+    }
 
     #[test]
     fn routes_round_blocked_tiles_to_the_nearest_goal() {

@@ -15,13 +15,16 @@
 //! mushroom if there is one. With fewer than two hands, a dwarf cannot
 //! hold its purse and use it; with none, it cannot hold anything.
 //!
+//! A dwarf's needs are its body's: hungry when low on energy, which it
+//! burns living, walking and digging and gets back only by eating
+//! (D-79); thirsty when low on water, which it sweats away and gets back
+//! only by drinking at the pool; tired when low on rest, which it gets
+//! back only asleep (D-80). A dwarf that sees another lying spent picks
+//! up a mushroom and feeds it.
+//!
 //! The colony decides; the shared systems do the rest (D-70). Its three
 //! systems:
 //!
-//! - `needs` raises each dwarf's thirst and tiredness, and lowers them
-//!   while it drinks or sleeps. Hunger is no need of its own: a dwarf is
-//!   hungry when its body is low on energy, which it burns living,
-//!   walking and digging, and gets back only by eating (D-79).
 //! - `tasks` is the dwarves' and the trader's minds: it picks each
 //!   dwarf's task and where it heads, mines, and asks every hand for
 //!   what it should do next (its Grip).
@@ -53,16 +56,14 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
 use antwika_domain::storage::ColumnRef;
-use common_components::grid::{Grid, beside, reached};
+use common_components::grid::{Grid, beside, in_sight, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
 use common_components::rules::{entity, split, value_mut};
 use common_components::{
-    Attached, Deed, Destination, Energy, Exertion, Food, Grip, Grow, Hand, Mouth, Number, Position,
-    Recall, Solid, Tile, Walker, Wall,
+    Attached, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Lie, Mouth,
+    Number, Position, Recall, Rest, Solid, Tile, Walker, Wall, Water,
 };
-use components::{
-    Bed, Coin, Colony, Dwarf, Key, Market, Meal, Needs, Ore, Pick, Purse, Trader, Water,
-};
+use components::{Bed, Coin, Colony, Dwarf, Key, Market, Meal, Ore, Pick, Pool, Purse, Trader};
 use std::collections::BTreeMap;
 
 /// Tasks.
@@ -70,6 +71,9 @@ const MINE: u32 = 0;
 const DRINK: u32 = 1;
 const EAT: u32 = 2;
 const SLEEP: u32 = 3;
+const FEED: u32 = 4;
+/// How far a dwarf sees another lying spent.
+const SIGHT: u32 = 6;
 
 /// Ticks to mine a tile.
 const DIG: u32 = 45;
@@ -80,11 +84,6 @@ const MEAL_ENERGY: u32 = 1200;
 const MUSHROOM_ENERGY: u32 = 800;
 const MEAL_GROWTH: u32 = 6;
 const MUSHROOM_GROWTH: u32 = 4;
-/// When a need sends a dwarf off, and how fast drinking and sleep help.
-const THIRSTY: u32 = 1200;
-const TIRED: u32 = 2400;
-const SIP: u32 = 25;
-const REST: u32 = 5;
 /// One mined tile in this many turns up a mushroom.
 const MUSHROOM_ODDS: u32 = 12;
 /// Ticks between two chances of a mushroom sprouting, and the most
@@ -220,31 +219,6 @@ impl CpuKernel for Sprout {
     }
 }
 
-/// The needs kernel.
-pub struct SeeToNeeds;
-
-impl CpuKernel for SeeToNeeds {
-    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let dwarves = kernel.read(0);
-        let [needs] = kernel.writes() else {
-            return Err(1);
-        };
-        for (slot, value) in needs.entries() {
-            let mut need = Needs::read(value);
-            let dwarf = dwarves.get(slot).map_or(Dwarf::default(), Dwarf::read);
-            need.thirst = need.thirst.saturating_add(1);
-            need.tiredness = need.tiredness.saturating_add(1);
-            match dwarf.task {
-                DRINK if dwarf.working => need.thirst = need.thirst.saturating_sub(SIP),
-                SLEEP if dwarf.working => need.tiredness = need.tiredness.saturating_sub(REST),
-                _ => {}
-            }
-            need.write(value);
-        }
-        Ok(())
-    }
-}
-
 /// The tasks kernel.
 pub struct Tasks;
 
@@ -265,12 +239,18 @@ fn at_of(destination: &Destination) -> (i32, i32) {
 }
 
 /// The task a need past its limit calls for, the worst first, if any;
-/// `hunger` is how far the body is below full, and its limit.
-fn called_for(need: &Needs, hunger: (u32, u32), food: bool) -> Option<u32> {
+/// each need is how far the body is below full, and how far it may be
+/// before the dwarf sees to it.
+fn called_for(
+    thirst: (u32, u32),
+    hunger: (u32, u32),
+    tiredness: (u32, u32),
+    food: bool,
+) -> Option<u32> {
     [
-        (DRINK, need.thirst, THIRSTY),
+        (DRINK, thirst.0, thirst.1),
         (EAT, hunger.0, hunger.1),
-        (SLEEP, need.tiredness, TIRED),
+        (SLEEP, tiredness.0, tiredness.1),
     ]
     .into_iter()
     .filter(|&(task, value, limit)| value >= limit && (task != EAT || food))
@@ -299,12 +279,12 @@ impl CpuKernel for Tasks {
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", 40), setting("height", 30));
         let [
-            needs,
+            waters,
             walkers,
             solids,
             tiles,
             rocks,
-            waters,
+            pool_marks,
             beds,
             foods,
             ores,
@@ -320,8 +300,9 @@ impl CpuKernel for Tasks {
             purses,
             picks,
             energies,
+            rests,
         ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
@@ -340,7 +321,12 @@ impl CpuKernel for Tasks {
             grid.set_blocked(tile, true);
         }
         let mut rock = tiles_of(rocks.slots, tiles);
-        let pools = tiles_of(waters.slots, tiles);
+        let pools = tiles_of(pool_marks.slots, tiles);
+        let water_in = |slot: u32| {
+            waters
+                .get(slot)
+                .map_or(0, |words| Water::read(words).amount)
+        };
         let bed_at = tiles_of(beds.slots, tiles);
         // What each dwarf remembers, by who remembers it (D-78).
         let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
@@ -379,7 +365,17 @@ impl CpuKernel for Tasks {
                 })
             });
         let till = stall.map_or(Entity::NONE, |stall| stall.market.till);
-        let [dwarves, destinations, colonies, numbers, grips, exertions] = kernel.writes() else {
+        let [
+            dwarves,
+            destinations,
+            colonies,
+            numbers,
+            grips,
+            exertions,
+            drinks,
+            lies,
+        ] = kernel.writes()
+        else {
             return Err(1);
         };
         let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
@@ -405,6 +401,31 @@ impl CpuKernel for Tasks {
             .filter(|(_, destination)| destination.set)
             .map(|(slot, destination)| (slot, (destination.x, destination.y)))
             .collect();
+        // Dwarves lying spent, where they lie, and those already being
+        // fed by another.
+        let fallen: Vec<(u32, (i32, i32))> = dwarves
+            .slots
+            .iter()
+            .filter(|&&slot| {
+                energies
+                    .get(slot)
+                    .is_some_and(|words| Energy::read(words).amount == 0)
+            })
+            .filter_map(|&slot| {
+                let walker = Walker::read(walkers.get(slot)?);
+                Some((slot, (walker.x, walker.y)))
+            })
+            .collect();
+        let mut aided: Vec<u32> = dwarves
+            .values
+            .chunks(Dwarf::WORDS)
+            .map(Dwarf::read)
+            .filter(|dwarf| dwarf.task == FEED)
+            .map(|dwarf| dwarf.aid.slot)
+            .collect();
+        // What each dwarf asks of its body: to drink from, to lie down.
+        let mut drinking: Vec<(u32, Entity)> = Vec::new();
+        let mut lying_down: Vec<u32> = Vec::new();
         for (slot, value) in dwarves.entries() {
             let (Some(walker), Some(target_words)) = (
                 walkers.get(slot).map(Walker::read),
@@ -412,7 +433,6 @@ impl CpuKernel for Tasks {
             ) else {
                 continue;
             };
-            let need = needs.get(slot).map_or(Needs::default(), Needs::read);
             let mut dwarf = Dwarf::read(value);
             let mut target = Destination::read(target_words);
             let here = (walker.x, walker.y);
@@ -433,7 +453,28 @@ impl CpuKernel for Tasks {
                 energy.most.div_ceil(2),
             );
             let hungry = hunger.0 >= hunger.1;
-            if spent {
+            // Thirsty below half its water, tired below three tenths of
+            // its rest; asleep, it does nothing until it wakes.
+            let water = waters
+                .get(slot)
+                .map_or(Water { amount: 1, most: 1 }, Water::read);
+            let rest = rests.get(slot).map_or(
+                Rest {
+                    amount: 1,
+                    most: 1,
+                    asleep: false,
+                },
+                Rest::read,
+            );
+            let thirst = (
+                water.most.saturating_sub(water.amount),
+                water.most.div_ceil(2),
+            );
+            let tiredness = (
+                rest.most.saturating_sub(rest.amount),
+                rest.most.saturating_mul(7).checked_div(10).unwrap_or(0),
+            );
+            if spent || rest.asleep {
                 asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
                 dwarf.working = false;
                 dwarf.write(value);
@@ -528,6 +569,7 @@ impl CpuKernel for Tasks {
                     task,
                     progress: 0,
                     working: false,
+                    aid: Entity::NONE,
                     ..*dwarf
                 };
                 target.set = false;
@@ -537,9 +579,47 @@ impl CpuKernel for Tasks {
             if dwarf.task == MINE {
                 let food = mouth.is_some()
                     && (can_buy.is_some() || (worker.is_some() && !mushrooms.is_empty()));
-                called_for(&need, hunger, food)
+                called_for(thirst, hunger, tiredness, food)
                     .into_iter()
                     .for_each(|task| stop(&mut dwarf, &mut target, task));
+            }
+            // A dwarf at work that sees another lying spent, that nobody
+            // feeds yet, goes to feed it, if it knows of a mushroom or has
+            // food in hand.
+            let has_food =
+                in_hand.is_some_and(|item| is(foods, Some(item)) || is(meals, Some(item)));
+            let patient = fallen.iter().find(|&&(other, at)| {
+                other != slot && !aided.contains(&other) && in_sight(&grid, here, at, SIGHT)
+            });
+            if let Some(&(other, _)) = patient.filter(|_| {
+                dwarf.task == MINE && worker.is_some() && (has_food || !mushrooms.is_empty())
+            }) {
+                stop(&mut dwarf, &mut target, FEED);
+                dwarf.aid = thing(other);
+                aided.push(other);
+            }
+            // Feeding: food to the patient's mouth, or a mushroom fetched
+            // first; done once the patient has food in its mouth or is up.
+            let patient_at = fallen
+                .iter()
+                .find(|&&(other, _)| dwarf.task == FEED && thing(other) == dwarf.aid)
+                .map(|&(_, at)| at);
+            let patient_mouth = links
+                .parts(dwarf.aid.slot)
+                .into_iter()
+                .find(|&part| mouths.get(part).is_some());
+            let fed = patient_mouth.is_some_and(|part| links.held_by(part).is_some());
+            let nearest_mushroom = mushrooms
+                .iter()
+                .min_by_key(|(_, at)| at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)))
+                .copied();
+            if dwarf.task == FEED {
+                match (patient_at.filter(|_| !fed), has_food, nearest_mushroom) {
+                    (Some((x, y)), true, _) | (Some(_), false, Some((_, (x, y)))) => {
+                        target = Destination { x, y, set: true };
+                    }
+                    _ => stop(&mut dwarf, &mut target, MINE),
+                }
             }
             let buying = dwarf.task == EAT && dwarf.price > 0;
             let pick = my_pick.map_or(u32::MAX, |memory| memory.what.slot);
@@ -587,7 +667,9 @@ impl CpuKernel for Tasks {
                 });
             // What it must fetch first: a one-handed dwarf its purse, to
             // keep by it or to pay with, then a miner its pick.
-            let fetch = if search.is_some() {
+            let fetch = if dwarf.task == FEED {
+                None
+            } else if search.is_some() {
                 search
             } else if one_handed && purse_far && (buying || dwarf.task == MINE) {
                 purse_at
@@ -609,6 +691,7 @@ impl CpuKernel for Tasks {
             let at_stall = target.set && stall.is_some_and(|stall| stall.tile == at);
             // A target that went away, or none yet: the nearest free one.
             let gone = fetch.is_none()
+                && dwarf.task != FEED
                 && match dwarf.task {
                     MINE => !rock.iter().any(|(_, tile)| *tile == at),
                     EAT => {
@@ -616,6 +699,13 @@ impl CpuKernel for Tasks {
                             && eating.is_none()
                             && !at_stall
                             && !mushrooms.iter().any(|(_, tile)| *tile == at)
+                    }
+                    // A pool tile run dry is no use.
+                    DRINK => {
+                        !target.set
+                            || pools
+                                .iter()
+                                .any(|&(pool, tile)| tile == at && water_in(pool) == 0)
                     }
                     _ => !target.set,
                 };
@@ -640,7 +730,11 @@ impl CpuKernel for Tasks {
                 let found = match dwarf.task {
                     // Ore it can reach first, then any rock.
                     MINE => dig(&|tile| ore.contains(&tile)).or_else(|| dig(&|_| true)),
-                    DRINK => pools.first().map(|(_, pool)| *pool),
+                    // The fullest pool tile.
+                    DRINK => pools
+                        .iter()
+                        .max_by_key(|&&(pool, _)| water_in(pool))
+                        .map(|(_, pool)| *pool),
                     EAT => match can_buy {
                         Some((tile, cost)) => {
                             (dwarf.paid, dwarf.price) = (0, cost);
@@ -682,7 +776,22 @@ impl CpuKernel for Tasks {
             let paying = dwarf.task == EAT && at_stall && arrived;
             // What the working hand does next.
             let mut work = IDLE;
-            if let Some(food) = food_in_hand {
+            if dwarf.task == FEED {
+                // Into the patient's mouth when beside it; otherwise the
+                // mushroom it stands on taken up, anything else put down.
+                let beside_patient = patient_at.is_some_and(|at| near(at, here));
+                work = match (in_hand, patient_mouth) {
+                    (Some(food), Some(part)) if has_food && beside_patient => {
+                        put(food, thing(part))
+                    }
+                    (Some(_), _) if has_food => IDLE,
+                    (Some(other), _) => down(other),
+                    (None, _) => mushrooms
+                        .iter()
+                        .find(|(_, tile)| *tile == here)
+                        .map_or(IDLE, |&(mushroom, _)| take(mushroom)),
+                };
+            } else if let Some(food) = food_in_hand {
                 // Into the mouth, once it is empty.
                 work = mouth
                     .filter(|_| in_mouth.is_none())
@@ -735,6 +844,14 @@ impl CpuKernel for Tasks {
             if let Some(hand) = keeper {
                 let grab = links.held_by(hand).is_none() && purse_near;
                 asked.push((hand, if grab { take(purse) } else { IDLE }));
+            }
+            // At the pool it drinks; in bed it lies down to sleep.
+            if dwarf.task == DRINK && arrived {
+                let pool = pools.iter().find(|(_, tile)| *tile == at);
+                drinking.extend(pool.map(|&(pool, _)| (slot, thing(pool))));
+            }
+            if dwarf.task == SLEEP && arrived {
+                lying_down.push(slot);
             }
             dwarf.working = match dwarf.task {
                 EAT => eating.is_some(),
@@ -803,12 +920,14 @@ impl CpuKernel for Tasks {
                     }
                     stop(&mut dwarf, &mut target, MINE);
                 }
-                DRINK if need.thirst == 0 => stop(&mut dwarf, &mut target, MINE),
+                DRINK if water.amount.saturating_mul(10) >= water.most.saturating_mul(9) => {
+                    stop(&mut dwarf, &mut target, MINE);
+                }
                 // Fed, the last of it eaten.
                 EAT if !hungry && eating.is_none() && food_in_hand.is_none() => {
                     stop(&mut dwarf, &mut target, MINE);
                 }
-                SLEEP if need.tiredness == 0 => stop(&mut dwarf, &mut target, MINE),
+                SLEEP if rest.amount >= rest.most => stop(&mut dwarf, &mut target, MINE),
                 _ => {}
             }
             claimed.retain(|(other, _)| *other != slot);
@@ -849,6 +968,19 @@ impl CpuKernel for Tasks {
             };
             asked.push((hand, serve));
         }
+        for (slot, value) in drinks.entries() {
+            let from = drinking
+                .iter()
+                .find(|(drinker, _)| *drinker == slot)
+                .map_or(Entity::NONE, |&(_, from)| from);
+            Drink { from }.write(value);
+        }
+        for (slot, value) in lies.entries() {
+            Lie {
+                down: lying_down.contains(&slot),
+            }
+            .write(value);
+        }
         for (hand, value) in grips.entries() {
             let grip = asked
                 .iter()
@@ -880,13 +1012,13 @@ impl CpuKernel for Tasks {
 
 /// The components `tasks` spawns mushrooms and coins with, by their
 /// place after its writes.
-const SPAWN_FOOD: u32 = 6;
-const SPAWN_COIN: u32 = 7;
-const SPAWN_ATTACHED: u32 = 8;
-const SPAWN_TILE: u32 = 9;
-const SPAWN_POSITION: u32 = 10;
-const SPAWN_ENERGY: u32 = 11;
-const SPAWN_GROW: u32 = 12;
+const SPAWN_FOOD: u32 = 8;
+const SPAWN_COIN: u32 = 9;
+const SPAWN_ATTACHED: u32 = 10;
+const SPAWN_TILE: u32 = 11;
+const SPAWN_POSITION: u32 = 12;
+const SPAWN_ENERGY: u32 = 13;
+const SPAWN_GROW: u32 = 14;
 /// The components `market` spawns meals with.
 const TRADE_MEAL: u32 = 1;
 const TRADE_ATTACHED: u32 = 2;
@@ -895,15 +1027,13 @@ const TRADE_POSITION: u32 = 4;
 const TRADE_ENERGY: u32 = 5;
 const TRADE_GROW: u32 = 6;
 
-static NEEDS_READS: [FfiStr; 1] = [FfiStr::new(Dwarf::NAME)];
-static NEEDS_WRITES: [FfiStr; 1] = [FfiStr::new(Needs::NAME)];
-static TASKS_READS: [FfiStr; 21] = [
-    FfiStr::new(Needs::NAME),
+static TASKS_READS: [FfiStr; 22] = [
+    FfiStr::new(Water::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Wall::NAME),
-    FfiStr::new(Water::NAME),
+    FfiStr::new(Pool::NAME),
     FfiStr::new(Bed::NAME),
     FfiStr::new(Food::NAME),
     FfiStr::new(Ore::NAME),
@@ -919,14 +1049,17 @@ static TASKS_READS: [FfiStr; 21] = [
     FfiStr::new(Purse::NAME),
     FfiStr::new(Pick::NAME),
     FfiStr::new(Energy::NAME),
+    FfiStr::new(Rest::NAME),
 ];
-static TASKS_WRITES: [FfiStr; 6] = [
+static TASKS_WRITES: [FfiStr; 8] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Destination::NAME),
     FfiStr::new(Colony::NAME),
     FfiStr::new(Number::NAME),
     FfiStr::new(Grip::NAME),
     FfiStr::new(Exertion::NAME),
+    FfiStr::new(Drink::NAME),
+    FfiStr::new(Lie::NAME),
 ];
 static TASKS_SPAWNS: [FfiStr; 7] = [
     FfiStr::new(Food::NAME),
@@ -947,11 +1080,14 @@ static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 30] = [
+static SCHEMAS: [SchemaEntry; 33] = [
     Dwarf::SCHEMA,
-    Needs::SCHEMA,
-    Colony::SCHEMA,
     Water::SCHEMA,
+    Rest::SCHEMA,
+    Drink::SCHEMA,
+    Lie::SCHEMA,
+    Colony::SCHEMA,
+    Pool::SCHEMA,
     Bed::SCHEMA,
     Walker::SCHEMA,
     Destination::SCHEMA,
@@ -992,15 +1128,7 @@ static SPROUT_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SYSTEMS: [SystemEntry; 4] = [
-    SystemEntry {
-        name: FfiStr::new("needs"),
-        reads: FfiSlice::new(&NEEDS_READS),
-        writes: FfiSlice::new(&NEEDS_WRITES),
-        spawns: FfiSlice::new(&[]),
-        wgsl: FfiStr::EMPTY,
-        cpu: run_kernel::<SeeToNeeds>,
-    },
+static SYSTEMS: [SystemEntry; 3] = [
     SystemEntry {
         name: FfiStr::new("tasks"),
         reads: FfiSlice::new(&TASKS_READS),
@@ -1051,7 +1179,8 @@ mod tests {
 
     #[test]
     fn fail_without_their_written_columns_and_tasks_wait_for_a_colony() {
-        for index in 0..3 {
+        // Sprout writes nothing, so it has nothing to miss.
+        for index in 0..2 {
             assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
         }
         let mut writes = empty(&[
@@ -1061,25 +1190,26 @@ mod tests {
             Number::WORDS,
             Grip::WORDS,
             Exertion::WORDS,
+            Drink::WORDS,
+            Lie::WORDS,
         ]);
-        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
-        run_system(system(1).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+        let reads: Vec<_> = (0..22).map(|_| column(0, &[])).collect();
+        run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
     #[test]
     fn the_worst_need_past_its_limit_calls_unless_there_is_no_food() {
-        let need = |thirst, tiredness| Needs { thirst, tiredness };
-        let starving = (3000, 1500);
-        assert_eq!(called_for(&need(0, 0), (0, 1500), true), None);
-        assert_eq!(called_for(&need(THIRSTY, 0), starving, true), Some(EAT));
-        assert_eq!(called_for(&need(THIRSTY, 0), starving, false), Some(DRINK));
+        let (fine, starving, parched) = ((0, 1500), (3000, 1500), (1500, 1500));
+        assert_eq!(called_for(fine, fine, fine, true), None);
+        assert_eq!(called_for(parched, starving, fine, true), Some(EAT));
+        assert_eq!(called_for(parched, starving, fine, false), Some(DRINK));
     }
 
     #[test]
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..22).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
@@ -1087,8 +1217,10 @@ mod tests {
             column(Number::WORDS as u32, &[]),
             column(Grip::WORDS as u32, &[]),
             column(Exertion::WORDS as u32, &[]),
+            column(Drink::WORDS as u32, &[]),
+            column(Lie::WORDS as u32, &[]),
         ];
-        run_system(system(1).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
+        run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
     }
 
@@ -1119,7 +1251,7 @@ mod tests {
             &[(0, &market(1, 9)), (1, &market(1, 99))],
         )];
         let commands = run_system(
-            system(2).as_ref(),
+            system(1).as_ref(),
             &reads,
             &mut writes,
             10,

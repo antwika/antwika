@@ -22,22 +22,29 @@ fn starving(world: &str) -> String {
         })
 }
 
-/// Each dwarf's energy.
-fn energies(world: &World) -> Vec<u32> {
+/// How much of `kind` each dwarf's body holds.
+fn levels(world: &World, kind: &str) -> Vec<u32> {
     let dwarves = values(world, "Dwarf");
-    values(world, "Energy")
+    values(world, kind)
         .into_iter()
         .filter(|(slot, _)| dwarves.iter().any(|(dwarf, _)| dwarf == slot))
-        .map(|(_, energy)| energy[0])
+        .map(|(_, held)| held[0])
         .collect()
+}
+
+/// Each dwarf's energy.
+fn energies(world: &World) -> Vec<u32> {
+    levels(world, "Energy")
+}
+
+/// How much of a conserved `kind` the whole world holds.
+fn energy_in(world: &World, kind: &str) -> u32 {
+    values(world, kind).iter().map(|(_, held)| held[0]).sum()
 }
 
 /// The energy in the whole world.
 fn energy_in_all(world: &World) -> u32 {
-    values(world, "Energy")
-        .iter()
-        .map(|(_, energy)| energy[0])
-        .sum()
+    energy_in(world, "Energy")
 }
 
 /// `world` without the hands `ids`; what they held lies loose.
@@ -124,32 +131,33 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let (mut world, schedule) = start("colony", None);
     let walls = count(&world, "Wall");
     let dwarves_count = count(&world, "Dwarf");
-    let mut tasks = vec![[false; 4]; dwarves_count];
-    let mut worst = [0u32; 2];
-    let mut lowest = u32::MAX;
+    let mut tasks = vec![[false; 5]; dwarves_count];
+    // The lowest each dwarf's energy, water and rest fell.
+    let mut lowest = [u32::MAX; 3];
+    let water = energy_in(&world, "Water");
     let all = energy_in_all(&world);
     for _ in 0..120 {
         world = run(world, &schedule, vec![], 60);
         for (dwarf, (_, value)) in values(&world, "Dwarf").iter().enumerate() {
             tasks[dwarf][value[0] as usize] = true;
         }
-        for (_, needs) in values(&world, "Needs") {
-            for (need, worst) in needs.iter().zip(&mut worst) {
-                *worst = (*worst).max(*need);
-            }
+        for (low, kind) in lowest.iter_mut().zip(["Energy", "Water", "Rest"]) {
+            *low = levels(&world, kind).into_iter().fold(*low, u32::min);
         }
-        lowest = energies(&world).into_iter().fold(lowest, u32::min);
+        assert_eq!(energy_in(&world, "Water"), water, "nor any water");
         // Energy moves; none is made or lost.
         assert_eq!(energy_in_all(&world), all);
     }
     assert!(
-        tasks.iter().all(|seen| seen.iter().all(|&seen| seen)),
+        tasks.iter().all(|seen| seen[..4].iter().all(|&seen| seen)),
         "{tasks:?}"
     );
-    // Needs are seen to, never left to grow far past their limits, and
-    // nobody goes so long unfed it grows weak.
-    assert!(worst[0] < 1800 && worst[1] < 3200, "{worst:?}");
-    assert!(lowest > 750, "{lowest}");
+    // Needs are seen to: nobody grows weak from hunger, parched, or so
+    // tired it falls asleep where it stands.
+    assert!(
+        lowest[0] > 750 && lowest[1] > 600 && lowest[2] > 0,
+        "{lowest:?}"
+    );
     let colony = values(&world, "Colony")[0].1.clone();
     let (mined, dug) = (colony[0], colony[1]);
     assert_eq!(count(&world, "Wall"), walls - mined as usize);
@@ -353,12 +361,20 @@ fn a_dwarf_that_loses_its_pick_searches_where_it_last_saw_it() {
 }
 
 #[test]
-fn a_dwarf_with_no_energy_left_lies_where_it_fell() {
-    let world = colony_world().replace(
+fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
+    let spent = colony_world().replace(
         r#""Energy": {"amount": Int(2800), "most": Int(3000)}"#,
         r#""Energy": {"amount": Int(0), "most": Int(3000)}"#,
     );
-    let (world, schedule) = start("colony", Some(&world));
+    // Alone in the cave, it lies where it fell.
+    let alone = (1..5).fold(spent.clone(), |world, other| {
+        ["dwarf", "purse", "pick", "coin"]
+            .iter()
+            .fold(world, |world, prefix| {
+                without(&world, &format!("{prefix}-{other}"))
+            })
+    });
+    let (world, schedule) = start("colony", Some(&alone));
     let (dwarf, _, pick) = dwarves(&world)[0];
     let walker = |world: &World| {
         values(world, "Walker")
@@ -374,4 +390,18 @@ fn a_dwarf_with_no_energy_left_lies_where_it_fell() {
     assert_eq!(values(&world, "Dwarf")[0].1[2], 0, "nor worked");
     assert_eq!(link(&world, pick).1, 2, "its pick still in its hand");
     assert_eq!(energies(&world)[0], 0, "and nobody has fed it");
+    // With the others about, one sees it, brings it a mushroom and puts
+    // it in its mouth; it eats and gets up.
+    let (mut world, schedule) = start("colony", Some(&spent));
+    let mut fed_by_another = false;
+    while energies(&world)[0] == 0 {
+        world = run(world, &schedule, vec![], 1);
+        fed_by_another |= values(&world, "Dwarf")
+            .iter()
+            .any(|(_, dwarf)| dwarf[0] == 4);
+        assert!(world.tick() < 1200, "never fed");
+    }
+    assert!(fed_by_another);
+    let world = run(world, &schedule, vec![], 300);
+    assert!(energies(&world)[0] > 300, "it ate");
 }

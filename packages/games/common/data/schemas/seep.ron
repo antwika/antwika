@@ -1,0 +1,3 @@
+// A water source the earth's groundwater seeps into, at most `rate` a
+// tick, until it is full: a pool (D-80).
+(name: "Seep", version: 1, fields: [(name: "rate", kind: U32)])

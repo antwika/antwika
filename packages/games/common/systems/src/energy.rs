@@ -9,49 +9,15 @@
 //! it gives another, so the world's total stays what it was, as the
 //! engine checks.
 
+use crate::flow::Stores;
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use common_components::hold::{HELD, Links};
 use common_components::rules::entity;
 use common_components::{Energy, Exertion, Grow, Upkeep};
-use std::collections::BTreeMap;
 
 /// The energy kernel. Setting: `bite`, the most a mouth takes a tick.
 pub struct Flow;
-
-/// Moves up to `most` energy from `from` to `to`, no more than `from`
-/// has or `to` has room for, if both hold energy; returns how much.
-fn shift(things: &mut BTreeMap<u32, Energy>, from: u32, to: u32, most: u32) -> u32 {
-    let (Some(giver), Some(taker)) = (things.get(&from).copied(), things.get(&to).copied()) else {
-        return 0;
-    };
-    let moved = most
-        .min(giver.amount)
-        .min(taker.most.saturating_sub(taker.amount));
-    settle(things, (from, giver), (to, taker), moved);
-    moved
-}
-
-/// Moves `moved` from the giver to the taker; nothing between a thing
-/// and itself, which would make energy.
-fn settle(
-    things: &mut BTreeMap<u32, Energy>,
-    (from, giver): (u32, Energy),
-    (to, taker): (u32, Energy),
-    moved: u32,
-) {
-    let moved = if from == to { 0 } else { moved };
-    let less = Energy {
-        amount: giver.amount.saturating_sub(moved),
-        ..giver
-    };
-    let more = Energy {
-        amount: taker.amount.saturating_add(moved),
-        ..taker
-    };
-    things.insert(from, less);
-    things.insert(to, more);
-}
 
 impl CpuKernel for Flow {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
@@ -64,63 +30,53 @@ impl CpuKernel for Flow {
         let [energies] = kernel.writes() else {
             return Err(1);
         };
-        let mut things: BTreeMap<u32, Energy> = energies
-            .entries()
-            .map(|(slot, words)| (slot, Energy::read(words)))
-            .collect();
+        let mut things = Stores::new(energies.entries().map(|(slot, words)| {
+            let energy = Energy::read(words);
+            (slot, energy.amount, energy.most)
+        }));
         // The earth: the first that holds energy. Without one, nothing
         // burns or grows, as there is nowhere for it to go or come from.
         let earth = earths
             .slots
             .iter()
             .copied()
-            .find(|slot| things.contains_key(slot))
+            .find(|&slot| things.get(slot).is_some())
             .unwrap_or(u32::MAX);
         let mut commands = Vec::new();
-        let bodies: Vec<u32> = things.keys().copied().collect();
-        for body in bodies {
+        for body in things.slots() {
             let upkeep = upkeeps.get(body).map_or(Upkeep::default(), Upkeep::read);
             let due = tick.is_multiple_of(u64::from(upkeep.every.max(1)));
             let work = exertions
                 .get(body)
                 .map_or(0, |words| Exertion::read(words).amount);
             let burn = work.saturating_add(if due { upkeep.amount } else { 0 });
-            shift_heat(&mut things, body, earth, burn);
+            // Heat: the earth never refuses it.
+            things.pour(body, earth, burn, false);
         }
         for &mouth in mouths.slots {
             let (Some(food), Some(body)) = (links.held_by(mouth), links.body(mouth)) else {
                 continue;
             };
-            shift(&mut things, food, body, bite);
-            if things.get(&food).is_some_and(|food| food.amount == 0) {
+            things.pour(food, body, bite, true);
+            if things.get(food).is_some_and(|(amount, _)| amount == 0) {
                 commands.push(PluginCommand::Despawn(entity(generations, food)));
             }
         }
         for (&slot, words) in grows.slots.iter().zip(grows.values.chunks(Grow::WORDS)) {
             let picked = links.of(slot).is_some_and(|link| link.how == HELD);
             if !picked {
-                shift(&mut things, earth, slot, Grow::read(words).rate);
+                things.pour(earth, slot, Grow::read(words).rate, true);
             }
         }
         for (slot, words) in energies.entries() {
             things
-                .get(&slot)
+                .get(slot)
                 .into_iter()
-                .for_each(|energy| energy.write(words));
+                .for_each(|(amount, most)| Energy { amount, most }.write(words));
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
-}
-
-/// Burns up to `burn` of a body's energy into the earth, whatever room
-/// the earth has: heat is never refused.
-fn shift_heat(things: &mut BTreeMap<u32, Energy>, body: u32, earth: u32, burn: u32) {
-    let (Some(giver), Some(sink)) = (things.get(&body).copied(), things.get(&earth).copied())
-    else {
-        return;
-    };
-    settle(things, (body, giver), (earth, sink), burn.min(giver.amount));
 }
 
 #[cfg(test)]
@@ -133,6 +89,7 @@ mod tests {
     use antwika_test_kit::{column, run_system};
     use common_components::Attached;
     use common_components::hold::PART;
+    use std::collections::BTreeMap;
 
     fn energy(amount: u32, most: u32) -> Vec<u32> {
         Energy { amount, most }.to_words()

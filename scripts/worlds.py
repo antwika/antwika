@@ -361,8 +361,9 @@ def colony():
     for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs)):
         dwarf = f"dwarf-{i}"
         entities.append(
-            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{}}, '
-            f'"Needs": {{"thirst": Int({t}), "tiredness": Int({r})}}, '
+            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{"aid": Signal(None)}}, '
+            f'"Water": {{"amount": Int({2400 - t}), "most": Int(2400)}}, "Sweat": {{"amount": Int(1), "every": Int(1)}}, '
+            f'"Rest": {{"amount": Int({3000 - r}), "most": Int(3000)}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, "Upkeep": {{"amount": Int(1), "every": Int(2)}}, '
             f'"Exertion": {{}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
@@ -379,7 +380,8 @@ def colony():
         entities.append(thing(f"purse-{i}", (x, y), '"Purse": {}', f"{dwarf}-hand-0", 2, ', "Container": {"capacity": Int(1000)}'))
         entities.append(thing(f"pick-{i}", (x, y), '"Pick": {}', f"{dwarf}-hand-1", 2))
         entities += [thing(f"coin-{i}-{c}", (x, y), '"Coin": {}', f"purse-{i}", 3) for c in range(10)]
-    entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Water": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
+    entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Pool": {{}}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, '
+                 f'"Seep": {{"rate": Int(3)}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
     entities += [f'(id: "bed-{i}", at: ({x}, {y}), components: {{"Bed": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(beds)]
     grown = lambda energy, rate: f', "Energy": {{"amount": Int({energy}), "most": Int({energy})}}, "Grow": {{"rate": Int({rate})}}'
     entities += [thing(f"mushroom-{i}", (x, y), '"Food": {}', None, 0, grown(800, 4)) for i, (x, y) in enumerate(mushrooms)]
@@ -398,7 +400,10 @@ def colony():
     entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3, grown(1200, 6)) for i in range(6)]
     # The earth's store of energy: the heat of work goes into it, growing
     # food draws on it (D-79).
-    entities.append('(id: "earth", components: {"Earth": {}, "Energy": {"amount": Int(50000), "most": Int(1000000)}})')
+    entities.append(
+        '(id: "earth", components: {"Earth": {}, "Energy": {"amount": Int(50000), "most": Int(1000000)}, '
+        '"Water": {"amount": Int(50000), "most": Int(1000000)}})'
+    )
     entities += [f'(id: "icon-{i}", at: ({1 + 8 * i}, {height}), components: {{"Icon": {{"kind": Int({i})}}, {POSITION}}})' for i in range(4)]
     instances = [
         f'(id: "readout-{i}", template: "readout", at: ({2 + 8 * i}, {height}), repeat: Some((columns: 5, rows: 1, step: (1, 0))), '
@@ -421,7 +426,8 @@ def colony():
         "meals, and a till anyone can pay into but only the key opens (D-76,",
         "D-77). Each sees with an eye, and each dwarf knows from the start",
         "where its own purse and pick are (D-78). Dwarves, food and the earth",
-        "hold energy, which only moves between them (D-79).",
+        "hold energy, and dwarves, the pool and the earth water, which only",
+        "move between them (D-79, D-80).",
     ]
     return world("colony", comment, rows, entities, instances)
 

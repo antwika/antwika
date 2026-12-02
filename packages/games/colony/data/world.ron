@@ -8,7 +8,8 @@
 // meals, and a till anyone can pay into but only the key opens (D-76,
 // D-77). Each sees with an eye, and each dwarf knows from the start
 // where its own purse and pick are (D-78). Dwarves, food and the earth
-// hold energy, which only moves between them (D-79).
+// hold energy, and dwarves, the pool and the earth water, which only
+// move between them (D-79, D-80).
 //
 // ########################################
 // ########################################
@@ -48,7 +49,7 @@
         (id: "number-1", components: {"Number": {"source": Int(1)}}),
         (id: "number-2", components: {"Number": {"source": Int(2)}}),
         (id: "number-3", components: {"Number": {"source": Int(3)}}),
-        (id: "dwarf-0", at: (18, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(300), "tiredness": Int(900)}, "Energy": {"amount": Int(2800), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-0", at: (18, 15), components: {"Dwarf": {"aid": Signal(None)}, "Water": {"amount": Int(2100), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(2100), "most": Int(3000)}, "Drink": {"from": Signal(None)}, "Lie": {}, "Energy": {"amount": Int(2800), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-0-hand-0", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-0-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-0-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}}),
@@ -67,7 +68,7 @@
         (id: "coin-0-7", at: (18, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-0")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-0-8", at: (18, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-0")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-0-9", at: (18, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-0")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-1", at: (19, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(800), "tiredness": Int(200)}, "Energy": {"amount": Int(1900), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-1", at: (19, 15), components: {"Dwarf": {"aid": Signal(None)}, "Water": {"amount": Int(1600), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(2800), "most": Int(3000)}, "Drink": {"from": Signal(None)}, "Lie": {}, "Energy": {"amount": Int(1900), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-1-hand-0", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-1-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-1-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}}),
@@ -86,7 +87,7 @@
         (id: "coin-1-7", at: (19, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-1")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-1-8", at: (19, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-1")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-1-9", at: (19, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-1")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-2", at: (20, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(100), "tiredness": Int(1500)}, "Energy": {"amount": Int(2400), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-2", at: (20, 15), components: {"Dwarf": {"aid": Signal(None)}, "Water": {"amount": Int(2300), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(1500), "most": Int(3000)}, "Drink": {"from": Signal(None)}, "Lie": {}, "Energy": {"amount": Int(2400), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-2-hand-0", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-2-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-2-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}}),
@@ -105,7 +106,7 @@
         (id: "coin-2-7", at: (20, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-2")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-2-8", at: (20, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-2")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-2-9", at: (20, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-2")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-3", at: (21, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(1000), "tiredness": Int(600)}, "Energy": {"amount": Int(2600), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-3", at: (21, 15), components: {"Dwarf": {"aid": Signal(None)}, "Water": {"amount": Int(1400), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(2400), "most": Int(3000)}, "Drink": {"from": Signal(None)}, "Lie": {}, "Energy": {"amount": Int(2600), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-3-hand-0", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-3-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-3-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}}),
@@ -124,7 +125,7 @@
         (id: "coin-3-7", at: (21, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-3")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-3-8", at: (21, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-3")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-3-9", at: (21, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-3")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "dwarf-4", at: (22, 15), components: {"Dwarf": {}, "Needs": {"thirst": Int(500), "tiredness": Int(1800)}, "Energy": {"amount": Int(1700), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "dwarf-4", at: (22, 15), components: {"Dwarf": {"aid": Signal(None)}, "Water": {"amount": Int(1900), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(1200), "most": Int(3000)}, "Drink": {"from": Signal(None)}, "Lie": {}, "Energy": {"amount": Int(1700), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(2)}, "Exertion": {}, "Walker": {"x": X(0), "y": Y(0), "period": Int(4)}, "Destination": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-4-hand-0", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-4-hand-1", components: {"Hand": {}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Grip": {"item": Signal(None), "into": Signal(None)}, "Deed": {"item": Signal(None), "into": Signal(None)}}),
         (id: "dwarf-4-mouth", components: {"Mouth": {}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}}),
@@ -143,10 +144,10 @@
         (id: "coin-4-7", at: (22, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-4")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-4-8", at: (22, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-4")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "coin-4-9", at: (22, 15), components: {"Coin": {}, "Attached": {"to": Signal(Entity("purse-4")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "pool-0", at: (16, 12), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "pool-1", at: (17, 12), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "pool-2", at: (16, 13), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "pool-3", at: (17, 13), components: {"Water": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "pool-0", at: (16, 12), components: {"Pool": {}, "Water": {"amount": Int(2000), "most": Int(2000)}, "Seep": {"rate": Int(3)}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "pool-1", at: (17, 12), components: {"Pool": {}, "Water": {"amount": Int(2000), "most": Int(2000)}, "Seep": {"rate": Int(3)}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "pool-2", at: (16, 13), components: {"Pool": {}, "Water": {"amount": Int(2000), "most": Int(2000)}, "Seep": {"rate": Int(3)}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "pool-3", at: (17, 13), components: {"Pool": {}, "Water": {"amount": Int(2000), "most": Int(2000)}, "Seep": {"rate": Int(3)}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "bed-0", at: (23, 12), components: {"Bed": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "bed-1", at: (23, 14), components: {"Bed": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "bed-2", at: (23, 16), components: {"Bed": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
@@ -167,7 +168,7 @@
         (id: "meal-3", at: (20, 12), components: {"Meal": {}, "Energy": {"amount": Int(1200), "most": Int(1200)}, "Grow": {"rate": Int(6)}, "Attached": {"to": Signal(Entity("larder")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "meal-4", at: (20, 12), components: {"Meal": {}, "Energy": {"amount": Int(1200), "most": Int(1200)}, "Grow": {"rate": Int(6)}, "Attached": {"to": Signal(Entity("larder")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "meal-5", at: (20, 12), components: {"Meal": {}, "Energy": {"amount": Int(1200), "most": Int(1200)}, "Grow": {"rate": Int(6)}, "Attached": {"to": Signal(Entity("larder")), "how": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
-        (id: "earth", components: {"Earth": {}, "Energy": {"amount": Int(50000), "most": Int(1000000)}}),
+        (id: "earth", components: {"Earth": {}, "Energy": {"amount": Int(50000), "most": Int(1000000)}, "Water": {"amount": Int(50000), "most": Int(1000000)}}),
         (id: "icon-0", at: (1, 30), components: {"Icon": {"kind": Int(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "icon-1", at: (9, 30), components: {"Icon": {"kind": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "icon-2", at: (17, 30), components: {"Icon": {"kind": Int(2)}, "Position": {"x": X(0), "y": Y(0)}}),

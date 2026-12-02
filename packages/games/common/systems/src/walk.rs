@@ -1,12 +1,12 @@
 //! Walkers stepping toward their destinations. A walker with Energy
 //! walks at half pace when it has less than a quarter of what it can
 //! hold, not at all with none, and each step it takes is Exertion
-//! (D-79).
+//! (D-79). A sleeping walker does not walk (D-80).
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use common_components::grid::{Grid, covered, reached};
 use common_components::rules::value_mut;
-use common_components::{Destination, Energy, Exertion, Walker};
+use common_components::{Destination, Energy, Exertion, Rest, Walker};
 
 /// The walk kernel. Settings: the grid's `width` and `height`, and
 /// `step`, the exertion of a step.
@@ -20,8 +20,9 @@ impl CpuKernel for Walk {
         for tile in covered(solids.slots, tiles, kernel.read(3)) {
             grid.set_blocked(tile, true);
         }
-        let (energies, step_work) = (
+        let (energies, rests, step_work) = (
             kernel.read(4),
+            kernel.read(5),
             u32::try_from(kernel.setting("step", 0)).unwrap_or(0),
         );
         let [walkers, exertions] = kernel.writes() else {
@@ -30,7 +31,10 @@ impl CpuKernel for Walk {
         for (slot, value) in walkers.entries() {
             let mut walker = Walker::read(value);
             let energy = energies.get(slot).map(Energy::read);
-            let spent = energy.is_some_and(|energy| energy.amount == 0);
+            let asleep = rests
+                .get(slot)
+                .is_some_and(|words| Rest::read(words).asleep);
+            let spent = asleep || energy.is_some_and(|energy| energy.amount == 0);
             let weak = energy.is_some_and(|energy| energy.amount.saturating_mul(4) < energy.most);
             walker.wait = walker.wait.saturating_sub(1);
             let at = (walker.x, walker.y);

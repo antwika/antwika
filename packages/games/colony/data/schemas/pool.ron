@@ -1,0 +1,3 @@
+// A pool: nobody walks on it, and dwarves drink its Water from beside it
+// (D-80).
+(name: "Pool", version: 1, fields: [])

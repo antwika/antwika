@@ -1,0 +1,4 @@
+// How rested a body is: `amount` of at most `most`, running down while it
+// is awake and coming back while it is `asleep` (D-80). Only the rest
+// system writes it.
+(name: "Rest", version: 1, fields: [(name: "amount", kind: U32), (name: "most", kind: U32), (name: "asleep", kind: Bool)])

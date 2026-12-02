@@ -1,0 +1,3 @@
+// What a body loses of its water just by living: `amount` every `every`
+// ticks, into the earth (D-80).
+(name: "Sweat", version: 1, fields: [(name: "amount", kind: U32), (name: "every", kind: U32)])
