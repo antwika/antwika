@@ -394,6 +394,68 @@ mod tests {
     }
 
     #[test]
+    fn a_dwarf_weighs_what_it_could_do_by_need_care_and_distance() {
+        let weighing = Weighing {
+            here: (0, 0),
+            work: 150,
+            thirsty: 300,
+            starving: 400,
+            weary: 50,
+            lonely: 80,
+            pools: vec![(2, 0)],
+            meal: Some(((5, 0), 3, 18)),
+            mushrooms: vec![(1, 1)],
+            beds: vec![(10, 0)],
+            patients: vec![(7, (3, 3), 500)],
+            friend: Some((8, (4, 0))),
+        };
+        let scored: Vec<(u32, i32)> = weighing
+            .choices()
+            .iter()
+            .map(|choice| (choice.task, choice.score))
+            .collect();
+        assert_eq!(
+            scored,
+            vec![
+                (MINE, 150),
+                (DRINK, 292),
+                (EAT, 362),
+                (EAT, 396),
+                (SLEEP, 10),
+                (FEED, 488),
+                (CHAT, 64)
+            ]
+        );
+        // The trader hands a meal over, fetches one, or waits.
+        let thing = |slot| Entity::new(slot, 0);
+        assert_eq!(serving(Some((4, true)), Some(9), None, thing).act, PUT);
+        assert_eq!(serving(None, Some(9), Some(4), thing).act, TAKE);
+        assert_eq!(serving(None, Some(9), None, thing), IDLE);
+        assert_eq!(
+            serving(Some((4, false)), Some(9), Some(5), thing),
+            IDLE,
+            "not a meal"
+        );
+        assert_eq!(serving(None, None, Some(4), thing), IDLE, "nobody to serve");
+        // A thing of its own, lying or lost.
+        let memory = |gone| Recall {
+            gone,
+            mine: true,
+            x: 3,
+            y: 4,
+            ..Recall::default()
+        };
+        assert_eq!(
+            (lying(Some(memory(false))), lost_at(Some(memory(false)))),
+            (Some((3, 4)), None)
+        );
+        assert_eq!(
+            (lying(Some(memory(true))), lost_at(Some(memory(true)))),
+            (None, Some((3, 4)))
+        );
+    }
+
+    #[test]
     fn needs_grow_urgent_as_the_body_empties_and_dwarves_keep_on_unless_outscored() {
         assert_eq!(urgency(3000, 3000, 1000), 0);
         assert_eq!(urgency(1500, 3000, 1000), 250);

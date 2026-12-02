@@ -394,54 +394,24 @@ impl CpuKernel for Tasks {
             // from: weak below a quarter of its energy, and with none left
             // it lies where it fell and does nothing; asleep, it does
             // nothing until it wakes.
-            let energy = energies
-                .get(slot)
-                .map_or(Energy { amount: 1, most: 1 }, Energy::read);
-            let spent = energy.amount == 0;
-            let weak = energy.amount.saturating_mul(4) < energy.most;
-            let water = waters
-                .get(slot)
-                .map_or(Water { amount: 1, most: 1 }, Water::read);
-            let rest = rests.get(slot).map_or(
-                Rest {
-                    amount: 1,
-                    most: 1,
-                    asleep: false,
-                },
-                Rest::read,
+            let Needs {
+                rest,
+                temper,
+                spent,
+                weak,
+                thirsty,
+                starving,
+                weary,
+                lonely,
+            } = needs(
+                slot,
+                [energies, waters, rests, tempers, chatters],
+                digesting(slot),
             );
-            // Its temper and mood, and what moves the mood this tick
-            // (D-82): hardship, seeing another fallen, being fed.
-            let temper = tempers.get(slot).map_or(mind::EVEN, Temper::read);
+            // Its mood, and what moves it this tick (D-82): hardship,
+            // seeing another fallen, being fed.
             let mood = value_mut(moods, slot).map_or(0, |words| Mood::read(words).level);
             let mut feeling: i32 = 0;
-            let (thirsty, starving, weary) = (
-                urgency(water.amount, water.most, THIRST),
-                // Hunger counts what is in the stomach as eaten (D-90).
-                urgency(
-                    energy
-                        .amount
-                        .saturating_add(digesting(slot))
-                        .min(energy.most),
-                    energy.most,
-                    HUNGER,
-                ),
-                urgency(
-                    rest.amount,
-                    rest.most,
-                    i32::try_from(temper.sloth).unwrap_or(0),
-                ),
-            );
-            // Lonely, it wants company (D-92).
-            let company = chatters.get(slot).map_or(
-                Chatter {
-                    company: 1,
-                    most: 1,
-                    ..Chatter::default()
-                },
-                Chatter::read,
-            );
-            let lonely = urgency(company.company, company.most, mind::SOCIAL);
             // What it heard said to it last tick: talk warms it to the
             // speaker; gossip moves it toward the speaker's feeling for
             // another, if it thinks well of the speaker.
@@ -514,43 +484,15 @@ impl CpuKernel for Tasks {
                 .into_iter()
                 .filter(|memory| memory.told == Entity::NONE || warmth(slot, memory.told.slot) >= 0)
                 .collect();
-            let own = |kind: ColumnRef<'_>| {
-                recalled
-                    .iter()
-                    .find(|memory| memory.mine && kind.get(memory.what.slot).is_some())
-                    .copied()
-            };
-            let (my_purse, my_pick) = (own(purses), own(picks));
+            let (my_purse, my_pick) = (own(&recalled, purses), own(&recalled, picks));
             let purse_entity = my_purse.map_or(Entity::NONE, |memory| memory.what);
             let purse = purse_entity.slot;
-            let lies_at = |memory: Option<Recall>| {
-                memory
-                    .filter(|memory| memory.how == LOOSE && !memory.gone)
-                    .map(|memory| (memory.x, memory.y))
-            };
-            // Where it last saw a thing of its own it has since lost.
-            let lost = |memory: Option<Recall>| {
-                memory
-                    .filter(|memory| memory.gone)
-                    .map(|memory| (memory.x, memory.y))
-            };
             let purse_kept = keeper.is_some_and(|hand| links.held_by(hand) == Some(purse));
             let purse_carried = in_hand == Some(purse);
-            let purse_at = lies_at(my_purse);
+            let purse_at = lying(my_purse);
             let purse_near = purse_at.is_some_and(|at| near(at, here));
             let purse_far = purse_at.is_some() && !purse_near;
-            let known = |kind: ColumnRef<'_>, how: u32, by: Entity| -> Vec<(u32, (i32, i32))> {
-                recalled
-                    .iter()
-                    .filter(|memory| {
-                        !memory.gone
-                            && memory.how == how
-                            && memory.by == by
-                            && kind.get(memory.what.slot).is_some()
-                    })
-                    .map(|memory| (memory.what.slot, (memory.x, memory.y)))
-                    .collect()
-            };
+            let known = |kind, how, by| known(&recalled, kind, how, by);
             let wallet: Vec<u32> = known(coins, INSIDE, purse_entity)
                 .into_iter()
                 .map(|(coin, _)| coin)
@@ -633,77 +575,17 @@ impl CpuKernel for Tasks {
                     .iter()
                     .any(|&(other, claim)| other != slot && claim == tile)
             };
-            let option = |task, at: (i32, i32), score: i32| Choice {
-                task,
-                at: Some(at),
-                aid: u32::MAX,
-                price: 0,
-                score: score.saturating_sub(away(at)),
+            // A mushroom it can see is grown: at least half full.
+            let ripe = |mushroom: u32| {
+                energies
+                    .get(mushroom)
+                    .map(Energy::read)
+                    .is_some_and(|energy| energy.amount.saturating_mul(2) >= energy.most)
             };
-            let mut choices = vec![Choice {
-                score: mind::bent(temper.work, mood),
-                ..Choice::WORK
-            }];
-            // Drinking takes a mouth, and a pool tile nearly dry is not
-            // worth going to.
-            choices.extend(
-                pools
-                    .iter()
-                    .filter(|&&(pool, _)| mouth.is_some() && water_in(pool) >= WET)
-                    .map(|&(_, at)| option(DRINK, at, thirsty)),
-            );
-            if mouth.is_some() && worker.is_some() {
-                choices.extend(can_buy.map(|(at, cost)| {
-                    let paying = i32::try_from(cost)
-                        .unwrap_or(i32::MAX)
-                        .saturating_mul(i32::try_from(temper.thrift).unwrap_or(0));
-                    Choice {
-                        price: cost,
-                        ..option(EAT, at, starving.saturating_sub(paying))
-                    }
-                }));
-                // A mushroom it can see is grown: at least half full.
-                let ripe = |mushroom: u32| {
-                    energies
-                        .get(mushroom)
-                        .map(Energy::read)
-                        .is_some_and(|energy| energy.amount.saturating_mul(2) >= energy.most)
-                };
-                choices.extend(
-                    mushrooms
-                        .iter()
-                        .filter(|&&(mushroom, at)| ripe(mushroom) && open_to_me(at))
-                        .map(|&(_, at)| option(EAT, at, starving)),
-                );
-            }
-            choices.extend(
-                bed_at
-                    .iter()
-                    .filter(|(_, at)| open_to_me(*at))
-                    .map(|&(_, at)| option(SLEEP, at, weary)),
-            );
+            let eats = mouth.is_some() && worker.is_some();
             // A fallen dwarf it cannot see it may have heard cry out.
             let heard_of = |other: u32| called.contains(&(slot, other));
-            if worker.is_some() && (has_food || !mushrooms.is_empty()) {
-                choices.extend(
-                    fallen
-                        .iter()
-                        .filter(|&&(other, at)| {
-                            other != slot
-                                && (dwarf.aid.slot == other || !aided.contains(&other))
-                                && (in_sight(&grid, here, at, SIGHT) || heard_of(other))
-                        })
-                        // Care, bent by mood, and warmer for a friend.
-                        .map(|&(other, at)| {
-                            let care = mind::bent(temper.care, mood)
-                                .saturating_add(warmth(slot, other).checked_div(2).unwrap_or(0));
-                            Choice {
-                                aid: other,
-                                ..option(FEED, at, care)
-                            }
-                        }),
-                );
-            }
+            let feeds = worker.is_some() && (has_food || !mushrooms.is_empty());
             // Company: the dwarf it thinks most warmly of, nearest first,
             // and not one it thinks ill of (D-92).
             let friend = others
@@ -716,14 +598,56 @@ impl CpuKernel for Tasks {
                 .max_by_key(|&&(other, at, _)| {
                     (warmth(slot, other), std::cmp::Reverse(away(at)), other)
                 });
-            choices.extend(
-                friend
+            let weighing = Weighing {
+                here,
+                work: mind::bent(temper.work, mood),
+                thirsty,
+                starving,
+                weary,
+                lonely,
+                // Drinking takes a mouth, and a pool tile nearly dry is not
+                // worth going to.
+                pools: pools
+                    .iter()
+                    .filter(|&&(pool, _)| mouth.is_some() && water_in(pool) >= WET)
+                    .map(|&(_, at)| at)
+                    .collect(),
+                meal: can_buy.filter(|_| eats).map(|(at, cost)| {
+                    let paying = i32::try_from(cost)
+                        .unwrap_or(i32::MAX)
+                        .saturating_mul(i32::try_from(temper.thrift).unwrap_or(0));
+                    (at, cost, paying)
+                }),
+                mushrooms: mushrooms
+                    .iter()
+                    .filter(|&&(mushroom, at)| eats && ripe(mushroom) && open_to_me(at))
+                    .map(|&(_, at)| at)
+                    .collect(),
+                beds: bed_at
+                    .iter()
+                    .filter(|(_, at)| open_to_me(*at))
+                    .map(|&(_, at)| at)
+                    .collect(),
+                patients: fallen
+                    .iter()
+                    .filter(|&&(other, at)| {
+                        feeds
+                            && other != slot
+                            && (dwarf.aid.slot == other || !aided.contains(&other))
+                            && (in_sight(&grid, here, at, SIGHT) || heard_of(other))
+                    })
+                    // Care, bent by mood, and warmer for a friend.
+                    .map(|&(other, at)| {
+                        let care = mind::bent(temper.care, mood)
+                            .saturating_add(warmth(slot, other).checked_div(2).unwrap_or(0));
+                        (other, at, care)
+                    })
+                    .collect(),
+                friend: friend
                     .filter(|_| mouth.is_some())
-                    .map(|&(other, at, _)| Choice {
-                        aid: other,
-                        ..option(CHAT, at, lonely)
-                    }),
-            );
+                    .map(|&(other, at, _)| (other, at)),
+            };
+            let choices = weighing.choices();
             let doing = Choice {
                 task: dwarf.task,
                 at: target.set.then(|| at_of(&target)),
@@ -780,7 +704,7 @@ impl CpuKernel for Tasks {
             }
             let buying = dwarf.task == EAT && dwarf.price > 0;
             let pick = my_pick.map_or(u32::MAX, |memory| memory.what.slot);
-            let pick_at = lies_at(my_pick);
+            let pick_at = lying(my_pick);
             let pick_near = pick_at.is_some_and(|at| near(at, here));
             let pick_far = pick_at.is_some() && !pick_near;
             // Where a one-handed miner keeps its purse: by its pick.
@@ -800,7 +724,7 @@ impl CpuKernel for Tasks {
             let held = |item: u32| in_hand == Some(item) || purse_kept && item == purse;
             let missing = [(my_pick, pick), (my_purse, purse)]
                 .into_iter()
-                .find_map(|(memory, item)| lost(memory).filter(|_| !held(item)));
+                .find_map(|(memory, item)| lost_at(memory).filter(|_| !held(item)));
             let search = missing
                 .filter(|_| dwarf.task == MINE && worker.is_some())
                 .map(|last| {
@@ -1082,41 +1006,22 @@ impl CpuKernel for Tasks {
                 .filter(|memory| memory.how == INSIDE && memory.by == larder && !memory.gone)
                 .map(|memory| memory.what.slot)
                 .collect();
-            let serve = match (links.held_by(hand), buyers.first()) {
-                (Some(meal), Some(&buyer)) if meals.get(meal).is_some() => Grip {
-                    act: PUT,
-                    item: thing(meal),
-                    into: thing(buyer),
-                },
-                (None, Some(_)) => stocked.first().map_or(IDLE, |&meal| Grip {
-                    act: TAKE,
-                    item: thing(meal),
-                    into: Entity::NONE,
-                }),
-                _ => IDLE,
-            };
-            asked.push((hand, serve));
+            let held = links
+                .held_by(hand)
+                .map(|item| (item, meals.get(item).is_some()));
+            asked.push((
+                hand,
+                serving(
+                    held,
+                    buyers.first().copied(),
+                    stocked.first().copied(),
+                    thing,
+                ),
+            ));
         }
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
-        for (&(who, whom), &change) in &warming {
-            match bonds.get(&(who, whom)) {
-                Some(&(slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
-                    let mut regard = Regard::read(words);
-                    regard.warmth = mind::warmed(held, change);
-                    regard.write(words);
-                }),
-                None => commands.push(PluginCommand::Spawn(vec![(
-                    WRITE_REGARD,
-                    Regard {
-                        who: thing(who),
-                        whom: thing(whom),
-                        warmth: mind::warmed(0, change),
-                    }
-                    .to_words(),
-                )])),
-            }
-        }
+        commands.extend(feel(&warming, &bonds, regards, thing));
         for (slot, value) in drinks.entries() {
             let from = drinking
                 .iter()
@@ -1156,5 +1061,234 @@ impl CpuKernel for Tasks {
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
+    }
+}
+
+/// A dwarf's body and temper, and how much each need weighs on it.
+pub(crate) struct Needs {
+    pub(crate) rest: Rest,
+    pub(crate) temper: Temper,
+    /// No energy left: it lies where it fell.
+    pub(crate) spent: bool,
+    /// Under a quarter of its energy: it works at half pace.
+    pub(crate) weak: bool,
+    pub(crate) thirsty: i32,
+    pub(crate) starving: i32,
+    pub(crate) weary: i32,
+    pub(crate) lonely: i32,
+}
+
+/// The needs of the dwarf `slot`, from its Energy, Water, Rest, Temper
+/// and Chatter, with what it has eaten and not yet digested counted as
+/// eaten (D-90).
+pub(crate) fn needs(
+    slot: u32,
+    [energies, waters, rests, tempers, chatters]: [ColumnRef<'_>; 5],
+    digesting: u32,
+) -> Needs {
+    let energy = energies
+        .get(slot)
+        .map_or(Energy { amount: 1, most: 1 }, Energy::read);
+    let water = waters
+        .get(slot)
+        .map_or(Water { amount: 1, most: 1 }, Water::read);
+    let rest = rests.get(slot).map_or(
+        Rest {
+            amount: 1,
+            most: 1,
+            asleep: false,
+        },
+        Rest::read,
+    );
+    let temper = tempers.get(slot).map_or(mind::EVEN, Temper::read);
+    // Lonely, it wants company (D-92).
+    let company = chatters.get(slot).map_or(
+        Chatter {
+            company: 1,
+            most: 1,
+            ..Chatter::default()
+        },
+        Chatter::read,
+    );
+    Needs {
+        spent: energy.amount == 0,
+        weak: energy.amount.saturating_mul(4) < energy.most,
+        thirsty: urgency(water.amount, water.most, THIRST),
+        starving: urgency(
+            energy.amount.saturating_add(digesting).min(energy.most),
+            energy.most,
+            HUNGER,
+        ),
+        weary: urgency(
+            rest.amount,
+            rest.most,
+            i32::try_from(temper.sloth).unwrap_or(0),
+        ),
+        lonely: urgency(company.company, company.most, mind::SOCIAL),
+        rest,
+        temper,
+    }
+}
+
+/// The memory of a thing of its own of the kind `kind`.
+pub(crate) fn own(recalled: &[Recall], kind: ColumnRef<'_>) -> Option<Recall> {
+    recalled
+        .iter()
+        .find(|memory| memory.mine && kind.get(memory.what.slot).is_some())
+        .copied()
+}
+
+/// Where a remembered thing lies loose, if it is still there.
+pub(crate) fn lying(memory: Option<Recall>) -> Option<(i32, i32)> {
+    memory
+        .filter(|memory| memory.how == LOOSE && !memory.gone)
+        .map(|memory| (memory.x, memory.y))
+}
+
+/// Where it last saw a thing of its own it has since lost.
+pub(crate) fn lost_at(memory: Option<Recall>) -> Option<(i32, i32)> {
+    memory
+        .filter(|memory| memory.gone)
+        .map(|memory| (memory.x, memory.y))
+}
+
+/// Things of the kind `kind` it remembers attached `how` to `by`, and
+/// where.
+pub(crate) fn known(
+    recalled: &[Recall],
+    kind: ColumnRef<'_>,
+    how: u32,
+    by: Entity,
+) -> Vec<(u32, (i32, i32))> {
+    recalled
+        .iter()
+        .filter(|memory| {
+            !memory.gone
+                && memory.how == how
+                && memory.by == by
+                && kind.get(memory.what.slot).is_some()
+        })
+        .map(|memory| (memory.what.slot, (memory.x, memory.y)))
+        .collect()
+}
+
+/// What the trader's hand does: hands a meal it holds to the first buyer,
+/// or, with none in hand, takes one it knows of from the larder.
+pub(crate) fn serving(
+    held: Option<(u32, bool)>,
+    buyer: Option<u32>,
+    stocked: Option<u32>,
+    thing: impl Fn(u32) -> Entity,
+) -> Grip {
+    match (held, buyer) {
+        (Some((meal, true)), Some(buyer)) => Grip {
+            act: PUT,
+            item: thing(meal),
+            into: thing(buyer),
+        },
+        (None, Some(_)) => stocked.map_or(IDLE, |meal| Grip {
+            act: TAKE,
+            item: thing(meal),
+            into: Entity::NONE,
+        }),
+        _ => IDLE,
+    }
+}
+
+/// What each now feels for each other: an old regard warmer or colder,
+/// written in place, or, for a first time, a new one spawned.
+pub(crate) fn feel(
+    warming: &BTreeMap<(u32, u32), i32>,
+    bonds: &BTreeMap<(u32, u32), (u32, i32)>,
+    regards: &mut WriteColumn<'_>,
+    thing: impl Fn(u32) -> Entity,
+) -> Vec<PluginCommand> {
+    let mut commands = Vec::new();
+    for (&(who, whom), &change) in warming {
+        match bonds.get(&(who, whom)) {
+            Some(&(slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
+                let mut regard = Regard::read(words);
+                regard.warmth = mind::warmed(held, change);
+                regard.write(words);
+            }),
+            None => commands.push(PluginCommand::Spawn(vec![(
+                WRITE_REGARD,
+                Regard {
+                    who: thing(who),
+                    whom: thing(whom),
+                    warmth: mind::warmed(0, change),
+                }
+                .to_words(),
+            )])),
+        }
+    }
+    commands
+}
+
+/// What a dwarf could do now, gathered for weighing (D-81).
+pub(crate) struct Weighing {
+    /// Where it is.
+    pub(crate) here: (i32, i32),
+    /// Its drive to work, bent by its mood.
+    pub(crate) work: i32,
+    pub(crate) thirsty: i32,
+    pub(crate) starving: i32,
+    pub(crate) weary: i32,
+    pub(crate) lonely: i32,
+    /// Pool tiles it could drink at.
+    pub(crate) pools: Vec<(i32, i32)>,
+    /// A meal it could buy: where, its price, and what paying weighs.
+    pub(crate) meal: Option<((i32, i32), u32, i32)>,
+    /// Ripe mushrooms it could eat.
+    pub(crate) mushrooms: Vec<(i32, i32)>,
+    /// Beds it could sleep in.
+    pub(crate) beds: Vec<(i32, i32)>,
+    /// Fallen dwarves it could feed, where, and how much it cares to.
+    pub(crate) patients: Vec<(u32, (i32, i32), i32)>,
+    /// The friend it could seek out, and where.
+    pub(crate) friend: Option<(u32, (i32, i32))>,
+}
+
+impl Weighing {
+    /// Each thing it could do, scored: a need by how empty its body is of
+    /// it, less how far it must go and what it must pay; work by a steady
+    /// drive; feeding by care; company by loneliness.
+    pub(crate) fn choices(&self) -> Vec<Choice> {
+        let away = |at: (i32, i32)| {
+            i32::try_from(at.0.abs_diff(self.here.0).max(at.1.abs_diff(self.here.1)))
+                .unwrap_or(i32::MAX)
+                .saturating_mul(DISTANCE)
+        };
+        let option = |task, at: (i32, i32), score: i32| Choice {
+            task,
+            at: Some(at),
+            aid: u32::MAX,
+            price: 0,
+            score: score.saturating_sub(away(at)),
+        };
+        let mut choices = vec![Choice {
+            score: self.work,
+            ..Choice::WORK
+        }];
+        choices.extend(self.pools.iter().map(|&at| option(DRINK, at, self.thirsty)));
+        choices.extend(self.meal.map(|(at, cost, paying)| Choice {
+            price: cost,
+            ..option(EAT, at, self.starving.saturating_sub(paying))
+        }));
+        choices.extend(
+            self.mushrooms
+                .iter()
+                .map(|&at| option(EAT, at, self.starving)),
+        );
+        choices.extend(self.beds.iter().map(|&at| option(SLEEP, at, self.weary)));
+        choices.extend(self.patients.iter().map(|&(other, at, care)| Choice {
+            aid: other,
+            ..option(FEED, at, care)
+        }));
+        choices.extend(self.friend.map(|(other, at)| Choice {
+            aid: other,
+            ..option(CHAT, at, self.lonely)
+        }));
+        choices
     }
 }
