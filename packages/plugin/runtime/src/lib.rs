@@ -8,7 +8,7 @@
 use antwika_abi::ABI_VERSION;
 use antwika_abi::descriptor::{FfiSlice, FfiStr};
 use antwika_abi::runtime::{
-    ByteSink, CompositionApi, ComputeVtable, DataVtable, EngineApi, Manifest, RawPlugin,
+    ByteSink, CompositionApi, ComputeVtable, DataVtable, Delta, EngineApi, Manifest, RawPlugin,
 };
 use antwika_ports::compute::{Compute, ComputeError};
 use antwika_ports::data_source::DataSource;
@@ -277,6 +277,18 @@ impl EngineInstance {
         self.call(|api, error| unsafe {
             (api.load)(self.instance, FfiSlice::borrowed(snapshot), error)
         })
+    }
+
+    /// What changed since the last call (see [`Delta`]).
+    ///
+    /// # Errors
+    ///
+    /// Bytes that are not a delta.
+    pub fn delta(&mut self) -> Result<Delta, String> {
+        let mut bytes = Vec::new();
+        // SAFETY: the instance is live; `bytes` outlives the call.
+        unsafe { (self.runtime.engine_api().delta)(self.instance, ByteSink::into(&mut bytes)) };
+        Delta::decode(&bytes)
     }
 
     /// The plugins in use.

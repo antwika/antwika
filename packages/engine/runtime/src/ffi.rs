@@ -17,6 +17,7 @@ pub(crate) static API: EngineApi = EngineApi {
     tick,
     snapshot,
     load,
+    delta,
 };
 
 /// # Safety
@@ -101,4 +102,9 @@ unsafe extern "C" fn load(instance: *mut c_void, snapshot: FfiSlice<u8>, error: 
         unsafe { engine(instance).load(snapshot.as_slice()) },
         &error,
     )
+}
+
+unsafe extern "C" fn delta(instance: *mut c_void, out: ByteSink) {
+    // SAFETY: the caller passes a live instance and a sink valid for the call.
+    unsafe { out.send(&engine(instance).delta().encode()) };
 }

@@ -61,7 +61,7 @@ fn refuses_missing_and_mismatched_plugins() {
         host.load("fixture_old", &BTreeMap::new()),
         Err(PluginError::AbiVersion {
             found: 99,
-            expected: 1,
+            expected: 2,
             ..
         })
     ));

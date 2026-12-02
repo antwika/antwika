@@ -205,6 +205,12 @@ impl World {
         self.inputs.sort();
     }
 
+    /// Sets the tick, for a copy that follows another world through
+    /// deltas.
+    pub fn set_tick(&mut self, tick: u64) {
+        self.tick = tick;
+    }
+
     /// Moves to the next tick and drops the inputs it no longer needs.
     pub fn advance(&mut self) {
         self.tick = self.tick.wrapping_add(1);

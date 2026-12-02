@@ -146,8 +146,12 @@ size of 64.
 The engine library exports `antwika_engine_v1`, returning an
 `EngineApi`: create an instance from snapshot bytes, add a system
 plugin's descriptor, clear plugins, wire, lend a GPU as a
-`ComputeVtable`, tick, write the state as snapshot bytes, and load a
-snapshot. The composition library exports `antwika_composition_v1`,
+`ComputeVtable`, tick, write the state as snapshot bytes, load a
+snapshot, and write a delta: what changed since the last delta. A delta
+is the whole snapshot after creating or loading an instance or after a
+tick that spawned or removed something, and otherwise only the tick and
+the values of the columns systems wrote, which is what an app needs each
+frame. Adding the delta made this ABI version 2. The composition library exports `antwika_composition_v1`,
 returning a `CompositionApi` whose `compose` reads files through a
 `DataVtable` and writes tick 0's snapshot and a manifest (name, plugins,
 appearance file, tick rate) as `key=value` lines. Every function reports

@@ -141,7 +141,13 @@ fn refuses_tables_for_another_abi() {
         let error = Runtime::from_tables(&old_engine, &old_composition, None)
             .err()
             .unwrap();
-        assert_eq!(error, "engine ABI 99, composition ABI 98, expected 1");
+        assert_eq!(
+            error,
+            format!(
+                "engine ABI 99, composition ABI 98, expected {}",
+                antwika_abi::ABI_VERSION
+            )
+        );
         assert!(Runtime::from_tables(std::ptr::null(), antwika_composition::api(), None).is_err());
         assert!(Runtime::from_tables(antwika_engine::api(), std::ptr::null(), None).is_err());
     }
@@ -182,4 +188,30 @@ fn lends_a_gpu_to_systems_placed_on_it() {
     engine.set_compute(Arc::clone(&counting) as Arc<dyn Compute>);
     engine.tick(3).unwrap();
     assert_eq!(counting.0.load(Ordering::Relaxed), 3);
+}
+
+#[test]
+fn reports_only_what_changed() {
+    use antwika_abi::runtime::Delta;
+    let runtime = runtime();
+    let (world, manifest) = runtime.compose(COMPOSITION, &data()).unwrap();
+    let mut engine = runtime.engine(&world).unwrap();
+    engine.replace_plugins(plugins(&manifest.plugins)).unwrap();
+    assert!(matches!(engine.delta().unwrap(), Delta::Everything(_)));
+    engine.tick(3).unwrap();
+    let Delta::Values { tick, columns } = engine.delta().unwrap() else {
+        panic!("values expected")
+    };
+    assert_eq!(tick, 3);
+    assert_eq!(columns.len(), 2);
+    assert_eq!(
+        engine.delta().unwrap(),
+        Delta::Values {
+            tick: 3,
+            columns: vec![]
+        }
+    );
+    let saved = engine.snapshot();
+    engine.load(&saved).unwrap();
+    assert!(matches!(engine.delta().unwrap(), Delta::Everything(_)));
 }

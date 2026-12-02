@@ -287,3 +287,10 @@ fn checks_parts() {
     assert_eq!(world.systems(), &[]);
     let _ = StorageError::UnsortedSlots;
 }
+
+#[test]
+fn a_copy_can_follow_another_tick() {
+    let mut world = world();
+    world.set_tick(42);
+    assert_eq!(world.tick(), 42);
+}

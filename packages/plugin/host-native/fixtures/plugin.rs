@@ -85,7 +85,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
 }];
 
 static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
-    abi_version: if cfg!(wrong_abi) { 99 } else { 1 },
+    abi_version: if cfg!(wrong_abi) { 99 } else { 2 },
     name: s("fixture"),
     version: s("0.0.1"),
     schemas: Slice { ptr: std::ptr::null(), len: 0 },

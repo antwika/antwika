@@ -2,6 +2,7 @@
 
 use antwika_abi::descriptor::PluginDescriptor;
 use antwika_abi::host::load_descriptor;
+use antwika_abi::runtime::Delta;
 use antwika_domain::schema::SchemaHash;
 use antwika_domain::snapshot::{decode, encode};
 use antwika_domain::world::World;
@@ -9,7 +10,7 @@ use antwika_ports::compute::Compute;
 use antwika_ports::system::System;
 use antwika_use_cases::tick::tick;
 use antwika_use_cases::wiring::{Schedule, wire};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// A world, the systems it may use, and how they are wired.
@@ -17,6 +18,8 @@ pub struct Engine {
     world: World,
     systems: Vec<Arc<dyn System>>,
     schedule: Option<Schedule>,
+    /// What changed since the last [`Engine::delta`].
+    changed: Changed,
     compute: Option<Box<dyn Compute>>,
 }
 
@@ -33,6 +36,7 @@ impl Engine {
             systems: Vec::new(),
             schedule: None,
             compute: None,
+            changed: Changed::Everything,
         })
     }
 
@@ -92,8 +96,19 @@ impl Engine {
     pub fn tick(&mut self, count: u64) -> Result<(), String> {
         let schedule = self.schedule.as_ref().ok_or("wire the systems first")?;
         for _ in 0..count {
-            tick(&mut self.world, schedule, self.compute.as_deref())
+            let report = tick(&mut self.world, schedule, self.compute.as_deref())
                 .map_err(|error| format!("tick: {error:?}"))?;
+            match &mut self.changed {
+                Changed::Columns(ids) if report.applied == 0 => {
+                    ids.extend(
+                        schedule
+                            .systems()
+                            .iter()
+                            .flat_map(|system| system.writes.iter().copied()),
+                    );
+                }
+                changed => *changed = Changed::Everything,
+            }
         }
         Ok(())
     }
@@ -115,6 +130,28 @@ impl Engine {
         let schedule = wire(&world, &self.systems).map_err(|error| format!("wiring: {error:?}"))?;
         self.world = world;
         self.schedule = Some(schedule);
+        self.changed = Changed::Everything;
         Ok(())
     }
+
+    /// What changed since the last call: the values of the columns ticks
+    /// wrote, or everything after a load or a structural change.
+    pub fn delta(&mut self) -> Delta {
+        match std::mem::replace(&mut self.changed, Changed::Columns(BTreeSet::new())) {
+            Changed::Everything => Delta::Everything(encode(&self.world)),
+            Changed::Columns(ids) => Delta::Values {
+                tick: self.world.tick(),
+                columns: ids
+                    .into_iter()
+                    .filter_map(|id| self.world.set(id).map(|set| (id, set.values().to_vec())))
+                    .collect(),
+            },
+        }
+    }
+}
+
+/// Changes waiting for the next delta.
+enum Changed {
+    Everything,
+    Columns(BTreeSet<u32>),
 }

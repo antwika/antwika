@@ -42,6 +42,9 @@ pub struct EngineApi {
     /// Replaces the state with a snapshot's and wires again.
     pub load:
         unsafe extern "C" fn(instance: *mut c_void, snapshot: FfiSlice<u8>, error: ByteSink) -> u32,
+    /// Writes what changed since the last call, as [`super::Delta`]
+    /// bytes, and starts counting changes again.
+    pub delta: unsafe extern "C" fn(instance: *mut c_void, out: ByteSink),
 }
 
 /// The composition: builds tick 0 and says what the instance needs.

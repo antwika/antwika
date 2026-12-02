@@ -168,9 +168,10 @@ impl Session {
         )
     }
 
+    /// Brings the copy of the world up to date with what changed in the
+    /// engine: usually only the values systems wrote.
     fn refresh(&mut self) -> Result<(), String> {
-        self.world = decoded(&self.engine.snapshot())?;
-        Ok(())
+        self.engine.delta()?.apply(&mut self.world)
     }
 
     /// Runs `count` ticks at once.
