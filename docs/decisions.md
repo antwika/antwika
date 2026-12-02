@@ -1354,6 +1354,27 @@ above; the ones that change a decision say so.
   fall or hunger, a broken head or heart does not yet end a life, and
   the colony does not yet show injuries.
 
+### D-91 No eating without a stomach, and fat
+
+- **Date:** 2026-12-02
+- **Decision:** Food is digested only by a stomach, and a body keeps
+  what its blood can spare as fat.
+  - **No stomach, no eating.** A mouth's bites go only to its body's
+    working stomach; a body with none, or with its stomach broken, eats
+    nothing. This replaces D-90's way for a body with no stomach to eat
+    straight into its blood.
+  - **Fat** is a part that holds energy for later. While a body's blood
+    is three quarters full or more, a working heart lays down a little
+    of it as fat each tick; when it falls below half, the fat gives a
+    little back. Fat burns nothing of its own and takes no harm from
+    running out. A dwarf has fat on its belly and both thighs.
+- **Why:** The owner pointed out that a stomach is needed to digest, and
+  asked whether some food could be kept as fat in the body.
+- **Consequence:** A dwarf with fat goes longer before it is spent, and
+  hunger still counts only its blood and stomach, so it eats before
+  its fat is gone. Tests that need a dwarf with nothing to fall back on
+  use one with its fat used up.
+
 ## Open questions
 
 - **The license** (D-33).
