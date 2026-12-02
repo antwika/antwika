@@ -1,7 +1,8 @@
 // The platformer: the left and right arrows (or A and D) run, the up
-// arrow, W or Space jumps. The game's `play` decides; the shared systems
-// move the bodies, follow the hero, place everything and show the
-// numbers (D-70).
+// arrow, W or Space jumps. The game's systems decide: `hero` from the
+// keys, `beetles` by their rules, both steering through merged Motors,
+// and `play` keeps the score; the shared systems move the bodies, follow
+// the hero, place everything and show the numbers (D-70, D-71).
 (
     name: "platformer",
     plugins: ["common_input", "common_systems", "game_platformer"],
@@ -15,7 +16,9 @@
     inputs: {"Space": 2},
     systems: [
         (name: "input"),
-        (name: "play", config: {"view": 32}),
+        (name: "hero"),
+        (name: "beetles", config: {"view": 32}),
+        (name: "play"),
         (name: "physics"),
         (name: "camera", config: {"view": 32, "lead": 10, "width": 160}),
         (name: "place"),

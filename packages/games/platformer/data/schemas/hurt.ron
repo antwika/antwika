@@ -1,0 +1,3 @@
+// Whether something hurt the hero this tick, from any system that can
+// (D-71).
+(name: "Hurt", version: 1, fields: [(name: "hit", kind: Bool, merge: Some(Any))])

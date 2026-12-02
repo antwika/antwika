@@ -55,7 +55,8 @@ fn step(
     floor: bool,
     solid: impl Fn(i32, i32) -> bool,
 ) -> Contact {
-    velocity.vx = toward(velocity.vx, motor.goal, motor.accel);
+    // A merged motor nobody drove asks for nothing.
+    velocity.vx = toward(velocity.vx, motor.goal, motor.accel.max(Fx::ZERO));
     if motor.jump > Fx::ZERO && floor {
         velocity.vy = motor.jump.saturating_neg();
     }
