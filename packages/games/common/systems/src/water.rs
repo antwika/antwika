@@ -3,8 +3,10 @@
 //!
 //! Each tick, in this order: a body loses its Sweat, when due, into the
 //! earth; a body that its mind has asked to Drink from a source beside
-//! it, and whose mouth is free, takes a sip of it; and a source the
-//! earth seeps into draws from the earth until it is full. Only this
+//! it, and whose mouth is free, takes a sip of it; a working heart sends
+//! a little of its body's water to every part that holds water, as it
+//! does energy (D-95); and a source the earth seeps into draws from the
+//! earth until it is full. Only this
 //! system writes Water, and the engine checks its total never changes.
 
 use crate::flow::Stores;
@@ -12,12 +14,15 @@ use antwika_abi::kernel::{CpuKernel, Kernel};
 use common_components::hold::{Links, alive, near, works};
 use common_components::{Drink, Seep, Sweat, Tile, Walker, Water};
 
-/// The water kernel. Setting: `sip`, the most a body drinks a tick.
+/// The water kernel. Settings: `sip`, the most a body drinks a tick,
+/// and `flow`, the most the blood gives each part.
 pub struct Waters;
 
 impl CpuKernel for Waters {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let sip = u32::try_from(kernel.setting("sip", 25)).unwrap_or(25);
+        let flow = u32::try_from(kernel.setting("flow", 2)).unwrap_or(2);
+        let hearts = kernel.read(9);
         let [
             sweats,
             seeps,
@@ -69,6 +74,16 @@ impl CpuKernel for Waters {
                 .is_some_and(|(a, b)| near(a, b));
             if alive(generations, from) && mouth_free && beside {
                 things.pour(from.slot, body, sip, true);
+            }
+        }
+        for &heart in hearts
+            .slots
+            .iter()
+            .filter(|&&heart| works(&links, healths, heart))
+        {
+            let body = links.body(heart).unwrap_or(heart);
+            for part in links.parts(body) {
+                things.pour(body, part, flow, true);
             }
         }
         for (&source, words) in seeps.slots.iter().zip(seeps.values.chunks(Seep::WORDS)) {

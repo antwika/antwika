@@ -1,0 +1,4 @@
+// A push a body takes this tick, added up from all that push it (D-71,
+// D-95): walk moves it a tile that way, if that tile is open, and into
+// air it falls.
+(name: "Shove", version: 1, fields: [(name: "dx", kind: I32, merge: Some(Sum)), (name: "dy", kind: I32, merge: Some(Sum))])

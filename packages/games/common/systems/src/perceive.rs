@@ -18,7 +18,7 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
-use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, near, works};
+use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, lives, near, works};
 use common_components::rules::entity;
 use common_components::speech::TELL;
 use common_components::terrain::{Spot, Terrain};
@@ -115,7 +115,7 @@ impl CpuKernel for Perceive {
         let looking = |body: u32| u64::from(body).wrapping_add(now).is_multiple_of(every);
         let [eyes, walkers, tiles, attached, solids, sizes, locks, chunks] =
             [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
-        let (healths, heards) = (kernel.read(9), kernel.read(10));
+        let (healths, heards, vitals) = (kernel.read(9), kernel.read(10), kernel.read(11));
         let generations = kernel.generations();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
@@ -146,6 +146,8 @@ impl CpuKernel for Perceive {
         );
         let senses: BTreeMap<u32, Senses> = bodies
             .into_iter()
+            // The dead perceive nothing (D-95).
+            .filter(|&body| lives(&world.links, healths, vitals, body))
             .filter_map(|body| {
                 let at = world.spot(body)?;
                 let eyes =

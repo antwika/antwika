@@ -16,11 +16,11 @@
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
 use common_components::atlas::Atlas;
-use common_components::hold::{Links, works};
+use common_components::hold::{Links, lives, works};
 use common_components::nav::{estimate, step};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
-use common_components::{Destination, Energy, Exertion, Harm, Rest, Route, Walker};
+use common_components::{Destination, Energy, Exertion, Harm, Rest, Route, Shove, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many wings a body needs to fly (D-88).
@@ -77,6 +77,8 @@ struct Going {
     gait: Gait,
     /// Whether it fell a level this tick.
     fell: bool,
+    /// Whether it was shoved this tick.
+    shoved: bool,
     /// Its goal, when it should step this tick.
     target: Option<Spot>,
     /// The tile it heads for next, once decided.
@@ -131,7 +133,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         // Bodies with wings enough fly (D-88).
         let attached = kernel.read(10);
         let links = Links::new(attached.slots, attached.values, generations);
-        let healths = kernel.read(12);
+        let (healths, vitals, shoves) = (kernel.read(12), kernel.read(13), kernel.read(14));
         let working = |part: u32| works(&links, healths, part);
         let mut wings: BTreeMap<u32, usize> = BTreeMap::new();
         let flapping = kernel.read(9).slots.iter().filter(|&&wing| working(wing));
@@ -173,11 +175,13 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 let asleep = rests
                     .get(slot)
                     .is_some_and(|words| Rest::read(words).asleep);
-                let spent = asleep || energy.is_some_and(|energy| energy.amount == 0);
+                // The dead neither walk nor fly, though they fall (D-95).
+                let dead = !lives(&links, healths, vitals, slot);
+                let spent = dead || asleep || energy.is_some_and(|energy| energy.amount == 0);
                 let weak =
                     energy.is_some_and(|energy| energy.amount.saturating_mul(4) < energy.most);
                 walker.wait = walker.wait.saturating_sub(1);
-                let gait = gait_of(slot);
+                let gait = if dead { WALK } else { gait_of(slot) };
                 // With feet, it walks on those that work: limping on one,
                 // not at all on none. A body with no feet walks as ever.
                 let (own_feet, standing) = feet
@@ -187,6 +191,20 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     });
                 let lame = gait == WALK && standing == 0;
                 let limping = gait == WALK && standing == 1;
+                // Shoved, it goes a tile that way, if the tile is open,
+                // whatever else it was doing (D-95).
+                let push = shoves.get(slot).map_or(Shove::default(), Shove::read);
+                let pushed_to = (
+                    walker.x.saturating_add(push.dx.signum()),
+                    walker.y.saturating_add(push.dy.signum()),
+                    walker.z,
+                );
+                let shoved = (push.dx, push.dy) != (0, 0) && terrain.open(pushed_to);
+                if shoved {
+                    (walker.step_x, walker.step_y) = (push.dx.signum(), push.dy.signum());
+                    (walker.x, walker.y) = (pushed_to.0, pushed_to.1);
+                    walker.wait = walker.wait.max(walker.period);
+                }
                 // Over air and with no wings, it falls, whatever else it
                 // was doing, until there is a floor or something below.
                 let below = (walker.x, walker.y, walker.z.saturating_add(1));
@@ -211,6 +229,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     feet: own_feet,
                     gait,
                     fell,
+                    shoved,
                     target,
                     toward: None,
                 };
@@ -316,10 +335,10 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     .into_iter()
                     .for_each(|words| Harm { amount: bruise }.write(words));
             }
-            // A fall leaves the way it was on.
+            // A fall, or a shove, leaves the way it was on.
             planned
                 .get_mut(&slot)
-                .filter(|_| going.fell)
+                .filter(|_| going.fell || going.shoved)
                 .into_iter()
                 .for_each(|route| route.set = false);
             walker.write(value);
@@ -1100,5 +1119,80 @@ mod tests {
         );
         let harm = |foot| writes[3].get(foot).unwrap()[0];
         assert_eq!([10, 16, 17].map(harm), [0, 5, 5]);
+    }
+
+    #[test]
+    fn the_dead_walk_nowhere_but_fall() {
+        // Bodies 0 and 1, each with a broken heart, 20 and 21: body 0 heads
+        // for (5, 1), body 1 stands over the chasm.
+        let system = system("walk");
+        let mut reads = chasm();
+        let to = Destination::to(5, 1).to_words();
+        reads[0] = column(Destination::WORDS as u32, &[(0, &to)]);
+        let link = |body| {
+            Attached {
+                to: antwika_domain::entity::Entity::new(body, 0),
+                how: common_components::hold::PART,
+            }
+            .to_words()
+        };
+        reads[10] = column(Attached::WORDS as u32, &[(20, &link(0)), (21, &link(1))]);
+        reads.push(column(0, &[]));
+        let broken = Health { amount: 0, most: 9 }.to_words();
+        reads.push(column(
+            Health::WORDS as u32,
+            &[(20, &broken), (21, &broken)],
+        ));
+        reads.push(column(0, &[(20, &[]), (21, &[])]));
+        let walker = |x| {
+            Walker {
+                x,
+                y: 1,
+                period: 1,
+                ..Walker::default()
+            }
+            .to_words()
+        };
+        let mut writes = writes(&[(0, &walker(1)), (1, &walker(9))]);
+        run_system(system.as_ref(), &reads, &mut writes, 30, &BTreeMap::new()).unwrap();
+        let at = |slot| {
+            let walker = Walker::read(writes[0].get(slot).unwrap());
+            (walker.x, walker.z)
+        };
+        assert_eq!([0, 1].map(at), [(1, 0), (9, 1)]);
+    }
+
+    #[test]
+    fn a_shove_moves_a_body_a_tile_and_over_air_it_falls() {
+        // Body 0 at (8, 1) is shoved east, onto the chasm; body 1 at
+        // (2, 1) north, into rock.
+        let system = system("walk");
+        let mut reads = chasm();
+        reads.extend([
+            column(0, &[]),
+            column(Health::WORDS as u32, &[]),
+            column(0, &[]),
+        ]);
+        let shove = |dx, dy| Shove { dx, dy }.to_words();
+        reads.push(column(
+            Shove::WORDS as u32,
+            &[(0, &shove(3, 0)), (1, &shove(0, -1))],
+        ));
+        let walker = |x| {
+            Walker {
+                x,
+                y: 1,
+                period: 2,
+                ..Walker::default()
+            }
+            .to_words()
+        };
+        let mut writes = writes(&[(0, &walker(8)), (1, &walker(2))]);
+        run_system(system.as_ref(), &reads, &mut writes, 30, &BTreeMap::new()).unwrap();
+        let at = |slot| {
+            let walker = Walker::read(writes[0].get(slot).unwrap());
+            (walker.x, walker.y, walker.z)
+        };
+        assert_eq!([0, 1].map(at), [(9, 1, 1), (2, 1, 0)]);
     }
 }

@@ -9,7 +9,7 @@
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::hold::{Links, works};
+use common_components::hold::{Links, lives, works};
 use common_components::rules::entity;
 use common_components::terrain::{Spot, Terrain};
 use common_components::{Heard, Tile, Utterance, Walker};
@@ -56,11 +56,14 @@ impl CpuKernel for Hear {
                 })
         };
         // Who hears: bodies with an ear that works.
+        let vitals = kernel.read(10);
         let listeners: BTreeSet<u32> = ears
             .slots
             .iter()
             .filter(|&&ear| works(&links, healths, ear))
             .filter_map(|&ear| links.body(ear))
+            // The dead hear nothing (D-95).
+            .filter(|&body| lives(&links, healths, vitals, body))
             .collect();
         let mut commands = Vec::new();
         let said = utterances

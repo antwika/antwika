@@ -1,13 +1,16 @@
 //! Parts hurt, starving and mending (D-90).
 //!
 //! Each tick a part loses the Harm done to it the tick before. A part
-//! that holds energy but has none left loses a point of health every so
-//! often; one with energy to spare mends a point every so often, which
-//! the energy system charges it for at the same moment.
+//! that holds energy or water but has none left of either loses a point
+//! of health every so often (D-95); one with energy to spare mends a
+//! point every so often, which the energy system charges it for at the
+//! same moment, unless its body is dead: a vital part broken, nothing of
+//! the body mends again (D-95).
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::hold::{STARVE_EVERY, mends};
-use common_components::{Energy, Harm, Health};
+use common_components::hold::{Links, STARVE_EVERY, body_of, lives_with, mends};
+use common_components::{Energy, Harm, Health, Water};
+use std::collections::BTreeSet;
 
 /// The health kernel.
 pub struct Mend;
@@ -15,16 +18,28 @@ pub struct Mend;
 impl CpuKernel for Mend {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let tick = kernel.tick();
-        let (harms, energies) = (kernel.read(0), kernel.read(1));
+        let (harms, energies, waters) = (kernel.read(0), kernel.read(1), kernel.read(2));
+        let (attached, vitals) = (kernel.read(3), kernel.read(4));
+        let links = Links::new(attached.slots, attached.values, kernel.generations());
         let [healths] = kernel.writes() else {
             return Err(1);
         };
+        // Which parts had no health left as the tick began.
+        let broken: BTreeSet<u32> = healths
+            .entries()
+            .filter(|(_, words)| Health::read(words).amount == 0)
+            .map(|(slot, _)| slot)
+            .collect();
+        let whole = |part: u32| !broken.contains(&part);
         for (slot, words) in healths.entries() {
             let health = Health::read(words);
             let harm = harms.get(slot).map_or(0, |words| Harm::read(words).amount);
             let energy = energies.get(slot).map(|words| Energy::read(words).amount);
-            let starving = energy == Some(0) && tick.is_multiple_of(STARVE_EVERY);
-            let mending = energy.is_some_and(|energy| mends(health, energy, tick));
+            let water = waters.get(slot).map(|words| Water::read(words).amount);
+            let dry = energy == Some(0) || water == Some(0);
+            let starving = dry && tick.is_multiple_of(STARVE_EVERY);
+            let living = lives_with(&links, &whole, vitals, body_of(&links, slot));
+            let mending = energy.is_some_and(|energy| mends(health, energy, tick, living));
             let amount = health
                 .amount
                 .saturating_sub(harm)

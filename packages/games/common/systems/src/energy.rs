@@ -19,7 +19,7 @@
 use crate::flow::Stores;
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::hold::{HELD, Links, MEND, mends, works};
+use common_components::hold::{HELD, Links, MEND, body_of, lives, mends, works};
 use common_components::rules::entity;
 use common_components::{Energy, Exertion, Grow, Health, Upkeep};
 
@@ -55,7 +55,8 @@ impl CpuKernel for Flow {
             hearts,
             stomachs,
             fats,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(|index| kernel.read(index));
+            vitals,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::new(attached.slots, attached.values, generations);
@@ -82,9 +83,10 @@ impl CpuKernel for Flow {
                 .get(body)
                 .map_or(0, |words| Exertion::read(words).amount);
             let held = things.get(body).map_or(0, |(amount, _)| amount);
+            let living = lives(&links, healths, vitals, body_of(&links, body));
             let mending = healths
                 .get(body)
-                .is_some_and(|words| mends(Health::read(words), held, tick));
+                .is_some_and(|words| mends(Health::read(words), held, tick, living));
             // Mending is paid first, so it is always paid in full.
             things.pour(body, earth, if mending { MEND } else { 0 }, false);
             let burn = work.saturating_add(if due { upkeep.amount } else { 0 });

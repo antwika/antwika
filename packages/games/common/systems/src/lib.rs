@@ -61,8 +61,8 @@ use common_components::{
     Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Ear, Earth,
     Energy, Exertion, Eye, Fat, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heard,
     Heart, Held, Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Number, Paddle, Position, Readout,
-    Recall, Rest, Route, Scrolls, Seep, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep,
-    Utterance, Velocity, View, Walker, Water, Wing,
+    Recall, Rest, Route, Scrolls, Seep, Shove, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep,
+    Utterance, Velocity, View, Vital, Walker, Water, Wing,
 };
 
 pub use physics::{advance, span};
@@ -77,7 +77,7 @@ static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 13] = [
+static WALK_READS: [FfiStr; 15] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
@@ -91,6 +91,8 @@ static WALK_READS: [FfiStr; 13] = [
     FfiStr::new(Attached::NAME),
     FfiStr::new(Foot::NAME),
     FfiStr::new(Health::NAME),
+    FfiStr::new(Vital::NAME),
+    FfiStr::new(Shove::NAME),
 ];
 static WALK_WRITES: [FfiStr; 4] = [
     FfiStr::new(Walker::NAME),
@@ -132,7 +134,7 @@ static GRASP_WRITES: [FfiStr; 3] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Deed::NAME),
 ];
-static PERCEIVE_READS: [FfiStr; 11] = [
+static PERCEIVE_READS: [FfiStr; 12] = [
     FfiStr::new(Eye::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Tile::NAME),
@@ -144,9 +146,10 @@ static PERCEIVE_READS: [FfiStr; 11] = [
     FfiStr::new(Air::NAME),
     FfiStr::new(Health::NAME),
     FfiStr::new(Heard::NAME),
+    FfiStr::new(Vital::NAME),
 ];
 static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
-static ENERGY_READS: [FfiStr; 10] = [
+static ENERGY_READS: [FfiStr; 11] = [
     FfiStr::new(Exertion::NAME),
     FfiStr::new(Upkeep::NAME),
     FfiStr::new(Grow::NAME),
@@ -157,9 +160,10 @@ static ENERGY_READS: [FfiStr; 10] = [
     FfiStr::new(Heart::NAME),
     FfiStr::new(Stomach::NAME),
     FfiStr::new(Fat::NAME),
+    FfiStr::new(Vital::NAME),
 ];
 static ENERGY_WRITES: [FfiStr; 1] = [FfiStr::new(Energy::NAME)];
-static WATER_READS: [FfiStr; 9] = [
+static WATER_READS: [FfiStr; 10] = [
     FfiStr::new(Sweat::NAME),
     FfiStr::new(Seep::NAME),
     FfiStr::new(Earth::NAME),
@@ -169,11 +173,18 @@ static WATER_READS: [FfiStr; 9] = [
     FfiStr::new(Mouth::NAME),
     FfiStr::new(Attached::NAME),
     FfiStr::new(Health::NAME),
+    FfiStr::new(Heart::NAME),
 ];
 static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
-static HEALTH_READS: [FfiStr; 2] = [FfiStr::new(Harm::NAME), FfiStr::new(Energy::NAME)];
+static HEALTH_READS: [FfiStr; 5] = [
+    FfiStr::new(Harm::NAME),
+    FfiStr::new(Energy::NAME),
+    FfiStr::new(Water::NAME),
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Vital::NAME),
+];
 static HEALTH_WRITES: [FfiStr; 1] = [FfiStr::new(Health::NAME)];
-static HEAR_READS: [FfiStr; 10] = [
+static HEAR_READS: [FfiStr; 11] = [
     FfiStr::new(Utterance::NAME),
     FfiStr::new(Ear::NAME),
     FfiStr::new(Attached::NAME),
@@ -184,11 +195,14 @@ static HEAR_READS: [FfiStr; 10] = [
     FfiStr::new(Solid::NAME),
     FfiStr::new(Size::NAME),
     FfiStr::new(Health::NAME),
+    FfiStr::new(Vital::NAME),
 ];
 static HEAR_WRITES: [FfiStr; 1] = [FfiStr::new(Heard::NAME)];
 static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
 static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
-static SCHEMAS: [SchemaEntry; 56] = [
+static SCHEMAS: [SchemaEntry; 58] = [
+    Shove::SCHEMA,
+    Vital::SCHEMA,
     Ear::SCHEMA,
     Utterance::SCHEMA,
     Heard::SCHEMA,

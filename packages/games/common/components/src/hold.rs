@@ -193,11 +193,52 @@ impl Links {
 /// body, has health left. A part with no Health always works.
 #[must_use]
 pub fn works(links: &Links, healths: ColumnRef<'_>, part: u32) -> bool {
-    links.chain(part).iter().all(|&at| {
+    works_with(links, &whole(healths), part)
+}
+
+/// Whether a part works, by `whole`, which says whether one part has
+/// health left.
+#[must_use]
+pub fn works_with(links: &Links, whole: &impl Fn(u32) -> bool, part: u32) -> bool {
+    links.chain(part).iter().all(|&at| whole(at))
+}
+
+/// Whether the part in a slot has health left, by its Health: a part
+/// with none has.
+fn whole(healths: ColumnRef<'_>) -> impl Fn(u32) -> bool + '_ {
+    move |part| {
         healths
-            .get(at)
+            .get(part)
             .is_none_or(|words| Health::read(words).amount > 0)
-    })
+    }
+}
+
+/// Whether the body `body` lives (D-95): every vital part of it works.
+/// A body with no vital parts at all lives.
+#[must_use]
+pub fn lives(links: &Links, healths: ColumnRef<'_>, vitals: ColumnRef<'_>, body: u32) -> bool {
+    lives_with(links, &whole(healths), vitals, body)
+}
+
+/// Whether a body lives, by `whole`, as [`works_with`] has it.
+#[must_use]
+pub fn lives_with(
+    links: &Links,
+    whole: &impl Fn(u32) -> bool,
+    vitals: ColumnRef<'_>,
+    body: u32,
+) -> bool {
+    links
+        .parts(body)
+        .into_iter()
+        .filter(|&part| vitals.get(part).is_some())
+        .all(|part| works_with(links, whole, part))
+}
+
+/// The body a part is of, or the thing itself if it is no part.
+#[must_use]
+pub fn body_of(links: &Links, slot: u32) -> u32 {
+    links.body(slot).unwrap_or(slot)
 }
 
 /// How often a part with energy mends a point of health, and the
@@ -207,12 +248,13 @@ pub const MEND: u32 = 2;
 /// How often a part with no energy left loses a point of health.
 pub const STARVE_EVERY: u64 = 10;
 
-/// Whether a part with `health` and `energy` left mends at `tick`: the
-/// energy system and the health system both ask, so the cost is paid
-/// exactly when the health comes back.
+/// Whether a part with `health` and `energy` left, of a body that
+/// `lives`, mends at `tick`: the energy system and the health system both
+/// ask, so the cost is paid exactly when the health comes back. Nothing
+/// of a dead body mends (D-95).
 #[must_use]
-pub fn mends(health: Health, energy: u32, tick: u64) -> bool {
-    health.amount < health.most && energy >= MEND && tick.is_multiple_of(MEND_EVERY)
+pub fn mends(health: Health, energy: u32, tick: u64, lives: bool) -> bool {
+    lives && health.amount < health.most && energy >= MEND && tick.is_multiple_of(MEND_EVERY)
 }
 
 /// Whether `entity` is alive at the generation the kernel sees.
@@ -311,5 +353,10 @@ mod tests {
             "the hand hangs from the broken arm"
         );
         assert!(works(4), "no Health: it works");
+        // The arm vital, the body dies; the eye vital and whole, it lives.
+        let vital =
+            |slot| antwika_domain::storage::SparseSet::from_parts(0, vec![slot], vec![]).unwrap();
+        assert!(!lives(&links, healths.view(), vital(2).view(), 0));
+        assert!(lives(&links, healths.view(), vital(4).view(), 0));
     }
 }
