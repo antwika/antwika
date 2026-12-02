@@ -464,6 +464,44 @@ def meal():
     return tile
 
 
+def pick():
+    """A pick lying on the ground."""
+    tile = blank()
+    for i in range(10):
+        tile[13 - i][3 + i] = (140, 100, 60, 255)
+    for x, y in [(8, 2), (9, 2), (10, 3), (11, 3), (12, 4), (13, 5), (13, 6), (9, 3), (8, 4), (7, 5)]:
+        tile[y][x] = (190, 190, 200, 255)
+    return tile
+
+
+def purse():
+    """A leather purse tied at the top."""
+    tile = disc((150, 100, 50, 255), 5, (8, 10))
+    for x in range(6, 11):
+        tile[5][x] = (110, 70, 35, 255)
+    for x, y in [(7, 4), (9, 4), (8, 3)]:
+        tile[y][x] = (230, 200, 90, 255)
+    return tile
+
+
+def trader():
+    """The trader, in a green apron with a hat."""
+    tile = dwarf(0)
+    for y in range(9, 15):
+        for x in range(5, 11):
+            tile[y][x] = (60, 130, 70, 255)
+    for x in range(3, 13):
+        tile[3][x] = (40, 40, 50, 255) if x in (3, 12) else tile[3][x]
+    for y in range(0, 3):
+        for x in range(5, 11):
+            tile[y][x] = (40, 40, 50, 255)
+    for i in range(6):
+        tile[3 + i][12] = (0, 0, 0, 0)
+    for x in range(10, 15):
+        tile[3][x] = (0, 0, 0, 0)
+    return tile
+
+
 COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep"])] + [
     ("water", water()),
     ("bed", bed()),
@@ -472,6 +510,9 @@ COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink",
     ("ore", ore()),
     ("market", market()),
     ("meal", meal()),
+    ("mining-pick", pick()),
+    ("purse", purse()),
+    ("trader", trader()),
 ]
 
 def sprite(rows, palette):

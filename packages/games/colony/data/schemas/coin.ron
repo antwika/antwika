@@ -1,0 +1,4 @@
+// A gold coin: dug out of ore, carried in purses, paid into tills
+// (D-76). Its `mark` tells apart the coins dug from one tile at once,
+// which would otherwise be one spawn said six times (D-10).
+(name: "Coin", version: 1, fields: [(name: "mark", kind: U32)])

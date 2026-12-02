@@ -1,5 +1,6 @@
 // The dwarf colony: dwarves mine, drink, eat and sleep on their own,
-// and buy meals with the gold they mine. The colony's own systems decide
+// and buy meals with the gold they mine, handling it all with their
+// hands (D-76). The colony's own systems decide
 // (needs, tasks, market); the shared ones walk the dwarves, place
 // everything and show the numbers (D-70, D-75).
 (
@@ -15,6 +16,7 @@
         (name: "needs"),
         (name: "tasks", config: {"width": 40, "height": 30}),
         (name: "market"),
+        (name: "grasp"),
         (name: "walk", config: {"width": 40, "height": 30}),
         (name: "place"),
         (name: "readout"),

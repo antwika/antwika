@@ -337,23 +337,51 @@ def colony():
             assert grid[y][x] == ".", (x, y)
             grid[y][x] = tile
     rows = ["".join(r) for r in grid]
+    none = "Signal(None)"
+
+    def ref(id):
+        return f'Signal(Entity("{id}"))'
+
+    def attached(to, how):
+        return f'"Attached": {{"to": {ref(to) if to else none}, "how": Int({how})}}'
+
+    def hand(id, body):
+        idle = f'"item": {none}, "into": {none}'
+        return (f'(id: "{id}", components: {{"Hand": {{}}, {attached(body, 1)}, '
+                f'"Grip": {{{idle}}}, "Deed": {{{idle}}}}})')
+
+    def thing(id, at, kind, to, how, extra=""):
+        x, y = at
+        return f'(id: "{id}", at: ({x}, {y}), components: {{{kind}{extra}, {attached(to, how)}, {TILE}, {POSITION}}})'
+
     entities = [
         '(id: "colony", components: {"Colony": {}})',
     ]
     entities += [f'(id: "number-{i}", components: {{"Number": {{"source": Int({i})}}}})' for i in range(4)]
-    entities += [
-        f'(id: "dwarf-{i}", at: ({x}, {y}), components: {{"Dwarf": {{}}, "Needs": {{"thirst": Int({t}), "hunger": Int({h}), '
-        f'"tiredness": Int({r})}}, "Purse": {{"gold": Int(10)}}, "Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, '
-        f'"Destination": {{}}, {POSITION}}})'
-        for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs))
-    ]
+    for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs)):
+        dwarf = f"dwarf-{i}"
+        entities.append(
+            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{"purse": {ref(f"purse-{i}")}, "pick": {ref(f"pick-{i}")}}}, '
+            f'"Needs": {{"thirst": Int({t}), "hunger": Int({h}), "tiredness": Int({r})}}, '
+            f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
+        )
+        entities += [hand(f"{dwarf}-hand-{side}", dwarf) for side in range(2)]
+        entities.append(thing(f"purse-{i}", (x, y), '"Purse": {}', f"{dwarf}-hand-0", 2, ', "Container": {"capacity": Int(1000)}'))
+        entities.append(thing(f"pick-{i}", (x, y), '"Pick": {}', f"{dwarf}-hand-1", 2))
+        entities += [thing(f"coin-{i}-{c}", (x, y), '"Coin": {}', f"purse-{i}", 3) for c in range(10)]
     entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Water": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
     entities += [f'(id: "bed-{i}", at: ({x}, {y}), components: {{"Bed": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(beds)]
-    entities += [f'(id: "mushroom-{i}", at: ({x}, {y}), components: {{"Food": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(mushrooms)]
-    entities.append(
-        f'(id: "market", at: {market}, components: {{"Market": {{"stock": Int(6), "price": Int(3), "restock": Int(600)}}, '
-        f'"Sale": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})'
-    )
+    entities += [thing(f"mushroom-{i}", (x, y), '"Food": {}', None, 0) for i, (x, y) in enumerate(mushrooms)]
+    mx, my = market
+    entities += [
+        f'(id: "market", at: ({mx}, {my}), components: {{"Market": {{"price": Int(3), "restock": Int(600), '
+        f'"larder": {ref("larder")}, "till": {ref("till")}}}, "Solid": {{}}, {TILE}, {POSITION}}})',
+        f'(id: "larder", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(6)}}, {TILE}}})',
+        f'(id: "till", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(100000)}}, {TILE}}})',
+        f'(id: "trader", at: ({mx}, {my}), components: {{"Trader": {{}}, {TILE}, {POSITION}}})',
+    ]
+    entities += [hand(f"trader-hand-{side}", "trader") for side in range(2)]
+    entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3) for i in range(6)]
     entities += [f'(id: "icon-{i}", at: ({1 + 8 * i}, {height}), components: {{"Icon": {{"kind": Int({i})}}, {POSITION}}})' for i in range(4)]
     instances = [
         f'(id: "readout-{i}", template: "readout", at: ({2 + 8 * i}, {height}), repeat: Some((columns: 5, rows: 1, step: (1, 0))), '
@@ -370,7 +398,9 @@ def colony():
         "w the pool, b beds, m mushrooms, M the trader's stall. Below the cave:",
         "rock mined, gold in the dwarves' purses, the price of a meal and the",
         "meals the stall has. The dwarves start with different needs so they",
-        "do not all stop work at once, and with ten gold each.",
+        "do not all stop work at once. Each has two hands, a purse of ten",
+        "coins in one and a pick in the other; the trader behind the stall has",
+        "two hands too, a larder of six meals and a till (D-76).",
     ]
     return world("colony", comment, rows, entities, instances)
 

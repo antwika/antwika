@@ -1,2 +1,2 @@
-// The gold a dwarf has: earned mining ore, spent on meals (D-75).
-(name: "Purse", version: 1, fields: [(name: "gold", kind: U32)])
+// A purse: a container a dwarf carries its coins in (D-76).
+(name: "Purse", version: 2, fields: [])

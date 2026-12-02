@@ -2,12 +2,93 @@
 
 use super::*;
 
+/// The colony's world file.
+fn colony_world() -> String {
+    std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games/colony/data/world.ron"),
+    )
+    .unwrap()
+}
+
+/// `world` with every dwarf starving.
+fn starving(world: &str) -> String {
+    [200, 1100, 600, 400, 1300]
+        .iter()
+        .fold(world.to_string(), |world, hunger| {
+            world.replace(
+                &format!(r#""hunger": Int({hunger})"#),
+                r#""hunger": Int(1500)"#,
+            )
+        })
+}
+
+/// `world` without the hands `ids`; what they held lies loose.
+fn without_hands(world: &str, ids: &[&str]) -> String {
+    let mut world: String = world
+        .lines()
+        .filter(|line| {
+            !ids.iter()
+                .any(|id| line.contains(&format!(r#"(id: "{id}""#)))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    for id in ids {
+        world = world.replace(
+            &format!(r#""to": Signal(Entity("{id}")), "how": Int(2)"#),
+            r#""to": Signal(None), "how": Int(0)"#,
+        );
+    }
+    world
+}
+
+/// `world` without the entities whose ids start with `prefix`.
+fn without(world: &str, prefix: &str) -> String {
+    world
+        .lines()
+        .filter(|line| !line.contains(&format!(r#"(id: "{prefix}"#)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What `slot` is attached to, and how: 0 loose, 1 a part, 2 held, 3
+/// inside.
+fn link(world: &World, slot: u32) -> (u32, u32) {
+    let words = values(world, "Attached")
+        .into_iter()
+        .find(|(at, _)| *at == slot)
+        .unwrap()
+        .1;
+    (words[0], words[2])
+}
+
+/// The things of `component` attached to `to` as `how`.
+fn attached_to(world: &World, component: &str, to: u32, how: u32) -> usize {
+    values(world, component)
+        .iter()
+        .filter(|(slot, _)| link(world, *slot) == (to, how))
+        .count()
+}
+
+/// The till's and the larder's slots.
+fn stall(world: &World) -> (u32, u32) {
+    let market = values(world, "Market")[0].1.clone();
+    (market[4], market[2])
+}
+
+/// Each dwarf's slot, purse and pick.
+fn dwarves(world: &World) -> Vec<(u32, u32, u32)> {
+    values(world, "Dwarf")
+        .into_iter()
+        .map(|(slot, dwarf)| (slot, dwarf[5], dwarf[7]))
+        .collect()
+}
+
 #[test]
 fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let (mut world, schedule) = start("colony", None);
     let walls = count(&world, "Wall");
-    let dwarves = count(&world, "Dwarf");
-    let mut tasks = vec![[false; 4]; dwarves];
+    let dwarves_count = count(&world, "Dwarf");
+    let mut tasks = vec![[false; 4]; dwarves_count];
     let mut worst = [0u32; 3];
     for _ in 0..120 {
         world = run(world, &schedule, vec![], 60);
@@ -32,17 +113,18 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let colony = values(&world, "Colony")[0].1.clone();
     let (mined, dug) = (colony[0], colony[1]);
     assert_eq!(count(&world, "Wall"), walls - mined as usize);
-    // Gold was dug out and spent on meals, and none came from nowhere:
-    // the purses, the till and this tick's sale, not yet in the till,
-    // hold the ten each dwarf had and all that was dug.
-    let held: u32 = values(&world, "Purse").iter().map(|(_, p)| p[0]).sum();
-    let market = values(&world, "Market")[0].1.clone();
-    let sale = values(&world, "Sale")[0].1.clone();
-    assert!(dug > 0 && market[2] > 0, "dug {dug}, took {}", market[2]);
-    assert_eq!(held + market[2] + sale[1], 10 * dwarves as u32 + dug);
+    // Coins were dug, gathered into purses and paid into the till, and
+    // none came from nowhere or went nowhere.
+    let (till, _) = stall(&world);
+    assert!(dug > 0 && attached_to(&world, "Coin", till, 3) > 0);
+    assert_eq!(count(&world, "Coin"), 10 * dwarves_count + dug as usize);
+    let held: usize = dwarves(&world)
+        .iter()
+        .map(|&(_, purse, _)| attached_to(&world, "Coin", purse, 3))
+        .sum();
     // The numbers, and a tick later the readouts showing them.
     let numbers: Vec<u32> = values(&world, "Number").iter().map(|(_, n)| n[1]).collect();
-    assert_eq!(numbers[..2], [mined, held]);
+    assert_eq!(numbers[..2], [mined, held as u32]);
     let world = run(world, &schedule, vec![], 1);
     for source in 0..4 {
         assert_eq!(
@@ -52,68 +134,106 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     }
 }
 
-/// The colony's world with every dwarf starving and holding `gold`, and
-/// the stall holding `stock` meals.
-fn starving(gold: u32, stock: u32) -> String {
-    let mut world = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games/colony/data/world.ron"),
-    )
-    .unwrap()
-    .replace(
-        r#""Purse": {"gold": Int(10)}"#,
-        &format!(r#""Purse": {{"gold": Int({gold})}}"#),
-    )
-    .replace(
-        r#""Market": {"stock": Int(6)"#,
-        &format!(r#""Market": {{"stock": Int({stock})"#),
-    );
-    for hunger in [200, 1100, 600, 400, 1300] {
-        world = world.replace(
-            &format!(r#""hunger": Int({hunger})"#),
-            r#""hunger": Int(1500)"#,
-        );
-    }
-    world
-}
-
 #[test]
-fn dwarves_that_cannot_pay_eat_mushrooms_and_a_sold_out_stall_turns_them_away() {
-    // Broke, they eat the three mushrooms and buy nothing.
-    let (world, schedule) = start("colony", Some(&starving(0, 6)));
-    let world = run(world, &schedule, vec![], 400);
-    assert_eq!(count(&world, "Food"), 0);
-    assert_eq!(values(&world, "Market")[0].1[2], 0, "nothing sold");
-    // One meal left and every dwarf can pay: all set off for it, one
-    // eats it for three gold and two for each of the five meals the
-    // stall is short, and the rest find it gone.
-    let (world, schedule) = start("colony", Some(&starving(50, 1)));
-    let world = run(world, &schedule, vec![], 300);
-    let market = values(&world, "Market")[0].1.clone();
-    assert_eq!((market[0], market[2]), (0, 3 + 5 * 2));
-}
-
-#[test]
-fn meals_cost_more_as_the_stall_runs_low_and_it_brings_more_in() {
-    // Every dwarf starving and rich: they empty the stall, the price
-    // climbing as they do, and it fills up again in time.
-    let (world, schedule) = start("colony", Some(&starving(500, 6)));
-    let market = |world: &World| values(world, "Market")[0].1.clone();
-    assert_eq!(market(&world)[..2], [6, 3]);
-    let mut world = world;
-    let mut prices = vec![3];
-    while market(&world)[0] > 1 {
+fn paying_takes_coins_out_one_at_a_time_and_the_trader_hands_a_meal_over() {
+    let (mut world, schedule) = start("colony", Some(&starving(&colony_world())));
+    let (till, larder) = stall(&world);
+    let hands: Vec<u32> = values(&world, "Hand")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let trader = values(&world, "Trader")[0].0;
+    let (mut trader_holds_meal, mut dwarf_holds_meal) = (false, false);
+    let (mut in_till, mut in_hands, mut ever_in_hand) = (0, 0, false);
+    while !dwarf_holds_meal {
         world = run(world, &schedule, vec![], 1);
-        prices.push(market(&world)[1]);
-        assert!(world.tick() < 600, "never sold out: {:?}", market(&world));
+        // Coins reach the till only from hands that held them, one a hand.
+        let now = attached_to(&world, "Coin", till, 3);
+        assert!(
+            now - in_till <= in_hands,
+            "{now} from {in_till} by {in_hands}"
+        );
+        in_till = now;
+        in_hands = 0;
+        for &hand in &hands {
+            let body = link(&world, hand).0;
+            in_hands += attached_to(&world, "Coin", hand, 2);
+            let meal = attached_to(&world, "Meal", hand, 2) > 0;
+            trader_holds_meal |= body == trader && meal;
+            dwarf_holds_meal |= body != trader && meal;
+        }
+        ever_in_hand |= in_hands > 0;
+        assert!(world.tick() < 600, "never served");
+    }
+    assert!(ever_in_hand && trader_holds_meal);
+    assert!(in_till >= 3, "a meal costs three at least");
+    assert_eq!(attached_to(&world, "Meal", larder, 3), 5);
+}
+
+#[test]
+fn a_purse_takes_two_hands_and_a_dwarf_without_hands_holds_nothing() {
+    // Dwarf 0 has lost the hand that held its purse; dwarf 1 both.
+    let world = without_hands(
+        &starving(&colony_world()),
+        &["dwarf-0-hand-0", "dwarf-1-hand-0", "dwarf-1-hand-1"],
+    );
+    let (world, schedule) = start("colony", Some(&world));
+    let world = run(world, &schedule, vec![], 1200);
+    let all = dwarves(&world);
+    let (one_handed, handless) = (all[0], all[1]);
+    // Neither could open its purse, which lies where it fell; the
+    // one-handed dwarf still holds its pick, the handless one nothing.
+    for (_, purse, _) in [one_handed, handless] {
+        assert_eq!(attached_to(&world, "Coin", purse, 3), 10);
+        assert_eq!(link(&world, purse).1, 0);
+    }
+    assert_eq!(link(&world, one_handed.2).1, 2, "its pick in hand");
+    assert_eq!(link(&world, handless.2).1, 0, "its pick on the ground");
+    assert_eq!(values(&world, "Dwarf")[1].1[2], 0, "never at work");
+}
+
+#[test]
+fn dwarves_without_coins_eat_mushrooms() {
+    let world = without(&starving(&colony_world()), "coin-");
+    let (world, schedule) = start("colony", Some(&world));
+    let wild: Vec<u32> = values(&world, "Food")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let world = run(world, &schedule, vec![], 600);
+    let left = values(&world, "Food");
+    assert!(
+        wild.iter()
+            .all(|slot| left.iter().all(|(other, _)| other != slot)),
+        "all three eaten"
+    );
+    let (till, _) = stall(&world);
+    assert_eq!(attached_to(&world, "Coin", till, 3), 0, "nothing bought");
+}
+
+#[test]
+fn meals_cost_more_as_the_larder_empties_and_the_trader_brings_more() {
+    let (mut world, schedule) = start("colony", Some(&starving(&colony_world())));
+    let market = |world: &World| values(world, "Market")[0].1.clone();
+    let stock = |world: &World| attached_to(world, "Meal", stall(world).1, 3);
+    world = run(world, &schedule, vec![], 1);
+    assert_eq!((stock(&world), market(&world)[0]), (6, 3));
+    let mut prices = vec![3];
+    while stock(&world) > 2 {
+        world = run(world, &schedule, vec![], 1);
+        prices.push(market(&world)[0]);
+        assert!(world.tick() < 1200, "never sold: {}", stock(&world));
     }
     assert!(
         prices.windows(2).all(|pair| pair[1] >= pair[0]),
         "{prices:?}"
     );
     assert!(*prices.last().unwrap() > 3);
-    // Fed, nobody buys for a while: the stall fills and the price falls.
-    let (low, high) = (market(&world)[0], market(&world)[1]);
+    // The trader brings meals in, and prices fall as the larder fills;
+    // the price follows the larder a tick behind.
+    let world = run(world, &schedule, vec![], 1);
+    let (low, high) = (stock(&world), market(&world)[0]);
     let world = run(world, &schedule, vec![], 1300);
-    assert!(market(&world)[0] >= low + 2, "{:?}", market(&world));
-    assert!(market(&world)[1] < high);
+    assert!(stock(&world) > low, "{}", stock(&world));
+    assert!(market(&world)[0] < high);
 }

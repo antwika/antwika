@@ -35,6 +35,9 @@
         (name: "ore", color: (104, 90, 72, 255)),
         (name: "market", color: (105, 67, 53, 149)),
         (name: "meal", color: (33, 22, 13, 46)),
+        (name: "mining-pick", color: (12, 11, 10, 19)),
+        (name: "purse", color: (49, 33, 17, 84)),
+        (name: "trader", color: (39, 41, 27, 88)),
     ],
     groups: {
         "readout": ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"],

@@ -1,3 +1,0 @@
-// What the stall sold this tick: meals, and the gold paid for them,
-// added up from every purchase (D-71, D-75).
-(name: "Sale", version: 1, fields: [(name: "meals", kind: U32, merge: Some(Sum)), (name: "gold", kind: U32, merge: Some(Sum))])
