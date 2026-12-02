@@ -141,6 +141,7 @@ mod tests {
         let input = KernelInput {
             tick: 0,
             seed: 0,
+            lineage: 0,
             generations: &[],
             reads: &[],
             write_ids: &[],

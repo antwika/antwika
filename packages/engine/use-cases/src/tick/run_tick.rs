@@ -219,6 +219,7 @@ impl<'w> Context<'w> {
         KernelInput {
             tick: self.world.tick(),
             seed: self.world.seed(),
+            lineage: self.world.lineage(),
             generations: self.world.entities().generations(),
             reads,
             write_ids: &scheduled.commands,

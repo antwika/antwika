@@ -4,7 +4,7 @@
 
 extern "C" fn stub() {}
 
-const VERSION: u32 = if cfg!(wrong_abi) { 99 } else { 5 };
+const VERSION: u32 = if cfg!(wrong_abi) { 99 } else { 6 };
 
 #[repr(C)]
 pub struct EngineApi {

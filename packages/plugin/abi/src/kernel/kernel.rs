@@ -76,6 +76,14 @@ impl<'a> Kernel<'a> {
         self.context.tick
     }
 
+    /// The world's lineage: no other world has it, not even a copy of
+    /// this one (D-86). What a kernel keeps under it from one tick to
+    /// the next must never change what the kernel computes.
+    #[must_use]
+    pub fn lineage(&self) -> u64 {
+        self.context.lineage
+    }
+
     /// The world's seed.
     #[must_use]
     pub fn seed(&self) -> u64 {

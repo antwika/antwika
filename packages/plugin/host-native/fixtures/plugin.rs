@@ -39,6 +39,7 @@ pub struct ColumnMut {
 pub struct Context {
     tick: u64,
     seed: u64,
+    lineage: u64,
     generations: Slice<u32>,
     reads: Slice<u8>,
     writes: Slice<ColumnMut>,
@@ -88,7 +89,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
 }];
 
 static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
-    abi_version: if cfg!(wrong_abi) { 99 } else { 5 },
+    abi_version: if cfg!(wrong_abi) { 99 } else { 6 },
     name: s("fixture"),
     version: s("0.0.1"),
     schemas: Slice { ptr: std::ptr::null(), len: 0 },

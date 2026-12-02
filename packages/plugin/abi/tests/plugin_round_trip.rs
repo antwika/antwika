@@ -114,6 +114,7 @@ fn run(system: usize, inputs: &[InputEvent]) -> (Result<(), KernelError>, Vec<u3
     let input = KernelInput {
         tick: 2,
         seed: 3,
+        lineage: 0,
         generations: &[0, 0, 0],
         reads: &reads,
         write_ids: &[4],
@@ -273,6 +274,7 @@ fn runs_over_an_empty_written_column() {
     let input = KernelInput {
         tick: 0,
         seed: 0,
+        lineage: 0,
         generations: &[0],
         reads: &reads,
         write_ids: &[0],

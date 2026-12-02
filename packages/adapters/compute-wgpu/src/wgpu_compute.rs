@@ -242,6 +242,7 @@ mod tests {
         let input = KernelInput {
             tick: 100,
             seed: 7,
+            lineage: 0,
             generations: &[0, 0, 1],
             reads: &reads,
             write_ids: &[],
@@ -334,6 +335,7 @@ mod merging {
         let input = KernelInput {
             tick: 0,
             seed: 0,
+            lineage: 0,
             generations: &[],
             reads: &[],
             write_ids: &[],

@@ -1,7 +1,7 @@
 //! The world: tick, seed, schemas, entities, components, systems and
 //! pending input.
 
-use super::ApplyReport;
+use super::{ApplyReport, Lineage};
 use crate::command::{Command, canonical_order};
 use crate::convert::{to_u32, to_usize};
 use crate::entity::{AllocatorError, Entity, EntityAllocator};
@@ -22,6 +22,7 @@ pub struct World {
     sets: Vec<SparseSet>,
     systems: Vec<SystemConfig>,
     inputs: Vec<InputEvent>,
+    lineage: Lineage,
 }
 
 /// Why a world could not be built or changed.
@@ -65,6 +66,7 @@ impl World {
             sets,
             systems: Vec::new(),
             inputs: Vec::new(),
+            lineage: Lineage::new(),
         })
     }
 
@@ -106,10 +108,18 @@ impl World {
             sets,
             systems: Vec::new(),
             inputs: Vec::new(),
+            lineage: Lineage::new(),
         };
         world.set_systems(systems)?;
         world.push_inputs(inputs);
         Ok(world)
+    }
+
+    /// This world's lineage, which no other world shares, not even a
+    /// copy of it (D-86).
+    #[must_use]
+    pub fn lineage(&self) -> u64 {
+        self.lineage.get()
     }
 
     /// The current tick.

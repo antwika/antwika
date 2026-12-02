@@ -74,6 +74,8 @@ pub struct KernelContext {
     pub tick: u64,
     /// The world's seed.
     pub seed: u64,
+    /// The world's lineage (D-86).
+    pub lineage: u64,
     /// The generation of every slot.
     pub generations: FfiSlice<u32>,
     /// The read columns, in declared order.

@@ -67,6 +67,7 @@ pub fn with_context<R>(
     let context = KernelContext {
         tick: input.tick,
         seed: input.seed,
+        lineage: input.lineage,
         generations: FfiSlice::borrowed(input.generations),
         reads: FfiSlice::borrowed(&reads),
         writes: FfiSlice::borrowed(&writes),
@@ -131,6 +132,7 @@ pub unsafe fn with_io<R>(
     let input = KernelInput {
         tick: context.tick,
         seed: context.seed,
+        lineage: context.lineage,
         // SAFETY: as above.
         generations: unsafe { context.generations.as_slice() },
         reads: &reads,
@@ -176,6 +178,7 @@ mod tests {
         let input = KernelInput {
             tick: 4,
             seed: 5,
+            lineage: 0,
             generations: &[0, 0],
             reads: &reads,
             write_ids: &[],

@@ -12,6 +12,9 @@ pub struct KernelInput<'a> {
     pub tick: u64,
     /// The world's random seed.
     pub seed: u64,
+    /// The world's lineage, under which a kernel may keep what it can
+    /// work out again (D-86).
+    pub lineage: u64,
     /// The generation of every slot, to check entity references.
     pub generations: &'a [u32],
     /// The columns of the components the system reads, in declared order.
@@ -71,6 +74,7 @@ mod tests {
         let input = KernelInput {
             tick: 0,
             seed: 0,
+            lineage: 0,
             generations: &[],
             reads: &[],
             write_ids: &[],

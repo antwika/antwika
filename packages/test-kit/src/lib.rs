@@ -3,6 +3,7 @@
 
 use antwika_domain::command::Command;
 use antwika_domain::storage::SparseSet;
+use antwika_domain::world::Lineage;
 use antwika_ports::data_source::{DataError, DataSource};
 use antwika_ports::system::{ColumnWrite, KernelError, KernelInput, KernelOutput, System};
 use std::collections::BTreeMap;
@@ -48,6 +49,24 @@ pub fn run_system(
     slots: u32,
     config: &BTreeMap<String, i64>,
 ) -> Result<Vec<Command>, KernelError> {
+    run_system_in(Lineage::new().get(), system, reads, writes, slots, config)
+}
+
+/// Runs a system as [`run_system`] does, in a world of lineage
+/// `lineage` (D-86): runs in the same lineage may share what a kernel
+/// keeps from one to the next.
+///
+/// # Errors
+///
+/// The kernel's error.
+pub fn run_system_in(
+    lineage: u64,
+    system: &dyn System,
+    reads: &[SparseSet],
+    writes: &mut [SparseSet],
+    slots: u32,
+    config: &BTreeMap<String, i64>,
+) -> Result<Vec<Command>, KernelError> {
     let generations = vec![0; usize::try_from(slots).unwrap_or(0)];
     let views: Vec<_> = reads.iter().map(SparseSet::view).collect();
     // The written columns, then the components the system only spawns
@@ -59,6 +78,7 @@ pub fn run_system(
     let input = KernelInput {
         tick: 0,
         seed: 0,
+        lineage,
         generations: &generations,
         reads: &views,
         write_ids: &write_ids,

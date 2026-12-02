@@ -28,6 +28,7 @@ fn loads_a_plugin_and_runs_its_kernel() {
     let input = KernelInput {
         tick: 0,
         seed: 0,
+        lineage: 0,
         generations: &[],
         reads: &[],
         write_ids: &[0],

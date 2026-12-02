@@ -171,6 +171,7 @@ mod tests {
         let input = KernelInput {
             tick: (2 << 32) | 1,
             seed: 3,
+            lineage: 0,
             generations: &[0, 0],
             reads: &reads,
             write_ids: &[],
@@ -230,6 +231,7 @@ mod tests {
         let input = KernelInput {
             tick: 0,
             seed: 0,
+            lineage: 0,
             generations: &[],
             reads: &[],
             write_ids: &[],
