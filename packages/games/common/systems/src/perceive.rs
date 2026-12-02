@@ -1,8 +1,11 @@
 //! Seeing and remembering things (D-78).
 //!
-//! A body with eyes sees things on its level within `sight` tiles,
-//! corners too, that neither rock nor anything solid stands between: things lying there, held there, and,
-//! within its reach, inside containers that are not locked against it.
+//! A body with eyes sees things within `sight` tiles, across, down and
+//! up through the levels, that neither rock nor anything solid stands
+//! between, nor a floor: a body sees another level only through air
+//! (D-89). It sees things lying there, held there, and, within its
+//! reach on its own level, inside containers that are not locked
+//! against it.
 //! By touch, with or without eyes, it knows what its own parts hold and
 //! what is inside what they hold. Each body that remembers anything, or
 //! has eyes, keeps a Recall of every thing it has seen: updated while it
@@ -16,7 +19,7 @@ use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, near};
 use common_components::rules::entity;
-use common_components::terrain::Terrain;
+use common_components::terrain::{Spot, Terrain};
 use common_components::{Lock, Recall, Tile, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,44 +41,38 @@ struct World<'a> {
 #[derive(Clone, Copy)]
 struct Senses {
     body: u32,
-    at: (i32, i32),
-    level: i32,
+    at: Spot,
     eyes: bool,
 }
 
 impl World<'_> {
-    /// Where a thing is: where what it hangs from walks or lies.
-    fn spot(&self, slot: u32) -> Option<(i32, i32)> {
+    /// Where a thing is: where what it hangs from walks or lies, and on
+    /// which level.
+    fn spot(&self, slot: u32) -> Option<Spot> {
         let (root, _) = self.links.root(slot);
         self.walkers
             .get(root)
             .map(Walker::read)
-            .map(|walker| (walker.x, walker.y))
+            .map(|walker| (walker.x, walker.y, walker.z))
             .or_else(|| {
                 self.tiles
                     .get(root)
                     .map(Tile::read)
-                    .map(|tile| (tile.x, tile.y))
+                    .map(|tile| (tile.x, tile.y, tile.z))
             })
     }
 
-    /// The level a thing is on: that of what it hangs from.
-    fn level(&self, slot: u32) -> i32 {
-        let (root, _) = self.links.root(slot);
-        self.walkers.get(root).map_or_else(
-            || self.tiles.get(root).map_or(0, |words| Tile::read(words).z),
-            |words| Walker::read(words).z,
-        )
-    }
-
-    /// Whether neither rock nor anything solid stands between two tiles
-    /// of `level`, not counting them.
-    fn clear(&self, from: (i32, i32), to: (i32, i32), level: i32) -> bool {
-        let (dx, dy) = (
-            i64::from(to.0).saturating_sub(i64::from(from.0)),
-            i64::from(to.1).saturating_sub(i64::from(from.1)),
+    /// Whether nothing blocks the sight between two tiles, not counting
+    /// them: neither rock nor anything solid on the line between, and,
+    /// where the line goes from one level to the next, no floor (D-89).
+    fn clear(&self, from: Spot, to: Spot) -> bool {
+        let delta = |a: i32, b: i32| i64::from(b).saturating_sub(i64::from(a));
+        let (dx, dy, dz) = (
+            delta(from.0, to.0),
+            delta(from.1, to.1),
+            delta(from.2, to.2),
         );
-        let steps = dx.abs().max(dy.abs());
+        let steps = dx.abs().max(dy.abs()).max(dz.abs());
         // The tile `i` of `steps` along, rounded to the nearest.
         let along = |start: i32, delta: i64, i: i64| {
             let twice = delta
@@ -85,18 +82,32 @@ impl World<'_> {
             let offset = twice.div_euclid(steps.saturating_mul(2).max(1));
             i32::try_from(i64::from(start).saturating_add(offset)).unwrap_or(start)
         };
-        (1..steps).all(|i| {
-            self.terrain
-                .open((along(from.0, dx, i), along(from.1, dy, i), level))
+        let point = |i: i64| {
+            (
+                along(from.0, dx, i),
+                along(from.1, dy, i),
+                along(from.2, dz, i),
+            )
+        };
+        let end = |at: Spot| at == from || at == to;
+        (1..=steps).all(|i| {
+            let (before, at) = (point(i.saturating_sub(1)), point(i));
+            // Down or up a level, through the upper tile's missing floor.
+            let upper = (at.0, at.1, before.2.min(at.2));
+            let level = before.2 == at.2
+                || (self.terrain.air(upper) && (end(upper) || self.terrain.open(upper)));
+            level && (end(at) || self.terrain.open(at))
         })
     }
 
     /// Whether `senses` would see a thing at `at`, if it were there.
-    fn in_view(&self, senses: Senses, at: (i32, i32)) -> bool {
+    fn in_view(&self, senses: Senses, at: Spot) -> bool {
+        let range = self.sight.unsigned_abs();
         senses.eyes
-            && at.0.abs_diff(senses.at.0) <= self.sight.unsigned_abs()
-            && at.1.abs_diff(senses.at.1) <= self.sight.unsigned_abs()
-            && self.clear(senses.at, at, senses.level)
+            && at.0.abs_diff(senses.at.0) <= range
+            && at.1.abs_diff(senses.at.1) <= range
+            && at.2.abs_diff(senses.at.2) <= range
+            && self.clear(senses.at, at)
     }
 
     /// Whether `senses` can look inside `container`: within reach, not
@@ -110,7 +121,9 @@ impl World<'_> {
                 alive(self.generations, lock.key) && self.links.root(lock.key.slot).0 == senses.body
             });
         unlocked
-            && self.spot(container).is_some_and(|at| near(at, senses.at))
+            && self.spot(container).is_some_and(|at| {
+                at.2 == senses.at.2 && near((at.0, at.1), (senses.at.0, senses.at.1))
+            })
             && self.sees(senses, container, depth)
     }
 
@@ -121,10 +134,7 @@ impl World<'_> {
         depth.checked_sub(1).is_some_and(|depth| match link.how {
             INSIDE => self.looks_into(senses, link.to.slot, depth),
             HELD if self.links.body(link.to.slot) == Some(senses.body) => true,
-            _ => {
-                self.level(thing) == senses.level
-                    && self.spot(thing).is_some_and(|at| self.in_view(senses, at))
-            }
+            _ => self.spot(thing).is_some_and(|at| self.in_view(senses, at)),
         })
     }
 }
@@ -137,12 +147,14 @@ impl CpuKernel for Perceive {
             [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
+        let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
+        terrain.refresh_air(kernel.read(8));
         let world = World {
             links: Links::new(attached.slots, attached.values, generations),
             walkers,
             tiles,
             locks,
-            terrain: Terrain::new(chunks, solids.slots, tiles, sizes, &[], None),
+            terrain,
             generations,
             sight,
         };
@@ -170,16 +182,7 @@ impl CpuKernel for Perceive {
                     .parts(body)
                     .iter()
                     .any(|&part| eyes.get(part).is_some());
-                let level = world.level(body);
-                Some((
-                    body,
-                    Senses {
-                        body,
-                        at,
-                        level,
-                        eyes,
-                    },
-                ))
+                Some((body, Senses { body, at, eyes }))
             })
             .collect();
         // What each body perceives now: every thing it sees or feels.
@@ -192,7 +195,8 @@ impl CpuKernel for Perceive {
         let mut seen: BTreeMap<(u32, u32), Recall> = BTreeMap::new();
         for (&body, &sense) in &senses {
             for &thing in &things {
-                let Some((x, y)) = world.spot(thing).filter(|_| world.sees(sense, thing, 8)) else {
+                let Some((x, y, z)) = world.spot(thing).filter(|_| world.sees(sense, thing, 8))
+                else {
                     continue;
                 };
                 let link = world.links.of(thing).unwrap_or_default();
@@ -206,6 +210,7 @@ impl CpuKernel for Perceive {
                     },
                     x,
                     y,
+                    z,
                     how: link.how,
                     seen: tick,
                     mine: false,
@@ -237,7 +242,7 @@ impl CpuKernel for Perceive {
                         || if memory.how == INSIDE {
                             world.looks_into(sense, memory.by.slot, 8)
                         } else {
-                            world.in_view(sense, (memory.x, memory.y))
+                            world.in_view(sense, (memory.x, memory.y, memory.z))
                         };
                     memory.gone |= looked;
                 }
@@ -264,7 +269,7 @@ mod tests {
     use crate::testing::system;
     use antwika_domain::command::Command;
     use antwika_test_kit::{column, run_system};
-    use common_components::Attached;
+    use common_components::{Air, Attached, Chunk};
     use std::collections::BTreeMap as Map;
 
     fn link(to: u32, how: u32) -> Vec<u32> {
@@ -286,6 +291,7 @@ mod tests {
             seen: 0,
             mine: what.generation == 1,
             gone: false,
+            z: 0,
         }
         .to_words()
     }
@@ -466,5 +472,102 @@ mod tests {
             matches!(&commands[..], [Command::Spawn(parts)] if Recall::read(&parts[0].1).what.slot == 7),
             "{commands:?}"
         );
+    }
+
+    #[test]
+    fn bodies_see_down_and_up_through_air_but_not_through_floors() {
+        // Body 0 at (2, 2) on level 0 sees with eye 1; level 0 has no
+        // floor at (4, 2) to (6, 2), over level 1. Coin 6 at (5, 2) on
+        // level 1 is seen through the hole; coin 7 at (2, 5) on level 1 is
+        // under the floor. Body 0 remembers coin 8 at (6, 2) on level 1,
+        // where it no longer is. Body 2 on level 1 at (5, 3) looks up
+        // through the hole at coin 9 on level 0.
+        let open = |z| {
+            let mut words = Chunk {
+                z,
+                ..Chunk::default()
+            }
+            .to_words();
+            words[4..].fill(0);
+            words
+        };
+        let mut air = Air::default().to_words();
+        air[3 + 2] = 0b111 << 4;
+        let walker = |x, y, z| {
+            Walker {
+                x,
+                y,
+                z,
+                ..Walker::default()
+            }
+            .to_words()
+        };
+        let tile = |x, y, z| Tile { x, y, z }.to_words();
+        let reads = [
+            column(0, &[(1, &[]), (3, &[])]),
+            column(
+                Walker::WORDS as u32,
+                &[(0, &walker(2, 2, 0)), (2, &walker(5, 3, 1))],
+            ),
+            column(
+                Tile::WORDS as u32,
+                &[
+                    (6, &tile(5, 2, 1)),
+                    (7, &tile(2, 5, 1)),
+                    (9, &tile(4, 2, 0)),
+                ],
+            ),
+            column(
+                Attached::WORDS as u32,
+                &[
+                    (1, &link(0, PART)),
+                    (3, &link(2, PART)),
+                    (6, &link(0, LOOSE)),
+                    (7, &link(0, LOOSE)),
+                    (8, &link(0, LOOSE)),
+                    (9, &link(0, LOOSE)),
+                ],
+            ),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+            column(Chunk::WORDS as u32, &[(30, &open(0)), (31, &open(1))]),
+            column(Air::WORDS as u32, &[(40, &air)]),
+        ];
+        let remembered = Recall {
+            z: 1,
+            ..Recall::read(&memory(0, Entity::new(8, 0), (6, 2), LOOSE, 0))
+        };
+        let mut writes = [column(
+            Recall::WORDS as u32,
+            &[(20, &remembered.to_words())],
+        )];
+        let config = Map::from([("sight".to_string(), 6)]);
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            100,
+            &config,
+        )
+        .unwrap();
+        let mut seen: Vec<(u32, u32, i32)> = Vec::new();
+        let mut despawned = 0;
+        for command in &commands {
+            match command {
+                Command::Spawn(parts) => {
+                    let recall = Recall::read(&parts[0].1);
+                    seen.push((recall.who.slot, recall.what.slot, recall.z));
+                }
+                _ => despawned += 1,
+            }
+        }
+        // Body 0 does not see coin 7 under the floor; body 2, on its level,
+        // does.
+        assert_eq!(
+            seen,
+            vec![(0, 6, 1), (0, 9, 0), (2, 6, 1), (2, 7, 1), (2, 9, 0)]
+        );
+        assert_eq!(despawned, 1, "coin 8 is not where it was remembered");
     }
 }

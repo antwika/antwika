@@ -1,10 +1,11 @@
 // What the body `who` remembers of the thing `what` (D-78): where it
-// last saw it, how it was attached then and to what (`by`), on which
+// last saw it, on level `z` (D-89), how it was attached then and to what (`by`), on which
 // tick, whether it is its own (`mine`), and whether it found it `gone`
 // from there since. The perceive system keeps memories, from what each
 // body sees and holds; a mind decides from them, not from the world.
-(name: "Recall", version: 1, fields: [
+(name: "Recall", version: 2, fields: [
     (name: "who", kind: Entity), (name: "what", kind: Entity), (name: "by", kind: Entity),
     (name: "x", kind: I32), (name: "y", kind: I32), (name: "how", kind: U32),
     (name: "seen", kind: U32), (name: "mine", kind: Bool), (name: "gone", kind: Bool),
+    (name: "z", kind: I32),
 ])
