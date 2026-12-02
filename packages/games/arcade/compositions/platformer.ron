@@ -1,0 +1,17 @@
+// The platformer: the left and right arrows (or A and D) run, the up
+// arrow, W or Space jumps.
+(
+    name: "platformer",
+    plugins: ["arcade_input", "arcade_platformer"],
+    schemas: "../data/schemas",
+    templates: "../data/templates",
+    appearance: Some("../data/platformer.appearance.ron"),
+    world: "../data/worlds/platformer.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "Space": 2, "a": 0, "d": 1, "w": 2},
+    systems: [
+        (name: "input"),
+        (name: "platformer", config: {"view": 32}),
+    ],
+)

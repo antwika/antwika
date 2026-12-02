@@ -1,0 +1,26 @@
+[package]
+name = "arcade-race"
+description = "The arcade games' race system, as a plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Exports the C entry point; on when built as a native plugin.
+export = []
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+arcade-components.workspace = true
+
+[dev-dependencies]
+antwika-ports.workspace = true
+antwika-test-kit.workspace = true
+
+[lints]
+workspace = true

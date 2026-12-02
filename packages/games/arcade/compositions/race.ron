@@ -1,0 +1,18 @@
+// The race: the up arrow (or W) speeds up, the down arrow (or S) brakes
+// and backs up, the left and right arrows (or A and D) steer. Three laps
+// against three rivals; the player's car is the red one.
+(
+    name: "race",
+    plugins: ["arcade_input", "arcade_race"],
+    schemas: "../data/schemas",
+    templates: "../data/templates",
+    appearance: Some("../data/race.appearance.ron"),
+    world: "../data/worlds/race.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "ArrowDown": 3, "a": 0, "d": 1, "w": 2, "s": 3},
+    systems: [
+        (name: "input"),
+        (name: "race"),
+    ],
+)

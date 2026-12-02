@@ -1,0 +1,15 @@
+// How the gems are drawn: the 8 by 8 board, each gem by its look (the
+// one under the cursor framed), over the board's color; below it the
+// score and the moves made.
+(
+    position: "Position",
+    tileset: "tilesets/arcade.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 8, 10)),
+    tiles: [
+        (component: "Gem", field: "look", values: ["gem-0", "gem-1", "gem-2", "gem-3", "gem-4", "gem-5", "gem-0-star", "gem-1-star", "gem-2-star", "gem-3-star", "gem-4-star", "gem-5-star", "gem-0-clear", "gem-1-clear", "gem-2-clear", "gem-3-clear", "gem-4-clear", "gem-5-clear", "gem-0-pick", "gem-1-pick", "gem-2-pick", "gem-3-pick", "gem-4-pick", "gem-5-pick", "gem-0-star-pick", "gem-1-star-pick", "gem-2-star-pick", "gem-3-star-pick", "gem-4-star-pick", "gem-5-star-pick", "gem-0-clear-pick", "gem-1-clear-pick", "gem-2-clear-pick", "gem-3-clear-pick", "gem-4-clear-pick", "gem-5-clear-pick", "gem-0-held", "gem-1-held", "gem-2-held", "gem-3-held", "gem-4-held", "gem-5-held", "gem-0-star-held", "gem-1-star-held", "gem-2-star-held", "gem-3-star-held", "gem-4-star-held", "gem-5-star-held", "gem-0-clear-held", "gem-1-clear-held", "gem-2-clear-held", "gem-3-clear-held", "gem-4-clear-held", "gem-5-clear-held"]),
+        (component: "Icon", field: "kind", values: ["star", "swap"]),
+        (component: "Readout", field: "glyph", values: ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"]),
+    ],
+    background: (36, 34, 56),
+)

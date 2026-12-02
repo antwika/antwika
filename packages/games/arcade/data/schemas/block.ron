@@ -1,0 +1,3 @@
+// A solid tile of a platformer level: 0 grass, 1 soil, 2 masonry, 3 a
+// crate with a coin in it, 4 a spent crate, 5 a stone slab.
+(name: "Block", version: 1, fields: [(name: "kind", kind: U32)])

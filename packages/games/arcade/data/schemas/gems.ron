@@ -1,0 +1,11 @@
+// The match-three game: `started` 1 once the board is filled; `phase` 0
+// waiting for a move, 1 swapping, 2 swapping back, 3 clearing, 4 falling;
+// `timer` counts the phase down; the score, moves made, the chain of
+// clears one move set off; the cursor, `picked` 1 while its gem is picked
+// up; and the two cells of the last swap.
+(name: "Gems", version: 1, fields: [
+    (name: "started", kind: U32), (name: "phase", kind: U32), (name: "timer", kind: U32),
+    (name: "score", kind: U32), (name: "moves", kind: U32), (name: "chain", kind: U32),
+    (name: "cursor_x", kind: I32), (name: "cursor_y", kind: I32), (name: "picked", kind: U32),
+    (name: "from_x", kind: I32), (name: "from_y", kind: I32), (name: "to_x", kind: I32), (name: "to_y", kind: I32),
+])

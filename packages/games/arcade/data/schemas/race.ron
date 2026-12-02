@@ -1,0 +1,8 @@
+// The race: `started` 1 once the cars know where they start, `phase` 0
+// the countdown, 1 racing, 2 over; `timer` counts the countdown up and
+// the end down; the player's time in ticks; cars finished; and the laps
+// of a race.
+(name: "Race", version: 1, fields: [
+    (name: "started", kind: U32), (name: "phase", kind: U32), (name: "timer", kind: U32),
+    (name: "time", kind: U32), (name: "finished", kind: U32), (name: "laps", kind: U32),
+])

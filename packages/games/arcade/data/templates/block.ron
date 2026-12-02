@@ -1,0 +1,5 @@
+// One tile of a platformer level; give the kind when placing it.
+(
+    name: "block",
+    entities: [(id: "tile", components: {"Block": {}, "Level": {}, "Position": {"x": X(0), "y": Y(0)}})],
+)

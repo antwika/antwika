@@ -634,3 +634,593 @@ mod colony {
         assert_eq!(readout(&world, 1), count(&world, "Food").to_string());
     }
 }
+
+mod platformer {
+    use super::*;
+
+    /// A level from a map, its first row at y 1: G grass, M masonry, C a
+    /// crate, o a coin, e a beetle, @ the hero, | the goal.
+    fn level(map: &[&str]) -> String {
+        let mut entities = vec![
+            r#"(id: "keyboard", components: {"Held": {"bits": Int(0)}})"#.to_string(),
+            r#"(id: "game", components: {"Platformer": {}})"#.to_string(),
+        ];
+        for (row, line) in map.iter().enumerate() {
+            for (column, tile) in line.chars().enumerate() {
+                let components = match tile {
+                    'G' => r#""Block": {"kind": Int(0)}"#,
+                    'M' => r#""Block": {"kind": Int(2)}"#,
+                    'C' => r#""Block": {"kind": Int(3)}"#,
+                    'o' => r#""Coin": {}"#,
+                    'e' => r#""Crawler": {}"#,
+                    '@' => r#""Hero": {}"#,
+                    '|' => r#""Goal": {}"#,
+                    _ => continue,
+                };
+                entities.push(format!(
+                    r#"(id: "tile-{column}-{row}", at: ({column}, {y}), components: {{{components}, "Level": {{}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#,
+                    y = row + 1
+                ));
+            }
+        }
+        format!(
+            r#"(name: "platformer", entities: [{}], instances: [(id: "coins", template: "readout", at: (2, 0), repeat: Some((columns: 3, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}})])"#,
+            entities.join(", ")
+        )
+    }
+
+    /// Started, phase, timer, lives, coins, banked, clears and camera.
+    fn game(world: &World) -> Vec<u32> {
+        values(world, "Platformer")[0].1.clone()
+    }
+
+    /// The hero's tile in the level, and its pose.
+    fn hero(world: &World) -> ((i32, i32), u32) {
+        let (slot, hero) = values(world, "Hero")[0].clone();
+        let (x, y) = position(world, slot);
+        ((x + game(world)[7] as i32, y), hero[4])
+    }
+
+    fn crawlers(world: &World) -> Vec<u32> {
+        values(world, "Crawler")
+            .iter()
+            .map(|(_, value)| value[4])
+            .collect()
+    }
+
+    #[test]
+    fn the_hero_runs_and_jumps_while_the_level_scrolls_along() {
+        let (world, schedule) = start("platformer", None);
+        let world = run(
+            world,
+            &schedule,
+            vec![key(0, 1, true), key(60, 1, false)],
+            60,
+        );
+        assert!(matches!(hero(&world).1, 0 | 2), "runs right");
+        // Let go, it slows to a stop.
+        let world = run(world, &schedule, vec![], 30);
+        let ((x, y), pose) = hero(&world);
+        let camera = game(&world)[7] as i32;
+        assert!(x > 8 && y == 13, "ran to {x}");
+        assert_eq!(pose, 0);
+        // The view keeps the hero a third of the way in, and the level
+        // moves under it.
+        assert_eq!(camera, x - 32 / 3);
+        let grass = values(&world, "Level")
+            .into_iter()
+            .find(|(_, level)| level == &[0, 14])
+            .unwrap()
+            .0;
+        assert_eq!(position(&world, grass), (-camera, 14));
+        // Held, a jump goes higher than tapped.
+        let peak = |mut world: World, release: u64| {
+            let mut top = 13;
+            let tick = world.tick();
+            world.push_inputs(vec![key(tick, 2, true), key(tick + release, 2, false)]);
+            for _ in 0..70 {
+                world = run(world, &schedule, vec![], 1);
+                top = top.min(hero(&world).0.1);
+            }
+            (top, hero(&world))
+        };
+        let (high, (landed, pose)) = peak(world.clone(), 30);
+        let (low, _) = peak(world, 2);
+        assert!(high < low && low < 13, "{high} {low}");
+        assert_eq!((landed, pose), ((x, 13), 0), "back on the ground");
+    }
+
+    #[test]
+    fn coins_and_crates_hit_from_below_pay_a_coin_each() {
+        let map = [
+            "..........",
+            "..C.......",
+            "..........",
+            "..o.......",
+            "..@......e",
+            "GGGGGGGGGG",
+        ];
+        let (world, schedule) = start("platformer", Some(&level(&map)));
+        let world = run(
+            world,
+            &schedule,
+            vec![key(1, 2, true), key(40, 2, false)],
+            80,
+        );
+        assert_eq!(game(&world)[4], 2);
+        assert_eq!(readout(&world, 0), "2");
+        assert!(
+            values(&world, "Block")
+                .iter()
+                .any(|(_, block)| block == &[4])
+        );
+        let (slot, _) = values(&world, "Coin")[0].clone();
+        assert!(position(&world, slot).1 < -100, "a coin taken is hidden");
+        // Hurt by the beetle, the hero starts the level over: the coins
+        // and the crate's coin are back.
+        let world = run(world, &schedule, vec![], 200);
+        assert_eq!(game(&world)[3..5], [2, 0]);
+        assert!(
+            values(&world, "Block")
+                .iter()
+                .any(|(_, block)| block == &[3])
+        );
+    }
+
+    #[test]
+    fn a_beetle_stomped_from_above_is_squashed_and_gone() {
+        let map = [
+            "..........",
+            "..........",
+            "....@.....",
+            "....e.....",
+            "GGGGGGGGGG",
+        ];
+        let (world, schedule) = start("platformer", Some(&level(&map)));
+        let world = run(world, &schedule, vec![], 12);
+        assert_eq!(crawlers(&world), vec![2]);
+        assert_eq!(values(&world, "Crawler")[0].1[6], 2, "drawn flat");
+        let world = run(world, &schedule, vec![], 40);
+        assert_eq!(crawlers(&world), vec![3]);
+        assert_eq!(game(&world)[1..4], [0, 0, 3], "unhurt");
+    }
+
+    #[test]
+    fn beetles_hurt_from_the_side_and_three_hurts_end_the_game() {
+        let map = ["@.........", "o.....e...", "GGGGGGGGGG"];
+        let (world, schedule) = start("platformer", Some(&level(&map)));
+        let world = run(world, &schedule, vec![], 20);
+        assert_eq!(game(&world)[4], 1, "fell through a coin");
+        let mut world = run(world, &schedule, vec![], 160);
+        assert_eq!((game(&world)[1], hero(&world).1), (1, 6), "hurt");
+        let mut lives = vec![3];
+        for _ in 0..12 {
+            world = run(world, &schedule, vec![], 60);
+            lives.push(game(&world)[3]);
+        }
+        lives.dedup();
+        assert_eq!(lives[..4], [3, 2, 1, 3], "the game starts over");
+        assert_eq!(crawlers(&world), vec![1], "the beetle is back");
+    }
+
+    #[test]
+    fn the_goal_clears_the_level_and_keeps_the_coins() {
+        let map = ["@o.|......", "GGGGGGGGGG"];
+        let (world, schedule) = start("platformer", Some(&level(&map)));
+        // Left at the start of the level goes nowhere.
+        let world = run(
+            world,
+            &schedule,
+            vec![key(1, 0, true), key(10, 0, false)],
+            10,
+        );
+        assert_eq!(hero(&world).0, (0, 1));
+        let world = run(
+            world,
+            &schedule,
+            vec![key(10, 1, true), key(40, 1, false)],
+            40,
+        );
+        assert_eq!((game(&world)[1], hero(&world).1), (2, 7), "cheering");
+        let world = run(world, &schedule, vec![], 130);
+        let state = game(&world);
+        assert_eq!((state[4], state[5], state[6]), (1, 1, 1));
+        assert_eq!(values(&world, "Coin")[0].1, vec![0], "the coin is back");
+    }
+
+    #[test]
+    fn falling_off_the_level_hurts_and_beetles_turn_at_walls_and_ledges() {
+        let map = [
+            "......M.e.",
+            "......MMMM",
+            "....e.....",
+            "@.........",
+            "GG........",
+        ];
+        let (world, schedule) = start("platformer", Some(&level(&map)));
+        let mut world = world;
+        let mut seen = vec![];
+        for _ in 0..150 {
+            world = run(world, &schedule, vec![], 1);
+            let vx = values(&world, "Crawler")[0].1[2].cast_signed();
+            seen.push(vx.signum());
+        }
+        seen.dedup();
+        assert_eq!(
+            seen[..4],
+            [0, -1, 1, -1],
+            "woke, turned at the wall, then the ledge"
+        );
+        let tick = world.tick();
+        let world = run(world, &schedule, vec![key(tick, 1, true)], 90);
+        assert_eq!(crawlers(&world)[1], 3, "fell off the level");
+        assert_eq!(game(&world)[1], 1, "and so did the hero");
+    }
+}
+
+mod race {
+    use super::*;
+
+    /// A race from a map: # tarmac, . grass, B a barrier, digits the
+    /// waypoints in order, P the player's car and R a rival's, both on
+    /// tarmac.
+    fn track(map: &[&str], laps: u32) -> String {
+        let mut entities = vec![
+            r#"(id: "keyboard", components: {"Held": {"bits": Int(0)}})"#.to_string(),
+            format!(r#"(id: "race", components: {{"Race": {{"laps": Int({laps})}}}})"#),
+        ];
+        let mut rivals = 0;
+        for (y, line) in map.iter().enumerate() {
+            for (x, tile) in line.chars().enumerate() {
+                let components = match tile {
+                    '.' => r#""Ground": {}"#.to_string(),
+                    'B' => r#""Wall": {}"#.to_string(),
+                    'P' => r#""Car": {}, "Level": {}"#.to_string(),
+                    'R' => {
+                        rivals += 1;
+                        format!(r#""Car": {{"driver": Int({rivals})}}, "Level": {{}}"#)
+                    }
+                    '0'..='9' => format!(r#""Waypoint": {{"order": Int({tile})}}"#),
+                    _ => continue,
+                };
+                entities.push(format!(
+                    r#"(id: "tile-{x}-{y}", at: ({x}, {y}), components: {{{components}, "Position": {{"x": X(0), "y": Y(0)}}}})"#
+                ));
+            }
+        }
+        entities.push(r#"(id: "lamp", at: (0, 9), components: {"Lamp": {"index": Int(0)}, "Position": {"x": X(0), "y": Y(0)}})"#.to_string());
+        format!(
+            r#"(name: "race", entities: [{}], instances: [
+                (id: "time", template: "readout", at: (0, 10), repeat: Some((columns: 3, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}}),
+                (id: "lap", template: "readout", at: (4, 10), set: {{"Readout": {{"source": Int(1)}}}}),
+                (id: "place", template: "readout", at: (6, 10), set: {{"Readout": {{"source": Int(2)}}}}),
+            ])"#,
+            entities.join(", ")
+        )
+    }
+
+    /// Phase, timer, time and cars finished.
+    fn race(world: &World) -> Vec<u32> {
+        values(world, "Race")[0].1[1..5].to_vec()
+    }
+
+    /// A car's values: x, y, speed, heading, wait, stuck, lap, next,
+    /// place, driver and look.
+    fn car(world: &World, driver: u32) -> Vec<u32> {
+        values(world, "Car")
+            .into_iter()
+            .map(|(_, car)| car)
+            .find(|car| car[8 + 1] == driver)
+            .unwrap()
+    }
+
+    fn speed(car: &[u32]) -> i32 {
+        car[2].cast_signed()
+    }
+
+    #[test]
+    fn the_lights_count_down_and_then_the_rivals_race_three_laps() {
+        let (world, schedule) = start("race", None);
+        let lamps = |world: &World| -> Vec<u32> {
+            by_place(world, "Lamp").iter().map(|lamp| lamp[1]).collect()
+        };
+        let world = run(world, &schedule, vec![], 70);
+        assert_eq!(lamps(&world), vec![1, 0, 0]);
+        let world = run(world, &schedule, vec![], 140);
+        assert_eq!(lamps(&world), vec![1, 1, 1]);
+        assert_eq!(speed(&car(&world, 1)), 0, "nobody starts early");
+        let world = run(world, &schedule, vec![], 40);
+        assert_eq!((race(&world)[0], lamps(&world)), (1, vec![2, 2, 2]));
+        let world = run(world, &schedule, vec![], 60);
+        assert_eq!(lamps(&world), vec![0, 0, 0]);
+        // Unplayed, the player watches the rivals finish one by one.
+        let world = run(world, &schedule, vec![], 2400);
+        let places: Vec<u32> = (1..4).map(|driver| car(&world, driver)[8]).collect();
+        let mut sorted = places.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, vec![1, 2, 3], "{places:?}");
+        assert_eq!(race(&world)[3], 3);
+        assert_eq!(readout(&world, 1), "1", "the player's lap");
+        assert_eq!(readout(&world, 2), "4", "and place");
+        assert_eq!(readout(&world, 0), (race(&world)[2] / 60).to_string());
+    }
+
+    #[test]
+    fn the_player_speeds_up_steers_brakes_and_backs_up() {
+        let (world, schedule) = start("race", None);
+        let world = run(world, &schedule, vec![key(241, 2, true)], 300);
+        let ahead = car(&world, 0);
+        assert!(speed(&ahead) > 6000, "{}", speed(&ahead));
+        assert_eq!(ahead[10], 0, "drawn red, heading east");
+        let world = run(
+            world,
+            &schedule,
+            vec![key(300, 1, true), key(303, 1, false)],
+            10,
+        );
+        assert_eq!(car(&world, 0)[3], 1, "one step right");
+        let world = run(world, &schedule, vec![key(310, 2, false)], 10);
+        let coasting = speed(&car(&world, 0));
+        assert!(coasting < speed(&ahead) && coasting > 0);
+        let world = run(world, &schedule, vec![key(320, 3, true)], 120);
+        assert!(speed(&car(&world, 0)) < 0, "backing up");
+    }
+
+    #[test]
+    fn grass_slows_a_car_and_barriers_bounce_it_back() {
+        let map = ["P.........B", "BBBBBBBBBBB", "R....B.0...", "BBBBBBBBBBB"];
+        let (world, schedule) = start("race", Some(&track(&map, 3)));
+        let world = run(world, &schedule, vec![key(241, 2, true)], 360);
+        let player = car(&world, 0);
+        assert!(speed(&player) <= 5243, "held back on the grass");
+        // Into the barrier at the end of the grass: thrown back.
+        let world = run(world, &schedule, vec![], 600);
+        assert!(car(&world, 0)[0].cast_signed() < 10 << 16);
+        // The rival, its waypoint beyond a barrier, keeps backing off.
+        let rival = car(&world, 1);
+        assert!(rival[0].cast_signed() < 5 << 16, "{rival:?}");
+    }
+
+    #[test]
+    fn the_player_finishing_ends_the_race_which_starts_over() {
+        // One lap: past the finish (waypoint 1), back to waypoint 0, and
+        // over the finish again.
+        let map = ["##P#####0#####1####"];
+        let (mut world, schedule) = start("race", Some(&track(&map, 1)));
+        world = run(world, &schedule, vec![key(241, 2, true)], 242);
+        let mut backing = false;
+        while race(&world)[0] == 1 {
+            let next = car(&world, 0)[7];
+            let tick = world.tick();
+            if next == 0 && !backing {
+                world.push_inputs(vec![key(tick, 2, false), key(tick, 3, true)]);
+                backing = true;
+            } else if next == 1 && backing {
+                world.push_inputs(vec![key(tick, 3, false), key(tick, 2, true)]);
+                backing = false;
+            }
+            world = run(world, &schedule, vec![], 1);
+            assert!(world.tick() < 3000, "never finished");
+        }
+        let finished = car(&world, 0);
+        assert_eq!((finished[6], finished[8]), (1, 1));
+        assert_eq!(readout(&world, 2), "1");
+        let time = race(&world)[2];
+        // Coasting, then the race starts over.
+        let world = run(world, &schedule, vec![], 299);
+        assert_eq!(race(&world)[..3], [2, 1, time]);
+        let world = run(world, &schedule, vec![], 1);
+        assert_eq!(race(&world), vec![0, 0, 0, 0]);
+        let home = car(&world, 0);
+        assert_eq!(
+            (home[0], home[1], home[7], home[8]),
+            ((2 << 16) + (1 << 15), 1 << 15, 1, 0)
+        );
+    }
+}
+
+mod gems {
+    use super::*;
+
+    type Board = [[Option<u32>; 8]; 8];
+
+    /// A started game on a board of kind digits, `*` before a digit for a
+    /// star; `phase` 4 lets it settle first.
+    fn game_on(rows: [&str; 8], phase: u32) -> String {
+        let mut entities = vec![format!(
+            r#"(id: "game", components: {{"Gems": {{"started": Int(1), "phase": Int({phase}), "timer": Int(1)}}}})"#
+        )];
+        for (y, row) in rows.iter().enumerate() {
+            let mut star = 0;
+            let mut x = 0;
+            for c in row.chars() {
+                if c == '*' {
+                    star = 1;
+                    continue;
+                }
+                entities.push(format!(
+                    r#"(id: "gem-{x}-{y}", at: ({x}, {y}), components: {{"Gem": {{"kind": Int({c}), "star": Int({star})}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#
+                ));
+                (star, x) = (0, x + 1);
+            }
+        }
+        format!(
+            r#"(name: "gems", entities: [{}], instances: [(id: "score", template: "readout", at: (2, 8), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}})])"#,
+            entities.join(", ")
+        )
+    }
+
+    /// Phase, timer, score, moves, chain, cursor x and y, and picked.
+    fn game(world: &World) -> Vec<u32> {
+        values(world, "Gems")[0].1[1..9].to_vec()
+    }
+
+    fn board(world: &World) -> Board {
+        let mut board = [[None; 8]; 8];
+        for (slot, gem) in values(world, "Gem") {
+            let (x, y) = position(world, slot);
+            if (0..8).contains(&x) && (0..8).contains(&y) {
+                board[y as usize][x as usize] = Some(gem[0]);
+            }
+        }
+        board
+    }
+
+    fn has_line(board: &Board) -> bool {
+        (0..8).any(|a| {
+            (0..6).any(|b| {
+                let across = (0..3).map(|i| board[a][b + i]).collect::<Vec<_>>();
+                let down = (0..3).map(|i| board[b + i][a]).collect::<Vec<_>>();
+                [across, down]
+                    .iter()
+                    .any(|run| run[0].is_some() && run.iter().all(|kind| *kind == run[0]))
+            })
+        })
+    }
+
+    /// The first swap, cell and direction (1 right, 3 down), that makes a
+    /// line or, with `lines` false, does not.
+    fn swap(board: &Board, lines: bool) -> ((usize, usize), u32) {
+        (0..8)
+            .flat_map(|y| (0..8).flat_map(move |x| [((x, y), 1), ((x, y), 3)]))
+            .find(|&((x, y), direction)| {
+                let (nx, ny) = if direction == 1 {
+                    (x + 1, y)
+                } else {
+                    (x, y + 1)
+                };
+                if nx > 7 || ny > 7 {
+                    return false;
+                }
+                let mut swapped = *board;
+                swapped[y][x] = board[ny][nx];
+                swapped[ny][nx] = board[y][x];
+                has_line(&swapped) == lines
+            })
+            .unwrap()
+    }
+
+    /// Presses keys one a tick, then runs `after` more ticks.
+    fn press(
+        mut world: World,
+        schedule: &antwika_use_cases::wiring::Schedule,
+        keys: &[u32],
+        after: u64,
+    ) -> World {
+        for &kind in keys {
+            let tick = world.tick();
+            world = run(world, schedule, vec![key(tick, kind, true)], 1);
+        }
+        run(world, schedule, vec![], after)
+    }
+
+    /// The presses that move the cursor from the corner to `(x, y)`.
+    fn to(x: usize, y: usize) -> Vec<u32> {
+        [vec![1; x], vec![3; y]].concat()
+    }
+
+    #[test]
+    fn the_board_fills_up_without_lines_and_waits_for_a_move() {
+        let (world, schedule) = start("gems", None);
+        let world = run(world, &schedule, vec![], 100);
+        let board = board(&world);
+        assert!(board.iter().flatten().all(Option::is_some), "full");
+        assert!(!has_line(&board));
+        assert_eq!(game(&world)[..4], [0, 0, 0, 0]);
+        let under = values(&world, "Gem")
+            .into_iter()
+            .find(|(slot, _)| position(&world, *slot) == (0, 0))
+            .unwrap()
+            .1;
+        assert_eq!(under[3], under[0] + 18, "framed by the cursor");
+    }
+
+    #[test]
+    fn a_swap_without_a_line_goes_back_and_one_with_a_line_scores() {
+        let (world, schedule) = start("gems", None);
+        let world = run(world, &schedule, vec![], 100);
+        let before = board(&world);
+        // Off the board, a picked gem stays put; picked twice, it is put
+        // down again.
+        let world = press(world, &schedule, &[4, 0, 2, 4, 4], 0);
+        assert_eq!(game(&world)[5..], [0, 0, 1]);
+        let world = press(world, &schedule, &[4], 0);
+        assert_eq!(game(&world)[7], 0);
+        let ((x, y), direction) = swap(&before, false);
+        let world = press(
+            world,
+            &schedule,
+            &[to(x, y), vec![4, direction]].concat(),
+            3,
+        );
+        assert_eq!(game(&world)[0], 1, "swapping");
+        let world = run(world, &schedule, vec![], 20);
+        assert_eq!(board(&world), before, "swapped back");
+        assert_eq!(game(&world)[..4], [0, 0, 0, 0]);
+        // Back to the corner, then a swap that lines up.
+        let ((x2, y2), direction) = swap(&before, true);
+        let home = [vec![0; x], vec![2; y]].concat();
+        let world = press(
+            world,
+            &schedule,
+            &[home, to(x2, y2), vec![4, direction]].concat(),
+            300,
+        );
+        let state = game(&world);
+        assert_eq!((state[0], state[3]), (0, 1));
+        assert!(state[2] >= 30, "{state:?}");
+        assert_eq!(readout(&world, 0), state[2].to_string());
+        assert!(!has_line(&board(&world)));
+    }
+
+    #[test]
+    fn a_star_in_a_line_clears_its_row_and_column() {
+        let rows = [
+            "01234501", "23450123", "45012345", "01234501", "23450123", "45012345", "01*53450",
+            "55400123",
+        ];
+        let (world, schedule) = start("gems", Some(&game_on(rows, 0)));
+        let world = press(world, &schedule, &[to(2, 6), vec![4, 3]].concat(), 8);
+        let state = game(&world);
+        assert_eq!((state[0], state[2], state[3]), (3, 150, 1));
+        let clearing = values(&world, "Gem")
+            .iter()
+            .filter(|(_, gem)| gem[2] == 1)
+            .count();
+        assert_eq!(clearing, 15, "the row and the column");
+    }
+
+    #[test]
+    fn four_in_a_line_leave_a_star_and_falling_gems_carry_the_chain_on() {
+        // The 5 swapped down makes four 5s; the 3 above them then falls
+        // in beside two more.
+        let rows = [
+            "01234501", "23450123", "45012345", "01234501", "23450123", "45012345", "01534501",
+            "55453301",
+        ];
+        let (world, schedule) = start("gems", Some(&game_on(rows, 0)));
+        let mut world = press(world, &schedule, &[to(2, 6), vec![4, 3]].concat(), 0);
+        let mut chain = 0;
+        for _ in 0..200 {
+            world = run(world, &schedule, vec![], 1);
+            chain = chain.max(game(&world)[4]);
+        }
+        assert!(chain >= 2, "a second line fell into place");
+        assert!(game(&world)[2] >= 90, "{:?}", game(&world));
+        assert!(values(&world, "Gem").iter().any(|(_, gem)| gem[1] == 1));
+    }
+
+    #[test]
+    fn a_board_without_a_move_is_shuffled() {
+        let rows = [
+            "01010101", "23232323", "01010101", "23232323", "01010101", "23232323", "01010101",
+            "23232323",
+        ];
+        let (world, schedule) = start("gems", Some(&game_on(rows, 4)));
+        let world = run(world, &schedule, vec![], 2);
+        let board = board(&world);
+        assert_eq!(game(&world)[0], 0);
+        assert!(!has_line(&board));
+        swap(&board, true);
+    }
+}

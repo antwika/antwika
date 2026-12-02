@@ -1,0 +1,2 @@
+// A coin to pick up; `taken` is 1 once picked up.
+(name: "Coin", version: 1, fields: [(name: "taken", kind: U32)])

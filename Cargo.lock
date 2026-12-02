@@ -102,9 +102,12 @@ dependencies = [
  "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
+ "arcade-gems",
  "arcade-idle",
  "arcade-input",
+ "arcade-platformer",
  "arcade-pong",
+ "arcade-race",
  "arcade-snake",
  "arcade-sudoku",
  "logic-gates-nand",
@@ -167,9 +170,12 @@ dependencies = [
  "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
+ "arcade-gems",
  "arcade-idle",
  "arcade-input",
+ "arcade-platformer",
  "arcade-pong",
+ "arcade-race",
  "arcade-snake",
  "arcade-sudoku",
  "logic-gates-nand",
@@ -233,9 +239,12 @@ dependencies = [
  "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
+ "arcade-gems",
  "arcade-idle",
  "arcade-input",
+ "arcade-platformer",
  "arcade-pong",
+ "arcade-race",
  "arcade-snake",
  "arcade-sudoku",
  "logic-gates-nand",
@@ -355,9 +364,12 @@ dependencies = [
  "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
+ "arcade-gems",
  "arcade-idle",
  "arcade-input",
+ "arcade-platformer",
  "arcade-pong",
+ "arcade-race",
  "arcade-snake",
  "arcade-sudoku",
  "console_error_panic_hook",
@@ -424,6 +436,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "arcade-gems"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
 name = "arcade-idle"
 version = "0.1.0"
 dependencies = [
@@ -446,7 +469,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "arcade-platformer"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
 name = "arcade-pong"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
+name = "arcade-race"
 version = "0.1.0"
 dependencies = [
  "antwika-abi",

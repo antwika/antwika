@@ -1,0 +1,5 @@
+// A coin in a platformer level.
+(
+    name: "coin",
+    entities: [(id: "coin", components: {"Coin": {}, "Level": {}, "Position": {"x": X(0), "y": Y(0)}})],
+)

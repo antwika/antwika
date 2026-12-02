@@ -1,0 +1,9 @@
+// A gem on the match-three board: its `kind` (one of six), `star` 1 for
+// a star gem, made by matching four or more, which clears its row and
+// column when it is cleared itself; `state` 0 resting, 1 being cleared;
+// and `look`, how it is drawn: the kind, plus 6 for a star or 12 being
+// cleared, plus 18 under the cursor or 36 picked up.
+(name: "Gem", version: 1, fields: [
+    (name: "kind", kind: U32), (name: "star", kind: U32),
+    (name: "state", kind: U32), (name: "look", kind: U32),
+])

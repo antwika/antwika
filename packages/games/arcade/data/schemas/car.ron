@@ -1,0 +1,13 @@
+// A racing car: its middle and speed in tiles as fixed point; `heading`
+// one of 16 directions clockwise from east; `wait` ticks before it can
+// steer again; `stuck` ticks a rival backs off a barrier it ran into;
+// the lap it is on and the next waypoint it heads for;
+// `place` its finishing place, 0 while racing; `driver` 0 for the player,
+// otherwise a rival; and `look`, how it is drawn: the driver's color
+// times 8 plus the nearest of 8 directions.
+(name: "Car", version: 1, fields: [
+    (name: "x", kind: Fx), (name: "y", kind: Fx), (name: "speed", kind: Fx),
+    (name: "heading", kind: U32), (name: "wait", kind: U32), (name: "stuck", kind: U32), (name: "lap", kind: U32),
+    (name: "next", kind: U32), (name: "place", kind: U32), (name: "driver", kind: U32),
+    (name: "look", kind: U32),
+])

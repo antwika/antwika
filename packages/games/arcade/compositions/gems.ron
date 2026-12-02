@@ -1,0 +1,14 @@
+// Match three: the arrows (or W, A, S and D) move the cursor, Space
+// picks the gem under it up, and an arrow then swaps it.
+(
+    name: "gems",
+    plugins: ["arcade_gems"],
+    schemas: "../data/schemas",
+    templates: "../data/templates",
+    appearance: Some("../data/gems.appearance.ron"),
+    world: "../data/worlds/gems.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "ArrowDown": 3, "a": 0, "d": 1, "w": 2, "s": 3, "Space": 4},
+    systems: [(name: "gems")],
+)

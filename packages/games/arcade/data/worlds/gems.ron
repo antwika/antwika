@@ -1,0 +1,14 @@
+// Match three: the board fills itself on the first tick; below it the
+// score and the moves made.
+(
+    name: "gems",
+    entities: [
+        (id: "game", components: {"Gems": {}}),
+        (id: "score-icon", at: (0, 8), components: {"Icon": {"kind": Int(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "moves-icon", at: (0, 9), components: {"Icon": {"kind": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+    ],
+    instances: [
+        (id: "score", template: "readout", at: (2, 8), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}}),
+        (id: "moves", template: "readout", at: (2, 9), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}}),
+    ],
+)

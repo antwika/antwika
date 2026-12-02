@@ -1,0 +1,4 @@
+// A point on a race track's racing line, in the order cars pass them;
+// the last is on the finish line. Rivals steer for the next one, and a
+// lap counts only when a car has passed them all.
+(name: "Waypoint", version: 1, fields: [(name: "order", kind: U32)])

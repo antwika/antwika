@@ -1,0 +1,3 @@
+// A tile of a race field drawn over the tarmac: 0 grass, 1 the finish
+// line, 2 a tree on the grass. Grass and trees slow a car down.
+(name: "Ground", version: 1, fields: [(name: "kind", kind: U32)])

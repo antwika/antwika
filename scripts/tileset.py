@@ -425,7 +425,387 @@ COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink",
     ("stone", stone()),
 ]
 
-ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY
+def sprite(rows, palette):
+    assert len(rows) == SIZE and all(len(row) == SIZE for row in rows), rows
+    return [[palette.get(c, (0, 0, 0, 0)) for c in row] for row in rows]
+
+
+def mirrored(tile):
+    return [list(reversed(row)) for row in tile]
+
+
+HERO_COLORS = {"o": (232, 132, 44, 255), "w": (250, 240, 225, 255), "k": (44, 30, 26, 255),
+               "t": (40, 172, 168, 255), "b": (112, 72, 42, 255)}
+HERO_HEAD = [
+    "................",
+    "...kk.....kk....",
+    "..kook...kook...",
+    "..koookkkoook...",
+    "..kooooooooook..",
+    "..kooooooowkok..",
+    "..koowwwwwwwwkk.",
+    "...kowwwwwwwkk..",
+    "....kkkkkkkkk...",
+    "...ktttttttttk..",
+    "..koktwwwwwkok..",
+    "..koowwwwwwook..",
+    "...kowwwwwwok...",
+]
+HERO_LEGS = {
+    "stand": ["....kookkook....", "....kbbkkbbk....", "....kkk..kkk...."],
+    "run": ["...kook..kook...", "..kbbk....kbbk..", "..kkk......kkk.."],
+    "jump": ["....kookkook....", "...kbbkkkkbbk...", "................"],
+}
+
+
+def hero(legs, cheer=False):
+    rows = HERO_HEAD + HERO_LEGS[legs]
+    if cheer:
+        rows = [row[:1] + "ko" + row[3:13] + "ok" + row[15:] if 6 <= y <= 9 else row for y, row in enumerate(rows)]
+    return sprite(rows, HERO_COLORS)
+
+
+def beetle(frame):
+    tile = blank()
+    shell, shine, dark = (130, 70, 170, 255), (190, 140, 230, 255), (50, 26, 66, 255)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            dx, dy = (x + 0.5 - 8) / 7, (y + 0.5 - 12) / 7.5
+            if y < 12 and dx * dx + dy * dy <= 1:
+                tile[y][x] = dark if dx * dx + dy * dy > 0.78 else shell
+    for x, y in [(5, 7), (6, 6), (7, 6)]:
+        tile[y][x] = shine
+    for x in (9, 12):
+        tile[9][x] = (250, 250, 250, 255)
+        tile[10][x] = (20, 20, 20, 255)
+    feet = [(3, 4), (11, 12)] if frame == 0 else [(4, 5), (10, 11)]
+    for pair in feet:
+        for x in pair:
+            tile[12][x] = tile[13][x] = dark
+    return tile
+
+
+def flat_beetle():
+    tile = blank()
+    for y in range(11, 14):
+        for x in range(2, 14):
+            tile[y][x] = (130, 70, 170, 255) if y == 12 else (50, 26, 66, 255)
+    return tile
+
+
+def soil(grass):
+    tile = [[(140, 92, 52, 255)] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if (x * 7 + y * 5) % 13 == 0:
+                tile[y][x] = (110, 70, 40, 255)
+    if grass:
+        for x in range(SIZE):
+            for y in range(4 + (x * 3) % 2):
+                tile[y][x] = (90, 190, 70, 255) if y < 3 else (60, 150, 50, 255)
+    return tile
+
+
+def masonry():
+    tile = [[(196, 110, 70, 255)] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            offset = 4 if (y // 4) % 2 else 0
+            if y % 4 == 3 or (x + offset) % 8 == 7:
+                tile[y][x] = (110, 56, 36, 255)
+    return tile
+
+
+def crate(spent):
+    wood, edge = ((150, 120, 90, 255), (90, 70, 50, 255)) if spent else ((226, 170, 60, 255), (140, 90, 30, 255))
+    tile = block(wood, edge)
+    for i in range(2, 14):
+        tile[i][i] = tile[i][15 - i] = edge
+    if not spent:
+        for x, y in [(7, 6), (8, 6), (6, 7), (7, 7), (8, 7), (9, 7), (7, 8), (8, 8), (7, 9), (8, 9)]:
+            tile[y][x] = (255, 244, 170, 255)
+    return tile
+
+
+def slab():
+    tile = block((150, 150, 160, 255), (96, 96, 110, 255))
+    for i in range(2, 6):
+        tile[i][2] = tile[2][i] = (200, 200, 210, 255)
+    return tile
+
+
+def pole():
+    tile = blank()
+    for y in range(SIZE):
+        for x in (7, 8):
+            tile[y][x] = (230, 230, 230, 255) if x == 7 else (170, 170, 170, 255)
+    return tile
+
+
+def pennant():
+    tile = pole()
+    for y in range(2, 10):
+        for x in range(9, 9 + 6 - abs(y - 6) * 3 // 2):
+            tile[y][x] = (60, 200, 110, 255)
+    for x in (6, 7, 8, 9):
+        tile[0][x] = tile[1][x] = (250, 210, 60, 255)
+    return tile
+
+
+def cloud():
+    tile = blank()
+    for cx, cy, r in [(5, 10, 4), (10, 9, 5), (14, 11, 3)]:
+        for y in range(SIZE):
+            for x in range(SIZE):
+                if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r and y <= 13:
+                    tile[y][x] = (250, 252, 255, 255)
+    return tile
+
+
+def bush():
+    tile = blank()
+    for cx, cy, r in [(4, 12, 4), (9, 10, 5), (13, 12, 3)]:
+        for y in range(SIZE):
+            for x in range(SIZE):
+                if (x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r:
+                    tile[y][x] = (50, 150, 60, 255) if (x + y) % 5 else (90, 190, 80, 255)
+    return tile
+
+
+PLATFORMER = [
+    ("hero-right", hero("stand")),
+    ("hero-left", mirrored(hero("stand"))),
+    ("hero-run-right", hero("run")),
+    ("hero-run-left", mirrored(hero("run"))),
+    ("hero-jump-right", hero("jump")),
+    ("hero-jump-left", mirrored(hero("jump"))),
+    ("hero-hurt", list(reversed(hero("stand")))),
+    ("hero-cheer", hero("stand", cheer=True)),
+    ("beetle-0", beetle(0)),
+    ("beetle-1", beetle(1)),
+    ("beetle-flat", flat_beetle()),
+    ("grass", soil(True)),
+    ("soil", soil(False)),
+    ("masonry", masonry()),
+    ("crate", crate(False)),
+    ("crate-spent", crate(True)),
+    ("slab", slab()),
+    ("pole", pole()),
+    ("pennant", pennant()),
+    ("cloud", cloud()),
+    ("bush", bush()),
+]
+
+
+def car(color, heading):
+    tile = blank()
+    angle = math.radians(heading * 45)
+    ux, uy = math.cos(angle), math.sin(angle)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            px, py = x + 0.5 - 8, y + 0.5 - 8
+            u, v = px * ux + py * uy, -px * uy + py * ux
+            if abs(v) <= 4.6 and 2 <= abs(u) <= 5:
+                tile[y][x] = (24, 24, 28, 255)
+            if abs(v) <= 3.3 and abs(u) <= 6.5:
+                tile[y][x] = color
+                if 0.5 <= u <= 3:
+                    tile[y][x] = (40, 60, 90, 255)
+                elif abs(v) <= 0.9 and u < 0.5:
+                    tile[y][x] = (250, 250, 250, 255)
+    return tile
+
+
+CARS = [(220, 50, 50, 255), (50, 110, 230, 255), (240, 200, 40, 255), (150, 80, 200, 255)]
+
+
+def finish():
+    return [[(245, 245, 245, 255) if (x // 4 + y // 4) % 2 else (24, 24, 24, 255) for x in range(SIZE)] for y in range(SIZE)]
+
+
+def turf():
+    tile = [[(70, 140, 60, 255)] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if (x * 5 + y * 9) % 17 == 0:
+                tile[y][x] = (86, 160, 72, 255)
+    return tile
+
+
+def on_turf(tile):
+    ground = turf()
+    return [[p if p[3] else ground[y][x] for x, p in enumerate(row)] for y, row in enumerate(tile)]
+
+
+def barrier():
+    tile = blank()
+    for cx, cy in [(4, 4), (12, 4), (4, 12), (12, 12)]:
+        ring = disc((30, 30, 34, 255), 4, (cx, cy))
+        hole = disc((200, 40, 40, 255) if (cx + cy) % 16 else (240, 240, 240, 255), 2, (cx, cy))
+        for y in range(SIZE):
+            for x in range(SIZE):
+                if hole[y][x][3]:
+                    tile[y][x] = hole[y][x]
+                elif ring[y][x][3]:
+                    tile[y][x] = ring[y][x]
+    return tile
+
+
+def lamp(color):
+    tile = block((30, 30, 34, 255), (60, 60, 66, 255))
+    light = disc(color, 5)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if light[y][x][3]:
+                tile[y][x] = light[y][x]
+    return tile
+
+
+def tree():
+    tile = disc((40, 110, 50, 255), 7)
+    inner = disc((70, 150, 70, 255), 4, (7, 7))
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if inner[y][x][3]:
+                tile[y][x] = inner[y][x]
+    return tile
+
+
+def clock():
+    tile = disc((240, 240, 230, 255), 7)
+    edge = disc((40, 40, 48, 255), 7)
+    face = disc((240, 240, 230, 255), 6)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            tile[y][x] = face[y][x] if face[y][x][3] else edge[y][x]
+    for y in range(4, 9):
+        tile[y][8] = (40, 40, 48, 255)
+    for x in range(8, 12):
+        tile[8][x] = (40, 40, 48, 255)
+    return tile
+
+
+def trophy():
+    tile = blank()
+    gold = (240, 196, 50, 255)
+    for y in range(2, 9):
+        for x in range(4 + (y - 2) // 3, 12 - (y - 2) // 3):
+            tile[y][x] = gold
+    for y in range(3, 6):
+        tile[y][2] = tile[y][13] = gold
+    for y in range(9, 12):
+        tile[y][7] = tile[y][8] = gold
+    for x in range(4, 12):
+        tile[12][x] = tile[13][x] = (150, 100, 40, 255)
+    return tile
+
+
+RACE = [(f"car-{i}-{h}", car(color, h)) for i, color in enumerate(CARS) for h in range(8)] + [
+    ("turf", turf()),
+    ("finish", finish()),
+    ("barrier", on_turf(barrier())),
+    ("lamp-off", lamp((50, 50, 56, 255))),
+    ("lamp-red", lamp((240, 40, 40, 255))),
+    ("lamp-green", lamp((60, 230, 90, 255))),
+    ("tree", on_turf(tree())),
+    ("clock", clock()),
+    ("trophy", trophy()),
+]
+
+
+GEM_COLORS = [(230, 50, 60), (245, 140, 40), (245, 220, 60), (60, 200, 90), (60, 140, 240), (170, 80, 220)]
+
+
+def gem_shape(kind, x, y):
+    cx, cy = x + 0.5 - 8, y + 0.5 - 8
+    if kind == 0:
+        return cx * cx + cy * cy <= 36
+    if kind == 1:
+        return abs(cx) <= 5 and abs(cy) <= 5
+    if kind == 2:
+        return -5.5 <= cy <= 5.5 and abs(cx) <= (cy + 5.5) * 0.6
+    if kind == 3:
+        return abs(cx) + abs(cy) <= 7
+    if kind == 4:
+        return abs(cx) <= 6 and abs(cy) <= 7.5 - abs(cx) * 0.6
+    return (cx / 4.5) ** 2 + (cy / 6.5) ** 2 <= 1
+
+
+def gem(kind, look):
+    r, g, b = GEM_COLORS[kind]
+    tile = blank()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if gem_shape(kind, x, y):
+                inside = all(gem_shape(kind, x + dx, y + dy) for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)])
+                color = (r, g, b) if inside else (r * 3 // 5, g * 3 // 5, b * 3 // 5)
+                if look == "clear":
+                    color = tuple(c + (255 - c) * 2 // 3 for c in color)
+                tile[y][x] = (*color, 255)
+    shine = (255, 255, 255, 255)
+    tile[5][6] = tile[6][6] = tile[5][7] = shine
+    if look == "star":
+        for i in range(3, 13):
+            tile[8][i] = tile[i][8] = shine
+        for i in range(SIZE):
+            for j in (0, SIZE - 1):
+                if i % 3 != 1:
+                    tile[j][i] = tile[i][j] = (255, 240, 160, 255)
+    if look == "clear":
+        for x, y in [(2, 3), (13, 2), (3, 13), (12, 12), (8, 1), (1, 8)]:
+            tile[y][x] = shine
+    return tile
+
+
+def cursor(tile, held):
+    color = (250, 210, 60, 255) if held else (240, 240, 250, 255)
+    tile = framed([row[:] for row in tile], color)
+    if held:
+        for i in range(2, SIZE - 2):
+            for j in (2, SIZE - 3):
+                if i % 4 < 2:
+                    tile[j][i] = tile[i][j] = color
+    return tile
+
+
+def star():
+    tile = blank()
+    points = [(8 + 7 * math.sin(i * math.pi / 5) * (1 if i % 2 == 0 else 0.45),
+               8 - 7 * math.cos(i * math.pi / 5) * (1 if i % 2 == 0 else 0.45)) for i in range(10)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            px, py, inside = x + 0.5, y + 0.5, False
+            for i in range(10):
+                (x1, y1), (x2, y2) = points[i], points[(i + 1) % 10]
+                if (y1 > py) != (y2 > py) and px < (x2 - x1) * (py - y1) / (y2 - y1) + x1:
+                    inside = not inside
+            if inside:
+                tile[y][x] = (250, 210, 60, 255)
+    return tile
+
+
+def swap():
+    tile = blank()
+    ink = (230, 230, 240, 255)
+    for x in range(3, 13):
+        tile[5][x] = tile[10][x] = ink
+    for i in range(3):
+        tile[5 - i][12 - i] = tile[5 + i][12 - i] = ink
+        tile[10 - i][3 + i] = tile[10 + i][3 + i] = ink
+    return tile
+
+
+# In the order of a gem's look: kind, then star or cleared, then under
+# the cursor or picked up.
+GEMS = [(f"gem-{kind}{'' if look == 'plain' else '-' + look}{'' if mark == 'none' else '-' + mark}",
+         gem(kind, look) if mark == "none" else cursor(gem(kind, look), mark == "held"))
+        for mark in ("none", "pick", "held") for look in ("plain", "star", "clear") for kind in range(6)] + [
+    ("star", star()),
+    ("swap", swap()),
+]
+
+
+ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS
 
 TILESETS = {
     "gates": ("packages/games/logic-gates/data/tilesets", GATES),

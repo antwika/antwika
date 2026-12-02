@@ -36,6 +36,9 @@ members = [
     "packages/games/arcade/systems/dungeon",
     "packages/games/arcade/systems/idle",
     "packages/games/arcade/systems/colony",
+    "packages/games/arcade/systems/gems",
+    "packages/games/arcade/systems/race",
+    "packages/games/arcade/systems/platformer",
 ]
 
 [workspace.package]
@@ -73,6 +76,9 @@ arcade-defense = { path = "packages/games/arcade/systems/defense" }
 arcade-dungeon = { path = "packages/games/arcade/systems/dungeon" }
 arcade-idle = { path = "packages/games/arcade/systems/idle" }
 arcade-colony = { path = "packages/games/arcade/systems/colony" }
+arcade-gems = { path = "packages/games/arcade/systems/gems" }
+arcade-race = { path = "packages/games/arcade/systems/race" }
+arcade-platformer = { path = "packages/games/arcade/systems/platformer" }
 logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }
 logic-gates-segment-display = { path = "packages/games/logic-gates/systems/segment-display" }
 blake3 = { version = "1", default-features = false }

@@ -1,0 +1,10 @@
+// The platformer's hero: where it is and how fast it moves, in tiles as
+// fixed point (its left edge and top); `pose` is how it is drawn (0 and 1
+// standing right and left, 2 and 3 running, 4 and 5 jumping, 6 hurt, 7
+// cheering), `facing` 0 right or 1 left, `ground` 1 while it stands on
+// something, and `jumping` 1 while the jump key is still held from the
+// last jump.
+(name: "Hero", version: 1, fields: [
+    (name: "x", kind: Fx), (name: "y", kind: Fx), (name: "vx", kind: Fx), (name: "vy", kind: Fx),
+    (name: "pose", kind: U32), (name: "facing", kind: U32), (name: "ground", kind: U32), (name: "jumping", kind: U32),
+])
