@@ -12,11 +12,20 @@ use antwika_shell::{
 use antwika_storage_fs::{FsData, FsStorage};
 use antwika_test_kit::MemoryData;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
 const APPEARANCE: &str = "../../packages/games/logic-gates/data/appearance.ron";
+
+/// One test at a time on the GPU: the software Vulkan driver the tests
+/// run on in CI crashes, now and then, with devices made on several
+/// threads at once.
+fn gpu() -> MutexGuard<'static, ()> {
+    static GPU: Mutex<()> = Mutex::new(());
+    GPU.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn built_in() -> StaticHost {
     StaticHost::new()
@@ -236,6 +245,7 @@ fn reports_what_could_not_be_done_and_keeps_running() {
 
 #[test]
 fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let game = std::fs::canonicalize("../../packages/games/logic-gates").unwrap();
     let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
@@ -265,6 +275,7 @@ fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
 
 #[test]
 fn loads_assets_and_draws_screenshots() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let session = session(dir.path());
     let assets = assets();
@@ -343,6 +354,7 @@ fn view(world: &antwika_domain::world::World) -> (View, wgpu::Device) {
 
 #[test]
 fn a_view_draws_frames_and_fits_the_world() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let session = session(dir.path());
     let (mut view, device) = view(session.world());
@@ -379,6 +391,7 @@ fn a_view_draws_frames_and_fits_the_world() {
 
 #[test]
 fn controls_turn_input_into_actions_and_camera_moves() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let session = session(dir.path());
     let (mut view, _device) = view(session.world());
@@ -439,6 +452,7 @@ fn controls_turn_input_into_actions_and_camera_moves() {
 
 #[test]
 fn keys_the_game_claims_steer_it_and_replay_with_it() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let host = StaticHost::new()
         .with("common_input", common_input::descriptor)
@@ -505,6 +519,7 @@ fn a_press_let_go_in_place_clicks_and_one_moved_far_drags() {
 
 #[test]
 fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let host = StaticHost::new()
         .with("common_systems", common_systems::descriptor)
