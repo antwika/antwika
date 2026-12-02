@@ -624,6 +624,26 @@ above; the ones that change a decision say so.
   grass, and the gem under the cursor is a framed tile of its own rather
   than a cursor drawn over it. The view scrolls a tile at a time.
 
+### D-66 A dynamic scene draws each rule on a layer of its own
+
+- **Date:** 2026-12-02
+- **Decision:** A dynamic scene (D-59) keeps one grid of keys for each
+  rule of its appearance, instead of one for the whole scene; the
+  renderer draws the grids bottom up in one pass, blending each over the
+  ones below, so a sprite's clear pixels show what lies under it. Rules
+  listed first are on the layers above, as they were drawn on top before
+  (D-61). A static scene keeps its single grid, and `Scene::keys` still
+  gives the topmost key of each tile.
+- **Why:** With one tile a cell, whatever was on top hid what was under
+  it: the race's cars carried a square of background round them, the
+  gems needed a framed copy of every gem for the cursor, and castle
+  defense one of the tower (D-65).
+- **Consequence:** A dynamic scene draws as many chunks as it has rules
+  times its own chunks, which for the arcade's small fields is a few
+  dozen draw calls. The gems' cursor and defense's cursor over a tower
+  are plain frames now. Sudoku keeps its cursor in its cell styles: its
+  cells are opaque and it has no cursor entity.
+
 ## Open questions
 
 - **The license** (D-33).

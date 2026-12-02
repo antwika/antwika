@@ -1,7 +1,9 @@
 //! From a world to a grid of keys.
 //!
 //! Positions and wires are read once, when the scene is built; levels
-//! are read every frame by [`Scene::keys`].
+//! are read every frame by [`Scene::update`]. A dynamic scene draws each
+//! rule's entities on a layer of their own, so a sprite shows what lies
+//! under it (D-66).
 
 use crate::appearance::Appearance;
 use crate::tileset::Tileset;
@@ -71,7 +73,11 @@ pub struct Scene {
     lit: Vec<u32>,
     source_lit: Vec<bool>,
     drawn_on: Vec<bool>,
-    keys: Vec<Key>,
+    /// The keys of each layer, bottom first: one layer for a static
+    /// scene, one a rule for a dynamic one.
+    layers: Vec<Vec<Key>>,
+    /// In a dynamic scene, the topmost key of each tile.
+    top: Vec<Key>,
     fresh: bool,
 }
 
@@ -252,6 +258,11 @@ impl Scene {
             .into_iter()
             .map(|(entity, tiles)| Source { entity, tiles })
             .collect();
+        let layers = if appearance.dynamic {
+            rules.len().max(1)
+        } else {
+            1
+        };
         Ok(Self {
             bounds,
             dynamic: appearance.dynamic,
@@ -262,7 +273,12 @@ impl Scene {
             lit: vec![0; tiles],
             source_lit: vec![false; sources.len()],
             drawn_on: vec![false; drawn.len()],
-            keys: vec![key(0); tiles],
+            layers: vec![vec![key(0); tiles]; layers],
+            top: if appearance.dynamic {
+                vec![key(0); tiles]
+            } else {
+                Vec::new()
+            },
             wired,
             cover,
             sources,
@@ -336,17 +352,22 @@ impl Scene {
     /// several wires is lit if any is.
     pub fn update(&mut self, world: &World) -> Vec<usize> {
         if self.dynamic {
-            let keys = self.draw_all(world);
-            let changed = (0..keys.len())
-                .filter(|&tile| keys[tile] != self.keys[tile])
+            let (layers, top) = self.draw_all(world);
+            let changed = (0..top.len())
+                .filter(|&tile| {
+                    layers
+                        .iter()
+                        .zip(&self.layers)
+                        .any(|(now, before)| now[tile] != before[tile])
+                })
                 .collect();
-            self.keys = keys;
+            (self.layers, self.top) = (layers, top);
             return changed;
         }
         let mut touched: Vec<usize> = Vec::new();
         if self.fresh {
             touched.extend(
-                (0..self.keys.len())
+                (0..self.layers[0].len())
                     .filter(|&tile| self.wired[tile] > 0 || self.cover[tile].is_some()),
             );
         }
@@ -376,21 +397,24 @@ impl Scene {
         touched.dedup();
         touched.retain(|&tile| {
             let key = self.tile_key(tile);
-            let changed = key != self.keys[tile];
-            self.keys[tile] = key;
+            let changed = key != self.layers[0][tile];
+            self.layers[0][tile] = key;
             changed
         });
         touched
     }
 
-    /// Every entity with a position and a rule, drawn where it is now:
-    /// entities of rules listed first over the others, then later slots
-    /// over earlier ones, clipped to the bounds.
-    fn draw_all(&self, world: &World) -> Vec<Key> {
-        let mut keys = vec![key(0); self.keys.len()];
+    /// Every entity with a position and a rule, drawn where it is now on
+    /// its rule's layer: rules listed first on the layers above, later
+    /// slots over earlier ones, clipped to the bounds. Returns the layers,
+    /// bottom first, and the topmost key of each tile.
+    fn draw_all(&self, world: &World) -> (Vec<Vec<Key>>, Vec<Key>) {
+        let tiles = self.top.len();
+        let mut layers = vec![vec![key(0); tiles]; self.layers.len()];
+        let mut topmost = vec![key(0); tiles];
         let (id, x_offset, y_offset) = self.position;
         let Some(positions) = world.set(id) else {
-            return keys;
+            return (layers, topmost);
         };
         let words = usize::try_from(positions.words()).unwrap_or(1).max(1);
         let width = i64::from(self.bounds.width);
@@ -412,6 +436,7 @@ impl Scene {
         drawn.sort_by_key(|&(rule, slot, _)| (std::cmp::Reverse(rule), slot));
         for (rule, slot, at) in drawn {
             let tile = self.tile_of(world, slot, rule);
+            let layer = self.rules.len().saturating_sub(1).saturating_sub(rule);
             let (left, top) = (
                 i64::from(at[x_offset].cast_signed()),
                 i64::from(at[y_offset].cast_signed()),
@@ -422,18 +447,31 @@ impl Scene {
                     let (column, row) =
                         (x - i64::from(self.bounds.x), y - i64::from(self.bounds.y));
                     if (0..width).contains(&column) && (0..height).contains(&row) {
-                        keys[usize::try_from(row * width + column).unwrap_or(0)] = key(tile);
+                        let cell = usize::try_from(row * width + column).unwrap_or(0);
+                        layers[layer][cell] = key(tile);
+                        topmost[cell] = key(tile);
                     }
                 }
             }
         }
-        keys
+        (layers, topmost)
     }
 
-    /// The keys of the last state [`Scene::update`] read, row by row.
+    /// The topmost key of each tile in the last state [`Scene::update`]
+    /// read, row by row.
     #[must_use]
     pub fn keys(&self) -> &[Key] {
-        &self.keys
+        if self.dynamic {
+            &self.top
+        } else {
+            &self.layers[0]
+        }
+    }
+
+    /// The keys of every layer, bottom first, each row by row.
+    #[must_use]
+    pub fn layers(&self) -> &[Vec<Key>] {
+        &self.layers
     }
 }
 
@@ -772,6 +810,20 @@ mod tests {
         assert_eq!(
             crate::index(scene.keys()[0]),
             tiles.index("wire-on").unwrap()
+        );
+        // Each rule on a layer of its own, the first rule's on top, so
+        // the wall still shows under the cursor.
+        let layers: Vec<u16> = scene
+            .layers()
+            .iter()
+            .map(|layer| crate::index(layer[0]))
+            .collect();
+        assert_eq!(
+            layers,
+            vec![
+                tiles.index("nand-off").unwrap(),
+                tiles.index("wire-on").unwrap()
+            ]
         );
     }
 

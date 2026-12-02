@@ -4,6 +4,7 @@
     name: "gems",
     entities: [
         (id: "game", components: {"Gems": {}}),
+        (id: "cursor", components: {"Cursor": {}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "score-icon", at: (0, 8), components: {"Icon": {"kind": Int(0)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "moves-icon", at: (0, 9), components: {"Icon": {"kind": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
     ],

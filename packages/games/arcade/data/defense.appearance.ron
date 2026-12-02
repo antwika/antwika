@@ -6,7 +6,7 @@
     dynamic: true,
     bounds: Some((0, 0, 40, 30)),
     tiles: [
-        (component: "Cursor", field: "state", values: ["cursor", "cursor-tower", "cursor-poor"]),
+        (component: "Cursor", field: "state", values: ["cursor", "cursor", "cursor-poor"]),
         (component: "Bolt", field: "", on: "bolt"),
         (component: "Enemy", field: "kind", values: ["goblin", "orc"]),
         (component: "Tower", field: "", on: "tower"),

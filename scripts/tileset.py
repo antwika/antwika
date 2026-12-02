@@ -186,14 +186,14 @@ def castle():
     return tile
 
 
-def tower(frame=None):
+def tower():
     tile = disc((120, 110, 100, 255), 6)
     inner = disc((170, 160, 140, 255), 3)
     for y in range(SIZE):
         for x in range(SIZE):
             if inner[y][x][3]:
                 tile[y][x] = inner[y][x]
-    return framed(tile, frame) if frame else tile
+    return tile
 
 
 def creature(body, eyes=(250, 250, 250, 255), radius=5):
@@ -234,7 +234,6 @@ DEFENSE = [
     ("castle", castle()),
     ("tower", tower()),
     ("cursor", framed(blank(), (250, 230, 90, 255))),
-    ("cursor-tower", tower((250, 230, 90, 255))),
     ("cursor-poor", framed(blank(), (230, 70, 60, 255))),
     ("goblin", creature((90, 180, 70, 255), radius=4)),
     ("orc", creature((170, 60, 50, 255))),
@@ -795,11 +794,12 @@ def swap():
     return tile
 
 
-# In the order of a gem's look: kind, then star or cleared, then under
-# the cursor or picked up.
-GEMS = [(f"gem-{kind}{'' if look == 'plain' else '-' + look}{'' if mark == 'none' else '-' + mark}",
-         gem(kind, look) if mark == "none" else cursor(gem(kind, look), mark == "held"))
-        for mark in ("none", "pick", "held") for look in ("plain", "star", "clear") for kind in range(6)] + [
+# In the order of a gem's look: kind, then star or cleared. The cursor
+# frames are drawn on a layer above the gems (D-66).
+GEMS = [(f"gem-{kind}{'' if look == 'plain' else '-' + look}", gem(kind, look))
+        for look in ("plain", "star", "clear") for kind in range(6)] + [
+    ("pick", cursor(blank(), False)),
+    ("pick-held", cursor(blank(), True)),
     ("star", star()),
     ("swap", swap()),
 ]

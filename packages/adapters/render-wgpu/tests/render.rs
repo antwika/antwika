@@ -31,8 +31,16 @@ fn draw(camera: Camera, size: (u32, u32), second: [u8; 4]) -> Image {
         width: 2,
         height: 1,
     };
-    render_offscreen(&tileset, &atlas(), BACKGROUND, bounds, &keys, &camera, size)
-        .expect("a GPU or a software Vulkan driver")
+    render_offscreen(
+        &tileset,
+        &atlas(),
+        BACKGROUND,
+        bounds,
+        &[keys.to_vec()],
+        &camera,
+        size,
+    )
+    .expect("a GPU or a software Vulkan driver")
 }
 
 #[test]
@@ -135,8 +143,8 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         width: 1,
         height: 1,
     };
-    renderer.upload(bounds, &[key(1)]);
-    renderer.upload(bounds, &[key(2)]);
+    renderer.upload(bounds, &[vec![key(1)]]);
+    renderer.upload(bounds, &[vec![key(2)]]);
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d {
@@ -190,4 +198,49 @@ fn decodes_only_rgba_pngs() {
         .unwrap();
     assert!(Image::from_png(&whole[..whole.len() - 40]).is_err());
     assert_eq!(atlas().pixel(10_000, 0), [0; 4]);
+}
+
+#[test]
+fn upper_layers_are_drawn_over_lower_ones() {
+    let tileset = tileset();
+    let (gate, segment) = (
+        tileset.index("nand-on").unwrap(),
+        tileset.index("segment-on").unwrap(),
+    );
+    let bounds = Bounds {
+        x: 0,
+        y: 0,
+        width: 1,
+        height: 1,
+    };
+    let camera = Camera {
+        center: (0.5, 0.5),
+        zoom: 16.0,
+    };
+    let layers = [vec![key(gate)], vec![key(segment)]];
+    let image = render_offscreen(
+        &tileset,
+        &atlas(),
+        BACKGROUND,
+        bounds,
+        &layers,
+        &camera,
+        (16, 16),
+    )
+    .expect("a GPU or a software Vulkan driver");
+    let atlas = atlas();
+    let at = |index: u16, x: u32, y: u32| atlas.pixel(u32::from(index) * 16 + x, y);
+    let pixels = (0..16).flat_map(|y| (0..16).map(move |x| (x, y)));
+    // Where the segment is solid it hides the gate; where it is clear
+    // the gate shows.
+    let (x, y) = pixels
+        .clone()
+        .find(|&(x, y)| at(segment, x, y)[3] == 255)
+        .unwrap();
+    assert_eq!(image.pixel(x, y), at(segment, x, y));
+    let (x, y) = pixels
+        .clone()
+        .find(|&(x, y)| at(segment, x, y)[3] == 0 && at(gate, x, y)[3] == 255)
+        .unwrap();
+    assert_eq!(image.pixel(x, y), at(gate, x, y));
 }

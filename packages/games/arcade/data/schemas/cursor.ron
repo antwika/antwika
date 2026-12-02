@@ -1,2 +1,3 @@
-// The build cursor; `state` is 0 free, 1 over a tower, 2 too poor.
+// A cursor. In castle defense, where towers are built: `state` 0 free,
+// 1 over a tower, 2 too poor. In match three: 1 while a gem is picked up.
 (name: "Cursor", version: 1, fields: [(name: "state", kind: U32)])

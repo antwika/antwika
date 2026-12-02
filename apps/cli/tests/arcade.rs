@@ -1163,12 +1163,8 @@ mod gems {
         assert!(board.iter().flatten().all(Option::is_some), "full");
         assert!(!has_line(&board));
         assert_eq!(game(&world)[..4], [0, 0, 0, 0]);
-        let under = values(&world, "Gem")
-            .into_iter()
-            .find(|(slot, _)| position(&world, *slot) == (0, 0))
-            .unwrap()
-            .1;
-        assert_eq!(under[3], under[0] + 18, "framed by the cursor");
+        let (cursor, state) = values(&world, "Cursor")[0].clone();
+        assert_eq!((position(&world, cursor), state), ((0, 0), vec![0]));
     }
 
     #[test]
@@ -1180,6 +1176,7 @@ mod gems {
         // down again.
         let world = press(world, &schedule, &[4, 0, 2, 4, 4], 0);
         assert_eq!(game(&world)[5..], [0, 0, 1]);
+        assert_eq!(values(&world, "Cursor")[0].1, vec![1], "drawn picked up");
         let world = press(world, &schedule, &[4], 0);
         assert_eq!(game(&world)[7], 0);
         let ((x, y), direction) = swap(&before, false);

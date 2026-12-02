@@ -19,7 +19,7 @@ use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
 use arcade_components::rules::{arrow, entity, presses, show_numbers, value_mut};
-use arcade_components::{Gem, Gems, Position, Readout};
+use arcade_components::{Cursor, Gem, Gems, Position, Readout};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
@@ -201,7 +201,7 @@ impl CpuKernel for MatchThree {
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut commands = Vec::new();
-        let [gems, states, positions, readouts] = kernel.writes() else {
+        let [gems, states, positions, readouts, cursors] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = states.values.get_mut(..Gems::WORDS) else {
@@ -366,25 +366,24 @@ impl CpuKernel for MatchThree {
             _ => {}
         }
 
-        // How each gem is drawn.
+        // How each gem is drawn, and the cursor over them.
         for piece in &mut pieces {
-            let under =
-                (piece.x, piece.y) == (game.cursor_x, game.cursor_y) && game.phase == WAITING;
-            let cursor = if under {
-                game.picked.saturating_add(1)
-            } else {
-                0
-            };
             let variant = if piece.gem.state == 1 {
                 2
             } else {
                 piece.gem.star
             };
-            piece.gem.look = piece
-                .gem
-                .kind
-                .saturating_add(variant.saturating_mul(KINDS))
-                .saturating_add(cursor.saturating_mul(KINDS).saturating_mul(3));
+            piece.gem.look = piece.gem.kind.saturating_add(variant.saturating_mul(KINDS));
+        }
+        for (slot, value) in cursors.entries() {
+            Cursor { state: game.picked }.write(value);
+            value_mut(positions, slot).into_iter().for_each(|words| {
+                Position {
+                    x: game.cursor_x,
+                    y: game.cursor_y,
+                }
+                .write(words);
+            });
         }
         for piece in &pieces {
             value_mut(gems, piece.slot)
@@ -411,13 +410,20 @@ impl CpuKernel for MatchThree {
     }
 }
 
-static WRITES: [FfiStr; 4] = [
+static WRITES: [FfiStr; 5] = [
     FfiStr::new(Gem::NAME),
     FfiStr::new(Gems::NAME),
     FfiStr::new(Position::NAME),
     FfiStr::new(Readout::NAME),
+    FfiStr::new(Cursor::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 4] = [Gem::SCHEMA, Gems::SCHEMA, Position::SCHEMA, Readout::SCHEMA];
+static SCHEMAS: [SchemaEntry; 5] = [
+    Gem::SCHEMA,
+    Gems::SCHEMA,
+    Position::SCHEMA,
+    Readout::SCHEMA,
+    Cursor::SCHEMA,
+];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("gems"),
     reads: FfiSlice::new(&[]),
@@ -462,7 +468,13 @@ mod tests {
     #[test]
     fn fails_without_its_written_columns_and_waits_for_a_game() {
         assert!(run_system(system().as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
-        let mut writes: Vec<_> = empty(&[Gem::WORDS, Gems::WORDS, Position::WORDS, Readout::WORDS]);
+        let mut writes: Vec<_> = empty(&[
+            Gem::WORDS,
+            Gems::WORDS,
+            Position::WORDS,
+            Readout::WORDS,
+            Cursor::WORDS,
+        ]);
         run_system(system().as_ref(), &[], &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 

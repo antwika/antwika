@@ -141,6 +141,8 @@ inverse (D-55).
   wider than it; a race lap must count only after every waypoint; the
   gems must never wait for a move with a line on the board or without a
   move to make (D-65).
+- **R-47** In a dynamic scene, an entity's clear pixels must show the
+  entities drawn under it (D-66).
 
 ## Quality
 

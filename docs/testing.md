@@ -17,7 +17,8 @@
 Game behavior tests live in the cli app because game crates may not use
 the engine (D-50). Render tests against reference images are not
 required (D-26); the render tests draw a few tiles on the software GPU
-and check chosen pixels.
+and check chosen pixels, among them a tile showing through the clear
+pixels of the layer above it (R-47).
 
 ## Determinism tests
 

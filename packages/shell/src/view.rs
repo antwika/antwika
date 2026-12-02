@@ -96,7 +96,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         &assets.atlas,
         background,
         scene.bounds(),
-        scene.keys(),
+        scene.layers(),
         &camera,
         options.size,
     )
@@ -135,7 +135,7 @@ impl View {
             &assets.atlas,
             assets.appearance.background,
         );
-        renderer.upload(scene.bounds(), scene.keys());
+        renderer.upload(scene.bounds(), scene.layers());
         let camera = Camera::fit(scene.bounds(), (screen.0 as f32, screen.1 as f32));
         Ok(Self {
             scene,
@@ -153,7 +153,7 @@ impl View {
     /// changed since the last frame.
     pub fn draw(&mut self, world: &World, target: &wgpu::TextureView, screen: (u32, u32)) {
         let changed = self.scene.update(world);
-        self.renderer.update(self.scene.keys(), &changed);
+        self.renderer.update(self.scene.layers(), &changed);
         self.renderer.draw(target, &self.camera, screen);
     }
 }
