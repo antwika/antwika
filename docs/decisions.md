@@ -1375,6 +1375,47 @@ above; the ones that change a decision say so.
   its fat is gone. Tests that need a dwarf with nothing to fall back on
   use one with its fat used up.
 
+### D-92 Talk: speaking, hearing, telling, asking, company and gossip
+
+- **Date:** 2026-12-02
+- **Decision:** Bodies speak and hear, and dwarves talk.
+  - **Speaking** takes a working mouth with nothing in it. What is said
+    is an Utterance: a speaker, a topic, what it is about, a place and a
+    feeling. It is drawn in a bubble over the speaker for a little
+    while: news, a cry for help, talk or gossip.
+  - **Hearing** takes a working ear, two on every body. A new `hear`
+    system lets every body with one hear what is said within `hearing`
+    tiles of the speaker, every way, where neither rock, nor anything
+    solid, nor a floor is in the way, as for sight (D-89). Each who
+    hears keeps a Heard for a while; the speaker does not hear itself.
+  - **Telling.** A dwarf with another in earshot tells where a mushroom
+    or a coin lies that it saw itself, the latest it knows of, once.
+    Perceive turns what a body is told into a memory marked with who
+    told it, unless it has seen the thing as lately itself; a dwarf
+    does not believe what it is told by one it thinks ill of. A told
+    memory found wrong is forgotten, as a seen one is.
+  - **Asking.** A spent dwarf cries for help, and a dwarf that heard it
+    may go to feed it though it cannot see it.
+  - **Company.** Each dwarf's want of company runs down alone, and a
+    lonely dwarf seeks out the dwarf it thinks most warmly of, a new
+    task, and talks with it beside it. Talk said or heard fills the
+    want, warms a listener to the speaker and cheers it; loneliness is
+    a hardship to the mood.
+  - **Gossip.** Talking with a friend, a dwarf now and then says what it
+    feels about another dwarf it feels strongly about. A listener who
+    thinks well of the speaker moves a tenth of that feeling toward the
+    other.
+  - The new `talk` system decides what each dwarf says; `tasks` acts on
+    what it heard.
+- **Why:** The owner asked whether dwarves can talk, and then asked for
+  all of it: hearing, telling, asking, chatting, gossip and company,
+  and bubbles to show it.
+- **Consequence:** In a colony run, dwarves learn where things are by
+  hearsay, seek company and are heard. A voice carries farther than a
+  dwarf sees, so a cry can bring help from beyond sight. Talk is in
+  kinds, not words: there is no log of what was said yet, for want of a
+  place to show text.
+
 ## Open questions
 
 - **The license** (D-33).
