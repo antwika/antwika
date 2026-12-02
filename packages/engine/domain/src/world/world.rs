@@ -269,6 +269,9 @@ impl World {
     /// Applies a tick's commands in canonical order: removals first (from
     /// despawns and removes), then inserts and spawns.
     pub fn apply(&mut self, commands: Vec<Command>) -> ApplyReport {
+        if commands.is_empty() {
+            return ApplyReport::default();
+        }
         let mut report = ApplyReport::default();
         let count = self.sets.len();
         let mut removes: Vec<BTreeSet<u32>> = vec![BTreeSet::new(); count];
@@ -308,7 +311,13 @@ impl World {
                 Command::Spawn(components) => spawns.push(components),
             }
         }
-        for (set, removes) in self.sets.iter_mut().zip(&removes) {
+        // Only components a command touched are rebuilt.
+        for (set, removes) in self
+            .sets
+            .iter_mut()
+            .zip(&removes)
+            .filter(|(_, removes)| !removes.is_empty())
+        {
             let removes: Vec<u32> = removes.iter().copied().collect();
             let _ = set.merge(&removes, &[]);
         }
@@ -322,7 +331,12 @@ impl World {
             }
             report.count(entity.is_some());
         }
-        for (set, inserts) in self.sets.iter_mut().zip(inserts) {
+        for (set, inserts) in self
+            .sets
+            .iter_mut()
+            .zip(inserts)
+            .filter(|(_, inserts)| !inserts.is_empty())
+        {
             let inserts: Vec<(u32, Vec<u32>)> = inserts.into_iter().collect();
             let _ = set.merge(&[], &inserts);
         }
