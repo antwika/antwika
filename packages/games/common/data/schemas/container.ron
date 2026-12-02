@@ -1,3 +1,5 @@
 // A thing other things can be put inside, at most `capacity` of them:
-// a purse, a crate, a till (D-76).
+// a purse, a larder, a till. Any hand within reach gets at what is
+// inside, but not the hand holding it, and not past a Lock without its
+// key (D-76, D-77).
 (name: "Container", version: 1, fields: [(name: "capacity", kind: U32)])

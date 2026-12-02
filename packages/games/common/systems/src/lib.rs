@@ -15,8 +15,8 @@
 //! - `paddles` moves each Paddle's Tile while its keys are held.
 //! - `readout` shows each Number on the readouts of its source.
 //! - `grasp` carries out what hands are asked to do: take a thing, put
-//!   it in a container, in another hand or on the ground, as bodies can
-//!   (D-76).
+//!   it in a container, a hand, a mouth or on the ground, as bodies can
+//!   (D-76, D-77).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -36,8 +36,8 @@ use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
     Attached, Body, Bouncy, Contact, Container, Deed, Destination, Follow, Gravity, Grip, Hand,
-    Held, Hide, Kick, Motor, Number, Paddle, Position, Readout, Scrolls, Size, Solid, Tile,
-    Velocity, View, Walker,
+    Held, Hide, Kick, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Scrolls, Size, Solid,
+    Tile, Velocity, View, Walker,
 };
 
 pub use physics::{advance, span};
@@ -79,18 +79,20 @@ static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body:
 static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
 static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
 static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
-static GRASP_READS: [FfiStr; 4] = [
+static GRASP_READS: [FfiStr; 6] = [
     FfiStr::new(Grip::NAME),
     FfiStr::new(Hand::NAME),
     FfiStr::new(Container::NAME),
     FfiStr::new(Walker::NAME),
+    FfiStr::new(Mouth::NAME),
+    FfiStr::new(Lock::NAME),
 ];
 static GRASP_WRITES: [FfiStr; 3] = [
     FfiStr::new(Attached::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Deed::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 26] = [
+static SCHEMAS: [SchemaEntry; 28] = [
     Held::SCHEMA,
     Paddle::SCHEMA,
     Bouncy::SCHEMA,
@@ -117,6 +119,8 @@ static SCHEMAS: [SchemaEntry; 26] = [
     Container::SCHEMA,
     Grip::SCHEMA,
     Deed::SCHEMA,
+    Mouth::SCHEMA,
+    Lock::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 7] = [
     SystemEntry {

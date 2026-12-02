@@ -1,0 +1,4 @@
+// A lock on a container: only a body carrying the `key` can take things
+// out, or put things in; with a `slot`, anyone can put things in, as
+// into a till (D-77).
+(name: "Lock", version: 1, fields: [(name: "key", kind: Entity), (name: "slot", kind: Bool)])
