@@ -789,6 +789,40 @@ above; the ones that change a decision say so.
 - **Why:** The owner asked for a case that needs merging on the GPU:
   many invocations writing one value is exactly what a swarm does.
 
+### D-73 Every game on the shared systems
+
+- **Date:** 2026-12-02
+- **Decision:** The nine games left after the pilot (D-70) move onto
+  the shared systems, and only `place` writes Position. Things on the
+  grid keep their cell in a Tile; things that move freely are Bodies
+  that `physics` moves; numbers on screen are Numbers that `readout`
+  shows. The shared systems grew to fit:
+  - **physics** reads a merged Kick (D-71), speed added this tick (a
+    paddle's spin); bounces a Bouncy body off what it hits; lets a Size
+    make a Solid tile cover more than one cell; steers a body that does
+    not fall both ways through its Motor's `goal_y`; and lets a body
+    without a Contact pass through solid tiles. Contact notes which
+    column or row it ran into.
+  - **paddles**, a sixth shared system, moves each Paddle's Tile while
+    its keys are held.
+
+  Pong and breakout serve a ball as a Bouncy body and spin it with
+  Kicks off the paddles, which are solid. Castle defense walks its
+  enemies to the castle round the towers, which are solid, and flies
+  its bolts as bodies without Contacts, steered by their Motors. The
+  race drives each car as a body at the speed and heading it asks of
+  its Motor and bounces it back off the barriers; a car's Tile is where
+  it starts, and the race starts over with new cars there, since only
+  physics moves a body. Snake, sudoku, the dungeon and match three keep
+  their cells in Tiles; the idle game keeps its numbers in Numbers.
+  The helpers a game used to draw itself go, and the Level component
+  with them.
+- **Why:** The owner asked for the remaining games to follow the pilot,
+  so that what one game needs another can reuse.
+- **Consequence:** Every game sees its moves drawn a tick late (D-70),
+  and a game that puts a body back where it started does so by
+  spawning it anew.
+
 ## Open questions
 
 - **The license** (D-33).
