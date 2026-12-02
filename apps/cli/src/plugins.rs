@@ -15,6 +15,7 @@ pub fn host() -> StaticHost {
         .with("arcade_pong", arcade_pong::descriptor)
         .with("arcade_breakout", arcade_breakout::descriptor)
         .with("arcade_snake", arcade_snake::descriptor)
+        .with("arcade_colony", arcade_colony::descriptor)
         .with("arcade_idle", arcade_idle::descriptor)
         .with("arcade_dungeon", arcade_dungeon::descriptor)
         .with("arcade_defense", arcade_defense::descriptor)

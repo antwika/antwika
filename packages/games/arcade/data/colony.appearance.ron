@@ -1,0 +1,18 @@
+// How the dwarf colony is drawn: dwarves over everything, each showing
+// its task; mined ground is the background.
+(
+    position: "Position",
+    tileset: "tilesets/arcade.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 40, 31)),
+    tiles: [
+        (component: "Dwarf", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep"]),
+        (component: "Food", field: "", on: "mushroom"),
+        (component: "Bed", field: "", on: "bed"),
+        (component: "Water", field: "", on: "water"),
+        (component: "Wall", field: "", on: "stone"),
+        (component: "Icon", field: "kind", values: ["stone", "mushroom"]),
+        (component: "Readout", field: "glyph", values: ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"]),
+    ],
+    background: (74, 60, 48),
+)

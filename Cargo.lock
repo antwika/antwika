@@ -99,6 +99,7 @@ dependencies = [
  "antwika-test-kit",
  "antwika-use-cases",
  "arcade-breakout",
+ "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
  "arcade-idle",
@@ -163,6 +164,7 @@ dependencies = [
  "antwika-shell",
  "antwika-storage-fs",
  "arcade-breakout",
+ "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
  "arcade-idle",
@@ -228,6 +230,7 @@ dependencies = [
  "antwika-storage-fs",
  "antwika-use-cases",
  "arcade-breakout",
+ "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
  "arcade-idle",
@@ -349,6 +352,7 @@ dependencies = [
  "antwika-shell",
  "antwika-storage-web",
  "arcade-breakout",
+ "arcade-colony",
  "arcade-defense",
  "arcade-dungeon",
  "arcade-idle",
@@ -368,6 +372,17 @@ dependencies = [
 
 [[package]]
 name = "arcade-breakout"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
+name = "arcade-colony"
 version = "0.1.0"
 dependencies = [
  "antwika-abi",

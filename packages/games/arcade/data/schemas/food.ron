@@ -1,2 +1,2 @@
-// Food for the snake.
+// Food: for the snake, or a mushroom for the dwarves.
 (name: "Food", version: 1, fields: [])

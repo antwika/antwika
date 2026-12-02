@@ -153,5 +153,13 @@
         (name: "tier-3-dim", color: (30, 40, 50, 195)),
         (name: "tier-4-dim", color: (53, 47, 18, 195)),
         (name: "tier-5-dim", color: (44, 23, 49, 195)),
+        (name: "dwarf-mine", color: (56, 43, 44, 89)),
+        (name: "dwarf-drink", color: (53, 50, 52, 92)),
+        (name: "dwarf-eat", color: (57, 46, 28, 85)),
+        (name: "dwarf-sleep", color: (62, 45, 42, 87)),
+        (name: "water", color: (43, 94, 174, 255)),
+        (name: "bed", color: (84, 46, 43, 129)),
+        (name: "mushroom", color: (49, 20, 18, 60)),
+        (name: "stone", color: (96, 84, 72, 255)),
     ],
 )

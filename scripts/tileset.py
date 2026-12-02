@@ -340,7 +340,92 @@ IDLE = [(f"tier-{i}", tier(i, False)) for i in range(6)] + [(f"tier-{i}-dim", ti
 
 FONT_TILES = [(f"font-{'dot' if c == '.' else c}", glyph(c, (240, 240, 230, 255))) for c in FONT]
 
-ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE
+def dwarf(task):
+    tile = blank()
+    skin, beard, tunic = (240, 190, 150, 255), (200, 120, 50, 255), [(70, 110, 200, 255), (60, 150, 210, 255), (90, 170, 80, 255), (120, 110, 160, 255)][task]
+    for y in range(9, 15):
+        for x in range(5, 11):
+            tile[y][x] = tunic
+    for y in range(3, 8):
+        for x in range(5, 11):
+            tile[y][x] = skin
+    for x in range(5, 11):
+        tile[2][x] = (200, 40, 40, 255)
+        tile[1][x - 1 if x > 5 else x] = (200, 40, 40, 255) if 6 <= x <= 9 else tile[1][x]
+    for y in range(6, 11):
+        for x in range(6, 10):
+            tile[y][x] = beard
+    tile[4][6] = tile[4][9] = (30, 30, 30, 255)
+    if task == 0:
+        for i in range(6):
+            tile[3 + i][12] = (140, 100, 60, 255)
+        for x in range(10, 15):
+            tile[3][x] = (190, 190, 200, 255)
+    elif task == 1:
+        for y in range(9, 13):
+            for x in range(11, 14):
+                tile[y][x] = (80, 160, 240, 255)
+    elif task == 2:
+        tile[9][12] = tile[9][13] = tile[10][12] = tile[10][13] = (220, 60, 60, 255)
+        tile[11][12] = (240, 240, 230, 255)
+    else:
+        for x, y in [(11, 1), (12, 1), (13, 1), (12, 2), (11, 3), (12, 3), (13, 3)]:
+            tile[y][x] = (240, 240, 255, 255)
+    return tile
+
+
+def water():
+    tile = [[(40, 90, 170, 255)] * SIZE for _ in range(SIZE)]
+    for y in (4, 11):
+        for x in range(SIZE):
+            if (x // 3) % 2 == (y // 4) % 2:
+                tile[y][x] = (90, 150, 230, 255)
+    return tile
+
+
+def bed():
+    tile = blank()
+    for y in range(2, 15):
+        for x in range(3, 13):
+            tile[y][x] = (150, 40, 40, 255) if y > 5 else (240, 240, 235, 255)
+    for x in range(3, 13):
+        tile[2][x] = tile[14][x] = (110, 70, 40, 255)
+    return tile
+
+
+def mushroom():
+    tile = blank()
+    for y in range(9, 14):
+        for x in (7, 8):
+            tile[y][x] = (240, 230, 210, 255)
+    cap = disc((200, 50, 40, 255), 5, (8, 8))
+    for y in range(3, 9):
+        for x in range(SIZE):
+            if cap[y][x][3]:
+                tile[y][x] = cap[y][x]
+    tile[5][6] = tile[6][10] = (250, 250, 250, 255)
+    return tile
+
+
+def stone():
+    tile = [[(96, 84, 72, 255)] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if (x * 5 + y * 3) % 11 == 0:
+                tile[y][x] = (120, 106, 92, 255)
+            elif (x * 3 + y * 7) % 13 == 0:
+                tile[y][x] = (72, 62, 54, 255)
+    return tile
+
+
+COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep"])] + [
+    ("water", water()),
+    ("bed", bed()),
+    ("mushroom", mushroom()),
+    ("stone", stone()),
+]
+
+ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY
 
 TILESETS = {
     "gates": ("packages/games/logic-gates/data/tilesets", GATES),

@@ -1,2 +1,2 @@
-// A wall tile; balls bounce off it and snakes die on it.
+// A wall tile: balls bounce off it, snakes die on it, dwarves mine it.
 (name: "Wall", version: 1, fields: [])

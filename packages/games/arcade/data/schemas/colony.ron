@@ -1,0 +1,2 @@
+// The colony: how many rock tiles its dwarves have mined.
+(name: "Colony", version: 1, fields: [(name: "mined", kind: U32)])
