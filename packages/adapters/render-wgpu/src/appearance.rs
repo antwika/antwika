@@ -12,9 +12,16 @@ pub struct TileRule {
     /// always drawn with `on`.
     pub field: String,
     /// The tile while the field is zero.
+    #[serde(default)]
     pub off: String,
     /// The tile otherwise.
+    #[serde(default)]
     pub on: String,
+    /// The tile for each value of the field, in place of `off` and `on`:
+    /// value 0 draws the first, and values past the end the last. Only in
+    /// a dynamic appearance.
+    #[serde(default)]
+    pub values: Vec<String>,
     /// Tiles across and down the entity covers, from its position; only
     /// in a dynamic appearance. One tile if unset.
     #[serde(default)]
