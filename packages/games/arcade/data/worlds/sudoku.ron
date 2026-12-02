@@ -1,0 +1,17 @@
+// Sudoku: nine boxes of three by three cells with a gap between boxes,
+// and the board, which makes a puzzle of 30 givens on the first tick.
+(
+    name: "sudoku",
+    entities: [(id: "board", components: {"Sudoku": {"clues": Int(30)}})],
+    instances: [
+        (id: "box-0-0", template: "sudoku-cell", at: (1, 1), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-0-1", template: "sudoku-cell", at: (5, 1), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-0-2", template: "sudoku-cell", at: (9, 1), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-1-0", template: "sudoku-cell", at: (1, 5), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-1-1", template: "sudoku-cell", at: (5, 5), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-1-2", template: "sudoku-cell", at: (9, 5), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-2-0", template: "sudoku-cell", at: (1, 9), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-2-1", template: "sudoku-cell", at: (5, 9), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+        (id: "box-2-2", template: "sudoku-cell", at: (9, 9), repeat: Some((columns: 3, rows: 3, step: (1, 1)))),
+    ],
+)

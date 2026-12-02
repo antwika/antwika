@@ -1,0 +1,3 @@
+// The castle defense: gold, the wave, enemies still to come in it, and
+// ticks until the next one comes.
+(name: "Defense", version: 1, fields: [(name: "gold", kind: U32), (name: "wave", kind: U32), (name: "to_spawn", kind: U32), (name: "timer", kind: U32)])

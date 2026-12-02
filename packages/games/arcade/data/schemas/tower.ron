@@ -1,0 +1,2 @@
+// A tower: ticks until it can shoot again.
+(name: "Tower", version: 1, fields: [(name: "cooldown", kind: U32)])

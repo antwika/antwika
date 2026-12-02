@@ -1,0 +1,2 @@
+// The build cursor; `state` is 0 free, 1 over a tower, 2 too poor.
+(name: "Cursor", version: 1, fields: [(name: "state", kind: U32)])

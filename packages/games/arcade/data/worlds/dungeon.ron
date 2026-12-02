@@ -1,0 +1,6 @@
+// The dungeon generator: 48 by 32 cells and the generator's state.
+(
+    name: "dungeon",
+    entities: [(id: "generator", components: {"Dungeon": {}})],
+    instances: [(id: "cells", template: "dungeon-tile", repeat: Some((columns: 48, rows: 32, step: (1, 1))))],
+)

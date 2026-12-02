@@ -1,0 +1,5 @@
+// One character of a readout; give the source when placing it.
+(
+    name: "readout",
+    entities: [(id: "glyph", components: {"Readout": {}, "Position": {"x": X(0), "y": Y(0)}})],
+)

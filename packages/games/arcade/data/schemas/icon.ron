@@ -1,0 +1,2 @@
+// A picture that never changes, picked by `kind`.
+(name: "Icon", version: 1, fields: [(name: "kind", kind: U32)])

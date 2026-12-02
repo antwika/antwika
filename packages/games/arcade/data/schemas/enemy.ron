@@ -1,0 +1,3 @@
+// An enemy: its kind (0 goblin, 1 orc), hit points, and ticks until
+// its next step.
+(name: "Enemy", version: 1, fields: [(name: "kind", kind: U32), (name: "hp", kind: U32), (name: "wait", kind: U32)])

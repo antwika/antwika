@@ -1,0 +1,2 @@
+// A tower's bolt flying at an enemy, in tiles as fixed point.
+(name: "Bolt", version: 1, fields: [(name: "target", kind: Entity), (name: "x", kind: Fx), (name: "y", kind: Fx)])

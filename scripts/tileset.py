@@ -111,6 +111,237 @@ ARCADE = [
     ("food", food()),
 ]
 
+# A 5 by 7 pixel font, drawn twice as large.
+FONT = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+    ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+    "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+    "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+    "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "Q": ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+}
+
+
+def glyph(char, color, background=None):
+    tile = blank() if background is None else [[background] * SIZE for _ in range(SIZE)]
+    for row, bits in enumerate(FONT[char]):
+        for column, bit in enumerate(bits):
+            if bit == "1":
+                for dy in (0, 1):
+                    for dx in (0, 1):
+                        tile[1 + row * 2 + dy][3 + column * 2 + dx] = color
+    return tile
+
+
+def framed(tile, color):
+    for i in range(SIZE):
+        for j in (0, 1, SIZE - 2, SIZE - 1):
+            tile[j][i] = color
+            tile[i][j] = color
+    return tile
+
+
+def sudoku():
+    paper, cursor, solved = (232, 228, 216, 255), (250, 214, 110, 255), (156, 222, 164, 255)
+    ink = {"given": (28, 30, 40, 255), "entered": (40, 92, 200, 255), "conflict": (210, 40, 40, 255)}
+    styles = [
+        ("given", paper, ink["given"]),
+        ("entered", paper, ink["entered"]),
+        ("conflict", paper, ink["conflict"]),
+        ("cursor-given", cursor, ink["given"]),
+        ("cursor-entered", cursor, ink["entered"]),
+        ("cursor-conflict", cursor, ink["conflict"]),
+        ("solved", solved, (20, 70, 36, 255)),
+    ]
+    tiles = []
+    for name, background, color in styles:
+        for digit in range(10):
+            if digit == 0:
+                tile = block(background, (200, 194, 180, 255)) if background == paper else [[background] * SIZE for _ in range(SIZE)]
+            else:
+                tile = glyph(str(digit), color, background)
+            tiles.append((f"sudoku-{name}-{digit}", tile))
+    return tiles
+
+
+def castle():
+    tile = block((150, 150, 160, 255), (100, 100, 112, 255))
+    for x in range(0, SIZE, 4):
+        for y in range(0, 3):
+            for dx in (0, 1):
+                tile[y][x + dx] = (0, 0, 0, 0)
+    for y in range(9, 15):
+        for x in range(6, 10):
+            tile[y][x] = (70, 45, 30, 255)
+    return tile
+
+
+def tower(frame=None):
+    tile = disc((120, 110, 100, 255), 6)
+    inner = disc((170, 160, 140, 255), 3)
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if inner[y][x][3]:
+                tile[y][x] = inner[y][x]
+    return framed(tile, frame) if frame else tile
+
+
+def creature(body, eyes=(250, 250, 250, 255), radius=5):
+    tile = disc(body, radius, (8, 9))
+    for x in (6, 10):
+        tile[7][x] = eyes
+    return tile
+
+
+def heart():
+    tile = blank()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            cx, cy = x + 0.5, y + 0.5
+            if (cx - 5.5) ** 2 + (cy - 6) ** 2 <= 9 or (cx - 10.5) ** 2 + (cy - 6) ** 2 <= 9 or (cy >= 6 and abs(cx - 8) <= 13 - cy):
+                tile[y][x] = (230, 50, 70, 255)
+    return tile
+
+
+def flag():
+    tile = blank()
+    for y in range(2, 15):
+        tile[y][4] = (200, 200, 200, 255)
+    for y in range(2, 8):
+        for x in range(5, 13):
+            tile[y][x] = (60, 120, 230, 255)
+    return tile
+
+
+def coin():
+    tile = disc((240, 200, 60, 255), 6)
+    for y in range(5, 11):
+        tile[y][8] = (180, 140, 30, 255)
+    return tile
+
+
+DEFENSE = [
+    ("castle", castle()),
+    ("tower", tower()),
+    ("cursor", framed(blank(), (250, 230, 90, 255))),
+    ("cursor-tower", tower((250, 230, 90, 255))),
+    ("cursor-poor", framed(blank(), (230, 70, 60, 255))),
+    ("goblin", creature((90, 180, 70, 255), radius=4)),
+    ("orc", creature((170, 60, 50, 255))),
+    ("bolt", disc((255, 240, 140, 255), 2)),
+    ("heart", heart()),
+    ("coin", coin()),
+    ("flag", flag()),
+]
+
+
+ROCK, STONE, BRICK, MORTAR = (36, 32, 40, 255), (120, 112, 100, 255), (150, 84, 60, 255), (90, 60, 50, 255)
+
+
+def rock():
+    tile = [[ROCK] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            if (x * 7 + y * 13) % 17 == 0:
+                tile[y][x] = (52, 46, 58, 255)
+    return tile
+
+
+def floor():
+    tile = [[STONE] * SIZE for _ in range(SIZE)]
+    for i in range(SIZE):
+        tile[i][0] = tile[0][i] = (100, 94, 84, 255)
+        tile[i][8] = tile[8][i] = (100, 94, 84, 255)
+    return tile
+
+
+def bricks():
+    tile = [[BRICK] * SIZE for _ in range(SIZE)]
+    for y in range(SIZE):
+        for x in range(SIZE):
+            offset = 4 if (y // 4) % 2 else 0
+            if y % 4 == 3 or (x + offset) % 8 == 7:
+                tile[y][x] = MORTAR
+    return tile
+
+
+def door(side):
+    tile = bricks()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            across = x if side in "ns" else y
+            if 5 <= across <= 10:
+                tile[y][x] = (120, 80, 40, 255) if across in (5, 10) else (160, 110, 60, 255)
+    return tile
+
+
+def corridor(sides):
+    tile = rock()
+    for y in range(SIZE):
+        for x in range(SIZE):
+            middle = 5 <= x <= 10 and 5 <= y <= 10
+            if middle or ("n" in sides and 5 <= x <= 10 and y < 5) or ("s" in sides and 5 <= x <= 10 and y > 10) \
+                    or ("w" in sides and 5 <= y <= 10 and x < 5) or ("e" in sides and 5 <= y <= 10 and x > 10):
+                tile[y][x] = STONE
+    return tile
+
+
+def unknown(level):
+    shade = 18 + level * 14
+    tile = [[(shade, shade, shade + 8, 255)] * SIZE for _ in range(SIZE)]
+    for y in range(0, SIZE, 4):
+        for x in range(0, SIZE, 4):
+            tile[y + 1][x + 1] = (shade + 24, shade + 24, shade + 34, 255)
+    return tile
+
+
+# The dungeon's tiles in the order of the WFC system's tile list.
+DUNGEON = [
+    ("rock", rock()),
+    ("floor", floor()),
+    ("wall-n", bricks()), ("wall-s", bricks()), ("wall-e", bricks()), ("wall-w", bricks()),
+    ("corner-nw", bricks()), ("corner-ne", bricks()), ("corner-sw", bricks()), ("corner-se", bricks()),
+    ("door-n", door("n")), ("door-s", door("s")), ("door-e", door("e")), ("door-w", door("w")),
+    ("corridor-ew", corridor("ew")), ("corridor-ns", corridor("ns")),
+    ("corridor-ne", corridor("ne")), ("corridor-nw", corridor("nw")),
+    ("corridor-se", corridor("se")), ("corridor-sw", corridor("sw")),
+    ("corridor-new", corridor("new")), ("corridor-sew", corridor("sew")),
+    ("corridor-nse", corridor("nse")), ("corridor-nsw", corridor("nsw")),
+    ("corridor-nsew", corridor("nsew")),
+] + [(f"unknown-{level}", unknown(level)) for level in range(4)]
+
+
+def tier(index, dim):
+    colors = [(200, 200, 210), (230, 170, 90), (150, 110, 70), (120, 170, 220), (240, 210, 60), (200, 90, 220)]
+    r, g, b = colors[index]
+    if dim:
+        r, g, b = r // 3, g // 3, b // 3
+    tile = block((r, g, b, 255), (r // 2 + 20, g // 2 + 20, b // 2 + 20, 255), 1)
+    marks = [[(7, 4)], [(5, 5), (10, 5)], [(4, 10), (11, 10), (7, 5)], [(7, 3), (7, 7), (7, 11)],
+             [(4, 4), (11, 4), (4, 11), (11, 11)], [(7, 7), (4, 4), (11, 4), (4, 11), (11, 11)]][index]
+    for x, y in marks:
+        for dx in (0, 1):
+            for dy in (0, 1):
+                tile[y + dy][x + dx] = (20, 20, 24, 255)
+    return tile
+
+
+IDLE = [(f"tier-{i}", tier(i, False)) for i in range(6)] + [(f"tier-{i}-dim", tier(i, True)) for i in range(6)]
+
+FONT_TILES = [(f"font-{'dot' if c == '.' else c}", glyph(c, (240, 240, 230, 255))) for c in FONT]
+
+ARCADE += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE
+
 TILESETS = {
     "gates": ("packages/games/logic-gates/data/tilesets", GATES),
     "arcade": ("packages/games/arcade/data/tilesets", ARCADE),

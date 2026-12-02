@@ -1,0 +1,2 @@
+// The castle the enemies march on, and its hit points.
+(name: "Castle", version: 1, fields: [(name: "hp", kind: U32)])

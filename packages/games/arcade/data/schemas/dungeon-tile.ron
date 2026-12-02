@@ -1,0 +1,3 @@
+// A dungeon cell being generated: a bit for every tile it may still be,
+// and the glyph drawn (the tile once one is left, otherwise an unknown).
+(name: "DungeonTile", version: 1, fields: [(name: "options", kind: U32), (name: "glyph", kind: U32)])

@@ -1,0 +1,21 @@
+// Castle defense on a 40 by 30 field: the castle in the middle, the
+// build cursor beside it, and along the top the castle's hit points,
+// the gold, the wave and the next tower's price.
+(
+    name: "defense",
+    entities: [
+        (id: "defense", components: {"Defense": {"gold": Int(50), "timer": Int(120)}}),
+        (id: "castle", at: (19, 15), components: {"Castle": {"hp": Int(20)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "cursor", at: (16, 15), components: {"Cursor": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "heart", at: (1, 0), components: {"Icon": {"kind": Int(0)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "coin", at: (9, 0), components: {"Icon": {"kind": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "flag", at: (17, 0), components: {"Icon": {"kind": Int(2)}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "price", at: (25, 0), components: {"Icon": {"kind": Int(3)}, "Position": {"x": X(0), "y": Y(0)}}),
+    ],
+    instances: [
+        (id: "hp", template: "readout", at: (2, 0), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}}),
+        (id: "gold", template: "readout", at: (10, 0), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}}),
+        (id: "wave", template: "readout", at: (18, 0), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(2)}}),
+        (id: "cost", template: "readout", at: (26, 0), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(3)}}),
+    ],
+)

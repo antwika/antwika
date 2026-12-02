@@ -1,0 +1,3 @@
+// A sudoku cell: the digit in it (0 for none), whether the puzzle gave
+// it, the digit that solves it, and the glyph drawn (style * 10 + digit).
+(name: "SudokuCell", version: 1, fields: [(name: "digit", kind: U32), (name: "given", kind: Bool), (name: "solution", kind: U32), (name: "glyph", kind: U32)])

@@ -31,6 +31,10 @@ members = [
     "packages/games/arcade/systems/pong",
     "packages/games/arcade/systems/breakout",
     "packages/games/arcade/systems/snake",
+    "packages/games/arcade/systems/sudoku",
+    "packages/games/arcade/systems/defense",
+    "packages/games/arcade/systems/dungeon",
+    "packages/games/arcade/systems/idle",
 ]
 
 [workspace.package]
@@ -63,6 +67,10 @@ arcade-components = { path = "packages/games/arcade/components" }
 arcade-input = { path = "packages/games/arcade/systems/input" }
 arcade-pong = { path = "packages/games/arcade/systems/pong" }
 arcade-snake = { path = "packages/games/arcade/systems/snake" }
+arcade-sudoku = { path = "packages/games/arcade/systems/sudoku" }
+arcade-defense = { path = "packages/games/arcade/systems/defense" }
+arcade-dungeon = { path = "packages/games/arcade/systems/dungeon" }
+arcade-idle = { path = "packages/games/arcade/systems/idle" }
 logic-gates-nand = { path = "packages/games/logic-gates/systems/nand" }
 logic-gates-segment-display = { path = "packages/games/logic-gates/systems/segment-display" }
 blake3 = { version = "1", default-features = false }

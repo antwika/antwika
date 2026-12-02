@@ -1,0 +1,13 @@
+// How the idle gold mine is drawn.
+(
+    position: "Position",
+    tileset: "tilesets/arcade.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 18, 15)),
+    tiles: [
+        (component: "Tier", field: "glyph", values: ["tier-0", "tier-1", "tier-2", "tier-3", "tier-4", "tier-5", "tier-0-dim", "tier-1-dim", "tier-2-dim", "tier-3-dim", "tier-4-dim", "tier-5-dim"]),
+        (component: "Icon", field: "kind", values: ["coin", "tier-1"]),
+        (component: "Readout", field: "glyph", values: ["empty", "font-0", "font-1", "font-2", "font-3", "font-4", "font-5", "font-6", "font-7", "font-8", "font-9", "font-dot", "font-K", "font-M", "font-B", "font-T", "font-Q"]),
+    ],
+    background: (30, 26, 22),
+)

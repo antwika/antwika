@@ -1,0 +1,5 @@
+// One character of a number shown on screen: which number (`source`,
+// each game numbers its own) and the glyph drawn (0 blank, 1 to 10 the
+// digits, then ".", K, M, B, T and Q). A readout's leftmost entity holds
+// the first character, the next one to its right the second, and so on.
+(name: "Readout", version: 1, fields: [(name: "source", kind: U32), (name: "glyph", kind: U32)])

@@ -28,6 +28,10 @@ pub fn composition(hash: &str) -> &'static str {
         "pong" => "games/arcade/compositions/pong.ron",
         "breakout" => "games/arcade/compositions/breakout.ron",
         "snake" => "games/arcade/compositions/snake.ron",
+        "idle" => "games/arcade/compositions/idle.ron",
+        "dungeon" => "games/arcade/compositions/dungeon.ron",
+        "defense" => "games/arcade/compositions/defense.ron",
+        "sudoku" => "games/arcade/compositions/sudoku.ron",
         _ => COMPOSITION,
     }
 }
@@ -51,6 +55,10 @@ pub fn host() -> StaticHost {
         .with("arcade_pong", arcade_pong::descriptor)
         .with("arcade_breakout", arcade_breakout::descriptor)
         .with("arcade_snake", arcade_snake::descriptor)
+        .with("arcade_idle", arcade_idle::descriptor)
+        .with("arcade_dungeon", arcade_dungeon::descriptor)
+        .with("arcade_defense", arcade_defense::descriptor)
+        .with("arcade_sudoku", arcade_sudoku::descriptor)
 }
 
 /// Starts a session of `composition`: the linked engine and composition, the
@@ -78,7 +86,9 @@ mod tests {
     fn starts_the_game_from_built_in_files() {
         let mut clock = session(composition("")).unwrap();
         assert_eq!(clock.manifest().name, "logic-clock");
-        for game in ["pong", "breakout", "snake"] {
+        for game in [
+            "pong", "breakout", "snake", "sudoku", "defense", "dungeon", "idle",
+        ] {
             assert_eq!(
                 session(composition(&format!("#{game}")))
                     .unwrap()

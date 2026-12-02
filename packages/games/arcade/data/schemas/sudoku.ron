@@ -1,0 +1,3 @@
+// The sudoku board: the cell under the cursor (row * 9 + column),
+// whether a puzzle is set, and how many digits a new puzzle gives.
+(name: "Sudoku", version: 1, fields: [(name: "cursor", kind: U32), (name: "ready", kind: Bool), (name: "clues", kind: U32)])

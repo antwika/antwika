@@ -1,0 +1,3 @@
+// The dungeon generator: attempts at this dungeon, how many dungeons so
+// far, and the tick the current one was finished (0 while generating).
+(name: "Dungeon", version: 1, fields: [(name: "attempt", kind: U32), (name: "generation", kind: U32), (name: "done", kind: U32)])

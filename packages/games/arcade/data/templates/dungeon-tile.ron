@@ -1,0 +1,5 @@
+// One cell of the dungeon, undecided until the generator starts.
+(
+    name: "dungeon-tile",
+    entities: [(id: "cell", components: {"DungeonTile": {}, "Position": {"x": X(0), "y": Y(0)}})],
+)

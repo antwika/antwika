@@ -20,6 +20,10 @@ arcade-breakout.workspace = true
 arcade-input.workspace = true
 arcade-pong.workspace = true
 arcade-snake.workspace = true
+arcade-idle.workspace = true
+arcade-dungeon.workspace = true
+arcade-defense.workspace = true
+arcade-sudoku.workspace = true
 logic-gates-nand.workspace = true
 logic-gates-segment-display.workspace = true
 
