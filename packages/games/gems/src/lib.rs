@@ -242,7 +242,7 @@ impl CpuKernel for MatchThree {
             };
             commands.push(PluginCommand::Spawn(vec![
                 (GEM, gem.to_words()),
-                (TILE, Tile { x, y }.to_words()),
+                (TILE, Tile::at(x, y).to_words()),
                 (POSITION_S, Position::at(x, y).to_words()),
             ]));
         };
@@ -390,11 +390,7 @@ impl CpuKernel for MatchThree {
         for (slot, value) in cursors.entries() {
             Cursor { state: game.picked }.write(value);
             value_mut(tiles, slot).into_iter().for_each(|words| {
-                Tile {
-                    x: game.cursor_x,
-                    y: game.cursor_y,
-                }
-                .write(words);
+                Tile::at(game.cursor_x, game.cursor_y).write(words);
             });
         }
         for piece in &pieces {
@@ -402,11 +398,7 @@ impl CpuKernel for MatchThree {
                 .into_iter()
                 .for_each(|words| piece.gem.write(words));
             value_mut(tiles, piece.slot).into_iter().for_each(|words| {
-                Tile {
-                    x: piece.x,
-                    y: piece.y,
-                }
-                .write(words);
+                Tile::at(piece.x, piece.y).write(words);
             });
         }
         game.write(state);

@@ -154,6 +154,7 @@ cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 | Pan | Drag, or arrow keys |
 | Zoom | Mouse wheel, or `+` and `-` |
 | Fit the world on screen | Home |
+| Show the level below or above | `>` and `<` |
 | Pause and resume | Space |
 | Step one tick | `.` while paused |
 | Speed down and up | `[` and `]` |

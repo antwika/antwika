@@ -85,7 +85,7 @@ mod tests {
             }
             .to_words()
         };
-        let to = |x, y, set| Destination { x, y, set }.to_words();
+        let to = |x, y, set| Destination { x, y, set, z: 0 }.to_words();
         // A rock at (1, 0); walker 0 heads for it, 1 for (2, 0) past it,
         // 2 waits, 3 has nowhere to go, 4 is where it wants to be.
         let reads = [
@@ -100,7 +100,7 @@ mod tests {
                 ],
             ),
             column(Solid::WORDS as u32, &[(9, &[])]),
-            column(Tile::WORDS as u32, &[(9, &Tile { x: 1, y: 0 }.to_words())]),
+            column(Tile::WORDS as u32, &[(9, &Tile::at(1, 0).to_words())]),
             column(2, &[]),
         ];
         let mut writes = [
@@ -149,6 +149,7 @@ mod tests {
             x: 2,
             y: 0,
             set: true,
+            z: 0,
         }
         .to_words();
         let energy = |amount| Energy { amount, most: 100 }.to_words();

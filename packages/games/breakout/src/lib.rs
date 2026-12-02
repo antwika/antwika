@@ -108,7 +108,7 @@ fn new_wall([columns, rows, left, top, step, brick_width]: [i32; 6]) -> Vec<Plug
             commands.push(PluginCommand::Spawn(vec![
                 (POSITION_S, Position::at(x, y).to_words()),
                 (BRICK_S, vec![]),
-                (TILE_S, Tile { x, y }.to_words()),
+                (TILE_S, Tile::at(x, y).to_words()),
                 (SOLID_S, vec![]),
                 (SIZE_S, size.to_words()),
             ]));
@@ -151,7 +151,7 @@ impl CpuKernel for Breakout {
                 let tile = Tile::read(tiles.get(slot)?);
                 Some((tile, i32::try_from(Paddle::read(words).length).unwrap_or(1)))
             })
-            .unwrap_or((Tile { x: 1, y: 2 }, 1));
+            .unwrap_or((Tile::at(1, 2), 1));
         let [kicks] = kernel.writes() else {
             return Err(1);
         };
@@ -289,7 +289,7 @@ mod tests {
         let mut writes = empty(&[Kick::WORDS]);
         run_system(system.as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
         let velocity = |random| {
-            let ball = serve((Tile { x: 4, y: 9 }, 3), random);
+            let ball = serve((Tile::at(4, 9), 3), random);
             Velocity::read(
                 &ball
                     .into_iter()

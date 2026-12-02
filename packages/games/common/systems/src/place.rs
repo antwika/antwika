@@ -73,6 +73,12 @@ impl CpuKernel for Place {
                         ((tile.x, tile.y), (Fx::ZERO, Fx::ZERO))
                     })
                 });
+            // Its level: its walker's or its tile's (D-84).
+            let level = walkers
+                .get(root)
+                .map(|words| Walker::read(words).z)
+                .or_else(|| tiles.get(root).map(|words| Tile::read(words).z))
+                .unwrap_or(0);
             let scroll = scrolls.get(slot).is_some();
             let hidden = shut
                 || hides
@@ -85,6 +91,7 @@ impl CpuKernel for Place {
                     y: if hidden { HIDDEN } else { y.saturating_sub(up) },
                     dx,
                     dy: if hidden { Fx::ZERO } else { dy },
+                    z: level,
                 }
                 .write(value);
             });
@@ -123,9 +130,10 @@ mod tests {
             wait: 1,
             step_x: 1,
             step_y: 1,
+            z: 0,
         }
         .to_words();
-        let tile = Tile { x: 7, y: 8 }.to_words();
+        let tile = Tile::at(7, 8).to_words();
         let hidden = Hide { hidden: true }.to_words();
         // Slot 0 a body, 1 a walker that scrolls, 2 a tile, 3 a hidden
         // tile, 4 nothing to place.
@@ -140,17 +148,17 @@ mod tests {
         let mut writes = [column(
             Position::WORDS as u32,
             &[
-                (0, &[0; 4]),
-                (1, &[0; 4]),
-                (2, &[0; 4]),
-                (3, &[0; 4]),
-                (4, &[9; 4]),
+                (0, &[0; 5]),
+                (1, &[0; 5]),
+                (2, &[0; 5]),
+                (3, &[0; 5]),
+                (4, &[9; 5]),
             ],
         )];
         run_system(system.as_ref(), &reads, &mut writes, 10, &BTreeMap::new()).unwrap();
         let at = |slot| Position::read(writes[0].get(slot).unwrap());
         let quarter = Fx::from_bits(1 << 14);
-        let place = |x, y, dx, dy| Position { x, y, dx, dy };
+        let place = |x, y, dx, dy| Position { x, y, dx, dy, z: 0 };
         // The body's middle is at (3.25, 4.5): a tile centered there
         // starts a quarter left of tile 3.
         assert_eq!(at(0), place(3, 4, quarter.saturating_neg(), Fx::ZERO));
@@ -160,7 +168,7 @@ mod tests {
         );
         assert_eq!(at(2), place(7, 8, Fx::ZERO, Fx::ZERO));
         assert_eq!(at(3), place(7, HIDDEN, Fx::ZERO, Fx::ZERO));
-        assert_eq!(at(4), Position::read(&[9; 4]));
+        assert_eq!(at(4), Position::read(&[9; 5]));
         // A walker that does not step is drawn on its tile.
         assert_eq!(walking(&Walker::default()).1, (Fx::ZERO, Fx::ZERO));
         // Without a view, nothing is shifted.
@@ -203,7 +211,7 @@ mod tests {
         );
         let mut writes = [column(
             Position::WORDS as u32,
-            &[(2, &[0; 4]), (3, &[0; 4])],
+            &[(2, &[0; 5]), (3, &[0; 5])],
         )];
         run_system(system.as_ref(), &reads, &mut writes, 4, &BTreeMap::new()).unwrap();
         let at = |slot| Position::read(writes[0].get(slot).unwrap());

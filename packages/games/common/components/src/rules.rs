@@ -313,7 +313,7 @@ mod tests {
             min: 1,
             max: 4,
         };
-        let mut at = Tile { x: 2, y: 4 };
+        let mut at = Tile::at(2, 4);
         move_paddle(&paddle, &mut at, 0b10, 0);
         assert_eq!(at.y, 4);
         move_paddle(&paddle, &mut at, 0b01, 1);

@@ -455,6 +455,12 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
     assert!(controls.handle(Input::KeyUp(KeyName::Up), &mut view, screen));
     assert!(controls.handle(Input::KeyUp(KeyName::F5), &mut view, screen));
     assert_eq!(view.camera, camera);
+    // A level deeper and back (D-84).
+    let key = |c: &str| Input::Key(KeyName::Char(c.into()));
+    assert!(controls.handle(key(">"), &mut view, screen));
+    assert_eq!(view.level(), 1);
+    assert!(controls.handle(key("<"), &mut view, screen));
+    assert_eq!(view.level(), 0);
     controls.session.run(13).unwrap();
     let head = controls.session.world().component_id("SnakeHead").unwrap();
     // Its tile, which place draws a tick later (D-70).

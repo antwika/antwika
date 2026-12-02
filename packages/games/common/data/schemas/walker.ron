@@ -1,10 +1,11 @@
-// A thing that walks the grid: its tile, and a step every `period`
-// ticks, `wait` ticks from now. The walk system moves it toward its
-// Destination the shortest way round Solid tiles, and notes the last
+// A thing that walks the grid: its tile and level, and a step every
+// `period` ticks, `wait` ticks from now. The walk system moves it toward
+// its Destination round whatever blocks the way, and notes the last
 // step it took, each of `step_x` and `step_y` -1, 0 or 1, so that it can
-// be drawn walking from the tile it left (D-74).
-(name: "Walker", version: 2, fields: [
+// be drawn walking from the tile it left (D-74, D-84).
+(name: "Walker", version: 3, fields: [
     (name: "x", kind: I32), (name: "y", kind: I32),
     (name: "period", kind: U32), (name: "wait", kind: U32),
     (name: "step_x", kind: I32), (name: "step_y", kind: I32),
+    (name: "z", kind: I32),
 ])

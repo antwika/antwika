@@ -1,7 +1,9 @@
-// Where an entity is drawn: its tile, and how far from that tile, in
-// tiles as fixed point, a renderer may draw it, so that a thing between
-// tiles is drawn between them (D-74). Only the place system writes it.
-(name: "Position", version: 2, fields: [
+// Where an entity is drawn: its tile and level, and how far from that
+// tile, in tiles as fixed point, a renderer may draw it, so that a thing
+// between tiles is drawn between them (D-74). A renderer shows one level
+// at a time (D-84). Only the place system writes it.
+(name: "Position", version: 3, fields: [
     (name: "x", kind: I32), (name: "y", kind: I32),
     (name: "dx", kind: Fx), (name: "dy", kind: Fx),
+    (name: "z", kind: I32),
 ])

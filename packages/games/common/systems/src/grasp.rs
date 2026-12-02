@@ -207,7 +207,7 @@ impl CpuKernel for Grasp {
                 .into_iter()
                 .for_each(|words| link.write(words));
             ground
-                .and_then(|(x, y)| Some((value_mut(tiles, item)?, Tile { x, y })))
+                .and_then(|(x, y)| Some((value_mut(tiles, item)?, Tile::at(x, y))))
                 .into_iter()
                 .for_each(|(words, tile)| tile.write(words));
         }
@@ -281,7 +281,7 @@ mod tests {
             }
             .to_words()
         };
-        let tile = |x, y| Tile { x, y }.to_words();
+        let tile = |x, y| Tile::at(x, y).to_words();
         let marks = |slots: &[u32]| slots.iter().map(|&slot| (slot, Vec::new())).collect();
         let reads = [
             words(
@@ -483,7 +483,7 @@ mod tests {
         // On the ground under body 0.
         let (attached, tiles, done) = tick(&[], &[], &[(1, put(5, Entity::NONE))]);
         assert!(done[1]);
-        assert_eq!((attached[5].how, tiles[5]), (LOOSE, Tile { x: 5, y: 5 }));
+        assert_eq!((attached[5].how, tiles[5]), (LOOSE, Tile::at(5, 5)));
         // Into body 3's empty hand, not a full one or one far off.
         let (attached, _, _) = tick(&[], &[], &[(1, put(5, item(4)))]);
         assert_eq!(attached[5], held(4));

@@ -1,3 +1,3 @@
-// Where a walker heads, while `set`: that tile, or beside it when it is
-// Solid.
-(name: "Destination", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32), (name: "set", kind: Bool)])
+// Where a walker heads, while `set`: that tile, on level `z`, or beside
+// it when it is solid (D-84).
+(name: "Destination", version: 2, fields: [(name: "x", kind: I32), (name: "y", kind: I32), (name: "set", kind: Bool), (name: "z", kind: I32)])

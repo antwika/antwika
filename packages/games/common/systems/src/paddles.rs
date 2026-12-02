@@ -65,13 +65,13 @@ mod tests {
         let mut writes = [column(
             Tile::WORDS as u32,
             &[
-                (0, &Tile { x: 2, y: 5 }.to_words()),
-                (1, &Tile { x: 2, y: 2 }.to_words()),
+                (0, &Tile::at(2, 5).to_words()),
+                (1, &Tile::at(2, 2).to_words()),
             ],
         )];
         run_system(system.as_ref(), &reads, &mut writes, 3, &BTreeMap::new()).unwrap();
         let at = |slot| Tile::read(writes[0].get(slot).unwrap());
-        assert_eq!(at(0), Tile { x: 2, y: 5 }, "at its end");
-        assert_eq!(at(1), Tile { x: 3, y: 2 }, "across");
+        assert_eq!(at(0), Tile::at(2, 5), "at its end");
+        assert_eq!(at(1), Tile::at(3, 2), "across");
     }
 }

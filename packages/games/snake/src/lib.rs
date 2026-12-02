@@ -80,10 +80,7 @@ impl CpuKernel for Snake {
                     .filter(|&bit| bit ^ 1 != head.dir || head.length <= 1);
                 head.dir = turn.unwrap_or(head.dir).min(3);
                 let (dx, dy) = STEPS[usize::try_from(head.dir).unwrap_or(0)];
-                let next = Tile {
-                    x: at.x.saturating_add(dx),
-                    y: at.y.saturating_add(dy),
-                };
+                let next = Tile::at(at.x.saturating_add(dx), at.y.saturating_add(dy));
                 let wall = next.x < 1
                     || next.y < 1
                     || next.x >= width.saturating_sub(1)
@@ -98,10 +95,7 @@ impl CpuKernel for Snake {
                         length: START_LENGTH,
                         steps: 0,
                     };
-                    at = Tile {
-                        x: width / 2,
-                        y: height / 2,
-                    };
+                    at = Tile::at(width / 2, height / 2);
                 } else {
                     commands.push(PluginCommand::Spawn(vec![
                         (1, at.to_words()),
@@ -164,9 +158,11 @@ fn free_tile(
             .saturating_add(1)
     };
     (0..32)
-        .map(|attempt| Tile {
-            x: inner(random(attempt), width),
-            y: inner(random(attempt) >> 16, height),
+        .map(|attempt| {
+            Tile::at(
+                inner(random(attempt), width),
+                inner(random(attempt) >> 16, height),
+            )
         })
         .find(|at| !taken.contains(&(at.x, at.y)))
 }
@@ -248,7 +244,7 @@ mod tests {
             column(SnakeHead::WORDS as u32, &[(0, &head[..]), (1, &head[..])]),
             column(
                 Tile::WORDS as u32,
-                &[(0, &[2, 1]), (2, &[3, 1]), (5, &[1, 1])],
+                &[(0, &[2, 1, 0]), (2, &[3, 1, 0]), (5, &[1, 1, 0])],
             ),
             column(
                 Segment::WORDS as u32,
@@ -258,6 +254,6 @@ mod tests {
         let config = BTreeMap::from([("width".to_string(), 5), ("height".to_string(), 3)]);
         run_system(system().as_ref(), &reads, &mut writes, 6, &config).unwrap();
         assert_eq!(writes[0].get(0).unwrap()[1], 4, "ate");
-        assert_eq!(writes[1].get(2).unwrap(), &[3, 1], "the food stays");
+        assert_eq!(writes[1].get(2).unwrap(), &[3, 1, 0], "the food stays");
     }
 }

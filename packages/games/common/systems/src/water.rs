@@ -149,7 +149,7 @@ mod tests {
                     (7, &walker(2, 2)),
                 ],
             ),
-            column(Tile::WORDS as u32, &[(5, &Tile { x: 2, y: 1 }.to_words())]),
+            column(Tile::WORDS as u32, &[(5, &Tile::at(2, 1).to_words())]),
             column(0, &[(1, &[]), (3, &[])]),
             column(
                 Attached::WORDS as u32,

@@ -58,7 +58,7 @@ fn the_paddle_moves_bounces_the_ball_and_loses_it() {
         .find(|(slot, _)| *slot == paddle)
         .unwrap()
         .1;
-    assert_eq!(tile, vec![11, 34]);
+    assert_eq!(tile, vec![11, 34, 0]);
     assert!(down(&missed) < 0, "served upward");
 }
 

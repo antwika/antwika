@@ -291,7 +291,7 @@ mod tests {
                 &[(0, &gravity), (1, &gravity), (3, &gravity)],
             ),
             column(Solid::WORDS as u32, &[(9, &[])]),
-            column(Tile::WORDS as u32, &[(9, &Tile { x: 0, y: 3 }.to_words())]),
+            column(Tile::WORDS as u32, &[(9, &Tile::at(0, 3).to_words())]),
             column(2, &[]),
             column(0, &[]),
             column(2, &[]),

@@ -100,6 +100,10 @@ pub struct Scene {
     position: (u32, usize, usize),
     /// The offsets of its `dx` and `dy`, if it has them.
     nudge: Option<(usize, usize)>,
+    /// The offset of its `z`, if it has one, and the level shown: a
+    /// dynamic scene draws only what is on it (D-84).
+    level_at: Option<usize>,
+    level: i32,
     /// The tick the points below were read at.
     tick: Option<u64>,
     /// Where each drawn entity's top left corner is now, in tiles, and
@@ -176,6 +180,9 @@ impl Scene {
         let nudge = field_index(world, &appearance.position, "dx")
             .and_then(|(_, dx)| Ok((dx, field_index(world, &appearance.position, "dy")?.1)))
             .ok();
+        let level_at = field_index(world, &appearance.position, "z")
+            .ok()
+            .map(|(_, z)| z);
         let positions = world.set(position_id).map(|set| set.view());
         let position = |slot: u32| {
             positions
@@ -328,6 +335,8 @@ impl Scene {
             dynamic: appearance.dynamic,
             position: (position_id, x_offset, y_offset),
             nudge,
+            level_at,
+            level: 0,
             tick: None,
             points: BTreeMap::new(),
             before: BTreeMap::new(),
@@ -350,6 +359,17 @@ impl Scene {
             drawn,
             fresh: true,
         })
+    }
+
+    /// The level shown (D-84).
+    #[must_use]
+    pub fn shown_level(&self) -> i32 {
+        self.level
+    }
+
+    /// Shows level `level` from the next update on.
+    pub fn show_level(&mut self, level: i32) {
+        self.level = level;
     }
 
     /// The tiles the scene covers.
@@ -499,10 +519,16 @@ impl Scene {
         let words = usize::try_from(positions.words()).unwrap_or(1).max(1);
         let width = i64::from(self.bounds.width);
         let height = i64::from(self.bounds.height);
+        let level = self.level;
+        let on_level = move |at: &[u32]| {
+            self.level_at
+                .is_none_or(|z| at.get(z).is_some_and(|&z| z.cast_signed() == level))
+        };
         let mut drawn: Vec<(usize, u32, &[u32])> = positions
             .slots()
             .iter()
             .zip(positions.values().chunks(words))
+            .filter(|(_, at)| on_level(at))
             .flat_map(|(&slot, at)| {
                 // Every rule that matches, each on its own layer.
                 self.rules
@@ -1091,5 +1117,64 @@ mod tests {
         // Drawn again in the same tick, it still slides from where it was.
         scene.update(&world);
         assert_eq!(scene.sprites()[0].len(), 2);
+    }
+
+    #[test]
+    fn a_dynamic_scene_shows_one_level_at_a_time() {
+        let mut world = World::new(
+            vec![
+                schema(
+                    "Position",
+                    &[
+                        ("x", FieldKind::I32),
+                        ("y", FieldKind::I32),
+                        ("z", FieldKind::I32),
+                    ],
+                ),
+                schema("Wall", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, wall) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Wall").unwrap(),
+        );
+        // A wall at (0, 0) on level 0 and one at (1, 0) on level 1.
+        for at in [[0, 0, 0], [1, 0, 1]] {
+            world
+                .spawn(vec![(pos, at.to_vec()), (wall, vec![])])
+                .unwrap();
+        }
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Wall".into(),
+                field: String::new(),
+                off: "nand-on".into(),
+                on: "nand-on".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+            }],
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            bounds: Some((0, 0, 2, 1)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
+        let drawn = |scene: &Scene| {
+            scene
+                .keys()
+                .iter()
+                .map(|&key| crate::index(key) != 0)
+                .collect::<Vec<_>>()
+        };
+        scene.update(&world);
+        assert_eq!((scene.shown_level(), drawn(&scene)), (0, vec![true, false]));
+        scene.show_level(1);
+        scene.update(&world);
+        assert_eq!(drawn(&scene), vec![false, true]);
     }
 }

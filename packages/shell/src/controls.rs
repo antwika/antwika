@@ -141,6 +141,9 @@ impl Controls {
                     "]" => self.act(Action::Faster),
                     "+" | "=" => camera.zoom_at(1.25, center, size),
                     "-" => camera.zoom_at(0.8, center, size),
+                    // A level deeper, or a level up (D-84).
+                    ">" => view.change_level(1),
+                    "<" => view.change_level(-1),
                     _ => {}
                 },
             },

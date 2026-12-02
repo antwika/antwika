@@ -388,7 +388,13 @@ mod tests {
     fn starts_over_after_a_contradiction() {
         // Rock or floor west of a door facing west: neither fits. Tile 2
         // has no place in the grid.
-        let reads = [column(Tile::WORDS as u32, &[(0, &[0, 0]), (1, &[1, 0])])];
+        let reads = [column(
+            Tile::WORDS as u32,
+            &[
+                (0, &Tile::at(0, 0).to_words()),
+                (1, &Tile::at(1, 0).to_words()),
+            ],
+        )];
         let mut writes = [
             column(Dungeon::WORDS as u32, &[(3, &[0, 0, 0])]),
             column(

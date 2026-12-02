@@ -170,7 +170,7 @@ impl CpuKernel for Pong {
                     };
                     commands.push(PluginCommand::Spawn(vec![
                         (POINT_S, vec![]),
-                        (TILE_S, Tile { x, y: 1 }.to_words()),
+                        (TILE_S, Tile::at(x, 1).to_words()),
                         (POSITION_S, Position::at(x, 1).to_words()),
                     ]));
                 });

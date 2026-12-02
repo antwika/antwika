@@ -118,10 +118,7 @@ impl CpuKernel for CastleDefense {
         let tile_of = |tiles: &mut antwika_abi::kernel::WriteColumn<'_>, slot| {
             value_mut(tiles, slot).map(|words| Tile::read(words))
         };
-        let keep = tile_of(tiles, castle_slot).unwrap_or(Tile {
-            x: width / 2,
-            y: height / 2,
-        });
+        let keep = tile_of(tiles, castle_slot).unwrap_or(Tile::at(width / 2, height / 2));
         let in_keep = |x: i32, y: i32| {
             (keep.x..keep.x.saturating_add(2)).contains(&x)
                 && (keep.y..keep.y.saturating_add(2)).contains(&y)
@@ -194,7 +191,7 @@ impl CpuKernel for CastleDefense {
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
                 continue;
             }
-            alive.push((slot, Tile { x: at.0, y: at.1 }, enemy.hp, enemy.kind));
+            alive.push((slot, Tile::at(at.0, at.1), enemy.hp, enemy.kind));
         }
 
         // Towers shoot at the nearest enemy in range.
@@ -333,11 +330,7 @@ impl CpuKernel for CastleDefense {
                 wait: period,
                 ..Walker::default()
             };
-            let goal = Destination {
-                x: keep.x,
-                y: keep.y,
-                set: true,
-            };
+            let goal = Destination::to(keep.x, keep.y);
             commands.push(PluginCommand::Spawn(vec![
                 (ENEMY, enemy.to_words()),
                 (POSITION_S, Position::at(x, y).to_words()),

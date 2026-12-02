@@ -279,7 +279,7 @@ mod tests {
             }
             .to_words()
         };
-        let tile = |x, y| Tile { x, y }.to_words();
+        let tile = |x, y| Tile::at(x, y).to_words();
         // Body 0 at (5, 5) sees with eye 1; blind body 2 at (5, 9) holds
         // purse 4 in hand 3, with coin 5 inside; wall 8 at (5, 7) stands
         // between them. Coin 6 lies at (7, 5), coin 7 at (5, 8) behind the

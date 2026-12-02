@@ -103,7 +103,7 @@ fn the_hero_runs_and_jumps_while_the_level_scrolls_along() {
     let grass = values(&world, "Tile")
         .into_iter()
         .find(|(slot, tile)| {
-            tile == &[0, 14] && values(&world, "Block").iter().any(|(b, _)| b == slot)
+            tile == &[0, 14, 0] && values(&world, "Block").iter().any(|(b, _)| b == slot)
         })
         .unwrap()
         .0;

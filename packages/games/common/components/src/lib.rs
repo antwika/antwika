@@ -14,6 +14,31 @@ pub mod grid;
 pub mod hold;
 pub mod rules;
 
+impl Destination {
+    /// Heading for the tile `(x, y)` on the first level.
+    #[must_use]
+    pub fn to(x: i32, y: i32) -> Self {
+        Self {
+            x,
+            y,
+            set: true,
+            z: 0,
+        }
+    }
+}
+
+impl Tile {
+    /// The tile `(x, y)` on the first level.
+    #[must_use]
+    pub fn at(x: i32, y: i32) -> Self {
+        Self {
+            x,
+            y,
+            ..Self::default()
+        }
+    }
+}
+
 impl Position {
     /// Where hidden things are drawn: far above anything in view.
     pub const HIDDEN: i32 = -1000;

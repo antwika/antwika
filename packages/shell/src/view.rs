@@ -147,6 +147,19 @@ impl View {
         })
     }
 
+    /// Shows the level `by` levels down from the one shown, `by` below
+    /// nothing going up (D-84).
+    pub fn change_level(&mut self, by: i32) {
+        let level = self.scene.shown_level().saturating_add(by);
+        self.scene.show_level(level);
+    }
+
+    /// The level shown.
+    #[must_use]
+    pub fn level(&self) -> i32 {
+        self.scene.shown_level()
+    }
+
     /// Shows the whole world again.
     pub fn fit(&mut self, screen: (u32, u32)) {
         self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));

@@ -256,7 +256,7 @@ impl CpuKernel for Sprout {
                 PluginCommand::Spawn(vec![
                     (0, vec![]),
                     (1, Attached::default().to_words()),
-                    (2, Tile { x, y }.to_words()),
+                    (2, Tile::at(x, y).to_words()),
                     (3, Position::at(x, y).to_words()),
                     (4, empty.to_words()),
                     (
@@ -871,7 +871,7 @@ impl CpuKernel for Tasks {
             if !busy && !chosen.same(&doing) {
                 stop(&mut dwarf, &mut target, chosen.task);
                 if let Some((x, y)) = chosen.at.filter(|_| chosen.task != MINE) {
-                    target = Destination { x, y, set: true };
+                    target = Destination::to(x, y);
                 }
                 (dwarf.paid, dwarf.price) = (0, chosen.price);
                 if chosen.task == FEED {
@@ -897,7 +897,7 @@ impl CpuKernel for Tasks {
             if dwarf.task == FEED {
                 match (patient_at.filter(|_| !fed), has_food, nearest_mushroom) {
                     (Some((x, y)), true, _) | (Some(_), false, Some((_, (x, y)))) => {
-                        target = Destination { x, y, set: true };
+                        target = Destination::to(x, y);
                     }
                     _ => stop(&mut dwarf, &mut target, MINE),
                 }
@@ -960,7 +960,7 @@ impl CpuKernel for Tasks {
                 None
             };
             if let Some((x, y)) = fetch {
-                target = Destination { x, y, set: true };
+                target = Destination::to(x, y);
                 dwarf.progress = 0;
             }
             let at = (target.x, target.y);
@@ -990,11 +990,7 @@ impl CpuKernel for Tasks {
                 };
                 // Ore it can reach first, then any rock.
                 let found = dig(&|tile| ore.contains(&tile)).or_else(|| dig(&|_| true));
-                target = found.map_or(Destination::default(), |(x, y)| Destination {
-                    x,
-                    y,
-                    set: true,
-                });
+                target = found.map_or(Destination::default(), |(x, y)| Destination::to(x, y));
                 dwarf.progress = 0;
             }
             let at = (target.x, target.y);
@@ -1116,14 +1112,7 @@ impl CpuKernel for Tasks {
                             let parts = vec![
                                 (kind, words),
                                 (SPAWN_ATTACHED, Attached::default().to_words()),
-                                (
-                                    SPAWN_TILE,
-                                    Tile {
-                                        x: tile.0,
-                                        y: tile.1,
-                                    }
-                                    .to_words(),
-                                ),
+                                (SPAWN_TILE, Tile::at(tile.0, tile.1).to_words()),
                                 (SPAWN_POSITION, Position::at(tile.0, tile.1).to_words()),
                             ];
                             PluginCommand::Spawn([parts, more.to_vec()].concat())
