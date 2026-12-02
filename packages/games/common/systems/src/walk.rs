@@ -16,11 +16,11 @@
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
 use common_components::atlas::Atlas;
-use common_components::hold::Links;
+use common_components::hold::{Links, works};
 use common_components::nav::{estimate, step};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
-use common_components::{Destination, Energy, Exertion, Rest, Route, Walker};
+use common_components::{Destination, Energy, Exertion, Harm, Rest, Route, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many wings a body needs to fly (D-88).
@@ -70,6 +70,10 @@ fn goals(terrain: &Terrain, target: Spot, gait: Gait) -> Vec<Spot> {
 struct Going {
     walker: Walker,
     weak: bool,
+    /// Whether it walks on one foot only.
+    limping: bool,
+    /// Its feet, which a fall bruises.
+    feet: Vec<u32>,
     gait: Gait,
     /// Whether it fell a level this tick.
     fell: bool,
@@ -107,6 +111,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         let flap =
             u32::try_from(setting("flap", i64::from(step_work).saturating_mul(2))).unwrap_or(0);
         let fall = u32::try_from(setting("fall", 1)).unwrap_or(1);
+        let bruise = u32::try_from(setting("bruise", 5)).unwrap_or(0);
         let (generations, tick) = (kernel.generations(), kernel.tick());
         let (destinations, energies, rests) = (kernel.read(0), kernel.read(4), kernel.read(5));
         let changed = ways.terrain.refresh(
@@ -126,15 +131,25 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         // Bodies with wings enough fly (D-88).
         let attached = kernel.read(10);
         let links = Links::new(attached.slots, attached.values, generations);
+        let healths = kernel.read(12);
+        let working = |part: u32| works(&links, healths, part);
         let mut wings: BTreeMap<u32, usize> = BTreeMap::new();
-        for body in kernel
-            .read(9)
-            .slots
-            .iter()
-            .filter_map(|&wing| links.body(wing))
-        {
+        let flapping = kernel.read(9).slots.iter().filter(|&&wing| working(wing));
+        for body in flapping.filter_map(|&wing| links.body(wing)) {
             let count = wings.entry(body).or_default();
             *count = count.saturating_add(1);
+        }
+        // Each body's feet, and how many of them it can stand on (D-90).
+        let mut feet: BTreeMap<u32, (Vec<u32>, usize)> = BTreeMap::new();
+        let with_body = kernel
+            .read(11)
+            .slots
+            .iter()
+            .filter_map(|&foot| Some((links.body(foot)?, foot)));
+        for (body, foot) in with_body {
+            let (all, standing) = feet.entry(body).or_default();
+            all.push(foot);
+            *standing = standing.saturating_add(usize::from(working(foot)));
         }
         let gait_of = |slot: u32| {
             if wings.get(&slot).is_some_and(|&count| count >= WINGS) {
@@ -143,7 +158,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 WALK
             }
         };
-        let [walkers, exertions, routes] = kernel.writes() else {
+        let [walkers, exertions, routes, harms] = kernel.writes() else {
             return Err(1);
         };
         let mut planned: BTreeMap<u32, Route> = routes
@@ -163,6 +178,15 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     energy.is_some_and(|energy| energy.amount.saturating_mul(4) < energy.most);
                 walker.wait = walker.wait.saturating_sub(1);
                 let gait = gait_of(slot);
+                // With feet, it walks on those that work: limping on one,
+                // not at all on none. A body with no feet walks as ever.
+                let (own_feet, standing) = feet
+                    .get(&slot)
+                    .map_or((Vec::new(), usize::MAX), |(all, standing)| {
+                        (all.clone(), *standing)
+                    });
+                let lame = gait == WALK && standing == 0;
+                let limping = gait == WALK && standing == 1;
                 // Over air and with no wings, it falls, whatever else it
                 // was doing, until there is a floor or something below.
                 let below = (walker.x, walker.y, walker.z.saturating_add(1));
@@ -177,12 +201,14 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 let target = destinations
                     .get(slot)
                     .map(Destination::read)
-                    .filter(|destination| destination.set && walker.wait == 0 && !spent)
+                    .filter(|destination| destination.set && walker.wait == 0 && !spent && !lame)
                     .map(|destination| (destination.x, destination.y, destination.z))
                     .filter(|&target| !goals(terrain, target, gait).contains(&at));
                 let going = Going {
                     walker,
                     weak,
+                    limping,
+                    feet: own_feet,
                     gait,
                     fell,
                     target,
@@ -256,6 +282,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     let pace = walker
                         .period
                         .saturating_mul(if going.weak { 2 } else { 1 })
+                        .saturating_mul(if going.limping { 2 } else { 1 })
                         .saturating_mul(cost)
                         .checked_div(STRAIGHT)
                         .unwrap_or(0);
@@ -282,6 +309,12 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         value: route.to_words(),
                     });
                 }
+            }
+            // A fall bruises the feet it lands on.
+            for &foot in going.feet.iter().filter(|_| going.fell) {
+                value_mut(harms, foot)
+                    .into_iter()
+                    .for_each(|words| Harm { amount: bruise }.write(words));
             }
             // A fall leaves the way it was on.
             planned
@@ -311,13 +344,14 @@ mod tests {
     use antwika_domain::storage::SparseSet;
     use antwika_test_kit::{column, run_system, run_system_in};
     use common_components::terrain::chunk_of;
-    use common_components::{Air, Attached, Chunk, Size, Solid, Tile};
+    use common_components::{Air, Attached, Chunk, Health, Size, Solid, Tile};
 
-    fn writes(walkers: &[(u32, &[u32])]) -> [SparseSet; 3] {
+    fn writes(walkers: &[(u32, &[u32])]) -> [SparseSet; 4] {
         [
             column(Walker::WORDS as u32, walkers),
             column(1, &[]),
             column(Route::WORDS as u32, &[]),
+            column(Harm::WORDS as u32, &[]),
         ]
     }
 
@@ -632,7 +666,7 @@ mod tests {
         writes[2] = column(Route::WORDS as u32, &routes);
         let config = BTreeMap::from([("plans".to_string(), plans)]);
         let slots = trips.len() as u32;
-        let at = |writes: &[SparseSet; 3]| -> Vec<Spot> {
+        let at = |writes: &[SparseSet; 4]| -> Vec<Spot> {
             (0..slots)
                 .map(|slot| {
                     let walker = Walker::read(writes[0].get(slot).unwrap());
@@ -972,5 +1006,81 @@ mod tests {
             &lost[..lost.len().min(5)]
         );
         assert!(ticks < 5000);
+    }
+
+    #[test]
+    fn bodies_walk_on_the_feet_that_work_and_a_fall_bruises_them() {
+        // Bodies 0 to 2 at (1, 1) head for (2, 1): 0 on two good feet, 1
+        // on one, 2 on none. Body 3 stands over the chasm, and falls.
+        let system = system("walk");
+        let mut reads = chasm();
+        let to = Destination::to(2, 1).to_words();
+        reads[0] = column(Destination::WORDS as u32, &[(0, &to), (1, &to), (2, &to)]);
+        let feet = [
+            (0, 10),
+            (0, 11),
+            (1, 12),
+            (1, 13),
+            (2, 14),
+            (2, 15),
+            (3, 16),
+            (3, 17),
+        ];
+        let links: Vec<(u32, Vec<u32>)> = feet
+            .iter()
+            .map(|&(body, foot)| {
+                let link = Attached {
+                    to: antwika_domain::entity::Entity::new(body, 0),
+                    how: common_components::hold::PART,
+                };
+                (foot, link.to_words())
+            })
+            .collect();
+        let links: Vec<(u32, &[u32])> = links
+            .iter()
+            .map(|(slot, words)| (*slot, words.as_slice()))
+            .collect();
+        reads[10] = column(Attached::WORDS as u32, &links);
+        let marks: Vec<(u32, &[u32])> = feet.iter().map(|&(_, foot)| (foot, &[][..])).collect();
+        reads.push(column(0, &marks));
+        let broken = Health {
+            amount: 0,
+            most: 50,
+        }
+        .to_words();
+        reads.push(column(
+            Health::WORDS as u32,
+            &[(13, &broken), (14, &broken), (15, &broken)],
+        ));
+        let walker = |x| {
+            Walker {
+                x,
+                y: 1,
+                period: 3,
+                ..Walker::default()
+            }
+            .to_words()
+        };
+        let mut writes = writes(&[
+            (0, &walker(1)),
+            (1, &walker(1)),
+            (2, &walker(1)),
+            (3, &walker(9)),
+        ]);
+        writes[3] = column(
+            Harm::WORDS as u32,
+            &feet.map(|(_, foot)| (foot, &[0u32][..])),
+        );
+        run_system(system.as_ref(), &reads, &mut writes, 20, &BTreeMap::new()).unwrap();
+        let at = |slot| {
+            let walker = Walker::read(writes[0].get(slot).unwrap());
+            ((walker.x, walker.z), walker.wait)
+        };
+        assert_eq!(
+            [0, 1, 2, 3].map(at),
+            [((2, 0), 3), ((2, 0), 6), ((1, 0), 0), ((9, 1), 1)]
+        );
+        let harm = |foot| writes[3].get(foot).unwrap()[0];
+        assert_eq!([10, 16, 17].map(harm), [0, 5, 5]);
     }
 }

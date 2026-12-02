@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of eleven (D-70). Each owns the
+//! The systems games share, one plugin of twelve (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -24,11 +24,14 @@
 //!   sees with its eyes and holds (D-78), round rock (D-84) and
 //!   through air to other levels (D-89).
 //! - `energy` moves energy between bodies, food and the earth: bodies
-//!   burn it working, mouths eat it, growing things draw it, and none is
-//!   ever made or lost (D-79).
+//!   burn it working, mouths eat it, stomachs digest it into the blood,
+//!   hearts send the blood to every part, growing things draw it, and
+//!   none is ever made or lost (D-79, D-90).
 //! - `water` moves water the same way: bodies lose it to the earth and
 //!   drink it from pools, which the earth seeps back into (D-80).
 //! - `rest` tires bodies awake and rests them asleep (D-80).
+//! - `health` hurts parts, starves those with no energy left and mends
+//!   those with energy to spare (D-90).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -39,6 +42,7 @@ mod camera;
 mod energy;
 mod flow;
 mod grasp;
+mod health;
 mod paddles;
 mod perceive;
 mod physics;
@@ -53,9 +57,10 @@ use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
     Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Earth,
-    Energy, Exertion, Eye, Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lie, Lock, Motor,
-    Mouth, Number, Paddle, Position, Readout, Recall, Rest, Route, Scrolls, Seep, Size, Solid,
-    Stair, Sweat, Tile, Upkeep, Velocity, View, Walker, Water, Wing,
+    Energy, Exertion, Eye, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heart, Held,
+    Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Recall, Rest,
+    Route, Scrolls, Seep, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep, Velocity, View, Walker,
+    Water, Wing,
 };
 
 pub use physics::{advance, span};
@@ -70,7 +75,7 @@ static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 11] = [
+static WALK_READS: [FfiStr; 13] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
@@ -82,11 +87,14 @@ static WALK_READS: [FfiStr; 11] = [
     FfiStr::new(Air::NAME),
     FfiStr::new(Wing::NAME),
     FfiStr::new(Attached::NAME),
+    FfiStr::new(Foot::NAME),
+    FfiStr::new(Health::NAME),
 ];
-static WALK_WRITES: [FfiStr; 3] = [
+static WALK_WRITES: [FfiStr; 4] = [
     FfiStr::new(Walker::NAME),
     FfiStr::new(Exertion::NAME),
     FfiStr::new(Route::NAME),
+    FfiStr::new(Harm::NAME),
 ];
 static PHYSICS_READS: [FfiStr; 7] = [
     FfiStr::new(Motor::NAME),
@@ -108,20 +116,21 @@ static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body:
 static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
 static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
 static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
-static GRASP_READS: [FfiStr; 6] = [
+static GRASP_READS: [FfiStr; 7] = [
     FfiStr::new(Grip::NAME),
     FfiStr::new(Hand::NAME),
     FfiStr::new(Container::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Mouth::NAME),
     FfiStr::new(Lock::NAME),
+    FfiStr::new(Health::NAME),
 ];
 static GRASP_WRITES: [FfiStr; 3] = [
     FfiStr::new(Attached::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Deed::NAME),
 ];
-static PERCEIVE_READS: [FfiStr; 9] = [
+static PERCEIVE_READS: [FfiStr; 10] = [
     FfiStr::new(Eye::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Tile::NAME),
@@ -131,18 +140,22 @@ static PERCEIVE_READS: [FfiStr; 9] = [
     FfiStr::new(Lock::NAME),
     FfiStr::new(Chunk::NAME),
     FfiStr::new(Air::NAME),
+    FfiStr::new(Health::NAME),
 ];
 static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
-static ENERGY_READS: [FfiStr; 6] = [
+static ENERGY_READS: [FfiStr; 9] = [
     FfiStr::new(Exertion::NAME),
     FfiStr::new(Upkeep::NAME),
     FfiStr::new(Grow::NAME),
     FfiStr::new(Earth::NAME),
     FfiStr::new(Attached::NAME),
     FfiStr::new(Mouth::NAME),
+    FfiStr::new(Health::NAME),
+    FfiStr::new(Heart::NAME),
+    FfiStr::new(Stomach::NAME),
 ];
 static ENERGY_WRITES: [FfiStr; 1] = [FfiStr::new(Energy::NAME)];
-static WATER_READS: [FfiStr; 8] = [
+static WATER_READS: [FfiStr; 9] = [
     FfiStr::new(Sweat::NAME),
     FfiStr::new(Seep::NAME),
     FfiStr::new(Earth::NAME),
@@ -151,11 +164,20 @@ static WATER_READS: [FfiStr; 8] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Mouth::NAME),
     FfiStr::new(Attached::NAME),
+    FfiStr::new(Health::NAME),
 ];
 static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
+static HEALTH_READS: [FfiStr; 2] = [FfiStr::new(Harm::NAME), FfiStr::new(Energy::NAME)];
+static HEALTH_WRITES: [FfiStr; 1] = [FfiStr::new(Health::NAME)];
 static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
 static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
-static SCHEMAS: [SchemaEntry; 46] = [
+static SCHEMAS: [SchemaEntry; 52] = [
+    Health::SCHEMA,
+    Harm::SCHEMA,
+    Limb::SCHEMA,
+    Foot::SCHEMA,
+    Heart::SCHEMA,
+    Stomach::SCHEMA,
     Air::SCHEMA,
     Wing::SCHEMA,
     Chunk::SCHEMA,
@@ -203,7 +225,7 @@ static SCHEMAS: [SchemaEntry; 46] = [
     Rest::SCHEMA,
     Lie::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 11] = [
+static SYSTEMS: [SystemEntry; 12] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -283,6 +305,14 @@ static SYSTEMS: [SystemEntry; 11] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<water::Waters>,
+    },
+    SystemEntry {
+        name: FfiStr::new("health"),
+        reads: FfiSlice::new(&HEALTH_READS),
+        writes: FfiSlice::new(&HEALTH_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<health::Mend>,
     },
     SystemEntry {
         name: FfiStr::new("rest"),

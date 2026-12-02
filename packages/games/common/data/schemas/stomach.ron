@@ -1,0 +1,4 @@
+// The part food goes to (D-90): what a mouth eats fills its energy, and
+// while it works it gives that energy up to the body's blood a little a
+// tick.
+(name: "Stomach", version: 1, fields: [])

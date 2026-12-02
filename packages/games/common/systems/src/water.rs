@@ -9,7 +9,7 @@
 
 use crate::flow::Stores;
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::hold::{Links, alive, near};
+use common_components::hold::{Links, alive, near, works};
 use common_components::{Drink, Seep, Sweat, Tile, Walker, Water};
 
 /// The water kernel. Setting: `sip`, the most a body drinks a tick.
@@ -27,7 +27,8 @@ impl CpuKernel for Waters {
             tiles,
             mouths,
             attached,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
+            healths,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::new(attached.slots, attached.values, generations);
@@ -58,10 +59,11 @@ impl CpuKernel for Waters {
         }
         for (&body, words) in drinks.slots.iter().zip(drinks.values.chunks(Drink::WORDS)) {
             let from = Drink::read(words).from;
-            let mouth_free = links
-                .parts(body)
-                .into_iter()
-                .any(|part| mouths.get(part).is_some() && links.held_by(part).is_none());
+            let mouth_free = links.parts(body).into_iter().any(|part| {
+                mouths.get(part).is_some()
+                    && links.held_by(part).is_none()
+                    && works(&links, healths, part)
+            });
             let beside = spot(body)
                 .zip(spot(from.slot))
                 .is_some_and(|(a, b)| near(a, b));
@@ -89,8 +91,8 @@ mod tests {
     use crate::testing::system;
     use antwika_domain::entity::Entity;
     use antwika_test_kit::{column, run_system};
-    use common_components::Attached;
     use common_components::hold::{HELD, PART};
+    use common_components::{Attached, Health};
     use std::collections::BTreeMap;
 
     #[test]
@@ -183,5 +185,12 @@ mod tests {
         );
         let total: u32 = start.iter().map(|(_, words)| words[0]).sum();
         assert_eq!([0, 2, 5, 6, 7, 8].map(amount).iter().sum::<u32>(), total);
+        // With its mouth broken, body 0 cannot drink.
+        let mut reads = reads.to_vec();
+        let broken = Health { amount: 0, most: 9 }.to_words();
+        reads.push(column(Health::WORDS as u32, &[(1, &broken)]));
+        let mut writes = [column(Water::WORDS as u32, &pairs)];
+        run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
+        assert_eq!(Water::read(writes[0].get(0).unwrap()).amount, 98);
     }
 }

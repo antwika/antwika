@@ -13,7 +13,7 @@
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
-use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, PUT, TAKE, alive, near};
+use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, PUT, TAKE, alive, near, works};
 use common_components::rules::{entity, value_mut};
 use common_components::{Attached, Container, Deed, Grip, Lock, Tile, Walker};
 
@@ -32,6 +32,7 @@ struct Scene<'a> {
     containers: ColumnRef<'a>,
     locks: ColumnRef<'a>,
     walkers: ColumnRef<'a>,
+    healths: ColumnRef<'a>,
     generations: &'a [u32],
 }
 
@@ -108,7 +109,7 @@ impl Scene<'_> {
         let body = self
             .links
             .body(hand)
-            .filter(|_| self.hands.get(hand).is_some())?;
+            .filter(|_| self.hands.get(hand).is_some() && works(&self.links, self.healths, hand))?;
         let held = self.links.held_by(hand);
         let into = grip.into;
         let attach = |to, how| Attached { to, how };
@@ -143,7 +144,8 @@ impl Scene<'_> {
                     ));
                 }
                 // Any empty part that holds things, of a body in reach.
-                let holds = self.hands.get(target).is_some() || self.mouths.get(target).is_some();
+                let holds = (self.hands.get(target).is_some() || self.mouths.get(target).is_some())
+                    && works(&self.links, self.healths, target);
                 let other = self.links.body(target).filter(|_| holds)?;
                 let handed =
                     self.links.held_by(target).is_none() && self.reaches(body, other, tiles);
@@ -156,8 +158,8 @@ impl Scene<'_> {
 
 impl CpuKernel for Grasp {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let [grips, hands, containers, walkers, mouths, locks] =
-            [0, 1, 2, 3, 4, 5].map(|index| kernel.read(index));
+        let [grips, hands, containers, walkers, mouths, locks, healths] =
+            [0, 1, 2, 3, 4, 5, 6].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let [attached, tiles, deeds] = kernel.writes() else {
             return Err(1);
@@ -169,6 +171,7 @@ impl CpuKernel for Grasp {
             containers,
             locks,
             walkers,
+            healths,
             generations,
         };
         let mut lying: Vec<(u32, (i32, i32))> = tiles
@@ -221,6 +224,7 @@ mod tests {
     use super::*;
     use crate::testing::system;
     use antwika_test_kit::{column, run_system};
+    use common_components::Health;
     use std::collections::BTreeMap;
 
     const SLOTS: u32 = 16;
@@ -236,6 +240,16 @@ mod tests {
         more: &[(u32, Attached)],
         locks: &[(u32, Lock)],
         grips: &[(u32, Grip)],
+    ) -> (Vec<Attached>, Vec<Tile>, Vec<bool>) {
+        tick_broken(more, locks, grips, &[])
+    }
+
+    /// As [`tick`], with the parts `broken` broken.
+    fn tick_broken(
+        more: &[(u32, Attached)],
+        locks: &[(u32, Lock)],
+        grips: &[(u32, Grip)],
+        broken: &[u32],
     ) -> (Vec<Attached>, Vec<Tile>, Vec<bool>) {
         let to = |slot, how| Attached {
             to: Entity::new(slot, 0),
@@ -311,6 +325,13 @@ mod tests {
                     .map(|(slot, lock)| (*slot, lock.to_words()))
                     .collect(),
                 Lock::WORDS as u32,
+            ),
+            words(
+                broken
+                    .iter()
+                    .map(|&slot| (slot, Health { amount: 0, most: 9 }.to_words()))
+                    .collect(),
+                Health::WORDS as u32,
             ),
         ];
         let mut writes = [
@@ -432,6 +453,16 @@ mod tests {
         assert!(!does(&[], 2, Grip { act: 9, ..take(7) }));
         // A grip on what is not a hand does nothing.
         assert!(!does(&[(3, Attached::default())], 3, take(7)));
+    }
+
+    #[test]
+    fn a_broken_hand_takes_nothing_and_a_broken_mouth_is_given_nothing() {
+        let (_, _, done) = tick_broken(&[], &[], &[(4, take(7))], &[4]);
+        assert!(!done[4]);
+        let (_, _, done) = tick_broken(&[(7, held(2))], &[], &[(2, put(7, item(13)))], &[13]);
+        assert!(!done[2]);
+        let (_, _, done) = tick_broken(&[(7, held(2))], &[], &[(2, put(7, item(13)))], &[]);
+        assert!(done[2], "whole, it takes it");
     }
 
     #[test]

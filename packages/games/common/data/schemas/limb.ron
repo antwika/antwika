@@ -1,0 +1,4 @@
+// What a part of a body is, where nothing more than its name matters
+// (D-90): 0 a head, 1 a neck, 2 a chest, 3 a belly, 4 hips, 5 an upper
+// arm, 6 a forearm, 7 a thigh, 8 a shin.
+(name: "Limb", version: 1, fields: [(name: "kind", kind: U32)])

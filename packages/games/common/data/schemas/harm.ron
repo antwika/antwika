@@ -1,0 +1,4 @@
+// Hurt a part takes this tick, added up from everything that hurts it:
+// a fall, going without energy (D-71, D-90). The health system takes it
+// from the part's Health.
+(name: "Harm", version: 1, fields: [(name: "amount", kind: U32, merge: Some(Sum))])

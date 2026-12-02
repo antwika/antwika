@@ -17,7 +17,7 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
-use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, near};
+use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, near, works};
 use common_components::rules::entity;
 use common_components::terrain::{Spot, Terrain};
 use common_components::{Lock, Recall, Tile, Walker};
@@ -145,6 +145,7 @@ impl CpuKernel for Perceive {
         let sight = i32::try_from(kernel.setting("sight", 6)).unwrap_or(6);
         let [eyes, walkers, tiles, attached, solids, sizes, locks, chunks] =
             [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
+        let healths = kernel.read(9);
         let generations = kernel.generations();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
@@ -177,11 +178,10 @@ impl CpuKernel for Perceive {
             .into_iter()
             .filter_map(|body| {
                 let at = world.spot(body)?;
-                let eyes = world
-                    .links
-                    .parts(body)
-                    .iter()
-                    .any(|&part| eyes.get(part).is_some());
+                let eyes =
+                    world.links.parts(body).iter().any(|&part| {
+                        eyes.get(part).is_some() && works(&world.links, healths, part)
+                    });
                 Some((body, Senses { body, at, eyes }))
             })
             .collect();
@@ -269,7 +269,7 @@ mod tests {
     use crate::testing::system;
     use antwika_domain::command::Command;
     use antwika_test_kit::{column, run_system};
-    use common_components::{Air, Attached, Chunk};
+    use common_components::{Air, Attached, Chunk, Health};
     use std::collections::BTreeMap as Map;
 
     fn link(to: u32, how: u32) -> Vec<u32> {
@@ -467,6 +467,17 @@ mod tests {
             &config,
         )
         .unwrap();
+        // With its eye broken, it sees nothing.
+        let mut blind = reads.to_vec();
+        blind.push(column(Air::WORDS as u32, &[]));
+        blind.push(column(
+            Health::WORDS as u32,
+            &[(1, &Health { amount: 0, most: 9 }.to_words())],
+        ));
+        let mut none = [column(Recall::WORDS as u32, &[])];
+        let unseen =
+            run_system(system("perceive").as_ref(), &blind, &mut none, 100, &config).unwrap();
+        assert_eq!(unseen, vec![]);
         // Only coin 7 is seen.
         assert!(
             matches!(&commands[..], [Command::Spawn(parts)] if Recall::read(&parts[0].1).what.slot == 7),

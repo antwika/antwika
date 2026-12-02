@@ -4,10 +4,13 @@
 //! [`Attached`]: loose on its tile, a part of a body, held in a hand, or
 //! inside a container. [`Links`] reads them all and answers what a hand
 //! holds, what a container holds, which parts a body has, and what a
-//! thing finally hangs from.
+//! thing finally hangs from. A part may grow from another part, a hand
+//! from a forearm, and works only while every part between it and the
+//! body is whole (D-90).
 
-use crate::Attached;
+use crate::{Attached, Health};
 use antwika_domain::entity::Entity;
+use antwika_domain::storage::ColumnRef;
 use std::collections::BTreeMap;
 
 /// How a thing is attached.
@@ -96,20 +99,60 @@ impl Links {
         inside
     }
 
-    /// The parts of the body in `slot`, in slot order.
+    /// The parts of the body in `slot`, and theirs in turn, a hand on a
+    /// forearm on an arm on a chest (D-90), in slot order.
     #[must_use]
     pub fn parts(&self, body: u32) -> Vec<u32> {
-        let mut parts = self.parts.get(&body).cloned().unwrap_or_default();
+        let mut parts = Vec::new();
+        let mut next = vec![body];
+        for _ in 0..DEPTH {
+            next = next
+                .iter()
+                .flat_map(|at| self.parts.get(at).into_iter().flatten().copied())
+                .collect();
+            parts.extend(&next);
+        }
         parts.sort_unstable();
         parts
     }
 
-    /// The body a part belongs to.
+    /// What a part is attached to as a part: the part it grows from, or
+    /// the body.
     #[must_use]
-    pub fn body(&self, part: u32) -> Option<u32> {
+    pub fn parent(&self, part: u32) -> Option<u32> {
         self.of(part)
             .filter(|attached| attached.how == PART)
             .map(|attached| attached.to.slot)
+    }
+
+    /// A part and the parts it grows from, up to its body.
+    #[must_use]
+    pub fn chain(&self, part: u32) -> Vec<u32> {
+        let mut chain = vec![part];
+        let mut at = part;
+        for _ in 0..DEPTH {
+            match self.parent(at).filter(|&up| self.parent(up).is_some()) {
+                Some(up) => {
+                    chain.push(up);
+                    at = up;
+                }
+                None => break,
+            }
+        }
+        chain
+    }
+
+    /// The body a part belongs to, however many parts lie between.
+    #[must_use]
+    pub fn body(&self, part: u32) -> Option<u32> {
+        let mut body = self.parent(part)?;
+        for _ in 0..DEPTH {
+            match self.parent(body) {
+                Some(up) => body = up,
+                None => break,
+            }
+        }
+        Some(body)
     }
 
     /// What `slot` finally hangs from, and whether it is shut away
@@ -144,6 +187,32 @@ impl Links {
             },
         )
     }
+}
+
+/// Whether a part works (D-90): it, and every part between it and its
+/// body, has health left. A part with no Health always works.
+#[must_use]
+pub fn works(links: &Links, healths: ColumnRef<'_>, part: u32) -> bool {
+    links.chain(part).iter().all(|&at| {
+        healths
+            .get(at)
+            .is_none_or(|words| Health::read(words).amount > 0)
+    })
+}
+
+/// How often a part with energy mends a point of health, and the
+/// energy each point costs it (D-90).
+pub const MEND_EVERY: u64 = 20;
+pub const MEND: u32 = 2;
+/// How often a part with no energy left loses a point of health.
+pub const STARVE_EVERY: u64 = 10;
+
+/// Whether a part with `health` and `energy` left mends at `tick`: the
+/// energy system and the health system both ask, so the cost is paid
+/// exactly when the health comes back.
+#[must_use]
+pub fn mends(health: Health, energy: u32, tick: u64) -> bool {
+    health.amount < health.most && energy >= MEND && tick.is_multiple_of(MEND_EVERY)
 }
 
 /// Whether `entity` is alive at the generation the kernel sees.
@@ -215,5 +284,32 @@ mod tests {
         assert_eq!(links.parts(0), vec![2]);
         assert!(near((1, 1), (2, 0)) && !near((1, 1), (3, 1)));
         assert!(!alive(&[0], Entity::NONE));
+    }
+
+    #[test]
+    fn parts_grow_from_parts_and_work_while_all_between_are_whole() {
+        // Body 0: chest 1, arm 2 on the chest, hand 3 on the arm, and eye
+        // 4 straight on the body; the arm is broken.
+        let values: Vec<u32> =
+            [link(0, PART), link(1, PART), link(2, PART), link(0, PART)].concat();
+        let links = Links::new(&[1, 2, 3, 4], &values, &[0; 5]);
+        assert_eq!(links.parts(0), vec![1, 2, 3, 4]);
+        assert_eq!(links.body(3), Some(0));
+        assert_eq!(links.parent(3), Some(2));
+        assert_eq!(links.chain(3), vec![3, 2, 1]);
+        assert_eq!(links.chain(4), vec![4]);
+        let health = |amount| Health { amount, most: 9 }.to_words();
+        let healths = antwika_domain::storage::SparseSet::from_parts(
+            2,
+            vec![1, 2, 3],
+            [health(9), health(0), health(9)].concat(),
+        )
+        .unwrap();
+        let works = |part| works(&links, healths.view(), part);
+        assert!(
+            works(1) && !works(2) && !works(3),
+            "the hand hangs from the broken arm"
+        );
+        assert!(works(4), "no Health: it works");
     }
 }

@@ -1,10 +1,15 @@
 //! Energy moving between things, never made or lost (D-79).
 //!
-//! Each tick, in this order: a body burns its Upkeep, when due, and its
-//! Exertion, into the earth as heat; a mouth takes a bite of the energy
-//! in what it holds into its body, and what is left with none is eaten
-//! up; and a growing thing draws from the earth until it is full, unless
-//! it has been picked: held things do not grow. Only
+//! Each tick, in this order: a body or a part burns its Upkeep, when
+//! due, and its Exertion, into the earth as heat, and a part mending
+//! burns what that costs (D-90); a working mouth takes a bite of the
+//! energy in what it holds into its body's working stomach, or, with no
+//! stomach at all, into the body, and what is left with none is eaten
+//! up; a working stomach gives a little of what it holds to the body's
+//! blood, the body's own energy; a working heart sends that blood out to
+//! every part that holds energy, a little to each; and a growing
+//! thing draws from the earth until it is full, unless it has been
+//! picked: held things do not grow. Only
 //! this system writes Energy, and every move takes from one thing what
 //! it gives another, so the world's total stays what it was, as the
 //! engine checks.
@@ -12,18 +17,34 @@
 use crate::flow::Stores;
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::hold::{HELD, Links};
+use common_components::hold::{HELD, Links, MEND, mends, works};
 use common_components::rules::entity;
-use common_components::{Energy, Exertion, Grow, Upkeep};
+use common_components::{Energy, Exertion, Grow, Health, Upkeep};
 
-/// The energy kernel. Setting: `bite`, the most a mouth takes a tick.
+/// The energy kernel. Settings: `bite`, the most a mouth takes a tick,
+/// `digest`, the most a stomach gives the blood, and `flow`, the most
+/// the blood gives each part.
 pub struct Flow;
 
 impl CpuKernel for Flow {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let bite = u32::try_from(kernel.setting("bite", 25)).unwrap_or(25);
-        let [exertions, upkeeps, grows, earths, attached, mouths] =
-            [0, 1, 2, 3, 4, 5].map(|index| kernel.read(index));
+        let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
+        let (bite, digest, flow) = (
+            setting("bite", 25),
+            setting("digest", 10),
+            setting("flow", 2),
+        );
+        let [
+            exertions,
+            upkeeps,
+            grows,
+            earths,
+            attached,
+            mouths,
+            healths,
+            hearts,
+            stomachs,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::new(attached.slots, attached.values, generations);
@@ -49,17 +70,49 @@ impl CpuKernel for Flow {
             let work = exertions
                 .get(body)
                 .map_or(0, |words| Exertion::read(words).amount);
+            let held = things.get(body).map_or(0, |(amount, _)| amount);
+            let mending = healths
+                .get(body)
+                .is_some_and(|words| mends(Health::read(words), held, tick));
+            // Mending is paid first, so it is always paid in full.
+            things.pour(body, earth, if mending { MEND } else { 0 }, false);
             let burn = work.saturating_add(if due { upkeep.amount } else { 0 });
             // Heat: the earth never refuses it.
             things.pour(body, earth, burn, false);
         }
-        for &mouth in mouths.slots {
-            let (Some(food), Some(body)) = (links.held_by(mouth), links.body(mouth)) else {
+        let working = |part: u32| works(&links, healths, part);
+        let stomach_of = |body: u32| {
+            let all: Vec<u32> = links
+                .parts(body)
+                .into_iter()
+                .filter(|&part| stomachs.get(part).is_some())
+                .collect();
+            if all.is_empty() {
+                Some(body)
+            } else {
+                all.into_iter().find(|&part| working(part))
+            }
+        };
+        for &mouth in mouths.slots.iter().filter(|&&mouth| working(mouth)) {
+            let (Some(food), Some(into)) =
+                (links.held_by(mouth), links.body(mouth).and_then(stomach_of))
+            else {
                 continue;
             };
-            things.pour(food, body, bite, true);
+            things.pour(food, into, bite, true);
             if things.get(food).is_some_and(|(amount, _)| amount == 0) {
                 commands.push(PluginCommand::Despawn(entity(generations, food)));
+            }
+        }
+        for &stomach in stomachs.slots.iter().filter(|&&stomach| working(stomach)) {
+            links.body(stomach).into_iter().for_each(|body| {
+                things.pour(stomach, body, digest, true);
+            });
+        }
+        for &heart in hearts.slots.iter().filter(|&&heart| working(heart)) {
+            let body = links.body(heart).unwrap_or(heart);
+            for part in links.parts(body) {
+                things.pour(body, part, flow, true);
             }
         }
         for (&slot, words) in grows.slots.iter().zip(grows.values.chunks(Grow::WORDS)) {
@@ -87,8 +140,8 @@ mod tests {
     use antwika_domain::command::Command;
     use antwika_domain::entity::Entity;
     use antwika_test_kit::{column, run_system};
-    use common_components::Attached;
     use common_components::hold::PART;
+    use common_components::{Attached, Health};
     use std::collections::BTreeMap;
 
     fn energy(amount: u32, most: u32) -> Vec<u32> {
@@ -168,6 +221,91 @@ mod tests {
         let mut writes = [column(Energy::WORDS as u32, &pairs)];
         run_system(system("energy").as_ref(), &reads, &mut writes, 10, &config).unwrap();
         assert_eq!([3, 4].map(amount_in(&writes[0])), [5, 0]);
+    }
+
+    #[test]
+    fn food_is_digested_into_the_blood_which_the_heart_sends_to_every_part() {
+        // Body 0: chest 1 with heart 2, head 5 and arm 8 on it, belly 3
+        // with stomach 4 in it; mouth 6 on the head holds food 7. The arm
+        // is hurt, and mends. Earth 9.
+        let reads = |broken: &[u32]| {
+            let healths: Vec<(u32, Vec<u32>)> = [2, 4, 8]
+                .into_iter()
+                .map(|part| {
+                    let amount = if part == 8 {
+                        20
+                    } else if broken.contains(&part) {
+                        0
+                    } else {
+                        50
+                    };
+                    (part, Health { amount, most: 50 }.to_words())
+                })
+                .collect();
+            let healths: Vec<(u32, &[u32])> = healths
+                .iter()
+                .map(|(slot, words)| (*slot, words.as_slice()))
+                .collect();
+            [
+                column(Exertion::WORDS as u32, &[]),
+                column(Upkeep::WORDS as u32, &[]),
+                column(Grow::WORDS as u32, &[]),
+                column(0, &[(9, &[])]),
+                column(
+                    Attached::WORDS as u32,
+                    &[
+                        (1, &link(0, PART)),
+                        (2, &link(1, PART)),
+                        (3, &link(0, PART)),
+                        (4, &link(3, PART)),
+                        (5, &link(1, PART)),
+                        (6, &link(5, PART)),
+                        (7, &link(6, HELD)),
+                        (8, &link(1, PART)),
+                    ],
+                ),
+                column(0, &[(6, &[])]),
+                column(Health::WORDS as u32, &healths),
+                column(0, &[(2, &[])]),
+                column(0, &[(4, &[])]),
+            ]
+        };
+        let start = [
+            (0, energy(100, 3000)),
+            (4, energy(0, 1000)),
+            (7, energy(50, 800)),
+            (8, energy(10, 60)),
+            (9, energy(1000, 100_000)),
+        ];
+        let pairs: Vec<(u32, &[u32])> = start
+            .iter()
+            .map(|(slot, words)| (*slot, &words[..]))
+            .collect();
+        let slots = [0, 4, 7, 8, 9];
+        let mut writes = [column(Energy::WORDS as u32, &pairs)];
+        run_system(
+            system("energy").as_ref(),
+            &reads(&[]),
+            &mut writes,
+            10,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        // A bite of 25 to the stomach, 10 of it on to the blood, 2 of the
+        // blood each to the arm, which paid 2 to mend, and the stomach.
+        assert_eq!(slots.map(amount_in(&writes[0])), [106, 17, 25, 10, 1002]);
+        // With the stomach and heart broken, nothing is eaten, digested
+        // or sent round.
+        let mut writes = [column(Energy::WORDS as u32, &pairs)];
+        run_system(
+            system("energy").as_ref(),
+            &reads(&[2, 4]),
+            &mut writes,
+            10,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(slots.map(amount_in(&writes[0])), [100, 0, 50, 8, 1002]);
     }
 
     fn amount_in(set: &antwika_domain::storage::SparseSet) -> impl Fn(u32) -> u32 + '_ {

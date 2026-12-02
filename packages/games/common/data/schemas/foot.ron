@@ -1,0 +1,3 @@
+// A part to walk on (D-90). A body with feet walks while at least one
+// works, at half pace on one; a body with none at all walks as before.
+(name: "Foot", version: 1, fields: [])

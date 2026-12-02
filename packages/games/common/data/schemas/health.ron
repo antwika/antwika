@@ -1,0 +1,4 @@
+// How whole a part is (D-90): `amount` of at most `most`. A part with no
+// health left is broken and does nothing, nor does any part that grows
+// from it; it mends while it has energy to mend with.
+(name: "Health", version: 1, fields: [(name: "amount", kind: U32), (name: "most", kind: U32)])
