@@ -99,6 +99,20 @@ fn link(world: &World, slot: u32) -> (u32, u32) {
     (words[0], words[2])
 }
 
+/// The body the part `slot` belongs to, however many parts lie between
+/// (D-90).
+fn body_of(world: &World, slot: u32) -> u32 {
+    let links = values(world, "Attached");
+    let mut at = slot;
+    while let Some((_, words)) = links
+        .iter()
+        .find(|(part, words)| *part == at && words[2] == 1)
+    {
+        at = words[0];
+    }
+    at
+}
+
 /// The things of `component` attached to `to` as `how`.
 fn attached_to(world: &World, component: &str, to: u32, how: u32) -> usize {
     values(world, component)
@@ -167,6 +181,14 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
         lowest[0] > 750 && lowest[1] > 300 && lowest[2] > 0,
         "{lowest:?}"
     );
+    // The blood kept every part fed: none starved or broke (D-90).
+    let hurt: Vec<_> = values(&world, "Health")
+        .into_iter()
+        .filter(|(_, health)| health[0] < health[1])
+        .collect();
+    assert!(hurt.is_empty(), "{hurt:?}");
+    let parts_fed = values(&world, "Upkeep").len();
+    assert!(parts_fed >= 22 * dwarves_count, "{parts_fed}");
     let colony = values(&world, "Colony")[0].1.clone();
     let (mined, dug) = (colony[0], colony[1]);
     assert_eq!(rock(&world), walls - mined);
@@ -212,7 +234,7 @@ fn paying_takes_coins_out_one_at_a_time_and_the_trader_hands_a_meal_over() {
         in_till = now;
         in_hands = 0;
         for &hand in &hands {
-            let body = link(&world, hand).0;
+            let body = body_of(&world, hand);
             in_hands += attached_to(&world, "Coin", hand, 2);
             let meal = attached_to(&world, "Meal", hand, 2) > 0;
             trader_holds_meal |= body == trader && meal;
@@ -245,7 +267,8 @@ fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
     while !fed {
         world = run(world, &schedule, vec![], 1);
         carried |= link(&world, one_handed.1).1 == 2;
-        fed = energy(&world, 0) > 2000;
+        // Its blood, low at 900, rises with a meal digested.
+        fed = energy(&world, 0) > 1500;
         assert!(world.tick() < 1200, "never fed");
     }
     assert!(carried, "it carried its purse");

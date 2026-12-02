@@ -20,6 +20,7 @@
         (name: "grasp"),
         (name: "perceive", config: {"sight": 6}),
         (name: "energy"),
+        (name: "health"),
         (name: "water"),
         (name: "rest"),
         (name: "faces"),

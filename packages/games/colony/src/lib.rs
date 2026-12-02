@@ -60,12 +60,12 @@ use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
 use antwika_domain::storage::ColumnRef;
 use common_components::grid::{Grid, beside, in_sight, reached};
-use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
+use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near, works};
 use common_components::rules::{entity, split, value_mut};
 use common_components::terrain::{SIDE, Terrain, set_rock};
 use common_components::{
-    Attached, Chunk, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Hide, Lie,
-    Mouth, Number, Position, Recall, Rest, Size, Solid, Tile, Walker, Water,
+    Attached, Chunk, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Health,
+    Hide, Lie, Mouth, Number, Position, Recall, Rest, Size, Solid, Stomach, Tile, Walker, Water,
 };
 use components::{
     Bed, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool, Purse, Regard,
@@ -458,26 +458,39 @@ impl CpuKernel for Tasks {
             energies,
             rests,
             tempers,
+            healths,
+            stomachs,
         ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let thing = |slot| entity(generations, slot);
         let links = Links::new(attached.slots, attached.values, generations);
+        // Only parts that work are any use (D-90).
+        let whole = |part: u32| works(&links, healths, part);
         let mouth_of = |body| {
             links
                 .parts(body)
                 .into_iter()
-                .find(|&part| mouths.get(part).is_some())
+                .find(|&part| mouths.get(part).is_some() && whole(part))
         };
         let hands_of = |body| -> Vec<u32> {
             links
                 .parts(body)
                 .into_iter()
-                .filter(|&part| hands.get(part).is_some())
+                .filter(|&part| hands.get(part).is_some() && whole(part))
                 .collect()
+        };
+        // What a body has eaten and not yet digested.
+        let digesting = |body| -> u32 {
+            links
+                .parts(body)
+                .into_iter()
+                .filter(|&part| stomachs.get(part).is_some())
+                .filter_map(|part| energies.get(part).map(|words| Energy::read(words).amount))
+                .fold(0, u32::saturating_add)
         };
         let mut grid = Grid::new(width, height);
         for (_, tile) in tiles_of(solids.slots, tiles) {
@@ -661,7 +674,15 @@ impl CpuKernel for Tasks {
             let mut feeling: i32 = 0;
             let (thirsty, starving, weary) = (
                 urgency(water.amount, water.most, THIRST),
-                urgency(energy.amount, energy.most, HUNGER),
+                // Hunger counts what is in the stomach as eaten (D-90).
+                urgency(
+                    energy
+                        .amount
+                        .saturating_add(digesting(slot))
+                        .min(energy.most),
+                    energy.most,
+                    HUNGER,
+                ),
                 urgency(
                     rest.amount,
                     rest.most,
@@ -705,10 +726,7 @@ impl CpuKernel for Tasks {
             let worker = its_hands.last().copied();
             let keeper = its_hands.first().copied().filter(|_| its_hands.len() >= 2);
             let one_handed = worker.is_some() && keeper.is_none();
-            let mouth = links
-                .parts(slot)
-                .into_iter()
-                .find(|&part| mouths.get(part).is_some());
+            let mouth = mouth_of(slot);
             let in_hand = worker.and_then(|hand| links.held_by(hand));
             let in_mouth = mouth.and_then(|part| links.held_by(part));
             // What it remembers: its own purse and pick, and the coins
@@ -931,10 +949,7 @@ impl CpuKernel for Tasks {
                 .iter()
                 .find(|&&(other, _)| dwarf.task == FEED && thing(other) == dwarf.aid)
                 .map(|&(_, at)| at);
-            let patient_mouth = links
-                .parts(dwarf.aid.slot)
-                .into_iter()
-                .find(|&part| mouths.get(part).is_some());
+            let patient_mouth = mouth_of(dwarf.aid.slot);
             let fed = patient_mouth.is_some_and(|part| links.held_by(part).is_some());
             let nearest_mushroom = mushrooms
                 .iter()
@@ -1347,7 +1362,7 @@ const TRADE_POSITION: u32 = 4;
 const TRADE_ENERGY: u32 = 5;
 const TRADE_GROW: u32 = 6;
 
-static TASKS_READS: [FfiStr; 21] = [
+static TASKS_READS: [FfiStr; 23] = [
     FfiStr::new(Water::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -1369,6 +1384,8 @@ static TASKS_READS: [FfiStr; 21] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Rest::NAME),
     FfiStr::new(Temper::NAME),
+    FfiStr::new(Health::NAME),
+    FfiStr::new(Stomach::NAME),
 ];
 static TASKS_WRITES: [FfiStr; 12] = [
     FfiStr::new(Dwarf::NAME),
@@ -1403,7 +1420,9 @@ static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 39] = [
+static SCHEMAS: [SchemaEntry; 41] = [
+    Health::SCHEMA,
+    Stomach::SCHEMA,
     Dwarf::SCHEMA,
     Water::SCHEMA,
     Rest::SCHEMA,
@@ -1544,7 +1563,7 @@ mod tests {
             Chunk::WORDS,
             Lode::WORDS,
         ]);
-        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
         run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -1587,7 +1606,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),

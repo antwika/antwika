@@ -347,10 +347,46 @@ def colony():
     def attached(to, how):
         return f'"Attached": {{"to": {ref(to) if to else none}, "how": Int({how})}}'
 
-    def hand(id, body):
+    def anatomy(body, fed):
+        """A body's parts (D-90): a chest with a neck, head, heart and
+        belly on it, hips under the belly, two arms ending in hands, two
+        legs ending in feet, a mouth and two eyes on the head, and a
+        stomach in the belly. Each part has health and takes harm; when
+        the body is `fed`, each holds energy too and burns a little now
+        and then, and the stomach holds what it eats."""
         idle = f'"item": {none}, "into": {none}'
-        return (f'(id: "{id}", components: {{"Hand": {{}}, {attached(body, 1)}, '
-                f'"Grip": {{{idle}}}, "Deed": {{{idle}}}}})')
+        whole = '"Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}'
+        store = ', "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}'
+        gut = ', "Energy": {"amount": Int(0), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(42)}'
+
+        def part(name, on, kind, energy=store):
+            return f'(id: "{body}-{name}", components: {{{kind}, {attached(f"{body}-{on}" if on else body, 1)}, {whole}{energy if fed else ""}}})'
+
+        def limb(kind):
+            return f'"Limb": {{"kind": Int({kind})}}'
+
+        parts = [
+            part("chest", None, limb(2)),
+            part("neck", "chest", limb(1)),
+            part("head", "neck", limb(0)),
+            part("heart", "chest", '"Heart": {}'),
+            part("belly", "chest", limb(3)),
+            part("stomach", "belly", '"Stomach": {}', gut),
+            part("hips", "belly", limb(4)),
+            part("mouth", "head", '"Mouth": {}'),
+            part("eye", "head", '"Eye": {}'),
+            part("eye-1", "head", '"Eye": {}'),
+        ]
+        for side in range(2):
+            parts += [
+                part(f"arm-{side}", "chest", limb(5)),
+                part(f"forearm-{side}", f"arm-{side}", limb(6)),
+                part(f"hand-{side}", f"forearm-{side}", f'"Hand": {{}}, "Grip": {{{idle}}}, "Deed": {{{idle}}}'),
+                part(f"thigh-{side}", "hips", limb(7)),
+                part(f"shin-{side}", f"thigh-{side}", limb(8)),
+                part(f"foot-{side}", f"shin-{side}", '"Foot": {}'),
+            ]
+        return parts
 
     def thing(id, at, kind, to, how, extra=""):
         x, y = at
@@ -368,13 +404,11 @@ def colony():
             f'"Rest": {{"amount": Int({3000 - r}), "most": Int(3000)}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]})}}, "Mood": {{}}, '
-            f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, "Upkeep": {{"amount": Int(1), "every": Int(2)}}, '
+            f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, '
             f'"Exertion": {{}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
-        entities += [hand(f"{dwarf}-hand-{side}", dwarf) for side in range(2)]
-        entities.append(f'(id: "{dwarf}-mouth", components: {{"Mouth": {{}}, {attached(dwarf, 1)}}})')
-        entities.append(f'(id: "{dwarf}-eye", components: {{"Eye": {{}}, {attached(dwarf, 1)}}})')
+        entities += anatomy(dwarf, True)
         # What shows how it feels: its face, and a heart near a friend (D-83).
         entities.append(f'(id: "{dwarf}-face", at: ({x}, {y}), components: {{"Face": {{"look": Int(2)}}, {attached(dwarf, 1)}, {POSITION}}})')
         entities.append(
@@ -403,8 +437,7 @@ def colony():
         f'"Lock": {{"key": {ref("till-key")}, "slot": Bool(true)}}, {TILE}}})',
         f'(id: "trader", at: ({mx}, {my}), components: {{"Trader": {{}}, {TILE}, {POSITION}}})',
     ]
-    entities += [hand(f"trader-hand-{side}", "trader") for side in range(2)]
-    entities.append(f'(id: "trader-eye", components: {{"Eye": {{}}, {attached("trader", 1)}}})')
+    entities += anatomy("trader", False)
     entities.append(thing("till-key", market, '"Key": {}', "trader-hand-1", 2))
     entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3, grown(1200, 6)) for i in range(6)]
     # The earth's store of energy: the heat of work goes into it, growing
@@ -452,7 +485,10 @@ def colony():
         "hold energy, and dwarves, the pool and the earth water, which only",
         "move between them (D-79, D-80). The dwarves are, in turn, diligent,",
         "kind, thrifty, lazy and even-tempered (D-82); a face over each shows",
-        "its mood, and a heart a friend beside it (D-83).",
+        "its mood, and a heart a friend beside it (D-83). Every body is made of",
+        "parts, chest to feet, each with its health, and the dwarves' each with",
+        "its energy: food goes to the stomach, which gives it to the blood,",
+        "which the heart sends to every part (D-90).",
     ]
     return world("colony", comment, rows, entities, instances)
 
