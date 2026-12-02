@@ -918,6 +918,37 @@ above; the ones that change a decision say so.
   are exactly alike are one spawn (D-10), so the coins dug from one
   tile at once carry a `mark` that tells them apart.
 
+### D-77 Reach, locks and mouths: handling by what bodies can do
+
+- **Date:** 2026-12-02
+- **Decision:** What a hand can get at depends on reach and locks, not
+  on whose things they are (amending D-76).
+  - **Containers.** Any hand of a body within reach gets into an open
+    container, wherever it is: on the ground, in its own body's other
+    hand, or in another body's hand, so a dwarf could rob another's
+    purse. Only the hand holding a container cannot get into it, so a
+    carried purse still takes two hands, though the second may be
+    anyone's. A container inside another is got into through it.
+  - **Locks.** A container with a Lock opens only to a body carrying
+    its key, in a hand or in something it holds. A lock with a slot
+    lets anyone put things in, as into a till.
+  - **Receiving.** A thing is put into any empty part that holds things,
+    a hand or a new Mouth, of a body within reach, its own or another's.
+    A dwarf eats by putting food into its own mouth; another dwarf's
+    hand could feed one that has no hands.
+  - **In the colony** every dwarf has a mouth. A one-handed dwarf keeps
+    its purse on the ground by its pick, carries it along when it moves
+    on, carries it to the stall, sets it down and pays from it. The
+    trader holds the key to its till in its second hand; the till takes
+    coins through its slot, and no one else can take them out.
+- **Why:** The owner pointed out that handling follows from bodies, not
+  from ownership: another dwarf may steal from a purse, a purse on the
+  ground opens to one hand, a lock and key keep others out, and a thing
+  can be handed to anything that can take it, a mouth as well as a hand.
+- **Consequence:** Theft, feeding, smashing or picking locks are now
+  things a mind could choose to do; the colony's dwarves do none of
+  them yet. A dwarf with no hands goes hungry unless another feeds it.
+
 ## Open questions
 
 - **The license** (D-33).
