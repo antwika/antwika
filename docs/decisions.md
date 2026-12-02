@@ -1502,6 +1502,44 @@ above; the ones that change a decision say so.
 - **Supersedes in part:** D-93 (a panel at the right, as wide as its
   longest line).
 
+### D-95 Death, water in every part, accidents and shoves; attention
+
+- **Date:** 2026-12-02
+- **Decision:** What a body is made of now matters to the end.
+  - **Death.** A part may be Vital, as a head and a heart are. A body
+    whose vital part is broken is dead, for good: none of it mends
+    again, so the energy and health systems agree on that, and it
+    neither perceives, hears, speaks, decides, walks nor flies, though
+    it falls. Starving parts lose health, so hunger and thirst can kill
+    in the end. A dwarf that sees one dead grieves, twice as much for a
+    friend, and nobody feeds the dead.
+  - **Water in every part.** Each part holds water as it holds energy,
+    sweats a little of it now and then, and is sent more from the blood
+    by a working heart. A part with no energy or no water left starves.
+  - **Rest stays the body's.** Sleep is the head's, and a tired limb is
+    not yet anything a game asks about, so rest is not kept part by
+    part.
+  - **Accidents.** Now and then a digging dwarf's pick slips and cuts
+    the hand it digs with; it mends.
+  - **Shoves.** A Shove, merged from all that push a body, moves it a
+    tile that way in walk, if the tile is open, air too, so a shove can
+    send a body falling. A miserable dwarf now and then shoves one
+    beside it that is living and no friend of its, which thinks the
+    worse of it.
+  - **Attention.** Perceive files things by areas as wide as sight, and
+    with the setting `every` a body looks round once every so many
+    ticks, each in its turn, keeping what it knew between; the colony
+    looks every fourth tick.
+- **Why:** The owner asked for the half-finished parts of the body
+  (death, injuries beyond falls and hunger, pushing, water and rest by
+  part) to be finished, and for the engine to cope with a crowd.
+- **Consequence:** Tests break a dwarf's heart and watch it lie still,
+  silent, and the others grieve; watch a miserable dwarf lash out and
+  be thought the worse of; watch a shove send a body into a chasm; and
+  over a long run see a hand cut and nothing broken. A crowd that sees
+  everything still costs perceive the square of its size: a stress run
+  of 200 dwarves in the one cavern is where it shows first.
+
 ## Open questions
 
 - **The license** (D-33).
