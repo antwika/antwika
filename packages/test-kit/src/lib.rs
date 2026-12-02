@@ -178,6 +178,19 @@ impl DataSource for MemoryData {
     }
 }
 
+/// The first component of each entity `commands` spawn, by its id: what
+/// a system made, without the rest of what it did.
+#[must_use]
+pub fn spawned(commands: &[Command]) -> Vec<(u32, Vec<u32>)> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::Spawn(parts) => parts.first().cloned(),
+            _ => None,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -224,5 +237,16 @@ mod tests {
         let commands = run_system(&bump, &reads, &mut writes, 2, &BTreeMap::new());
         assert_eq!(commands, Ok(vec![]));
         assert_eq!(writes[0].values(), &[6]);
+    }
+
+    #[test]
+    fn spawned_names_the_first_part_of_each_spawn_only() {
+        use antwika_domain::entity::Entity;
+        let commands = [
+            Command::Spawn(vec![(3, vec![7]), (4, vec![8])]),
+            Command::Despawn(Entity::new(1, 0)),
+            Command::Spawn(vec![]),
+        ];
+        assert_eq!(spawned(&commands), vec![(3, vec![7])]);
     }
 }
