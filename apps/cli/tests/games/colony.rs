@@ -580,3 +580,20 @@ fn dwarves_tell_one_another_what_they_know_and_talk() {
     }
     assert!(told && heard, "told {told}, heard {heard}");
 }
+
+#[test]
+fn what_systems_keep_between_ticks_never_changes_what_happens() {
+    // The same colony, digging and walking, run once as one world, and
+    // once as a fresh copy each tick, whose lineage is new, so that
+    // nothing walk kept carries over (D-86): every tick alike.
+    let (world, schedule) = start("colony", None);
+    let mut kept = world.clone();
+    let mut cold = world;
+    for tick in 0..900 {
+        kept = run(kept, &schedule, vec![], 1);
+        cold = run(cold.clone(), &schedule, vec![], 1);
+        assert!(kept == cold, "they parted at tick {tick}");
+    }
+    let mined = values(&kept, "Colony")[0].1[0];
+    assert!(mined > 0, "the ground changed under the cache");
+}

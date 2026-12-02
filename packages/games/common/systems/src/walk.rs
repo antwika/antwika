@@ -624,10 +624,22 @@ mod tests {
     /// most `ticks` ticks, `plans` a tick: where they end up, and after
     /// how many ticks all had stopped.
     fn walk(
+        reads: Vec<SparseSet>,
+        trips: &[(Spot, Spot)],
+        plans: i64,
+        ticks: u64,
+    ) -> (Vec<Spot>, u64) {
+        walk_kept(reads, trips, plans, ticks, true)
+    }
+
+    /// As [`walk`]; when not `kept`, each tick in a world of its own, so
+    /// that walk keeps nothing from one to the next.
+    fn walk_kept(
         mut reads: Vec<SparseSet>,
         trips: &[(Spot, Spot)],
         plans: i64,
         ticks: u64,
+        kept: bool,
     ) -> (Vec<Spot>, u64) {
         let system = system("walk");
         let destinations: Vec<Vec<u32>> = trips
@@ -680,8 +692,9 @@ mod tests {
         // One world throughout, so walk keeps its atlas from tick to tick.
         let lineage = antwika_domain::world::Lineage::new().get();
         while still < 4 && tick < ticks {
+            let fresh = antwika_domain::world::Lineage::new().get();
             let commands = run_system_in(
-                lineage,
+                if kept { lineage } else { fresh },
                 system.as_ref(),
                 &reads,
                 &mut writes,
@@ -993,7 +1006,12 @@ mod tests {
         }));
         let fliers: Vec<u32> = (0..150).collect();
         let reads = winged(charted(&levels, &[]), &fliers, 2);
-        let (ends, ticks) = walk(reads, &trips, 64, 5000);
+        let (ends, ticks) = walk(reads.clone(), &trips, 64, 5000);
+        // Keeping nothing from tick to tick, the same (D-86).
+        assert_eq!(
+            walk_kept(reads, &trips, 64, 5000, false),
+            (ends.clone(), ticks)
+        );
         let lost: Vec<_> = trips
             .iter()
             .zip(&ends)
