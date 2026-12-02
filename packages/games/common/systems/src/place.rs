@@ -1,12 +1,15 @@
 //! Position from where things are: the tile, and how far from it a thing
-//! between tiles is drawn (D-74).
+//! between tiles is drawn (D-74). A thing held, or a part of a body, is
+//! where what it hangs from is; one inside a container is out of sight
+//! (D-76).
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::fixed_point::Fx;
+use common_components::hold::Links;
 use common_components::{Body, Hide, Position, Tile, View, Walker};
 
-/// Where hidden things are drawn: far above anything in view.
-const HIDDEN: i32 = -1000;
+/// Where hidden things are drawn.
+const HIDDEN: i32 = Position::HIDDEN;
 
 /// The place kernel.
 pub struct Place;
@@ -51,24 +54,30 @@ impl CpuKernel for Place {
         let (tiles, walkers, bodies) = (kernel.read(0), kernel.read(1), kernel.read(2));
         let (scrolls, views, hides) = (kernel.read(3), kernel.read(4), kernel.read(5));
         let view = views.value_at(0).map_or(View { x: 0, y: 0 }, View::read);
+        let attached = kernel.read(6);
+        let links = Links::new(attached.slots, attached.values, kernel.generations());
         let [positions] = kernel.writes() else {
             return Err(1);
         };
         for (slot, value) in positions.entries() {
+            // What it hangs from, if anything, and whether that shuts it
+            // away.
+            let (root, shut) = links.root(slot);
             let at = bodies
-                .get(slot)
+                .get(root)
                 .map(|words| middle(&Body::read(words)))
-                .or_else(|| walkers.get(slot).map(|words| walking(&Walker::read(words))))
+                .or_else(|| walkers.get(root).map(|words| walking(&Walker::read(words))))
                 .or_else(|| {
-                    tiles.get(slot).map(|words| {
+                    tiles.get(root).map(|words| {
                         let tile = Tile::read(words);
                         ((tile.x, tile.y), (Fx::ZERO, Fx::ZERO))
                     })
                 });
             let scroll = scrolls.get(slot).is_some();
-            let hidden = hides
-                .get(slot)
-                .is_some_and(|words| Hide::read(words).hidden);
+            let hidden = shut
+                || hides
+                    .get(slot)
+                    .is_some_and(|words| Hide::read(words).hidden);
             at.into_iter().for_each(|((x, y), (dx, dy))| {
                 let (left, up) = if scroll { (view.x, view.y) } else { (0, 0) };
                 Position {
@@ -159,5 +168,46 @@ mod tests {
         let mut reads = reads;
         reads[4] = column(View::WORDS as u32, &[]);
         run_system(system.as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+    }
+
+    #[test]
+    fn draws_held_things_with_their_holder_and_hides_what_is_put_away() {
+        use antwika_domain::entity::Entity;
+        use common_components::Attached;
+        use common_components::hold::{HELD, INSIDE, PART};
+        let system = system("place");
+        let link = |to, how| {
+            Attached {
+                to: Entity::new(to, 0),
+                how,
+            }
+            .to_words()
+        };
+        // Walker 0 on (2, 3) has hand 1, which holds purse 2, with coin
+        // 3 inside.
+        let walker = Walker {
+            x: 2,
+            y: 3,
+            ..Walker::default()
+        }
+        .to_words();
+        let mut reads: Vec<_> = (0..7).map(|_| column(0, &[])).collect();
+        reads[1] = column(Walker::WORDS as u32, &[(0, &walker)]);
+        reads[6] = column(
+            Attached::WORDS as u32,
+            &[
+                (1, &link(0, PART)),
+                (2, &link(1, HELD)),
+                (3, &link(2, INSIDE)),
+            ],
+        );
+        let mut writes = [column(
+            Position::WORDS as u32,
+            &[(2, &[0; 4]), (3, &[0; 4])],
+        )];
+        run_system(system.as_ref(), &reads, &mut writes, 4, &BTreeMap::new()).unwrap();
+        let at = |slot| Position::read(writes[0].get(slot).unwrap());
+        assert_eq!(at(2), Position::at(2, 3));
+        assert_eq!(at(3), Position::at(2, HIDDEN));
     }
 }

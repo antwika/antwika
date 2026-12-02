@@ -1,0 +1,5 @@
+// What a thing is attached to, and how (D-76): `how` 0 loose, lying on
+// its Tile; 1 a part of the body `to` (a hand of a dwarf); 2 held in
+// the hand `to`; 3 inside the container `to`. Only the grasp system
+// moves things; place draws a thing where what it hangs from is.
+(name: "Attached", version: 1, fields: [(name: "to", kind: Entity), (name: "how", kind: U32)])

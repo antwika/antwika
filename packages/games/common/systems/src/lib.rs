@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of six (D-70). Each owns the
+//! The systems games share, one plugin of seven (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -14,6 +14,9 @@
 //! - `camera` keeps the View on the body that is Followed.
 //! - `paddles` moves each Paddle's Tile while its keys are held.
 //! - `readout` shows each Number on the readouts of its source.
+//! - `grasp` carries out what hands are asked to do: take a thing, put
+//!   it in a container, in another hand or on the ground, as bodies can
+//!   (D-76).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -21,6 +24,7 @@
 )]
 
 mod camera;
+mod grasp;
 mod paddles;
 mod physics;
 mod place;
@@ -31,19 +35,21 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Body, Bouncy, Contact, Destination, Follow, Gravity, Held, Hide, Kick, Motor, Number, Paddle,
-    Position, Readout, Scrolls, Size, Solid, Tile, Velocity, View, Walker,
+    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Follow, Gravity, Grip, Hand,
+    Held, Hide, Kick, Motor, Number, Paddle, Position, Readout, Scrolls, Size, Solid, Tile,
+    Velocity, View, Walker,
 };
 
 pub use physics::{advance, span};
 
-static PLACE_READS: [FfiStr; 6] = [
+static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Body::NAME),
     FfiStr::new(Scrolls::NAME),
     FfiStr::new(View::NAME),
     FfiStr::new(Hide::NAME),
+    FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
 static WALK_READS: [FfiStr; 4] = [
@@ -73,7 +79,18 @@ static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body:
 static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
 static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
 static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
-static SCHEMAS: [SchemaEntry; 21] = [
+static GRASP_READS: [FfiStr; 4] = [
+    FfiStr::new(Grip::NAME),
+    FfiStr::new(Hand::NAME),
+    FfiStr::new(Container::NAME),
+    FfiStr::new(Walker::NAME),
+];
+static GRASP_WRITES: [FfiStr; 3] = [
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Deed::NAME),
+];
+static SCHEMAS: [SchemaEntry; 26] = [
     Held::SCHEMA,
     Paddle::SCHEMA,
     Bouncy::SCHEMA,
@@ -95,8 +112,13 @@ static SCHEMAS: [SchemaEntry; 21] = [
     Velocity::SCHEMA,
     View::SCHEMA,
     Walker::SCHEMA,
+    Attached::SCHEMA,
+    Hand::SCHEMA,
+    Container::SCHEMA,
+    Grip::SCHEMA,
+    Deed::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 6] = [
+static SYSTEMS: [SystemEntry; 7] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -144,6 +166,14 @@ static SYSTEMS: [SystemEntry; 6] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<readout::ShowNumbers>,
+    },
+    SystemEntry {
+        name: FfiStr::new("grasp"),
+        reads: FfiSlice::new(&GRASP_READS),
+        writes: FfiSlice::new(&GRASP_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<grasp::Grasp>,
     },
 ];
 

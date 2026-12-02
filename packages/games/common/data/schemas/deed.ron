@@ -1,0 +1,6 @@
+// What a hand did on the last tick, as the grasp system found it: the
+// Grip it was asked, and whether it was `done` (D-76).
+(name: "Deed", version: 1, fields: [
+    (name: "act", kind: U32), (name: "item", kind: Entity), (name: "into", kind: Entity),
+    (name: "done", kind: Bool),
+])

@@ -11,9 +11,13 @@
 include!(concat!(env!("OUT_DIR"), "/components.rs"));
 
 pub mod grid;
+pub mod hold;
 pub mod rules;
 
 impl Position {
+    /// Where hidden things are drawn: far above anything in view.
+    pub const HIDDEN: i32 = -1000;
+
     /// A place on tile `(x, y)`, drawn on it.
     #[must_use]
     pub fn at(x: i32, y: i32) -> Self {
@@ -22,5 +26,11 @@ impl Position {
             y,
             ..Self::default()
         }
+    }
+
+    /// A place out of sight, for a thing that starts put away.
+    #[must_use]
+    pub fn hidden() -> Self {
+        Self::at(0, Self::HIDDEN)
     }
 }

@@ -1,0 +1,4 @@
+// What a hand's owner asks of it this tick (D-76): `act` 0 nothing, 1
+// take `item` into the hand, 2 put the held `item` into `into`: a
+// container, another hand, or, when `into` is none, the ground.
+(name: "Grip", version: 1, fields: [(name: "act", kind: U32), (name: "item", kind: Entity), (name: "into", kind: Entity)])

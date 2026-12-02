@@ -1,0 +1,3 @@
+// A thing other things can be put inside, at most `capacity` of them:
+// a purse, a crate, a till (D-76).
+(name: "Container", version: 1, fields: [(name: "capacity", kind: U32)])
