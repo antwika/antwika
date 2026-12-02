@@ -30,8 +30,8 @@ table drops that prefix.
 | `test-kit` | `packages/test-kit` | Running one system, data in memory; dev only |
 | `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
 | `logic-gates-*` | `packages/games/logic-gates/systems/*` | The game's systems, one plugin each |
-| `common-components` | `packages/games/common/components` | The component types games share, generated from `common/data/schemas`, and the rules games share (D-68) |
-| `common-*` | `packages/games/common/*` | Plugins games share: `common-input`, which keys are held, and `common-systems`: place, walk, physics, camera, paddles and readout (D-70, D-73) |
+| `common-components` | `packages/games/common/components` | The component types games share, generated from `common/data/schemas`, the rules games share (D-68), and ground and finding a way across it (D-84, D-85) |
+| `common-*` | `packages/games/common/*` | Plugins games share: `common-input`, which keys are held, and `common-systems`: place, chart, walk, physics, camera, paddles, readout, grasp, perceive, energy, water and rest (D-70, D-73, D-85) |
 | `game-*` | `packages/games/<game>` | One game each: its plugin and its own component types, generated from its `data/schemas` (D-68) |
 | `xtask` | `xtask` | Build and check tasks |
 
@@ -103,8 +103,8 @@ packages/
     common/            what the other games share (D-68)
       components/      shared component types and rules
       input/           the input plugin
-      systems/         the shared systems: place, walk, physics, camera,
-                       readout
+      systems/         the shared systems: place, chart, walk, physics,
+                       camera, readout and the bodies' own
       data/            shared schemas, templates (readout, wall) and
                        input maps
     pong/  breakout/  snake/  sudoku/  defense/  dungeon/  idle/

@@ -1115,6 +1115,84 @@ above; the ones that change a decision say so.
   does. Warmth from working side by side builds slowly, so the heart
   shows from a warmth of a hundred, a tenth of the most.
 
+### D-84 Levels, and ground in chunks
+
+- **Date:** 2026-12-02
+- **Decision:** A world can have many levels, and its ground comes in
+  chunks.
+  - **Levels.** Tiles, walkers, destinations and positions have a `z`,
+    the level they are on, 0 by default and deeper below. A dynamic
+    scene draws one level at a time, and the shell's `>` and `<` keys
+    show the one below or above.
+  - **Chunks.** A Chunk is 16 by 16 tiles of one level: a bit a tile,
+    set where there is rock, and a version that rises whenever a bit
+    changes. Tiles no chunk covers are rock. Stairs join a tile to the
+    same tile on the level below, walkable both ways.
+  - **Terrain** is the ground as a system sees it in a tick: rock from
+    the chunks, the solid things on it, and the steps a body can take,
+    eight ways without cutting a corner and up and down stairs. A
+    world with no chunks is open ground, within its bounds if given.
+  - **Drawing.** An appearance can list terrain rules: the bits of
+    every entity shaped like a chunk are drawn with a tile, under
+    everything else and on the level shown.
+  - **The colony** is the first world of chunks. Its rock and gold ore,
+    an entity a tile before, are the bits of six chunks and six lodes,
+    which mining clears. Perceive looks through open ground, and only
+    at its own level.
+- **Why:** The owner expects worlds to grow huge, perhaps with many
+  levels, and asked that the world be ready for that. A world of
+  millions of tiles cannot keep an entity for each.
+- **Consequence:** Rock is no longer a thing systems sort through one
+  by one; a system reads the chunks. Mining a tile writes its chunk,
+  so whatever was worked out from that chunk is worked out again.
+  Games without chunks are as before.
+
+### D-85 Finding the way: a chart of the ground, and walking straight
+
+- **Date:** 2026-12-02
+- **Decision:** Walkers find long ways over a chart of the ground and
+  search tile by tile only near themselves.
+  - **The chart**, as in hierarchical A* (HPA*), names each chunk's
+    gates, the middle of every open stretch of its edge and its stairs,
+    and keeps Hops between them with what each costs: from gate to gate
+    inside the chunk, and one step across into the next chunk or up or
+    down a stair. A new `chart` system keeps them as entities, with a
+    Charted entity for each chunk stamping the ground they were worked
+    out from. A chunk is charted again only when that ground changes,
+    its own or that of the chunks beside, above or below it, and only
+    so many chunks a tick, so that a vast new world is charted over
+    many ticks.
+  - **Planning** is A* over the chart, with an estimate that never
+    overestimates: the octile distance, a straight step costing 10 and
+    a diagonal one 14, and a step for each level between. Walkers going
+    to the same place in a tick share one search back from it over the
+    whole chart, a flow field, and each takes the cheapest way it
+    shows. Only so many walkers plan a tick, taken in turn, and the
+    rest wait.
+  - **Walking straight.** A walker heads for its goal in a straight
+    line when nothing is in the way, with no plan at all. Otherwise it
+    keeps only the next tile of its plan, its Route, choosing the
+    farthest of the next few it can walk straight to, and plans again
+    when it gets there or its goal changes. A step follows the straight
+    line when it is clear and otherwise searches only the ground near
+    the walker and its Route's tile. A diagonal step takes longer.
+- **Why:** The owner expects hundreds or thousands of walkers in a
+  vast world of open halls, narrow passages and mazes, and asked for
+  smarter ways than searching every tile: work done ahead, updated
+  bit by bit, and open ground crossed without searching. Alpha-beta
+  pruning, which the owner also named, is for choosing moves against
+  an opponent, so it does not apply.
+- **Consequence:** A long way costs a search over gates, not tiles, and
+  a walker crossing open ground costs a line, not a search. A test
+  sends a thousand walkers across two levels of open ground, narrow
+  doors and a maze, and every one arrives. The chart lags the ground by
+  a tick, and the first ticks of a new world chart it before anyone can
+  plan far; a walker whose Route has gone stale finds no step and plans
+  again. A plan over gates in the middle of each opening is close to
+  the shortest way but not always the shortest. Walkers do not yet
+  stand in each other's way. A world with no chunks has no chart: its
+  walkers search all of it, as before.
+
 ## Open questions
 
 - **The license** (D-33).
