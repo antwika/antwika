@@ -1,7 +1,7 @@
 // The idle gold mine: Space digs a gold piece, 1 to 6 buy producers.
 (
     name: "idle",
-    plugins: ["game_idle"],
+    plugins: ["common_systems", "game_idle"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -9,5 +9,5 @@
     ticks_per_second: 60,
     seed: 1,
     inputs: {"1": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 5, "Space": 6},
-    systems: [(name: "idle")],
+    systems: [(name: "idle"), (name: "readout")],
 )

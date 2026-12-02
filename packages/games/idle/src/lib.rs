@@ -1,10 +1,10 @@
 //! The idle game: a gold mine. Digging (input kind 6) gives a gold piece;
 //! six kinds of producers, bought with input kinds 0 to 5, give gold
 //! every tick, and each costs more than the last. Gold is counted in
-//! thousandths, so slow producers still add up. Readouts show the gold
-//! (source 0), the gold a second (1), and for producer `i` how many are
-//! owned (10 + i), the next one's price (20 + i) and the key that buys
-//! it (30 + i).
+//! thousandths, so slow producers still add up. The game keeps the
+//! Numbers the shared `readout` shows (D-70): the gold (source 0), the
+//! gold a second (1), and for producer `i` how many are owned (10 + i),
+//! the next one's price (20 + i) and the key that buys it (30 + i).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -19,8 +19,8 @@ pub mod components {
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use common_components::Position;
-use common_components::rules::{join, presses, show, split};
+use common_components::Number;
+use common_components::rules::{join, presses, split};
 use components::{Mine, Tier};
 
 /// The idle kernel.
@@ -38,9 +38,8 @@ fn raised(cost: u64) -> u64 {
 
 impl CpuKernel for IdleMine {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let positions = kernel.read(0);
         let presses = presses(kernel);
-        let [mines, tiers, readouts] = kernel.writes() else {
+        let [mines, tiers, numbers] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = mines.values.get_mut(..Mine::WORDS) else {
@@ -101,30 +100,24 @@ impl CpuKernel for IdleMine {
                 _ => u64::from(source.saturating_sub(29)),
             }
         };
-        show(
-            readouts,
-            |slot| positions.get(slot).map(|words| Position::read(words).x),
-            number,
-        );
+        for (_, value) in numbers.entries() {
+            let mut shown = Number::read(value);
+            (shown.low, shown.high) = split(number(shown.source));
+            shown.write(value);
+        }
         Ok(())
     }
 }
 
-static READS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
 static WRITES: [FfiStr; 3] = [
     FfiStr::new(Mine::NAME),
     FfiStr::new(Tier::NAME),
-    FfiStr::new(common_components::Readout::NAME),
+    FfiStr::new(Number::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 4] = [
-    Position::SCHEMA,
-    Mine::SCHEMA,
-    Tier::SCHEMA,
-    common_components::Readout::SCHEMA,
-];
+static SCHEMAS: [SchemaEntry; 3] = [Mine::SCHEMA, Tier::SCHEMA, Number::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("idle"),
-    reads: FfiSlice::new(&READS),
+    reads: FfiSlice::new(&[]),
     writes: FfiSlice::new(&WRITES),
     spawns: FfiSlice::new(&[]),
     wgsl: FfiStr::EMPTY,
@@ -155,16 +148,7 @@ mod tests {
 
     #[test]
     fn fails_without_its_written_columns() {
-        assert!(
-            run_system(
-                system().as_ref(),
-                &[column(Position::WORDS as u32, &[])],
-                &mut [],
-                0,
-                &BTreeMap::new()
-            )
-            .is_err()
-        );
+        assert!(run_system(system().as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
     }
 
     #[test]
@@ -172,17 +156,8 @@ mod tests {
         let mut writes = [
             column(Mine::WORDS as u32, &[]),
             column(Tier::WORDS as u32, &[]),
-            column(2, &[]),
+            column(Number::WORDS as u32, &[]),
         ];
-        assert!(
-            run_system(
-                system().as_ref(),
-                &[column(2, &[])],
-                &mut writes,
-                0,
-                &BTreeMap::new()
-            )
-            .is_ok()
-        );
+        assert!(run_system(system().as_ref(), &[], &mut writes, 0, &BTreeMap::new()).is_ok());
     }
 }
