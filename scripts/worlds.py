@@ -353,7 +353,8 @@ def colony():
         legs ending in feet, a mouth and two eyes on the head, and a
         stomach in the belly. Each part has health and takes harm; when
         the body is `fed`, each holds energy too and burns a little now
-        and then, and the stomach holds what it eats."""
+        and then, the stomach holds what it eats, and fat on the belly and
+        thighs keeps what the blood can spare (D-91)."""
         idle = f'"item": {none}, "into": {none}'
         whole = '"Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}'
         store = ', "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}'
@@ -386,6 +387,12 @@ def colony():
                 part(f"shin-{side}", f"thigh-{side}", limb(8)),
                 part(f"foot-{side}", f"shin-{side}", '"Foot": {}'),
             ]
+        if fed:
+            for name, on in [("belly-fat", "belly"), ("fat-0", "thigh-0"), ("fat-1", "thigh-1")]:
+                parts.append(
+                    f'(id: "{body}-{name}", components: {{"Fat": {{}}, {attached(f"{body}-{on}", 1)}, '
+                    f'"Energy": {{"amount": Int(300), "most": Int(1000)}}}})'
+                )
         return parts
 
     def thing(id, at, kind, to, how, extra=""):
@@ -488,7 +495,8 @@ def colony():
         "its mood, and a heart a friend beside it (D-83). Every body is made of",
         "parts, chest to feet, each with its health, and the dwarves' each with",
         "its energy: food goes to the stomach, which gives it to the blood,",
-        "which the heart sends to every part (D-90).",
+        "which the heart sends to every part (D-90), and what it can spare to",
+        "fat on the belly and thighs, for when the blood runs low (D-91).",
     ]
     return world("colony", comment, rows, entities, instances)
 

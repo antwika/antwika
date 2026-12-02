@@ -22,6 +22,14 @@ fn starving(world: &str) -> String {
         })
 }
 
+/// `world` with every dwarf's fat used up (D-91).
+fn lean(world: &str) -> String {
+    world.replace(
+        r#""Energy": {"amount": Int(300), "most": Int(1000)}"#,
+        r#""Energy": {"amount": Int(0), "most": Int(1000)}"#,
+    )
+}
+
 /// How much of `kind` each dwarf's body holds.
 fn levels(world: &World, kind: &str) -> Vec<u32> {
     let dwarves = values(world, "Dwarf");
@@ -402,7 +410,8 @@ fn a_dwarf_that_loses_its_pick_searches_where_it_last_saw_it() {
 
 #[test]
 fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
-    let spent = colony_world().replace(
+    // With no fat left to draw on either.
+    let spent = lean(&colony_world()).replace(
         r#""Energy": {"amount": Int(2800), "most": Int(3000)}"#,
         r#""Energy": {"amount": Int(0), "most": Int(3000)}"#,
     );
@@ -510,10 +519,11 @@ fn each_dwarf_has_its_own_temper_mood_and_regard_for_the_others() {
 
 #[test]
 fn hardship_sours_a_mood() {
-    // Starving, with no food in the cave and nothing to buy it with.
+    // Starving, with no fat, no food in the cave and nothing to buy it
+    // with.
     let world = ["mushroom-", "coin-", "meal-", "lode-"]
         .iter()
-        .fold(starving(&colony_world()), |world, gone| {
+        .fold(lean(&starving(&colony_world())), |world, gone| {
             without(&world, gone)
         });
     let (world, schedule) = start("colony", Some(&world));

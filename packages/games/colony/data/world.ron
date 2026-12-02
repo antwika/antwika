@@ -14,7 +14,8 @@
 // its mood, and a heart a friend beside it (D-83). Every body is made of
 // parts, chest to feet, each with its health, and the dwarves' each with
 // its energy: food goes to the stomach, which gives it to the blood,
-// which the heart sends to every part (D-90).
+// which the heart sends to every part (D-90), and what it can spare to
+// fat on the belly and thighs, for when the blood runs low (D-91).
 //
 // ########################################
 // ########################################
@@ -77,6 +78,9 @@
         (id: "dwarf-0-thigh-1", components: {"Limb": {"kind": Int(7)}, "Attached": {"to": Signal(Entity("dwarf-0-hips")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-0-shin-1", components: {"Limb": {"kind": Int(8)}, "Attached": {"to": Signal(Entity("dwarf-0-thigh-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-0-foot-1", components: {"Foot": {}, "Attached": {"to": Signal(Entity("dwarf-0-shin-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
+        (id: "dwarf-0-belly-fat", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-0-belly")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-0-fat-0", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-0-thigh-0")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-0-fat-1", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-0-thigh-1")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
         (id: "dwarf-0-face", at: (18, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-0-fond", at: (18, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-0-knows-purse-0", at: (18, 15), components: {"Recall": {"who": Signal(Entity("dwarf-0")), "what": Signal(Entity("purse-0")), "by": Signal(Entity("dwarf-0-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
@@ -116,6 +120,9 @@
         (id: "dwarf-1-thigh-1", components: {"Limb": {"kind": Int(7)}, "Attached": {"to": Signal(Entity("dwarf-1-hips")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-1-shin-1", components: {"Limb": {"kind": Int(8)}, "Attached": {"to": Signal(Entity("dwarf-1-thigh-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-1-foot-1", components: {"Foot": {}, "Attached": {"to": Signal(Entity("dwarf-1-shin-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
+        (id: "dwarf-1-belly-fat", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-1-belly")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-1-fat-0", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-1-thigh-0")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-1-fat-1", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-1-thigh-1")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
         (id: "dwarf-1-face", at: (19, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-1-fond", at: (19, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-1")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-1-knows-purse-1", at: (19, 15), components: {"Recall": {"who": Signal(Entity("dwarf-1")), "what": Signal(Entity("purse-1")), "by": Signal(Entity("dwarf-1-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
@@ -155,6 +162,9 @@
         (id: "dwarf-2-thigh-1", components: {"Limb": {"kind": Int(7)}, "Attached": {"to": Signal(Entity("dwarf-2-hips")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-2-shin-1", components: {"Limb": {"kind": Int(8)}, "Attached": {"to": Signal(Entity("dwarf-2-thigh-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-2-foot-1", components: {"Foot": {}, "Attached": {"to": Signal(Entity("dwarf-2-shin-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
+        (id: "dwarf-2-belly-fat", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-2-belly")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-2-fat-0", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-2-thigh-0")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-2-fat-1", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-2-thigh-1")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
         (id: "dwarf-2-face", at: (20, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-2-fond", at: (20, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-2")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-2-knows-purse-2", at: (20, 15), components: {"Recall": {"who": Signal(Entity("dwarf-2")), "what": Signal(Entity("purse-2")), "by": Signal(Entity("dwarf-2-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
@@ -194,6 +204,9 @@
         (id: "dwarf-3-thigh-1", components: {"Limb": {"kind": Int(7)}, "Attached": {"to": Signal(Entity("dwarf-3-hips")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-3-shin-1", components: {"Limb": {"kind": Int(8)}, "Attached": {"to": Signal(Entity("dwarf-3-thigh-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-3-foot-1", components: {"Foot": {}, "Attached": {"to": Signal(Entity("dwarf-3-shin-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
+        (id: "dwarf-3-belly-fat", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-3-belly")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-3-fat-0", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-3-thigh-0")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-3-fat-1", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-3-thigh-1")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
         (id: "dwarf-3-face", at: (21, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-3-fond", at: (21, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-3")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-3-knows-purse-3", at: (21, 15), components: {"Recall": {"who": Signal(Entity("dwarf-3")), "what": Signal(Entity("purse-3")), "by": Signal(Entity("dwarf-3-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
@@ -233,6 +246,9 @@
         (id: "dwarf-4-thigh-1", components: {"Limb": {"kind": Int(7)}, "Attached": {"to": Signal(Entity("dwarf-4-hips")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-4-shin-1", components: {"Limb": {"kind": Int(8)}, "Attached": {"to": Signal(Entity("dwarf-4-thigh-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
         (id: "dwarf-4-foot-1", components: {"Foot": {}, "Attached": {"to": Signal(Entity("dwarf-4-shin-1")), "how": Int(1)}, "Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}, "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}}),
+        (id: "dwarf-4-belly-fat", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-4-belly")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-4-fat-0", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-4-thigh-0")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
+        (id: "dwarf-4-fat-1", components: {"Fat": {}, "Attached": {"to": Signal(Entity("dwarf-4-thigh-1")), "how": Int(1)}, "Energy": {"amount": Int(300), "most": Int(1000)}}),
         (id: "dwarf-4-face", at: (22, 15), components: {"Face": {"look": Int(2)}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-4-fond", at: (22, 15), components: {"Fond": {}, "Hide": {"hidden": Bool(true)}, "Attached": {"to": Signal(Entity("dwarf-4")), "how": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),
         (id: "dwarf-4-knows-purse-4", at: (22, 15), components: {"Recall": {"who": Signal(Entity("dwarf-4")), "what": Signal(Entity("purse-4")), "by": Signal(Entity("dwarf-4-hand-0")), "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}),
