@@ -1,5 +1,6 @@
-// How the dwarf colony is drawn: each dwarf's face and, near a friend,
-// a heart over everything (D-83); dwarves under them, each showing its
+// How the dwarf colony is drawn: what is said, in a bubble over the
+// speaker, over everything (D-92); each dwarf's face and, near a friend,
+// a heart (D-83); dwarves under them, each showing its
 // task, and the trader over its stall; then the things that can be
 // carried, which a dwarf holding them stands in front of; under it all,
 // the ground: ore over the rock it is in, from the bits of the cave's
@@ -10,9 +11,10 @@
     dynamic: true,
     bounds: Some((0, 0, 40, 31)),
     tiles: [
+        (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-tell", "bubble-help", "bubble-chat", "bubble-gossip"]),
         (component: "Fond", field: "", on: "fond"),
         (component: "Face", field: "look", values: ["face-miserable", "face-glum", "face-even", "face-glad", "face-content"]),
-        (component: "Dwarf", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat"]),
+        (component: "Dwarf", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat"]),
         (component: "Trader", field: "", on: "trader"),
         (component: "Food", field: "", on: "mushroom"),
         (component: "Meal", field: "", on: "meal"),

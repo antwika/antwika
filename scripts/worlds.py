@@ -350,8 +350,8 @@ def colony():
     def anatomy(body, fed):
         """A body's parts (D-90): a chest with a neck, head, heart and
         belly on it, hips under the belly, two arms ending in hands, two
-        legs ending in feet, a mouth and two eyes on the head, and a
-        stomach in the belly. Each part has health and takes harm; when
+        legs ending in feet, a mouth, two eyes and two ears (D-92) on the
+        head, and a stomach in the belly. Each part has health and takes harm; when
         the body is `fed`, each holds energy too and burns a little now
         and then, the stomach holds what it eats, and fat on the belly and
         thighs keeps what the blood can spare (D-91)."""
@@ -377,6 +377,8 @@ def colony():
             part("mouth", "head", '"Mouth": {}'),
             part("eye", "head", '"Eye": {}'),
             part("eye-1", "head", '"Eye": {}'),
+            part("ear", "head", '"Ear": {}'),
+            part("ear-1", "head", '"Ear": {}'),
         ]
         for side in range(2):
             parts += [
@@ -412,7 +414,7 @@ def colony():
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]})}}, "Mood": {{}}, '
             f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, '
-            f'"Exertion": {{}}, '
+            f'"Exertion": {{}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True)
@@ -496,7 +498,10 @@ def colony():
         "parts, chest to feet, each with its health, and the dwarves' each with",
         "its energy: food goes to the stomach, which gives it to the blood,",
         "which the heart sends to every part (D-90), and what it can spare to",
-        "fat on the belly and thighs, for when the blood runs low (D-91).",
+        "fat on the belly and thighs, for when the blood runs low (D-91). Each",
+        "hears with two ears, and the dwarves talk: they tell where food and",
+        "coins lie, cry for help when spent, and seek a friend's company,",
+        "gossiping now and then (D-92).",
     ]
     return world("colony", comment, rows, entities, instances)
 

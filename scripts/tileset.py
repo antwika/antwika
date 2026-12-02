@@ -345,7 +345,7 @@ FONT_TILES = [(f"font-{'dot' if c == '.' else c}", glyph(c, (240, 240, 230, 255)
 
 def dwarf(task):
     tile = blank()
-    skin, beard, tunic = (240, 190, 150, 255), (200, 120, 50, 255), [(70, 110, 200, 255), (60, 150, 210, 255), (90, 170, 80, 255), (120, 110, 160, 255)][task]
+    skin, beard, tunic = (240, 190, 150, 255), (200, 120, 50, 255), [(70, 110, 200, 255), (60, 150, 210, 255), (90, 170, 80, 255), (120, 110, 160, 255), (200, 140, 60, 255)][task]
     for y in range(9, 15):
         for x in range(5, 11):
             tile[y][x] = tunic
@@ -371,9 +371,45 @@ def dwarf(task):
     elif task == 2:
         tile[9][12] = tile[9][13] = tile[10][12] = tile[10][13] = (220, 60, 60, 255)
         tile[11][12] = (240, 240, 230, 255)
-    else:
+    elif task == 3:
         for x, y in [(11, 1), (12, 1), (13, 1), (12, 2), (11, 3), (12, 3), (13, 3)]:
             tile[y][x] = (240, 240, 255, 255)
+    else:
+        # Talking: an open mouth in the beard.
+        for x in range(7, 9):
+            tile[8][x] = (60, 30, 20, 255)
+    return tile
+
+
+def bubble(topic):
+    """A speech bubble with what it is about: news, a cry for help, talk
+    or gossip (D-92)."""
+    tile = blank()
+    paper, ink = (250, 250, 245, 255), (40, 40, 50, 255)
+    for y in range(2, 11):
+        for x in range(2, 14):
+            corner = (x in (2, 13)) and (y in (2, 10))
+            if not corner:
+                tile[y][x] = paper
+    for x, y in [(6, 11), (7, 11), (6, 12)]:
+        tile[y][x] = paper
+    if topic == "tell":
+        for y in range(4, 7):
+            tile[y][7] = tile[y][8] = (220, 170, 40, 255)
+        tile[8][7] = tile[8][8] = (220, 170, 40, 255)
+    elif topic == "help":
+        for y in range(3, 8):
+            tile[y][7] = tile[y][8] = (210, 40, 40, 255)
+        tile[9][7] = tile[9][8] = (210, 40, 40, 255)
+    elif topic == "chat":
+        for x in (5, 8, 11):
+            tile[6][x] = tile[6][x - 1] = ink
+    else:
+        for y in range(4, 9):
+            for x in range(4, 12):
+                cx, cy = x + 0.5, y + 0.5
+                if (cx - 6) ** 2 + (cy - 5.5) ** 2 <= 2.3 or (cx - 10) ** 2 + (cy - 5.5) ** 2 <= 2.3 or (cy >= 5.5 and abs(cx - 8) <= 10 - cy):
+                    tile[y][x] = (235, 60, 90, 255)
     return tile
 
 
@@ -533,7 +569,9 @@ def fond():
     return tile
 
 
-COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep"])] + [
+COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep", "chat"])] + [
+    (f"bubble-{topic}", bubble(topic)) for topic in ["tell", "help", "chat", "gossip"]
+] + [
     ("water", water()),
     ("bed", bed()),
     ("mushroom", mushroom()),

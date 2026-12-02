@@ -161,7 +161,7 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let (mut world, schedule) = start("colony", None);
     let walls = rock(&world);
     let dwarves_count = count(&world, "Dwarf");
-    let mut tasks = vec![[false; 5]; dwarves_count];
+    let mut tasks = vec![[false; 6]; dwarves_count];
     // The lowest each dwarf's energy, water and rest fell.
     let mut lowest = [u32::MAX; 3];
     let water = energy_in(&world, "Water");
@@ -182,6 +182,8 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
         tasks.iter().all(|seen| seen[..4].iter().all(|&seen| seen)),
         "{tasks:?}"
     );
+    // And, lonely, some sought a friend's company (D-92).
+    assert!(tasks.iter().any(|seen| seen[5]), "{tasks:?}");
     // Needs are seen to: nobody grows weak from hunger, runs dry, or is
     // so tired it falls asleep where it stands, though a keen worker lets
     // its needs run lower than a lazy one.
@@ -555,4 +557,26 @@ fn faces_show_moods_and_hearts_show_friends_side_by_side() {
     looks.dedup();
     assert!(looks.len() > 1, "{looks:?}");
     assert!(hearts > 0, "no heart ever shown");
+}
+
+#[test]
+fn dwarves_tell_one_another_what_they_know_and_talk() {
+    let (mut world, schedule) = start("colony", None);
+    let dwarves: Vec<u32> = values(&world, "Dwarf")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let (mut told, mut heard) = (false, false);
+    for _ in 0..60 {
+        world = run(world, &schedule, vec![], 60);
+        // A memory whose `told` names a dwarf: known by hearsay (D-92).
+        told |= values(&world, "Recall")
+            .iter()
+            .any(|(_, recall)| dwarves.contains(&recall[13]));
+        heard |= !values(&world, "Heard").is_empty();
+        if told && heard {
+            break;
+        }
+    }
+    assert!(told && heard, "told {told}, heard {heard}");
 }

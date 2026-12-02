@@ -1,0 +1,398 @@
+//! What dwarves say (D-92).
+//!
+//! A dwarf speaks with a working mouth that holds nothing, at most once
+//! every so often. Spent, it cries for help. Talking with a friend beside
+//! it, it talks for its own sake or, now and then, says what it feels
+//! about another dwarf it feels strongly about. Otherwise, with another
+//! dwarf in earshot, it tells where a mushroom or a coin lies that it saw
+//! itself, the latest it knows of, once. Each dwarf's want of company
+//! runs down alone and fills as it talks and is talked to.
+
+use crate::components::{Chatter, Dwarf, Regard};
+use crate::mind::FOND;
+use antwika_abi::command_words::PluginCommand;
+use antwika_abi::kernel::{CpuKernel, Kernel};
+use antwika_domain::entity::Entity;
+use common_components::hold::{LOOSE, Links, works};
+use common_components::rules::entity;
+use common_components::speech::{CHAT, GOSSIP, HELP, TELL};
+use common_components::terrain::Spot;
+use common_components::{Energy, Heard, Position, Recall, Tile, Utterance, Walker};
+
+/// How often a dwarf may speak, in ticks.
+const SPEAK_EVERY: u32 = 30;
+/// How often a dwarf's company runs down by one.
+const LONELY_EVERY: u64 = 4;
+/// How much company talk gives, said or heard.
+const CHEER: u32 = 80;
+/// How far a dwarf looks for someone to tell, every way.
+const EARSHOT: u32 = 5;
+/// The task of talking with a friend (D-92).
+const TALKING: u32 = 5;
+
+/// The talk kernel.
+pub struct Talk;
+
+impl CpuKernel for Talk {
+    #[allow(clippy::too_many_lines)]
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let tick = kernel.tick();
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let [
+            dwarves,
+            walkers,
+            memories,
+            regards,
+            heards,
+            attached,
+            mouths,
+            healths,
+            energies,
+            foods,
+            coins,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(|index| kernel.read(index));
+        let generations = kernel.generations();
+        let links = Links::new(attached.slots, attached.values, generations);
+        let spot = |slot: u32| {
+            walkers
+                .get(slot)
+                .map(Walker::read)
+                .map(|walker| (walker.x, walker.y, walker.z))
+        };
+        let heard: Vec<Heard> = heards
+            .values
+            .chunks(Heard::WORDS)
+            .map(Heard::read)
+            .collect();
+        let recalled: Vec<Recall> = memories
+            .values
+            .chunks(Recall::WORDS)
+            .map(Recall::read)
+            .collect();
+        let felt: Vec<Regard> = regards
+            .values
+            .chunks(Regard::WORDS)
+            .map(Regard::read)
+            .collect();
+        let [chatters] = kernel.writes() else {
+            return Err(1);
+        };
+        let mut commands = Vec::new();
+        for (slot, words) in chatters.entries() {
+            let mut chatter = Chatter::read(words);
+            // Alone, company runs down; talk heard fills it.
+            let lonely = u32::from(tick.is_multiple_of(LONELY_EVERY));
+            let talked_to = heard.iter().filter(|heard| {
+                heard.who.slot == slot
+                    && (heard.topic == CHAT || heard.topic == GOSSIP)
+                    && now.wrapping_sub(heard.said) == 2
+            });
+            let cheered = u32::try_from(talked_to.count())
+                .unwrap_or(0)
+                .saturating_mul(CHEER);
+            chatter.company = chatter
+                .company
+                .saturating_sub(lonely)
+                .saturating_add(cheered)
+                .min(chatter.most);
+            let mouth_free = links.parts(slot).into_iter().any(|part| {
+                mouths.get(part).is_some()
+                    && works(&links, healths, part)
+                    && links.held_by(part).is_none()
+            });
+            let ready = mouth_free && now.wrapping_sub(chatter.spoke) >= SPEAK_EVERY;
+            let (Some(at), Some(dwarf)) = (spot(slot), dwarves.get(slot).map(Dwarf::read)) else {
+                chatter.write(words);
+                continue;
+            };
+            let spent = energies
+                .get(slot)
+                .is_some_and(|words| Energy::read(words).amount == 0);
+            let near = |other: Spot| {
+                other.2 == at.2 && other.0.abs_diff(at.0) <= 1 && other.1.abs_diff(at.1) <= 1
+            };
+            let earshot = |other: Spot| {
+                other.0.abs_diff(at.0) <= EARSHOT
+                    && other.1.abs_diff(at.1) <= EARSHOT
+                    && other.2 == at.2
+            };
+            let partner = (dwarf.task == TALKING)
+                .then_some(dwarf.aid)
+                .and_then(|aid| Some((aid, spot(aid.slot)?)))
+                .filter(|&(_, there)| near(there));
+            // What it feels most strongly about another, but its partner.
+            let strongest = felt
+                .iter()
+                .filter(|regard| {
+                    regard.who.slot == slot
+                        && regard.warmth.unsigned_abs() >= FOND.unsigned_abs()
+                        && partner.is_none_or(|(aid, _)| aid != regard.whom)
+                })
+                .max_by_key(|regard| (regard.warmth.unsigned_abs(), regard.whom.slot))
+                .copied();
+            // The latest thing it saw itself lying loose, not told of yet.
+            let news = recalled
+                .iter()
+                .filter(|memory| {
+                    memory.who.slot == slot
+                        && !memory.gone
+                        && memory.how == LOOSE
+                        && memory.told == Entity::NONE
+                        && memory.what != chatter.last
+                        && (foods.get(memory.what.slot).is_some()
+                            || coins.get(memory.what.slot).is_some())
+                })
+                .max_by_key(|memory| (memory.seen, memory.what.slot))
+                .copied();
+            let listener = dwarves
+                .slots
+                .iter()
+                .any(|&other| other != slot && spot(other).is_some_and(earshot));
+            let gossip = now.wrapping_div(SPEAK_EVERY).is_multiple_of(2);
+            let me = entity(generations, slot);
+            // (topic, about, where, feeling)
+            let said = if spent {
+                Some((HELP, me, at, 0))
+            } else if let Some((aid, there)) = partner {
+                match strongest.filter(|_| gossip) {
+                    Some(regard) => Some((
+                        GOSSIP,
+                        regard.whom,
+                        spot(regard.whom.slot).unwrap_or(there),
+                        regard.warmth,
+                    )),
+                    None => Some((CHAT, aid, there, 0)),
+                }
+            } else {
+                news.filter(|_| listener)
+                    .map(|memory| (TELL, memory.what, (memory.x, memory.y, memory.z), 0))
+            };
+            if let Some((topic, about, (x, y, z), feeling)) = said.filter(|_| ready) {
+                let utterance = Utterance {
+                    speaker: me,
+                    topic,
+                    about,
+                    x,
+                    y,
+                    z,
+                    feeling,
+                    said: now,
+                };
+                // Drawn just above the speaker's head.
+                let (bx, by, bz) = (at.0, at.1.saturating_sub(1), at.2);
+                commands.push(PluginCommand::Spawn(vec![
+                    (1, utterance.to_words()),
+                    (
+                        2,
+                        Tile {
+                            x: bx,
+                            y: by,
+                            z: bz,
+                        }
+                        .to_words(),
+                    ),
+                    (
+                        3,
+                        Position {
+                            x: bx,
+                            y: by,
+                            z: bz,
+                            ..Position::default()
+                        }
+                        .to_words(),
+                    ),
+                ]));
+                chatter.spoke = now;
+                if topic == TELL {
+                    chatter.last = about;
+                }
+                if topic == CHAT || topic == GOSSIP {
+                    chatter.company = chatter.company.saturating_add(CHEER).min(chatter.most);
+                }
+            }
+            chatter.write(words);
+        }
+        commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
+mod tests {
+    use super::*;
+    use antwika_domain::storage::SparseSet;
+    use antwika_host_static::load_alone;
+    use antwika_test_kit::{column, run_system, spawned};
+    use common_components::Attached;
+    use common_components::hold::{HELD, PART};
+    use std::collections::BTreeMap;
+
+    fn pairs(values: &[(u32, Vec<u32>)]) -> Vec<(u32, &[u32])> {
+        values
+            .iter()
+            .map(|(slot, words)| (*slot, words.as_slice()))
+            .collect()
+    }
+
+    /// Body 0 lies spent; body 1 talks with body 2 beside it, and feels
+    /// strongly about body 3 if `strong`; body 2 knows of mushroom 20,
+    /// with body 1 in earshot; body 3, far off, knows of coin 21 with
+    /// nobody near; body 4's mouth is full; body 5 spoke just now; body 6
+    /// has company but no body. What each says, and its company after.
+    fn talk(strong: bool) -> (Vec<(u32, u32, u32)>, SparseSet) {
+        let system = load_alone(crate::descriptor)
+            .unwrap()
+            .systems
+            .into_iter()
+            .find(|system| system.descriptor().name == "talk")
+            .unwrap();
+        let place = [(5, 5), (10, 5), (11, 5), (30, 30), (12, 5), (12, 6)];
+        let dwarf = |task, aid| {
+            Dwarf {
+                task,
+                aid: Entity::new(aid, 0),
+                ..Dwarf::default()
+            }
+            .to_words()
+        };
+        let dwarves: Vec<(u32, Vec<u32>)> = (0..6)
+            .map(|slot| {
+                (
+                    slot,
+                    if slot == 1 {
+                        dwarf(TALKING, 2)
+                    } else {
+                        dwarf(0, 0)
+                    },
+                )
+            })
+            .collect();
+        let walkers: Vec<(u32, Vec<u32>)> = place
+            .iter()
+            .enumerate()
+            .map(|(slot, &(x, y))| {
+                (
+                    slot as u32,
+                    Walker {
+                        x,
+                        y,
+                        ..Walker::default()
+                    }
+                    .to_words(),
+                )
+            })
+            .collect();
+        let knows = |who, what| {
+            Recall {
+                who: Entity::new(who, 0),
+                what: Entity::new(what, 0),
+                by: Entity::NONE,
+                told: Entity::NONE,
+                seen: 1,
+                ..Recall::default()
+            }
+            .to_words()
+        };
+        let regard = Regard {
+            who: Entity::new(1, 0),
+            whom: Entity::new(3, 0),
+            warmth: 300,
+        }
+        .to_words();
+        let regards = if strong {
+            vec![(40, regard)]
+        } else {
+            Vec::new()
+        };
+        let heard = Heard {
+            who: Entity::new(2, 0),
+            speaker: Entity::new(1, 0),
+            topic: CHAT,
+            said: u32::MAX - 1,
+            ..Heard::default()
+        }
+        .to_words();
+        let link = |to, how| {
+            Attached {
+                to: Entity::new(to, 0),
+                how,
+            }
+            .to_words()
+        };
+        let mut links: Vec<(u32, Vec<u32>)> =
+            (0..6).map(|body| (10 + body, link(body, PART))).collect();
+        links.push((22, link(14, HELD)));
+        let mouths: Vec<(u32, Vec<u32>)> = (10..16).map(|mouth| (mouth, Vec::new())).collect();
+        let reads = [
+            column(Dwarf::WORDS as u32, &pairs(&dwarves)),
+            column(Walker::WORDS as u32, &pairs(&walkers)),
+            column(
+                Recall::WORDS as u32,
+                &pairs(&[(30, knows(2, 20)), (31, knows(3, 21)), (32, knows(4, 20))]),
+            ),
+            column(Regard::WORDS as u32, &pairs(&regards)),
+            column(Heard::WORDS as u32, &[(50, &heard)]),
+            column(Attached::WORDS as u32, &pairs(&links)),
+            column(0, &pairs(&mouths)),
+            column(2, &[]),
+            column(
+                Energy::WORDS as u32,
+                &[(0, &Energy { amount: 0, most: 9 }.to_words())],
+            ),
+            column(0, &[(20, &[])]),
+            column(0, &[(21, &[])]),
+        ];
+        let chatter = |spoke| {
+            Chatter {
+                company: 500,
+                most: 1000,
+                spoke,
+                last: Entity::NONE,
+            }
+            .to_words()
+        };
+        let chatters: Vec<(u32, Vec<u32>)> = (0..7)
+            .map(|slot| {
+                (
+                    slot,
+                    chatter(if slot == 5 {
+                        u32::MAX - 5
+                    } else {
+                        u32::MAX - 100
+                    }),
+                )
+            })
+            .collect();
+        let mut writes = [column(Chatter::WORDS as u32, &pairs(&chatters))];
+        let commands =
+            run_system(system.as_ref(), &reads, &mut writes, 60, &BTreeMap::new()).unwrap();
+        let said = spawned(&commands)
+            .iter()
+            .map(|(_, words)| Utterance::read(words))
+            .map(|utterance| {
+                (
+                    utterance.speaker.slot,
+                    utterance.topic,
+                    utterance.about.slot,
+                )
+            })
+            .collect();
+        let [chatters] = writes;
+        (said, chatters)
+    }
+
+    #[test]
+    fn dwarves_cry_for_help_gossip_talk_and_tell_what_they_know() {
+        let (said, chatters) = talk(true);
+        assert_eq!(said, vec![(0, HELP, 0), (1, GOSSIP, 3), (2, TELL, 20)]);
+        let chatter = |slot| Chatter::read(chatters.get(slot).unwrap());
+        // Talk said and talk heard both cheer; alone, company runs down.
+        assert_eq!([1, 2, 3].map(|slot| chatter(slot).company), [579, 579, 499]);
+        assert_eq!((chatter(2).last.slot, chatter(0).spoke), (20, 0));
+        // Without anyone it feels strongly about, it talks for its own
+        // sake.
+        let (said, _) = talk(false);
+        assert_eq!(said[1], (1, CHAT, 2));
+    }
+}

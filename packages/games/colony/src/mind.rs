@@ -28,6 +28,16 @@ pub const DISTRESS: i32 = -1;
 /// How far gone a need is before it is hardship.
 pub const HARD: i32 = 400;
 
+/// How a mood moves on talk heard, and how much company weighs when
+/// it is wanted (D-92).
+pub const CHATTED: i32 = 20;
+pub const SOCIAL: i32 = 500;
+
+/// How regard moves on events: talk heard warms to the speaker; gossip
+/// moves a listener a tenth of the way the speaker feels.
+pub const WARM_CHAT: i32 = 5;
+pub const HEARSAY: i32 = 10;
+
 /// How regard moves on events.
 pub const WORKED_BESIDE: i32 = 1;
 pub const FED_ME: i32 = 400;

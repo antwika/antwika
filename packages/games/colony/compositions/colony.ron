@@ -16,6 +16,8 @@
     systems: [
         (name: "tasks", config: {"width": 40, "height": 30}),
         (name: "market"),
+        (name: "talk"),
+        (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600}),
         (name: "sprout", config: {"width": 40, "height": 30}),
         (name: "grasp"),
         (name: "perceive", config: {"sight": 6}),

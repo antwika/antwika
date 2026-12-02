@@ -46,6 +46,7 @@
 
 /// A dwarf's inner life: its temper and mood (D-82).
 mod mind;
+mod talk;
 
 /// The game's own component types, generated from `data/schemas`.
 pub mod components {
@@ -62,16 +63,18 @@ use antwika_domain::storage::ColumnRef;
 use common_components::grid::{Grid, beside, in_sight, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near, works};
 use common_components::rules::{entity, split, value_mut};
+use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP};
 use common_components::terrain::{SIDE, Terrain, set_rock};
 use common_components::{
-    Attached, Chunk, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Health,
-    Hide, Lie, Mouth, Number, Position, Recall, Rest, Size, Solid, Stomach, Tile, Walker, Water,
+    Attached, Chunk, Deed, Destination, Drink, Ear, Energy, Exertion, Food, Grip, Grow, Hand,
+    Health, Heard, Hide, Lie, Mouth, Number, Position, Recall, Rest, Size, Solid, Stomach, Tile,
+    Utterance, Walker, Water,
 };
 use components::{
-    Bed, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool, Purse, Regard,
-    Temper, Trader,
+    Bed, Chatter, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool,
+    Purse, Regard, Temper, Trader,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Tasks.
 const MINE: u32 = 0;
@@ -79,6 +82,9 @@ const DRINK: u32 = 1;
 const EAT: u32 = 2;
 const SLEEP: u32 = 3;
 const FEED: u32 = 4;
+const CHAT: u32 = 5;
+/// How long a cry for help is heeded after it is heard (D-92).
+const CALLED: u32 = 300;
 /// How far a dwarf sees another lying spent.
 const SIGHT: u32 = 6;
 
@@ -395,7 +401,7 @@ impl Choice {
         self.task == doing.task
             && match self.task {
                 MINE => true,
-                FEED => self.aid == doing.aid,
+                FEED | CHAT => self.aid == doing.aid,
                 _ => self.at == doing.at,
             }
     }
@@ -460,8 +466,11 @@ impl CpuKernel for Tasks {
             tempers,
             healths,
             stomachs,
+            chatters,
+            heards,
         ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
@@ -503,6 +512,19 @@ impl CpuKernel for Tasks {
                 .map_or(0, |words| Water::read(words).amount)
         };
         let bed_at = tiles_of(beds.slots, tiles);
+        // What each dwarf heard said lately, and whose cries for help
+        // (D-92).
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let heard: Vec<Heard> = heards
+            .values
+            .chunks(Heard::WORDS)
+            .map(Heard::read)
+            .collect();
+        let called: BTreeSet<(u32, u32)> = heard
+            .iter()
+            .filter(|heard| heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED)
+            .map(|heard| (heard.who.slot, heard.speaker.slot))
+            .collect();
         // What each dwarf remembers, by who remembers it (D-78).
         let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
         for words in memories.values.chunks(Recall::WORDS) {
@@ -689,7 +711,38 @@ impl CpuKernel for Tasks {
                     i32::try_from(temper.sloth).unwrap_or(0),
                 ),
             );
-            if thirsty.max(starving).max(weary) > mind::HARD {
+            // Lonely, it wants company (D-92).
+            let company = chatters.get(slot).map_or(
+                Chatter {
+                    company: 1,
+                    most: 1,
+                    ..Chatter::default()
+                },
+                Chatter::read,
+            );
+            let lonely = urgency(company.company, company.most, mind::SOCIAL);
+            // What it heard said to it last tick: talk warms it to the
+            // speaker; gossip moves it toward the speaker's feeling for
+            // another, if it thinks well of the speaker.
+            let fresh = |topic: u32| {
+                heard.iter().filter(move |heard| {
+                    heard.who.slot == slot
+                        && heard.topic == topic
+                        && now.wrapping_sub(heard.said) == 2
+                })
+            };
+            for talk in fresh(CHAT_TALK) {
+                feeling = feeling.saturating_add(mind::CHATTED);
+                warm(&mut warming, (slot, talk.speaker.slot), mind::WARM_CHAT);
+            }
+            for talk in fresh(GOSSIP) {
+                feeling = feeling.saturating_add(mind::CHATTED);
+                if warmth(slot, talk.speaker.slot) >= 0 {
+                    let change = talk.feeling.checked_div(mind::HEARSAY).unwrap_or(0);
+                    warm(&mut warming, (slot, talk.about.slot), change);
+                }
+            }
+            if thirsty.max(starving).max(weary).max(lonely) > mind::HARD {
                 feeling = feeling.saturating_add(mind::HARDSHIP);
             }
             if fallen
@@ -732,7 +785,14 @@ impl CpuKernel for Tasks {
             // What it remembers: its own purse and pick, and the coins
             // and mushrooms it knows of, as it last saw them. What its
             // hands and mouth hold it knows by touch.
-            let recalled = minds.remove(&slot).unwrap_or_default();
+            // What it was told by a dwarf it thinks ill of, it does not
+            // believe (D-92).
+            let recalled: Vec<Recall> = minds
+                .remove(&slot)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|memory| memory.told == Entity::NONE || warmth(slot, memory.told.slot) >= 0)
+                .collect();
             let own = |kind: ColumnRef<'_>| {
                 recalled
                     .iter()
@@ -901,6 +961,8 @@ impl CpuKernel for Tasks {
                     .filter(|(_, at)| open_to_me(*at))
                     .map(|&(_, at)| option(SLEEP, at, weary)),
             );
+            // A fallen dwarf it cannot see it may have heard cry out.
+            let heard_of = |other: u32| called.contains(&(slot, other));
             if worker.is_some() && (has_food || !mushrooms.is_empty()) {
                 choices.extend(
                     fallen
@@ -908,7 +970,7 @@ impl CpuKernel for Tasks {
                         .filter(|&&(other, at)| {
                             other != slot
                                 && (dwarf.aid.slot == other || !aided.contains(&other))
-                                && in_sight(&grid, here, at, SIGHT)
+                                && (in_sight(&grid, here, at, SIGHT) || heard_of(other))
                         })
                         // Care, bent by mood, and warmer for a friend.
                         .map(|&(other, at)| {
@@ -921,6 +983,26 @@ impl CpuKernel for Tasks {
                         }),
                 );
             }
+            // Company: the dwarf it thinks most warmly of, nearest first,
+            // and not one it thinks ill of (D-92).
+            let friend = others
+                .iter()
+                .filter(|&&(other, _, _)| {
+                    other != slot
+                        && warmth(slot, other) >= 0
+                        && !fallen.iter().any(|&(down, _)| down == other)
+                })
+                .max_by_key(|&&(other, at, _)| {
+                    (warmth(slot, other), std::cmp::Reverse(away(at)), other)
+                });
+            choices.extend(
+                friend
+                    .filter(|_| mouth.is_some())
+                    .map(|&(other, at, _)| Choice {
+                        aid: other,
+                        ..option(CHAT, at, lonely)
+                    }),
+            );
             let doing = Choice {
                 task: dwarf.task,
                 at: target.set.then(|| at_of(&target)),
@@ -942,6 +1024,18 @@ impl CpuKernel for Tasks {
                     dwarf.aid = thing(chosen.aid);
                     aided.push(chosen.aid);
                 }
+                if chosen.task == CHAT {
+                    dwarf.aid = thing(chosen.aid);
+                }
+            }
+            // Talking: it follows its friend, and stops beside it.
+            let friend_at = others
+                .iter()
+                .find(|&&(other, _, _)| dwarf.task == CHAT && thing(other) == dwarf.aid)
+                .map(|&(_, at, _)| at);
+            if let Some((x, y)) = friend_at {
+                target = Destination::to(x, y);
+                target.set = !near((x, y), here);
             }
             // Feeding: food to the patient's mouth, or a mushroom fetched
             // first; done once the patient has food in its mouth or is up.
@@ -1151,6 +1245,7 @@ impl CpuKernel for Tasks {
             }
             dwarf.working = match dwarf.task {
                 EAT => eating.is_some(),
+                CHAT => friend_at.is_some_and(|at| near(at, here)),
                 MINE => arrived && in_hand == Some(pick) && !gathering && fetch.is_none(),
                 _ => arrived,
             };
@@ -1362,7 +1457,7 @@ const TRADE_POSITION: u32 = 4;
 const TRADE_ENERGY: u32 = 5;
 const TRADE_GROW: u32 = 6;
 
-static TASKS_READS: [FfiStr; 23] = [
+static TASKS_READS: [FfiStr; 25] = [
     FfiStr::new(Water::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -1386,6 +1481,8 @@ static TASKS_READS: [FfiStr; 23] = [
     FfiStr::new(Temper::NAME),
     FfiStr::new(Health::NAME),
     FfiStr::new(Stomach::NAME),
+    FfiStr::new(Chatter::NAME),
+    FfiStr::new(Heard::NAME),
 ];
 static TASKS_WRITES: [FfiStr; 12] = [
     FfiStr::new(Dwarf::NAME),
@@ -1420,7 +1517,11 @@ static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 41] = [
+static SCHEMAS: [SchemaEntry; 45] = [
+    Chatter::SCHEMA,
+    Ear::SCHEMA,
+    Heard::SCHEMA,
+    Utterance::SCHEMA,
     Health::SCHEMA,
     Stomach::SCHEMA,
     Dwarf::SCHEMA,
@@ -1486,7 +1587,26 @@ static FACES_READS: [FfiStr; 5] = [
     FfiStr::new(Fond::NAME),
 ];
 static FACES_WRITES: [FfiStr; 2] = [FfiStr::new(Face::NAME), FfiStr::new(Hide::NAME)];
-static SYSTEMS: [SystemEntry; 4] = [
+static TALK_READS: [FfiStr; 11] = [
+    FfiStr::new(Dwarf::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Recall::NAME),
+    FfiStr::new(Regard::NAME),
+    FfiStr::new(Heard::NAME),
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Mouth::NAME),
+    FfiStr::new(Health::NAME),
+    FfiStr::new(Energy::NAME),
+    FfiStr::new(Food::NAME),
+    FfiStr::new(Coin::NAME),
+];
+static TALK_WRITES: [FfiStr; 1] = [FfiStr::new(Chatter::NAME)];
+static TALK_SPAWNS: [FfiStr; 3] = [
+    FfiStr::new(Utterance::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Position::NAME),
+];
+static SYSTEMS: [SystemEntry; 5] = [
     SystemEntry {
         name: FfiStr::new("tasks"),
         reads: FfiSlice::new(&TASKS_READS),
@@ -1512,6 +1632,14 @@ static SYSTEMS: [SystemEntry; 4] = [
         cpu: run_kernel::<Sprout>,
     },
     SystemEntry {
+        name: FfiStr::new("talk"),
+        reads: FfiSlice::new(&TALK_READS),
+        writes: FfiSlice::new(&TALK_WRITES),
+        spawns: FfiSlice::new(&TALK_SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<talk::Talk>,
+    },
+    SystemEntry {
         name: FfiStr::new("faces"),
         reads: FfiSlice::new(&FACES_READS),
         writes: FfiSlice::new(&FACES_WRITES),
@@ -1535,7 +1663,7 @@ mod tests {
     use super::*;
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
-    use antwika_test_kit::{column, empty, run_system};
+    use antwika_test_kit::{column, empty, run_system, spawned};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -1546,7 +1674,7 @@ mod tests {
     #[test]
     fn fail_without_their_written_columns_and_tasks_wait_for_a_colony() {
         // Sprout writes nothing, so it has nothing to miss.
-        for index in [0, 1, 3] {
+        for index in [0, 1, 3, 4] {
             assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
         }
         let mut writes = empty(&[
@@ -1563,7 +1691,7 @@ mod tests {
             Chunk::WORDS,
             Lode::WORDS,
         ]);
-        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
         run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -1606,7 +1734,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
@@ -1623,6 +1751,149 @@ mod tests {
         ];
         run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
+    }
+
+    #[test]
+    fn talk_heard_warms_and_cheers_and_gossip_is_believed_of_a_friend_only() {
+        // Dwarf 0 heard dwarf 1 talk and gossip about dwarf 2; it thinks
+        // ill of dwarf 1, so believes it not. It heard dwarf 3 gossip
+        // about dwarf 2 too, and believes that.
+        let colony = Colony::default().to_words();
+        let mut reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
+        reads[1] = column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]);
+        let heard = |speaker, topic, feeling| {
+            Heard {
+                who: Entity::new(0, 0),
+                speaker: Entity::new(speaker, 0),
+                topic,
+                about: Entity::new(2, 0),
+                feeling,
+                said: u32::MAX - 1,
+                ..Heard::default()
+            }
+            .to_words()
+        };
+        reads[24] = column(
+            Heard::WORDS as u32,
+            &[
+                (50, &heard(1, CHAT_TALK, 0)),
+                (51, &heard(1, GOSSIP, 500)),
+                (52, &heard(3, GOSSIP, 500)),
+            ],
+        );
+        let ill = Regard {
+            who: Entity::new(0, 0),
+            whom: Entity::new(1, 0),
+            warmth: -50,
+        }
+        .to_words();
+        let mut writes = [
+            column(Dwarf::WORDS as u32, &[(0, &Dwarf::default().to_words())]),
+            column(
+                Destination::WORDS as u32,
+                &[(0, &Destination::default().to_words())],
+            ),
+            column(Colony::WORDS as u32, &[(9, &colony)]),
+            column(Number::WORDS as u32, &[]),
+            column(Grip::WORDS as u32, &[]),
+            column(Exertion::WORDS as u32, &[]),
+            column(Drink::WORDS as u32, &[]),
+            column(Lie::WORDS as u32, &[]),
+            column(Mood::WORDS as u32, &[(0, &Mood::default().to_words())]),
+            column(Regard::WORDS as u32, &[(40, &ill)]),
+            column(Chunk::WORDS as u32, &[]),
+            column(Lode::WORDS as u32, &[]),
+        ];
+        let commands = run_system(
+            system(0).as_ref(),
+            &reads,
+            &mut writes,
+            60,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            Regard::read(writes[9].get(40).unwrap()).warmth,
+            -45,
+            "warmed by talk"
+        );
+        let spawned: Vec<Regard> = spawned(&commands)
+            .iter()
+            .map(|(_, words)| Regard::read(words))
+            .collect();
+        assert_eq!(spawned.len(), 1);
+        assert_eq!((spawned[0].whom.slot, spawned[0].warmth), (2, 50));
+        assert!(Mood::read(writes[8].get(0).unwrap()).level > 0, "cheered");
+    }
+
+    #[test]
+    fn a_dwarf_with_food_goes_to_feed_one_it_heard_cry_out_but_cannot_see() {
+        // Dwarf 0 at (1, 1) holds mushroom 6 in hand 5; dwarf 1 lies spent
+        // at (30, 1), far out of sight, and cried for help.
+        let colony = Colony::default().to_words();
+        let mut reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
+        let walker = |x| {
+            Walker {
+                x,
+                y: 1,
+                ..Walker::default()
+            }
+            .to_words()
+        };
+        reads[1] = column(Walker::WORDS as u32, &[(0, &walker(1)), (1, &walker(30))]);
+        reads[6] = column(0, &[(6, &[])]);
+        let link = |to, how| {
+            Attached {
+                to: Entity::new(to, 0),
+                how,
+            }
+            .to_words()
+        };
+        reads[8] = column(
+            Attached::WORDS as u32,
+            &[(5, &link(0, 1)), (6, &link(5, 2))],
+        );
+        reads[10] = column(0, &[(5, &[])]);
+        reads[18] = column(
+            Energy::WORDS as u32,
+            &[(1, &Energy { amount: 0, most: 9 }.to_words())],
+        );
+        let cry = Heard {
+            who: Entity::new(0, 0),
+            speaker: Entity::new(1, 0),
+            topic: HELP,
+            about: Entity::new(1, 0),
+            said: u32::MAX - 10,
+            ..Heard::default()
+        }
+        .to_words();
+        reads[24] = column(Heard::WORDS as u32, &[(50, &cry)]);
+        let dwarf = Dwarf::default().to_words();
+        let to = Destination::default().to_words();
+        let mut writes = [
+            column(Dwarf::WORDS as u32, &[(0, &dwarf), (1, &dwarf)]),
+            column(Destination::WORDS as u32, &[(0, &to), (1, &to)]),
+            column(Colony::WORDS as u32, &[(9, &colony)]),
+            column(Number::WORDS as u32, &[]),
+            column(Grip::WORDS as u32, &[(5, &IDLE.to_words())]),
+            column(Exertion::WORDS as u32, &[]),
+            column(Drink::WORDS as u32, &[]),
+            column(Lie::WORDS as u32, &[]),
+            column(Mood::WORDS as u32, &[]),
+            column(Regard::WORDS as u32, &[]),
+            column(Chunk::WORDS as u32, &[]),
+            column(Lode::WORDS as u32, &[]),
+        ];
+        run_system(
+            system(0).as_ref(),
+            &reads,
+            &mut writes,
+            60,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let dwarf = Dwarf::read(writes[0].get(0).unwrap());
+        assert_eq!((dwarf.task, dwarf.aid.slot), (FEED, 1));
     }
 
     #[test]
