@@ -1,0 +1,9 @@
+// A 16 by 16 piece of one level's ground (D-84): the chunk at `cx`,
+// `cy` on level `z` covers tiles 16 cx to 16 cx + 15 across and the same
+// down. Bit x of `row`y is set where that tile is solid rock. `version`
+// rises whenever the ground changes, so what was worked out from it
+// knows to work it out again. Tiles no chunk covers are solid.
+(name: "Chunk", version: 1, fields: [
+    (name: "cx", kind: I32), (name: "cy", kind: I32), (name: "z", kind: I32), (name: "version", kind: U32),
+    (name: "row0", kind: U32), (name: "row1", kind: U32), (name: "row2", kind: U32), (name: "row3", kind: U32), (name: "row4", kind: U32), (name: "row5", kind: U32), (name: "row6", kind: U32), (name: "row7", kind: U32), (name: "row8", kind: U32), (name: "row9", kind: U32), (name: "row10", kind: U32), (name: "row11", kind: U32), (name: "row12", kind: U32), (name: "row13", kind: U32), (name: "row14", kind: U32), (name: "row15", kind: U32),
+])

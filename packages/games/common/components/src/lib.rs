@@ -13,6 +13,7 @@ include!(concat!(env!("OUT_DIR"), "/components.rs"));
 pub mod grid;
 pub mod hold;
 pub mod rules;
+pub mod terrain;
 
 impl Destination {
     /// Heading for the tile `(x, y)` on the first level.

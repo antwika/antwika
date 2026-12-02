@@ -1,0 +1,3 @@
+// Stairs from a tile, on its Tile's level, to the same tile on the level
+// below, walkable both ways (D-84).
+(name: "Stair", version: 1, fields: [])
