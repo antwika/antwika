@@ -1,0 +1,19 @@
+// Breakout: the left and right arrows, or A and D.
+(
+    name: "breakout",
+    plugins: ["arcade_input", "arcade_breakout"],
+    schemas: "../data/schemas",
+    templates: "../data/templates",
+    appearance: Some("../data/breakout.appearance.ron"),
+    world: "../data/worlds/breakout.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "a": 0, "d": 1},
+    systems: [
+        (name: "input"),
+        (
+            name: "breakout",
+            config: {"width": 48, "height": 36, "columns": 11, "rows": 6, "left": 2, "top": 3, "step": 4, "brick_width": 3},
+        ),
+    ],
+)

@@ -24,6 +24,10 @@ pub struct Composition {
     pub ticks_per_second: u32,
     /// The random seed.
     pub seed: u64,
+    /// Keys the game claims, by name (`ArrowUp`, `Space`, `w`, ...), and
+    /// the input kind each sends.
+    #[serde(default)]
+    pub inputs: std::collections::BTreeMap<String, u32>,
     /// The systems to run, with placement and settings.
     pub systems: Vec<SystemConfig>,
 }

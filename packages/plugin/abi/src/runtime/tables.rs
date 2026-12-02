@@ -45,6 +45,10 @@ pub struct EngineApi {
     /// Writes what changed since the last call, as [`super::Delta`]
     /// bytes, and starts counting changes again.
     pub delta: unsafe extern "C" fn(instance: *mut c_void, out: ByteSink),
+    /// Queues an input event for the tick it names (D-13); events for past
+    /// ticks are dropped.
+    pub push_input:
+        unsafe extern "C" fn(instance: *mut c_void, tick: u64, kind: u32, words: FfiSlice<u32>),
 }
 
 /// The composition: builds tick 0 and says what the instance needs.

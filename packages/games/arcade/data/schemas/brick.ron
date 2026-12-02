@@ -1,0 +1,2 @@
+// A brick, `width` tiles wide; a ball breaks it.
+(name: "Brick", version: 1, fields: [(name: "width", kind: U32)])

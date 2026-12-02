@@ -4,6 +4,7 @@
 //! besides a decoded copy of the world for drawing.
 
 use antwika_abi::runtime::{Manifest, RawPlugin, RawPluginHost};
+use antwika_domain::input::InputEvent;
 use antwika_domain::snapshot::{SnapshotHash, decode, to_texture};
 use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
@@ -72,6 +73,8 @@ pub struct Session {
     storage: Box<dyn Storage>,
     compute: Option<Arc<dyn Compute>>,
     saved: Option<Vec<u8>>,
+    /// Input since the save, for replays (D-13).
+    log: Vec<InputEvent>,
     paused: bool,
     speed: usize,
     backlog: Duration,
@@ -121,6 +124,7 @@ impl Session {
             storage,
             compute: None,
             saved: None,
+            log: Vec::new(),
             paused: false,
             speed: NORMAL,
             backlog: Duration::ZERO,
@@ -143,6 +147,28 @@ impl Session {
     #[must_use]
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// The input kind a key sends, if the game claims it.
+    #[must_use]
+    pub fn input_kind(&self, key: &str) -> Option<u32> {
+        self.manifest
+            .inputs
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, kind)| *kind)
+    }
+
+    /// Sends a key's press or release to the game, for the tick about to
+    /// run, and records it for replays.
+    pub fn input(&mut self, kind: u32, pressed: bool) {
+        let event = InputEvent {
+            tick: self.world.tick(),
+            kind,
+            words: vec![u32::from(pressed)],
+        };
+        self.engine.push_input(&event);
+        self.log.push(event);
     }
 
     /// Whether ticking is paused.
@@ -244,6 +270,7 @@ impl Session {
                     .write(SNAPSHOT, &snapshot)
                     .map_err(|error| error.0)?;
                 self.saved = Some(snapshot);
+                self.log.clear();
                 Ok(format!("saved tick {} to {SNAPSHOT}", self.world.tick()))
             }
             Action::SaveTexture => {
@@ -259,6 +286,7 @@ impl Session {
                     .load(&snapshot)
                     .map_err(|error| format!("{SNAPSHOT}: {error}"))?;
                 self.saved = Some(snapshot);
+                self.log.clear();
                 self.refresh()?;
                 Ok(format!("loaded tick {}", self.world.tick()))
             }
@@ -273,6 +301,7 @@ impl Session {
                     &self.manifest,
                     compute,
                 )?;
+                self.log.iter().for_each(|event| replayed.push_input(event));
                 replayed.tick(ticks)?;
                 let same = hash(&replayed.snapshot()) == hash(&self.engine.snapshot());
                 Ok(format!("replayed {ticks} ticks: {}", agreement(same)))

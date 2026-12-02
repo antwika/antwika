@@ -1,0 +1,2 @@
+// Food for the snake.
+(name: "Food", version: 1, fields: [])

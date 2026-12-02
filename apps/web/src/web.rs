@@ -52,7 +52,10 @@ pub fn start() {
 }
 
 fn run() -> Result<(), String> {
-    let session = crate::session()?;
+    let hash = web_sys::window()
+        .and_then(|window| window.location().hash().ok())
+        .unwrap_or_default();
+    let session = crate::session(crate::composition(&hash))?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
     event_loop.spawn_app(App {
@@ -213,9 +216,15 @@ impl ApplicationHandler for App {
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.controls.shift = modifiers.state().shift_key()
             }
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+            // Games hold keys down, so releases count too; repeats do not.
+            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
                 if let Some(name) = key_name(&event.logical_key) {
-                    self.input(Input::Key(name));
+                    let input = if event.state == ElementState::Pressed {
+                        Input::Key(name)
+                    } else {
+                        Input::KeyUp(name)
+                    };
+                    self.input(input);
                 }
             }
             WindowEvent::MouseInput {

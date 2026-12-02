@@ -291,6 +291,15 @@ impl EngineInstance {
         Delta::decode(&bytes)
     }
 
+    /// Queues an input event for the tick it names.
+    pub fn push_input(&mut self, event: &antwika_domain::input::InputEvent) {
+        let words = FfiSlice::borrowed(&event.words);
+        // SAFETY: the instance is live; the words outlive the call.
+        unsafe {
+            (self.runtime.engine_api().push_input)(self.instance, event.tick, event.kind, words)
+        };
+    }
+
     /// The plugins in use.
     #[must_use]
     pub fn plugins(&self) -> &[RawPlugin] {

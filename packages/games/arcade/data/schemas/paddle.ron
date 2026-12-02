@@ -1,0 +1,8 @@
+// A paddle: it moves along `axis` (0 across the screen vertically, 1
+// horizontally) while the `minus` or `plus` input bit is held, within
+// `min` and `max`, and is `length` tiles long.
+(name: "Paddle", version: 1, fields: [
+    (name: "axis", kind: U32), (name: "length", kind: U32),
+    (name: "minus", kind: U32), (name: "plus", kind: U32),
+    (name: "min", kind: I32), (name: "max", kind: I32),
+])

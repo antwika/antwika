@@ -1,0 +1,2 @@
+// A ball: position and velocity in tiles, as fixed point.
+(name: "Ball", version: 1, fields: [(name: "x", kind: Fx), (name: "y", kind: Fx), (name: "vx", kind: Fx), (name: "vy", kind: Fx)])

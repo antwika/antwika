@@ -1,0 +1,16 @@
+// Snake: the arrows, or W, A, S and D. It moves every six ticks.
+(
+    name: "snake",
+    plugins: ["arcade_input", "arcade_snake"],
+    schemas: "../data/schemas",
+    templates: "../data/templates",
+    appearance: Some("../data/snake.appearance.ron"),
+    world: "../data/worlds/snake.ron",
+    ticks_per_second: 60,
+    seed: 1,
+    inputs: {"ArrowLeft": 0, "ArrowRight": 1, "ArrowUp": 2, "ArrowDown": 3, "a": 0, "d": 1, "w": 2, "s": 3},
+    systems: [
+        (name: "input"),
+        (name: "snake", config: {"width": 40, "height": 30, "period": 6}),
+    ],
+)

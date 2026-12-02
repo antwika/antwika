@@ -98,6 +98,10 @@ dependencies = [
  "antwika-storage-fs",
  "antwika-test-kit",
  "antwika-use-cases",
+ "arcade-breakout",
+ "arcade-input",
+ "arcade-pong",
+ "arcade-snake",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -154,6 +158,10 @@ dependencies = [
  "antwika-runtime",
  "antwika-shell",
  "antwika-storage-fs",
+ "arcade-breakout",
+ "arcade-input",
+ "arcade-pong",
+ "arcade-snake",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "pollster",
@@ -211,6 +219,10 @@ dependencies = [
  "antwika-host-static",
  "antwika-storage-fs",
  "antwika-use-cases",
+ "arcade-breakout",
+ "arcade-input",
+ "arcade-pong",
+ "arcade-snake",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -273,6 +285,8 @@ dependencies = [
  "antwika-runtime",
  "antwika-storage-fs",
  "antwika-test-kit",
+ "arcade-input",
+ "arcade-snake",
  "logic-gates-nand",
  "logic-gates-segment-display",
  "tempfile",
@@ -322,6 +336,10 @@ dependencies = [
  "antwika-runtime",
  "antwika-shell",
  "antwika-storage-web",
+ "arcade-breakout",
+ "arcade-input",
+ "arcade-pong",
+ "arcade-snake",
  "console_error_panic_hook",
  "logic-gates-nand",
  "logic-gates-segment-display",
@@ -330,6 +348,59 @@ dependencies = [
  "web-sys",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "arcade-breakout"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
+name = "arcade-components"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-codegen",
+ "antwika-domain",
+]
+
+[[package]]
+name = "arcade-input"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
+name = "arcade-pong"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
+]
+
+[[package]]
+name = "arcade-snake"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-ports",
+ "antwika-test-kit",
+ "arcade-components",
 ]
 
 [[package]]

@@ -17,8 +17,20 @@ mod files {
     include!(concat!(env!("OUT_DIR"), "/files.rs"));
 }
 
-/// The composition the page runs.
-pub const COMPOSITION: &str = "game/compositions/logic-clock.ron";
+/// The composition the page runs when its address names no game.
+pub const COMPOSITION: &str = "games/logic-gates/compositions/logic-clock.ron";
+
+/// The composition for the game an address's `#` part names: `pong`,
+/// `breakout` or `snake`, or the clock grid.
+#[must_use]
+pub fn composition(hash: &str) -> &'static str {
+    match hash.trim_start_matches('#') {
+        "pong" => "games/arcade/compositions/pong.ron",
+        "breakout" => "games/arcade/compositions/breakout.ron",
+        "snake" => "games/arcade/compositions/snake.ron",
+        _ => COMPOSITION,
+    }
+}
 
 /// The game's data and compositions.
 #[must_use]
@@ -35,19 +47,23 @@ pub fn host() -> StaticHost {
             "logic_gates_segment_display",
             logic_gates_segment_display::descriptor,
         )
+        .with("arcade_input", arcade_input::descriptor)
+        .with("arcade_pong", arcade_pong::descriptor)
+        .with("arcade_breakout", arcade_breakout::descriptor)
+        .with("arcade_snake", arcade_snake::descriptor)
 }
 
-/// Starts the page's session: the linked engine and composition, the
+/// Starts a session of `composition`: the linked engine and composition, the
 /// built-in plugins and files, and saves in memory.
 ///
 /// # Errors
 ///
 /// A composition that does not load.
-pub fn session() -> Result<Session, String> {
+pub fn session(composition: &str) -> Result<Session, String> {
     let loader = Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api()));
     Session::new(
         loader,
-        COMPOSITION,
+        composition,
         &data(),
         Box::new(host()),
         Box::new(MemoryStorage::default()),
@@ -60,11 +76,20 @@ mod tests {
 
     #[test]
     fn starts_the_game_from_built_in_files() {
-        let mut session = session().unwrap();
-        assert_eq!(session.manifest().name, "logic-clock");
-        session.run(2).unwrap();
+        let mut clock = session(composition("")).unwrap();
+        assert_eq!(clock.manifest().name, "logic-clock");
+        for game in ["pong", "breakout", "snake"] {
+            assert_eq!(
+                session(composition(&format!("#{game}")))
+                    .unwrap()
+                    .manifest()
+                    .name,
+                game
+            );
+        }
+        clock.run(2).unwrap();
         let assets =
-            antwika_shell::load_assets(session.manifest().appearance.as_deref(), &data()).unwrap();
+            antwika_shell::load_assets(clock.manifest().appearance.as_deref(), &data()).unwrap();
         assert_eq!(assets.tileset.columns, 16);
     }
 }

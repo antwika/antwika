@@ -3,6 +3,7 @@
 use antwika_abi::descriptor::PluginDescriptor;
 use antwika_abi::host::load_descriptor;
 use antwika_abi::runtime::Delta;
+use antwika_domain::input::InputEvent;
 use antwika_domain::schema::SchemaHash;
 use antwika_domain::snapshot::{decode, encode};
 use antwika_domain::world::World;
@@ -132,6 +133,11 @@ impl Engine {
         self.schedule = Some(schedule);
         self.changed = Changed::Everything;
         Ok(())
+    }
+
+    /// Queues an input event for the tick it names.
+    pub fn push_input(&mut self, event: InputEvent) {
+        self.world.push_inputs([event]);
     }
 
     /// What changed since the last call: the values of the columns ticks

@@ -12,6 +12,8 @@ pub struct Manifest {
     pub appearance: Option<String>,
     /// Ticks per second at normal speed.
     pub ticks_per_second: u32,
+    /// Keys the game claims, by name, and the input kind each sends.
+    pub inputs: Vec<(String, u32)>,
 }
 
 impl Manifest {
@@ -27,6 +29,9 @@ impl Manifest {
         }
         for plugin in &self.plugins {
             text.push_str(&format!("plugin={plugin}\n"));
+        }
+        for (key, kind) in &self.inputs {
+            text.push_str(&format!("input={key}:{kind}\n"));
         }
         text
     }
@@ -50,6 +55,15 @@ impl Manifest {
                 }
                 "appearance" => manifest.appearance = Some(value.to_string()),
                 "plugin" => manifest.plugins.push(value.to_string()),
+                "input" => {
+                    let (key, kind) = value
+                        .rsplit_once(':')
+                        .ok_or_else(|| format!("input `{value}`"))?;
+                    manifest.inputs.push((
+                        key.to_string(),
+                        kind.parse().map_err(|_| format!("input `{value}`"))?,
+                    ));
+                }
                 _ => {}
             }
         }
@@ -68,6 +82,7 @@ mod tests {
             plugins: vec!["a".into(), "b".into()],
             appearance: Some("x/y.ron".into()),
             ticks_per_second: 60,
+            inputs: vec![("ArrowUp".into(), 2), ("w".into(), 4)],
         };
         assert_eq!(Manifest::decode(&manifest.encode()), Ok(manifest));
         let plain = Manifest {
@@ -81,5 +96,7 @@ mod tests {
         );
         assert!(Manifest::decode("nope").is_err());
         assert!(Manifest::decode("ticks_per_second=x").is_err());
+        assert!(Manifest::decode("input=w").is_err());
+        assert!(Manifest::decode("input=w:x").is_err());
     }
 }

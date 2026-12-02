@@ -40,6 +40,8 @@ pub enum KeyName {
 pub enum Input {
     /// A key press.
     Key(KeyName),
+    /// A key release; only games care.
+    KeyUp(KeyName),
     /// Wheel lines, up positive, at a pixel.
     Wheel {
         /// Lines scrolled.
@@ -63,6 +65,22 @@ pub struct Controls {
 
 const PAN: f32 = 64.0;
 
+impl KeyName {
+    /// The name compositions use to claim the key, if it can be claimed.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        Some(match self {
+            Self::Space => "Space",
+            Self::Left => "ArrowLeft",
+            Self::Right => "ArrowRight",
+            Self::Up => "ArrowUp",
+            Self::Down => "ArrowDown",
+            Self::Char(c) => c,
+            _ => return None,
+        })
+    }
+}
+
 impl Controls {
     /// Wraps a session.
     #[must_use]
@@ -81,14 +99,28 @@ impl Controls {
         };
     }
 
-    /// Handles one input; returns `false` when the app should quit.
+    /// Handles one input; returns `false` when the app should quit. Keys
+    /// the game claims go to the game instead (D-58).
     pub fn handle(&mut self, input: Input, view: &mut View, screen: (u32, u32)) -> bool {
+        let claimed =
+            |session: &Session, key: &KeyName| key.name().and_then(|name| session.input_kind(name));
+        if let Input::Key(key) = &input
+            && let Some(kind) = claimed(&self.session, key)
+        {
+            self.session.input(kind, true);
+            return true;
+        }
         let size = (screen.0 as f32, screen.1 as f32);
         let center = (size.0 / 2.0, size.1 / 2.0);
         let camera = &mut view.camera;
         match input {
             Input::Wheel { lines, at } => camera.zoom_at(1.2f32.powf(lines), at, size),
             Input::Drag(delta) => camera.pan(delta),
+            Input::KeyUp(key) => {
+                if let Some(kind) = claimed(&self.session, &key) {
+                    self.session.input(kind, false);
+                }
+            }
             Input::Key(key) => match key {
                 KeyName::Escape => return false,
                 KeyName::Space => self.act(Action::TogglePause),

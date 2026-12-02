@@ -1,0 +1,2 @@
+// A marker for one point scored.
+(name: "Point", version: 1, fields: [])

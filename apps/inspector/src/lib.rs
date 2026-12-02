@@ -29,6 +29,10 @@ fn host() -> StaticHost {
             "logic_gates_segment_display",
             logic_gates_segment_display::descriptor,
         )
+        .with("arcade_input", arcade_input::descriptor)
+        .with("arcade_pong", arcade_pong::descriptor)
+        .with("arcade_breakout", arcade_breakout::descriptor)
+        .with("arcade_snake", arcade_snake::descriptor)
 }
 
 /// Runs the tool; returns what to print.

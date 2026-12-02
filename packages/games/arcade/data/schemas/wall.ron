@@ -1,0 +1,2 @@
+// A wall tile; balls bounce off it and snakes die on it.
+(name: "Wall", version: 1, fields: [])

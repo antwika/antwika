@@ -1,0 +1,2 @@
+// Points of the left and the right player.
+(name: "Score", version: 1, fields: [(name: "left", kind: U32), (name: "right", kind: U32)])

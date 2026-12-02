@@ -1,0 +1,15 @@
+// How breakout is drawn: every entity with a Position, redrawn each frame
+// where it is now.
+(
+    position: "Position",
+    tileset: "tilesets/arcade.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 48, 36)),
+    tiles: [
+        (component: "Wall", field: "", off: "wall", on: "wall"),
+        (component: "Paddle", field: "", off: "paddle", on: "paddle", size: Some((7, 1))),
+        (component: "Ball", field: "", off: "ball", on: "ball"),
+        (component: "Brick", field: "", off: "brick", on: "brick", size: Some((3, 1))),
+    ],
+    background: (8, 10, 16),
+)

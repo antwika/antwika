@@ -1,0 +1,2 @@
+// A tile of a snake's body; the lowest `order` is the tail.
+(name: "Segment", version: 1, fields: [(name: "order", kind: U32)])

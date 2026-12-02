@@ -424,3 +424,41 @@ fn controls_turn_input_into_actions_and_camera_moves() {
     assert_eq!(controls.message, "error: pause first, then step");
     assert!(!controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
 }
+
+#[test]
+fn keys_the_game_claims_steer_it_and_replay_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("arcade_input", arcade_input::descriptor)
+        .with("arcade_snake", arcade_snake::descriptor);
+    let snake = "../../packages/games/arcade/compositions/snake.ron";
+    let session = session_at(snake, dir.path(), host);
+    assert_eq!(session.input_kind("ArrowUp"), Some(2));
+    assert_eq!(session.input_kind("F1"), None);
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut view = View::new(device, queue, format, &assets, session.world(), (64, 48)).unwrap();
+    let mut controls = Controls::new(session);
+    let screen = (64, 48);
+    let camera = view.camera;
+    assert!(controls.handle(Input::Key(KeyName::F5), &mut view, screen));
+    // Up turns the snake instead of panning; its release goes to the
+    // game too, and keys it does not claim are let go of quietly.
+    assert!(controls.handle(Input::Key(KeyName::Up), &mut view, screen));
+    assert!(controls.handle(Input::KeyUp(KeyName::Up), &mut view, screen));
+    assert!(controls.handle(Input::KeyUp(KeyName::F5), &mut view, screen));
+    assert_eq!(view.camera, camera);
+    controls.session.run(13).unwrap();
+    let head = controls.session.world().component_id("SnakeHead").unwrap();
+    let position = controls.session.world().component_id("Position").unwrap();
+    let world = controls.session.world();
+    let slot = world.set(head).unwrap().slots()[0];
+    assert_eq!(
+        world.set(position).unwrap().get(slot).unwrap()[1],
+        13,
+        "turned up"
+    );
+    assert!(controls.handle(Input::Key(KeyName::F10), &mut view, screen));
+    assert_eq!(controls.message, "replayed 13 ticks: same state");
+}

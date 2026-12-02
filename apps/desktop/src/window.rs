@@ -233,9 +233,15 @@ impl ApplicationHandler for App {
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.controls.shift = modifiers.state().shift_key()
             }
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+            // Games hold keys down, so releases count too; repeats do not.
+            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
                 if let Some(name) = key_name(&event.logical_key) {
-                    self.input(Input::Key(name), event_loop);
+                    let input = if event.state == ElementState::Pressed {
+                        Input::Key(name)
+                    } else {
+                        Input::KeyUp(name)
+                    };
+                    self.input(input, event_loop);
                 }
             }
             WindowEvent::MouseInput {

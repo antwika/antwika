@@ -1,0 +1,20 @@
+// Snake on a 40 by 30 field: walls all around, the snake's head heading
+// right, and one piece of food.
+(
+    name: "snake",
+    entities: [
+        (id: "keyboard", components: {"Held": {"bits": Int(0)}}),
+        (
+            id: "head",
+            at: (20, 15),
+            components: {"SnakeHead": {"dir": Int(1), "length": Int(3), "steps": Int(0)}, "Position": {"x": X(0), "y": Y(0)}},
+        ),
+        (id: "food", at: (30, 15), components: {"Food": {}, "Position": {"x": X(0), "y": Y(0)}}),
+    ],
+    instances: [
+        (id: "top", template: "wall", repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "bottom", template: "wall", at: (0, 29), repeat: Some((columns: 40, rows: 1, step: (1, 0)))),
+        (id: "left", template: "wall", at: (0, 1), repeat: Some((columns: 1, rows: 28, step: (0, 1)))),
+        (id: "right", template: "wall", at: (39, 1), repeat: Some((columns: 1, rows: 28, step: (0, 1)))),
+    ],
+)

@@ -1,0 +1,38 @@
+// Pong on a 64 by 32 field: walls above and below, a paddle at each end
+// (W and S on the left, the up and down arrows on the right), a ball and
+// the score. Speeds are fixed point: 32768 is half a tile a tick.
+(
+    name: "pong",
+    entities: [
+        (id: "keyboard", components: {"Held": {"bits": Int(0)}}),
+        (id: "score", components: {"Score": {}}),
+        (
+            id: "left",
+            at: (2, 13),
+            components: {
+                "Paddle": {"axis": Int(0), "length": Int(5), "minus": Int(4), "plus": Int(5), "min": Int(1), "max": Int(26)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+        (
+            id: "right",
+            at: (61, 13),
+            components: {
+                "Paddle": {"axis": Int(0), "length": Int(5), "minus": Int(2), "plus": Int(3), "min": Int(1), "max": Int(26)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+        (
+            id: "ball",
+            at: (32, 16),
+            components: {
+                "Ball": {"x": FxBits(2097152), "y": FxBits(1048576), "vx": FxBits(32768), "vy": FxBits(12288)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+    ],
+    instances: [
+        (id: "top", template: "wall", repeat: Some((columns: 64, rows: 1, step: (1, 0)))),
+        (id: "bottom", template: "wall", at: (0, 31), repeat: Some((columns: 64, rows: 1, step: (1, 0)))),
+    ],
+)

@@ -129,6 +129,11 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
             .as_deref()
             .map(|relative| resolve(path, relative)),
         ticks_per_second: composition.ticks_per_second,
+        inputs: composition
+            .inputs
+            .iter()
+            .map(|(key, kind)| (key.clone(), *kind))
+            .collect(),
     };
     Ok((world, manifest))
 }

@@ -1,0 +1,15 @@
+// How pong is drawn: every entity with a Position, redrawn each frame
+// where it is now.
+(
+    position: "Position",
+    tileset: "tilesets/arcade.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 64, 32)),
+    tiles: [
+        (component: "Wall", field: "", off: "wall", on: "wall"),
+        (component: "Paddle", field: "", off: "paddle", on: "paddle", size: Some((1, 5))),
+        (component: "Ball", field: "", off: "ball", on: "ball"),
+        (component: "Point", field: "", off: "point", on: "point"),
+    ],
+    background: (8, 10, 16),
+)

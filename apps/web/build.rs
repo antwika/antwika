@@ -29,11 +29,14 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) {
 }
 
 fn main() {
-    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games/logic-gates");
+    let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games");
     let mut files = Vec::new();
-    for dir in ["data", "compositions"] {
-        println!("cargo::rerun-if-changed={}", game.join(dir).display());
-        walk(&game.join(dir), &format!("game/{dir}"), &mut files);
+    for game in ["logic-gates", "arcade"] {
+        for dir in ["data", "compositions"] {
+            let path = games.join(game).join(dir);
+            println!("cargo::rerun-if-changed={}", path.display());
+            walk(&path, &format!("games/{game}/{dir}"), &mut files);
+        }
     }
     let mut code = format!(
         "/// The game's files.\npub static FILES: [(&str, &[u8]); {}] = [\n",

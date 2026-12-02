@@ -1,0 +1,15 @@
+// How snake is drawn: every entity with a Position, redrawn each frame
+// where it is now.
+(
+    position: "Position",
+    tileset: "tilesets/arcade.ron",
+    dynamic: true,
+    bounds: Some((0, 0, 40, 30)),
+    tiles: [
+        (component: "Wall", field: "", off: "wall", on: "wall"),
+        (component: "SnakeHead", field: "", off: "snake-head", on: "snake-head"),
+        (component: "Segment", field: "", off: "snake-body", on: "snake-body"),
+        (component: "Food", field: "", off: "food", on: "food"),
+    ],
+    background: (8, 10, 16),
+)

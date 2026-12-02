@@ -1,0 +1,31 @@
+// Breakout on a 48 by 36 field: walls on three sides, eleven by six
+// bricks, the paddle at the bottom (the left and right arrows, or A and
+// D) and the ball above it.
+(
+    name: "breakout",
+    entities: [
+        (id: "keyboard", components: {"Held": {"bits": Int(0)}}),
+        (
+            id: "paddle",
+            at: (20, 34),
+            components: {
+                "Paddle": {"axis": Int(1), "length": Int(7), "minus": Int(0), "plus": Int(1), "min": Int(1), "max": Int(40)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+        (
+            id: "ball",
+            at: (23, 30),
+            components: {
+                "Ball": {"x": FxBits(1507328), "y": FxBits(1966080), "vx": FxBits(16384), "vy": FxBits(-32768)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+    ],
+    instances: [
+        (id: "top", template: "wall", repeat: Some((columns: 48, rows: 1, step: (1, 0)))),
+        (id: "left", template: "wall", at: (0, 1), repeat: Some((columns: 1, rows: 35, step: (0, 1)))),
+        (id: "right", template: "wall", at: (47, 1), repeat: Some((columns: 1, rows: 35, step: (0, 1)))),
+        (id: "bricks", template: "brick", at: (2, 3), repeat: Some((columns: 11, rows: 6, step: (4, 1)))),
+    ],
+)
