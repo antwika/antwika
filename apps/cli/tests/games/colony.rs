@@ -10,16 +10,34 @@ fn colony_world() -> String {
     .unwrap()
 }
 
-/// `world` with every dwarf starving.
+/// `world` with every dwarf hungry: its body below half its energy.
 fn starving(world: &str) -> String {
-    [200, 1100, 600, 400, 1300]
+    [2800, 1900, 2400, 2600, 1700]
         .iter()
-        .fold(world.to_string(), |world, hunger| {
+        .fold(world.to_string(), |world, energy| {
             world.replace(
-                &format!(r#""hunger": Int({hunger})"#),
-                r#""hunger": Int(1500)"#,
+                &format!(r#""Energy": {{"amount": Int({energy}), "most": Int(3000)}}"#),
+                r#""Energy": {"amount": Int(1400), "most": Int(3000)}"#,
             )
         })
+}
+
+/// Each dwarf's energy.
+fn energies(world: &World) -> Vec<u32> {
+    let dwarves = values(world, "Dwarf");
+    values(world, "Energy")
+        .into_iter()
+        .filter(|(slot, _)| dwarves.iter().any(|(dwarf, _)| dwarf == slot))
+        .map(|(_, energy)| energy[0])
+        .collect()
+}
+
+/// The energy in the whole world.
+fn energy_in_all(world: &World) -> u32 {
+    values(world, "Energy")
+        .iter()
+        .map(|(_, energy)| energy[0])
+        .sum()
 }
 
 /// `world` without the hands `ids`; what they held lies loose.
@@ -107,7 +125,9 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let walls = count(&world, "Wall");
     let dwarves_count = count(&world, "Dwarf");
     let mut tasks = vec![[false; 4]; dwarves_count];
-    let mut worst = [0u32; 3];
+    let mut worst = [0u32; 2];
+    let mut lowest = u32::MAX;
+    let all = energy_in_all(&world);
     for _ in 0..120 {
         world = run(world, &schedule, vec![], 60);
         for (dwarf, (_, value)) in values(&world, "Dwarf").iter().enumerate() {
@@ -118,16 +138,18 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
                 *worst = (*worst).max(*need);
             }
         }
+        lowest = energies(&world).into_iter().fold(lowest, u32::min);
+        // Energy moves; none is made or lost.
+        assert_eq!(energy_in_all(&world), all);
     }
     assert!(
         tasks.iter().all(|seen| seen.iter().all(|&seen| seen)),
         "{tasks:?}"
     );
-    // Needs are seen to, never left to grow far past their limits.
-    assert!(
-        worst[0] < 1800 && worst[1] < 2500 && worst[2] < 3200,
-        "{worst:?}"
-    );
+    // Needs are seen to, never left to grow far past their limits, and
+    // nobody goes so long unfed it grows weak.
+    assert!(worst[0] < 1800 && worst[1] < 3200, "{worst:?}");
+    assert!(lowest > 750, "{lowest}");
     let colony = values(&world, "Colony")[0].1.clone();
     let (mined, dug) = (colony[0], colony[1]);
     assert_eq!(count(&world, "Wall"), walls - mined as usize);
@@ -198,7 +220,7 @@ fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
     let (mut world, schedule) = start("colony", Some(&world));
     let all = dwarves(&world);
     let (one_handed, handless) = (all[0], all[1]);
-    let hunger = |world: &World, dwarf: usize| values(world, "Needs")[dwarf].1[1];
+    let energy = |world: &World, dwarf: usize| energies(world)[dwarf];
     // The one-handed dwarf carries its purse to the stall, sets it down,
     // pays from it and eats; then it mines with its purse lying by it.
     let mut fed = false;
@@ -206,7 +228,7 @@ fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
     while !fed {
         world = run(world, &schedule, vec![], 1);
         carried |= link(&world, one_handed.1).1 == 2;
-        fed = hunger(&world, 0) < 100;
+        fed = energy(&world, 0) > 2000;
         assert!(world.tick() < 1200, "never fed");
     }
     assert!(carried, "it carried its purse");
@@ -225,7 +247,7 @@ fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
         (link(&world, handless.1).1, link(&world, handless.2).1),
         (0, 0)
     );
-    assert!(hunger(&world, 1) > 1500, "nobody fed it");
+    assert!(energy(&world, 1) < 1400, "nobody fed it");
 }
 
 #[test]
@@ -243,8 +265,6 @@ fn dwarves_without_coins_eat_mushrooms() {
             .all(|slot| left.iter().all(|(other, _)| other != slot)),
         "all three eaten"
     );
-    let (till, _) = stall(&world);
-    assert_eq!(attached_to(&world, "Coin", till, 3), 0, "nothing bought");
 }
 
 #[test]
@@ -265,13 +285,18 @@ fn meals_cost_more_as_the_larder_empties_and_the_trader_brings_more() {
         "{prices:?}"
     );
     assert!(*prices.last().unwrap() > 3);
-    // The trader brings meals in, and prices fall as the larder fills;
-    // the price follows the larder a tick behind.
-    let world = run(world, &schedule, vec![], 1);
-    let (low, high) = (stock(&world), market(&world)[0]);
+    // With nobody able to pay, no coins and no ore to dig them from, the
+    // trader brings meals into a larder of two, one every 600 ticks, and
+    // the price falls as it fills.
+    let sold_off = ["meal-2", "meal-3", "meal-4", "meal-5", "coin-"]
+        .iter()
+        .fold(colony_world(), |world, gone| without(&world, gone))
+        .replace(r#"template: "ore""#, r#"template: "rock""#);
+    let (world, schedule) = start("colony", Some(&sold_off));
+    let world = run(world, &schedule, vec![], 2);
+    assert_eq!((stock(&world), market(&world)[0]), (2, 11));
     let world = run(world, &schedule, vec![], 1300);
-    assert!(stock(&world) > low, "{}", stock(&world));
-    assert!(market(&world)[0] < high);
+    assert_eq!((stock(&world), market(&world)[0]), (4, 7));
 }
 
 #[test]
@@ -325,4 +350,28 @@ fn a_dwarf_that_loses_its_pick_searches_where_it_last_saw_it() {
         assert!(world.tick() < 1200, "never found");
     }
     assert_eq!(memory(&world)[11], 0, "found again");
+}
+
+#[test]
+fn a_dwarf_with_no_energy_left_lies_where_it_fell() {
+    let world = colony_world().replace(
+        r#""Energy": {"amount": Int(2800), "most": Int(3000)}"#,
+        r#""Energy": {"amount": Int(0), "most": Int(3000)}"#,
+    );
+    let (world, schedule) = start("colony", Some(&world));
+    let (dwarf, _, pick) = dwarves(&world)[0];
+    let walker = |world: &World| {
+        values(world, "Walker")
+            .into_iter()
+            .find(|(slot, _)| *slot == dwarf)
+            .unwrap()
+            .1[..2]
+            .to_vec()
+    };
+    let at = walker(&world);
+    let world = run(world, &schedule, vec![], 600);
+    assert_eq!(walker(&world), at, "it has not moved");
+    assert_eq!(values(&world, "Dwarf")[0].1[2], 0, "nor worked");
+    assert_eq!(link(&world, pick).1, 2, "its pick still in its hand");
+    assert_eq!(energies(&world)[0], 0, "and nobody has fed it");
 }

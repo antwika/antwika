@@ -1,3 +1,4 @@
-// What a dwarf needs, each rising with time until seen to: thirst,
-// hunger and tiredness.
-(name: "Needs", version: 1, fields: [(name: "thirst", kind: U32), (name: "hunger", kind: U32), (name: "tiredness", kind: U32)])
+// What a dwarf needs, each rising with time until seen to: thirst and
+// tiredness. Hunger is no need of its own: it is the body's Energy
+// running low (D-79).
+(name: "Needs", version: 2, fields: [(name: "thirst", kind: U32), (name: "tiredness", kind: U32)])

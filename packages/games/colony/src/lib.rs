@@ -18,13 +18,18 @@
 //! The colony decides; the shared systems do the rest (D-70). Its three
 //! systems:
 //!
-//! - `needs` raises each dwarf's thirst, hunger and tiredness, and lowers
-//!   them while it drinks, eats or sleeps.
+//! - `needs` raises each dwarf's thirst and tiredness, and lowers them
+//!   while it drinks or sleeps. Hunger is no need of its own: a dwarf is
+//!   hungry when its body is low on energy, which it burns living,
+//!   walking and digging, and gets back only by eating (D-79).
 //! - `tasks` is the dwarves' and the trader's minds: it picks each
 //!   dwarf's task and where it heads, mines, and asks every hand for
 //!   what it should do next (its Grip).
 //! - `market` brings meals into the trader's larder now and then, and
 //!   sets the price by how many the larder has.
+//! - `sprout` starts a mushroom growing on open floor now and then; it
+//!   grows from the earth, where the heat of the dwarves' work went
+//!   (D-79).
 //!
 //! The shared `grasp` does what hands are asked, as bodies can, `walk`
 //! moves the dwarves, `place` draws everything and `readout` shows the
@@ -52,8 +57,8 @@ use common_components::grid::{Grid, beside, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
 use common_components::rules::{entity, split, value_mut};
 use common_components::{
-    Attached, Deed, Destination, Food, Grip, Hand, Mouth, Number, Position, Recall, Solid, Tile,
-    Walker, Wall,
+    Attached, Deed, Destination, Energy, Exertion, Food, Grip, Grow, Hand, Mouth, Number, Position,
+    Recall, Solid, Tile, Walker, Wall,
 };
 use components::{
     Bed, Coin, Colony, Dwarf, Key, Market, Meal, Needs, Ore, Pick, Purse, Trader, Water,
@@ -66,17 +71,26 @@ const DRINK: u32 = 1;
 const EAT: u32 = 2;
 const SLEEP: u32 = 3;
 
-/// Ticks to mine a tile and to eat.
+/// Ticks to mine a tile.
 const DIG: u32 = 45;
-const MEAL: u32 = 60;
+/// The energy a tick of digging takes, and that a meal and a mushroom
+/// hold when grown, and draw from the earth a tick while they grow.
+const DIG_WORK: u32 = 1;
+const MEAL_ENERGY: u32 = 1200;
+const MUSHROOM_ENERGY: u32 = 800;
+const MEAL_GROWTH: u32 = 6;
+const MUSHROOM_GROWTH: u32 = 4;
 /// When a need sends a dwarf off, and how fast drinking and sleep help.
 const THIRSTY: u32 = 1200;
-const HUNGRY: u32 = 1500;
 const TIRED: u32 = 2400;
 const SIP: u32 = 25;
 const REST: u32 = 5;
 /// One mined tile in this many turns up a mushroom.
 const MUSHROOM_ODDS: u32 = 12;
+/// Ticks between two chances of a mushroom sprouting, and the most
+/// mushrooms the cave holds.
+const SPROUT_EVERY: u64 = 100;
+const MOST_MUSHROOMS: usize = 12;
 /// Coins a mined tile of ore drops.
 const ORE_GOLD: u32 = 6;
 /// The most meals the larder holds, and ticks between two the trader
@@ -130,6 +144,15 @@ impl CpuKernel for Trade {
                         (TRADE_ATTACHED, into.to_words()),
                         (TRADE_TILE, Tile::default().to_words()),
                         (TRADE_POSITION, Position::hidden().to_words()),
+                        (
+                            TRADE_ENERGY,
+                            Energy {
+                                amount: 0,
+                                most: MEAL_ENERGY,
+                            }
+                            .to_words(),
+                        ),
+                        (TRADE_GROW, Grow { rate: MEAL_GROWTH }.to_words()),
                     ]));
                 }
             }
@@ -141,12 +164,67 @@ impl CpuKernel for Trade {
     }
 }
 
+/// The sprout kernel. Settings: the cave's `width` and `height`.
+pub struct Sprout;
+
+impl CpuKernel for Sprout {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
+        let (width, height) = (setting("width", 40), setting("height", 30));
+        let (tick, seed) = (kernel.tick(), kernel.seed());
+        let (foods, solids, tiles) = (kernel.read(0), kernel.read(1), kernel.read(2));
+        if !tick.is_multiple_of(SPROUT_EVERY) || foods.slots.len() >= MOST_MUSHROOMS {
+            return Ok(());
+        }
+        let taken: Vec<(i32, i32)> = tiles_of(solids.slots, tiles)
+            .into_iter()
+            .chain(tiles_of(foods.slots, tiles))
+            .map(|(_, tile)| tile)
+            .collect();
+        // A few tries at a tile inside the border, open and bare.
+        let spot = (0..8).find_map(|attempt| {
+            let random = random_u32(seed, tick, attempt, 2);
+            let pick = |value: u32, size: u32| {
+                i32::try_from(value.checked_rem(size.saturating_sub(2)).unwrap_or(0))
+                    .unwrap_or(0)
+                    .saturating_add(1)
+            };
+            let tile = (pick(random & 0xffff, width), pick(random >> 16, height));
+            (!taken.contains(&tile)).then_some(tile)
+        });
+        let empty = Energy {
+            amount: 0,
+            most: MUSHROOM_ENERGY,
+        };
+        let commands: Vec<PluginCommand> = spot
+            .map(|(x, y)| {
+                PluginCommand::Spawn(vec![
+                    (0, vec![]),
+                    (1, Attached::default().to_words()),
+                    (2, Tile { x, y }.to_words()),
+                    (3, Position::at(x, y).to_words()),
+                    (4, empty.to_words()),
+                    (
+                        5,
+                        Grow {
+                            rate: MUSHROOM_GROWTH,
+                        }
+                        .to_words(),
+                    ),
+                ])
+            })
+            .into_iter()
+            .collect();
+        commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
 /// The needs kernel.
 pub struct SeeToNeeds;
 
 impl CpuKernel for SeeToNeeds {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let tick = kernel.tick();
         let dwarves = kernel.read(0);
         let [needs] = kernel.writes() else {
             return Err(1);
@@ -155,13 +233,9 @@ impl CpuKernel for SeeToNeeds {
             let mut need = Needs::read(value);
             let dwarf = dwarves.get(slot).map_or(Dwarf::default(), Dwarf::read);
             need.thirst = need.thirst.saturating_add(1);
-            need.hunger = need
-                .hunger
-                .saturating_add(u32::from(tick.is_multiple_of(2)));
             need.tiredness = need.tiredness.saturating_add(1);
             match dwarf.task {
                 DRINK if dwarf.working => need.thirst = need.thirst.saturating_sub(SIP),
-                EAT if dwarf.working && dwarf.progress >= MEAL => need.hunger = 0,
                 SLEEP if dwarf.working => need.tiredness = need.tiredness.saturating_sub(REST),
                 _ => {}
             }
@@ -190,11 +264,12 @@ fn at_of(destination: &Destination) -> (i32, i32) {
     (destination.x, destination.y)
 }
 
-/// The task a need past its limit calls for, the worst first, if any.
-fn called_for(need: &Needs, food: bool) -> Option<u32> {
+/// The task a need past its limit calls for, the worst first, if any;
+/// `hunger` is how far the body is below full, and its limit.
+fn called_for(need: &Needs, hunger: (u32, u32), food: bool) -> Option<u32> {
     [
         (DRINK, need.thirst, THIRSTY),
-        (EAT, need.hunger, HUNGRY),
+        (EAT, hunger.0, hunger.1),
         (SLEEP, need.tiredness, TIRED),
     ]
     .into_iter()
@@ -244,8 +319,9 @@ impl CpuKernel for Tasks {
             memories,
             purses,
             picks,
+            energies,
         ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
@@ -303,7 +379,7 @@ impl CpuKernel for Tasks {
                 })
             });
         let till = stall.map_or(Entity::NONE, |stall| stall.market.till);
-        let [dwarves, destinations, colonies, numbers, grips] = kernel.writes() else {
+        let [dwarves, destinations, colonies, numbers, grips, exertions] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
@@ -345,6 +421,24 @@ impl CpuKernel for Tasks {
             // on the ground within reach, and the dwarf carries it where
             // it must; with none, it holds nothing.
             let its_hands = hands_of(slot);
+            // Its body's energy: hungry below half, weak below a quarter,
+            // and with none left it lies where it fell and does nothing.
+            let energy = energies
+                .get(slot)
+                .map_or(Energy { amount: 1, most: 1 }, Energy::read);
+            let spent = energy.amount == 0;
+            let weak = energy.amount.saturating_mul(4) < energy.most;
+            let hunger = (
+                energy.most.saturating_sub(energy.amount),
+                energy.most.div_ceil(2),
+            );
+            let hungry = hunger.0 >= hunger.1;
+            if spent {
+                asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
+                dwarf.working = false;
+                dwarf.write(value);
+                continue;
+            }
             let worker = its_hands.last().copied();
             let keeper = its_hands.first().copied().filter(|_| its_hands.len() >= 2);
             let one_handed = worker.is_some() && keeper.is_none();
@@ -397,7 +491,7 @@ impl CpuKernel for Tasks {
                 .into_iter()
                 .map(|(coin, _)| coin)
                 .collect();
-            let mut mushrooms = known(foods, LOOSE, Entity::NONE);
+            let mushrooms = known(foods, LOOSE, Entity::NONE);
             let ground_coins = known(coins, LOOSE, Entity::NONE);
             // Coins it can get at now, and coins it could bring to pay.
             let open = if purse_kept || purse_near {
@@ -443,7 +537,7 @@ impl CpuKernel for Tasks {
             if dwarf.task == MINE {
                 let food = mouth.is_some()
                     && (can_buy.is_some() || (worker.is_some() && !mushrooms.is_empty()));
-                called_for(&need, food)
+                called_for(&need, hunger, food)
                     .into_iter()
                     .for_each(|task| stop(&mut dwarf, &mut target, task));
             }
@@ -567,6 +661,10 @@ impl CpuKernel for Tasks {
                 });
                 dwarf.progress = 0;
             }
+            // Hungry with nothing it can eat, it goes back to work.
+            if dwarf.task == EAT && !target.set && eating.is_none() && food_in_hand.is_none() {
+                stop(&mut dwarf, &mut target, MINE);
+            }
             let at = (target.x, target.y);
             let at_stall = target.set && stall.is_some_and(|stall| stall.tile == at);
             let arrived = target.set && reached(&grid, here, at);
@@ -643,16 +741,23 @@ impl CpuKernel for Tasks {
                 MINE => arrived && in_hand == Some(pick) && !gathering && fetch.is_none(),
                 _ => arrived,
             };
-            if dwarf.working {
+            // Weak, it works at half pace; digging is exertion.
+            if dwarf.working && (!weak || tick.is_multiple_of(2)) {
                 dwarf.progress = dwarf.progress.saturating_add(1);
+            }
+            if dwarf.working && dwarf.task == MINE {
+                value_mut(exertions, slot)
+                    .into_iter()
+                    .for_each(|words| Exertion { amount: DIG_WORK }.write(words));
             }
             match dwarf.task {
                 MINE if dwarf.progress >= DIG => {
                     for (mined, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
                         commands.push(PluginCommand::Despawn(entity(generations, mined)));
                         colony.mined = colony.mined.saturating_add(1);
-                        let lying = |kind, words| {
-                            PluginCommand::Spawn(vec![
+                        // A thing lying on the mined tile, with `more`.
+                        let lying = |kind, words, more: &[(u32, Vec<u32>)]| {
+                            let parts = vec![
                                 (kind, words),
                                 (SPAWN_ATTACHED, Attached::default().to_words()),
                                 (
@@ -664,27 +769,43 @@ impl CpuKernel for Tasks {
                                     .to_words(),
                                 ),
                                 (SPAWN_POSITION, Position::at(tile.0, tile.1).to_words()),
-                            ])
+                            ];
+                            PluginCommand::Spawn([parts, more.to_vec()].concat())
                         };
                         if ore.contains(&tile) {
                             colony.gold = colony.gold.saturating_add(ORE_GOLD);
                             commands.extend(
                                 (0..ORE_GOLD)
-                                    .map(|mark| lying(SPAWN_COIN, Coin { mark }.to_words())),
+                                    .map(|mark| lying(SPAWN_COIN, Coin { mark }.to_words(), &[])),
                             );
                         }
                         if random_u32(seed, tick, mined, 0).is_multiple_of(MUSHROOM_ODDS) {
-                            commands.push(lying(SPAWN_FOOD, Vec::new()));
+                            // A mushroom starts empty and grows.
+                            let empty = Energy {
+                                amount: 0,
+                                most: MUSHROOM_ENERGY,
+                            };
+                            commands.push(lying(
+                                SPAWN_FOOD,
+                                Vec::new(),
+                                &[
+                                    (SPAWN_ENERGY, empty.to_words()),
+                                    (
+                                        SPAWN_GROW,
+                                        Grow {
+                                            rate: MUSHROOM_GROWTH,
+                                        }
+                                        .to_words(),
+                                    ),
+                                ],
+                            ));
                         }
                     }
                     stop(&mut dwarf, &mut target, MINE);
                 }
                 DRINK if need.thirst == 0 => stop(&mut dwarf, &mut target, MINE),
-                EAT if need.hunger == 0 => {
-                    eating.into_iter().for_each(|eaten| {
-                        commands.push(PluginCommand::Despawn(entity(generations, eaten)));
-                        mushrooms.retain(|&(mushroom, _)| mushroom != eaten);
-                    });
+                // Fed, the last of it eaten.
+                EAT if !hungry && eating.is_none() && food_in_hand.is_none() => {
                     stop(&mut dwarf, &mut target, MINE);
                 }
                 SLEEP if need.tiredness == 0 => stop(&mut dwarf, &mut target, MINE),
@@ -759,20 +880,24 @@ impl CpuKernel for Tasks {
 
 /// The components `tasks` spawns mushrooms and coins with, by their
 /// place after its writes.
-const SPAWN_FOOD: u32 = 5;
-const SPAWN_COIN: u32 = 6;
-const SPAWN_ATTACHED: u32 = 7;
-const SPAWN_TILE: u32 = 8;
-const SPAWN_POSITION: u32 = 9;
+const SPAWN_FOOD: u32 = 6;
+const SPAWN_COIN: u32 = 7;
+const SPAWN_ATTACHED: u32 = 8;
+const SPAWN_TILE: u32 = 9;
+const SPAWN_POSITION: u32 = 10;
+const SPAWN_ENERGY: u32 = 11;
+const SPAWN_GROW: u32 = 12;
 /// The components `market` spawns meals with.
 const TRADE_MEAL: u32 = 1;
 const TRADE_ATTACHED: u32 = 2;
 const TRADE_TILE: u32 = 3;
 const TRADE_POSITION: u32 = 4;
+const TRADE_ENERGY: u32 = 5;
+const TRADE_GROW: u32 = 6;
 
 static NEEDS_READS: [FfiStr; 1] = [FfiStr::new(Dwarf::NAME)];
 static NEEDS_WRITES: [FfiStr; 1] = [FfiStr::new(Needs::NAME)];
-static TASKS_READS: [FfiStr; 20] = [
+static TASKS_READS: [FfiStr; 21] = [
     FfiStr::new(Needs::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -793,30 +918,36 @@ static TASKS_READS: [FfiStr; 20] = [
     FfiStr::new(Recall::NAME),
     FfiStr::new(Purse::NAME),
     FfiStr::new(Pick::NAME),
+    FfiStr::new(Energy::NAME),
 ];
-static TASKS_WRITES: [FfiStr; 5] = [
+static TASKS_WRITES: [FfiStr; 6] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Destination::NAME),
     FfiStr::new(Colony::NAME),
     FfiStr::new(Number::NAME),
     FfiStr::new(Grip::NAME),
+    FfiStr::new(Exertion::NAME),
 ];
-static TASKS_SPAWNS: [FfiStr; 5] = [
+static TASKS_SPAWNS: [FfiStr; 7] = [
     FfiStr::new(Food::NAME),
     FfiStr::new(Coin::NAME),
     FfiStr::new(Attached::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Position::NAME),
+    FfiStr::new(Energy::NAME),
+    FfiStr::new(Grow::NAME),
 ];
 static MARKET_READS: [FfiStr; 1] = [FfiStr::new(Attached::NAME)];
 static MARKET_WRITES: [FfiStr; 1] = [FfiStr::new(Market::NAME)];
-static MARKET_SPAWNS: [FfiStr; 4] = [
+static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Meal::NAME),
     FfiStr::new(Attached::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Position::NAME),
+    FfiStr::new(Energy::NAME),
+    FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 27] = [
+static SCHEMAS: [SchemaEntry; 30] = [
     Dwarf::SCHEMA,
     Needs::SCHEMA,
     Colony::SCHEMA,
@@ -844,8 +975,24 @@ static SCHEMAS: [SchemaEntry; 27] = [
     Mouth::SCHEMA,
     Key::SCHEMA,
     Recall::SCHEMA,
+    Energy::SCHEMA,
+    Exertion::SCHEMA,
+    Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 3] = [
+static SPROUT_READS: [FfiStr; 3] = [
+    FfiStr::new(Food::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Tile::NAME),
+];
+static SPROUT_SPAWNS: [FfiStr; 6] = [
+    FfiStr::new(Food::NAME),
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Position::NAME),
+    FfiStr::new(Energy::NAME),
+    FfiStr::new(Grow::NAME),
+];
+static SYSTEMS: [SystemEntry; 4] = [
     SystemEntry {
         name: FfiStr::new("needs"),
         reads: FfiSlice::new(&NEEDS_READS),
@@ -869,6 +1016,14 @@ static SYSTEMS: [SystemEntry; 3] = [
         spawns: FfiSlice::new(&MARKET_SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Trade>,
+    },
+    SystemEntry {
+        name: FfiStr::new("sprout"),
+        reads: FfiSlice::new(&SPROUT_READS),
+        writes: FfiSlice::new(&[]),
+        spawns: FfiSlice::new(&SPROUT_SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<Sprout>,
     },
 ];
 
@@ -905,37 +1060,33 @@ mod tests {
             Colony::WORDS,
             Number::WORDS,
             Grip::WORDS,
+            Exertion::WORDS,
         ]);
-        let reads: Vec<_> = (0..20).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
         run_system(system(1).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
     #[test]
     fn the_worst_need_past_its_limit_calls_unless_there_is_no_food() {
-        let need = |thirst, hunger, tiredness| Needs {
-            thirst,
-            hunger,
-            tiredness,
-        };
-        assert_eq!(called_for(&need(0, 0, 0), true), None);
-        assert_eq!(called_for(&need(THIRSTY, HUNGRY * 2, 0), true), Some(EAT));
-        assert_eq!(
-            called_for(&need(THIRSTY, HUNGRY * 2, 0), false),
-            Some(DRINK)
-        );
+        let need = |thirst, tiredness| Needs { thirst, tiredness };
+        let starving = (3000, 1500);
+        assert_eq!(called_for(&need(0, 0), (0, 1500), true), None);
+        assert_eq!(called_for(&need(THIRSTY, 0), starving, true), Some(EAT));
+        assert_eq!(called_for(&need(THIRSTY, 0), starving, false), Some(DRINK));
     }
 
     #[test]
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..20).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..21).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
             column(Colony::WORDS as u32, &[(1, &colony)]),
             column(Number::WORDS as u32, &[]),
             column(Grip::WORDS as u32, &[]),
+            column(Exertion::WORDS as u32, &[]),
         ];
         run_system(system(1).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);

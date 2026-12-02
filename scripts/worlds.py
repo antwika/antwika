@@ -362,7 +362,9 @@ def colony():
         dwarf = f"dwarf-{i}"
         entities.append(
             f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{}}, '
-            f'"Needs": {{"thirst": Int({t}), "hunger": Int({h}), "tiredness": Int({r})}}, '
+            f'"Needs": {{"thirst": Int({t}), "tiredness": Int({r})}}, '
+            f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, "Upkeep": {{"amount": Int(1), "every": Int(2)}}, '
+            f'"Exertion": {{}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += [hand(f"{dwarf}-hand-{side}", dwarf) for side in range(2)]
@@ -379,7 +381,8 @@ def colony():
         entities += [thing(f"coin-{i}-{c}", (x, y), '"Coin": {}', f"purse-{i}", 3) for c in range(10)]
     entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Water": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
     entities += [f'(id: "bed-{i}", at: ({x}, {y}), components: {{"Bed": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(beds)]
-    entities += [thing(f"mushroom-{i}", (x, y), '"Food": {}', None, 0) for i, (x, y) in enumerate(mushrooms)]
+    grown = lambda energy, rate: f', "Energy": {{"amount": Int({energy}), "most": Int({energy})}}, "Grow": {{"rate": Int({rate})}}'
+    entities += [thing(f"mushroom-{i}", (x, y), '"Food": {}', None, 0, grown(800, 4)) for i, (x, y) in enumerate(mushrooms)]
     mx, my = market
     entities += [
         f'(id: "market", at: ({mx}, {my}), components: {{"Market": {{"price": Int(3), "restock": Int(600), '
@@ -392,7 +395,10 @@ def colony():
     entities += [hand(f"trader-hand-{side}", "trader") for side in range(2)]
     entities.append(f'(id: "trader-eye", components: {{"Eye": {{}}, {attached("trader", 1)}}})')
     entities.append(thing("till-key", market, '"Key": {}', "trader-hand-1", 2))
-    entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3) for i in range(6)]
+    entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3, grown(1200, 6)) for i in range(6)]
+    # The earth's store of energy: the heat of work goes into it, growing
+    # food draws on it (D-79).
+    entities.append('(id: "earth", components: {"Earth": {}, "Energy": {"amount": Int(50000), "most": Int(1000000)}})')
     entities += [f'(id: "icon-{i}", at: ({1 + 8 * i}, {height}), components: {{"Icon": {{"kind": Int({i})}}, {POSITION}}})' for i in range(4)]
     instances = [
         f'(id: "readout-{i}", template: "readout", at: ({2 + 8 * i}, {height}), repeat: Some((columns: 5, rows: 1, step: (1, 0))), '
@@ -414,7 +420,8 @@ def colony():
         "stall has two hands too, the key to its till in one, a larder of six",
         "meals, and a till anyone can pay into but only the key opens (D-76,",
         "D-77). Each sees with an eye, and each dwarf knows from the start",
-        "where its own purse and pick are (D-78).",
+        "where its own purse and pick are (D-78). Dwarves, food and the earth",
+        "hold energy, which only moves between them (D-79).",
     ]
     return world("colony", comment, rows, entities, instances)
 
