@@ -70,14 +70,14 @@ use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
 use antwika_domain::storage::ColumnRef;
 use common_components::grid::{Grid, beside, in_sight, reached};
-use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near, works};
+use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, lives, near, works};
 use common_components::rules::{entity, split, value_mut};
 use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP};
 use common_components::terrain::{SIDE, Terrain, set_rock};
 use common_components::{
-    Attached, Chunk, Deed, Destination, Drink, Ear, Energy, Exertion, Food, Grip, Grow, Hand,
-    Health, Heard, Hide, Lie, Mouth, Number, Position, Recall, Rest, Size, Solid, Stomach, Tile,
-    Utterance, Walker, Water,
+    Attached, Chunk, Deed, Destination, Drink, Ear, Energy, Exertion, Food, Grip, Grow, Hand, Harm,
+    Health, Heard, Hide, Lie, Mouth, Number, Position, Recall, Rest, Shove, Size, Solid, Stomach,
+    Tile, Utterance, Vital, Walker, Water,
 };
 use components::{
     Bed, Chatter, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool,
@@ -140,13 +140,19 @@ fn count<T>(list: &[T]) -> u32 {
 const WRITE_REGARD: u32 = 9;
 /// The components `tasks` spawns mushrooms and coins with, by their
 /// place after its writes.
-const SPAWN_FOOD: u32 = 12;
-const SPAWN_COIN: u32 = 13;
-const SPAWN_ATTACHED: u32 = 14;
-const SPAWN_TILE: u32 = 15;
-const SPAWN_POSITION: u32 = 16;
-const SPAWN_ENERGY: u32 = 17;
-const SPAWN_GROW: u32 = 18;
+const SPAWN_FOOD: u32 = 14;
+const SPAWN_COIN: u32 = 15;
+const SPAWN_ATTACHED: u32 = 16;
+const SPAWN_TILE: u32 = 17;
+const SPAWN_POSITION: u32 = 18;
+const SPAWN_ENERGY: u32 = 19;
+const SPAWN_GROW: u32 = 20;
+/// How often a digging hand is cut, one tick of digging in so many, and
+/// how badly (D-95).
+const ACCIDENT: u32 = 500;
+const CUT: u32 = 12;
+/// How often a miserable dwarf may lash out at one beside it.
+const LASH_EVERY: u64 = 120;
 /// The components `market` spawns meals with.
 const TRADE_MEAL: u32 = 1;
 const TRADE_ATTACHED: u32 = 2;
@@ -155,7 +161,7 @@ const TRADE_POSITION: u32 = 4;
 const TRADE_ENERGY: u32 = 5;
 const TRADE_GROW: u32 = 6;
 
-static TASKS_READS: [FfiStr; 25] = [
+static TASKS_READS: [FfiStr; 26] = [
     FfiStr::new(Water::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -181,8 +187,9 @@ static TASKS_READS: [FfiStr; 25] = [
     FfiStr::new(Stomach::NAME),
     FfiStr::new(Chatter::NAME),
     FfiStr::new(Heard::NAME),
+    FfiStr::new(Vital::NAME),
 ];
-static TASKS_WRITES: [FfiStr; 12] = [
+static TASKS_WRITES: [FfiStr; 14] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Destination::NAME),
     FfiStr::new(Colony::NAME),
@@ -195,6 +202,8 @@ static TASKS_WRITES: [FfiStr; 12] = [
     FfiStr::new(Regard::NAME),
     FfiStr::new(Chunk::NAME),
     FfiStr::new(Lode::NAME),
+    FfiStr::new(Harm::NAME),
+    FfiStr::new(Shove::NAME),
 ];
 static TASKS_SPAWNS: [FfiStr; 7] = [
     FfiStr::new(Food::NAME),
@@ -215,7 +224,8 @@ static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 45] = [
+static SCHEMAS: [SchemaEntry; 46] = [
+    Vital::SCHEMA,
     Chatter::SCHEMA,
     Ear::SCHEMA,
     Heard::SCHEMA,
@@ -285,7 +295,7 @@ static FACES_READS: [FfiStr; 5] = [
     FfiStr::new(Fond::NAME),
 ];
 static FACES_WRITES: [FfiStr; 2] = [FfiStr::new(Face::NAME), FfiStr::new(Hide::NAME)];
-static TALK_READS: [FfiStr; 11] = [
+static TALK_READS: [FfiStr; 12] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Recall::NAME),
@@ -297,6 +307,7 @@ static TALK_READS: [FfiStr; 11] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Food::NAME),
     FfiStr::new(Coin::NAME),
+    FfiStr::new(Vital::NAME),
 ];
 static TALK_WRITES: [FfiStr; 1] = [FfiStr::new(Chatter::NAME)];
 static TALK_SPAWNS: [FfiStr; 3] = [
@@ -388,8 +399,10 @@ mod tests {
             Regard::WORDS,
             Chunk::WORDS,
             Lode::WORDS,
+            Harm::WORDS,
+            Shove::WORDS,
         ]);
-        let reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
         run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -494,7 +507,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
@@ -508,6 +521,8 @@ mod tests {
             column(Regard::WORDS as u32, &[]),
             column(Chunk::WORDS as u32, &[]),
             column(Lode::WORDS as u32, &[]),
+            column(Harm::WORDS as u32, &[]),
+            column(Shove::WORDS as u32, &[]),
         ];
         run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
@@ -519,7 +534,7 @@ mod tests {
         // ill of dwarf 1, so believes it not. It heard dwarf 3 gossip
         // about dwarf 2 too, and believes that.
         let colony = Colony::default().to_words();
-        let mut reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
+        let mut reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
         reads[1] = column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]);
         let heard = |speaker, topic, feeling| {
             Heard {
@@ -563,6 +578,8 @@ mod tests {
             column(Regard::WORDS as u32, &[(40, &ill)]),
             column(Chunk::WORDS as u32, &[]),
             column(Lode::WORDS as u32, &[]),
+            column(Harm::WORDS as u32, &[]),
+            column(Shove::WORDS as u32, &[]),
         ];
         let commands = run_system(
             system(0).as_ref(),
@@ -591,7 +608,7 @@ mod tests {
         // Dwarf 0 at (1, 1) holds mushroom 6 in hand 5; dwarf 1 lies spent
         // at (30, 1), far out of sight, and cried for help.
         let colony = Colony::default().to_words();
-        let mut reads: Vec<_> = (0..25).map(|_| column(0, &[])).collect();
+        let mut reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
         let walker = |x| {
             Walker {
                 x,
@@ -643,6 +660,8 @@ mod tests {
             column(Regard::WORDS as u32, &[]),
             column(Chunk::WORDS as u32, &[]),
             column(Lode::WORDS as u32, &[]),
+            column(Harm::WORDS as u32, &[]),
+            column(Shove::WORDS as u32, &[]),
         ];
         run_system(
             system(0).as_ref(),

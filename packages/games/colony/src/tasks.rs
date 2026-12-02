@@ -181,9 +181,10 @@ impl CpuKernel for Tasks {
             stomachs,
             chatters,
             heards,
+            vitals,
         ] = [
             0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-            24,
+            24, 25,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
@@ -292,6 +293,8 @@ impl CpuKernel for Tasks {
             regards,
             chunks,
             lodes,
+            harms,
+            shoves,
         ] = kernel.writes()
         else {
             return Err(1);
@@ -332,18 +335,28 @@ impl CpuKernel for Tasks {
             .collect();
         // Dwarves lying spent, where they lie, and those already being
         // fed by another.
+        // The dead, and where they lie (D-95).
+        let living = |slot: u32| lives(&links, healths, vitals, slot);
+        let where_lies = |slot: u32| {
+            let walker = Walker::read(walkers.get(slot)?);
+            Some((slot, (walker.x, walker.y)))
+        };
+        let dead: Vec<(u32, (i32, i32))> = dwarves
+            .slots
+            .iter()
+            .filter(|&&slot| !living(slot))
+            .filter_map(|&slot| where_lies(slot))
+            .collect();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
             .iter()
             .filter(|&&slot| {
-                energies
-                    .get(slot)
-                    .is_some_and(|words| Energy::read(words).amount == 0)
+                living(slot)
+                    && energies
+                        .get(slot)
+                        .is_some_and(|words| Energy::read(words).amount == 0)
             })
-            .filter_map(|&slot| {
-                let walker = Walker::read(walkers.get(slot)?);
-                Some((slot, (walker.x, walker.y)))
-            })
+            .filter_map(|&slot| where_lies(slot))
             .collect();
         // Every dwarf as it was: where, at what, working or not, and whom
         // it was feeding; and what each feels for each other (D-82).
@@ -442,6 +455,15 @@ impl CpuKernel for Tasks {
             {
                 feeling = feeling.saturating_add(mind::DISTRESS);
             }
+            // Seeing one dead, it grieves, the more for a friend.
+            for &(other, _) in dead
+                .iter()
+                .filter(|&&(other, at)| other != slot && in_sight(&grid, here, at, SIGHT))
+            {
+                let friend = i32::from(warmth(slot, other) >= mind::FOND);
+                feeling =
+                    feeling.saturating_add(mind::GRIEF.saturating_mul(friend.saturating_add(1)));
+            }
             let fed = links
                 .parts(slot)
                 .into_iter()
@@ -455,7 +477,8 @@ impl CpuKernel for Tasks {
                 feeling = feeling.saturating_add(mind::FED_BY_ANOTHER);
                 warm(&mut warming, (slot, feeder), mind::FED_ME);
             }
-            if spent || rest.asleep {
+            // The dead do nothing at all.
+            if spent || rest.asleep || !living(slot) {
                 asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
                 dwarf.working = false;
                 dwarf.write(value);
@@ -466,6 +489,27 @@ impl CpuKernel for Tasks {
                     .write(words)
                 });
                 continue;
+            }
+            // Miserable, it now and then shoves one beside it, living and
+            // no friend of its, which thinks the worse of it (D-95).
+            let lashing = mind::look(mood) == 0
+                && tick
+                    .wrapping_add(u64::from(slot))
+                    .is_multiple_of(LASH_EVERY);
+            let victim = others.iter().find(|&&(other, at, _)| {
+                lashing
+                    && other != slot
+                    && living(other)
+                    && near(at, here)
+                    && warmth(slot, other) < mind::FOND
+            });
+            if let Some(&(other, (x, y), _)) = victim {
+                let away = (x.saturating_sub(here.0), y.saturating_sub(here.1));
+                let (dx, dy) = if away == (0, 0) { (1, 0) } else { away };
+                value_mut(shoves, other)
+                    .into_iter()
+                    .for_each(|words| Shove { dx, dy }.write(words));
+                warm(&mut warming, (other, slot), mind::WRONGED);
             }
             let worker = its_hands.last().copied();
             let keeper = its_hands.first().copied().filter(|_| its_hands.len() >= 2);
@@ -902,6 +946,13 @@ impl CpuKernel for Tasks {
                 value_mut(exertions, slot)
                     .into_iter()
                     .for_each(|words| Exertion { amount: DIG_WORK }.write(words));
+                // Now and then the pick slips, and cuts the hand (D-95).
+                let slipped = random_u32(seed, tick, slot, 3).is_multiple_of(ACCIDENT);
+                worker
+                    .filter(|_| slipped)
+                    .and_then(|hand| value_mut(harms, hand))
+                    .into_iter()
+                    .for_each(|words| Harm { amount: CUT }.write(words));
             }
             match dwarf.task {
                 MINE if dwarf.progress >= DIG => {

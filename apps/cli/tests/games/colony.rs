@@ -164,6 +164,7 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
     let mut tasks = vec![[false; 6]; dwarves_count];
     // The lowest each dwarf's energy, water and rest fell.
     let mut lowest = [u32::MAX; 3];
+    let mut cut = false;
     let water = energy_in(&world, "Water");
     let all = energy_in_all(&world);
     for _ in 0..120 {
@@ -171,6 +172,10 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
         for (dwarf, (_, value)) in values(&world, "Dwarf").iter().enumerate() {
             tasks[dwarf][value[0] as usize] = true;
         }
+        let hands = values(&world, "Hand");
+        cut |= values(&world, "Health").iter().any(|(slot, health)| {
+            health[0] < health[1] && hands.iter().any(|(hand, _)| hand == slot)
+        });
         for (low, kind) in lowest.iter_mut().zip(["Energy", "Water", "Rest"]) {
             *low = levels(&world, kind).into_iter().fold(*low, u32::min);
         }
@@ -191,12 +196,14 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
         lowest[0] > 750 && lowest[1] > 300 && lowest[2] > 0,
         "{lowest:?}"
     );
-    // The blood kept every part fed: none starved or broke (D-90).
-    let hurt: Vec<_> = values(&world, "Health")
+    // The blood kept every part fed: none starved or broke (D-90); and
+    // now and then a pick slipped and cut a hand, which mends (D-95).
+    let broken: Vec<_> = values(&world, "Health")
         .into_iter()
-        .filter(|(_, health)| health[0] < health[1])
+        .filter(|(_, health)| health[0] == 0)
         .collect();
-    assert!(hurt.is_empty(), "{hurt:?}");
+    assert!(broken.is_empty(), "{broken:?}");
+    assert!(cut, "no hand was ever cut");
     let parts_fed = values(&world, "Upkeep").len();
     assert!(parts_fed >= 22 * dwarves_count, "{parts_fed}");
     let colony = values(&world, "Colony")[0].1.clone();
@@ -210,9 +217,13 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
         .iter()
         .map(|&(_, purse, _)| attached_to(&world, "Coin", purse, 3))
         .sum();
-    // The numbers, and a tick later the readouts showing them.
+    // The numbers a tick sets, from the world it starts with: the rock
+    // mined as of its end, the gold in purses as of its start.
+    let world = run(world, &schedule, vec![], 1);
+    let mined = values(&world, "Colony")[0].1[0];
     let numbers: Vec<u32> = values(&world, "Number").iter().map(|(_, n)| n[1]).collect();
     assert_eq!(numbers[..2], [mined, held as u32]);
+    // A tick later the readouts show them.
     let world = run(world, &schedule, vec![], 1);
     for source in 0..4 {
         assert_eq!(
@@ -636,4 +647,62 @@ fn a_long_run_keeps_the_colony_alive_and_its_money_moving() {
         .map(|(_, mood)| mood[0] as i32)
         .collect();
     assert!(moods.iter().any(|&mood| mood > -500), "{moods:?}");
+}
+
+#[test]
+fn a_dwarf_whose_heart_breaks_dies_and_the_others_grieve() {
+    // Dwarf 0's heart broken from the start (D-95).
+    let broken = colony_world().replace(
+        r#"(id: "dwarf-0-heart", components: {"Heart": {}, "Vital": {}, "Attached": {"to": Signal(Entity("dwarf-0-chest")), "how": Int(1)}, "Health": {"amount": Int(50)"#,
+        r#"(id: "dwarf-0-heart", components: {"Heart": {}, "Vital": {}, "Attached": {"to": Signal(Entity("dwarf-0-chest")), "how": Int(1)}, "Health": {"amount": Int(0)"#,
+    );
+    assert_ne!(broken, colony_world());
+    let moods_after = |world: &str| {
+        let (mut world, schedule) = start("colony", Some(world));
+        let place = |world: &World| values(world, "Walker")[0].1[..2].to_vec();
+        let first = place(&world);
+        let dead = values(&world, "Dwarf")[0].0;
+        let mut said = false;
+        for _ in 0..20 {
+            world = run(world, &schedule, vec![], 30);
+            said |= values(&world, "Utterance")
+                .iter()
+                .any(|(_, words)| words[0] == dead);
+        }
+        let moods: i32 = values(&world, "Mood")
+            .iter()
+            .skip(1)
+            .map(|(_, mood)| mood[0] as i32)
+            .sum();
+        eprintln!(
+            "walker0 {:?} first {first:?} now {:?} dwarf {dead}",
+            values(&world, "Walker")[0].0,
+            place(&world)
+        );
+        (place(&world) == first, said, moods)
+    };
+    let (stayed, said, grieving) = moods_after(&broken);
+    let (moved, _, content) = moods_after(&colony_world());
+    assert!(
+        stayed && !moved,
+        "the dead stay where they fell, the living go"
+    );
+    assert!(!said, "the dead say nothing");
+    assert!(grieving < content, "{grieving} against {content}");
+}
+
+#[test]
+fn a_miserable_dwarf_lashes_out_and_is_thought_the_worse_of() {
+    // Dwarf 0 starts miserable, beside the others (D-95).
+    let world = colony_world().replacen(r#""Mood": {}"#, r#""Mood": {"level": Int(-900)}"#, 1);
+    let (mut world, schedule) = start("colony", Some(&world));
+    let first = values(&world, "Dwarf")[0].0;
+    let mut wronged = false;
+    for _ in 0..20 {
+        world = run(world, &schedule, vec![], 12);
+        wronged |= values(&world, "Regard")
+            .iter()
+            .any(|(_, regard)| regard[2] == first && (regard[4] as i32) < 0);
+    }
+    assert!(wronged, "nobody thinks the worse of it");
 }

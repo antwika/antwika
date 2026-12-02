@@ -351,14 +351,17 @@ def colony():
         """A body's parts (D-90): a chest with a neck, head, heart and
         belly on it, hips under the belly, two arms ending in hands, two
         legs ending in feet, a mouth, two eyes and two ears (D-92) on the
-        head, and a stomach in the belly. Each part has health and takes harm; when
-        the body is `fed`, each holds energy too and burns a little now
-        and then, the stomach holds what it eats, and fat on the belly and
-        thighs keeps what the blood can spare (D-91)."""
+        head, and a stomach in the belly. Each part has health and takes
+        harm, and the head and heart are vital (D-95); when the body is
+        `fed`, each holds energy and water too, burns a little of the one
+        and sweats a little of the other now and then, the stomach holds
+        what it eats, and fat on the belly and thighs keeps what the blood
+        can spare (D-91)."""
         idle = f'"item": {none}, "into": {none}'
         whole = '"Health": {"amount": Int(50), "most": Int(50)}, "Harm": {}'
-        store = ', "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}'
-        gut = ', "Energy": {"amount": Int(0), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(42)}'
+        wet = ', "Water": {"amount": Int(40), "most": Int(50)}, "Sweat": {"amount": Int(1), "every": Int(60)}'
+        store = ', "Energy": {"amount": Int(50), "most": Int(60)}, "Upkeep": {"amount": Int(1), "every": Int(42)}' + wet
+        gut = ', "Energy": {"amount": Int(0), "most": Int(3000)}, "Upkeep": {"amount": Int(1), "every": Int(42)}' + wet
 
         def part(name, on, kind, energy=store):
             return f'(id: "{body}-{name}", components: {{{kind}, {attached(f"{body}-{on}" if on else body, 1)}, {whole}{energy if fed else ""}}})'
@@ -369,8 +372,8 @@ def colony():
         parts = [
             part("chest", None, limb(2)),
             part("neck", "chest", limb(1)),
-            part("head", "neck", limb(0)),
-            part("heart", "chest", '"Heart": {}'),
+            part("head", "neck", limb(0) + ', "Vital": {}'),
+            part("heart", "chest", '"Heart": {}, "Vital": {}'),
             part("belly", "chest", limb(3)),
             part("stomach", "belly", '"Stomach": {}', gut),
             part("hips", "belly", limb(4)),
@@ -414,7 +417,7 @@ def colony():
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]})}}, "Mood": {{}}, '
             f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, '
-            f'"Exertion": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
+            f'"Exertion": {{}}, "Shove": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True)

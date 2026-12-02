@@ -25,6 +25,9 @@ pub const FED_BY_ANOTHER: i32 = 200;
 pub const HARDSHIP: i32 = -1;
 pub const LOSS: i32 = -1;
 pub const DISTRESS: i32 = -1;
+/// How a mood falls each tick a dwarf sees one dead, twice for a friend
+/// (D-95).
+pub const GRIEF: i32 = -3;
 /// How far gone a need is before it is hardship.
 pub const HARD: i32 = 400;
 
@@ -41,6 +44,8 @@ pub const HEARSAY: i32 = 10;
 /// How regard moves on events.
 pub const WORKED_BESIDE: i32 = 1;
 pub const FED_ME: i32 = 400;
+/// How regard falls toward one that shoved it (D-95).
+pub const WRONGED: i32 = -150;
 
 /// A drive bent by mood: half again at its most content, half at its
 /// most miserable.

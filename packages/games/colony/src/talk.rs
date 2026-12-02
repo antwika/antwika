@@ -13,7 +13,7 @@ use crate::mind::FOND;
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
-use common_components::hold::{LOOSE, Links, works};
+use common_components::hold::{LOOSE, Links, lives, works};
 use common_components::rules::entity;
 use common_components::speech::{CHAT, GOSSIP, HELP, TELL};
 use common_components::terrain::Spot;
@@ -51,7 +51,8 @@ impl CpuKernel for Talk {
             energies,
             foods,
             coins,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(|index| kernel.read(index));
+            vitals,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let links = Links::new(attached.slots, attached.values, generations);
         let spot = |slot: u32| {
@@ -96,11 +97,14 @@ impl CpuKernel for Talk {
                 .saturating_sub(lonely)
                 .saturating_add(cheered)
                 .min(chatter.most);
-            let mouth_free = links.parts(slot).into_iter().any(|part| {
-                mouths.get(part).is_some()
-                    && works(&links, healths, part)
-                    && links.held_by(part).is_none()
-            });
+            // The dead say nothing (D-95).
+            let alive = lives(&links, healths, vitals, slot);
+            let mouth_free = alive
+                && links.parts(slot).into_iter().any(|part| {
+                    mouths.get(part).is_some()
+                        && works(&links, healths, part)
+                        && links.held_by(part).is_none()
+                });
             let ready = mouth_free && now.wrapping_sub(chatter.spoke) >= SPEAK_EVERY;
             let (Some(at), Some(dwarf)) = (spot(slot), dwarves.get(slot).map(Dwarf::read)) else {
                 chatter.write(words);
