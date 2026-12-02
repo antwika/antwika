@@ -23,35 +23,10 @@ pub struct Level {
 pub fn reduce(level: &Level) -> Level {
     let width = (level.width / 2).max(1);
     let height = (level.height / 2).max(1);
-    let span = |texel: u32, size: u32, reduced: u32| {
-        let start = texel * 2;
-        let end = if texel + 1 == reduced {
-            size
-        } else {
-            start + 2
-        };
-        start..end.max(start + 1).min(size.max(start + 1))
-    };
     let mut keys = Vec::with_capacity(usize::try_from(width * height).unwrap_or(0));
     for y in 0..height {
         for x in 0..width {
-            let mut block: Vec<u16> = Vec::new();
-            for row in span(y, level.height, height) {
-                for column in span(x, level.width, width) {
-                    let i = usize::try_from(row * level.width + column).unwrap_or(usize::MAX);
-                    if let Some(&key) = level.keys.get(i).filter(|&&k| index(k) != 0) {
-                        block.push(index(key));
-                    }
-                }
-            }
-            block.sort_unstable();
-            let mut best = (0usize, 0u16);
-            for run in block.chunk_by(|a, b| a == b) {
-                if run.len() > best.0 {
-                    best = (run.len(), run[0]);
-                }
-            }
-            keys.push(key(best.1));
+            keys.push(texel(level, (x, y), (width, height)));
         }
     }
     Level {
@@ -59,6 +34,38 @@ pub fn reduce(level: &Level) -> Level {
         height,
         keys,
     }
+}
+
+/// One texel of the level below `level`, which is `size` texels: the
+/// dominant tile of the block of `level` it covers.
+#[must_use]
+pub fn texel(level: &Level, at: (u32, u32), size: (u32, u32)) -> Key {
+    let span = |texel: u32, full: u32, reduced: u32| {
+        let start = texel * 2;
+        let end = if texel + 1 == reduced {
+            full
+        } else {
+            start + 2
+        };
+        start..end.max(start + 1).min(full.max(start + 1))
+    };
+    let mut block: Vec<u16> = Vec::with_capacity(4);
+    for row in span(at.1, level.height, size.1) {
+        for column in span(at.0, level.width, size.0) {
+            let i = usize::try_from(row * level.width + column).unwrap_or(usize::MAX);
+            if let Some(&key) = level.keys.get(i).filter(|&&k| index(k) != 0) {
+                block.push(index(key));
+            }
+        }
+    }
+    block.sort_unstable();
+    let mut best = (0usize, 0u16);
+    for run in block.chunk_by(|a, b| a == b) {
+        if run.len() > best.0 {
+            best = (run.len(), run[0]);
+        }
+    }
+    key(best.1)
 }
 
 /// The whole chain, from the full grid down to one texel.

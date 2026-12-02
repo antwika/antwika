@@ -2,7 +2,7 @@
 
 use crate::Key;
 use crate::camera::Camera;
-use crate::mips::{Chunk, chain, chunks, cut};
+use crate::mips::{Chunk, Level, chain, chunks, cut};
 use crate::scene::Bounds;
 use crate::tileset::Tileset;
 
@@ -60,6 +60,67 @@ struct GpuChunk {
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     levels: u32,
+    /// The mip chain as uploaded, to update texel by texel.
+    chain: Vec<Level>,
+}
+
+/// The texels of a level that changed: from `min` to `max`, inclusive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Rect {
+    min: (u32, u32),
+    max: (u32, u32),
+}
+
+impl Rect {
+    fn of(at: (u32, u32)) -> Self {
+        Self { min: at, max: at }
+    }
+
+    fn grow(self, at: (u32, u32)) -> Self {
+        Self {
+            min: (self.min.0.min(at.0), self.min.1.min(at.1)),
+            max: (self.max.0.max(at.0), self.max.1.max(at.1)),
+        }
+    }
+}
+
+fn write_level(
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+    mip_level: u32,
+    level: &Level,
+    rect: Rect,
+) {
+    let (width, height) = (rect.max.0 - rect.min.0 + 1, rect.max.1 - rect.min.1 + 1);
+    let mut bytes = Vec::with_capacity(usize::try_from(width * height * 4).unwrap_or(0));
+    for y in rect.min.1..=rect.max.1 {
+        let start = usize::try_from(y * level.width + rect.min.0).unwrap_or(0);
+        let end = start + usize::try_from(width).unwrap_or(0);
+        bytes.extend(level.keys[start..end].iter().flatten());
+    }
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level,
+            origin: wgpu::Origin3d {
+                x: rect.min.0,
+                y: rect.min.1,
+                z: 0,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        &bytes,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * width),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 /// Draws a scene's keys with a tileset.
@@ -83,6 +144,17 @@ fn texture(
     image: &Image,
     format: wgpu::TextureFormat,
 ) -> wgpu::TextureView {
+    let blank = Image {
+        width: 1,
+        height: 1,
+        rgba: vec![0; 4],
+    };
+    // An empty image (a tileset without tiles) becomes one clear texel.
+    let image = if image.width == 0 || image.height == 0 {
+        &blank
+    } else {
+        image
+    };
     let size = wgpu::Extent3d {
         width: image.width.max(1),
         height: image.height.max(1),
@@ -245,33 +317,80 @@ impl Renderer {
                 .map(|chunk| self.chunk(chunk))
                 .collect();
         }
-        for gpu in &self.chunks {
-            let levels = chain(
+        for gpu in &mut self.chunks {
+            gpu.chain = chain(
                 gpu.chunk.width,
                 gpu.chunk.height,
                 cut(keys, bounds.width.max(1), gpu.chunk),
             );
-            for (mip_level, level) in (0u32..).zip(&levels) {
-                let bytes: Vec<u8> = level.keys.iter().flatten().copied().collect();
-                self.queue.write_texture(
-                    wgpu::TexelCopyTextureInfo {
-                        texture: &gpu.texture,
-                        mip_level,
-                        origin: wgpu::Origin3d::ZERO,
-                        aspect: wgpu::TextureAspect::All,
-                    },
-                    &bytes,
-                    wgpu::TexelCopyBufferLayout {
-                        offset: 0,
-                        bytes_per_row: Some(4 * level.width),
-                        rows_per_image: None,
-                    },
-                    wgpu::Extent3d {
-                        width: level.width,
-                        height: level.height,
-                        depth_or_array_layers: 1,
-                    },
-                );
+            for (mip_level, level) in (0u32..).zip(&gpu.chain) {
+                let all = Rect {
+                    min: (0, 0),
+                    max: (level.width - 1, level.height - 1),
+                };
+                write_level(&self.queue, &gpu.texture, mip_level, level, all);
+            }
+        }
+    }
+
+    /// Updates the tiles in `changed`, indices into `keys` as
+    /// [`Renderer::upload`] took them for the current bounds: their key
+    /// texels, the mip texels above them that change, and only the
+    /// rectangles of each level that hold those texels.
+    pub fn update(&mut self, keys: &[Key], changed: &[usize]) {
+        let width = self.bounds.width.max(1);
+        let across = width.div_ceil(CHUNK);
+        let mut dirty: Vec<Vec<(u32, u32)>> = vec![Vec::new(); self.chunks.len()];
+        for &tile in changed {
+            let tile = u32::try_from(tile).unwrap_or(u32::MAX);
+            let (x, y) = (tile % width, tile / width);
+            let chunk = usize::try_from((y / CHUNK) * across + x / CHUNK).unwrap_or(usize::MAX);
+            if let Some(cells) = dirty.get_mut(chunk) {
+                cells.push((x % CHUNK, y % CHUNK));
+            }
+        }
+        for (gpu, mut cells) in self
+            .chunks
+            .iter_mut()
+            .zip(dirty)
+            .filter(|(_, cells)| !cells.is_empty())
+        {
+            let chunk = gpu.chunk;
+            let mut rect: Option<Rect> = None;
+            for &(x, y) in &cells {
+                let source =
+                    usize::try_from((chunk.y + y) * width + chunk.x + x).unwrap_or(usize::MAX);
+                let target = usize::try_from(y * chunk.width + x).unwrap_or(usize::MAX);
+                gpu.chain[0].keys[target] = keys[source];
+                rect = Some(rect.map_or(Rect::of((x, y)), |rect| rect.grow((x, y))));
+            }
+            let mut rects = vec![rect];
+            for level in 1..gpu.chain.len() {
+                let size = (gpu.chain[level].width, gpu.chain[level].height);
+                let mut parents: Vec<(u32, u32)> = cells
+                    .iter()
+                    .map(|&(x, y)| ((x / 2).min(size.0 - 1), (y / 2).min(size.1 - 1)))
+                    .collect();
+                parents.sort_unstable();
+                parents.dedup();
+                let mut rect: Option<Rect> = None;
+                parents.retain(|&at| {
+                    let key = crate::mips::texel(&gpu.chain[level - 1], at, size);
+                    let i = usize::try_from(at.1 * size.0 + at.0).unwrap_or(usize::MAX);
+                    let changed = gpu.chain[level].keys[i] != key;
+                    gpu.chain[level].keys[i] = key;
+                    if changed {
+                        rect = Some(rect.map_or(Rect::of(at), |rect| rect.grow(at)));
+                    }
+                    changed
+                });
+                rects.push(rect);
+                cells = parents;
+            }
+            for (mip_level, (level, rect)) in (0u32..).zip(gpu.chain.iter().zip(rects)) {
+                if let Some(rect) = rect {
+                    write_level(&self.queue, &gpu.texture, mip_level, level, rect);
+                }
             }
         }
     }
@@ -332,6 +451,7 @@ impl Renderer {
             uniform,
             bind_group,
             levels,
+            chain: Vec::new(),
         }
     }
 
@@ -495,6 +615,58 @@ pub fn render_offscreen(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// After any sequence of updates, every chunk's chain equals one built
+    /// from scratch.
+    #[test]
+    fn updates_match_a_full_upload() {
+        let (device, queue) = headless().unwrap();
+        let tileset = crate::tileset::Tileset {
+            tile_size: 1,
+            columns: 1,
+            image: String::new(),
+            tiles: vec![],
+        };
+        let atlas = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut renderer = Renderer::new(device, queue, format, &tileset, &atlas, (0, 0, 0));
+        // Two chunks: 2049 tiles across, 3 down.
+        let bounds = Bounds {
+            x: 0,
+            y: 0,
+            width: CHUNK + 1,
+            height: 3,
+        };
+        let count = usize::try_from(bounds.width * bounds.height).unwrap();
+        let mut keys: Vec<Key> = (0..count)
+            .map(|i| crate::key(u16::try_from(i % 3).unwrap()))
+            .collect();
+        renderer.upload(bounds, &keys);
+        for round in 0..4u16 {
+            let changed: Vec<usize> = (0..count)
+                .filter(|i| i % 7 == usize::from(round))
+                .chain([count - 1])
+                .collect();
+            for &i in &changed {
+                keys[i] = crate::key(5 + round);
+            }
+            renderer.update(&keys, &changed);
+            for gpu in &renderer.chunks {
+                let fresh = chain(
+                    gpu.chunk.width,
+                    gpu.chunk.height,
+                    cut(&keys, bounds.width, gpu.chunk),
+                );
+                assert_eq!(gpu.chain, fresh, "round {round}");
+            }
+        }
+        renderer.update(&keys, &[]);
+        renderer.update(&keys, &[usize::MAX]);
+    }
 
     #[test]
     fn converts_srgb_to_linear_light() {

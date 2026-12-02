@@ -8,6 +8,7 @@ use crate::tileset::Tileset;
 use crate::{Key, key};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
+use std::collections::BTreeMap;
 
 /// The tiles a scene covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,25 +37,36 @@ struct Rule {
 struct Drawn {
     slot: u32,
     rule: usize,
-    at: (i32, i32),
+    tile: usize,
 }
 
-/// A wire: its tiles and the entity whose level lights it.
+/// A signal source and every wire tile it lights, once per wire.
 #[derive(Clone, Debug)]
-struct Wire {
-    source: Entity,
-    tiles: Vec<(i32, i32)>,
+struct Source {
+    entity: Entity,
+    tiles: Vec<usize>,
 }
 
-/// A world's drawing: what is where, and how to read its levels.
+/// A world's drawing: what is where, how to read its levels, and the keys
+/// of the last state seen, updated tile by tile.
 #[derive(Clone, Debug)]
 pub struct Scene {
     bounds: Bounds,
     rules: Vec<Rule>,
     drawn: Vec<Drawn>,
     rule_of_slot: Vec<Option<usize>>,
-    wires: Vec<Wire>,
+    sources: Vec<Source>,
     wire_tiles: (u16, u16),
+    /// Wires crossing each tile.
+    wired: Vec<u32>,
+    /// The entity drawn on each tile, which hides wires there.
+    cover: Vec<Option<usize>>,
+    /// Lit wires crossing each tile.
+    lit: Vec<u32>,
+    source_lit: Vec<bool>,
+    drawn_on: Vec<bool>,
+    keys: Vec<Key>,
+    fresh: bool,
 }
 
 /// Why a world could not be drawn with an appearance.
@@ -130,7 +142,7 @@ impl Scene {
             });
             if let Some(rule) = rule {
                 rule_of_slot[usize::try_from(slot).unwrap_or(usize::MAX)] = Some(rule);
-                drawn.push(Drawn { slot, rule, at });
+                drawn.push((slot, rule, at));
             }
         }
         let mut wires = Vec::new();
@@ -145,25 +157,65 @@ impl Scene {
                     let entity =
                         Entity::from_words([words[offset], words[offset.saturating_add(1)]]);
                     if let (Some(to), Some(from)) = (position(slot), position(entity.slot)) {
-                        wires.push(Wire {
-                            source: entity,
-                            tiles: path(from, to),
-                        });
+                        wires.push((entity, path(from, to)));
                     }
                 }
             }
         }
-        let points = drawn
-            .iter()
-            .map(|d| d.at)
-            .chain(wires.iter().flat_map(|w| w.tiles.iter().copied()));
+        let points = drawn.iter().map(|d: &(u32, usize, (i32, i32))| d.2).chain(
+            wires
+                .iter()
+                .flat_map(|w: &(Entity, Vec<(i32, i32)>)| w.1.iter().copied()),
+        );
+        let bounds = bounds(points);
+        let width = usize::try_from(bounds.width).unwrap_or(0);
+        let tiles = width.saturating_mul(usize::try_from(bounds.height).unwrap_or(0));
+        // Every drawn tile and wire tile is inside the bounds, which are
+        // computed from them.
+        let index = |(x, y): (i32, i32)| {
+            let column = usize::try_from(x.saturating_sub(bounds.x)).unwrap_or(0);
+            let row = usize::try_from(y.saturating_sub(bounds.y)).unwrap_or(0);
+            row.saturating_mul(width).saturating_add(column)
+        };
+        let drawn: Vec<Drawn> = drawn
+            .into_iter()
+            .map(|(slot, rule, at)| Drawn {
+                slot,
+                rule,
+                tile: index(at),
+            })
+            .collect();
+        let mut by_source: BTreeMap<Entity, Vec<usize>> = BTreeMap::new();
+        let mut wired = vec![0u32; tiles];
+        for (source, path) in wires {
+            for tile in path {
+                let tile = index(tile);
+                wired[tile] = wired[tile].saturating_add(1);
+                by_source.entry(source).or_default().push(tile);
+            }
+        }
+        let mut cover = vec![None; tiles];
+        for (i, entity) in drawn.iter().enumerate() {
+            cover[entity.tile] = Some(i);
+        }
+        let sources: Vec<Source> = by_source
+            .into_iter()
+            .map(|(entity, tiles)| Source { entity, tiles })
+            .collect();
         Ok(Self {
-            bounds: bounds(points),
+            bounds,
             rules,
-            drawn,
             rule_of_slot,
-            wires,
             wire_tiles,
+            lit: vec![0; tiles],
+            source_lit: vec![false; sources.len()],
+            drawn_on: vec![false; drawn.len()],
+            keys: vec![key(0); tiles],
+            wired,
+            cover,
+            sources,
+            drawn,
+            fresh: true,
         })
     }
 
@@ -181,46 +233,77 @@ impl Scene {
             .is_some_and(|words| words.get(rule.field).is_some_and(|&word| word != 0))
     }
 
-    /// The keys of the current state, row by row. Wires are drawn first
-    /// and entities over them; a tile on several wires is lit if any is.
-    #[must_use]
-    pub fn keys(&self, world: &World) -> Vec<Key> {
-        let width = usize::try_from(self.bounds.width).unwrap_or(0);
-        let height = usize::try_from(self.bounds.height).unwrap_or(0);
-        let mut keys = vec![key(0); width.saturating_mul(height)];
-        // Every drawn tile and wire tile is inside the bounds, which are
-        // computed from them.
-        let index = |(x, y): (i32, i32)| {
-            let column = usize::try_from(x.saturating_sub(self.bounds.x)).unwrap_or(0);
-            let row = usize::try_from(y.saturating_sub(self.bounds.y)).unwrap_or(0);
-            row.saturating_mul(width).saturating_add(column)
-        };
+    fn source_level(&self, world: &World, entity: Entity) -> bool {
+        world.entities().is_alive(entity)
+            && self
+                .rule_of_slot
+                .get(usize::try_from(entity.slot).unwrap_or(usize::MAX))
+                .copied()
+                .flatten()
+                .is_some_and(|rule| self.level(world, entity.slot, rule))
+    }
+
+    fn tile_key(&self, tile: usize) -> Key {
         let (off, on) = self.wire_tiles;
-        for wire in &self.wires {
-            let lit = world.entities().is_alive(wire.source)
-                && self
-                    .rule_of_slot
-                    .get(usize::try_from(wire.source.slot).unwrap_or(usize::MAX))
-                    .copied()
-                    .flatten()
-                    .is_some_and(|rule| self.level(world, wire.source.slot, rule));
-            for &tile in &wire.tiles {
-                let i = index(tile);
-                if lit || keys[i] != key(on) {
-                    keys[i] = key(if lit { on } else { off });
+        match self.cover[tile] {
+            Some(i) => {
+                let rule = self.rules[self.drawn[i].rule];
+                key(if self.drawn_on[i] { rule.on } else { rule.off })
+            }
+            // Only tiles with an entity or a wire are ever updated.
+            None => key(if self.lit[tile] > 0 { on } else { off }),
+        }
+    }
+
+    /// Reads the current state and updates the keys of the tiles whose
+    /// entities or wires changed; returns those tiles. The first call
+    /// computes every tile. Wires are drawn under entities, and a tile on
+    /// several wires is lit if any is.
+    pub fn update(&mut self, world: &World) -> Vec<usize> {
+        let mut touched: Vec<usize> = Vec::new();
+        if self.fresh {
+            touched.extend(
+                (0..self.keys.len())
+                    .filter(|&tile| self.wired[tile] > 0 || self.cover[tile].is_some()),
+            );
+        }
+        for i in 0..self.sources.len() {
+            let lit = self.source_level(world, self.sources[i].entity);
+            if lit != self.source_lit[i] {
+                self.source_lit[i] = lit;
+                for &tile in &self.sources[i].tiles {
+                    self.lit[tile] = if lit {
+                        self.lit[tile].saturating_add(1)
+                    } else {
+                        self.lit[tile].saturating_sub(1)
+                    };
+                    touched.push(tile);
                 }
             }
         }
-        for drawn in &self.drawn {
-            let rule = self.rules[drawn.rule];
-            let tile = if self.level(world, drawn.slot, drawn.rule) {
-                rule.on
-            } else {
-                rule.off
-            };
-            keys[index(drawn.at)] = key(tile);
+        for i in 0..self.drawn.len() {
+            let on = self.level(world, self.drawn[i].slot, self.drawn[i].rule);
+            if on != self.drawn_on[i] {
+                self.drawn_on[i] = on;
+                touched.push(self.drawn[i].tile);
+            }
         }
-        keys
+        self.fresh = false;
+        touched.sort_unstable();
+        touched.dedup();
+        touched.retain(|&tile| {
+            let key = self.tile_key(tile);
+            let changed = key != self.keys[tile];
+            self.keys[tile] = key;
+            changed
+        });
+        touched
+    }
+
+    /// The keys of the last state [`Scene::update`] read, row by row.
+    #[must_use]
+    pub fn keys(&self) -> &[Key] {
+        &self.keys
     }
 }
 
@@ -349,7 +432,9 @@ mod tests {
                 height: 3
             }
         );
-        let keys = scene.keys(&world);
+        let mut scene = scene;
+        scene.update(&world);
+        let keys = scene.keys();
         let at = |x: usize, y: usize| crate::index(keys[y * 4 + x]);
         let tiles = tileset();
         assert_eq!(at(0, 0), tiles.index("nand-on").unwrap());
@@ -380,13 +465,44 @@ mod tests {
                 (input_a, dark.to_words().to_vec()),
             ])
             .unwrap();
-        let scene = Scene::new(&world, &appearance(), &tileset()).unwrap();
-        let keys = scene.keys(&world);
+        let mut scene = Scene::new(&world, &appearance(), &tileset()).unwrap();
+        scene.update(&world);
+        let keys = scene.keys();
         let wire_on = tileset().index("wire-on").unwrap();
         assert_eq!(crate::index(keys[4 + 3]), wire_on);
         assert_eq!(
             crate::index(keys[2 * 4 + 1]),
             tileset().index("wire-off").unwrap()
+        );
+    }
+
+    #[test]
+    fn updates_only_the_tiles_that_changed() {
+        let mut world = world();
+        let mut scene = Scene::new(&world, &appearance(), &tileset()).unwrap();
+        // The first update computes the gates and wire tiles.
+        assert_eq!(scene.update(&world).len(), 6);
+        assert!(scene.update(&world).is_empty());
+        // The lit gate at (0, 0) goes dark: it and its four wire tiles change.
+        let nand = world.component_id("NandOut").unwrap() as usize;
+        let slot = world.sets()[nand].view().dense_index(0).unwrap() as usize;
+        world.sets_mut()[nand].values_mut()[slot] = 0;
+        let changed = scene.update(&world);
+        assert_eq!(changed, vec![0, 1, 2, 3, 7]);
+        let tiles = tileset();
+        assert_eq!(
+            crate::index(scene.keys()[1]),
+            tiles.index("wire-off").unwrap()
+        );
+        assert_eq!(
+            crate::index(scene.keys()[0]),
+            tiles.index("nand-off").unwrap()
+        );
+        world.sets_mut()[nand].values_mut()[slot] = 1;
+        assert_eq!(scene.update(&world), vec![0, 1, 2, 3, 7]);
+        assert_eq!(
+            crate::index(scene.keys()[1]),
+            tiles.index("wire-on").unwrap()
         );
     }
 
@@ -421,10 +537,11 @@ mod tests {
         );
         let mut no_wires = appearance();
         no_wires.wires = None;
-        let scene = Scene::new(&world, &no_wires, &tileset()).unwrap();
+        let mut scene = Scene::new(&world, &no_wires, &tileset()).unwrap();
+        scene.update(&world);
         assert_eq!(
             scene
-                .keys(&world)
+                .keys()
                 .iter()
                 .filter(|k| crate::index(**k) != 0)
                 .count(),

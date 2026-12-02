@@ -79,8 +79,9 @@ fn resolve(file: &str, relative: &str) -> String {
 ///
 /// An appearance that does not fit the world, or no GPU.
 pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<Image, String> {
-    let scene = Scene::new(world, &assets.appearance, &assets.tileset)
+    let mut scene = Scene::new(world, &assets.appearance, &assets.tileset)
         .map_err(|error| format!("{error:?}"))?;
+    scene.update(world);
     let size = (options.size.0 as f32, options.size.1 as f32);
     let mut camera = Camera::fit(scene.bounds(), size);
     if let Some(zoom) = options.zoom {
@@ -89,14 +90,13 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     if let Some(center) = options.center {
         camera.center = center;
     }
-    let keys = scene.keys(world);
     let background = assets.appearance.background;
     render_offscreen(
         &assets.tileset,
         &assets.atlas,
         background,
         scene.bounds(),
-        &keys,
+        scene.keys(),
         &camera,
         options.size,
     )
@@ -124,9 +124,10 @@ impl View {
         world: &World,
         screen: (u32, u32),
     ) -> Result<Self, String> {
-        let scene = Scene::new(world, &assets.appearance, &assets.tileset)
+        let mut scene = Scene::new(world, &assets.appearance, &assets.tileset)
             .map_err(|error| format!("{error:?}"))?;
-        let renderer = Renderer::new(
+        scene.update(world);
+        let mut renderer = Renderer::new(
             device,
             queue,
             format,
@@ -134,6 +135,7 @@ impl View {
             &assets.atlas,
             assets.appearance.background,
         );
+        renderer.upload(scene.bounds(), scene.keys());
         let camera = Camera::fit(scene.bounds(), (screen.0 as f32, screen.1 as f32));
         Ok(Self {
             scene,
@@ -147,10 +149,11 @@ impl View {
         self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));
     }
 
-    /// Draws the current state of `world`.
+    /// Draws the current state of `world`, sending only the tiles that
+    /// changed since the last frame.
     pub fn draw(&mut self, world: &World, target: &wgpu::TextureView, screen: (u32, u32)) {
-        self.renderer
-            .upload(self.scene.bounds(), &self.scene.keys(world));
+        let changed = self.scene.update(world);
+        self.renderer.update(self.scene.keys(), &changed);
         self.renderer.draw(target, &self.camera, screen);
     }
 }
