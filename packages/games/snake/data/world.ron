@@ -7,9 +7,9 @@
         (
             id: "head",
             at: (20, 15),
-            components: {"SnakeHead": {"dir": Int(1), "length": Int(3), "steps": Int(0)}, "Position": {"x": X(0), "y": Y(0)}},
+            components: {"SnakeHead": {"dir": Int(1), "length": Int(3), "steps": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}},
         ),
-        (id: "food", at: (30, 15), components: {"Food": {}, "Position": {"x": X(0), "y": Y(0)}}),
+        (id: "food", at: (30, 15), components: {"Food": {}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),
     ],
     instances: [
         (id: "top", template: "wall", repeat: Some((columns: 40, rows: 1, step: (1, 0)))),

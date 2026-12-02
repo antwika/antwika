@@ -2,8 +2,9 @@
 //! direction of the arrow held (never straight back), leaving a body
 //! segment behind and dropping its oldest ones to keep its length. Food
 //! makes it a tile longer and moves to a random free tile; a wall or its
-//! own body starts it over. Settings: the field's `width` and `height`,
-//! and the `period`.
+//! own body starts it over. Everything is where its Tile says; the
+//! shared `place` draws it there (D-70). Settings: the field's `width`
+//! and `height`, and the `period`.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -21,7 +22,7 @@ use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
 use common_components::rules::{entity, held, is_held, value_mut};
-use common_components::{Food, Held, Position};
+use common_components::{Food, Held, Position, Tile};
 use components::{Segment, SnakeHead};
 use std::collections::BTreeSet;
 
@@ -54,7 +55,7 @@ impl CpuKernel for Snake {
                 return Err(1);
             };
             // The body, oldest first.
-            let mut body: Vec<(u32, u32, Position)> = Vec::new();
+            let mut body: Vec<(u32, u32, Tile)> = Vec::new();
             let orders: Vec<(u32, u32)> = segments
                 .slots
                 .iter()
@@ -65,7 +66,7 @@ impl CpuKernel for Snake {
                 let Some(value) = value_mut(positions, slot) else {
                     continue;
                 };
-                body.push((order, slot, Position::read(value)));
+                body.push((order, slot, Tile::read(value)));
             }
             body.sort_unstable_by_key(|segment| segment.0);
             for (slot, value) in heads.entries() {
@@ -73,13 +74,13 @@ impl CpuKernel for Snake {
                 let Some(position) = value_mut(positions, slot) else {
                     continue;
                 };
-                let mut at = Position::read(position);
+                let mut at = Tile::read(position);
                 let turn = (0..4u32)
                     .find(|&bit| is_held(keys, bit))
                     .filter(|&bit| bit ^ 1 != head.dir || head.length <= 1);
                 head.dir = turn.unwrap_or(head.dir).min(3);
                 let (dx, dy) = STEPS[usize::try_from(head.dir).unwrap_or(0)];
-                let next = Position {
+                let next = Tile {
                     x: at.x.saturating_add(dx),
                     y: at.y.saturating_add(dy),
                 };
@@ -97,7 +98,7 @@ impl CpuKernel for Snake {
                         length: START_LENGTH,
                         steps: 0,
                     };
-                    at = Position {
+                    at = Tile {
                         x: width / 2,
                         y: height / 2,
                     };
@@ -105,6 +106,7 @@ impl CpuKernel for Snake {
                     commands.push(PluginCommand::Spawn(vec![
                         (1, at.to_words()),
                         (2, Segment { order: head.steps }.to_words()),
+                        (3, Position { x: at.x, y: at.y }.to_words()),
                     ]));
                     head.steps = head.steps.saturating_add(1);
                     let left = at;
@@ -113,7 +115,7 @@ impl CpuKernel for Snake {
                         let Some(place) = value_mut(positions, *food_slot) else {
                             continue;
                         };
-                        if Position::read(place) != at {
+                        if Tile::read(place) != at {
                             continue;
                         }
                         head.length = head.length.saturating_add(1);
@@ -154,7 +156,7 @@ fn free_tile(
     taken: &BTreeSet<(i32, i32)>,
     (width, height): (i32, i32),
     random: impl Fn(u32) -> u32,
-) -> Option<Position> {
+) -> Option<Tile> {
     let inner = |value: u32, size: i32| {
         let span = u32::try_from(size.saturating_sub(2)).unwrap_or(1).max(1);
         i32::try_from(value.checked_rem(span).unwrap_or(0))
@@ -162,7 +164,7 @@ fn free_tile(
             .saturating_add(1)
     };
     (0..32)
-        .map(|attempt| Position {
+        .map(|attempt| Tile {
             x: inner(random(attempt), width),
             y: inner(random(attempt) >> 16, height),
         })
@@ -172,21 +174,23 @@ fn free_tile(
 static READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Food::NAME)];
 static WRITES: [FfiStr; 3] = [
     FfiStr::new(SnakeHead::NAME),
-    FfiStr::new(Position::NAME),
+    FfiStr::new(Tile::NAME),
     FfiStr::new(Segment::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 5] = [
+static SPAWNS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
+static SCHEMAS: [SchemaEntry; 6] = [
+    Position::SCHEMA,
     Held::SCHEMA,
     Food::SCHEMA,
     SnakeHead::SCHEMA,
-    Position::SCHEMA,
+    Tile::SCHEMA,
     Segment::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("snake"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Snake>,
 }];
@@ -243,7 +247,7 @@ mod tests {
         let mut writes = [
             column(SnakeHead::WORDS as u32, &[(0, &head[..]), (1, &head[..])]),
             column(
-                Position::WORDS as u32,
+                Tile::WORDS as u32,
                 &[(0, &[2, 1]), (2, &[3, 1]), (5, &[1, 1])],
             ),
             column(

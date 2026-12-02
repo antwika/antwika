@@ -1,7 +1,7 @@
 // Snake: the arrows, or W, A, S and D. It moves every six ticks.
 (
     name: "snake",
-    plugins: ["common_input", "game_snake"],
+    plugins: ["common_input", "common_systems", "game_snake"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -12,5 +12,6 @@
     systems: [
         (name: "input"),
         (name: "snake", config: {"width": 40, "height": 30, "period": 6}),
+        (name: "place"),
     ],
 )

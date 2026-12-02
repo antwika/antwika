@@ -430,6 +430,7 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let host = StaticHost::new()
         .with("common_input", common_input::descriptor)
+        .with("common_systems", common_systems::descriptor)
         .with("game_snake", game_snake::descriptor);
     let snake = "../../packages/games/snake/compositions/snake.ron";
     let session = session_at(snake, dir.path(), host);
@@ -451,11 +452,12 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
     assert_eq!(view.camera, camera);
     controls.session.run(13).unwrap();
     let head = controls.session.world().component_id("SnakeHead").unwrap();
-    let position = controls.session.world().component_id("Position").unwrap();
+    // Its tile, which place draws a tick later (D-70).
+    let tile = controls.session.world().component_id("Tile").unwrap();
     let world = controls.session.world();
     let slot = world.set(head).unwrap().slots()[0];
     assert_eq!(
-        world.set(position).unwrap().get(slot).unwrap()[1],
+        world.set(tile).unwrap().get(slot).unwrap()[1],
         13,
         "turned up"
     );

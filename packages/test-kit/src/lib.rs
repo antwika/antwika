@@ -50,7 +50,12 @@ pub fn run_system(
 ) -> Result<Vec<Command>, KernelError> {
     let generations = vec![0; usize::try_from(slots).unwrap_or(0)];
     let views: Vec<_> = reads.iter().map(SparseSet::view).collect();
-    let write_ids: Vec<u32> = (0..u32::try_from(writes.len()).unwrap_or(0)).collect();
+    // The written columns, then the components the system only spawns
+    // with, numbered in that order.
+    let ids = writes
+        .len()
+        .saturating_add(system.descriptor().spawns.len());
+    let write_ids: Vec<u32> = (0..u32::try_from(ids).unwrap_or(0)).collect();
     let input = KernelInput {
         tick: 0,
         seed: 0,
