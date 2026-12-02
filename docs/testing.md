@@ -94,3 +94,17 @@ cargo test -p antwika-domain            # one crate
 cargo xtask coverage                    # the coverage gate
 cargo xtask check                       # everything CI runs
 ```
+
+## Stress
+
+`scripts/stress.py <dwarves>` writes a copy of the colony crowded with
+as many dwarves as asked, each with all its parts and things, and a
+composition, `compositions/stress.ron`, that runs it; neither is kept in
+git. Run it with the cli in release, for as many ticks as you like, to
+see how the engine copes as the population grows:
+
+```sh
+python3 scripts/stress.py 200
+cargo run --release -p antwika-cli -- run \
+    --composition packages/games/colony/compositions/stress.ron --ticks 300
+```
