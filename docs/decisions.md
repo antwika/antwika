@@ -983,6 +983,41 @@ above; the ones that change a decision say so.
   it looks inside. Every body with eyes looks at every thing each tick,
   which costs more as things multiply.
 
+### D-79 Conserved quantities, and energy that bodies live on
+
+- **Date:** 2026-12-02
+- **Decision:** The engine holds a law of conservation, and the colony's
+  dwarves live by it.
+  - **The law.** A schema field may be `conserved: true`: a number
+    whose total over every entity the engine checks after each tick,
+    spawns and despawns included. A tick that would change the total
+    fails, with the world left as it was. So a conserved quantity is
+    never made or lost: a new thing starts with none, and a thing is
+    used up before it goes. The flag rides above the merge rule in the
+    field's kind code; merged fields, which hold a tick's contributions,
+    cannot be conserved.
+  - **Energy** is conserved. A shared `energy` system, its only writer,
+    moves it: a body burns its Upkeep, and the Exertion other systems
+    report (a step, a blow of a pick), into the earth as heat; a mouth
+    takes a bite a tick of the food it holds into its body, and food
+    left with none is eaten up; growing things draw from the earth until
+    full, unless picked. A walker low on energy walks at half pace, and
+    with none does not walk.
+  - **In the colony** hunger is no longer a need but the body below half
+    its energy. Mushrooms and the trader's meals hold energy and start
+    empty, growing from the earth; a new `sprout` system starts a
+    mushroom on open floor now and then, so the heat of the dwarves'
+    work comes back as food. A weak dwarf digs at half pace; one with no
+    energy left lies where it fell. A hungry dwarf with nothing it can
+    eat goes back to work.
+- **Why:** The owner asked that eating mean something physical, with a
+  fundamental law like conservation of energy behind it.
+- **Consequence:** A bug that makes or loses energy fails the tick at
+  once: the first run showed a meal growing in the mouth that ate it,
+  and its last energy vanishing with it. Every tick of a world with a
+  conserved field copies the world beforehand, to restore it should the
+  law be broken.
+
 ## Open questions
 
 - **The license** (D-33).
