@@ -1,10 +1,16 @@
-//! The castle defense system. Enemies come in waves from the edges and
-//! march on the castle; each that reaches it costs the castle hit points.
-//! The player moves a cursor and builds towers, which shoot bolts at the
-//! nearest enemy in range; a kill pays gold, and so does time. When the
-//! castle falls, the game starts over. Input kinds: 0 to 3 the cursor
-//! left, right, up and down, 4 build. Settings: the field's `width` and
-//! `height`; the top row is for the readouts.
+//! Castle defense. Enemies come in waves from the edges and walk to the
+//! castle; each that reaches it costs the castle hit points. The player
+//! moves a cursor and builds towers, which shoot bolts at the nearest
+//! enemy in range; a kill pays gold, and so does time. When the castle
+//! falls, the game starts over.
+//!
+//! The shared systems do the moving (D-70): `walk` leads the enemies to
+//! the castle the shortest way round the towers and the castle, which
+//! are solid, and `physics` flies the bolts, which `defense` steers at
+//! their targets through their Motors; `place` draws everything and
+//! `readout` the numbers. Input kinds: 0 to 3 the cursor left, right, up
+//! and down, 4 build. Settings: the field's `width` and `height`; the top
+//! row is for the readouts.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -18,12 +24,15 @@ pub mod components {
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
-use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn, run_kernel};
+use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::rng::random_u32;
-use common_components::rules::{arrow, entity, fx, presses, show_numbers, value_mut};
-use common_components::{Cursor, Position, Readout};
+use common_components::grid::beside;
+use common_components::rules::{arrow, entity, fx, presses, split, value_mut};
+use common_components::{
+    Body, Cursor, Destination, Motor, Number, Position, Solid, Tile, Velocity, Walker,
+};
 use components::{Bolt, Castle, Defense, Enemy, Tower};
 
 /// The castle defense kernel.
@@ -46,11 +55,19 @@ const RELOAD: u32 = 40;
 const SPAWN_GAP: u32 = 30;
 const WAVE_GAP: u32 = 180;
 
-/// Write positions, in `WRITES` order.
+/// Write positions, in `WRITES` order, then the components `defense`
+/// only spawns with, in `SPAWNS` order.
+const TOWER: u32 = 1;
 const ENEMY: u32 = 2;
 const BOLT: u32 = 3;
-const TOWER: u32 = 1;
-const POSITION: u32 = 7;
+const TILE: u32 = 6;
+const MOTOR: u32 = 7;
+const SOLID_S: u32 = 9;
+const POSITION_S: u32 = 10;
+const WALKER_S: u32 = 11;
+const DESTINATION_S: u32 = 12;
+const BODY_S: u32 = 13;
+const VELOCITY_S: u32 = 14;
 
 /// An enemy kind's ticks per step, damage to the castle, and bounty.
 fn kind(kind: u32) -> (u32, u32, u32) {
@@ -71,6 +88,7 @@ impl CpuKernel for CastleDefense {
         let width = i32::try_from(kernel.setting("width", 40)).unwrap_or(40);
         let height = i32::try_from(kernel.setting("height", 30)).unwrap_or(30);
         let presses = presses(kernel);
+        let (walkers, bodies) = (kernel.read(0), kernel.read(1));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut commands = Vec::new();
@@ -81,14 +99,12 @@ impl CpuKernel for CastleDefense {
             bolts,
             defenses,
             cursors,
-            readouts,
-            positions,
+            tiles,
+            motors,
+            numbers,
         ] = kernel.writes()
         else {
             return Err(1);
-        };
-        let at = |positions: &mut WriteColumn<'_>, slot| {
-            value_mut(positions, slot).map(|words| Position::read(words))
         };
         let (Some(state), Some(&castle_slot), Some(castle_words)) = (
             defenses.values.get_mut(..Defense::WORDS),
@@ -99,7 +115,10 @@ impl CpuKernel for CastleDefense {
         };
         let mut defense = Defense::read(state);
         let mut castle = Castle::read(castle_words);
-        let keep = at(positions, castle_slot).unwrap_or(Position {
+        let tile_of = |tiles: &mut antwika_abi::kernel::WriteColumn<'_>, slot| {
+            value_mut(tiles, slot).map(|words| Tile::read(words))
+        };
+        let keep = tile_of(tiles, castle_slot).unwrap_or(Tile {
             x: width / 2,
             y: height / 2,
         });
@@ -107,18 +126,19 @@ impl CpuKernel for CastleDefense {
             (keep.x..keep.x.saturating_add(2)).contains(&x)
                 && (keep.y..keep.y.saturating_add(2)).contains(&y)
         };
-        let mut tower_at: Vec<(u32, Position)> = towers
+        let mut tower_at: Vec<(u32, Tile)> = towers
             .slots
             .iter()
-            .filter_map(|&slot| Some((slot, at(positions, slot)?)))
+            .filter_map(|&slot| Some((slot, tile_of(tiles, slot)?)))
             .collect();
 
         // The cursor and building.
-        for (slot, value) in cursors.entries() {
-            let Some(place) = value_mut(positions, slot) else {
-                continue;
-            };
-            let mut cursor_at = Position::read(place);
+        let cursor_slots: Vec<u32> = cursors.slots.to_vec();
+        for (slot, value) in cursor_slots
+            .into_iter()
+            .zip(cursors.values.chunks_mut(Cursor::WORDS))
+        {
+            let mut cursor_at = tile_of(tiles, slot).unwrap_or(keep);
             for &press in &presses {
                 let (dx, dy) = arrow(press).unwrap_or_default();
                 cursor_at.x = cursor_at
@@ -136,13 +156,18 @@ impl CpuKernel for CastleDefense {
                     defense.gold = defense.gold.saturating_sub(cost);
                     // Built this tick: taken, and counted in the next price.
                     tower_at.push((u32::MAX, cursor_at));
+                    let (x, y) = (cursor_at.x, cursor_at.y);
                     commands.push(PluginCommand::Spawn(vec![
                         (TOWER, Tower { cooldown: 0 }.to_words()),
-                        (POSITION, cursor_at.to_words()),
+                        (TILE, cursor_at.to_words()),
+                        (SOLID_S, vec![]),
+                        (POSITION_S, Position { x, y }.to_words()),
                     ]));
                 }
             }
-            cursor_at.write(place);
+            value_mut(tiles, slot)
+                .into_iter()
+                .for_each(|words| cursor_at.write(words));
             let over_tower = tower_at.iter().any(|(_, tower)| *tower == cursor_at);
             let state = if over_tower || in_keep(cursor_at.x, cursor_at.y) {
                 1
@@ -154,52 +179,33 @@ impl CpuKernel for CastleDefense {
             Cursor { state }.write(value);
         }
 
-        // Enemies march; those that reach the castle hurt it and are gone.
-        // Slot, place, hit points and kind.
-        let mut alive: Vec<(u32, Position, u32, u32)> = Vec::new();
+        // Enemies that reached the castle hurt it and are gone. Slot,
+        // tile, hit points and kind of the rest.
+        let mut alive: Vec<(u32, Tile, u32, u32)> = Vec::new();
         for (slot, value) in enemies.entries() {
-            let mut enemy = Enemy::read(value);
-            let Some(place) = value_mut(positions, slot) else {
+            let enemy = Enemy::read(value);
+            let walker = walkers.get(slot).map_or(Walker::default(), Walker::read);
+            let at = (walker.x, walker.y);
+            let arrived = (0..2).any(|dy| {
+                (0..2).any(|dx| beside(at, (keep.x.saturating_add(dx), keep.y.saturating_add(dy))))
+            });
+            if arrived {
+                castle.hp = castle.hp.saturating_sub(kind(enemy.kind).1);
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
                 continue;
-            };
-            let mut now = Position::read(place);
-            let (period, damage, _) = kind(enemy.kind);
-            enemy.wait = enemy.wait.saturating_sub(1);
-            if enemy.wait == 0 {
-                enemy.wait = period;
-                let goal = Position {
-                    x: keep.x.saturating_add(i32::from(now.x > keep.x)),
-                    y: keep.y.saturating_add(i32::from(now.y > keep.y)),
-                };
-                let (dx, dy) = (goal.x.saturating_sub(now.x), goal.y.saturating_sub(now.y));
-                if dx.abs() >= dy.abs() {
-                    now.x = now.x.saturating_add(dx.signum())
-                } else {
-                    now.y = now.y.saturating_add(dy.signum())
-                }
-                if in_keep(now.x, now.y) {
-                    castle.hp = castle.hp.saturating_sub(damage);
-                    commands.push(PluginCommand::Despawn(entity(generations, slot)));
-                    continue;
-                }
-                now.write(place);
             }
-            enemy.write(value);
-            alive.push((slot, now, enemy.hp, enemy.kind));
+            alive.push((slot, Tile { x: at.0, y: at.1 }, enemy.hp, enemy.kind));
         }
 
         // Towers shoot at the nearest enemy in range.
         for (slot, value) in towers.entries() {
             let mut tower = Tower::read(value);
             tower.cooldown = tower.cooldown.saturating_sub(1);
-            let Some(from) = tower_at
+            let from = tower_at
                 .iter()
                 .find(|(tower_slot, _)| *tower_slot == slot)
-                .map(|(_, at)| *at)
-            else {
-                continue;
-            };
-            let distance = |to: &Position| {
+                .map_or(keep, |(_, at)| *at);
+            let distance = |to: &Tile| {
                 let (dx, dy) = (to.x.saturating_sub(from.x), to.y.saturating_sub(from.y));
                 dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
             };
@@ -211,12 +217,23 @@ impl CpuKernel for CastleDefense {
                 tower.cooldown = RELOAD;
                 let bolt = Bolt {
                     target: entity(generations, *target),
+                };
+                let body = Body {
                     x: fx(from.x),
                     y: fx(from.y),
+                    w: Fx::ZERO,
+                    h: Fx::ZERO,
+                };
+                let at = Position {
+                    x: from.x,
+                    y: from.y,
                 };
                 commands.push(PluginCommand::Spawn(vec![
                     (BOLT, bolt.to_words()),
-                    (POSITION, from.to_words()),
+                    (MOTOR, Motor::default().to_words()),
+                    (POSITION_S, at.to_words()),
+                    (BODY_S, body.to_words()),
+                    (VELOCITY_S, Velocity::default().to_words()),
                 ]));
             }
             tower.write(value);
@@ -224,7 +241,8 @@ impl CpuKernel for CastleDefense {
 
         // Bolts fly at their targets; a hit hurts, a kill pays.
         for (slot, value) in bolts.entries() {
-            let mut bolt = Bolt::read(value);
+            let bolt = Bolt::read(value);
+            let body = bodies.get(slot).map_or(Body::default(), Body::read);
             let target = alive
                 .iter_mut()
                 .find(|(enemy, _, hp, _)| *hp > 0 && entity(generations, *enemy) == bolt.target);
@@ -233,8 +251,8 @@ impl CpuKernel for CastleDefense {
                 continue;
             };
             let (dx, dy) = (
-                fx(to.x).saturating_sub(bolt.x),
-                fx(to.y).saturating_sub(bolt.y),
+                fx(to.x).saturating_sub(body.x),
+                fx(to.y).saturating_sub(body.y),
             );
             let far = dx.max(dx.saturating_neg()).max(dy).max(dy.saturating_neg());
             if far <= BOLT_SPEED {
@@ -246,30 +264,28 @@ impl CpuKernel for CastleDefense {
                 }
                 continue;
             }
-            bolt.x = bolt
-                .x
-                .saturating_add(dx.saturating_mul(BOLT_SPEED).saturating_div(far));
-            bolt.y = bolt
-                .y
-                .saturating_add(dy.saturating_mul(BOLT_SPEED).saturating_div(far));
-            bolt.write(value);
-            if let Some(place) = value_mut(positions, slot) {
-                Position {
-                    x: bolt.x.floor(),
-                    y: bolt.y.floor(),
-                }
-                .write(place);
-            }
+            let motor = Motor {
+                goal: dx.saturating_mul(BOLT_SPEED).saturating_div(far),
+                goal_y: dy.saturating_mul(BOLT_SPEED).saturating_div(far),
+                accel: Fx::ONE,
+                ..Motor::default()
+            };
+            value_mut(motors, slot)
+                .into_iter()
+                .for_each(|words| motor.write(words));
         }
 
         // Hits taken this tick.
         for (slot, value) in enemies.entries() {
-            let Some(&(_, _, hp, _)) = alive.iter().find(|(enemy, ..)| *enemy == slot) else {
-                continue;
-            };
-            let mut enemy = Enemy::read(value);
-            enemy.hp = hp;
-            enemy.write(value);
+            alive
+                .iter()
+                .find(|(enemy, ..)| *enemy == slot)
+                .into_iter()
+                .for_each(|&(_, _, hp, _)| {
+                    let mut enemy = Enemy::read(value);
+                    enemy.hp = hp;
+                    enemy.write(value);
+                });
         }
 
         // Waves, and gold for holding out.
@@ -293,23 +309,14 @@ impl CpuKernel for CastleDefense {
                 )
                 .unwrap_or(0)
             };
-            let start = match side {
-                0 => Position {
-                    x: 0,
-                    y: span(height.saturating_sub(1)).saturating_add(1),
-                },
-                1 => Position {
-                    x: width.saturating_sub(1),
-                    y: span(height.saturating_sub(1)).saturating_add(1),
-                },
-                2 => Position {
-                    x: span(width),
-                    y: 1,
-                },
-                _ => Position {
-                    x: span(width),
-                    y: height.saturating_sub(1),
-                },
+            let (x, y) = match side {
+                0 => (0, span(height.saturating_sub(1)).saturating_add(1)),
+                1 => (
+                    width.saturating_sub(1),
+                    span(height.saturating_sub(1)).saturating_add(1),
+                ),
+                2 => (span(width), 1),
+                _ => (span(width), height.saturating_sub(1)),
             };
             let wave = defense.wave;
             let hp = if orc {
@@ -317,14 +324,27 @@ impl CpuKernel for CastleDefense {
             } else {
                 wave.saturating_div(3).saturating_add(2)
             };
+            let period = kind(u32::from(orc)).0;
             let enemy = Enemy {
                 kind: u32::from(orc),
                 hp,
-                wait: kind(u32::from(orc)).0,
+            };
+            let walker = Walker {
+                x,
+                y,
+                period,
+                wait: period,
+            };
+            let goal = Destination {
+                x: keep.x,
+                y: keep.y,
+                set: true,
             };
             commands.push(PluginCommand::Spawn(vec![
                 (ENEMY, enemy.to_words()),
-                (POSITION, start.to_words()),
+                (POSITION_S, Position { x, y }.to_words()),
+                (WALKER_S, walker.to_words()),
+                (DESTINATION_S, goal.to_words()),
             ]));
         } else if remaining == 0 {
             defense.wave = defense.wave.saturating_add(1);
@@ -349,37 +369,62 @@ impl CpuKernel for CastleDefense {
         castle.write(castle_words);
         defense.write(state);
         let shown = [castle.hp, defense.gold, defense.wave, price(tower_at.len())];
-        show_numbers(readouts, positions, &shown.map(u64::from));
+        for (_, value) in numbers.entries() {
+            let mut number = Number::read(value);
+            let shows = shown
+                .get(usize::try_from(number.source).unwrap_or(usize::MAX))
+                .copied()
+                .unwrap_or(0);
+            (number.low, number.high) = split(u64::from(shows));
+            number.write(value);
+        }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
-static WRITES: [FfiStr; 8] = [
+static READS: [FfiStr; 2] = [FfiStr::new(Walker::NAME), FfiStr::new(Body::NAME)];
+static WRITES: [FfiStr; 9] = [
     FfiStr::new(Castle::NAME),
     FfiStr::new(Tower::NAME),
     FfiStr::new(Enemy::NAME),
     FfiStr::new(Bolt::NAME),
     FfiStr::new(Defense::NAME),
     FfiStr::new(Cursor::NAME),
-    FfiStr::new(Readout::NAME),
-    FfiStr::new(Position::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Motor::NAME),
+    FfiStr::new(Number::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 8] = [
+static SPAWNS: [FfiStr; 6] = [
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Position::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Destination::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+];
+static SCHEMAS: [SchemaEntry; 15] = [
     Castle::SCHEMA,
     Tower::SCHEMA,
     Enemy::SCHEMA,
     Bolt::SCHEMA,
     Defense::SCHEMA,
     Cursor::SCHEMA,
-    Readout::SCHEMA,
+    Tile::SCHEMA,
+    Motor::SCHEMA,
+    Number::SCHEMA,
+    Solid::SCHEMA,
     Position::SCHEMA,
+    Walker::SCHEMA,
+    Destination::SCHEMA,
+    Body::SCHEMA,
+    Velocity::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("defense"),
-    reads: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<CastleDefense>,
 }];
@@ -396,78 +441,30 @@ export_plugin!(PluginDescriptor {
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
-    use antwika_domain::entity::Entity;
     use antwika_host_static::load_alone;
-    use antwika_ports::system::System;
     use antwika_test_kit::{column, empty, run_system};
     use std::collections::BTreeMap;
-    use std::sync::Arc;
-
-    fn system() -> Arc<dyn System> {
-        load_alone(descriptor).unwrap().systems.remove(0)
-    }
 
     #[test]
-    fn fails_without_its_written_columns() {
-        assert!(
-            run_system(
-                system().as_ref(),
-                &[column(Position::WORDS as u32, &[])],
-                &mut [],
-                0,
-                &BTreeMap::new()
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn waits_without_a_castle() {
-        let mut writes: Vec<_> = empty(&[
+    fn fails_without_its_written_columns_and_waits_for_a_castle() {
+        let system = load_alone(descriptor).unwrap().systems.remove(0);
+        let reads = [
+            column(Walker::WORDS as u32, &[]),
+            column(Body::WORDS as u32, &[]),
+        ];
+        assert!(run_system(system.as_ref(), &reads, &mut [], 0, &BTreeMap::new()).is_err());
+        let mut writes = empty(&[
             Castle::WORDS,
             Tower::WORDS,
             Enemy::WORDS,
             Bolt::WORDS,
             Defense::WORDS,
             Cursor::WORDS,
-            Readout::WORDS,
-            Position::WORDS,
+            Tile::WORDS,
+            Motor::WORDS,
+            Number::WORDS,
         ]);
-        assert!(run_system(system().as_ref(), &[], &mut writes, 0, &BTreeMap::new()).is_ok());
-    }
-
-    #[test]
-    fn plays_on_without_positions() {
-        let bolt = |target: Entity| {
-            let mut words = [0; Bolt::WORDS];
-            Bolt {
-                target,
-                x: Fx::ZERO,
-                y: Fx::ZERO,
-            }
-            .write(&mut words);
-            words
-        };
-        let (dead, alive) = (bolt(Entity::new(9, 0)), bolt(Entity::new(8, 0)));
-        // Castle 0, cursor 2, enemy 3, tower 4, bolt 7 and readout 6 have
-        // no position; bolt 5 aims at nothing; bolt 7 at enemy 8.
-        let mut writes = [
-            column(Castle::WORDS as u32, &[(0, &[5])]),
-            column(Tower::WORDS as u32, &[(4, &[0])]),
-            column(Enemy::WORDS as u32, &[(3, &[0, 2, 1]), (8, &[0, 2, 9])]),
-            column(Bolt::WORDS as u32, &[(5, &dead), (7, &alive)]),
-            column(Defense::WORDS as u32, &[(1, &[0, 1, 0, 9])]),
-            column(Cursor::WORDS as u32, &[(2, &[0])]),
-            column(Readout::WORDS as u32, &[(6, &[0, 0])]),
-            column(Position::WORDS as u32, &[(8, &[5, 5])]),
-        ];
-        let commands =
-            run_system(system().as_ref(), &[], &mut writes, 10, &BTreeMap::new()).unwrap();
-        assert!(
-            commands.contains(&antwika_domain::command::Command::Despawn(Entity::new(
-                5, 0
-            )))
-        );
-        assert_ne!(writes[3].get(7).unwrap()[2], 0, "bolt 7 moved");
+        run_system(system.as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+        assert_eq!(price(2), 30);
     }
 }

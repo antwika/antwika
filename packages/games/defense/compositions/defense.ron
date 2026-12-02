@@ -2,7 +2,7 @@
 // builds a tower there.
 (
     name: "defense",
-    plugins: ["game_defense"],
+    plugins: ["common_systems", "game_defense"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -11,5 +11,11 @@
     seed: 1,
     input_maps: ["../../common/data/inputs/directions.ron"],
     inputs: {"Space": 4},
-    systems: [(name: "defense", config: {"width": 40, "height": 30})],
+    systems: [
+        (name: "defense", config: {"width": 40, "height": 30}),
+        (name: "walk", config: {"width": 40, "height": 30}),
+        (name: "physics"),
+        (name: "place"),
+        (name: "readout"),
+    ],
 )

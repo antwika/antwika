@@ -5,7 +5,14 @@ use super::*;
 fn towers(world: &World) -> Vec<(i32, i32)> {
     let mut at: Vec<_> = values(world, "Tower")
         .iter()
-        .map(|(slot, _)| position(world, *slot))
+        .map(|(slot, _)| {
+            let tile = values(world, "Tile")
+                .into_iter()
+                .find(|(at, _)| at == slot)
+                .unwrap()
+                .1;
+            (tile[0] as i32, tile[1] as i32)
+        })
         .collect();
     at.sort();
     at
@@ -18,7 +25,11 @@ fn with_towers(at: &[(i32, i32)]) -> String {
         .iter()
         .enumerate()
         .map(|(i, &(x, y))| {
-            entity_at(&format!("t{i}"), (x as usize, y as usize), r#""Tower": {}"#) + ","
+            entity_at(
+                &format!("t{i}"),
+                (x as usize, y as usize),
+                r#""Tower": {}, "Tile": {"x": X(0), "y": Y(0)}, "Solid": {}"#,
+            ) + ","
         })
         .collect();
     std::fs::read_to_string(path).unwrap().replace(

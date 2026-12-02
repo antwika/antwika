@@ -128,25 +128,30 @@ impl CpuKernel for Physics {
         };
         for (slot, value) in bodies.entries() {
             let mut body = Body::read(value);
-            let (Some(velocity_words), Some(contact_words)) =
-                (value_mut(velocities, slot), value_mut(contacts, slot))
-            else {
+            let Some(velocity_words) = value_mut(velocities, slot) else {
                 continue;
             };
+            // A body without a Contact passes through solid tiles.
+            let contact_words = value_mut(contacts, slot);
+            let collides = contact_words.is_some();
             let mut velocity = Velocity::read(velocity_words);
             let forces = Forces {
                 motor: motors.get(slot).map_or(Motor::default(), Motor::read),
                 kick: kicks.get(slot).map_or(Kick::default(), Kick::read),
                 gravity: gravities.get(slot).map(Gravity::read),
                 bouncy: bouncies.get(slot).is_some(),
-                floor: Contact::read(contact_words).floor,
+                floor: contact_words
+                    .as_deref()
+                    .is_some_and(|words| Contact::read(words).floor),
             };
             let contact = step(&mut body, &mut velocity, &forces, |x, y| {
-                solid.contains(&(x, y))
+                collides && solid.contains(&(x, y))
             });
             body.write(value);
             velocity.write(velocity_words);
-            contact.write(contact_words);
+            contact_words
+                .into_iter()
+                .for_each(|words| contact.write(words));
         }
         Ok(())
     }
@@ -277,10 +282,14 @@ mod tests {
         }
         .to_words();
         // A floor tile at (0, 3). Body 0 stands on it and jumps, its jump
-        // cut short; 1 falls onto it; 2 has no velocity.
+        // cut short; 1 falls onto it; 2 has no velocity; 3, without a
+        // Contact, falls through it.
         let reads = [
             column(Motor::WORDS as u32, &[(0, &jump)]),
-            column(Gravity::WORDS as u32, &[(0, &gravity), (1, &gravity)]),
+            column(
+                Gravity::WORDS as u32,
+                &[(0, &gravity), (1, &gravity), (3, &gravity)],
+            ),
             column(Solid::WORDS as u32, &[(9, &[])]),
             column(Tile::WORDS as u32, &[(9, &Tile { x: 0, y: 3 }.to_words())]),
             column(2, &[]),
@@ -290,9 +299,12 @@ mod tests {
         let mut writes = [
             column(
                 Body::WORDS as u32,
-                &[(0, &body(2)), (1, &body(2)), (2, &body(0))],
+                &[(0, &body(2)), (1, &body(2)), (2, &body(0)), (3, &body(2))],
             ),
-            column(Velocity::WORDS as u32, &[(0, &still), (1, &still)]),
+            column(
+                Velocity::WORDS as u32,
+                &[(0, &still), (1, &still), (3, &still)],
+            ),
             column(Contact::WORDS as u32, &[(0, &on_floor), (1, &on_floor)]),
         ];
         run_system(system.as_ref(), &reads, &mut writes, 10, &BTreeMap::new()).unwrap();
@@ -300,5 +312,6 @@ mod tests {
         assert_eq!(velocity(0), Fx::ZERO, "cut to a quarter up, a quarter down");
         assert_eq!(velocity(1), Fx::ZERO, "stopped by the floor");
         assert!(Contact::read(writes[2].get(1).unwrap()).floor);
+        assert_eq!(velocity(3), Fx::from_bits(1 << 14), "nothing stopped it");
     }
 }
