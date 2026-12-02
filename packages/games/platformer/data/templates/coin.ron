@@ -1,5 +1,5 @@
-// A coin in a platformer level.
+// A coin in a platformer level, hidden once taken.
 (
     name: "coin",
-    entities: [(id: "coin", components: {"Coin": {}, "Level": {}, "Position": {"x": X(0), "y": Y(0)}})],
+    entities: [(id: "coin", components: {"Coin": {}, "Hide": {}, "Tile": {"x": X(0), "y": Y(0)}, "Scrolls": {}, "Position": {"x": X(0), "y": Y(0)}})],
 )

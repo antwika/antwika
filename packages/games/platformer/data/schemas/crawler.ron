@@ -1,9 +1,8 @@
 // A beetle that walks a platformer level, turning at walls and ledges:
-// its left edge and top and its speed, in tiles as fixed point; `state`
-// 0 asleep until it comes into view, 1 walking, 2 squashed, 3 gone;
-// `timer` counts down a squashed beetle; `look` is how it is drawn (0
-// and 1 the two steps, 2 squashed).
-(name: "Crawler", version: 1, fields: [
-    (name: "x", kind: Fx), (name: "y", kind: Fx), (name: "vx", kind: Fx), (name: "vy", kind: Fx),
-    (name: "state", kind: U32), (name: "timer", kind: U32), (name: "look", kind: U32),
+// `state` 0 asleep until it comes into view, 1 walking, 2 squashed;
+// `timer` counts down a squashed beetle; `look` is how it is drawn (0 and
+// 1 the two steps, 2 squashed); `dir` 0 left, 1 right. Its Body and the
+// rest are the shared physics' (D-70).
+(name: "Crawler", version: 2, fields: [
+    (name: "state", kind: U32), (name: "timer", kind: U32), (name: "look", kind: U32), (name: "dir", kind: U32),
 ])

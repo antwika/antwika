@@ -1,8 +1,10 @@
 // The platformer: the left and right arrows (or A and D) run, the up
-// arrow, W or Space jumps.
+// arrow, W or Space jumps. The game's `play` decides; the shared systems
+// move the bodies, follow the hero, place everything and show the
+// numbers (D-70).
 (
     name: "platformer",
-    plugins: ["common_input", "game_platformer"],
+    plugins: ["common_input", "common_systems", "game_platformer"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
     templates: ["../../common/data/templates", "../data/templates"],
     appearance: Some("../data/appearance.ron"),
@@ -13,6 +15,10 @@
     inputs: {"Space": 2},
     systems: [
         (name: "input"),
-        (name: "platformer", config: {"view": 32}),
+        (name: "play", config: {"view": 32}),
+        (name: "physics"),
+        (name: "camera", config: {"view": 32, "lead": 10, "width": 160}),
+        (name: "place"),
+        (name: "readout"),
     ],
 )

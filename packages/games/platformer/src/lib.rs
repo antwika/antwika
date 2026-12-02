@@ -1,12 +1,17 @@
 //! The platformer: a hero runs and jumps through a level wider than the
-//! view, which scrolls to keep the hero in sight. Coins and crates with a
-//! coin in them are there for the taking; beetles walk the level and
-//! hurt the hero unless stomped from above; falling off the level hurts
-//! too. A hurt hero loses a life and the level starts over; with no lives
-//! left, so does the game. Touching the goal clears the level, which
-//! starts over with the coins kept. Every entity with a `Level` scrolls:
-//! the system writes where the view shows it (D-65). Input kinds: 0 left,
-//! 1 right, 2 jump. Settings: the `view`'s width in tiles.
+//! view. Coins and crates with a coin in them are there for the taking;
+//! beetles walk the level and hurt the hero unless stomped from above;
+//! falling off the level hurts too. A hurt hero loses a life and the
+//! level starts over; with no lives left, so does the game. Touching the
+//! goal clears the level, which starts over with the coins kept.
+//!
+//! The game's one system, `play`, decides (D-70): it drives the hero
+//! from the keys and the beetles by their rules through their Motors,
+//! and keeps coins, crates, lives and the score. The shared systems do
+//! the rest: `physics` moves the bodies, `camera` follows the hero,
+//! `place` draws everything where the view shows it and `readout` the
+//! numbers. Input kinds: 0 left, 1 right, 2 jump. Settings of `play`:
+//! the `view`'s width in tiles.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -18,33 +23,37 @@ pub mod components {
     include!(concat!(env!("OUT_DIR"), "/components.rs"));
 }
 
+use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
-use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
+use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
-use common_components::rules::{
-    held, homes, is_held, record_homes, show_numbers, toward, value_mut,
+use antwika_domain::storage::ColumnRef;
+use common_components::rules::{entity, held, is_held, split, value_mut};
+use common_components::{
+    Body, Contact, Follow, Gravity, Held, Hide, Motor, Number, Position, Scrolls, Solid, Tile,
+    Velocity, View,
 };
-use common_components::{Held, Level, Position, Readout};
-use components::{Block, Coin, Crawler, Goal, Hero, Platformer};
+use components::{Block, Coin, Crawler, Goal, Hero, Platformer, Start};
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-/// The platformer kernel.
-pub struct Platform;
+/// The platformer's kernel.
+pub struct Play;
 
 /// Phases.
 const PLAYING: u32 = 0;
 const HURT: u32 = 1;
 const CLEARED: u32 = 2;
-/// Crawler states.
+/// Beetle states.
 const ASLEEP: u32 = 0;
 const WALKING: u32 = 1;
 const SQUASHED: u32 = 2;
-const GONE: u32 = 3;
 /// Block kinds that change.
 const CRATE: u32 = 3;
 const SPENT: u32 = 4;
+/// What starts where.
+const HERO: u32 = 0;
 
 const LIVES: u32 = 3;
 /// Ticks hurt, cheering, and a squashed beetle stays.
@@ -53,8 +62,6 @@ const CLEAR_TICKS: u32 = 120;
 const SQUASH_TICKS: u32 = 30;
 /// Below this row a body has fallen off the level.
 const BOTTOM: i32 = 18;
-/// Where hidden things are drawn: above the view.
-const HIDDEN: i32 = -1000;
 
 /// Speeds in tiles a tick, and sizes in tiles, as fixed point.
 const ACCEL: Fx = Fx::from_bits(819);
@@ -62,107 +69,99 @@ const FRICTION: Fx = Fx::from_bits(1311);
 const MAX_RUN: Fx = Fx::from_bits(9830);
 const GRAVITY: Fx = Fx::from_bits(1573);
 const MAX_FALL: Fx = Fx::from_bits(29491);
-const JUMP: Fx = Fx::from_bits(-27525);
+const JUMP: Fx = Fx::from_bits(27525);
 /// A jump let go of early rises no faster than this.
-const CUT: Fx = Fx::from_bits(-7864);
-const BOUNCE: Fx = Fx::from_bits(-19661);
+const CUT: Fx = Fx::from_bits(7864);
+const BOUNCE: Fx = Fx::from_bits(19661);
 const CRAWL: Fx = Fx::from_bits(2294);
-const HERO_W: Fx = Fx::from_bits(49152);
-const HERO_H: Fx = Fx::from_bits(61440);
-const CRAWLER_W: Fx = Fx::from_bits(57344);
-const CRAWLER_H: Fx = Fx::from_bits(49152);
+const HERO_SIZE: (Fx, Fx) = (Fx::from_bits(49152), Fx::from_bits(61440));
+const CRAWLER_SIZE: (Fx, Fx) = (Fx::from_bits(57344), Fx::from_bits(49152));
 const HALF: Fx = Fx::from_bits(1 << 15);
 const EPSILON: Fx = Fx::from_bits(1);
 
-/// A moving box: its left edge, top, speed and size.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Body {
-    x: Fx,
-    y: Fx,
-    vx: Fx,
-    vy: Fx,
-    w: Fx,
-    h: Fx,
-}
-
-impl Body {
-    fn overlaps(&self, x: Fx, y: Fx, w: Fx, h: Fx) -> bool {
-        self.x < x.saturating_add(w)
-            && x < self.x.saturating_add(self.w)
-            && self.y < y.saturating_add(h)
-            && y < self.y.saturating_add(self.h)
-    }
-
-    /// The tile it is drawn on: the one under its middle.
-    fn tile(&self) -> (i32, i32) {
-        (
-            self.x
-                .saturating_add(self.w.saturating_div(Fx::from_int(2)))
-                .floor(),
-            self.y
-                .saturating_add(self.h.saturating_div(Fx::from_int(2)))
-                .floor(),
-        )
-    }
-}
-
-/// What a body ran into while moving.
-#[derive(Debug, Default, PartialEq)]
-struct Hits {
-    side: bool,
-    floor: bool,
-    /// The row of tiles hit from below, if any.
-    ceiling: Option<i32>,
-}
+/// Write positions, in `WRITES` order, then the components `play` only
+/// spawns with, in `SPAWNS` order.
+const HERO_W: u32 = 0;
+const CRAWLER_W: u32 = 1;
+const MOTOR_W: u32 = 2;
+const BODY_S: u32 = 8;
+const VELOCITY_S: u32 = 9;
+const CONTACT_S: u32 = 10;
+const GRAVITY_S: u32 = 11;
+const POSITION_S: u32 = 12;
+const SCROLLS_S: u32 = 13;
+const FOLLOW_S: u32 = 14;
 
 /// The tiles a span from `from`, `size` long, covers.
 fn span(from: Fx, size: Fx) -> RangeInclusive<i32> {
     from.floor()..=from.saturating_add(size).saturating_sub(EPSILON).floor()
 }
 
-/// Moves `at` by `speed` along one axis, stopping it against the first
-/// line of tiles `blocked` says is solid; returns that line.
-fn advance(at: &mut Fx, speed: &mut Fx, size: Fx, blocked: impl Fn(i32) -> bool) -> Option<i32> {
-    *at = at.saturating_add(*speed);
-    let ahead = *speed > Fx::ZERO;
-    let line = if ahead {
-        at.saturating_add(size).saturating_sub(EPSILON).floor()
-    } else {
-        at.floor()
-    };
-    if *speed == Fx::ZERO || !blocked(line) {
-        return None;
-    }
-    *at = if ahead {
-        Fx::from_int(line).saturating_sub(size)
-    } else {
-        Fx::from_int(line.saturating_add(1))
-    };
-    *speed = Fx::ZERO;
-    Some(line)
+/// Whether two bodies overlap.
+fn overlap(a: &Body, b: &Body) -> bool {
+    a.x < b.x.saturating_add(b.w)
+        && b.x < a.x.saturating_add(a.w)
+        && a.y < b.y.saturating_add(b.h)
+        && b.y < a.y.saturating_add(a.h)
 }
 
-/// Moves a body across, then up or down, stopping it at solid tiles.
-fn step(body: &mut Body, solid: impl Fn(i32, i32) -> bool) -> Hits {
-    let (y, h) = (body.y, body.h);
-    let side = advance(&mut body.x, &mut body.vx, body.w, |column| {
-        span(y, h).any(|row| solid(column, row))
-    })
-    .is_some();
-    let (x, w, falling) = (body.x, body.w, body.vy > Fx::ZERO);
-    let stop = advance(&mut body.y, &mut body.vy, body.h, |row| {
-        span(x, w).any(|column| solid(column, row))
-    });
-    Hits {
-        side,
-        floor: falling && stop.is_some(),
-        ceiling: stop.filter(|_| !falling),
+/// A tile as a body.
+fn tile_body((x, y): (i32, i32)) -> Body {
+    Body {
+        x: Fx::from_int(x),
+        y: Fx::from_int(y),
+        w: Fx::ONE,
+        h: Fx::ONE,
     }
 }
 
-/// One tick of the hero's running and jumping; returns the row of tiles
-/// it hit its head on, if any.
-fn move_hero(hero: &mut Hero, keys: u32, solid: impl Fn(i32, i32) -> bool) -> Option<i32> {
+/// Where the entities of `slots` are, by their Tile.
+fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
+    slots
+        .iter()
+        .filter_map(|&slot| {
+            let tile = Tile::read(tiles.get(slot)?);
+            Some((slot, (tile.x, tile.y)))
+        })
+        .collect()
+}
+
+/// What makes a body that moves: standing on the floor of `tile`.
+fn mover(tile: (i32, i32), (w, h): (Fx, Fx)) -> Vec<(u32, Vec<u32>)> {
+    let body = Body {
+        x: Fx::from_int(tile.0),
+        y: Fx::from_int(tile.1.saturating_add(1)).saturating_sub(h),
+        w,
+        h,
+    };
+    vec![
+        (MOTOR_W, Motor::default().to_words()),
+        (BODY_S, body.to_words()),
+        (VELOCITY_S, Velocity::default().to_words()),
+        (CONTACT_S, Contact::default().to_words()),
+        (
+            GRAVITY_S,
+            Gravity {
+                pull: GRAVITY,
+                max: MAX_FALL,
+            }
+            .to_words(),
+        ),
+        (
+            POSITION_S,
+            Position {
+                x: tile.0,
+                y: tile.1,
+            }
+            .to_words(),
+        ),
+        (SCROLLS_S, vec![]),
+    ]
+}
+
+/// The hero's motor for the keys held: running, and a jump on a fresh
+/// press, cut short when let go.
+fn drive(hero: &mut Hero, keys: u32) -> Motor {
     let (left, right, jump) = (is_held(keys, 0), is_held(keys, 1), is_held(keys, 2));
     let goal = match (left, right) {
         (true, false) => MAX_RUN.saturating_neg(),
@@ -172,225 +171,240 @@ fn move_hero(hero: &mut Hero, keys: u32, solid: impl Fn(i32, i32) -> bool) -> Op
     if goal != Fx::ZERO {
         hero.facing = u32::from(left);
     }
-    let by = if goal == Fx::ZERO { FRICTION } else { ACCEL };
-    hero.vx = toward(hero.vx, goal, by);
-    if jump && hero.jumping == 0 && hero.ground == 1 {
-        hero.vy = JUMP;
-    }
-    if !jump && hero.vy < CUT {
-        hero.vy = CUT;
-    }
+    let fresh = jump && hero.jumping == 0;
     hero.jumping = u32::from(jump);
-    let mut body = Body {
-        x: hero.x,
-        y: hero.y,
-        vx: hero.vx,
-        vy: hero.vy.saturating_add(GRAVITY).min(MAX_FALL),
-        w: HERO_W,
-        h: HERO_H,
-    };
-    let hits = step(&mut body, solid);
-    (hero.x, hero.y, hero.vx, hero.vy) = (body.x, body.y, body.vx, body.vy);
-    hero.ground = u32::from(hits.floor);
-    hits.ceiling
-}
-
-/// One tick of a walking beetle: it turns at walls and ledges.
-fn crawl(crawler: &mut Crawler, solid: impl Fn(i32, i32) -> bool) {
-    let going = crawler.vx;
-    let mut body = Body {
-        x: crawler.x,
-        y: crawler.y,
-        vx: going,
-        vy: crawler.vy.saturating_add(GRAVITY).min(MAX_FALL),
-        w: CRAWLER_W,
-        h: CRAWLER_H,
-    };
-    let hits = step(&mut body, &solid);
-    let ahead = if going > Fx::ZERO {
-        body.x.saturating_add(CRAWLER_W)
-    } else {
-        body.x.saturating_sub(EPSILON)
-    }
-    .floor();
-    let below = body.y.saturating_add(CRAWLER_H).floor();
-    if hits.side || (hits.floor && !solid(ahead, below)) {
-        body.vx = going.saturating_neg();
-    }
-    (crawler.x, crawler.y, crawler.vx, crawler.vy) = (body.x, body.y, body.vx, body.vy);
-}
-
-fn hero_body(hero: &Hero) -> Body {
-    Body {
-        x: hero.x,
-        y: hero.y,
-        vx: hero.vx,
-        vy: hero.vy,
-        w: HERO_W,
-        h: HERO_H,
+    Motor {
+        goal,
+        accel: if goal == Fx::ZERO { FRICTION } else { ACCEL },
+        jump: if fresh { JUMP } else { Fx::ZERO },
+        cut: if jump { Fx::ZERO } else { CUT },
+        launch: Fx::ZERO,
     }
 }
 
-fn crawler_body(crawler: &Crawler) -> Body {
-    Body {
-        x: crawler.x,
-        y: crawler.y,
-        vx: crawler.vx,
-        vy: crawler.vy,
-        w: CRAWLER_W,
-        h: CRAWLER_H,
+/// A motor that stops at once.
+fn halt() -> Motor {
+    Motor {
+        accel: Fx::ONE,
+        ..Motor::default()
     }
 }
 
-/// A tile's corner as fixed point.
-fn corner((x, y): (i32, i32)) -> (Fx, Fx) {
-    (Fx::from_int(x), Fx::from_int(y))
+/// What `play` sees of a moving thing; empty, it is nowhere and touches
+/// nothing.
+#[derive(Default)]
+struct Mover {
+    body: Body,
+    velocity: Velocity,
+    contact: Contact,
 }
 
-/// Where a body of height `h` stands on the floor of its home tile.
-fn standing((x, y): (i32, i32), h: Fx) -> (Fx, Fx) {
-    (
-        Fx::from_int(x),
-        Fx::from_int(y.saturating_add(1)).saturating_sub(h),
-    )
-}
-
-impl CpuKernel for Platform {
+impl CpuKernel for Play {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let view = i32::try_from(kernel.setting("view", 32)).unwrap_or(32);
+        let view_width = i32::try_from(kernel.setting("view", 32)).unwrap_or(32);
         let keys = held(kernel.read(0));
-        let goals = kernel.read(1).slots.to_vec();
+        let (bodies, velocities, contacts) = (kernel.read(1), kernel.read(2), kernel.read(3));
+        let (tiles, solids, goals, starts) = (
+            kernel.read(4),
+            kernel.read(5),
+            kernel.read(6),
+            kernel.read(7),
+        );
+        let view = kernel
+            .read(8)
+            .value_at(0)
+            .map_or(View::default(), View::read);
+        let generations = kernel.generations();
         let tick = kernel.tick();
+        let mover_at = |slot: u32| {
+            Some(Mover {
+                body: Body::read(bodies.get(slot)?),
+                velocity: Velocity::read(velocities.get(slot)?),
+                contact: Contact::read(contacts.get(slot)?),
+            })
+        };
+        let solid: BTreeMap<(i32, i32), u32> = tiles_of(solids.slots, tiles)
+            .into_iter()
+            .map(|(slot, tile)| (tile, slot))
+            .collect();
+        let is_solid = |tile: (i32, i32)| solid.contains_key(&tile);
+        let goal_tiles: Vec<(i32, i32)> = tiles_of(goals.slots, tiles)
+            .into_iter()
+            .map(|(_, tile)| tile)
+            .collect();
+        let start_tiles: Vec<(u32, (i32, i32))> = tiles_of(starts.slots, tiles)
+            .into_iter()
+            .map(|(slot, tile)| (starts.get(slot).map_or(HERO, |w| Start::read(w).kind), tile))
+            .collect();
         let [
             heroes,
             crawlers,
-            blocks,
+            motors,
             coins,
+            blocks,
+            hides,
             games,
-            levels,
-            positions,
-            readouts,
+            numbers,
         ] = kernel.writes()
         else {
             return Err(1);
         };
-        let (Some(state), Some(hero_words), Some(&hero_slot)) = (
-            games.values.get_mut(..Platformer::WORDS),
-            heroes.values.get_mut(..Hero::WORDS),
-            heroes.slots.first(),
-        ) else {
+        let Some(state) = games.values.get_mut(..Platformer::WORDS) else {
             return Ok(());
         };
         let mut game = Platformer::read(state);
-        let mut hero = Hero::read(hero_words);
-        let mut reset = false;
-        if game.started == 0 {
-            // The world file placed everything in the level.
-            record_homes(levels, positions);
+        let mut commands = Vec::new();
+        let set_motor = |motors: &mut WriteColumn<'_>, slot: u32, motor: Motor| {
+            value_mut(motors, slot)
+                .into_iter()
+                .for_each(|words| motor.write(words));
+        };
+        let mut reset = game.started == 0;
+        if reset {
             game = Platformer {
                 started: 1,
                 lives: LIVES,
                 ..game
             };
-            reset = true;
         }
-        let homes = homes(levels);
-        let home = |slot: u32| homes.get(&slot).copied().unwrap_or((0, HIDDEN));
-        let solid: BTreeMap<(i32, i32), u32> = blocks
-            .slots
-            .iter()
-            .map(|&slot| (home(slot), slot))
-            .collect();
-        let width = solid
-            .keys()
-            .map(|&(x, _)| x.saturating_add(1))
-            .max()
-            .unwrap_or(view);
-        let is_solid = |x: i32, y: i32| solid.contains_key(&(x, y));
 
+        let hero_slot = heroes.slots.first().copied();
+        let hero_at = hero_slot.and_then(mover_at);
         if game.phase == PLAYING && !reset {
-            if let Some(row) = move_hero(&mut hero, keys, is_solid) {
+            let mut hurt = false;
+            let mut launch = false;
+            {
+                let (slot, hero) = (hero_slot.unwrap_or(u32::MAX), hero_at.unwrap_or_default());
+                let body = &hero.body;
+                hurt |= body.y > Fx::from_int(BOTTOM);
                 // Crates hit from below give up their coin.
-                let hit: Vec<u32> = span(hero.x, HERO_W)
-                    .filter_map(|column| solid.get(&(column, row)).copied())
-                    .collect();
-                for slot in hit {
-                    value_mut(blocks, slot).into_iter().for_each(|words| {
-                        let mut block = Block::read(words);
-                        if block.kind == CRATE {
-                            block.kind = SPENT;
-                            game.coins = game.coins.saturating_add(1);
-                            block.write(words);
-                        }
-                    });
-                }
-            }
-            let most = Fx::from_int(width).saturating_sub(HERO_W);
-            hero.x = hero.x.clamp(Fx::ZERO, most.max(Fx::ZERO));
-            let mut body = hero_body(&hero);
-            let mut hurt = hero.y > Fx::from_int(BOTTOM);
-            for (slot, value) in coins.entries() {
-                let mut coin = Coin::read(value);
-                let (x, y) = corner(home(slot));
-                if coin.taken == 0 && body.overlaps(x, y, Fx::ONE, Fx::ONE) {
-                    coin.taken = 1;
-                    game.coins = game.coins.saturating_add(1);
-                    coin.write(value);
-                }
-            }
-            for (slot, value) in crawlers.entries() {
-                let mut crawler = Crawler::read(value);
-                match crawler.state {
-                    ASLEEP if home(slot).0 <= game.camera.saturating_add(view) => {
-                        crawler.state = WALKING;
-                        crawler.vx = CRAWL.saturating_neg();
+                if hero.contact.ceiling {
+                    for column in span(body.x, body.w) {
+                        let words = solid
+                            .get(&(column, hero.contact.row))
+                            .and_then(|&block| value_mut(blocks, block));
+                        words.into_iter().for_each(|words| {
+                            let mut block = Block::read(words);
+                            if block.kind == CRATE {
+                                block.kind = SPENT;
+                                game.coins = game.coins.saturating_add(1);
+                                block.write(words);
+                            }
+                        });
                     }
-                    WALKING => {
-                        crawl(&mut crawler, is_solid);
-                        let beetle = crawler_body(&crawler);
-                        if crawler.y > Fx::from_int(BOTTOM) {
-                            crawler.state = GONE;
-                        } else if body.overlaps(beetle.x, beetle.y, beetle.w, beetle.h) {
-                            // From above while falling: a stomp.
-                            let was = body.y.saturating_add(HERO_H).saturating_sub(body.vy);
-                            if body.vy > Fx::ZERO && was <= beetle.y.saturating_add(HALF) {
-                                crawler.state = SQUASHED;
-                                crawler.timer = SQUASH_TICKS;
-                                body.vy = BOUNCE;
-                                hero.vy = BOUNCE;
+                }
+                for (coin_slot, value) in coins.entries() {
+                    let mut coin = Coin::read(value);
+                    let tile = tiles.get(coin_slot).map(Tile::read).unwrap_or_default();
+                    if coin.taken == 0 && overlap(body, &tile_body((tile.x, tile.y))) {
+                        coin.taken = 1;
+                        game.coins = game.coins.saturating_add(1);
+                        coin.write(value);
+                        value_mut(hides, coin_slot)
+                            .into_iter()
+                            .for_each(|words| Hide { hidden: true }.write(words));
+                    }
+                }
+                for (crawler_slot, value) in crawlers.entries() {
+                    let mut crawler = Crawler::read(value);
+                    let beetle = mover_at(crawler_slot).unwrap_or_default();
+                    let mut motor = halt();
+                    match crawler.state {
+                        ASLEEP if beetle.body.x.floor() <= view.x.saturating_add(view_width) => {
+                            crawler.state = WALKING;
+                        }
+                        WALKING => {
+                            // Turn at walls, and at ledges.
+                            let ahead = if crawler.dir == 1 {
+                                beetle.body.x.saturating_add(beetle.body.w)
                             } else {
-                                hurt = true;
+                                beetle.body.x.saturating_sub(EPSILON)
+                            }
+                            .floor();
+                            let below = beetle.body.y.saturating_add(beetle.body.h).floor();
+                            let ledge = beetle.contact.floor && !is_solid((ahead, below));
+                            if beetle.contact.side || ledge {
+                                crawler.dir ^= 1;
+                            }
+                            motor = Motor {
+                                goal: if crawler.dir == 1 {
+                                    CRAWL
+                                } else {
+                                    CRAWL.saturating_neg()
+                                },
+                                accel: CRAWL.saturating_mul(Fx::from_int(2)),
+                                ..Motor::default()
+                            };
+                            if beetle.body.y > Fx::from_int(BOTTOM) {
+                                commands.push(PluginCommand::Despawn(entity(
+                                    generations,
+                                    crawler_slot,
+                                )));
+                            } else if overlap(body, &beetle.body) {
+                                // From above while falling: a stomp.
+                                let was = body
+                                    .y
+                                    .saturating_add(body.h)
+                                    .saturating_sub(hero.velocity.vy);
+                                if hero.velocity.vy > Fx::ZERO
+                                    && was <= beetle.body.y.saturating_add(HALF)
+                                {
+                                    crawler.state = SQUASHED;
+                                    crawler.timer = SQUASH_TICKS;
+                                    launch = true;
+                                } else {
+                                    hurt = true;
+                                }
                             }
                         }
-                    }
-                    SQUASHED => {
-                        crawler.timer = crawler.timer.saturating_sub(1);
-                        if crawler.timer == 0 {
-                            crawler.state = GONE;
+                        SQUASHED => {
+                            crawler.timer = crawler.timer.saturating_sub(1);
+                            if crawler.timer == 0 {
+                                commands.push(PluginCommand::Despawn(entity(
+                                    generations,
+                                    crawler_slot,
+                                )));
+                            }
                         }
+                        _ => {}
                     }
-                    _ => {}
+                    crawler.look = if crawler.state == SQUASHED {
+                        2
+                    } else {
+                        u32::from((tick / 10) % 2 == 1)
+                    };
+                    crawler.write(value);
+                    set_motor(motors, crawler_slot, motor);
                 }
-                crawler.look = if crawler.state == SQUASHED {
-                    2
-                } else {
-                    u32::from((tick / 10) % 2 == 1)
-                };
-                crawler.write(value);
-            }
-            if goals.iter().any(|&slot| {
-                let (x, y) = corner(home(slot));
-                body.overlaps(x, y, Fx::ONE, Fx::ONE)
-            }) {
-                game.phase = CLEARED;
-                game.timer = CLEAR_TICKS;
-            }
-            if hurt {
-                game.phase = HURT;
-                game.timer = HURT_TICKS;
+                if goal_tiles
+                    .iter()
+                    .any(|&tile| overlap(body, &tile_body(tile)))
+                {
+                    game.phase = CLEARED;
+                    game.timer = CLEAR_TICKS;
+                }
+                if hurt {
+                    game.phase = HURT;
+                    game.timer = HURT_TICKS;
+                }
+                value_mut(heroes, slot).into_iter().for_each(|words| {
+                    let mut hero = Hero::read(words);
+                    let mut motor = drive(&mut hero, keys);
+                    if launch {
+                        motor.launch = BOUNCE;
+                    }
+                    hero.write(words);
+                    set_motor(motors, slot, motor);
+                });
             }
         } else if !reset {
+            // Hurt or cheering: everything stops, then the level starts
+            // over.
+            let moving: Vec<u32> = motors.slots.to_vec();
+            for slot in moving {
+                set_motor(motors, slot, halt());
+            }
             game.timer = game.timer.saturating_sub(1);
             if game.timer == 0 {
                 if game.phase == HURT {
@@ -420,121 +434,140 @@ impl CpuKernel for Platform {
                 }
             };
             (game.phase, game.timer) = (PLAYING, 0);
-            let (x, y) = standing(home(hero_slot), HERO_H);
-            hero = Hero {
-                x,
-                y,
-                vx: Fx::ZERO,
-                vy: Fx::ZERO,
-                pose: 0,
-                facing: 0,
-                ground: 0,
-                jumping: 1,
-            };
-            for (slot, value) in crawlers.entries() {
-                let (x, y) = standing(home(slot), CRAWLER_H);
-                Crawler {
-                    x,
-                    y,
-                    vx: Fx::ZERO,
-                    vy: Fx::ZERO,
-                    state: ASLEEP,
-                    timer: 0,
-                    look: 0,
-                }
-                .write(value);
+            commands.extend(
+                heroes
+                    .slots
+                    .iter()
+                    .chain(crawlers.slots.iter())
+                    .map(|&slot| PluginCommand::Despawn(entity(generations, slot))),
+            );
+            for &(kind, tile) in &start_tiles {
+                let mut parts = if kind == HERO {
+                    let mut parts = mover(tile, HERO_SIZE);
+                    parts.extend([
+                        (
+                            HERO_W,
+                            Hero {
+                                jumping: 1,
+                                ..Hero::default()
+                            }
+                            .to_words(),
+                        ),
+                        (FOLLOW_S, vec![]),
+                    ]);
+                    parts
+                } else {
+                    let mut parts = mover(tile, CRAWLER_SIZE);
+                    parts.push((CRAWLER_W, Crawler::default().to_words()));
+                    parts
+                };
+                parts.sort_by_key(|(at, _)| *at);
+                commands.push(PluginCommand::Spawn(parts));
             }
             for (_, value) in coins.entries() {
                 Coin { taken: 0 }.write(value);
             }
+            for (_, value) in hides.entries() {
+                Hide { hidden: false }.write(value);
+            }
             for (_, value) in blocks.entries() {
-                let block = Block::read(value);
-                if block.kind == SPENT {
+                if Block::read(value).kind == SPENT {
                     Block { kind: CRATE }.write(value);
                 }
             }
         }
 
-        hero.pose = match game.phase {
-            HURT => 6,
-            CLEARED => 7,
-            _ if hero.ground == 0 => hero.facing.saturating_add(4),
-            _ if hero.vx != Fx::ZERO && (tick / 8) % 2 == 1 => hero.facing.saturating_add(2),
-            _ => hero.facing,
-        };
-        hero.write(hero_words);
-        let (hero_x, hero_y) = hero_body(&hero).tile();
-        game.camera = hero_x
-            .saturating_sub(view / 3)
-            .min(width.saturating_sub(view))
-            .max(0);
-        game.write(state);
-
-        // Everything in the level where the view shows it.
-        let mut drawn: BTreeMap<u32, (i32, i32)> = BTreeMap::from([(hero_slot, (hero_x, hero_y))]);
-        for (slot, value) in crawlers.entries() {
-            let crawler = Crawler::read(value);
-            let at = if crawler.state == GONE {
-                (0, HIDDEN)
-            } else {
-                crawler_body(&crawler).tile()
-            };
-            drawn.insert(slot, at);
-        }
-        for (slot, value) in coins.entries() {
-            if Coin::read(value).taken == 1 {
-                drawn.insert(slot, (0, HIDDEN));
-            }
-        }
-        for &slot in levels.slots {
-            let (x, y) = drawn.get(&slot).copied().unwrap_or_else(|| home(slot));
-            value_mut(positions, slot).into_iter().for_each(|words| {
-                Position {
-                    x: x.saturating_sub(game.camera),
-                    y,
-                }
-                .write(words);
+        // How the hero is drawn.
+        for (slot, value) in heroes.entries() {
+            let mut hero = Hero::read(value);
+            let (floor, moving) = mover_at(slot).map_or((true, false), |hero| {
+                (hero.contact.floor, hero.velocity.vx != Fx::ZERO)
             });
+            hero.pose = match game.phase {
+                HURT => 6,
+                CLEARED => 7,
+                _ if !floor => hero.facing.saturating_add(4),
+                _ if moving && (tick / 8) % 2 == 1 => hero.facing.saturating_add(2),
+                _ => hero.facing,
+            };
+            hero.write(value);
         }
-        show_numbers(
-            readouts,
-            positions,
-            &[game.coins, game.lives, game.clears].map(u64::from),
-        );
+        game.write(state);
+        let shown = [game.coins, game.lives, game.clears];
+        for (_, value) in numbers.entries() {
+            let mut number = Number::read(value);
+            let shows = shown
+                .get(usize::try_from(number.source).unwrap_or(usize::MAX))
+                .copied()
+                .unwrap_or(0);
+            (number.low, number.high) = split(u64::from(shows));
+            number.write(value);
+        }
+        commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
-static READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Goal::NAME)];
+static READS: [FfiStr; 9] = [
+    FfiStr::new(Held::NAME),
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Goal::NAME),
+    FfiStr::new(Start::NAME),
+    FfiStr::new(View::NAME),
+];
 static WRITES: [FfiStr; 8] = [
     FfiStr::new(Hero::NAME),
     FfiStr::new(Crawler::NAME),
-    FfiStr::new(Block::NAME),
+    FfiStr::new(Motor::NAME),
     FfiStr::new(Coin::NAME),
+    FfiStr::new(Block::NAME),
+    FfiStr::new(Hide::NAME),
     FfiStr::new(Platformer::NAME),
-    FfiStr::new(Level::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Readout::NAME),
+    FfiStr::new(Number::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 10] = [
+static SPAWNS: [FfiStr; 7] = [
+    FfiStr::new(Body::NAME),
+    FfiStr::new(Velocity::NAME),
+    FfiStr::new(Contact::NAME),
+    FfiStr::new(Gravity::NAME),
+    FfiStr::new(Position::NAME),
+    FfiStr::new(Scrolls::NAME),
+    FfiStr::new(Follow::NAME),
+];
+static SCHEMAS: [SchemaEntry; 21] = [
     Held::SCHEMA,
+    Body::SCHEMA,
+    Velocity::SCHEMA,
+    Contact::SCHEMA,
+    Tile::SCHEMA,
+    Solid::SCHEMA,
     Goal::SCHEMA,
+    Start::SCHEMA,
+    View::SCHEMA,
     Hero::SCHEMA,
     Crawler::SCHEMA,
-    Block::SCHEMA,
+    Motor::SCHEMA,
     Coin::SCHEMA,
+    Block::SCHEMA,
+    Hide::SCHEMA,
     Platformer::SCHEMA,
-    Level::SCHEMA,
+    Number::SCHEMA,
+    Gravity::SCHEMA,
     Position::SCHEMA,
-    Readout::SCHEMA,
+    Scrolls::SCHEMA,
+    Follow::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
-    name: FfiStr::new("platformer"),
+    name: FfiStr::new("play"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    spawns: FfiSlice::new(&SPAWNS),
     wgsl: FfiStr::EMPTY,
-    cpu: run_kernel::<Platform>,
+    cpu: run_kernel::<Play>,
 }];
 
 export_plugin!(PluginDescriptor {
@@ -559,47 +592,41 @@ mod tests {
     }
 
     #[test]
-    fn fails_without_its_written_columns_and_waits_for_a_hero() {
+    fn fails_without_its_written_columns_and_waits_for_a_game() {
         assert!(run_system(system().as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
-        let mut writes: Vec<_> = empty(&[
+        let mut writes = empty(&[
             Hero::WORDS,
             Crawler::WORDS,
-            Block::WORDS,
+            Motor::WORDS,
             Coin::WORDS,
+            Block::WORDS,
+            Hide::WORDS,
             Platformer::WORDS,
-            Level::WORDS,
-            Position::WORDS,
-            Readout::WORDS,
+            Number::WORDS,
         ]);
-        let reads = [column(1, &[]), column(0, &[])];
+        let reads: Vec<_> = (0..9).map(|_| column(0, &[])).collect();
         run_system(system().as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
     #[test]
-    fn bodies_stop_at_tiles_on_every_side() {
-        let wall = |x: i32, _: i32| x == 3;
-        let mut body = Body {
-            x: Fx::from_int(2),
-            y: Fx::ZERO,
-            vx: HALF,
-            vy: Fx::ZERO,
-            w: HERO_W,
-            h: HERO_H,
-        };
-        assert!(step(&mut body, wall).side);
+    fn keys_drive_the_hero_and_overlaps_are_strict() {
+        let mut hero = Hero::default();
+        let motor = drive(&mut hero, 0b101);
         assert_eq!(
-            (body.x, body.vx),
-            (Fx::from_int(3).saturating_sub(HERO_W), Fx::ZERO)
+            (motor.goal, motor.jump, hero.facing),
+            (MAX_RUN.saturating_neg(), JUMP, 1)
         );
-        body.vx = HALF.saturating_neg();
-        body.x = Fx::from_int(4);
-        assert!(step(&mut body, wall).side);
-        assert_eq!(body.x, Fx::from_int(4));
-        let ceiling = |_: i32, y: i32| y == 0;
-        body.vy = HALF.saturating_neg();
-        body.y = Fx::from_int(1);
-        assert_eq!(step(&mut body, ceiling).ceiling, Some(0));
-        assert_eq!(toward(Fx::ZERO, Fx::ONE, HALF), HALF);
-        assert_eq!(toward(Fx::ONE, Fx::ZERO, Fx::from_int(2)), Fx::ZERO);
+        let motor = drive(&mut hero, 0b110);
+        assert_eq!(
+            (motor.goal, motor.jump, motor.cut),
+            (MAX_RUN, Fx::ZERO, Fx::ZERO)
+        );
+        let motor = drive(&mut hero, 0b011);
+        assert_eq!(
+            (motor.goal, motor.accel, motor.cut),
+            (Fx::ZERO, FRICTION, CUT)
+        );
+        assert!(overlap(&tile_body((0, 0)), &tile_body((0, 0))));
+        assert!(!overlap(&tile_body((0, 0)), &tile_body((1, 0))));
     }
 }

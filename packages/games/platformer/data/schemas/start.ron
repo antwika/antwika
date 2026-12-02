@@ -1,0 +1,4 @@
+// Where the level starts something, at its Tile: 0 the hero, 1 a beetle.
+// They are made there when the level begins and again when it starts
+// over.
+(name: "Start", version: 1, fields: [(name: "kind", kind: U32)])

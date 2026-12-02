@@ -1,9 +1,8 @@
 // The platformer: `started` 1 once the level is set up, `phase` 0
 // playing, 1 hurt, 2 cleared; `timer` counts down the last two; lives,
-// coins held, coins held when the level began, levels cleared, and the
-// first column in view.
-(name: "Platformer", version: 1, fields: [
+// coins held, coins held when the level began, and levels cleared.
+(name: "Platformer", version: 2, fields: [
     (name: "started", kind: U32), (name: "phase", kind: U32), (name: "timer", kind: U32),
     (name: "lives", kind: U32), (name: "coins", kind: U32), (name: "banked", kind: U32),
-    (name: "clears", kind: U32), (name: "camera", kind: I32),
+    (name: "clears", kind: U32),
 ])

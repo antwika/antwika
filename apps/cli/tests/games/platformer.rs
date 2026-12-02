@@ -3,24 +3,36 @@
 use super::*;
 
 /// A level from a map, its first row at y 1: G grass, M masonry, C a
-/// crate, o a coin, e a beetle, @ the hero, | the goal.
+/// crate, o a coin, e a beetle's start, @ the hero's, | the goal; both
+/// ends of the map are solid.
 fn level(map: &[&str]) -> String {
-    let entities = vec![
+    let tile = r#""Tile": {"x": X(0), "y": Y(0)}"#;
+    let mut entities = vec![
         r#"(id: "keyboard", components: {"Held": {"bits": Int(0)}})"#.to_string(),
         r#"(id: "game", components: {"Platformer": {}})"#.to_string(),
+        r#"(id: "view", components: {"View": {}})"#.to_string(),
+        r#"(id: "coins", components: {"Number": {"source": Int(0)}})"#.to_string(),
     ];
-    let legend = |tile| {
-        let components = match tile {
-            'G' => r#""Block": {"kind": Int(0)}"#,
-            'M' => r#""Block": {"kind": Int(2)}"#,
-            'C' => r#""Block": {"kind": Int(3)}"#,
-            'o' => r#""Coin": {}"#,
-            'e' => r#""Crawler": {}"#,
-            '@' => r#""Hero": {}"#,
-            '|' => r#""Goal": {}"#,
+    let width = map[0].len();
+    for y in 0..=map.len() {
+        for x in [-1, width as i32] {
+            entities.push(format!(
+                r#"(id: "edge-{x}-{y}", at: ({x}, {y}), components: {{"Solid": {{}}, {tile}}})"#
+            ));
+        }
+    }
+    let legend = |c| {
+        let components = match c {
+            'G' => r#""Block": {"kind": Int(0)}, "Solid": {}, "Scrolls": {}"#,
+            'M' => r#""Block": {"kind": Int(2)}, "Solid": {}, "Scrolls": {}"#,
+            'C' => r#""Block": {"kind": Int(3)}, "Solid": {}, "Scrolls": {}"#,
+            'o' => r#""Coin": {}, "Hide": {}, "Scrolls": {}"#,
+            'e' => r#""Start": {"kind": Int(1)}"#,
+            '@' => r#""Start": {"kind": Int(0)}"#,
+            '|' => r#""Goal": {}, "Scrolls": {}"#,
             _ => return None,
         };
-        Some(format!(r#"{components}, "Level": {{}}"#))
+        Some(format!("{components}, {tile}"))
     };
     world_from_map(
         "platformer",
@@ -31,22 +43,41 @@ fn level(map: &[&str]) -> String {
     )
 }
 
-/// Started, phase, timer, lives, coins, banked, clears and camera.
+/// Started, phase, timer, lives, coins, banked and clears.
 fn game(world: &World) -> Vec<u32> {
     values(world, "Platformer")[0].1.clone()
+}
+
+/// The first column in view.
+fn camera(world: &World) -> i32 {
+    values(world, "View")[0].1[0].cast_signed()
+}
+
+/// A body's tile: the one under its middle.
+fn body_tile(world: &World, slot: u32) -> (i32, i32) {
+    let body = values(world, "Body")
+        .into_iter()
+        .find(|(at, _)| *at == slot)
+        .unwrap()
+        .1;
+    let fx = |word: u32| word.cast_signed();
+    (
+        (fx(body[0]) + fx(body[2]) / 2) >> 16,
+        (fx(body[1]) + fx(body[3]) / 2) >> 16,
+    )
 }
 
 /// The hero's tile in the level, and its pose.
 fn hero(world: &World) -> ((i32, i32), u32) {
     let (slot, hero) = values(world, "Hero")[0].clone();
-    let (x, y) = position(world, slot);
-    ((x + game(world)[7] as i32, y), hero[4])
+    (body_tile(world, slot), hero[2])
 }
 
+/// Each beetle's state.
 fn crawlers(world: &World) -> Vec<u32> {
     values(world, "Crawler")
         .iter()
-        .map(|(_, value)| value[4])
+        .map(|(_, value)| value[0])
         .collect()
 }
 
@@ -63,15 +94,17 @@ fn the_hero_runs_and_jumps_while_the_level_scrolls_along() {
     // Let go, it slows to a stop.
     let world = run(world, &schedule, vec![], 30);
     let ((x, y), pose) = hero(&world);
-    let camera = game(&world)[7] as i32;
+    let camera = camera(&world);
     assert!(x > 8 && y == 13, "ran to {x}");
     assert_eq!(pose, 0);
     // The view keeps the hero a third of the way in, and the level
     // moves under it.
     assert_eq!(camera, x - 32 / 3);
-    let grass = values(&world, "Level")
+    let grass = values(&world, "Tile")
         .into_iter()
-        .find(|(_, level)| level == &[0, 14])
+        .find(|(slot, tile)| {
+            tile == &[0, 14] && values(&world, "Block").iter().any(|(b, _)| b == slot)
+        })
         .unwrap()
         .0;
     assert_eq!(position(&world, grass), (-camera, 14));
@@ -141,9 +174,9 @@ fn a_beetle_stomped_from_above_is_squashed_and_gone() {
     let (world, schedule) = start("platformer", Some(&level(&map)));
     let world = run(world, &schedule, vec![], 12);
     assert_eq!(crawlers(&world), vec![2]);
-    assert_eq!(values(&world, "Crawler")[0].1[6], 2, "drawn flat");
+    assert_eq!(values(&world, "Crawler")[0].1[2], 2, "drawn flat");
     let world = run(world, &schedule, vec![], 40);
-    assert_eq!(crawlers(&world), vec![3]);
+    assert!(crawlers(&world).is_empty(), "gone");
     assert_eq!(game(&world)[1..4], [0, 0, 3], "unhurt");
 }
 
@@ -200,21 +233,29 @@ fn falling_off_the_level_hurts_and_beetles_turn_at_walls_and_ledges() {
         "GG........",
     ];
     let (world, schedule) = start("platformer", Some(&level(&map)));
-    let mut world = world;
+    let mut world = run(world, &schedule, vec![], 1);
+    // The first beetle's speed: one way, round at the wall, back at the
+    // ledge.
+    let beetle = values(&world, "Crawler")
+        .into_iter()
+        .map(|(slot, _)| slot)
+        .find(|&slot| body_tile(&world, slot).0 == 8)
+        .unwrap();
     let mut seen = vec![];
     for _ in 0..150 {
         world = run(world, &schedule, vec![], 1);
-        let vx = values(&world, "Crawler")[0].1[2].cast_signed();
-        seen.push(vx.signum());
+        let velocity = values(&world, "Velocity")
+            .into_iter()
+            .find(|(slot, _)| *slot == beetle)
+            .unwrap()
+            .1;
+        seen.push(velocity[0].cast_signed().signum());
     }
+    seen.retain(|&sign| sign != 0);
     seen.dedup();
-    assert_eq!(
-        seen[..4],
-        [0, -1, 1, -1],
-        "woke, turned at the wall, then the ledge"
-    );
+    assert_eq!(seen[..3], [-1, 1, -1], "turned at the wall, then the ledge");
+    assert_eq!(crawlers(&world).len(), 1, "the other fell off the level");
     let tick = world.tick();
     let world = run(world, &schedule, vec![key(tick, 1, true)], 90);
-    assert_eq!(crawlers(&world)[1], 3, "fell off the level");
-    assert_eq!(game(&world)[1], 1, "and so did the hero");
+    assert_eq!(game(&world)[1], 1, "and so does the hero");
 }

@@ -111,10 +111,15 @@ def platformer():
     rows = ["".join(r) for r in grid[1:]]
     blocks = {"G": 0, "S": 1, "M": 2, "C": 3, "T": 5}
     scenery = {"c": 3, "b": 4}
-    level = f'"Level": {{}}, {POSITION}'
+    mark = '"Tile": {"x": X(0), "y": Y(0)}'
+    level = f'{mark}, "Scrolls": {{}}, {POSITION}'
     entities = [
         '(id: "keyboard", components: {"Held": {"bits": Int(0)}})',
         '(id: "game", components: {"Platformer": {}})',
+        '(id: "view", components: {"View": {}})',
+        '(id: "coins-number", components: {"Number": {"source": Int(0)}})',
+        '(id: "lives-number", components: {"Number": {"source": Int(1)}})',
+        '(id: "clears-number", components: {"Number": {"source": Int(2)}})',
         f'(id: "coin-icon", at: (1, 0), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
         f'(id: "heart-icon", at: (8, 0), components: {{"Icon": {{"kind": Int(1)}}, {POSITION}}})',
         f'(id: "flag-icon", at: (13, 0), components: {{"Icon": {{"kind": Int(2)}}, {POSITION}}})',
@@ -135,19 +140,23 @@ def platformer():
             elif tile in scenery:
                 instances.append(f'(id: "scenery-{x}-{y}", template: "scenery", {at}, set: {{"Icon": {{"kind": Int({scenery[tile]})}}}})')
             elif tile == "e":
-                entities.append(f'(id: "beetle-{x}", {at}, components: {{"Crawler": {{}}, {level}}})')
+                entities.append(f'(id: "beetle-{x}", {at}, components: {{"Start": {{"kind": Int(1)}}, {mark}}})')
             elif tile == "@":
-                entities.append(f'(id: "hero", {at}, components: {{"Hero": {{}}, {level}}})')
+                entities.append(f'(id: "hero", {at}, components: {{"Start": {{"kind": Int(0)}}, {mark}}})')
             elif tile == "|":
                 entities.append(f'(id: "goal-{y}", {at}, components: {{"Goal": {{}}, {level}}})')
             elif tile == "p":
                 entities.append(f'(id: "pennant", {at}, components: {{"Goal": {{}}, "Icon": {{"kind": Int(5)}}, {level}}})')
             else:
                 assert tile == ".", tile
+    # The ends of the level: solid, unseen.
+    for x in (-1, width):
+        instances.append(f'(id: "edge-{x}", template: "edge", at: ({x}, 0), repeat: Some((columns: 1, rows: 16, step: (0, 1))))')
     comment = [
         f"The platformer's level, {width} tiles wide, made from this map: G grass, S soil,",
         "M masonry, C crates, T stone, o coins, e beetles, @ the hero, | and p",
-        "the goal, c clouds, b bushes. Row 0 is for the readouts.",
+        "the goal, c clouds, b bushes. Row 0 is for the readouts. The hero and",
+        "the beetles start at their marks; solid edges close both ends.",
     ]
     return world("platformer", comment, rows, entities, instances)
 

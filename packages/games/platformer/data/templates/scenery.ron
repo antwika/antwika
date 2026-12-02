@@ -1,5 +1,5 @@
 // A picture that scrolls with a platformer level; give the kind.
 (
     name: "scenery",
-    entities: [(id: "picture", components: {"Icon": {}, "Level": {}, "Position": {"x": X(0), "y": Y(0)}})],
+    entities: [(id: "picture", components: {"Icon": {}, "Tile": {"x": X(0), "y": Y(0)}, "Scrolls": {}, "Position": {"x": X(0), "y": Y(0)}})],
 )

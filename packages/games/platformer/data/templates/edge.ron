@@ -1,0 +1,5 @@
+// A solid tile nobody sees: the ends of a level.
+(
+    name: "edge",
+    entities: [(id: "edge", components: {"Solid": {}, "Tile": {"x": X(0), "y": Y(0)}})],
+)
