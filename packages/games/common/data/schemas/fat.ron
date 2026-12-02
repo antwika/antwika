@@ -1,0 +1,5 @@
+// A store of fat in a body (D-91): a part whose energy is kept for later.
+// While the blood is plentiful a working heart lays a little of it down
+// as fat; when the blood runs low the fat gives a little back. Fat takes
+// no harm from going without and burns nothing of its own.
+(name: "Fat", version: 1, fields: [])

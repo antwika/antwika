@@ -3,11 +3,13 @@
 //! Each tick, in this order: a body or a part burns its Upkeep, when
 //! due, and its Exertion, into the earth as heat, and a part mending
 //! burns what that costs (D-90); a working mouth takes a bite of the
-//! energy in what it holds into its body's working stomach, or, with no
-//! stomach at all, into the body, and what is left with none is eaten
+//! energy in what it holds into its body's working stomach, and a body
+//! with none eats nothing (D-91), and what is left with none is eaten
 //! up; a working stomach gives a little of what it holds to the body's
 //! blood, the body's own energy; a working heart sends that blood out to
-//! every part that holds energy, a little to each; and a growing
+//! every part that holds energy, a little to each, but for its fat,
+//! which takes a little while the blood is plentiful and gives a little
+//! back when it runs low (D-91); and a growing
 //! thing draws from the earth until it is full, unless it has been
 //! picked: held things do not grow. Only
 //! this system writes Energy, and every move takes from one thing what
@@ -22,8 +24,11 @@ use common_components::rules::entity;
 use common_components::{Energy, Exertion, Grow, Health, Upkeep};
 
 /// The energy kernel. Settings: `bite`, the most a mouth takes a tick,
-/// `digest`, the most a stomach gives the blood, and `flow`, the most
-/// the blood gives each part.
+/// `digest`, the most a stomach gives the blood, `flow`, the most the
+/// blood gives each part, `fatten` and `thin`, the most a store of fat
+/// takes from the blood and gives back, and `plump` and `lean`, in
+/// thousandths of the blood a body can hold, above which fat is laid
+/// down and below which it is drawn on.
 pub struct Flow;
 
 impl CpuKernel for Flow {
@@ -33,6 +38,11 @@ impl CpuKernel for Flow {
             setting("bite", 25),
             setting("digest", 10),
             setting("flow", 2),
+        );
+        let (fatten, thin) = (setting("fatten", 2), setting("thin", 4));
+        let (plump, lean) = (
+            u64::from(setting("plump", 750)),
+            u64::from(setting("lean", 500)),
         );
         let [
             exertions,
@@ -44,7 +54,8 @@ impl CpuKernel for Flow {
             healths,
             hearts,
             stomachs,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|index| kernel.read(index));
+            fats,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::new(attached.slots, attached.values, generations);
@@ -82,16 +93,10 @@ impl CpuKernel for Flow {
         }
         let working = |part: u32| works(&links, healths, part);
         let stomach_of = |body: u32| {
-            let all: Vec<u32> = links
+            links
                 .parts(body)
                 .into_iter()
-                .filter(|&part| stomachs.get(part).is_some())
-                .collect();
-            if all.is_empty() {
-                Some(body)
-            } else {
-                all.into_iter().find(|&part| working(part))
-            }
+                .find(|&part| stomachs.get(part).is_some() && working(part))
         };
         for &mouth in mouths.slots.iter().filter(|&&mouth| working(mouth)) {
             let (Some(food), Some(into)) =
@@ -112,7 +117,16 @@ impl CpuKernel for Flow {
         for &heart in hearts.slots.iter().filter(|&&heart| working(heart)) {
             let body = links.body(heart).unwrap_or(heart);
             for part in links.parts(body) {
-                things.pour(body, part, flow, true);
+                // Blood to spare goes to fat; short of it, fat comes back.
+                let (blood, most) = things.get(body).unwrap_or_default();
+                let share = u64::from(blood).saturating_mul(1000);
+                if fats.get(part).is_none() {
+                    things.pour(body, part, flow, true);
+                } else if share >= u64::from(most).saturating_mul(plump) {
+                    things.pour(body, part, fatten, true);
+                } else if share < u64::from(most).saturating_mul(lean) {
+                    things.pour(part, body, thin, true);
+                }
             }
         }
         for (&slot, words) in grows.slots.iter().zip(grows.values.chunks(Grow::WORDS)) {
@@ -137,7 +151,6 @@ impl CpuKernel for Flow {
 mod tests {
     use super::*;
     use crate::testing::system;
-    use antwika_domain::command::Command;
     use antwika_domain::entity::Entity;
     use antwika_test_kit::{column, run_system};
     use common_components::hold::PART;
@@ -206,13 +219,14 @@ mod tests {
         let commands =
             run_system(system("energy").as_ref(), &reads, &mut writes, 10, &config).unwrap();
         let amount = |slot| Energy::read(writes[0].get(slot).unwrap()).amount;
-        // Body 0 burnt 1 and ate the last 10; body 3 could burn only its
-        // 5 of 7; the mushroom grew 4 from the earth, the picked one not.
+        // Body 0 burnt 1, and with no stomach to eat into ate nothing
+        // (D-91); body 3 could burn only its 5 of 7; the mushroom grew 4
+        // from the earth, the picked one not.
         assert_eq!(
             [0, 2, 3, 4, 5, 9].map(amount),
-            [109, 0, 0, 4, 0, 1000 + 1 + 5 - 4]
+            [99, 10, 0, 4, 0, 1000 + 1 + 5 - 4]
         );
-        assert_eq!(commands, vec![Command::Despawn(Entity::new(2, 0))]);
+        assert_eq!(commands, vec![]);
         let total: u32 = start.iter().map(|(_, words)| words[0]).sum();
         assert_eq!([0, 2, 3, 4, 5, 9].map(amount).iter().sum::<u32>(), total);
         // Without an earth nothing burns or grows.
@@ -306,6 +320,61 @@ mod tests {
         )
         .unwrap();
         assert_eq!(slots.map(amount_in(&writes[0])), [100, 0, 50, 8, 1002]);
+    }
+
+    #[test]
+    fn fat_is_laid_down_from_blood_to_spare_and_drawn_on_when_it_runs_low() {
+        // Bodies 0, 3 and 6, each with heart 1, 4, 7 and fat 2, 5, 8: the
+        // first's blood is plentiful, the second's low, the third's in
+        // between. Earth 9.
+        let reads = [
+            column(Exertion::WORDS as u32, &[]),
+            column(Upkeep::WORDS as u32, &[]),
+            column(Grow::WORDS as u32, &[]),
+            column(0, &[(9, &[])]),
+            column(
+                Attached::WORDS as u32,
+                &[
+                    (1, &link(0, PART)),
+                    (2, &link(0, PART)),
+                    (4, &link(3, PART)),
+                    (5, &link(3, PART)),
+                    (7, &link(6, PART)),
+                    (8, &link(6, PART)),
+                ],
+            ),
+            column(0, &[]),
+            column(Health::WORDS as u32, &[]),
+            column(0, &[(1, &[]), (4, &[]), (7, &[])]),
+            column(0, &[]),
+            column(0, &[(2, &[]), (5, &[]), (8, &[])]),
+        ];
+        let start = [
+            (0, energy(2400, 3000)),
+            (2, energy(100, 1000)),
+            (3, energy(1000, 3000)),
+            (5, energy(100, 1000)),
+            (6, energy(1800, 3000)),
+            (8, energy(100, 1000)),
+            (9, energy(1000, 100_000)),
+        ];
+        let pairs: Vec<(u32, &[u32])> = start
+            .iter()
+            .map(|(slot, words)| (*slot, &words[..]))
+            .collect();
+        let mut writes = [column(Energy::WORDS as u32, &pairs)];
+        run_system(
+            system("energy").as_ref(),
+            &reads,
+            &mut writes,
+            10,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            [0, 2, 3, 5, 6, 8].map(amount_in(&writes[0])),
+            [2398, 102, 1004, 96, 1800, 100]
+        );
     }
 
     fn amount_in(set: &antwika_domain::storage::SparseSet) -> impl Fn(u32) -> u32 + '_ {

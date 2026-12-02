@@ -57,7 +57,7 @@ use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
     Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Earth,
-    Energy, Exertion, Eye, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heart, Held,
+    Energy, Exertion, Eye, Fat, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heart, Held,
     Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Recall, Rest,
     Route, Scrolls, Seep, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep, Velocity, View, Walker,
     Water, Wing,
@@ -143,7 +143,7 @@ static PERCEIVE_READS: [FfiStr; 10] = [
     FfiStr::new(Health::NAME),
 ];
 static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
-static ENERGY_READS: [FfiStr; 9] = [
+static ENERGY_READS: [FfiStr; 10] = [
     FfiStr::new(Exertion::NAME),
     FfiStr::new(Upkeep::NAME),
     FfiStr::new(Grow::NAME),
@@ -153,6 +153,7 @@ static ENERGY_READS: [FfiStr; 9] = [
     FfiStr::new(Health::NAME),
     FfiStr::new(Heart::NAME),
     FfiStr::new(Stomach::NAME),
+    FfiStr::new(Fat::NAME),
 ];
 static ENERGY_WRITES: [FfiStr; 1] = [FfiStr::new(Energy::NAME)];
 static WATER_READS: [FfiStr; 9] = [
@@ -171,7 +172,8 @@ static HEALTH_READS: [FfiStr; 2] = [FfiStr::new(Harm::NAME), FfiStr::new(Energy:
 static HEALTH_WRITES: [FfiStr; 1] = [FfiStr::new(Health::NAME)];
 static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
 static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
-static SCHEMAS: [SchemaEntry; 52] = [
+static SCHEMAS: [SchemaEntry; 53] = [
+    Fat::SCHEMA,
     Health::SCHEMA,
     Harm::SCHEMA,
     Limb::SCHEMA,
