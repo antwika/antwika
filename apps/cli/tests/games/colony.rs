@@ -33,10 +33,15 @@ fn without_hands(world: &str, ids: &[&str]) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     for id in ids {
-        world = world.replace(
-            &format!(r#""to": Signal(Entity("{id}")), "how": Int(2)"#),
-            r#""to": Signal(None), "how": Int(0)"#,
-        );
+        world = world
+            .replace(
+                &format!(r#""to": Signal(Entity("{id}")), "how": Int(2)"#),
+                r#""to": Signal(None), "how": Int(0)"#,
+            )
+            .replace(
+                &format!(r#""by": Signal(Entity("{id}")), "x": X(0), "y": Y(0), "how": Int(2)"#),
+                r#""by": Signal(None), "x": X(0), "y": Y(0), "how": Int(0)"#,
+            );
     }
     world
 }
@@ -75,11 +80,24 @@ fn stall(world: &World) -> (u32, u32) {
     (market[4], market[2])
 }
 
-/// Each dwarf's slot, purse and pick.
+/// Each dwarf's slot, purse and pick: the things it remembers as its own.
 fn dwarves(world: &World) -> Vec<(u32, u32, u32)> {
+    let memories = values(world, "Recall");
+    let own = |dwarf: u32, kind: &str| {
+        let things = values(world, kind);
+        memories
+            .iter()
+            .find(|(_, memory)| {
+                memory[0] == dwarf
+                    && memory[10] == 1
+                    && things.iter().any(|(slot, _)| *slot == memory[2])
+            })
+            .unwrap()
+            .1[2]
+    };
     values(world, "Dwarf")
         .into_iter()
-        .map(|(slot, dwarf)| (slot, dwarf[5], dwarf[7]))
+        .map(|(slot, _)| (slot, own(slot, "Purse"), own(slot, "Pick")))
         .collect()
 }
 
@@ -254,4 +272,57 @@ fn meals_cost_more_as_the_larder_empties_and_the_trader_brings_more() {
     let world = run(world, &schedule, vec![], 1300);
     assert!(stock(&world) > low, "{}", stock(&world));
     assert!(market(&world)[0] < high);
+}
+
+#[test]
+fn a_dwarf_that_loses_its_pick_searches_where_it_last_saw_it() {
+    // Dwarf 0's pick has been put away in the larder, where it cannot see
+    // it; it remembers holding it.
+    let world = colony_world().replace(
+        r#""Pick": {}, "Attached": {"to": Signal(Entity("dwarf-0-hand-1")), "how": Int(2)}"#,
+        r#""Pick": {}, "Attached": {"to": Signal(Entity("larder")), "how": Int(3)}"#,
+    );
+    let (mut world, schedule) = start("colony", Some(&world));
+    let (dwarf, _, pick) = dwarves(&world)[0];
+    let memory = |world: &World| {
+        values(world, "Recall")
+            .into_iter()
+            .find(|(_, memory)| memory[0] == dwarf && memory[2] == pick)
+            .unwrap()
+            .1
+    };
+    let destination = |world: &World| {
+        let words = values(world, "Destination")
+            .into_iter()
+            .find(|(slot, _)| *slot == dwarf)
+            .unwrap()
+            .1;
+        (words[0] as i32, words[1] as i32)
+    };
+    // It finds the pick gone, and keeps looking round (18, 15).
+    for _ in 0..30 {
+        world = run(world, &schedule, vec![], 10);
+        let known = memory(&world);
+        assert_eq!((known[10], known[11]), (1, 1), "its own, and gone");
+        let (x, y) = destination(&world);
+        assert!((x - 18).abs() <= 1 && (y - 15).abs() <= 1, "{x}, {y}");
+    }
+    // Someone drops the pick in the cavern: the dwarf sees it, remembers
+    // where, and fetches it.
+    let attached = world.component_id("Attached").unwrap() as usize;
+    let tile = world.component_id("Tile").unwrap() as usize;
+    for (component, words) in [(attached, vec![u32::MAX, 0, 0]), (tile, vec![22, 17])] {
+        let index = world.sets()[component].view().dense_index(pick).unwrap() as usize;
+        let width = words.len();
+        world.sets_mut()[component].values_mut()[index * width..][..width].copy_from_slice(&words);
+    }
+    let hands: Vec<u32> = values(&world, "Hand")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    while !hands.iter().any(|&hand| link(&world, pick) == (hand, 2)) {
+        world = run(world, &schedule, vec![], 1);
+        assert!(world.tick() < 1200, "never found");
+    }
+    assert_eq!(memory(&world)[11], 0, "found again");
 }

@@ -17,6 +17,7 @@
         (name: "tasks", config: {"width": 40, "height": 30}),
         (name: "market"),
         (name: "grasp"),
+        (name: "perceive", config: {"sight": 6}),
         (name: "walk", config: {"width": 40, "height": 30}),
         (name: "place"),
         (name: "readout"),

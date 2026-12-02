@@ -1,10 +1,9 @@
 // A dwarf's work: its task (0 mining, 1 drinking, 2 eating, 3 sleeping),
-// ticks spent at it, and whether it is doing it; at the stall, the
-// price agreed and the coins put in the till so far; and its own purse
-// and pick, wherever they are (D-76). Where it is and where it heads
-// are its Walker and Destination; its Needs are its own component.
-(name: "Dwarf", version: 3, fields: [
+// ticks spent at it, and whether it is doing it; and at the stall, the
+// price agreed and the coins put in the till so far. Where it is and
+// where it heads are its Walker and Destination; its Needs are its own
+// component; what it owns and where it is, it remembers (D-78).
+(name: "Dwarf", version: 4, fields: [
     (name: "task", kind: U32), (name: "progress", kind: U32), (name: "working", kind: Bool),
     (name: "paid", kind: U32), (name: "price", kind: U32),
-    (name: "purse", kind: Entity), (name: "pick", kind: Entity),
 ])

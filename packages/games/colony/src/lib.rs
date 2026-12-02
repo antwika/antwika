@@ -52,12 +52,13 @@ use common_components::grid::{Grid, beside, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
 use common_components::rules::{entity, split, value_mut};
 use common_components::{
-    Attached, Deed, Destination, Food, Grip, Hand, Mouth, Number, Position, Solid, Tile, Walker,
-    Wall,
+    Attached, Deed, Destination, Food, Grip, Hand, Mouth, Number, Position, Recall, Solid, Tile,
+    Walker, Wall,
 };
 use components::{
     Bed, Coin, Colony, Dwarf, Key, Market, Meal, Needs, Ore, Pick, Purse, Trader, Water,
 };
+use std::collections::BTreeMap;
 
 /// Tasks.
 const MINE: u32 = 0;
@@ -184,6 +185,11 @@ fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
         .collect()
 }
 
+/// The tile a destination names.
+fn at_of(destination: &Destination) -> (i32, i32) {
+    (destination.x, destination.y)
+}
+
 /// The task a need past its limit calls for, the worst first, if any.
 fn called_for(need: &Needs, food: bool) -> Option<u32> {
     [
@@ -235,17 +241,17 @@ impl CpuKernel for Tasks {
             meals,
             traders,
             mouths,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-            .map(|index| kernel.read(index));
+            memories,
+            purses,
+            picks,
+        ] = [
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+        ]
+        .map(|index| kernel.read(index));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let thing = |slot| entity(generations, slot);
         let links = Links::new(attached.slots, attached.values, generations);
-        let loose = |slot: &(u32, (i32, i32))| {
-            links
-                .of(slot.0)
-                .is_some_and(|attached| attached.how == LOOSE)
-        };
         let hands_of = |body| -> Vec<u32> {
             links
                 .parts(body)
@@ -260,14 +266,26 @@ impl CpuKernel for Tasks {
         let mut rock = tiles_of(rocks.slots, tiles);
         let pools = tiles_of(waters.slots, tiles);
         let bed_at = tiles_of(beds.slots, tiles);
-        let mut mushrooms: Vec<_> = tiles_of(foods.slots, tiles)
-            .into_iter()
-            .filter(loose)
-            .collect();
-        let ground_coins: Vec<_> = tiles_of(coins.slots, tiles)
-            .into_iter()
-            .filter(loose)
-            .collect();
+        // What each dwarf remembers, by who remembers it (D-78).
+        let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
+        for words in memories.values.chunks(Recall::WORDS) {
+            let memory = Recall::read(words);
+            minds.entry(memory.who.slot).or_default().push(memory);
+        }
+        // The gold in purses, for the readout: the world as it is.
+        let purse_gold: u64 = purses
+            .slots
+            .iter()
+            .map(|&purse| {
+                let inside = links.inside(purse);
+                u64::from(count(
+                    &inside
+                        .into_iter()
+                        .filter(|&item| coins.get(item).is_some())
+                        .collect::<Vec<_>>(),
+                ))
+            })
+            .sum();
         let ore: Vec<(i32, i32)> = tiles_of(ores.slots, tiles)
             .into_iter()
             .map(|(_, tile)| tile)
@@ -296,7 +314,6 @@ impl CpuKernel for Tasks {
         let mut asked: Vec<(u32, Grip)> = Vec::new();
         // Dwarves at the stall that have paid and hold out an empty hand.
         let mut buyers: Vec<u32> = Vec::new();
-        let mut held_gold = 0u64;
         let inner = |(x, y): (i32, i32)| {
             x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
         };
@@ -337,34 +354,59 @@ impl CpuKernel for Tasks {
                 .find(|&part| mouths.get(part).is_some());
             let in_hand = worker.and_then(|hand| links.held_by(hand));
             let in_mouth = mouth.and_then(|part| links.held_by(part));
-            let purse = dwarf.purse.slot;
-            let lies_at = |item: u32| {
-                links
-                    .of(item)
-                    .filter(|attached| attached.how == LOOSE)
-                    .and(tiles.get(item))
-                    .map(Tile::read)
-                    .map(|tile| (tile.x, tile.y))
+            // What it remembers: its own purse and pick, and the coins
+            // and mushrooms it knows of, as it last saw them. What its
+            // hands and mouth hold it knows by touch.
+            let mind = minds.remove(&slot).unwrap_or_default();
+            let own = |kind: ColumnRef<'_>| {
+                mind.iter()
+                    .find(|memory| memory.mine && kind.get(memory.what.slot).is_some())
+                    .copied()
+            };
+            let (my_purse, my_pick) = (own(purses), own(picks));
+            let purse_entity = my_purse.map_or(Entity::NONE, |memory| memory.what);
+            let purse = purse_entity.slot;
+            let lies_at = |memory: Option<Recall>| {
+                memory
+                    .filter(|memory| memory.how == LOOSE && !memory.gone)
+                    .map(|memory| (memory.x, memory.y))
+            };
+            // Where it last saw a thing of its own it has since lost.
+            let lost = |memory: Option<Recall>| {
+                memory
+                    .filter(|memory| memory.gone)
+                    .map(|memory| (memory.x, memory.y))
             };
             let purse_kept = keeper.is_some_and(|hand| links.held_by(hand) == Some(purse));
             let purse_carried = in_hand == Some(purse);
-            let purse_at = lies_at(purse);
+            let purse_at = lies_at(my_purse);
             let purse_near = purse_at.is_some_and(|at| near(at, here));
             let purse_far = purse_at.is_some() && !purse_near;
-            let wallet: Vec<u32> = links
-                .inside(purse)
+            let known = |kind: ColumnRef<'_>, how: u32, by: Entity| -> Vec<(u32, (i32, i32))> {
+                mind.iter()
+                    .filter(|memory| {
+                        !memory.gone
+                            && memory.how == how
+                            && memory.by == by
+                            && kind.get(memory.what.slot).is_some()
+                    })
+                    .map(|memory| (memory.what.slot, (memory.x, memory.y)))
+                    .collect()
+            };
+            let wallet: Vec<u32> = known(coins, INSIDE, purse_entity)
                 .into_iter()
-                .filter(|&item| coins.get(item).is_some())
+                .map(|(coin, _)| coin)
                 .collect();
-            held_gold = held_gold.saturating_add(u64::from(count(&wallet)));
+            let mut mushrooms = known(foods, LOOSE, Entity::NONE);
+            let ground_coins = known(coins, LOOSE, Entity::NONE);
             // Coins it can get at now, and coins it could bring to pay.
             let open = if purse_kept || purse_near {
                 wallet.clone()
             } else {
                 Vec::new()
             };
-            let own = purse_kept || purse_carried || purse_at.is_some();
-            let spendable = if own { count(&wallet) } else { 0 };
+            let owned = purse_kept || purse_carried || purse_at.is_some();
+            let spendable = if owned { count(&wallet) } else { 0 };
             // A coin the hand put in the till last tick has been paid.
             let deed = worker
                 .and_then(|hand| deeds.get(hand))
@@ -406,8 +448,8 @@ impl CpuKernel for Tasks {
                     .for_each(|task| stop(&mut dwarf, &mut target, task));
             }
             let buying = dwarf.task == EAT && dwarf.price > 0;
-            let pick = dwarf.pick.slot;
-            let pick_at = lies_at(pick);
+            let pick = my_pick.map_or(u32::MAX, |memory| memory.what.slot);
+            let pick_at = lies_at(my_pick);
             let pick_near = pick_at.is_some_and(|at| near(at, here));
             let pick_far = pick_at.is_some() && !pick_near;
             // Where a one-handed miner keeps its purse: by its pick.
@@ -421,9 +463,39 @@ impl CpuKernel for Tasks {
                 && (purse_kept || purse_near)
                 && worker.is_some()
                 && (!near_coins.is_empty() || is(coins, in_hand));
+            // A miner that has lost its pick or its purse looks for it
+            // round where it last saw it: somewhere open there, picked
+            // anew each time it gets there.
+            let held = |item: u32| in_hand == Some(item) || purse_kept && item == purse;
+            let missing = [(my_pick, pick), (my_purse, purse)]
+                .into_iter()
+                .find_map(|(memory, item)| lost(memory).filter(|_| !held(item)));
+            let search = missing
+                .filter(|_| dwarf.task == MINE && worker.is_some())
+                .map(|last| {
+                    let looking =
+                        target.set && near(last, at_of(&target)) && here != at_of(&target);
+                    if looking {
+                        at_of(&target)
+                    } else {
+                        let random = random_u32(seed, tick, slot, 1);
+                        let offset = |shift: u32| {
+                            i32::try_from((random >> shift).checked_rem(3).unwrap_or(1))
+                                .unwrap_or(0)
+                                .saturating_sub(1)
+                        };
+                        let spot = (
+                            last.0.saturating_add(offset(0)),
+                            last.1.saturating_add(offset(2)),
+                        );
+                        if grid.open(spot) { spot } else { last }
+                    }
+                });
             // What it must fetch first: a one-handed dwarf its purse, to
             // keep by it or to pay with, then a miner its pick.
-            let fetch = if one_handed && purse_far && (buying || dwarf.task == MINE) {
+            let fetch = if search.is_some() {
+                search
+            } else if one_handed && purse_far && (buying || dwarf.task == MINE) {
                 purse_at
             } else if dwarf.task == MINE && !gathering && in_hand != Some(pick) && pick_far {
                 pick_at
@@ -542,7 +614,7 @@ impl CpuKernel for Tasks {
                 };
             } else if gathering {
                 work = match in_hand {
-                    Some(coin) if is(coins, Some(coin)) => put(coin, dwarf.purse),
+                    Some(coin) if is(coins, Some(coin)) => put(coin, purse_entity),
                     Some(other) => down(other),
                     None => near_coins.first().map_or(IDLE, |&coin| take(coin)),
                 };
@@ -628,25 +700,30 @@ impl CpuKernel for Tasks {
         // The trader serves the first dwarf that has paid: takes a meal
         // from the larder, then hands it over.
         let larder = stall.map_or(Entity::NONE, |stall| stall.market.larder);
-        for hand in traders
+        for (trader, hand) in traders
             .slots
             .iter()
-            .filter_map(|&trader| hands_of(trader).first().copied())
+            .filter_map(|&trader| Some((trader, hands_of(trader).first().copied()?)))
         {
+            // The meals it has seen in its larder.
+            let stocked: Vec<u32> = minds
+                .get(&trader)
+                .into_iter()
+                .flatten()
+                .filter(|memory| memory.how == INSIDE && memory.by == larder && !memory.gone)
+                .map(|memory| memory.what.slot)
+                .collect();
             let serve = match (links.held_by(hand), buyers.first()) {
                 (Some(meal), Some(&buyer)) if meals.get(meal).is_some() => Grip {
                     act: PUT,
                     item: thing(meal),
                     into: thing(buyer),
                 },
-                (None, Some(_)) => links
-                    .inside(larder.slot)
-                    .first()
-                    .map_or(IDLE, |&meal| Grip {
-                        act: TAKE,
-                        item: thing(meal),
-                        into: Entity::NONE,
-                    }),
+                (None, Some(_)) => stocked.first().map_or(IDLE, |&meal| Grip {
+                    act: TAKE,
+                    item: thing(meal),
+                    into: Entity::NONE,
+                }),
                 _ => IDLE,
             };
             asked.push((hand, serve));
@@ -661,7 +738,7 @@ impl CpuKernel for Tasks {
         colony.write(state);
         let shown = [
             u64::from(colony.mined),
-            held_gold,
+            purse_gold,
             u64::from(stall.map_or(0, |stall| stall.market.price)),
             u64::from(stall.map_or(0, |stall| stall.stock)),
         ];
@@ -695,7 +772,7 @@ const TRADE_POSITION: u32 = 4;
 
 static NEEDS_READS: [FfiStr; 1] = [FfiStr::new(Dwarf::NAME)];
 static NEEDS_WRITES: [FfiStr; 1] = [FfiStr::new(Needs::NAME)];
-static TASKS_READS: [FfiStr; 17] = [
+static TASKS_READS: [FfiStr; 20] = [
     FfiStr::new(Needs::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -713,6 +790,9 @@ static TASKS_READS: [FfiStr; 17] = [
     FfiStr::new(Meal::NAME),
     FfiStr::new(Trader::NAME),
     FfiStr::new(Mouth::NAME),
+    FfiStr::new(Recall::NAME),
+    FfiStr::new(Purse::NAME),
+    FfiStr::new(Pick::NAME),
 ];
 static TASKS_WRITES: [FfiStr; 5] = [
     FfiStr::new(Dwarf::NAME),
@@ -736,7 +816,7 @@ static MARKET_SPAWNS: [FfiStr; 4] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Position::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 26] = [
+static SCHEMAS: [SchemaEntry; 27] = [
     Dwarf::SCHEMA,
     Needs::SCHEMA,
     Colony::SCHEMA,
@@ -763,6 +843,7 @@ static SCHEMAS: [SchemaEntry; 26] = [
     Purse::SCHEMA,
     Mouth::SCHEMA,
     Key::SCHEMA,
+    Recall::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 3] = [
     SystemEntry {
@@ -825,7 +906,7 @@ mod tests {
             Number::WORDS,
             Grip::WORDS,
         ]);
-        let reads: Vec<_> = (0..17).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..20).map(|_| column(0, &[])).collect();
         run_system(system(1).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -848,7 +929,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..17).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..20).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),

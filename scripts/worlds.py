@@ -361,12 +361,19 @@ def colony():
     for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs)):
         dwarf = f"dwarf-{i}"
         entities.append(
-            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{"purse": {ref(f"purse-{i}")}, "pick": {ref(f"pick-{i}")}}}, '
+            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{}}, '
             f'"Needs": {{"thirst": Int({t}), "hunger": Int({h}), "tiredness": Int({r})}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += [hand(f"{dwarf}-hand-{side}", dwarf) for side in range(2)]
         entities.append(f'(id: "{dwarf}-mouth", components: {{"Mouth": {{}}, {attached(dwarf, 1)}}})')
+        entities.append(f'(id: "{dwarf}-eye", components: {{"Eye": {{}}, {attached(dwarf, 1)}}})')
+        # What it knows of its own things to start with (D-78).
+        for owned, holder in [(f"purse-{i}", f"{dwarf}-hand-0"), (f"pick-{i}", f"{dwarf}-hand-1")]:
+            entities.append(
+                f'(id: "{dwarf}-knows-{owned}", at: ({x}, {y}), components: {{"Recall": {{"who": {ref(dwarf)}, '
+                f'"what": {ref(owned)}, "by": {ref(holder)}, "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}}})'
+            )
         entities.append(thing(f"purse-{i}", (x, y), '"Purse": {}', f"{dwarf}-hand-0", 2, ', "Container": {"capacity": Int(1000)}'))
         entities.append(thing(f"pick-{i}", (x, y), '"Pick": {}', f"{dwarf}-hand-1", 2))
         entities += [thing(f"coin-{i}-{c}", (x, y), '"Coin": {}', f"purse-{i}", 3) for c in range(10)]
@@ -383,6 +390,7 @@ def colony():
         f'(id: "trader", at: ({mx}, {my}), components: {{"Trader": {{}}, {TILE}, {POSITION}}})',
     ]
     entities += [hand(f"trader-hand-{side}", "trader") for side in range(2)]
+    entities.append(f'(id: "trader-eye", components: {{"Eye": {{}}, {attached("trader", 1)}}})')
     entities.append(thing("till-key", market, '"Key": {}', "trader-hand-1", 2))
     entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3) for i in range(6)]
     entities += [f'(id: "icon-{i}", at: ({1 + 8 * i}, {height}), components: {{"Icon": {{"kind": Int({i})}}, {POSITION}}})' for i in range(4)]
@@ -405,15 +413,18 @@ def colony():
         "of ten coins in one and a pick in the other; the trader behind the",
         "stall has two hands too, the key to its till in one, a larder of six",
         "meals, and a till anyone can pay into but only the key opens (D-76,",
-        "D-77).",
+        "D-77). Each sees with an eye, and each dwarf knows from the start",
+        "where its own purse and pick are (D-78).",
     ]
     return world("colony", comment, rows, entities, instances)
 
 
 def main():
     for name, make in [("platformer", platformer), ("race", race), ("ants", ants), ("colony", colony)]:
+        # Made first, so a mistake in the map leaves the old file whole.
+        text = make()
         with open(f"packages/games/{name}/data/world.ron", "w") as file:
-            file.write(make())
+            file.write(text)
 
 
 if __name__ == "__main__":
