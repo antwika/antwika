@@ -14,7 +14,7 @@
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use arcade_components::rules::{join, show, split};
+use arcade_components::rules::{join, presses, show, split};
 use arcade_components::{Mine, Position, Tier};
 
 /// The idle kernel.
@@ -33,11 +33,7 @@ fn raised(cost: u64) -> u64 {
 impl CpuKernel for IdleMine {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let positions = kernel.read(0);
-        let presses: Vec<u32> = kernel
-            .inputs()
-            .filter(|(_, words)| words.first() == Some(&1))
-            .map(|(kind, _)| kind)
-            .collect();
+        let presses = presses(kernel);
         let [mines, tiers, readouts] = kernel.writes() else {
             return Err(1);
         };

@@ -14,7 +14,7 @@ use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::rng::random_u32;
-use arcade_components::rules::{fx, held, move_paddle, value_mut};
+use arcade_components::rules::{fx, held, move_paddle, reflect, value_mut};
 use arcade_components::{Ball, Held, Paddle, Point, Position, Score};
 
 /// The pong kernel.
@@ -93,9 +93,8 @@ impl CpuKernel for Pong {
                     } else {
                         half.saturating_add(points.saturating_mul(2))
                     };
-                    let mut at = [0; Position::WORDS];
-                    Position { x, y: 1 }.write(&mut at);
-                    commands.push(PluginCommand::Spawn(vec![(1, at.to_vec()), (3, vec![])]));
+                    let at = Position { x, y: 1 }.to_words();
+                    commands.push(PluginCommand::Spawn(vec![(1, at), (3, vec![])]));
                 }
             }
         }
@@ -109,16 +108,12 @@ impl CpuKernel for Pong {
 fn step(ball: &mut Ball, bats: &[Bat], (width, height): (i32, i32), random: u32) -> Option<bool> {
     ball.x = ball.x.saturating_add(ball.vx);
     ball.y = ball.y.saturating_add(ball.vy);
-    let (top, bottom) = (fx(1), fx(height.saturating_sub(1)));
-    if ball.y < top {
-        ball.y = top.saturating_add(top.saturating_sub(ball.y));
-        ball.vy = ball.vy.saturating_neg();
-    } else if ball.y >= bottom {
-        ball.y = bottom
-            .saturating_sub(ball.y.saturating_sub(bottom))
-            .saturating_sub(Fx::from_bits(1));
-        ball.vy = ball.vy.saturating_neg();
-    }
+    reflect(
+        &mut ball.y,
+        &mut ball.vy,
+        fx(1),
+        fx(height.saturating_sub(1)),
+    );
     let (column, row) = (ball.x.floor(), ball.y.floor());
     for bat in bats {
         let toward =

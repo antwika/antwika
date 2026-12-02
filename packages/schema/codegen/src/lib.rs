@@ -182,7 +182,10 @@ fn component(out: &mut String, schema: &ComponentSchema) {
         out.push_str(&write_stmts(field.kind, at, &field.name));
         at = at.saturating_add(field.kind.words());
     }
-    let _ = writeln!(out, "    }}\n}}");
+    let _ = writeln!(
+        out,
+        "    }}\n\n    /// The value as words, as a spawn command carries it.\n    #[must_use]\n    pub fn to_words(&self) -> ::std::vec::Vec<u32> {{\n        let mut words = ::std::vec![0; Self::WORDS];\n        self.write(&mut words);\n        words\n    }}\n}}"
+    );
 }
 
 fn round_trip_test(out: &mut String, schema: &ComponentSchema) {
@@ -194,7 +197,7 @@ fn round_trip_test(out: &mut String, schema: &ComponentSchema) {
         .collect();
     let _ = writeln!(
         out,
-        "\n    #[test]\n    fn {}_round_trips() {{\n        let value = {name} {{ {} }};\n        let mut words = [0u32; {name}::WORDS];\n        value.write(&mut words);\n        assert_eq!({name}::read(&words), value);\n        assert_eq!({name}::NAME, \"{name}\");\n        assert_eq!({name}::SCHEMA.hash.len(), 32);\n    }}",
+        "\n    #[test]\n    fn {}_round_trips() {{\n        let value = {name} {{ {} }};\n        let mut words = [0u32; {name}::WORDS];\n        value.write(&mut words);\n        assert_eq!({name}::read(&words), value);\n        assert_eq!(value.to_words(), words);\n        assert_eq!({name}::NAME, \"{name}\");\n        assert_eq!({name}::SCHEMA.hash.len(), 32);\n    }}",
         snake(name),
         fields.join(", ")
     );

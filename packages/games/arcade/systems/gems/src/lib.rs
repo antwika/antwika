@@ -17,9 +17,8 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
-use arcade_components::rules::{show, value_mut};
+use arcade_components::rules::{arrow, entity, presses, show_numbers, value_mut};
 use arcade_components::{Gem, Gems, Position, Readout};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -198,22 +197,9 @@ fn clear(pieces: &mut [Piece], focus: &[(i32, i32)]) -> u32 {
 impl CpuKernel for MatchThree {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let presses: Vec<u32> = kernel
-            .inputs()
-            .filter(|(_, words)| words.first() == Some(&1))
-            .map(|(kind, _)| kind)
-            .collect();
+        let presses = presses(kernel);
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let entity = |slot: u32| {
-            Entity::new(
-                slot,
-                generations
-                    .get(usize::try_from(slot).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0),
-            )
-        };
         let mut commands = Vec::new();
         let [gems, states, positions, readouts] = kernel.writes() else {
             return Err(1);
@@ -237,19 +223,15 @@ impl CpuKernel for MatchThree {
             })
             .collect();
         let spawn = |x: i32, y: i32, kind: u32, commands: &mut Vec<PluginCommand>| {
-            let mut gem = [0; Gem::WORDS];
-            Gem {
+            let gem = Gem {
                 kind,
                 star: 0,
                 state: 0,
                 look: kind,
-            }
-            .write(&mut gem);
-            let mut at = [0; Position::WORDS];
-            Position { x, y }.write(&mut at);
+            };
             commands.push(PluginCommand::Spawn(vec![
-                (GEM, gem.to_vec()),
-                (POSITION, at.to_vec()),
+                (GEM, gem.to_words()),
+                (POSITION, Position { x, y }.to_words()),
             ]));
         };
 
@@ -275,13 +257,7 @@ impl CpuKernel for MatchThree {
         match game.phase {
             WAITING => {
                 for &press in &presses {
-                    let (dx, dy) = match press {
-                        0 => (-1, 0),
-                        1 => (1, 0),
-                        2 => (0, -1),
-                        3 => (0, 1),
-                        _ => (0, 0),
-                    };
+                    let (dx, dy) = arrow(press).unwrap_or_default();
                     let (x, y) = (
                         game.cursor_x.saturating_add(dx),
                         game.cursor_y.saturating_add(dy),
@@ -328,7 +304,7 @@ impl CpuKernel for MatchThree {
             SWAPPING_BACK if game.timer == 0 => game.phase = WAITING,
             CLEARING if game.timer == 0 => {
                 for piece in pieces.extract_if(.., |piece| piece.gem.state == 1) {
-                    commands.push(PluginCommand::Despawn(entity(piece.slot)));
+                    commands.push(PluginCommand::Despawn(entity(generations, piece.slot)));
                 }
                 (game.phase, game.timer) = (FALLING, FALL_TICKS);
             }
@@ -425,16 +401,10 @@ impl CpuKernel for MatchThree {
                 });
         }
         game.write(state);
-        let shown = [u64::from(game.score), u64::from(game.moves)];
-        show(
+        show_numbers(
             readouts,
-            |slot| value_mut(positions, slot).map(|words| Position::read(words).x),
-            |source| {
-                shown
-                    .get(usize::try_from(source).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0)
-            },
+            positions,
+            &[u64::from(game.score), u64::from(game.moves)],
         );
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())

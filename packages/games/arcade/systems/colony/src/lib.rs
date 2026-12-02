@@ -14,9 +14,8 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
-use arcade_components::rules::{show, value_mut};
+use arcade_components::rules::{entity, placed, show_numbers, value_mut};
 use arcade_components::{Bed, Colony, Dwarf, Food, Position, Readout, Wall, Water};
 use std::collections::VecDeque;
 
@@ -117,15 +116,6 @@ impl CpuKernel for DwarfColony {
         let (water, beds) = (kernel.read(0), kernel.read(1));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let entity = |slot: u32| {
-            Entity::new(
-                slot,
-                generations
-                    .get(usize::try_from(slot).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0),
-            )
-        };
         let mut commands = Vec::new();
         let [dwarves, positions, walls, food, colonies, readouts] = kernel.writes() else {
             return Err(1);
@@ -143,29 +133,14 @@ impl CpuKernel for DwarfColony {
             blocked: vec![false; usize::try_from(width.saturating_mul(height)).unwrap_or(0)],
         };
         // Rock in the cave: slot, tile and place in the grid.
-        let mut rock: Vec<(u32, (i32, i32), usize)> = walls
-            .slots
-            .iter()
-            .filter_map(|&slot| {
-                let at = place(slot, positions)?;
-                Some((slot, (at.x, at.y), cave.index(at.x, at.y)?))
-            })
+        let mut rock: Vec<(u32, (i32, i32), usize)> = placed(walls.slots, positions)
+            .into_iter()
+            .filter_map(|(slot, (x, y))| Some((slot, (x, y), cave.index(x, y)?)))
             .collect();
-        let pools: Vec<(i32, i32)> = water
-            .slots
-            .iter()
-            .filter_map(|&slot| place(slot, positions).map(|at| (at.x, at.y)))
-            .collect();
-        let bed_at: Vec<(i32, i32)> = beds
-            .slots
-            .iter()
-            .filter_map(|&slot| place(slot, positions).map(|at| (at.x, at.y)))
-            .collect();
-        let mut mushrooms: Vec<(u32, (i32, i32))> = food
-            .slots
-            .iter()
-            .filter_map(|&slot| Some((slot, place(slot, positions).map(|at| (at.x, at.y))?)))
-            .collect();
+        let tiles = |placed: Vec<(u32, (i32, i32))>| placed.into_iter().map(|(_, at)| at).collect();
+        let pools: Vec<(i32, i32)> = tiles(placed(water.slots, positions));
+        let bed_at: Vec<(i32, i32)> = tiles(placed(beds.slots, positions));
+        let mut mushrooms = placed(food.slots, positions);
         let blocked: Vec<usize> = rock
             .iter()
             .map(|(_, _, index)| *index)
@@ -293,19 +268,20 @@ impl CpuKernel for DwarfColony {
                         for (wall, tile, index) in
                             rock.extract_if(.., |(_, tile, _)| *tile == target)
                         {
-                            commands.push(PluginCommand::Despawn(entity(wall)));
+                            commands.push(PluginCommand::Despawn(entity(generations, wall)));
                             cave.blocked[index] = false;
                             colony.mined = colony.mined.saturating_add(1);
                             if random_u32(seed, tick, wall, 0).is_multiple_of(MUSHROOM_ODDS) {
-                                let mut words = [0; Position::WORDS];
-                                Position {
-                                    x: tile.0,
-                                    y: tile.1,
-                                }
-                                .write(&mut words);
                                 commands.push(PluginCommand::Spawn(vec![
                                     (FOOD, vec![]),
-                                    (POSITION, words.to_vec()),
+                                    (
+                                        POSITION,
+                                        Position {
+                                            x: tile.0,
+                                            y: tile.1,
+                                        }
+                                        .to_words(),
+                                    ),
                                 ]));
                             }
                         }
@@ -325,7 +301,7 @@ impl CpuKernel for DwarfColony {
                     }
                     EAT if dwarf.progress >= MEAL => {
                         for (eaten, _) in mushrooms.extract_if(.., |(_, tile)| *tile == target) {
-                            commands.push(PluginCommand::Despawn(entity(eaten)));
+                            commands.push(PluginCommand::Despawn(entity(generations, eaten)));
                         }
                         dwarf = Dwarf {
                             task: MINE,
@@ -366,19 +342,13 @@ impl CpuKernel for DwarfColony {
             });
         }
         colony.write(state);
-        let shown = [
-            u64::from(colony.mined),
-            u64::try_from(mushrooms.len()).unwrap_or(0),
-        ];
-        show(
+        show_numbers(
             readouts,
-            |slot| place(slot, positions).map(|at| at.x),
-            |source| {
-                shown
-                    .get(usize::try_from(source).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0)
-            },
+            positions,
+            &[
+                u64::from(colony.mined),
+                u64::try_from(mushrooms.len()).unwrap_or(0),
+            ],
         );
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())

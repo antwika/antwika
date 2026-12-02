@@ -17,8 +17,9 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
-use antwika_domain::storage::ColumnRef;
-use arcade_components::rules::{held, is_held, show, value_mut};
+use arcade_components::rules::{
+    held, homes, is_held, placed, record_homes, show_numbers, toward, value_mut,
+};
 use arcade_components::{Car, Ground, Held, Lamp, Level, Position, Race, Readout, Wall, Waypoint};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -114,21 +115,6 @@ fn middle((x, y): (i32, i32)) -> (Fx, Fx) {
     )
 }
 
-/// Where the entities of a column are, those whose value `keep` accepts.
-fn tiles(
-    column: ColumnRef<'_>,
-    keep: impl Fn(&[u32]) -> bool,
-    mut at: impl FnMut(u32) -> Option<(i32, i32)>,
-) -> BTreeSet<(i32, i32)> {
-    column
-        .slots
-        .iter()
-        .zip(0..)
-        .filter(|&(_, index)| keep(column.value_at(index).unwrap_or_default()))
-        .filter_map(|(&slot, _)| at(slot))
-        .collect()
-}
-
 /// Whether a move from tile `from` to tile `to` runs into a barrier: one
 /// on `to`, or across a corner, on either tile beside it.
 fn blocked(from: (i32, i32), to: (i32, i32), wall: &BTreeSet<(i32, i32)>) -> bool {
@@ -206,15 +192,6 @@ fn drive(
     (steer, goal)
 }
 
-/// `value` moved toward `goal` by at most `by`.
-fn toward(value: Fx, goal: Fx, by: Fx) -> Fx {
-    if value < goal {
-        value.saturating_add(by).min(goal)
-    } else {
-        value.saturating_sub(by).max(goal)
-    }
-}
-
 impl CpuKernel for Racing {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
@@ -227,20 +204,25 @@ impl CpuKernel for Racing {
             return Ok(());
         };
         let mut race = Race::read(state);
-        let mut at = |slot| {
-            value_mut(positions, slot).map(|words| {
-                let at = Position::read(words);
-                (at.x, at.y)
-            })
+        let tiles = |placed: Vec<(u32, (i32, i32))>| -> BTreeSet<(i32, i32)> {
+            placed.into_iter().map(|(_, at)| at).collect()
         };
-        let turf = tiles(grounds, |words| Ground::read(words).kind != FINISH, &mut at);
-        let wall = tiles(walls, |_| true, &mut at);
-        // The racing line, in order.
-        let mut line: Vec<(u32, (i32, i32))> = waypoints
+        let slow: Vec<u32> = grounds
             .slots
             .iter()
-            .zip(waypoints.values.chunks(Waypoint::WORDS))
-            .filter_map(|(&slot, words)| Some((Waypoint::read(words).order, at(slot)?)))
+            .copied()
+            .filter(|&slot| {
+                grounds
+                    .get(slot)
+                    .is_some_and(|words| Ground::read(words).kind != FINISH)
+            })
+            .collect();
+        let turf = tiles(placed(&slow, positions));
+        let wall = tiles(placed(walls.slots, positions));
+        // The racing line, in order.
+        let mut line: Vec<(u32, (i32, i32))> = placed(waypoints.slots, positions)
+            .into_iter()
+            .filter_map(|(slot, at)| Some((Waypoint::read(waypoints.get(slot)?).order, at)))
             .collect();
         line.sort_unstable();
         let line: Vec<(Fx, Fx)> = line.into_iter().map(|(_, at)| middle(at)).collect();
@@ -248,12 +230,7 @@ impl CpuKernel for Racing {
 
         let mut reset = race.started == 0;
         if reset {
-            for (slot, value) in levels.entries() {
-                value_mut(positions, slot).into_iter().for_each(|at| {
-                    let at = Position::read(at);
-                    Level { x: at.x, y: at.y }.write(value);
-                });
-            }
+            record_homes(levels, positions);
         }
         match race.phase {
             COUNTDOWN => {
@@ -277,23 +254,10 @@ impl CpuKernel for Racing {
                 finished: 0,
                 ..race
             };
-            let homes: Vec<(u32, (i32, i32))> = levels
-                .slots
-                .iter()
-                .zip(levels.values.chunks(Level::WORDS))
-                .map(|(&slot, words)| {
-                    let level = Level::read(words);
-                    (slot, (level.x, level.y))
-                })
-                .collect();
+            let homes = homes(levels);
             for (slot, value) in cars.entries() {
                 let car = Car::read(value);
-                let (x, y) = middle(
-                    homes
-                        .iter()
-                        .find(|(home, _)| *home == slot)
-                        .map_or((0, 0), |(_, at)| *at),
-                );
+                let (x, y) = middle(homes.get(&slot).copied().unwrap_or_default());
                 Car {
                     x,
                     y,
@@ -427,20 +391,14 @@ impl CpuKernel for Racing {
                 .write(words);
             });
         }
-        let shown = [
-            u64::from(race.time / 60),
-            u64::from(lap),
-            u64::from(standing),
-        ];
-        show(
+        show_numbers(
             readouts,
-            |slot| value_mut(positions, slot).map(|words| Position::read(words).x),
-            |source| {
-                shown
-                    .get(usize::try_from(source).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0)
-            },
+            positions,
+            &[
+                u64::from(race.time / 60),
+                u64::from(lap),
+                u64::from(standing),
+            ],
         );
         Ok(())
     }

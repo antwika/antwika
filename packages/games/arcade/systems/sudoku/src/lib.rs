@@ -14,6 +14,7 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
+use arcade_components::rules::presses;
 use arcade_components::{Position, Sudoku, SudokuCell};
 use std::collections::BTreeSet;
 
@@ -40,11 +41,7 @@ impl CpuKernel for SudokuGame {
                 (at.y, at.x, slot)
             })
             .collect();
-        let events: Vec<u32> = kernel
-            .inputs()
-            .filter(|(_, words)| words.first() == Some(&1))
-            .map(|(kind, _)| kind)
-            .collect();
+        let events = presses(kernel);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let [boards, cells] = kernel.writes() else {
             return Err(1);

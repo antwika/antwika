@@ -15,10 +15,9 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use antwika_domain::entity::Entity;
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::rng::random_u32;
-use arcade_components::rules::{fx, show, value_mut};
+use arcade_components::rules::{arrow, entity, fx, presses, show_numbers, value_mut};
 use arcade_components::{Bolt, Castle, Cursor, Defense, Enemy, Position, Readout, Tower};
 
 /// The castle defense kernel.
@@ -60,33 +59,14 @@ fn price(towers: usize) -> u32 {
         .saturating_add(20)
 }
 
-fn words<T>(value: &T, write: fn(&T, &mut [u32]), count: usize) -> Vec<u32> {
-    let mut words = vec![0; count];
-    write(value, &mut words);
-    words
-}
-
 impl CpuKernel for CastleDefense {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let width = i32::try_from(kernel.setting("width", 40)).unwrap_or(40);
         let height = i32::try_from(kernel.setting("height", 30)).unwrap_or(30);
-        let presses: Vec<u32> = kernel
-            .inputs()
-            .filter(|(_, words)| words.first() == Some(&1))
-            .map(|(kind, _)| kind)
-            .collect();
+        let presses = presses(kernel);
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let entity = |slot: u32| {
-            Entity::new(
-                slot,
-                generations
-                    .get(usize::try_from(slot).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0),
-            )
-        };
         let mut commands = Vec::new();
         let [
             castles,
@@ -134,13 +114,7 @@ impl CpuKernel for CastleDefense {
             };
             let mut cursor_at = Position::read(place);
             for &press in &presses {
-                let (dx, dy) = match press {
-                    0 => (-1, 0),
-                    1 => (1, 0),
-                    2 => (0, -1),
-                    3 => (0, 1),
-                    _ => (0, 0),
-                };
+                let (dx, dy) = arrow(press).unwrap_or_default();
                 cursor_at.x = cursor_at
                     .x
                     .saturating_add(dx)
@@ -157,14 +131,8 @@ impl CpuKernel for CastleDefense {
                     // Built this tick: taken, and counted in the next price.
                     tower_at.push((u32::MAX, cursor_at));
                     commands.push(PluginCommand::Spawn(vec![
-                        (
-                            TOWER,
-                            words(&Tower { cooldown: 0 }, Tower::write, Tower::WORDS),
-                        ),
-                        (
-                            POSITION,
-                            words(&cursor_at, Position::write, Position::WORDS),
-                        ),
+                        (TOWER, Tower { cooldown: 0 }.to_words()),
+                        (POSITION, cursor_at.to_words()),
                     ]));
                 }
             }
@@ -205,7 +173,7 @@ impl CpuKernel for CastleDefense {
                 }
                 if in_keep(now.x, now.y) {
                     castle.hp = castle.hp.saturating_sub(damage);
-                    commands.push(PluginCommand::Despawn(entity(slot)));
+                    commands.push(PluginCommand::Despawn(entity(generations, slot)));
                     continue;
                 }
                 now.write(place);
@@ -236,13 +204,13 @@ impl CpuKernel for CastleDefense {
             if let (0, Some((target, _, _, _))) = (tower.cooldown, target) {
                 tower.cooldown = RELOAD;
                 let bolt = Bolt {
-                    target: entity(*target),
+                    target: entity(generations, *target),
                     x: fx(from.x),
                     y: fx(from.y),
                 };
                 commands.push(PluginCommand::Spawn(vec![
-                    (BOLT, words(&bolt, Bolt::write, Bolt::WORDS)),
-                    (POSITION, words(&from, Position::write, Position::WORDS)),
+                    (BOLT, bolt.to_words()),
+                    (POSITION, from.to_words()),
                 ]));
             }
             tower.write(value);
@@ -253,9 +221,9 @@ impl CpuKernel for CastleDefense {
             let mut bolt = Bolt::read(value);
             let target = alive
                 .iter_mut()
-                .find(|(enemy, _, hp, _)| *hp > 0 && entity(*enemy) == bolt.target);
+                .find(|(enemy, _, hp, _)| *hp > 0 && entity(generations, *enemy) == bolt.target);
             let Some((enemy, to, hp, kind_of)) = target else {
-                commands.push(PluginCommand::Despawn(entity(slot)));
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
                 continue;
             };
             let (dx, dy) = (
@@ -265,10 +233,10 @@ impl CpuKernel for CastleDefense {
             let far = dx.max(dx.saturating_neg()).max(dy).max(dy.saturating_neg());
             if far <= BOLT_SPEED {
                 *hp = hp.saturating_sub(1);
-                commands.push(PluginCommand::Despawn(entity(slot)));
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
                 if *hp == 0 {
                     defense.gold = defense.gold.saturating_add(kind(*kind_of).2);
-                    commands.push(PluginCommand::Despawn(entity(*enemy)));
+                    commands.push(PluginCommand::Despawn(entity(generations, *enemy)));
                 }
                 continue;
             }
@@ -349,8 +317,8 @@ impl CpuKernel for CastleDefense {
                 wait: kind(u32::from(orc)).0,
             };
             commands.push(PluginCommand::Spawn(vec![
-                (ENEMY, words(&enemy, Enemy::write, Enemy::WORDS)),
-                (POSITION, words(&start, Position::write, Position::WORDS)),
+                (ENEMY, enemy.to_words()),
+                (POSITION, start.to_words()),
             ]));
         } else if remaining == 0 {
             defense.wave = defense.wave.saturating_add(1);
@@ -368,25 +336,14 @@ impl CpuKernel for CastleDefense {
                 .iter()
                 .chain(towers.slots.iter())
                 .chain(bolts.slots.iter());
-            commands.extend(fallen.map(|&slot| PluginCommand::Despawn(entity(slot))));
+            commands.extend(fallen.map(|&slot| PluginCommand::Despawn(entity(generations, slot))));
             castle.hp = CASTLE_HP;
             defense = START;
         }
         castle.write(castle_words);
         defense.write(state);
         let shown = [castle.hp, defense.gold, defense.wave, price(tower_at.len())];
-        show(
-            readouts,
-            |slot| at(positions, slot).map(|place| place.x),
-            |source| {
-                u64::from(
-                    shown
-                        .get(usize::try_from(source).unwrap_or(usize::MAX))
-                        .copied()
-                        .unwrap_or(0),
-                )
-            },
-        );
+        show_numbers(readouts, positions, &shown.map(u64::from));
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
@@ -432,6 +389,7 @@ export_plugin!(PluginDescriptor {
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
+    use antwika_domain::entity::Entity;
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
     use antwika_test_kit::{column, empty, run_system};

@@ -14,9 +14,8 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, SystemEntry};
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
-use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
-use arcade_components::rules::{held, is_held, value_mut};
+use arcade_components::rules::{entity, held, is_held, value_mut};
 use arcade_components::{Food, Held, Position, Segment, SnakeHead};
 use std::collections::BTreeSet;
 
@@ -43,15 +42,6 @@ impl CpuKernel for Snake {
         let (keys, food) = (held(kernel.read(0)), kernel.read(1));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let entity = |slot: u32| {
-            Entity::new(
-                slot,
-                generations
-                    .get(usize::try_from(slot).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0),
-            )
-        };
         let mut commands = Vec::new();
         {
             let [heads, positions, segments] = kernel.writes() else {
@@ -92,10 +82,10 @@ impl CpuKernel for Snake {
                     || next.x >= width.saturating_sub(1)
                     || next.y >= height.saturating_sub(1);
                 if wall || body.iter().any(|(_, _, part)| *part == next) {
-                    commands.extend(
-                        body.iter()
-                            .map(|(_, part, _)| PluginCommand::Despawn(entity(*part))),
-                    );
+                    commands
+                        .extend(body.iter().map(|(_, part, _)| {
+                            PluginCommand::Despawn(entity(generations, *part))
+                        }));
                     head = SnakeHead {
                         dir: 1,
                         length: START_LENGTH,
@@ -106,13 +96,9 @@ impl CpuKernel for Snake {
                         y: height / 2,
                     };
                 } else {
-                    let mut segment = [0; Segment::WORDS];
-                    Segment { order: head.steps }.write(&mut segment);
-                    let mut behind = [0; Position::WORDS];
-                    at.write(&mut behind);
                     commands.push(PluginCommand::Spawn(vec![
-                        (1, behind.to_vec()),
-                        (2, segment.to_vec()),
+                        (1, at.to_words()),
+                        (2, Segment { order: head.steps }.to_words()),
                     ]));
                     head.steps = head.steps.saturating_add(1);
                     let left = at;
@@ -142,7 +128,7 @@ impl CpuKernel for Snake {
                     commands.extend(
                         body.iter()
                             .take(surplus)
-                            .map(|(_, part, _)| PluginCommand::Despawn(entity(*part))),
+                            .map(|(_, part, _)| PluginCommand::Despawn(entity(generations, *part))),
                     );
                 }
                 head.write(value);

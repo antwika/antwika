@@ -17,7 +17,9 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::fixed_point::Fx;
-use arcade_components::rules::{held, is_held, show, value_mut};
+use arcade_components::rules::{
+    held, homes, is_held, record_homes, show_numbers, toward, value_mut,
+};
 use arcade_components::{
     Block, Coin, Crawler, Goal, Held, Hero, Level, Platformer, Position, Readout,
 };
@@ -154,15 +156,6 @@ fn step(body: &mut Body, solid: impl Fn(i32, i32) -> bool) -> Hits {
     }
 }
 
-/// `value` moved toward `goal` by at most `by`.
-fn toward(value: Fx, goal: Fx, by: Fx) -> Fx {
-    if value < goal {
-        value.saturating_add(by).min(goal)
-    } else {
-        value.saturating_sub(by).max(goal)
-    }
-}
-
 /// One tick of the hero's running and jumping; returns the row of tiles
 /// it hit its head on, if any.
 fn move_hero(hero: &mut Hero, keys: u32, solid: impl Fn(i32, i32) -> bool) -> Option<i32> {
@@ -290,12 +283,7 @@ impl CpuKernel for Platform {
         let mut reset = false;
         if game.started == 0 {
             // The world file placed everything in the level.
-            for (slot, value) in levels.entries() {
-                value_mut(positions, slot).into_iter().for_each(|at| {
-                    let at = Position::read(at);
-                    Level { x: at.x, y: at.y }.write(value);
-                });
-            }
+            record_homes(levels, positions);
             game = Platformer {
                 started: 1,
                 lives: LIVES,
@@ -303,15 +291,7 @@ impl CpuKernel for Platform {
             };
             reset = true;
         }
-        let homes: BTreeMap<u32, (i32, i32)> = levels
-            .slots
-            .iter()
-            .zip(levels.values.chunks(Level::WORDS))
-            .map(|(&slot, words)| {
-                let level = Level::read(words);
-                (slot, (level.x, level.y))
-            })
-            .collect();
+        let homes = homes(levels);
         let home = |slot: u32| homes.get(&slot).copied().unwrap_or((0, HIDDEN));
         let solid: BTreeMap<(i32, i32), u32> = blocks
             .slots
@@ -512,15 +492,10 @@ impl CpuKernel for Platform {
                 .write(words);
             });
         }
-        let shown = [game.coins, game.lives, game.clears];
-        show(
+        show_numbers(
             readouts,
-            |slot| value_mut(positions, slot).map(|words| Position::read(words).x),
-            |source| {
-                shown
-                    .get(usize::try_from(source).unwrap_or(usize::MAX))
-                    .map_or(0, |&number| u64::from(number))
-            },
+            positions,
+            &[game.coins, game.lives, game.clears].map(u64::from),
         );
         Ok(())
     }

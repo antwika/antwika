@@ -1,11 +1,15 @@
 //! Rules the arcade games share: finding a value in a written column,
-//! reading the held keys, moving a paddle, numbers in two words, and
-//! numbers as readout glyphs.
+//! entities by slot, where entities are, keys held and pressed, moving a
+//! paddle, a bounce and a speed that eases toward a goal, numbers in two
+//! words, numbers as readout glyphs, and the places a world gave its
+//! entities.
 
-use crate::{Held, Paddle, Position, Readout};
-use antwika_abi::kernel::WriteColumn;
+use crate::{Held, Level, Paddle, Position, Readout};
+use antwika_abi::kernel::{Kernel, WriteColumn};
+use antwika_domain::entity::Entity;
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::storage::ColumnRef;
+use std::collections::BTreeMap;
 
 /// A slot's value in a written column.
 #[must_use]
@@ -14,6 +18,54 @@ pub fn value_mut<'a>(column: &'a mut WriteColumn<'_>, slot: u32) -> Option<&'a m
     let words = usize::try_from(column.words).ok()?;
     let start = index.checked_mul(words)?;
     column.values.get_mut(start..start.checked_add(words)?)
+}
+
+/// The entity in `slot`, at the generation the kernel sees.
+#[must_use]
+pub fn entity(generations: &[u32], slot: u32) -> Entity {
+    let generation = usize::try_from(slot)
+        .ok()
+        .and_then(|index| generations.get(index))
+        .copied()
+        .unwrap_or(0);
+    Entity::new(slot, generation)
+}
+
+/// Where each of `slots` is, those with a position: the slot and its
+/// tile.
+#[must_use]
+pub fn placed(slots: &[u32], positions: &mut WriteColumn<'_>) -> Vec<(u32, (i32, i32))> {
+    slots
+        .iter()
+        .filter_map(|&slot| {
+            let at = Position::read(value_mut(positions, slot)?);
+            Some((slot, (at.x, at.y)))
+        })
+        .collect()
+}
+
+/// The input kinds pressed this tick (D-58): events whose first word is
+/// 1, in the order the tick holds them.
+#[must_use]
+pub fn presses(kernel: &Kernel<'_>) -> Vec<u32> {
+    kernel
+        .inputs()
+        .filter(|(_, words)| words.first() == Some(&1))
+        .map(|(kind, _)| kind)
+        .collect()
+}
+
+/// The step an arrow press asks for: input kinds 0 to 3 are left, right,
+/// up and down.
+#[must_use]
+pub fn arrow(kind: u32) -> Option<(i32, i32)> {
+    match kind {
+        0 => Some((-1, 0)),
+        1 => Some((1, 0)),
+        2 => Some((0, -1)),
+        3 => Some((0, 1)),
+        _ => None,
+    }
 }
 
 /// The keys held, from the first `Held` value; none if there is none.
@@ -44,6 +96,30 @@ pub fn move_paddle(paddle: &Paddle, at: &mut Position, held: u32, tick: u64) {
     *along = along
         .saturating_add(step)
         .clamp(paddle.min, paddle.max.max(paddle.min));
+}
+
+/// Keeps `at` between `low` and `high` by bouncing: past either, it is
+/// mirrored back inside and `speed` turns around.
+pub fn reflect(at: &mut Fx, speed: &mut Fx, low: Fx, high: Fx) {
+    if *at < low {
+        *at = low.saturating_add(low.saturating_sub(*at));
+        *speed = speed.saturating_neg();
+    } else if *at >= high {
+        *at = high
+            .saturating_sub(at.saturating_sub(high))
+            .saturating_sub(Fx::from_bits(1));
+        *speed = speed.saturating_neg();
+    }
+}
+
+/// `value` moved toward `goal` by at most `by`.
+#[must_use]
+pub fn toward(value: Fx, goal: Fx, by: Fx) -> Fx {
+    if value < goal {
+        value.saturating_add(by).min(goal)
+    } else {
+        value.saturating_sub(by).max(goal)
+    }
 }
 
 /// A whole number as fixed point.
@@ -150,6 +226,51 @@ pub fn show(
     }
 }
 
+/// Writes every readout's glyph: the number of its source in `numbers`
+/// (0 past its end), in the place its column gives it.
+pub fn show_numbers(
+    readouts: &mut WriteColumn<'_>,
+    positions: &mut WriteColumn<'_>,
+    numbers: &[u64],
+) {
+    show(
+        readouts,
+        |slot| value_mut(positions, slot).map(|words| Position::read(words).x),
+        |source| {
+            usize::try_from(source)
+                .ok()
+                .and_then(|index| numbers.get(index))
+                .copied()
+                .unwrap_or(0)
+        },
+    );
+}
+
+/// Records where the world file placed each entity with a `Level`: its
+/// position, copied on a game's first tick.
+pub fn record_homes(levels: &mut WriteColumn<'_>, positions: &mut WriteColumn<'_>) {
+    for (slot, value) in levels.entries() {
+        value_mut(positions, slot).into_iter().for_each(|at| {
+            let at = Position::read(at);
+            Level { x: at.x, y: at.y }.write(value);
+        });
+    }
+}
+
+/// Every entity's recorded place, by slot.
+#[must_use]
+pub fn homes(levels: &WriteColumn<'_>) -> BTreeMap<u32, (i32, i32)> {
+    levels
+        .slots
+        .iter()
+        .zip(levels.values.chunks(Level::WORDS))
+        .map(|(&slot, words)| {
+            let level = Level::read(words);
+            (slot, (level.x, level.y))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
@@ -182,6 +303,63 @@ mod tests {
             },
         );
         assert_eq!(values, [0, 3, 0, 5, 0, 0, 1, 8, 0, 9]);
+    }
+
+    #[test]
+    fn places_homes_and_numbers_by_slot() {
+        let slots = [1, 2];
+        let mut places = [5, 6, 7, 8];
+        let mut positions = WriteColumn {
+            words: 2,
+            slots: &slots,
+            values: &mut places,
+        };
+        assert_eq!(placed(&[1, 3], &mut positions), vec![(1, (5, 6))]);
+        let level_slots = [2, 4];
+        let mut level_values = [0; 4];
+        let mut levels = WriteColumn {
+            words: 2,
+            slots: &level_slots,
+            values: &mut level_values,
+        };
+        record_homes(&mut levels, &mut positions);
+        assert_eq!(homes(&levels), BTreeMap::from([(2, (7, 8)), (4, (0, 0))]));
+        let readout_slots = [1, 2];
+        let mut glyphs = [1, 0, 0, 0];
+        let mut readouts = WriteColumn {
+            words: 2,
+            slots: &readout_slots,
+            values: &mut glyphs,
+        };
+        show_numbers(&mut readouts, &mut positions, &[4]);
+        // Slot 1 shows source 1, past the numbers: "0"; slot 2 source 0: "4".
+        assert_eq!(glyphs, [1, 1, 0, 5]);
+        assert_eq!(entity(&[3, 9], 1), Entity::new(1, 9));
+        assert_eq!(entity(&[], 5), Entity::new(5, 0));
+        assert_eq!(
+            (arrow(0), arrow(3), arrow(4)),
+            (Some((-1, 0)), Some((0, 1)), None)
+        );
+        assert_eq!(arrow(1).zip(arrow(2)), Some(((1, 0), (0, -1))));
+    }
+
+    #[test]
+    fn bounces_and_eases() {
+        let (low, high) = (fx(1), fx(4));
+        let (mut at, mut speed) = (Fx::from_bits(1 << 15), fx(-1));
+        reflect(&mut at, &mut speed, low, high);
+        assert_eq!((at, speed), (Fx::from_bits(3 << 15), fx(1)));
+        let mut at = fx(5);
+        reflect(&mut at, &mut speed, low, high);
+        assert_eq!((at, speed), (Fx::from_bits((3 << 16) - 1), fx(-1)));
+        let mut at = fx(2);
+        reflect(&mut at, &mut speed, low, high);
+        assert_eq!((at, speed), (fx(2), fx(-1)));
+        assert_eq!(
+            toward(Fx::ZERO, fx(1), Fx::from_bits(1 << 15)),
+            Fx::from_bits(1 << 15)
+        );
+        assert_eq!(toward(fx(1), Fx::ZERO, fx(2)), Fx::ZERO);
     }
 
     #[test]

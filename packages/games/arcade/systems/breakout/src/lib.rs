@@ -17,7 +17,7 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::entity::Entity;
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::rng::random_u32;
-use arcade_components::rules::{fx, held, move_paddle, value_mut};
+use arcade_components::rules::{fx, held, move_paddle, reflect, value_mut};
 use arcade_components::{Ball, Brick, Held, Paddle, Position};
 
 /// The breakout kernel.
@@ -138,20 +138,14 @@ impl CpuKernel for Breakout {
 }
 
 fn bounce_walls(ball: &mut Ball, width: i32) {
-    let (left, right, top) = (fx(1), fx(width.saturating_sub(1)), fx(1));
-    if ball.x < left {
-        ball.x = left.saturating_add(left.saturating_sub(ball.x));
-        ball.vx = ball.vx.saturating_neg();
-    } else if ball.x >= right {
-        ball.x = right
-            .saturating_sub(ball.x.saturating_sub(right))
-            .saturating_sub(Fx::from_bits(1));
-        ball.vx = ball.vx.saturating_neg();
-    }
-    if ball.y < top {
-        ball.y = top.saturating_add(top.saturating_sub(ball.y));
-        ball.vy = ball.vy.saturating_neg();
-    }
+    reflect(
+        &mut ball.x,
+        &mut ball.vx,
+        fx(1),
+        fx(width.saturating_sub(1)),
+    );
+    // No bottom: a ball below the paddle is lost.
+    reflect(&mut ball.y, &mut ball.vy, fx(1), Fx::MAX);
 }
 
 /// Puts the ball just above the paddle, moving up at a random slant.
@@ -178,19 +172,16 @@ fn new_wall([columns, rows, left, top, step, brick_width]: [i32; 6]) -> Vec<Plug
     let mut commands = Vec::new();
     for row in 0..rows {
         for column in 0..columns {
-            let (mut at, mut brick) = ([0; Position::WORDS], [0; Brick::WORDS]);
-            Position {
+            let at = Position {
                 x: left.saturating_add(column.saturating_mul(step)),
                 y: top.saturating_add(row),
-            }
-            .write(&mut at);
-            Brick {
+            };
+            let brick = Brick {
                 width: u32::try_from(brick_width).unwrap_or(1),
-            }
-            .write(&mut brick);
+            };
             commands.push(PluginCommand::Spawn(vec![
-                (1, at.to_vec()),
-                (2, brick.to_vec()),
+                (1, at.to_words()),
+                (2, brick.to_words()),
             ]));
         }
     }
