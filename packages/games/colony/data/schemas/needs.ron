@@ -1,0 +1,3 @@
+// What a dwarf needs, each rising with time until seen to: thirst,
+// hunger and tiredness.
+(name: "Needs", version: 1, fields: [(name: "thirst", kind: U32), (name: "hunger", kind: U32), (name: "tiredness", kind: U32)])

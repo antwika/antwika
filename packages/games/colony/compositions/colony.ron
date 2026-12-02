@@ -1,12 +1,20 @@
-// The dwarf colony: dwarves mine, drink, eat and sleep on their own.
+// The dwarf colony: dwarves mine, drink, eat and sleep on their own. The
+// colony's own systems decide (needs, tasks); the shared ones walk the
+// dwarves, place everything and show the numbers (D-70).
 (
     name: "colony",
-    plugins: ["game_colony"],
+    plugins: ["common_systems", "game_colony"],
     schemas: ["../../common/data/schemas", "../data/schemas"],
-    templates: ["../../common/data/templates"],
+    templates: ["../../common/data/templates", "../data/templates"],
     appearance: Some("../data/appearance.ron"),
     world: "../data/world.ron",
     ticks_per_second: 60,
     seed: 1,
-    systems: [(name: "colony", config: {"width": 40, "height": 30})],
+    systems: [
+        (name: "needs"),
+        (name: "tasks", config: {"width": 40, "height": 30}),
+        (name: "walk", config: {"width": 40, "height": 30}),
+        (name: "place"),
+        (name: "readout"),
+    ],
 )

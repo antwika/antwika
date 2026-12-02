@@ -1,9 +1,20 @@
 //! The dwarf colony: dwarves that grow thirsty, hungry and tired, and see
 //! to the worst need past its limit by walking to water, a mushroom or a
 //! free bed; otherwise they mine the nearest rock they can reach. Mined
-//! rock opens the cave and now and then turns up a mushroom. Dwarves walk
-//! the shortest way over open ground, one tile every few ticks. Settings:
-//! the cave's `width` and `height`; its border cannot be mined.
+//! rock opens the cave and now and then turns up a mushroom.
+//!
+//! The colony decides; the shared systems do the rest (D-70). Its two
+//! systems:
+//!
+//! - `needs` raises each dwarf's thirst, hunger and tiredness, and lowers
+//!   them while it drinks, eats or sleeps.
+//! - `tasks` picks each dwarf's task and where it heads, mines rock and
+//!   eats mushrooms, and keeps the colony's numbers.
+//!
+//! The shared `walk` moves the dwarves to where `tasks` sends them,
+//! `place` draws everything and `readout` shows the numbers. Settings
+//! of `tasks`: the cave's `width` and `height`; its border cannot be
+//! mined.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -20,13 +31,11 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::{CpuKernel, Kernel, run_kernel};
 use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::rng::random_u32;
-use common_components::rules::{entity, placed, show_numbers, value_mut};
-use common_components::{Food, Position, Readout, Wall};
-use components::{Bed, Colony, Dwarf, Water};
-use std::collections::VecDeque;
-
-/// The colony kernel.
-pub struct DwarfColony;
+use antwika_domain::storage::ColumnRef;
+use common_components::grid::{Grid, beside, reached};
+use common_components::rules::{entity, split, value_mut};
+use common_components::{Destination, Food, Number, Position, Solid, Tile, Walker, Wall};
+use components::{Bed, Colony, Dwarf, Needs, Water};
 
 /// Tasks.
 const MINE: u32 = 0;
@@ -34,8 +43,7 @@ const DRINK: u32 = 1;
 const EAT: u32 = 2;
 const SLEEP: u32 = 3;
 
-/// Ticks per step, to mine a tile, and to eat.
-const STEP: u32 = 4;
+/// Ticks to mine a tile and to eat.
 const DIG: u32 = 45;
 const MEAL: u32 = 60;
 /// When a need sends a dwarf off, and how fast drinking and sleep help.
@@ -47,347 +55,316 @@ const REST: u32 = 5;
 /// One mined tile in this many turns up a mushroom.
 const MUSHROOM_ODDS: u32 = 12;
 
-/// Write positions, in `WRITES` order.
-const POSITION: u32 = 1;
-const FOOD: u32 = 3;
+/// The needs kernel.
+pub struct SeeToNeeds;
 
-/// The cave as a grid of tiles.
-struct Cave {
-    width: i32,
-    height: i32,
-    blocked: Vec<bool>,
-}
-
-impl Cave {
-    fn index(&self, x: i32, y: i32) -> Option<usize> {
-        let inside = (0..self.width).contains(&x) && (0..self.height).contains(&y);
-        inside.then(|| usize::try_from(y.saturating_mul(self.width).saturating_add(x)).unwrap_or(0))
-    }
-
-    /// The first step from `from` toward the nearest open tile `goal`
-    /// accepts, and that tile; `None` when none can be reached. A dwarf
-    /// already at a goal stays.
-    fn route(
-        &self,
-        from: (i32, i32),
-        goal: impl Fn(i32, i32) -> bool,
-    ) -> Option<((i32, i32), (i32, i32))> {
-        let start = self.index(from.0, from.1)?;
-        let mut came: Vec<Option<usize>> = vec![None; self.blocked.len()];
-        came[start] = Some(start);
-        let mut queue = VecDeque::from([from]);
-        while let Some((x, y)) = queue.pop_front() {
-            if goal(x, y) {
-                // Walk back to the tile after the start.
-                let mut at = self.index(x, y)?;
-                while let Some(previous) = came[at].filter(|&previous| previous != start) {
-                    at = previous;
-                }
-                let width = usize::try_from(self.width).ok()?;
-                let first = if (x, y) == from {
-                    from
-                } else {
-                    (
-                        i32::try_from(at.checked_rem(width)?).ok()?,
-                        i32::try_from(at.checked_div(width)?).ok()?,
-                    )
-                };
-                return Some((first, (x, y)));
+impl CpuKernel for SeeToNeeds {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let tick = kernel.tick();
+        let dwarves = kernel.read(0);
+        let [needs] = kernel.writes() else {
+            return Err(1);
+        };
+        for (slot, value) in needs.entries() {
+            let mut need = Needs::read(value);
+            let dwarf = dwarves.get(slot).map_or(Dwarf::default(), Dwarf::read);
+            need.thirst = need.thirst.saturating_add(1);
+            need.hunger = need
+                .hunger
+                .saturating_add(u32::from(tick.is_multiple_of(2)));
+            need.tiredness = need.tiredness.saturating_add(1);
+            match dwarf.task {
+                DRINK if dwarf.working => need.thirst = need.thirst.saturating_sub(SIP),
+                EAT if dwarf.working && dwarf.progress >= MEAL => need.hunger = 0,
+                SLEEP if dwarf.working => need.tiredness = need.tiredness.saturating_sub(REST),
+                _ => {}
             }
-            for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
-                let (nx, ny) = (x.saturating_add(dx), y.saturating_add(dy));
-                let Some(next) = self
-                    .index(nx, ny)
-                    .filter(|&next| !self.blocked[next] && came[next].is_none())
-                else {
-                    continue;
-                };
-                came[next] = self.index(x, y);
-                queue.push_back((nx, ny));
-            }
+            need.write(value);
         }
-        None
+        Ok(())
     }
 }
 
-fn beside(a: (i32, i32), b: (i32, i32)) -> bool {
-    a.0.abs_diff(b.0).saturating_add(a.1.abs_diff(b.1)) == 1
+/// The tasks kernel.
+pub struct Tasks;
+
+/// Where the entities of `slots` are, by their Tile.
+fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
+    slots
+        .iter()
+        .filter_map(|&slot| {
+            let tile = Tile::read(tiles.get(slot)?);
+            Some((slot, (tile.x, tile.y)))
+        })
+        .collect()
 }
 
-impl CpuKernel for DwarfColony {
+/// The task a need past its limit calls for, the worst first, if any.
+fn called_for(need: &Needs, food: bool) -> Option<u32> {
+    [
+        (DRINK, need.thirst, THIRSTY),
+        (EAT, need.hunger, HUNGRY),
+        (SLEEP, need.tiredness, TIRED),
+    ]
+    .into_iter()
+    .filter(|&(task, value, limit)| value >= limit && (task != EAT || food))
+    .max_by_key(|&(_, value, limit)| value.saturating_mul(100).checked_div(limit))
+    .map(|(task, ..)| task)
+}
+
+impl CpuKernel for Tasks {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let width = i32::try_from(kernel.setting("width", 40)).unwrap_or(40);
-        let height = i32::try_from(kernel.setting("height", 30)).unwrap_or(30);
-        let (water, beds) = (kernel.read(0), kernel.read(1));
+        let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
+        let (width, height) = (setting("width", 40), setting("height", 30));
+        let (needs, walkers, solids, tiles) = (
+            kernel.read(0),
+            kernel.read(1),
+            kernel.read(2),
+            kernel.read(3),
+        );
+        let (rocks, waters, beds, foods) = (
+            kernel.read(4),
+            kernel.read(5),
+            kernel.read(6),
+            kernel.read(7),
+        );
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let mut commands = Vec::new();
-        let [dwarves, positions, walls, food, colonies, readouts] = kernel.writes() else {
+        let mut grid = Grid::new(width, height);
+        for (_, tile) in tiles_of(solids.slots, tiles) {
+            grid.set_blocked(tile, true);
+        }
+        let mut rock = tiles_of(rocks.slots, tiles);
+        let pools = tiles_of(waters.slots, tiles);
+        let bed_at = tiles_of(beds.slots, tiles);
+        let mut mushrooms = tiles_of(foods.slots, tiles);
+        let [dwarves, destinations, colonies, numbers] = kernel.writes() else {
             return Err(1);
         };
         let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
             return Ok(());
         };
         let mut colony = Colony::read(state);
-        let place = |slot: u32, positions: &mut antwika_abi::kernel::WriteColumn<'_>| {
-            value_mut(positions, slot).map(|words| Position::read(words))
+        let mut commands = Vec::new();
+        // Mushrooms turned up this tick: they exist from the next.
+        let mut fresh = 0u64;
+        let inner = |(x, y): (i32, i32)| {
+            x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
         };
-        let mut cave = Cave {
-            width,
-            height,
-            blocked: vec![false; usize::try_from(width.saturating_mul(height)).unwrap_or(0)],
-        };
-        // Rock in the cave: slot, tile and place in the grid.
-        let mut rock: Vec<(u32, (i32, i32), usize)> = placed(walls.slots, positions)
-            .into_iter()
-            .filter_map(|(slot, (x, y))| Some((slot, (x, y), cave.index(x, y)?)))
-            .collect();
-        let tiles = |placed: Vec<(u32, (i32, i32))>| placed.into_iter().map(|(_, at)| at).collect();
-        let pools: Vec<(i32, i32)> = tiles(placed(water.slots, positions));
-        let bed_at: Vec<(i32, i32)> = tiles(placed(beds.slots, positions));
-        let mut mushrooms = placed(food.slots, positions);
-        let blocked: Vec<usize> = rock
-            .iter()
-            .map(|(_, _, index)| *index)
-            .chain(pools.iter().filter_map(|&(x, y)| cave.index(x, y)))
-            .collect();
-        for index in blocked {
-            cave.blocked[index] = true;
-        }
         // Where every dwarf is headed, so two do not pick the same tile.
-        let mut claimed: Vec<(u32, (i32, i32))> = Vec::new();
+        let mut claimed: Vec<(u32, (i32, i32))> = destinations
+            .slots
+            .iter()
+            .zip(destinations.values.chunks(Destination::WORDS))
+            .map(|(&slot, words)| (slot, Destination::read(words)))
+            .filter(|(_, destination)| destination.set)
+            .map(|(slot, destination)| (slot, (destination.x, destination.y)))
+            .collect();
         for (slot, value) in dwarves.entries() {
-            let dwarf = Dwarf::read(value);
-            if dwarf.target_x >= 0 {
-                claimed.push((slot, (dwarf.target_x, dwarf.target_y)));
-            }
-        }
-        for (slot, value) in dwarves.entries() {
-            let Some(at) = place(slot, positions) else {
+            let (Some(walker), Some(target_words)) = (
+                walkers.get(slot).map(Walker::read),
+                value_mut(destinations, slot),
+            ) else {
                 continue;
             };
+            let need = needs.get(slot).map_or(Needs::default(), Needs::read);
             let mut dwarf = Dwarf::read(value);
-            let mut here = (at.x, at.y);
-            dwarf.thirst = dwarf.thirst.saturating_add(1);
-            dwarf.hunger = dwarf
-                .hunger
-                .saturating_add(u32::from(tick.is_multiple_of(2)));
-            dwarf.tiredness = dwarf.tiredness.saturating_add(1);
+            let mut target = Destination::read(target_words);
+            let here = (walker.x, walker.y);
+            let stop = |dwarf: &mut Dwarf, target: &mut Destination, task: u32| {
+                *dwarf = Dwarf {
+                    task,
+                    progress: 0,
+                    working: false,
+                };
+                target.set = false;
+            };
             // The worst need past its limit takes over from mining.
             if dwarf.task == MINE {
-                let needs = [
-                    (DRINK, dwarf.thirst, THIRSTY),
-                    (EAT, dwarf.hunger, HUNGRY),
-                    (SLEEP, dwarf.tiredness, TIRED),
-                ];
-                let worst = needs
-                    .iter()
-                    .filter(|(_, need, limit)| need >= limit)
-                    .max_by_key(|(_, need, limit)| need.saturating_mul(100).checked_div(*limit));
-                if let Some(&(task, _, _)) =
-                    worst.filter(|(task, ..)| *task != EAT || !mushrooms.is_empty())
-                {
-                    dwarf = Dwarf {
-                        task,
-                        target_x: -1,
-                        target_y: -1,
-                        progress: 0,
-                        ..dwarf
-                    };
-                }
+                called_for(&need, !mushrooms.is_empty())
+                    .into_iter()
+                    .for_each(|task| stop(&mut dwarf, &mut target, task));
             }
-            let target = (dwarf.target_x, dwarf.target_y);
+            let at = (target.x, target.y);
             let taken = |tile: (i32, i32)| {
                 claimed
                     .iter()
                     .any(|&(other, claim)| other != slot && claim == tile)
             };
-            // A target that went away, or none yet: look for the nearest.
+            // A target that went away, or none yet: the nearest free one.
             let gone = match dwarf.task {
-                MINE => !rock.iter().any(|(_, tile, _)| *tile == target),
-                EAT => !mushrooms.iter().any(|(_, tile)| *tile == target),
-                _ => dwarf.target_x < 0,
+                MINE => !rock.iter().any(|(_, tile)| *tile == at),
+                EAT => !mushrooms.iter().any(|(_, tile)| *tile == at),
+                _ => !target.set,
             };
             if gone {
-                let inner = |(x, y): (i32, i32)| {
-                    x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
+                let free = |tiles: &[(u32, (i32, i32))], tile: (i32, i32)| {
+                    tiles.iter().any(|(_, at)| *at == tile) && !taken(tile)
                 };
                 let found = match dwarf.task {
-                    MINE => cave
-                        .route(here, |x, y| {
-                            rock.iter().any(|(_, tile, _)| {
-                                inner(*tile) && beside(*tile, (x, y)) && !taken(*tile)
+                    MINE => grid
+                        .route(here, |stand| {
+                            rock.iter().any(|(_, tile)| {
+                                inner(*tile) && beside(*tile, stand) && !taken(*tile)
                             })
                         })
                         .and_then(|(_, stand)| {
                             rock.iter()
-                                .map(|(_, tile, _)| *tile)
+                                .map(|(_, tile)| *tile)
                                 .find(|tile| inner(*tile) && beside(*tile, stand) && !taken(*tile))
                         }),
-                    DRINK => cave
-                        .route(here, |x, y| pools.iter().any(|pool| beside(*pool, (x, y))))
-                        .map(|(_, stand)| stand),
-                    EAT => cave
-                        .route(here, |x, y| {
-                            mushrooms
-                                .iter()
-                                .any(|(_, tile)| *tile == (x, y) && !taken(*tile))
-                        })
-                        .map(|(_, stand)| stand),
-                    _ => cave
-                        .route(here, |x, y| bed_at.contains(&(x, y)) && !taken((x, y)))
-                        .map(|(_, stand)| stand),
+                    DRINK => pools.first().map(|(_, pool)| *pool),
+                    EAT => grid
+                        .route(here, |tile| free(&mushrooms, tile))
+                        .map(|(_, tile)| tile),
+                    _ => grid
+                        .route(here, |tile| free(&bed_at, tile))
+                        .map(|(_, tile)| tile),
                 };
-                let (target_x, target_y) = found.unwrap_or((-1, -1));
-                dwarf = Dwarf {
-                    target_x,
-                    target_y,
-                    progress: 0,
-                    ..dwarf
-                };
+                target = found.map_or(Destination::default(), |(x, y)| Destination {
+                    x,
+                    y,
+                    set: true,
+                });
+                dwarf.progress = 0;
             }
-            let target = (dwarf.target_x, dwarf.target_y);
-            let arrived = match dwarf.task {
-                MINE => beside(target, here),
-                _ => target == here,
-            } && dwarf.target_x >= 0;
-            if !arrived {
-                // Walk, a step every few ticks, the shortest way.
-                dwarf.wait = dwarf.wait.saturating_sub(1);
-                let goal = |x: i32, y: i32| {
-                    if dwarf.task == MINE {
-                        beside(target, (x, y))
-                    } else {
-                        (x, y) == target
-                    }
-                };
-                if dwarf.wait == 0 && dwarf.target_x >= 0 {
-                    dwarf.wait = STEP;
-                    // The cave only opens up, so a target found stays in reach.
-                    here = cave.route(here, goal).map_or(here, |(step, _)| step);
-                }
-            } else {
+            let at = (target.x, target.y);
+            dwarf.working = target.set && reached(&grid, here, at);
+            if dwarf.working {
                 dwarf.progress = dwarf.progress.saturating_add(1);
-                match dwarf.task {
-                    MINE if dwarf.progress >= DIG => {
-                        for (wall, tile, index) in
-                            rock.extract_if(.., |(_, tile, _)| *tile == target)
-                        {
-                            commands.push(PluginCommand::Despawn(entity(generations, wall)));
-                            cave.blocked[index] = false;
-                            colony.mined = colony.mined.saturating_add(1);
-                            if random_u32(seed, tick, wall, 0).is_multiple_of(MUSHROOM_ODDS) {
-                                commands.push(PluginCommand::Spawn(vec![
-                                    (FOOD, vec![]),
-                                    (
-                                        POSITION,
-                                        Position {
-                                            x: tile.0,
-                                            y: tile.1,
-                                        }
-                                        .to_words(),
-                                    ),
-                                ]));
-                            }
-                        }
-                        (dwarf.target_x, dwarf.target_y, dwarf.progress) = (-1, -1, 0);
-                    }
-                    DRINK => {
-                        dwarf.thirst = dwarf.thirst.saturating_sub(SIP);
-                        if dwarf.thirst == 0 {
-                            dwarf = Dwarf {
-                                task: MINE,
-                                target_x: -1,
-                                target_y: -1,
-                                progress: 0,
-                                ..dwarf
-                            };
+            }
+            match dwarf.task {
+                MINE if dwarf.progress >= DIG => {
+                    for (mined, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
+                        commands.push(PluginCommand::Despawn(entity(generations, mined)));
+                        colony.mined = colony.mined.saturating_add(1);
+                        if random_u32(seed, tick, mined, 0).is_multiple_of(MUSHROOM_ODDS) {
+                            fresh = fresh.saturating_add(1);
+                            commands.push(PluginCommand::Spawn(vec![
+                                (SPAWN_FOOD, vec![]),
+                                (
+                                    SPAWN_TILE,
+                                    Tile {
+                                        x: tile.0,
+                                        y: tile.1,
+                                    }
+                                    .to_words(),
+                                ),
+                                (
+                                    SPAWN_POSITION,
+                                    Position {
+                                        x: tile.0,
+                                        y: tile.1,
+                                    }
+                                    .to_words(),
+                                ),
+                            ]));
                         }
                     }
-                    EAT if dwarf.progress >= MEAL => {
-                        for (eaten, _) in mushrooms.extract_if(.., |(_, tile)| *tile == target) {
-                            commands.push(PluginCommand::Despawn(entity(generations, eaten)));
-                        }
-                        dwarf = Dwarf {
-                            task: MINE,
-                            target_x: -1,
-                            target_y: -1,
-                            progress: 0,
-                            hunger: 0,
-                            ..dwarf
-                        };
-                    }
-                    SLEEP => {
-                        dwarf.tiredness = dwarf.tiredness.saturating_sub(REST);
-                        if dwarf.tiredness == 0 {
-                            dwarf = Dwarf {
-                                task: MINE,
-                                target_x: -1,
-                                target_y: -1,
-                                progress: 0,
-                                ..dwarf
-                            };
-                        }
-                    }
-                    _ => {}
+                    stop(&mut dwarf, &mut target, MINE);
                 }
+                DRINK if need.thirst == 0 => stop(&mut dwarf, &mut target, MINE),
+                EAT if need.hunger == 0 => {
+                    for (eaten, _) in mushrooms.extract_if(.., |(_, tile)| *tile == at) {
+                        commands.push(PluginCommand::Despawn(entity(generations, eaten)));
+                    }
+                    stop(&mut dwarf, &mut target, MINE);
+                }
+                SLEEP if need.tiredness == 0 => stop(&mut dwarf, &mut target, MINE),
+                _ => {}
             }
             claimed.retain(|(other, _)| *other != slot);
-            if dwarf.target_x >= 0 {
-                claimed.push((slot, (dwarf.target_x, dwarf.target_y)));
+            if target.set {
+                claimed.push((slot, (target.x, target.y)));
             }
             dwarf.write(value);
-            // Found above, so always there.
-            value_mut(positions, slot).into_iter().for_each(|words| {
-                Position {
-                    x: here.0,
-                    y: here.1,
-                }
-                .write(words)
-            });
+            target.write(target_words);
         }
         colony.write(state);
-        show_numbers(
-            readouts,
-            positions,
-            &[
-                u64::from(colony.mined),
-                u64::try_from(mushrooms.len()).unwrap_or(0),
-            ],
-        );
+        let shown = [
+            u64::from(colony.mined),
+            u64::try_from(mushrooms.len())
+                .unwrap_or(0)
+                .saturating_add(fresh),
+        ];
+        for (_, value) in numbers.entries() {
+            let mut number = Number::read(value);
+            (number.low, number.high) = split(
+                shown
+                    .get(usize::try_from(number.source).unwrap_or(usize::MAX))
+                    .copied()
+                    .unwrap_or(0),
+            );
+            number.write(value);
+        }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
-static READS: [FfiStr; 2] = [FfiStr::new(Water::NAME), FfiStr::new(Bed::NAME)];
-static WRITES: [FfiStr; 6] = [
-    FfiStr::new(Dwarf::NAME),
-    FfiStr::new(Position::NAME),
+/// The components `tasks` spawns mushrooms with, by their place after
+/// its writes.
+const SPAWN_FOOD: u32 = 4;
+const SPAWN_TILE: u32 = 5;
+const SPAWN_POSITION: u32 = 6;
+
+static NEEDS_READS: [FfiStr; 1] = [FfiStr::new(Dwarf::NAME)];
+static NEEDS_WRITES: [FfiStr; 1] = [FfiStr::new(Needs::NAME)];
+static TASKS_READS: [FfiStr; 8] = [
+    FfiStr::new(Needs::NAME),
+    FfiStr::new(Walker::NAME),
+    FfiStr::new(Solid::NAME),
+    FfiStr::new(Tile::NAME),
     FfiStr::new(Wall::NAME),
+    FfiStr::new(Water::NAME),
+    FfiStr::new(Bed::NAME),
     FfiStr::new(Food::NAME),
-    FfiStr::new(Colony::NAME),
-    FfiStr::new(Readout::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 8] = [
+static TASKS_WRITES: [FfiStr; 4] = [
+    FfiStr::new(Dwarf::NAME),
+    FfiStr::new(Destination::NAME),
+    FfiStr::new(Colony::NAME),
+    FfiStr::new(Number::NAME),
+];
+static TASKS_SPAWNS: [FfiStr; 3] = [
+    FfiStr::new(Food::NAME),
+    FfiStr::new(Tile::NAME),
+    FfiStr::new(Position::NAME),
+];
+static SCHEMAS: [SchemaEntry; 13] = [
+    Dwarf::SCHEMA,
+    Needs::SCHEMA,
+    Colony::SCHEMA,
     Water::SCHEMA,
     Bed::SCHEMA,
-    Dwarf::SCHEMA,
-    Position::SCHEMA,
+    Walker::SCHEMA,
+    Destination::SCHEMA,
+    Solid::SCHEMA,
+    Tile::SCHEMA,
     Wall::SCHEMA,
     Food::SCHEMA,
-    Colony::SCHEMA,
-    Readout::SCHEMA,
+    Number::SCHEMA,
+    Position::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
-    name: FfiStr::new("colony"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
-    wgsl: FfiStr::EMPTY,
-    cpu: run_kernel::<DwarfColony>,
-}];
+static SYSTEMS: [SystemEntry; 2] = [
+    SystemEntry {
+        name: FfiStr::new("needs"),
+        reads: FfiSlice::new(&NEEDS_READS),
+        writes: FfiSlice::new(&NEEDS_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<SeeToNeeds>,
+    },
+    SystemEntry {
+        name: FfiStr::new("tasks"),
+        reads: FfiSlice::new(&TASKS_READS),
+        writes: FfiSlice::new(&TASKS_WRITES),
+        spawns: FfiSlice::new(&TASKS_SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<Tasks>,
+    },
+];
 
 export_plugin!(PluginDescriptor {
     abi_version: ABI_VERSION,
@@ -403,87 +380,56 @@ mod tests {
     use super::*;
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{column, empty, run_system};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    fn system() -> Arc<dyn System> {
-        load_alone(descriptor).unwrap().systems.remove(0)
-    }
-
-    fn columns(
-        colony: &[(u32, &[u32])],
-        dwarves: &[(u32, &[u32])],
-        positions: &[(u32, &[u32])],
-    ) -> [antwika_domain::storage::SparseSet; 6] {
-        [
-            column(Dwarf::WORDS as u32, dwarves),
-            column(Position::WORDS as u32, positions),
-            column(0, &[]),
-            column(0, &[]),
-            column(Colony::WORDS as u32, colony),
-            column(Readout::WORDS as u32, &[]),
-        ]
+    fn system(index: usize) -> Arc<dyn System> {
+        load_alone(descriptor).unwrap().systems.remove(index)
     }
 
     #[test]
-    fn fails_without_its_written_columns() {
-        assert!(
-            run_system(
-                system().as_ref(),
-                &[column(0, &[]), column(0, &[])],
-                &mut [],
-                0,
-                &BTreeMap::new()
-            )
-            .is_err()
-        );
+    fn fail_without_their_written_columns_and_tasks_wait_for_a_colony() {
+        for index in 0..2 {
+            assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
+        }
+        let mut writes = empty(&[
+            Dwarf::WORDS,
+            Destination::WORDS,
+            Colony::WORDS,
+            Number::WORDS,
+        ]);
+        let reads: Vec<_> = (0..8).map(|_| column(0, &[])).collect();
+        run_system(system(1).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
     #[test]
-    fn waits_without_a_colony() {
-        let mut writes = columns(&[], &[], &[]);
-        assert!(
-            run_system(
-                system().as_ref(),
-                &[column(0, &[]), column(0, &[])],
-                &mut writes,
-                0,
-                &BTreeMap::new()
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn idles_with_nothing_to_mine_and_skips_dwarves_nowhere() {
-        // Dwarf 0 stands in a 3 by 3 cave with no rock; dwarf 1 has no place.
-        let dwarf = [
-            0,
-            (-1i32).cast_unsigned(),
-            (-1i32).cast_unsigned(),
-            0,
-            0,
-            0,
-            0,
-            0,
-        ];
-        let mut writes = columns(&[(2, &[0])], &[(0, &dwarf), (1, &dwarf)], &[(0, &[1, 1])]);
-        let config = BTreeMap::from([("width".to_string(), 3), ("height".to_string(), 3)]);
-        run_system(
-            system().as_ref(),
-            &[column(0, &[]), column(0, &[])],
-            &mut writes,
-            3,
-            &config,
-        )
-        .unwrap();
+    fn the_worst_need_past_its_limit_calls_unless_there_is_no_food() {
+        let need = |thirst, hunger, tiredness| Needs {
+            thirst,
+            hunger,
+            tiredness,
+        };
+        assert_eq!(called_for(&need(0, 0, 0), true), None);
+        assert_eq!(called_for(&need(THIRSTY, HUNGRY * 2, 0), true), Some(EAT));
         assert_eq!(
-            writes[0].get(0).unwrap()[1],
-            (-1i32).cast_unsigned(),
-            "no target"
+            called_for(&need(THIRSTY, HUNGRY * 2, 0), false),
+            Some(DRINK)
         );
-        assert_eq!(writes[1].get(0), Some(&[1, 1][..]));
-        assert_eq!(writes[0].get(1).unwrap()[5], 0, "left as it was");
+    }
+
+    #[test]
+    fn dwarves_without_a_walker_or_destination_are_left_alone() {
+        let colony = Colony { mined: 0 }.to_words();
+        let dwarf = Dwarf::default().to_words();
+        let reads: Vec<_> = (0..8).map(|_| column(0, &[])).collect();
+        let mut writes = [
+            column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
+            column(Destination::WORDS as u32, &[]),
+            column(Colony::WORDS as u32, &[(1, &colony)]),
+            column(Number::WORDS as u32, &[]),
+        ];
+        run_system(system(1).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
+        assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
     }
 }

@@ -1,4 +1,5 @@
-// A dwarf: its task (0 mining, 1 drinking, 2 eating, 3 sleeping), the
-// tile it is headed for (-1 for none), progress at the task, ticks to its
-// next step, and its thirst, hunger and tiredness, rising with time.
-(name: "Dwarf", version: 1, fields: [(name: "task", kind: U32), (name: "target_x", kind: I32), (name: "target_y", kind: I32), (name: "progress", kind: U32), (name: "wait", kind: U32), (name: "thirst", kind: U32), (name: "hunger", kind: U32), (name: "tiredness", kind: U32)])
+// A dwarf's work: its task (0 mining, 1 drinking, 2 eating, 3 sleeping),
+// ticks spent at it, and whether it is at its place doing it. Where it is
+// and where it heads are its Walker and Destination; its Needs are its
+// own component (D-70).
+(name: "Dwarf", version: 2, fields: [(name: "task", kind: U32), (name: "progress", kind: U32), (name: "working", kind: Bool)])
