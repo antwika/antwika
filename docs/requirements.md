@@ -135,6 +135,8 @@ inverse (D-55).
 - **R-44** Sudoku, castle defense, the dungeon generator and the idle
   game must run as compositions of the arcade package; sudoku's puzzles
   and the dungeons must come from the seed (D-63).
+- **R-45** In the dwarf colony, every dwarf must in turn mine, drink, eat
+  and sleep, and no need may grow far past its limit (D-64).
 
 ## Quality
 

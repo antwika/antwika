@@ -577,6 +577,21 @@ above; the ones that change a decision say so.
   second. Unreachable dungeon corridor loops are left in; the prototype
   does not check that rooms connect.
 
+### D-64 A dwarf colony that looks after itself
+
+- **Date:** 2026-12-02
+- **Decision:** A ninth arcade prototype, top down: dwarves in a cave of
+  rock grow thirsty, hungry and tired. The worst need past its limit
+  sends a dwarf to water, a mushroom or a free bed; otherwise it mines
+  the nearest rock it can reach. Dwarves walk the shortest way over open
+  ground (breadth-first search), and claim their target so two do not
+  pick the same rock, mushroom or bed. Mined rock now and then turns up
+  a mushroom. The game takes no keys.
+- **Why:** The owner asked for dwarf miners that alternate between
+  mining, drinking, eating and sleeping.
+- **Consequence:** Needs are plain counters with fixed limits; a dwarf
+  with no mushroom in reach keeps mining until one turns up.
+
 ## Open questions
 
 - **The license** (D-33).

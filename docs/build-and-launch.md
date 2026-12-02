@@ -95,16 +95,16 @@ or to `--saves <dir>`.
 ### The arcade games
 
 Pong, breakout and snake (D-60), and sudoku, castle defense, a dungeon
-generator and an idle game (D-63), are compositions of the arcade
-package:
+generator and an idle game (D-63), and a dwarf colony (D-64), are
+compositions of the arcade package:
 
 ```sh
 cargo run -p antwika-desktop --release -- \
   --composition packages/games/arcade/compositions/pong.ron
 ```
 
-`breakout.ron`, `snake.ron`, `sudoku.ron`, `defense.ron`, `dungeon.ron`
-and `idle.ron` start the others. The keys each game claims (D-58) steer
+`breakout.ron`, `snake.ron`, `sudoku.ron`, `defense.ron`, `dungeon.ron`,
+`idle.ron` and `colony.ron` start the others. The keys each game claims (D-58) steer
 it instead of panning:
 
 | Game | Keys |
@@ -116,6 +116,7 @@ it instead of panning:
 | Castle defense | The arrows (or W, A, S and D) move the cursor, Space builds a tower |
 | Dungeon | Space grows a new dungeon at once |
 | Idle | Space digs, 1 to 6 buy producers |
+| Dwarf colony | None: the dwarves look after themselves |
 
 A screenshot without a window:
 
@@ -165,7 +166,7 @@ cargo xtask serve        # http://localhost:8080
 
 The page runs the grid of clocks with the plugins linked in and the
 game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
-`#defense`, `#dungeon` or `#idle` after the address starts an arcade
+`#defense`, `#dungeon`, `#idle` or `#colony` after the address starts an arcade
 game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
