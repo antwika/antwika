@@ -60,7 +60,9 @@ impl System for PluginSystem {
         }
         for words in commands {
             let command = decode(&words)
-                .and_then(|command| to_command(command, input.write_ids))
+                .and_then(|command| {
+                    to_command(command, input.write_ids, self.descriptor.writes.len())
+                })
                 .ok_or_else(|| {
                     KernelError(format!("{} sent a malformed command", self.descriptor.name))
                 })?;
@@ -70,13 +72,18 @@ impl System for PluginSystem {
     }
 }
 
-fn to_command(command: PluginCommand, write_ids: &[u32]) -> Option<Command> {
-    let id = |write: u32| write_ids.get(usize::try_from(write).ok()?).copied();
+/// A plugin's command in world ids. `ids` are the system's writes, then
+/// the components it only spawns with; inserting and removing take only
+/// the first `writes`.
+fn to_command(command: PluginCommand, ids: &[u32], writes: usize) -> Option<Command> {
+    let id = |write: u32| ids.get(usize::try_from(write).ok()?).copied();
+    let written =
+        |write: u32| id(write).filter(|_| usize::try_from(write).is_ok_and(|at| at < writes));
     Some(match command {
         PluginCommand::Despawn(entity) => Command::Despawn(entity),
         PluginCommand::Remove { entity, write } => Command::Remove {
             entity,
-            component: id(write)?,
+            component: written(write)?,
         },
         PluginCommand::Insert {
             entity,
@@ -84,7 +91,7 @@ fn to_command(command: PluginCommand, write_ids: &[u32]) -> Option<Command> {
             value,
         } => Command::Insert {
             entity,
-            component: id(write)?,
+            component: written(write)?,
             value,
         },
         // A plugin knows its writes, not the world's ids: the world wants
@@ -108,8 +115,36 @@ mod tests {
     fn a_spawn_lists_its_components_in_world_order() {
         let spawn = PluginCommand::Spawn(vec![(0, vec![1]), (1, vec![])]);
         assert_eq!(
-            to_command(spawn, &[7, 3]),
+            to_command(spawn, &[7, 3], 2),
             Some(Command::Spawn(vec![(3, vec![]), (7, vec![1])]))
+        );
+    }
+
+    #[test]
+    fn spawn_only_components_spawn_but_are_not_inserted() {
+        let entity = antwika_domain::entity::Entity::new(1, 0);
+        // Writes 7; spawns with 3 as well.
+        let spawn = PluginCommand::Spawn(vec![(1, vec![])]);
+        assert_eq!(
+            to_command(spawn, &[7, 3], 1),
+            Some(Command::Spawn(vec![(3, vec![])]))
+        );
+        let insert = PluginCommand::Insert {
+            entity,
+            write: 1,
+            value: vec![],
+        };
+        assert_eq!(to_command(insert, &[7, 3], 1), None);
+        assert_eq!(
+            to_command(PluginCommand::Remove { entity, write: 1 }, &[7, 3], 1),
+            None
+        );
+        assert_eq!(
+            to_command(PluginCommand::Remove { entity, write: 0 }, &[7, 3], 1),
+            Some(Command::Remove {
+                entity,
+                component: 7
+            })
         );
     }
 }

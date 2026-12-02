@@ -27,6 +27,9 @@ pub struct SystemEntry {
     pub reads: FfiSlice<FfiStr>,
     /// The components it writes, in the order its kernel receives them.
     pub writes: FfiSlice<FfiStr>,
+    /// More components it may give the entities it spawns, without
+    /// writing them; a spawn names them after its writes (D-69).
+    pub spawns: FfiSlice<FfiStr>,
     /// The WGSL source of its GPU kernel, or empty.
     pub wgsl: FfiStr,
     /// Its CPU kernel.

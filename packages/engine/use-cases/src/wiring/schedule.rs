@@ -14,6 +14,9 @@ pub struct ScheduledSystem {
     pub reads: Vec<u32>,
     /// The ids of the components it writes, in declared order.
     pub writes: Vec<u32>,
+    /// The ids its commands name components by: its writes, then the
+    /// components it only spawns with (D-69).
+    pub commands: Vec<u32>,
     /// Its configuration.
     pub config: SystemConfig,
 }

@@ -131,3 +131,19 @@ fn refuses_broken_rules() {
         Some(WiringError::NoGpuKernel("copy".into()))
     );
 }
+
+#[test]
+fn commands_name_writes_then_spawn_only_components() {
+    let world = world(&[("maker", Placement::Cpu)]);
+    let mut made = descriptor("maker", &[], &["B"], None);
+    made.spawns = vec!["A".into()];
+    let schedule = wire(&world, &[Arc::new(Copy(made.clone()))]).unwrap();
+    assert_eq!(schedule.systems()[0].writes, vec![1]);
+    assert_eq!(schedule.systems()[0].commands, vec![1, 0]);
+    // A component it only spawns with may still have a writer of its own.
+    made.spawns = vec!["Nope".into()];
+    assert!(matches!(
+        wire(&world, &[Arc::new(Copy(made))]),
+        Err(WiringError::UnknownComponent { .. })
+    ));
+}

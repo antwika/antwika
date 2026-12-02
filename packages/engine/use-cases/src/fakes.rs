@@ -31,6 +31,7 @@ pub fn descriptor(
         name: name.into(),
         reads: reads.iter().map(|s| s.to_string()).collect(),
         writes: writes.iter().map(|s| s.to_string()).collect(),
+        spawns: Vec::new(),
         wgsl: wgsl.map(str::to_string),
     }
 }

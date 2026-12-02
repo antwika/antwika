@@ -16,8 +16,8 @@ pub struct KernelInput<'a> {
     pub generations: &'a [u32],
     /// The columns of the components the system reads, in declared order.
     pub reads: &'a [ColumnRef<'a>],
-    /// The ids of the components the system writes, in declared order,
-    /// for its commands.
+    /// The ids of the components the system's commands name: those it
+    /// writes, in declared order, then those it only spawns with.
     pub write_ids: &'a [u32],
     /// The system's settings.
     pub config: &'a BTreeMap<String, i64>,

@@ -10,6 +10,9 @@ pub struct SystemDescriptor {
     pub reads: Vec<String>,
     /// The components it writes, in the order its kernel receives them.
     pub writes: Vec<String>,
+    /// More components it may give the entities it spawns, without
+    /// writing them (D-69).
+    pub spawns: Vec<String>,
     /// The WGSL source of its GPU kernel, if any.
     pub wgsl: Option<String>,
 }

@@ -70,6 +70,7 @@ pub unsafe fn load_descriptor(
             name: text(entry.name).ok_or_else(|| invalid("system name is not UTF-8"))?,
             reads: names(entry.reads).ok_or_else(|| invalid("read is not UTF-8"))?,
             writes: names(entry.writes).ok_or_else(|| invalid("write is not UTF-8"))?,
+            spawns: names(entry.spawns).ok_or_else(|| invalid("spawn is not UTF-8"))?,
             wgsl: (!wgsl.is_empty()).then_some(wgsl),
         };
         systems.push(Arc::new(PluginSystem::new(system, *entry, library.clone())));

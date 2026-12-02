@@ -45,6 +45,7 @@ pub fn wire(world: &World, loaded: &[Arc<dyn System>]) -> Result<Schedule, Wirin
         };
         let reads = resolve(&descriptor.reads)?;
         let writes = resolve(&descriptor.writes)?;
+        let commands = [writes.clone(), resolve(&descriptor.spawns)?].concat();
         for (&id, component) in writes.iter().zip(&descriptor.writes) {
             if let Some(first) = writers.insert(id, &config.name) {
                 return Err(WiringError::TwoWriters {
@@ -61,6 +62,7 @@ pub fn wire(world: &World, loaded: &[Arc<dyn System>]) -> Result<Schedule, Wirin
             system: Arc::clone(system),
             reads,
             writes,
+            commands,
             config: config.clone(),
         });
     }

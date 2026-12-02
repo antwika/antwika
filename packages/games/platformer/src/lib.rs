@@ -532,6 +532,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("platformer"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
+    spawns: FfiSlice::new(&[]),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Platform>,
 }];

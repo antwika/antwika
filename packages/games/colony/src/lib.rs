@@ -384,6 +384,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("colony"),
     reads: FfiSlice::new(&READS),
     writes: FfiSlice::new(&WRITES),
+    spawns: FfiSlice::new(&[]),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<DwarfColony>,
 }];

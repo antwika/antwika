@@ -688,6 +688,20 @@ above; the ones that change a decision say so.
   needs it. Common components say what they are, and each game says what
   they do in it. The logic gates stay as they are.
 
+### D-69 Systems may spawn entities with components they do not write
+
+- **Date:** 2026-12-02
+- **Decision:** A system entry lists, besides its reads and writes, the
+  components it `spawns` with: it may give them to the entities it
+  creates, but not write their columns, insert or remove them. Commands
+  name components by position in the writes, then the spawns. Wiring
+  resolves the spawns like the writes; the one-writer rule (D-06) is
+  about writing a column during a tick, and a spawn adds a row after it,
+  in the commands' canonical order (D-10). The ABI is version 4.
+- **Why:** Finer, shared systems (D-70) own components such as Position
+  that a game's own system still has to give a new entity: a mushroom
+  turned up while mining, a beetle at the start of a level.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -132,7 +132,8 @@ Every plugin exports one symbol, `antwika_plugin_v1`, returning a
 - `schema_hashes`: the hash of every component schema it was built
   against, refused on mismatch.
 - `systems`: for each system its name, the components it reads, the
-  components it writes, its CPU kernel and, optionally, its WGSL source.
+  components it writes, the components it only gives the entities it
+  spawns, its CPU kernel and, optionally, its WGSL source.
 
 A CPU kernel is `unsafe extern "C" fn(context: *const KernelContext) -> u32`,
 returning `0` on success. The context holds the tick, the seed, every
@@ -143,7 +144,9 @@ its own columns of tick N+1. Plugin authors implement the safe
 `CpuKernel` trait and export with `export_plugin!`.
 
 A command is sent as words and names components by their position in
-the system's `writes` (D-46).
+the system's `writes` (D-46), then in its `spawns`: a spawn may use
+either, an insert or a removal only the writes (D-69). Adding `spawns`
+made this ABI version 4.
 
 ### GPU kernel
 

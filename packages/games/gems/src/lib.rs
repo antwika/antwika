@@ -434,6 +434,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("gems"),
     reads: FfiSlice::new(&[]),
     writes: FfiSlice::new(&WRITES),
+    spawns: FfiSlice::new(&[]),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<MatchThree>,
 }];
