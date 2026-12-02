@@ -1017,6 +1017,9 @@ above; the ones that change a decision say so.
   and its last energy vanishing with it. Every tick of a world with a
   conserved field copies the world beforehand, to restore it should the
   law be broken.
+- **Superseded in part by D-90:** a mouth's bites go to a stomach, which
+  gives them to the blood, and a heart sends the blood to the parts; and
+  by D-91, a body with no stomach eats nothing.
 
 ### D-80 Water and rest as the body's own, and feeding the fallen
 
@@ -1146,6 +1149,7 @@ above; the ones that change a decision say so.
   by one; a system reads the chunks. Mining a tile writes its chunk,
   so whatever was worked out from that chunk is worked out again.
   Games without chunks are as before.
+- **Superseded in part by D-89:** a body sees other levels through air.
 
 ### D-85 Finding the way: a chart of the ground, and walking straight
 
@@ -1192,6 +1196,11 @@ above; the ones that change a decision say so.
   the shortest way but not always the shortest. Walkers do not yet
   stand in each other's way. A world with no chunks has no chart: its
   walkers search all of it, as before.
+- **Superseded in part by D-87:** there is no chart system and no Hop or
+  Charted entities: walk charts the ground itself, in tiers of regions,
+  and keeps it (D-86); the searches back from a goal over the whole
+  chart are gone. Gates, hops, the octile estimate, Routes, walking
+  straight and the limit on plans a tick stand.
 
 ### D-86 A world's lineage, and what kernels keep between ticks
 
@@ -1259,6 +1268,8 @@ above; the ones that change a decision say so.
   is slow once. A kept chart is lost when the world is copied or
   restored. Solid things are still read whole each tick, as is the
   chunks' column, if only to compare it.
+- **Supersedes in part:** D-85 (the chart system, its Hop and Charted
+  entities, and searches over the whole chart).
 
 ### D-88 Air, wings and falling
 
@@ -1310,6 +1321,7 @@ above; the ones that change a decision say so.
   there keeps to one level, as before. The colony's minds still read
   only where a thing was across and down, not its level, which is
   enough while the cave has one.
+- **Supersedes in part:** D-84 (sight kept to a body's own level).
 
 ### D-90 Anatomy: parts with health and energy, digestion and circulation
 
@@ -1353,6 +1365,8 @@ above; the ones that change a decision say so.
   and rest are still the whole body's. Nothing yet hurts a part but a
   fall or hunger, a broken head or heart does not yet end a life, and
   the colony does not yet show injuries.
+- **Superseded in part by D-91:** a body with no stomach eats nothing.
+- **Supersedes in part:** D-79 (bites straight into the body).
 
 ### D-91 No eating without a stomach, and fat
 
@@ -1374,6 +1388,7 @@ above; the ones that change a decision say so.
   hunger still counts only its blood and stomach, so it eats before
   its fat is gone. Tests that need a dwarf with nothing to fall back on
   use one with its fat used up.
+- **Supersedes in part:** D-90 (eating without a stomach).
 
 ### D-92 Talk: speaking, hearing, telling, asking, company and gossip
 
@@ -1449,6 +1464,8 @@ above; the ones that change a decision say so.
   covers part of the world, and a sheet longer than the screen is cut
   off. There is no log of past talk beyond what is still heard or
   lingering.
+- **Superseded in part by D-94:** the sheet is a gui panel that fits
+  the screen, scrolls and closes with its own box.
 
 ### D-94 A gui that fits any screen
 
@@ -1482,6 +1499,8 @@ above; the ones that change a decision say so.
   nothing past the edge. The sheet on a phone covers the lower half of
   the screen. Panels are laid out after they are drawn, so input over a
   panel answers to where it was last drawn.
+- **Supersedes in part:** D-93 (a panel at the right, as wide as its
+  longest line).
 
 ## Open questions
 
