@@ -1,7 +1,7 @@
 //! Seeing and remembering things (D-78).
 //!
-//! A body with eyes sees things within `sight` tiles, corners too, that
-//! nothing solid stands between: things lying there, held there, and,
+//! A body with eyes sees things on its level within `sight` tiles,
+//! corners too, that neither rock nor anything solid stands between: things lying there, held there, and,
 //! within its reach, inside containers that are not locked against it.
 //! By touch, with or without eyes, it knows what its own parts hold and
 //! what is inside what they hold. Each body that remembers anything, or
@@ -14,9 +14,9 @@ use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
-use common_components::grid::covered;
 use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, near};
 use common_components::rules::entity;
+use common_components::terrain::Terrain;
 use common_components::{Lock, Recall, Tile, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,7 +29,7 @@ struct World<'a> {
     walkers: ColumnRef<'a>,
     tiles: ColumnRef<'a>,
     locks: ColumnRef<'a>,
-    solid: BTreeSet<(i32, i32)>,
+    terrain: Terrain,
     generations: &'a [u32],
     sight: i32,
 }
@@ -39,6 +39,7 @@ struct World<'a> {
 struct Senses {
     body: u32,
     at: (i32, i32),
+    level: i32,
     eyes: bool,
 }
 
@@ -58,8 +59,18 @@ impl World<'_> {
             })
     }
 
-    /// Whether nothing solid stands between two tiles, not counting them.
-    fn clear(&self, from: (i32, i32), to: (i32, i32)) -> bool {
+    /// The level a thing is on: that of what it hangs from.
+    fn level(&self, slot: u32) -> i32 {
+        let (root, _) = self.links.root(slot);
+        self.walkers.get(root).map_or_else(
+            || self.tiles.get(root).map_or(0, |words| Tile::read(words).z),
+            |words| Walker::read(words).z,
+        )
+    }
+
+    /// Whether neither rock nor anything solid stands between two tiles
+    /// of `level`, not counting them.
+    fn clear(&self, from: (i32, i32), to: (i32, i32), level: i32) -> bool {
         let (dx, dy) = (
             i64::from(to.0).saturating_sub(i64::from(from.0)),
             i64::from(to.1).saturating_sub(i64::from(from.1)),
@@ -75,9 +86,8 @@ impl World<'_> {
             i32::try_from(i64::from(start).saturating_add(offset)).unwrap_or(start)
         };
         (1..steps).all(|i| {
-            !self
-                .solid
-                .contains(&(along(from.0, dx, i), along(from.1, dy, i)))
+            self.terrain
+                .open((along(from.0, dx, i), along(from.1, dy, i), level))
         })
     }
 
@@ -86,7 +96,7 @@ impl World<'_> {
         senses.eyes
             && at.0.abs_diff(senses.at.0) <= self.sight.unsigned_abs()
             && at.1.abs_diff(senses.at.1) <= self.sight.unsigned_abs()
-            && self.clear(senses.at, at)
+            && self.clear(senses.at, at, senses.level)
     }
 
     /// Whether `senses` can look inside `container`: within reach, not
@@ -111,7 +121,10 @@ impl World<'_> {
         depth.checked_sub(1).is_some_and(|depth| match link.how {
             INSIDE => self.looks_into(senses, link.to.slot, depth),
             HELD if self.links.body(link.to.slot) == Some(senses.body) => true,
-            _ => self.spot(thing).is_some_and(|at| self.in_view(senses, at)),
+            _ => {
+                self.level(thing) == senses.level
+                    && self.spot(thing).is_some_and(|at| self.in_view(senses, at))
+            }
         })
     }
 }
@@ -120,8 +133,8 @@ impl CpuKernel for Perceive {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let sight = i32::try_from(kernel.setting("sight", 6)).unwrap_or(6);
-        let [eyes, walkers, tiles, attached, solids, sizes, locks] =
-            [0, 1, 2, 3, 4, 5, 6].map(|index| kernel.read(index));
+        let [eyes, walkers, tiles, attached, solids, sizes, locks, chunks] =
+            [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
         let generations = kernel.generations();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let world = World {
@@ -129,7 +142,7 @@ impl CpuKernel for Perceive {
             walkers,
             tiles,
             locks,
-            solid: covered(solids.slots, tiles, sizes).into_iter().collect(),
+            terrain: Terrain::new(chunks, solids.slots, tiles, sizes, &[], None),
             generations,
             sight,
         };
@@ -157,7 +170,16 @@ impl CpuKernel for Perceive {
                     .parts(body)
                     .iter()
                     .any(|&part| eyes.get(part).is_some());
-                Some((body, Senses { body, at, eyes }))
+                let level = world.level(body);
+                Some((
+                    body,
+                    Senses {
+                        body,
+                        at,
+                        level,
+                        eyes,
+                    },
+                ))
             })
             .collect();
         // What each body perceives now: every thing it sees or feels.
@@ -383,5 +405,66 @@ mod tests {
         // New: body 0 sees both boxes and the coin in the open one, body 2
         // feels its purse; nobody sees coin 7 behind the wall.
         assert_eq!(spawned, vec![(0, 10), (0, 13), (0, 14), (2, 4)]);
+    }
+
+    #[test]
+    fn rock_hides_things_and_so_does_being_on_another_level() {
+        // Body 0 at (2, 2) sees with eye 1. Rock at (4, 2) hides coin 6
+        // at (6, 2); coin 7 at (2, 4) is in sight; coin 8 at (2, 3) is a
+        // level down.
+        let mut rows = vec![0, 0, 0, 0, 0, 0, 1 << 4];
+        rows.extend([0; 13]);
+        let coin = |x, y, z| Tile { x, y, z }.to_words();
+        let reads = [
+            column(0, &[(1, &[])]),
+            column(
+                Walker::WORDS as u32,
+                &[(
+                    0,
+                    &Walker {
+                        x: 2,
+                        y: 2,
+                        ..Walker::default()
+                    }
+                    .to_words(),
+                )],
+            ),
+            column(
+                Tile::WORDS as u32,
+                &[
+                    (6, &coin(6, 2, 0)),
+                    (7, &coin(2, 4, 0)),
+                    (8, &coin(2, 3, 1)),
+                ],
+            ),
+            column(
+                Attached::WORDS as u32,
+                &[
+                    (1, &link(0, PART)),
+                    (6, &link(0, LOOSE)),
+                    (7, &link(0, LOOSE)),
+                    (8, &link(0, LOOSE)),
+                ],
+            ),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+            column(common_components::Chunk::WORDS as u32, &[(30, &rows)]),
+        ];
+        let mut writes = [column(Recall::WORDS as u32, &[])];
+        let config = Map::from([("sight".to_string(), 6)]);
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            100,
+            &config,
+        )
+        .unwrap();
+        // Only coin 7 is seen.
+        assert!(
+            matches!(&commands[..], [Command::Spawn(parts)] if Recall::read(&parts[0].1).what.slot == 7),
+            "{commands:?}"
+        );
     }
 }

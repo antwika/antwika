@@ -21,7 +21,7 @@
 //!   it in a container, a hand, a mouth or on the ground, as bodies can
 //!   (D-76, D-77).
 //! - `perceive` keeps what each body remembers of things, from what it
-//!   sees with its eyes and holds (D-78).
+//!   sees with its eyes and holds (D-78), round rock (D-84).
 //! - `energy` moves energy between bodies, food and the earth: bodies
 //!   burn it working, mouths eat it, growing things draw it, and none is
 //!   ever made or lost (D-79).
@@ -127,7 +127,7 @@ static GRASP_WRITES: [FfiStr; 3] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Deed::NAME),
 ];
-static PERCEIVE_READS: [FfiStr; 7] = [
+static PERCEIVE_READS: [FfiStr; 8] = [
     FfiStr::new(Eye::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Tile::NAME),
@@ -135,6 +135,7 @@ static PERCEIVE_READS: [FfiStr; 7] = [
     FfiStr::new(Solid::NAME),
     FfiStr::new(Size::NAME),
     FfiStr::new(Lock::NAME),
+    FfiStr::new(Chunk::NAME),
 ];
 static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
 static ENERGY_READS: [FfiStr; 6] = [

@@ -63,7 +63,7 @@ impl CpuKernel for Chart {
             kernel.read(2),
             kernel.read(3),
             stairs.slots,
-            (0, 0),
+            None,
         );
         let [hop_column, charted_column] = kernel.writes() else {
             return Err(1);

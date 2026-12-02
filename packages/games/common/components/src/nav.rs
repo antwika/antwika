@@ -426,7 +426,7 @@ mod tests {
             column(Tile::WORDS as u32, &tiles).view(),
             column(Size::WORDS as u32, &[]).view(),
             &stair_slots,
-            (0, 0),
+            None,
         )
     }
 

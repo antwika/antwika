@@ -59,15 +59,26 @@ pub struct Terrain {
     stairs: BTreeSet<Spot>,
     /// The things and stairs of each chunk, in order.
     by_chunk: BTreeMap<Spot, Vec<Spot>>,
-    /// Without chunks, the grid's width and height: tiles outside are
-    /// solid.
-    bounds: Option<(i32, i32)>,
+    edge: Edge,
+}
+
+/// Where the ground ends.
+#[derive(Clone, Copy, Debug, Default)]
+enum Edge {
+    /// Where the chunks do.
+    #[default]
+    Chunks,
+    /// With no chunks, at this width and height.
+    Bounds(i32, i32),
+    /// With no chunks, nowhere.
+    Endless,
 }
 
 impl Terrain {
     /// The ground from the chunks, the solid things (`solids`, with their
     /// Tile and Size) and the stairs (`stairs`, with their Tile). A world
-    /// without chunks is open ground `bounds` wide and high.
+    /// without chunks is open ground, `bounds` wide and high if given,
+    /// otherwise without end.
     #[must_use]
     pub fn new(
         chunks: ColumnRef<'_>,
@@ -75,7 +86,7 @@ impl Terrain {
         tiles: ColumnRef<'_>,
         sizes: ColumnRef<'_>,
         stairs: &[u32],
-        bounds: (i32, i32),
+        bounds: Option<(i32, i32)>,
     ) -> Self {
         let words = Chunk::WORDS;
         let chunks: BTreeMap<Spot, ([u32; 16], u32)> = chunks
@@ -111,7 +122,11 @@ impl Terrain {
             .iter()
             .filter_map(|&slot| tile(slot).map(|tile| (tile.x, tile.y, tile.z)))
             .collect();
-        let bounds = chunks.is_empty().then_some(bounds);
+        let edge = match bounds {
+            _ if !chunks.is_empty() => Edge::Chunks,
+            Some((w, h)) => Edge::Bounds(w, h),
+            None => Edge::Endless,
+        };
         let mut by_chunk: BTreeMap<Spot, Vec<Spot>> = BTreeMap::new();
         for &spot in things.iter().chain(&stairs) {
             by_chunk.entry(chunk_of(spot)).or_default().push(spot);
@@ -125,17 +140,18 @@ impl Terrain {
             things,
             stairs,
             by_chunk,
-            bounds,
+            edge,
         }
     }
 
     /// Whether `at` is solid rock: rock in its chunk, or in no chunk at
-    /// all; without chunks, outside the bounds.
+    /// all; without chunks, outside the bounds, if there are any.
     #[must_use]
     pub fn rock(&self, at: Spot) -> bool {
-        match self.bounds {
-            Some((w, h)) => !((0..w).contains(&at.0) && (0..h).contains(&at.1)),
-            None => {
+        match self.edge {
+            Edge::Endless => false,
+            Edge::Bounds(w, h) => !((0..w).contains(&at.0) && (0..h).contains(&at.1)),
+            Edge::Chunks => {
                 let (row, column) = inside(at);
                 self.chunks
                     .get(&chunk_of(at))
@@ -286,14 +302,7 @@ mod tests {
             ],
         );
         let sizes = column(Size::WORDS as u32, &[]);
-        Terrain::new(
-            chunks.view(),
-            &[5],
-            tiles.view(),
-            sizes.view(),
-            &[6],
-            (0, 0),
-        )
+        Terrain::new(chunks.view(), &[5], tiles.view(), sizes.view(), &[6], None)
     }
 
     #[test]
@@ -314,9 +323,18 @@ mod tests {
             empty.view(),
             empty.view(),
             &[],
-            (4, 4),
+            Some((4, 4)),
         );
         assert!(flat.open((3, 3, 0)) && !flat.open((4, 0, 0)));
+        let endless = Terrain::new(
+            SparseSet::new(Chunk::WORDS as u32).view(),
+            &[],
+            empty.view(),
+            empty.view(),
+            &[],
+            None,
+        );
+        assert!(endless.open((-40, 900, 3)));
     }
 
     #[test]

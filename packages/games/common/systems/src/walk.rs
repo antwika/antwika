@@ -82,7 +82,7 @@ impl CpuKernel for Walk {
             kernel.read(2),
             kernel.read(3),
             kernel.read(7).slots,
-            bounds,
+            Some(bounds),
         );
         let charted = !terrain.chunks().is_empty();
         let chart = Chart::new(hops.values.chunks(Hop::WORDS).map(|words| {
@@ -466,7 +466,7 @@ mod tests {
             tiles.view(),
             empty.view(),
             stairs.slots(),
-            (0, 0),
+            None,
         );
         let hops: Vec<Vec<u32>> = terrain
             .chunks()
