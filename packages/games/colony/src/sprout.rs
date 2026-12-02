@@ -2,7 +2,8 @@
 
 use super::*;
 
-/// The sprout kernel. Settings: the cave's `width` and `height`.
+/// The sprout kernel. Settings: the cave's `width` and `height`; each
+/// run is one chance of a mushroom, so `every` sets how often.
 pub struct Sprout;
 
 impl CpuKernel for Sprout {
@@ -11,7 +12,7 @@ impl CpuKernel for Sprout {
         let (width, height) = (setting("width", 40), setting("height", 30));
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let (foods, solids, tiles) = (kernel.read(0), kernel.read(1), kernel.read(2));
-        if !tick.is_multiple_of(SPROUT_EVERY) || foods.slots.len() >= MOST_MUSHROOMS {
+        if foods.slots.len() >= MOST_MUSHROOMS {
             return Ok(());
         }
         let ground = Terrain::new(

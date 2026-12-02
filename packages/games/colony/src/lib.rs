@@ -30,9 +30,9 @@
 //!   what it should do next (its Grip).
 //! - `market` brings meals into the trader's larder now and then, and
 //!   sets the price by how many the larder has.
-//! - `sprout` starts a mushroom growing on open floor now and then; it
-//!   grows from the earth, where the heat of the dwarves' work went
-//!   (D-79).
+//! - `sprout` starts a mushroom growing on open floor each time it
+//!   runs, which the composition has be now and then (D-97); it grows
+//!   from the earth, where the heat of the dwarves' work went (D-79).
 //!
 //! The shared `grasp` does what hands are asked, as bodies can, `walk`
 //! moves the dwarves, `place` draws everything and `readout` shows the
@@ -108,9 +108,7 @@ const MEAL_GROWTH: u32 = 6;
 const MUSHROOM_GROWTH: u32 = 4;
 /// One mined tile in this many turns up a mushroom.
 const MUSHROOM_ODDS: u32 = 12;
-/// Ticks between two chances of a mushroom sprouting, and the most
-/// mushrooms the cave holds.
-const SPROUT_EVERY: u64 = 100;
+/// The most mushrooms the cave holds.
 const MOST_MUSHROOMS: usize = 12;
 /// Coins a mined tile of ore drops.
 const ORE_GOLD: u32 = 6;
