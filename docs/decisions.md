@@ -1047,6 +1047,34 @@ above; the ones that change a decision say so.
   dwarves spread over the tiles by choosing the fullest. A dwarf
   nobody can see, or none can feed, stays where it fell.
 
+### D-81 Dwarves choose by weighing, not by thresholds
+
+- **Date:** 2026-12-02
+- **Decision:** Each tick an awake dwarf scores everything it could do
+  and does the one it wants most, instead of crossing fixed thresholds
+  and keeping at a task until it is done.
+  - **The options.** Work, at a steady drive. Drinking at each pool tile
+    holding enough water; buying a meal; eating each ripe mushroom it
+    remembers that no one else is after; sleeping in each free bed:
+    each the urgency of its need, less four for each tile away, and a
+    meal six for each coin it costs. Feeding each spent dwarf it sees
+    that no one else is feeding, at a drive of care, if it has food or
+    knows of a mushroom.
+  - **Urgency** is the square of how empty the body is of the need, in
+    thousandths of full, so a nearly empty body wants it most; thirst
+    and hunger weigh in full, tiredness at seven tenths.
+  - **Inertia.** What it is already doing counts a hundred more, so it
+    does not flit between equals; it never leaves a meal half eaten or
+    half paid for.
+- **Why:** The owner asked that dwarves weigh their options: a free
+  mushroom close by against a costly meal, a parched dwarf on its way
+  to bed turning to drink.
+- **Consequence:** A task ends when something else outscores it, not at
+  a fixed level: a dwarf drinks until thirst weighs less than its next
+  need. Hunger alone sends a dwarf to eat later than before, when its
+  body is about four tenths full, and free food wins over food that
+  costs coins, so the till fills more slowly.
+
 ## Open questions
 
 - **The license** (D-33).
