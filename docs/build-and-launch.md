@@ -92,22 +92,23 @@ through X11 (XWayland): WSLg's Wayland compositor drops the app's
 connection now and then, which shows as `Io error: Broken pipe`. Saves go to the working folder,
 or to `--saves <dir>`.
 
-### The arcade games
+### The other games
 
 Pong, breakout and snake (D-60); sudoku, castle defense, a dungeon
 generator and an idle game (D-63); a dwarf colony (D-64); and a
-platformer, a race and match three (D-65) are compositions of the arcade
-package:
+platformer, a race and match three (D-65) are each a package of their
+own under `packages/games`, built on what `packages/games/common` holds
+(D-68):
 
 ```sh
 cargo run -p antwika-desktop --release -- \
-  --composition packages/games/arcade/compositions/pong.ron
+  --composition packages/games/pong/compositions/pong.ron
 ```
 
-`breakout.ron`, `snake.ron`, `sudoku.ron`, `defense.ron`, `dungeon.ron`,
-`idle.ron`, `colony.ron`, `platformer.ron`, `race.ron` and `gems.ron`
-start the others. The keys each game claims (D-58) steer it instead of
-panning:
+`breakout`, `snake`, `sudoku`, `defense`, `dungeon`, `idle`, `colony`,
+`platformer`, `race` and `gems` start the others the same way:
+`packages/games/<game>/compositions/<game>.ron`. The keys each game
+claims (D-58) steer it instead of panning:
 
 | Game | Keys |
 | --- | --- |
@@ -172,7 +173,7 @@ cargo xtask serve        # http://localhost:8080
 The page runs the grid of clocks with the plugins linked in and the
 game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
 `#defense`, `#dungeon`, `#idle`, `#colony`, `#platformer`, `#race` or
-`#gems` after the address starts an arcade game instead; saves last until the page closes. It draws with
+`#gems` after the address starts that game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ## Headless

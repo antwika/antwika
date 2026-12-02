@@ -125,15 +125,15 @@ component holding the entity it reads from (`InputA`, `InputB`). A
 display segment's `SegmentInput` names a source and, optionally, its
 inverse (D-55).
 
-## Arcade prototypes
+## Game prototypes
 
-- **R-42** Pong, breakout and snake must run as compositions of the
-  arcade package, each played with the keys its composition claims
-  (D-58, D-60).
+- **R-42** Pong, breakout and snake must run as compositions of their
+  own packages, each played with the keys its composition claims
+  (D-58, D-60, D-68).
 - **R-43** Their moving entities must be drawn where they are each frame
   (D-59).
 - **R-44** Sudoku, castle defense, the dungeon generator and the idle
-  game must run as compositions of the arcade package; sudoku's puzzles
+  game must run as compositions of their own packages; sudoku's puzzles
   and the dungeons must come from the seed (D-63).
 - **R-45** In the dwarf colony, every dwarf must in turn mine, drink, eat
   and sleep, and no need may grow far past its limit (D-64).

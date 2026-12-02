@@ -1,2 +1,2 @@
-// Food: for the snake, or a mushroom for the dwarves.
+// Something to eat; each game draws it and decides who eats it.
 (name: "Food", version: 1, fields: [])

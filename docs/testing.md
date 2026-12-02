@@ -12,7 +12,7 @@
 | CPU/GPU parity | GPU kernels give the same state as CPU kernels | `antwika-cli parity`, `apps/cli/tests/commands.rs` |
 | Boundary | Crates depend only on what `boundaries.ron` allows; state crates have no floats | `cargo xtask check-boundaries`, `check-floats` |
 | Game behavior | The clock shows 0–7 and repeats; every part has its truth table (R-32 to R-35) | `apps/cli/tests/logic_clock.rs` |
-| Game behavior | Each arcade game plays from scripted key presses, one a tick (R-42 to R-46) | `apps/cli/tests/arcade.rs` |
+| Game behavior | Each game plays from scripted key presses, one a tick (R-42 to R-46) | `apps/cli/tests/games/`, a module per game |
 
 Game behavior tests live in the cli app because game crates may not use
 the engine (D-50). Render tests against reference images are not
