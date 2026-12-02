@@ -130,6 +130,7 @@ fn instance(
             .map(|(k, v)| (k.to_string(), v.clone()))
             .collect(),
         repeat: None,
+        set: BTreeMap::new(),
     }
 }
 
@@ -233,6 +234,30 @@ fn repeats_instances_in_a_grid() {
     let pos = world.component_id("Pos").unwrap() as usize;
     assert_eq!(world.sets()[pos].len(), 6);
     assert_eq!(world.sets()[pos].get(5), Some(&[6, 14][..]));
+}
+
+#[test]
+fn instances_set_field_values() {
+    let mut copies = instance(
+        "g",
+        "gate",
+        (0, 0),
+        &[("a", SignalRef::None), ("b", SignalRef::None)],
+    );
+    copies.repeat = Some(Repeat {
+        columns: 2,
+        rows: 1,
+        step: (1, 0),
+    });
+    copies.set = BTreeMap::from([("Pos".into(), fields(&[("y", Value::Int(9))]))]);
+    let world = build(&[gate(), root(vec![], vec![copies.clone()])]).unwrap();
+    let pos = world.component_id("Pos").unwrap() as usize;
+    assert_eq!(world.sets()[pos].get(1), Some(&[2, 9][..]));
+    copies.set = BTreeMap::from([("Misc".into(), BTreeMap::new())]);
+    assert!(matches!(
+        build(&[gate(), root(vec![], vec![copies])]),
+        Err(BuildError::UnknownField { component, .. }) if component == "Misc"
+    ));
 }
 
 #[test]

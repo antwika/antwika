@@ -19,6 +19,8 @@ struct Node<'t> {
     origin: (i32, i32),
     /// Its inputs, as signals in the parent's scope.
     inputs: &'t BTreeMap<String, SignalRef>,
+    /// Field values the instance sets.
+    set: &'t BTreeMap<String, BTreeMap<String, Value>>,
     entities: BTreeMap<&'t str, Entity>,
     /// Child instances that are not repeated, by id.
     children: BTreeMap<&'t str, usize>,
@@ -81,7 +83,11 @@ pub fn build_world(
                         field: String::new(),
                     })?;
                 let schema = &world.schemas()[usize::try_from(id).unwrap_or(usize::MAX)];
-                let value = encode_value(&nodes, index, schema, fields, position)?;
+                let mut fields = fields.clone();
+                if let Some(set) = node.set.get(component) {
+                    fields.extend(set.clone());
+                }
+                let value = encode_value(&nodes, index, schema, &fields, position)?;
                 components.push((id, value));
             }
             spawns.push(components);
@@ -113,6 +119,18 @@ fn instantiate<'t>(
         entities.insert(entity.id.as_str(), Entity::new(*next_slot, 0));
         *next_slot = next_slot.saturating_add(1);
     }
+    if let Some(component) = instance.set.keys().find(|component| {
+        !template
+            .entities
+            .iter()
+            .any(|entity| entity.components.contains_key(component.as_str()))
+    }) {
+        return Err(BuildError::UnknownField {
+            path,
+            component: component.clone(),
+            field: String::new(),
+        });
+    }
     let index = nodes.len();
     nodes.push(Node {
         template,
@@ -120,6 +138,7 @@ fn instantiate<'t>(
         parent,
         origin,
         inputs: &instance.inputs,
+        set: &instance.set,
         entities,
         children: BTreeMap::new(),
         repeated: Vec::new(),

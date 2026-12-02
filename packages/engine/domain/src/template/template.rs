@@ -53,6 +53,10 @@ pub struct TemplateInstance {
     /// referenced.
     #[serde(default)]
     pub repeat: Option<Repeat>,
+    /// Field values that replace the template's, by component, in every
+    /// entity of the instance that has the component.
+    #[serde(default)]
+    pub set: BTreeMap<String, BTreeMap<String, Value>>,
 }
 
 /// A grid of copies.
