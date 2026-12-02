@@ -8,12 +8,17 @@ use serde::Deserialize;
 pub struct TileRule {
     /// The component that selects the rule.
     pub component: String,
-    /// The field whose level picks the tile.
+    /// The field whose level picks the tile; empty for a marker, which is
+    /// always drawn with `on`.
     pub field: String,
     /// The tile while the field is zero.
     pub off: String,
     /// The tile otherwise.
     pub on: String,
+    /// Tiles across and down the entity covers, from its position; only
+    /// in a dynamic appearance. One tile if unset.
+    #[serde(default)]
+    pub size: Option<(u32, u32)>,
 }
 
 /// A component field that names a signal's source.
@@ -51,6 +56,14 @@ pub struct Appearance {
     pub wires: Option<WireRule>,
     /// The background color, sRGB.
     pub background: (u8, u8, u8),
+    /// Whether entities move, spawn and despawn: then every frame redraws
+    /// them from their positions, and wires are not drawn.
+    #[serde(default)]
+    pub dynamic: bool,
+    /// The tiles drawn: left, top, across, down. Computed from the first
+    /// state if unset.
+    #[serde(default)]
+    pub bounds: Option<(i32, i32, u32, u32)>,
 }
 
 /// Parses an appearance file.

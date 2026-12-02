@@ -27,9 +27,10 @@ pub struct Bounds {
 #[derive(Clone, Copy, Debug)]
 struct Rule {
     component: u32,
-    field: usize,
+    field: Option<usize>,
     off: u16,
     on: u16,
+    size: (u32, u32),
 }
 
 /// A drawn entity.
@@ -52,6 +53,10 @@ struct Source {
 #[derive(Clone, Debug)]
 pub struct Scene {
     bounds: Bounds,
+    /// Whether every update redraws entities from their positions.
+    dynamic: bool,
+    /// The position component and the offsets of its `x` and `y`.
+    position: (u32, usize, usize),
     rules: Vec<Rule>,
     drawn: Vec<Drawn>,
     rule_of_slot: Vec<Option<usize>>,
@@ -121,12 +126,21 @@ impl Scene {
             .tiles
             .iter()
             .map(|rule| {
-                let (component, field) = field_index(world, &rule.component, &rule.field)?;
+                let (component, field) = if rule.field.is_empty() {
+                    let component = world
+                        .component_id(&rule.component)
+                        .ok_or_else(|| SceneError::UnknownComponent(rule.component.clone()))?;
+                    (component, None)
+                } else {
+                    let (component, field) = field_index(world, &rule.component, &rule.field)?;
+                    (component, Some(field))
+                };
                 Ok(Rule {
                     component,
                     field,
                     off: tile(tileset, &rule.off)?,
                     on: tile(tileset, &rule.on)?,
+                    size: rule.size.unwrap_or((1, 1)),
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -147,7 +161,7 @@ impl Scene {
         }
         let mut wires = Vec::new();
         let mut wire_tiles = (0, 0);
-        if let Some(rule) = &appearance.wires {
+        if let Some(rule) = appearance.wires.as_ref().filter(|_| !appearance.dynamic) {
             wire_tiles = (tile(tileset, &rule.off)?, tile(tileset, &rule.on)?);
             for source in &rule.sources {
                 let (id, offset) = field_index(world, &source.component, &source.field)?;
@@ -167,7 +181,27 @@ impl Scene {
                 .iter()
                 .flat_map(|w: &(Entity, Vec<(i32, i32)>)| w.1.iter().copied()),
         );
-        let bounds = bounds(points);
+        let sized = drawn
+            .iter()
+            .map(|&(_, rule, at): &(u32, usize, (i32, i32))| {
+                let (w, h) = rules[rule].size;
+                (
+                    at.0.saturating_add_unsigned(w.saturating_sub(1)),
+                    at.1.saturating_add_unsigned(h.saturating_sub(1)),
+                )
+            });
+        let bounds = appearance.bounds.map_or_else(
+            || bounds(points.chain(sized.collect::<Vec<_>>())),
+            |(x, y, width, height)| Bounds {
+                x,
+                y,
+                width,
+                height,
+            },
+        );
+        if appearance.dynamic {
+            drawn.clear();
+        }
         let width = usize::try_from(bounds.width).unwrap_or(0);
         let tiles = width.saturating_mul(usize::try_from(bounds.height).unwrap_or(0));
         // Every drawn tile and wire tile is inside the bounds, which are
@@ -204,6 +238,8 @@ impl Scene {
             .collect();
         Ok(Self {
             bounds,
+            dynamic: appearance.dynamic,
+            position: (position_id, x_offset, y_offset),
             rules,
             rule_of_slot,
             wire_tiles,
@@ -230,7 +266,10 @@ impl Scene {
         world
             .set(rule.component)
             .and_then(|set| set.get(slot))
-            .is_some_and(|words| words.get(rule.field).is_some_and(|&word| word != 0))
+            .is_some_and(|words| {
+                rule.field
+                    .is_none_or(|field| words.get(field).is_some_and(|&word| word != 0))
+            })
     }
 
     fn source_level(&self, world: &World, entity: Entity) -> bool {
@@ -260,6 +299,14 @@ impl Scene {
     /// computes every tile. Wires are drawn under entities, and a tile on
     /// several wires is lit if any is.
     pub fn update(&mut self, world: &World) -> Vec<usize> {
+        if self.dynamic {
+            let keys = self.draw_all(world);
+            let changed = (0..keys.len())
+                .filter(|&tile| keys[tile] != self.keys[tile])
+                .collect();
+            self.keys = keys;
+            return changed;
+        }
         let mut touched: Vec<usize> = Vec::new();
         if self.fresh {
             touched.extend(
@@ -298,6 +345,51 @@ impl Scene {
             changed
         });
         touched
+    }
+
+    /// Every entity with a position and a rule, drawn where it is now:
+    /// later slots over earlier ones, clipped to the bounds.
+    fn draw_all(&self, world: &World) -> Vec<Key> {
+        let mut keys = vec![key(0); self.keys.len()];
+        let (id, x_offset, y_offset) = self.position;
+        let Some(positions) = world.set(id) else {
+            return keys;
+        };
+        let words = usize::try_from(positions.words()).unwrap_or(1).max(1);
+        let width = i64::from(self.bounds.width);
+        let height = i64::from(self.bounds.height);
+        for (&slot, at) in positions
+            .slots()
+            .iter()
+            .zip(positions.values().chunks(words))
+        {
+            let rule = self.rules.iter().position(|rule| {
+                world
+                    .set(rule.component)
+                    .is_some_and(|set| set.contains(slot))
+            });
+            let Some(rule) = rule else { continue };
+            let tile = if self.level(world, slot, rule) {
+                self.rules[rule].on
+            } else {
+                self.rules[rule].off
+            };
+            let (left, top) = (
+                i64::from(at[x_offset].cast_signed()),
+                i64::from(at[y_offset].cast_signed()),
+            );
+            let (w, h) = self.rules[rule].size;
+            for y in top..top + i64::from(h) {
+                for x in left..left + i64::from(w) {
+                    let (column, row) =
+                        (x - i64::from(self.bounds.x), y - i64::from(self.bounds.y));
+                    if (0..width).contains(&column) && (0..height).contains(&row) {
+                        keys[usize::try_from(row * width + column).unwrap_or(0)] = key(tile);
+                    }
+                }
+            }
+        }
+        keys
     }
 
     /// The keys of the last state [`Scene::update`] read, row by row.
@@ -346,7 +438,7 @@ fn bounds(points: impl Iterator<Item = (i32, i32)>) -> Bounds {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::appearance::parse_appearance;
+    use crate::appearance::{TileRule, parse_appearance};
     use crate::tileset::parse_tileset;
     use antwika_domain::schema::{ComponentSchema, FieldKind, FieldSchema};
 
@@ -507,6 +599,76 @@ mod tests {
     }
 
     #[test]
+    fn a_dynamic_scene_redraws_entities_where_they_are_now() {
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Wall", &[]),
+                schema("NandOut", &[("level", FieldKind::Bool)]),
+            ],
+            0,
+        )
+        .unwrap();
+        let id = |w: &World, name| w.component_id(name).unwrap();
+        let (pos, wall, nand) = (
+            id(&world, "Position"),
+            id(&world, "Wall"),
+            id(&world, "NandOut"),
+        );
+        // A wall two tiles wide, half outside the bounds; a gate at (3, 2);
+        // a position without a rule.
+        world
+            .spawn(vec![
+                (pos, vec![(-1i32).cast_unsigned(), 0]),
+                (wall, vec![]),
+            ])
+            .unwrap();
+        let gate = world
+            .spawn(vec![(nand, vec![0]), (pos, vec![3, 2])])
+            .unwrap();
+        world.spawn(vec![(pos, vec![1, 1])]).unwrap();
+        let rule = |component: &str, field: &str, size| TileRule {
+            component: component.into(),
+            field: field.into(),
+            off: "nand-off".into(),
+            on: "nand-on".into(),
+            size,
+        };
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![
+                rule("Wall", "", Some((2, 1))),
+                rule("NandOut", "level", None),
+            ],
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            bounds: Some((0, 0, 4, 3)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
+        let tiles = tileset();
+        assert_eq!(scene.update(&world), vec![0, 11]);
+        assert_eq!(
+            crate::index(scene.keys()[0]),
+            tiles.index("nand-on").unwrap(),
+            "a marker is on"
+        );
+        assert_eq!(
+            crate::index(scene.keys()[11]),
+            tiles.index("nand-off").unwrap()
+        );
+        let column = world.sets()[pos as usize]
+            .view()
+            .dense_index(gate.slot)
+            .unwrap() as usize;
+        world.sets_mut()[pos as usize].values_mut()[column * 2] = 2;
+        assert_eq!(scene.update(&world), vec![10, 11]);
+        // A world without positions draws nothing.
+        assert_eq!(scene.update(&World::new(vec![], 0).unwrap()), vec![0, 10]);
+    }
+
+    #[test]
     fn walks_wires_along_the_row_then_the_column() {
         assert_eq!(path((0, 0), (2, 2)), vec![(1, 0), (2, 0), (2, 1)]);
         assert_eq!(path((2, 2), (0, 1)), vec![(1, 2), (0, 2)]);
@@ -528,6 +690,13 @@ mod tests {
         assert_eq!(
             Scene::new(&world, &bad, &tileset()).err(),
             Some(SceneError::UnknownField("NandOut.nope".into()))
+        );
+        let mut bad = appearance();
+        bad.tiles[0].component = "Nope".into();
+        bad.tiles[0].field = String::new();
+        assert_eq!(
+            Scene::new(&world, &bad, &tileset()).err(),
+            Some(SceneError::UnknownComponent("Nope".into()))
         );
         let mut bad = appearance();
         bad.tiles[0].on = "nope".into();
