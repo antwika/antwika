@@ -14,6 +14,7 @@ members = [
     "packages/test-kit",
     "packages/composition",
     "packages/shell",
+    "packages/gui",
     "packages/adapters/storage-fs",
     "packages/adapters/compute-wgpu",
     "packages/adapters/render-wgpu",
@@ -66,6 +67,7 @@ antwika-storage-fs = { path = "packages/adapters/storage-fs" }
 antwika-storage-web = { path = "packages/adapters/storage-web" }
 antwika-schema = { path = "packages/schema/model" }
 antwika-shell = { path = "packages/shell" }
+antwika-gui = { path = "packages/gui" }
 antwika-test-kit = { path = "packages/test-kit" }
 logic-gates-components = { path = "packages/games/logic-gates/components" }
 game-breakout = { path = "packages/games/breakout" }

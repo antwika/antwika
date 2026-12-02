@@ -1,0 +1,611 @@
+//! Panels laid out to fit any screen (D-94).
+//!
+//! A [`Panel`] is a title and lines of text. [`lay`] places it on a
+//! screen of any size, so that none of it is ever out of reach: on a
+//! wide screen at the right, on a tall one along the bottom, never wider
+//! or taller than the screen allows. Text is drawn larger on a larger
+//! screen, wraps to the panel's width, and what does not fit scrolls,
+//! with a bar to show where. [`respond`] answers input over a panel:
+//! the wheel and a drag scroll it, a click on its close box closes it,
+//! and any of it over the panel is the panel's, not the world's.
+//!
+//! Nothing here draws: a laid panel is a list of [`Paint`]s, boxes and
+//! text in screen pixels, for a renderer to draw in a font whose glyphs
+//! are [`CELL`] pixels at a scale of one.
+#![forbid(unsafe_code)]
+
+/// A glyph's cell in pixels at a scale of one.
+pub const CELL: (f32, f32) = (6.0, 8.0);
+
+/// The fewest pixels of screen, on its shorter side, for each step up in
+/// scale.
+const STEP: f32 = 360.0;
+/// The largest scale.
+const LARGEST: f32 = 4.0;
+/// The most a panel takes of a wide screen's width, or a tall one's
+/// height.
+const SHARE: f32 = 0.5;
+/// The widest a panel wants to be, in characters.
+const COLUMNS: f32 = 34.0;
+/// A wheel line, in rows.
+const WHEEL: f32 = 3.0;
+
+const BACKGROUND: [u8; 4] = [18, 18, 26, 235];
+const TITLE: [u8; 4] = [40, 36, 56, 255];
+const HEADING: [u8; 4] = [240, 200, 90, 255];
+const TEXT: [u8; 4] = [230, 230, 225, 255];
+const BAR: [u8; 4] = [90, 90, 110, 255];
+
+/// A box on screen, in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    /// Its left edge.
+    pub x: f32,
+    /// Its top edge.
+    pub y: f32,
+    /// Its width.
+    pub w: f32,
+    /// Its height.
+    pub h: f32,
+}
+
+impl Rect {
+    /// Whether the pixel `at` is in it.
+    #[must_use]
+    pub fn contains(&self, at: (f32, f32)) -> bool {
+        (self.x..self.x + self.w).contains(&at.0) && (self.y..self.y + self.h).contains(&at.1)
+    }
+}
+
+/// What to draw: a solid box, or text from its top left.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Paint {
+    /// A box of one color.
+    Fill {
+        /// Where.
+        rect: Rect,
+        /// Red, green, blue and opacity, sRGB.
+        color: [u8; 4],
+    },
+    /// A line of text.
+    Text {
+        /// Its top left corner.
+        at: (f32, f32),
+        /// Pixels for each pixel of the font.
+        scale: f32,
+        /// Its color.
+        color: [u8; 4],
+        /// What it says.
+        text: String,
+    },
+}
+
+/// A line of a panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Item {
+    /// The head of a part, set apart above.
+    Heading(String),
+    /// Text, wrapped to the panel's width.
+    Text(String),
+}
+
+/// A panel: its title, and its lines.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Panel {
+    /// What it is about.
+    pub title: String,
+    /// Its lines.
+    pub items: Vec<Item>,
+}
+
+/// How far a panel is scrolled: the first row shown, and what a drag has
+/// moved toward the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Scroll {
+    /// The first row shown.
+    pub row: usize,
+    /// Pixels dragged and not yet a whole row.
+    pub carry: f32,
+}
+
+/// A panel laid out on one screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Laid {
+    /// All of it.
+    pub frame: Rect,
+    /// Its close box.
+    pub close: Rect,
+    /// Where its rows are shown.
+    pub body: Rect,
+    /// Its rows, wrapped, as many as there are.
+    pub rows: usize,
+    /// How many rows the body shows.
+    pub shown: usize,
+    /// A row's height, in pixels.
+    pub row: f32,
+    /// What to draw.
+    pub paints: Vec<Paint>,
+}
+
+/// How large text is drawn on a screen of `screen` pixels: one step up
+/// for every few hundred pixels of its shorter side, so that it reads
+/// alike on a phone and a large monitor.
+#[must_use]
+pub fn scale(screen: (f32, f32)) -> f32 {
+    (screen.0.min(screen.1) / STEP).floor().clamp(1.0, LARGEST)
+}
+
+/// `text` broken into lines of at most `columns` characters, at spaces
+/// where it can be, and within words where it must; text set in by
+/// spaces stays set in on every line, while there is room.
+#[must_use]
+pub fn wrap(text: &str, columns: usize) -> Vec<String> {
+    let columns = columns.max(1);
+    let body = text.trim_start_matches(' ');
+    let indent = (text.len() - body.len()).min(columns - 1);
+    if indent > 0 {
+        let pad = " ".repeat(indent);
+        return wrap(body, columns - indent)
+            .into_iter()
+            .map(|line| format!("{pad}{line}"))
+            .collect();
+    }
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for word in text.split(' ') {
+        let mut word: Vec<char> = word.chars().collect();
+        let length = line.chars().count();
+        let fits = length + usize::from(length > 0) + word.len() <= columns;
+        if !fits && length > 0 {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        // A word longer than a line goes on as many as it needs.
+        while line.chars().count() + word.len() > columns {
+            let room = columns - line.chars().count();
+            line.extend(word.drain(..room));
+            lines.push(std::mem::take(&mut line));
+        }
+        line.extend(word);
+    }
+    lines.push(line);
+    lines
+}
+
+/// One row of a panel's body: its text, whether it heads a part, and
+/// whether it is only space.
+fn rows(items: &[Item], columns: usize) -> Vec<(String, bool)> {
+    let mut rows = Vec::new();
+    for item in items {
+        match item {
+            Item::Heading(text) => {
+                if !rows.is_empty() {
+                    rows.push((String::new(), false));
+                }
+                rows.extend(wrap(text, columns).into_iter().map(|line| (line, true)));
+            }
+            Item::Text(text) => {
+                rows.extend(wrap(text, columns).into_iter().map(|line| (line, false)));
+            }
+        }
+    }
+    rows
+}
+
+/// `panel` laid out on a screen of `screen` pixels, scrolled as far as
+/// `scroll` says, which is kept within what there is to scroll.
+#[must_use]
+pub fn lay(panel: &Panel, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
+    let scale = scale(screen);
+    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
+    let margin = 4.0 * scale;
+    let wide = screen.0 >= screen.1;
+    // A wide screen keeps it at the right; a tall one along the bottom.
+    let width = if wide {
+        (COLUMNS * cell + margin * 2.0).min(screen.0 * SHARE)
+    } else {
+        screen.0 - margin * 2.0
+    }
+    .max(0.0);
+    // On a screen too small for even one character, no text at all.
+    let columns = ((width - margin * 2.0) / cell).floor().max(0.0) as usize;
+    let body_rows = if columns == 0 {
+        Vec::new()
+    } else {
+        rows(&panel.items, columns)
+    };
+    let title_height = row + margin;
+    let wanted = title_height + row * body_rows.len() as f32 + margin * 2.0;
+    let most = if wide {
+        screen.1 - margin * 2.0
+    } else {
+        screen.1 * SHARE
+    }
+    .max(0.0);
+    let height = wanted.min(most);
+    let frame = Rect {
+        x: screen.0 - width - margin,
+        y: if wide {
+            margin
+        } else {
+            screen.1 - height - margin
+        },
+        w: width,
+        h: height,
+    }
+    .clamped(screen);
+    let body = Rect {
+        x: frame.x + margin,
+        y: frame.y + title_height + margin,
+        w: frame.w - margin * 2.0,
+        h: (frame.h - title_height - margin * 2.0).max(0.0),
+    };
+    let shown = (body.h / row).floor() as usize;
+    scroll.row = scroll.row.min(body_rows.len().saturating_sub(shown));
+    let close = Rect {
+        x: frame.x + frame.w - row,
+        y: frame.y,
+        w: row,
+        h: row,
+    };
+    let mut paints = vec![
+        Paint::Fill {
+            rect: frame,
+            color: BACKGROUND,
+        },
+        Paint::Fill {
+            rect: Rect {
+                h: title_height.min(frame.h),
+                ..frame
+            },
+            color: TITLE,
+        },
+    ];
+    let title_columns = ((frame.w - row - margin * 2.0) / cell).floor().max(0.0) as usize;
+    paints.push(Paint::Text {
+        at: (frame.x + margin, frame.y + margin / 2.0),
+        scale,
+        color: HEADING,
+        text: shortened(&panel.title, title_columns),
+    });
+    if frame.w >= row + margin * 2.0 && frame.h >= row {
+        paints.push(Paint::Text {
+            at: (close.x + (row - cell) / 2.0, close.y + margin / 2.0),
+            scale,
+            color: TEXT,
+            text: "x".into(),
+        });
+    }
+    for (index, (text, heading)) in body_rows.iter().skip(scroll.row).take(shown).enumerate() {
+        paints.push(Paint::Text {
+            at: (body.x, body.y + row * index as f32),
+            scale,
+            color: if *heading { HEADING } else { TEXT },
+            text: text.clone(),
+        });
+    }
+    // Where the rows shown are among all of them.
+    if body_rows.len() > shown && shown > 0 {
+        let total = body_rows.len() as f32;
+        let track = Rect {
+            x: frame.x + frame.w - margin,
+            w: margin / 2.0,
+            ..body
+        };
+        paints.push(Paint::Fill {
+            rect: Rect {
+                y: track.y + track.h * scroll.row as f32 / total,
+                h: track.h * shown as f32 / total,
+                ..track
+            },
+            color: BAR,
+        });
+    }
+    // Empty text draws nothing, wherever it would be.
+    paints.retain(|paint| !matches!(paint, Paint::Text { text, .. } if text.is_empty()));
+    Laid {
+        frame,
+        close,
+        body,
+        rows: body_rows.len(),
+        shown,
+        row,
+        paints,
+    }
+}
+
+impl Rect {
+    /// The part of it on a screen of `screen` pixels.
+    fn clamped(self, screen: (f32, f32)) -> Self {
+        let x = self.x.clamp(0.0, screen.0);
+        let y = self.y.clamp(0.0, screen.1);
+        Self {
+            x,
+            y,
+            w: self.w.min(screen.0 - x),
+            h: self.h.min(screen.1 - y),
+        }
+    }
+}
+
+/// `text` cut to `columns` characters, with an ellipsis where it was
+/// cut.
+fn shortened(text: &str, columns: usize) -> String {
+    if text.chars().count() <= columns {
+        return text.into();
+    }
+    if columns < 4 {
+        return text.chars().take(columns).collect();
+    }
+    let kept: String = text.chars().take(columns - 3).collect();
+    format!("{kept}...")
+}
+
+/// Input as a panel takes it, in screen pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Event {
+    /// The wheel, lines up positive, at a pixel.
+    Wheel {
+        /// Lines turned.
+        lines: f32,
+        /// Where the cursor is.
+        at: (f32, f32),
+    },
+    /// A click.
+    Click((f32, f32)),
+    /// A drag by `by`, from `at`.
+    Drag {
+        /// How far.
+        by: (f32, f32),
+        /// Where the cursor was.
+        at: (f32, f32),
+    },
+}
+
+/// What a panel made of some input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Response {
+    /// It was not over the panel.
+    Ignored,
+    /// The panel took it.
+    Used,
+    /// Its close box was clicked.
+    Close,
+}
+
+/// What the panel `laid` makes of `event`, scrolling `scroll` if it is
+/// the wheel or a drag over it.
+pub fn respond(laid: &Laid, scroll: &mut Scroll, event: Event) -> Response {
+    let most = laid.rows.saturating_sub(laid.shown);
+    let by_rows = |scroll: &mut Scroll, rows: f32| {
+        let row = (scroll.row as f32 + rows).round().clamp(0.0, most as f32);
+        scroll.row = row as usize;
+    };
+    match event {
+        Event::Wheel { at, .. } | Event::Click(at) | Event::Drag { at, .. }
+            if !laid.frame.contains(at) =>
+        {
+            Response::Ignored
+        }
+        Event::Click(at) if laid.close.contains(at) => Response::Close,
+        Event::Click(_) => Response::Used,
+        Event::Wheel { lines, .. } => {
+            by_rows(scroll, -lines * WHEEL);
+            Response::Used
+        }
+        Event::Drag { by, .. } => {
+            // Dragging up shows what is below, as on a touch screen.
+            scroll.carry -= by.1;
+            let rows = (scroll.carry / laid.row).trunc();
+            scroll.carry -= rows * laid.row;
+            by_rows(scroll, rows);
+            Response::Used
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn panel(lines: usize) -> Panel {
+        let mut items = vec![Item::Heading("Vitals".into())];
+        items.extend((0..lines).map(|i| Item::Text(format!("line {i}"))));
+        items.push(Item::Heading("End".into()));
+        Panel {
+            title: "Dorna the very long-named miner of the deep".into(),
+            items,
+        }
+    }
+
+    /// Every paint of `laid` lies on the screen.
+    fn on_screen(laid: &Laid, screen: (f32, f32)) {
+        let inside = |rect: Rect| {
+            rect.x >= 0.0
+                && rect.y >= 0.0
+                && rect.x + rect.w <= screen.0
+                && rect.y + rect.h <= screen.1
+        };
+        for paint in &laid.paints {
+            match paint {
+                Paint::Fill { rect, .. } => assert!(inside(*rect), "{rect:?} on {screen:?}"),
+                Paint::Text {
+                    at, scale, text, ..
+                } => {
+                    let width = CELL.0 * scale * text.chars().count() as f32;
+                    let rect = Rect {
+                        x: at.0,
+                        y: at.1,
+                        w: width,
+                        h: CELL.1 * scale,
+                    };
+                    assert!(inside(rect), "{text:?} at {rect:?} on {screen:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn text_grows_with_the_screen_and_wraps_at_spaces_or_within_words() {
+        assert_eq!(
+            [
+                (320.0, 240.0),
+                (1280.0, 720.0),
+                (3840.0, 2160.0),
+                (9000.0, 9000.0)
+            ]
+            .map(scale),
+            [1.0, 2.0, 4.0, 4.0]
+        );
+        assert_eq!(wrap("a bb ccc", 4), vec!["a bb", "ccc"]);
+        assert_eq!(wrap("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
+        assert_eq!(wrap("ab cdefgh", 4), vec!["ab", "cdef", "gh"]);
+        assert_eq!(wrap("", 4), vec![""]);
+        assert_eq!(wrap("  ab cd", 5), vec!["  ab", "  cd"]);
+        assert_eq!(
+            wrap("    ab", 2),
+            vec![" a", " b"],
+            "set in no further than leaves room"
+        );
+        assert_eq!(wrap("abc", 0), vec!["a", "b", "c"]);
+        assert_eq!(shortened("abcdef", 5), "ab...");
+        assert_eq!(shortened("abcdef", 2), "ab");
+        assert_eq!(shortened("abc", 5), "abc");
+    }
+
+    #[test]
+    fn a_panel_stays_on_every_screen_at_the_side_of_a_wide_one_and_the_foot_of_a_tall_one() {
+        for screen in [
+            (1920.0, 1080.0),
+            (1280.0, 720.0),
+            (390.0, 844.0),
+            (320.0, 240.0),
+            (120.0, 90.0),
+            (20.0, 300.0),
+            (1.0, 1.0),
+        ] {
+            for lines in [0, 3, 200] {
+                let mut scroll = Scroll {
+                    row: 1000,
+                    carry: 0.0,
+                };
+                let laid = lay(&panel(lines), screen, &mut scroll);
+                on_screen(&laid, screen);
+                assert!(scroll.row <= laid.rows.saturating_sub(laid.shown));
+            }
+        }
+        let wide = lay(&panel(3), (1280.0, 720.0), &mut Scroll::default());
+        assert_eq!(
+            (wide.frame.x + wide.frame.w, wide.frame.y),
+            (1280.0 - 8.0, 8.0),
+            "at the right"
+        );
+        let tall = lay(&panel(3), (390.0, 844.0), &mut Scroll::default());
+        assert_eq!(
+            (tall.frame.x, tall.frame.y + tall.frame.h),
+            (4.0, 844.0 - 4.0),
+            "at the foot"
+        );
+        assert!(tall.frame.w > 380.0, "the width of the screen");
+        // A long one shows what fits, with a bar beside it.
+        let long = lay(&panel(200), (1280.0, 720.0), &mut Scroll::default());
+        assert!(long.shown < long.rows);
+        assert!(
+            long.paints
+                .iter()
+                .any(|paint| matches!(paint, Paint::Fill { color, .. } if *color == BAR))
+        );
+        // A short one needs no bar.
+        assert!(
+            !wide
+                .paints
+                .iter()
+                .any(|paint| matches!(paint, Paint::Fill { color, .. } if *color == BAR))
+        );
+    }
+
+    #[test]
+    fn the_wheel_and_drags_scroll_and_the_close_box_closes() {
+        let screen = (1280.0, 720.0);
+        let mut scroll = Scroll::default();
+        let laid = lay(&panel(200), screen, &mut scroll);
+        let inside = (laid.body.x + 10.0, laid.body.y + 10.0);
+        let most = laid.rows - laid.shown;
+        assert_eq!(
+            respond(
+                &laid,
+                &mut scroll,
+                Event::Wheel {
+                    lines: -2.0,
+                    at: inside
+                }
+            ),
+            Response::Used
+        );
+        assert_eq!(scroll.row, 6);
+        respond(
+            &laid,
+            &mut scroll,
+            Event::Wheel {
+                lines: 10.0,
+                at: inside,
+            },
+        );
+        assert_eq!(scroll.row, 0, "not above the top");
+        respond(
+            &laid,
+            &mut scroll,
+            Event::Wheel {
+                lines: -1000.0,
+                at: inside,
+            },
+        );
+        assert_eq!(scroll.row, most, "nor past the end");
+        // A drag of a row and a half up moves one row on, keeping the half.
+        let mut scroll = Scroll::default();
+        let drag = Event::Drag {
+            by: (0.0, -1.5 * laid.row),
+            at: inside,
+        };
+        respond(&laid, &mut scroll, drag);
+        assert_eq!((scroll.row, scroll.carry), (1, 0.5 * laid.row));
+        respond(&laid, &mut scroll, drag);
+        assert_eq!(scroll.row, 3);
+        // Outside the panel, nothing; on it, used; on its close box, closed.
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click((1.0, 1.0))),
+            Response::Ignored
+        );
+        assert_eq!(
+            respond(
+                &laid,
+                &mut scroll,
+                Event::Drag {
+                    by: (0.0, 1.0),
+                    at: (1.0, 1.0)
+                }
+            ),
+            Response::Ignored
+        );
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(inside)),
+            Response::Used
+        );
+        let close = (laid.close.x + 1.0, laid.close.y + 1.0);
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(close)),
+            Response::Close
+        );
+        assert!(
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 2.0,
+                h: 2.0
+            }
+            .contains((1.0, 1.0))
+        );
+    }
+}

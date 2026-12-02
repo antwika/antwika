@@ -1,0 +1,12 @@
+[package]
+name = "antwika-gui"
+description = "Panels laid out to fit any screen: text that wraps, scrolls and stays on screen (D-94)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
