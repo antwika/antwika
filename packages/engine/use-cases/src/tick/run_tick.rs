@@ -3,11 +3,14 @@
 use super::TickError;
 use crate::wiring::{Schedule, ScheduledSystem};
 use antwika_domain::command::Command;
+use antwika_domain::schema::{ComponentSchema, FieldKind, Merge};
 use antwika_domain::storage::{ColumnRef, SparseSet};
 use antwika_domain::system_config::{Placement, Threads};
 use antwika_domain::world::{ApplyReport, World};
 use antwika_ports::compute::Compute;
 use antwika_ports::system::{ColumnWrite, KernelInput, KernelOutput};
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::thread::{Scope, ScopedJoinHandle};
 
 type Job<'scope> = ScopedJoinHandle<'scope, Result<Vec<Command>, TickError>>;
@@ -31,6 +34,8 @@ pub fn tick(
     if schedule.schemas != world.schemas() {
         return Err(TickError::ScheduleMismatch);
     }
+    // Each system's copy of its columns; a merged component's starts
+    // with the values that change nothing (D-71).
     let mut columns: Vec<Vec<(u32, SparseSet)>> = schedule
         .systems
         .iter()
@@ -38,7 +43,12 @@ pub fn tick(
             scheduled
                 .writes
                 .iter()
-                .filter_map(|&id| world.set(id).map(|set| (id, set.clone())))
+                .zip(&scheduled.merges)
+                .filter_map(|(&id, merge)| {
+                    let mut set = world.set(id)?.clone();
+                    fill_identity(&mut set, merge);
+                    Some((id, set))
+                })
                 .collect()
         })
         .collect();
@@ -56,9 +66,16 @@ pub fn tick(
                     .collect()
             })
             .collect();
-        let writes: Vec<Vec<&mut SparseSet>> = columns
+        let writes: Vec<Vec<(&mut SparseSet, &[u32])>> = columns
             .iter_mut()
-            .map(|columns| columns.iter_mut().map(|(_, set)| set).collect())
+            .zip(&schedule.systems)
+            .map(|(columns, scheduled)| {
+                columns
+                    .iter_mut()
+                    .map(|(_, set)| set)
+                    .zip(scheduled.merges.iter().map(Vec::as_slice))
+                    .collect()
+            })
             .collect();
         let context = Context {
             world: frozen,
@@ -80,8 +97,24 @@ pub fn tick(
     for result in results {
         commands.extend(result?);
     }
+    // A merged component's contributions, combined word by word.
+    let mut contributions: BTreeMap<u32, (SparseSet, Vec<SparseSet>)> = BTreeMap::new();
     for (id, set) in columns.into_iter().flatten() {
-        world.sets_mut()[index(id)] = set;
+        let merged = world
+            .schemas()
+            .get(index(id))
+            .is_some_and(ComponentSchema::merged);
+        match contributions.entry(id) {
+            Entry::Occupied(mut first) if merged => first.get_mut().1.push(set),
+            Entry::Vacant(first) if merged => {
+                first.insert((set, Vec::new()));
+            }
+            _ => world.sets_mut()[index(id)] = set,
+        }
+    }
+    for (id, (first, others)) in contributions {
+        let codes = world.schemas()[index(id)].word_merges();
+        world.sets_mut()[index(id)] = merge_sets(first, &others, &codes);
     }
     let report = world.apply(commands);
     world.advance();
@@ -152,7 +185,7 @@ impl<'w> Context<'w> {
         scope: &'scope Scope<'scope, 'env>,
         scheduled: &'env ScheduledSystem,
         reads: &'env [ColumnRef<'env>],
-        writes: Vec<&'env mut SparseSet>,
+        writes: Vec<(&'env mut SparseSet, &'env [u32])>,
     ) -> Vec<Pending<'scope, 'env>>
     where
         'w: 'env,
@@ -212,34 +245,70 @@ impl<'w> Context<'w> {
     }
 }
 
-fn whole(set: &mut SparseSet) -> ColumnWrite<'_> {
+fn whole<'a>((set, merge): (&'a mut SparseSet, &'a [u32])) -> ColumnWrite<'a> {
     let words = set.words();
     let (slots, values) = set.split_mut();
     ColumnWrite {
         words,
         slots,
         values,
+        merge,
     }
+}
+
+/// The rule and kind of each word of a value, from its merge codes;
+/// none for a component that is not merged, every word for one that is.
+fn word_rules(codes: &[u32]) -> Vec<(Merge, FieldKind)> {
+    codes
+        .iter()
+        .filter_map(|&code| Merge::from_word_code(code))
+        .collect()
+}
+
+/// Fills a merged column with the values that change nothing; leaves
+/// any other as it is.
+fn fill_identity(set: &mut SparseSet, codes: &[u32]) {
+    let rules = word_rules(codes);
+    for (value, (merge, kind)) in set.values_mut().iter_mut().zip(rules.iter().cycle()) {
+        *value = merge.identity(*kind);
+    }
+}
+
+/// The contributions of every system to a merged component, combined
+/// word by word. They all own the same slots: tick N's.
+fn merge_sets(mut merged: SparseSet, others: &[SparseSet], codes: &[u32]) -> SparseSet {
+    let rules = word_rules(codes);
+    let others: Vec<&[u32]> = others.iter().map(SparseSet::values).collect();
+    for ((at, value), (merge, kind)) in merged
+        .values_mut()
+        .iter_mut()
+        .enumerate()
+        .zip(rules.iter().cycle())
+    {
+        let all = others.iter().filter_map(|values| values.get(at)).copied();
+        *value = merge.total(*kind, all.chain([*value]));
+    }
+    merged
 }
 
 /// Splits the written columns into chunks of the same slots. Columns are
 /// split only when they all own the same slots, have values, and are
 /// big enough to be worth it.
-fn split(
-    writes: Vec<&mut SparseSet>,
+fn split<'a>(
+    writes: Vec<(&'a mut SparseSet, &'a [u32])>,
     threads: usize,
     min_chunk: usize,
-) -> Vec<Vec<ColumnWrite<'_>>> {
-    let len = writes.first().map_or(0, |set| set.len());
+) -> Vec<Vec<ColumnWrite<'a>>> {
+    let len = writes.first().map_or(0, |(set, _)| set.len());
     let splittable = writes
         .iter()
-        .all(|set| set.words() > 0 && set.slots() == writes[0].slots());
+        .all(|(set, _)| set.words() > 0 && set.slots() == writes[0].0.slots());
     let chunk = len.div_ceil(threads.max(1)).max(min_chunk);
     if threads <= 1 || !splittable || len <= chunk {
         return vec![writes.into_iter().map(whole).collect()];
     }
     let mut chunks: Vec<Vec<ColumnWrite<'_>>> = Vec::new();
-    for set in writes {
+    for (set, merge) in writes {
         let words = set.words();
         let (slots, values) = set.split_mut();
         let parts = slots
@@ -253,6 +322,7 @@ fn split(
                 words,
                 slots,
                 values,
+                merge,
             });
         }
     }

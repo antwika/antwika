@@ -32,8 +32,12 @@ pub struct ColumnWrite<'a> {
     pub words: u32,
     /// The slots of the values below.
     pub slots: &'a [u32],
-    /// The values of tick N+1, filled with tick N's values to start.
+    /// The values of tick N+1, filled with tick N's values to start; for
+    /// a merged component, with the values that change nothing (D-71).
     pub values: &'a mut [u32],
+    /// For a merged component, how each word of a value merges, as
+    /// `Merge::word_code`s; empty otherwise.
+    pub merge: &'a [u32],
 }
 
 /// What a kernel run writes: its columns of tick N+1 and its commands.

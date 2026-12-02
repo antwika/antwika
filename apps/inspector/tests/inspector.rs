@@ -74,6 +74,7 @@ fn reports_every_kind_of_difference() {
         fields: vec![FieldSchema {
             name: "v".into(),
             kind: FieldKind::U32,
+            merge: None,
         }],
     };
     let mut a = World::new(vec![schema("A"), schema("Old")], 1).unwrap();

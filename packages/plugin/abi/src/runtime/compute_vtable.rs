@@ -153,6 +153,7 @@ mod tests {
                 words: 1,
                 slots: &[0, 1],
                 values: &mut values,
+                merge: &[],
             }],
             commands: vec![],
         };

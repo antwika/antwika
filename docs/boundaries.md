@@ -148,16 +148,22 @@ its own columns of tick N+1. Plugin authors implement the safe
 A command is sent as words and names components by their position in
 the system's `writes` (D-46), then in its `spawns`: a spawn may use
 either, an insert or a removal only the writes (D-69). Adding `spawns`
-made this ABI version 4.
+made this ABI version 4, and telling a written column how its words
+merge (D-71) version 5.
 
 ### GPU kernel
 
-A WGSL kernel gets three storage buffers: a header of offsets, the read
-data and the written values (D-47). The compute adapter prepends a
-prelude with `is_alive`, `read_has`, `read_get`, `write_len`,
-`write_slot`, `write_get` and `write_set`, so a kernel reads the same
-columns its CPU twin does. The entry point is `main` with a workgroup
-size of 64.
+A WGSL kernel gets four storage buffers: a header of offsets, the read
+data, the written values (D-47), and the accumulators of merged
+components (D-71). The compute adapter prepends a prelude with
+`is_alive`, `read_has`, `read_get`, `write_len`, `write_slot`,
+`write_get` and `write_set`, so a kernel reads the same columns its CPU
+twin does, and `write_index`, `merge_sum_u`, `merge_sum_i`,
+`merge_min_u`, `merge_min_i`, `merge_max_u`, `merge_max_i`, `merge_any`
+and `merge_all`, with which any invocation contributes to any entity's
+merged value. A sum is kept in 64 bits and limited to the field's range
+when the values are read back, so the order of contributions does not
+matter. The entry point is `main` with a workgroup size of 64.
 
 ### Engine and composition plugins
 

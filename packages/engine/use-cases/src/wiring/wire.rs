@@ -2,6 +2,7 @@
 
 use super::schedule::DEFAULT_MIN_CHUNK;
 use super::{Schedule, ScheduledSystem, WiringError};
+use antwika_domain::schema::ComponentSchema;
 use antwika_domain::system_config::Placement;
 use antwika_domain::world::World;
 use antwika_ports::system::System;
@@ -24,6 +25,7 @@ pub fn wire(world: &World, loaded: &[Arc<dyn System>]) -> Result<Schedule, Wirin
         }
     }
     let mut writers: BTreeMap<u32, &str> = BTreeMap::new();
+    let schema = |id: u32| world.schemas().get(usize::try_from(id).ok()?);
     let mut systems = Vec::new();
     for config in world.systems() {
         let system = *by_name
@@ -46,7 +48,14 @@ pub fn wire(world: &World, loaded: &[Arc<dyn System>]) -> Result<Schedule, Wirin
         let reads = resolve(&descriptor.reads)?;
         let writes = resolve(&descriptor.writes)?;
         let commands = [writes.clone(), resolve(&descriptor.spawns)?].concat();
-        for (&id, component) in writes.iter().zip(&descriptor.writes) {
+        let merges: Vec<Vec<u32>> = writes
+            .iter()
+            .map(|&id| schema(id).map_or(Vec::new(), ComponentSchema::word_merges))
+            .collect();
+        // A merged component takes every system's contributions (D-71);
+        // any other has one writer.
+        let owned = writes.iter().zip(&descriptor.writes).zip(&merges);
+        for ((&id, component), _) in owned.filter(|(_, merge)| merge.is_empty()) {
             if let Some(first) = writers.insert(id, &config.name) {
                 return Err(WiringError::TwoWriters {
                     component: component.clone(),
@@ -63,6 +72,7 @@ pub fn wire(world: &World, loaded: &[Arc<dyn System>]) -> Result<Schedule, Wirin
             reads,
             writes,
             commands,
+            merges,
             config: config.clone(),
         });
     }

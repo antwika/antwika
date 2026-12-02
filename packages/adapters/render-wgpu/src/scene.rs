@@ -536,6 +536,7 @@ mod tests {
                 .map(|(n, k)| FieldSchema {
                     name: (*n).into(),
                     kind: *k,
+                    merge: None,
                 })
                 .collect(),
         }

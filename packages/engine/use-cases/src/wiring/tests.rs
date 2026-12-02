@@ -147,3 +147,57 @@ fn commands_name_writes_then_spawn_only_components() {
         Err(WiringError::UnknownComponent { .. })
     ));
 }
+
+#[test]
+fn only_a_merged_component_takes_several_writers() {
+    use antwika_domain::schema::{FieldSchema, Merge};
+    let mut world = World::new(
+        vec![
+            schema("A", &[FieldKind::U32]),
+            antwika_domain::schema::ComponentSchema {
+                name: "Push".into(),
+                version: 1,
+                fields: vec![FieldSchema {
+                    name: "x".into(),
+                    kind: FieldKind::Fx,
+                    merge: Some(Merge::Sum),
+                }],
+            },
+        ],
+        0,
+    )
+    .unwrap();
+    world
+        .set_systems(
+            ["one", "two"]
+                .iter()
+                .map(|name| SystemConfig {
+                    name: (*name).into(),
+                    ..SystemConfig::default()
+                })
+                .collect(),
+        )
+        .unwrap();
+    let schedule = wire(
+        &world,
+        &[
+            copy("one", &[], &["Push"], None),
+            copy("two", &[], &["Push"], None),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        schedule.systems()[0].merges,
+        vec![vec![Merge::word_code(Some(Merge::Sum), FieldKind::Fx)]]
+    );
+    assert!(matches!(
+        wire(
+            &world,
+            &[
+                copy("one", &[], &["A"], None),
+                copy("two", &[], &["A"], None)
+            ]
+        ),
+        Err(WiringError::TwoWriters { .. })
+    ));
+}

@@ -7,6 +7,9 @@
 //!     fields: [(name: "level", kind: Bool)],
 //! )
 //! ```
+//!
+//! A merged component's fields each name how contributions combine,
+//! `(name: "push", kind: Fx, merge: Some(Sum))` (D-71).
 #![forbid(unsafe_code)]
 
 use antwika_domain::schema::ComponentSchema;
@@ -53,6 +56,26 @@ pub fn parse_schema(text: &str) -> Result<ComponentSchema, SchemaError> {
             )));
         }
     }
+    // Merged (D-71): every field, each by a rule that fits its kind.
+    if schema.merged() {
+        for field in &schema.fields {
+            match field.merge {
+                Some(merge) if merge.fits(field.kind) => {}
+                Some(merge) => {
+                    return Err(SchemaError(format!(
+                        "field `{}` cannot merge by {merge:?}",
+                        field.name
+                    )));
+                }
+                None => {
+                    return Err(SchemaError(format!(
+                        "field `{}` needs a merge rule, as the others have",
+                        field.name
+                    )));
+                }
+            }
+        }
+    }
     Ok(schema)
 }
 
@@ -84,6 +107,29 @@ mod tests {
         assert_eq!(
             parse_schema(r#"(name: "A", version: 1, fields: [(name: "Bad", kind: U32)])"#),
             Err(SchemaError("field name `Bad` is not snake_case".into()))
+        );
+    }
+
+    #[test]
+    fn merged_fields_all_merge_by_a_rule_that_fits() {
+        let merged = parse_schema(
+            r#"(name: "Push", version: 1, fields: [(name: "x", kind: Fx, merge: Some(Sum)), (name: "hit", kind: Bool, merge: Some(Any))])"#,
+        )
+        .unwrap();
+        assert!(merged.merged());
+        assert_eq!(
+            parse_schema(
+                r#"(name: "Push", version: 1, fields: [(name: "x", kind: Fx, merge: Some(Sum)), (name: "y", kind: Fx)])"#
+            ),
+            Err(SchemaError(
+                "field `y` needs a merge rule, as the others have".into()
+            ))
+        );
+        assert_eq!(
+            parse_schema(
+                r#"(name: "Push", version: 1, fields: [(name: "hit", kind: Bool, merge: Some(Sum))])"#
+            ),
+            Err(SchemaError("field `hit` cannot merge by Sum".into()))
         );
     }
 }

@@ -13,6 +13,7 @@ fn world() -> World {
         fields: vec![FieldSchema {
             name: "value".into(),
             kind,
+            merge: None,
         }],
     };
     let mut world = World::new(
@@ -140,6 +141,17 @@ fn refuses_bad_snapshots() {
         Err(SnapshotError::InvalidData("field kind"))
     );
     assert_eq!(
+        with(section::SCHEMAS, &|b| {
+            b.u32(1);
+            b.string("A");
+            b.u32(1);
+            b.u32(1);
+            b.string("f");
+            b.u32(9 << 8);
+        }),
+        Err(SnapshotError::InvalidData("merge"))
+    );
+    assert_eq!(
         with(section::ENTITIES, &|b| {
             b.u32(0);
             b.u32(1);
@@ -227,4 +239,20 @@ fn refuses_bad_textures() {
         Err(SnapshotError::InvalidData("texture header"))
     );
     assert_eq!(to_texture(b"short"), Err(SnapshotError::Truncated));
+}
+
+#[test]
+fn merged_schemas_round_trip() {
+    let push = ComponentSchema {
+        name: "Push".into(),
+        version: 1,
+        fields: vec![FieldSchema {
+            name: "x".into(),
+            kind: FieldKind::Fx,
+            merge: Some(crate::schema::Merge::Sum),
+        }],
+    };
+    let mut world = World::new(vec![push], 1).unwrap();
+    world.spawn(vec![(0, vec![5])]).unwrap();
+    assert_eq!(decode(&encode(&world)).unwrap(), world);
 }

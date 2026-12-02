@@ -253,3 +253,42 @@ fn a_panicking_kernel_on_another_thread_panics_the_tick() {
     .with_min_chunk(1);
     let _ = run_tick(&world, &schedule, None);
 }
+
+#[test]
+fn several_systems_contribute_to_a_merged_component() {
+    use antwika_domain::schema::{FieldSchema, Merge};
+    let field = |name: &str, kind, merge| FieldSchema {
+        name: name.into(),
+        kind,
+        merge: Some(merge),
+    };
+    let push = antwika_domain::schema::ComponentSchema {
+        name: "Push".into(),
+        version: 1,
+        fields: vec![
+            field("x", FieldKind::I32, Merge::Sum),
+            field("hit", FieldKind::Bool, Merge::Any),
+        ],
+    };
+    let mut world = World::new(vec![push], 0).unwrap();
+    for _ in 0..2 {
+        // Last tick's values do not carry over.
+        world.spawn(vec![(0, vec![99, 0])]).unwrap();
+    }
+    let step = |name: &str, step: i64| SystemConfig {
+        name: name.into(),
+        config: BTreeMap::from([("step".to_string(), step)]),
+        ..SystemConfig::default()
+    };
+    world
+        .set_systems(vec![step("one", 3), step("two", 4)])
+        .unwrap();
+    let loaded: Vec<Arc<dyn System>> = vec![
+        Arc::new(Counter(descriptor("one", &[], &["Push"], None))),
+        Arc::new(Counter(descriptor("two", &[], &["Push"], None))),
+    ];
+    let schedule = wire(&world, &loaded).unwrap();
+    let next = run_tick(&world, &schedule, None).unwrap().world;
+    // Each counted up from nothing: 3 and 4 sum to 7, and either hit.
+    assert_eq!(next.set(0).unwrap().values(), &[7, 1, 7, 1]);
+}

@@ -126,6 +126,7 @@ fn run(system: usize, inputs: &[InputEvent]) -> (Result<(), KernelError>, Vec<u3
             words: 1,
             slots,
             values,
+            merge: &[],
         }],
         commands: vec![],
     };
@@ -283,6 +284,7 @@ fn runs_over_an_empty_written_column() {
             words: 1,
             slots: &[],
             values: &mut [],
+            merge: &[],
         }],
         commands: vec![],
     };

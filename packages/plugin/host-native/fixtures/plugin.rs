@@ -32,6 +32,7 @@ pub struct ColumnMut {
     slots: Slice<u32>,
     values: *mut u32,
     values_len: u32,
+    merge: Slice<u32>,
 }
 
 #[repr(C)]
@@ -87,7 +88,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
 }];
 
 static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
-    abi_version: if cfg!(wrong_abi) { 99 } else { 4 },
+    abi_version: if cfg!(wrong_abi) { 99 } else { 5 },
     name: s("fixture"),
     version: s("0.0.1"),
     schemas: Slice { ptr: std::ptr::null(), len: 0 },

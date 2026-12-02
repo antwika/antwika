@@ -3,7 +3,7 @@
 use super::{ByteReader, FORMAT_VERSION, MAGIC, SnapshotError, section};
 use crate::entity::EntityAllocator;
 use crate::input::InputEvent;
-use crate::schema::{ComponentSchema, FieldKind, FieldSchema};
+use crate::schema::{ComponentSchema, FieldKind, FieldSchema, Merge};
 use crate::storage::SparseSet;
 use crate::system_config::{Placement, SystemConfig, Threads};
 use crate::world::World;
@@ -76,9 +76,16 @@ fn read_schemas(body: &mut ByteReader<'_>) -> Result<Vec<ComponentSchema>, Snaps
             let fields = (0..body.len()?)
                 .map(|_| {
                     let name = body.string()?;
-                    let kind = FieldKind::from_code(body.u32()?)
+                    let code = body.u32()?;
+                    let kind = FieldKind::from_code(code & 0xff)
                         .ok_or(SnapshotError::InvalidData("field kind"))?;
-                    Ok(FieldSchema { name, kind })
+                    let merge = match code >> 8 {
+                        0 => None,
+                        rule => Some(
+                            Merge::from_code(rule).ok_or(SnapshotError::InvalidData("merge"))?,
+                        ),
+                    };
+                    Ok(FieldSchema { name, kind, merge })
                 })
                 .collect::<Result<_, SnapshotError>>()?;
             Ok(ComponentSchema {

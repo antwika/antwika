@@ -40,6 +40,7 @@ fn loads_a_plugin_and_runs_its_kernel() {
             words: 1,
             slots: &slots,
             values: &mut values,
+            merge: &[],
         }],
         commands: vec![],
     };

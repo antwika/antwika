@@ -18,10 +18,12 @@ fn schemas() -> Vec<ComponentSchema> {
                 FieldSchema {
                     name: "a".into(),
                     kind: FieldKind::Entity,
+                    merge: None,
                 },
                 FieldSchema {
                     name: "b".into(),
                     kind: FieldKind::Entity,
+                    merge: None,
                 },
             ],
         },
@@ -32,10 +34,12 @@ fn schemas() -> Vec<ComponentSchema> {
                 FieldSchema {
                     name: "x".into(),
                     kind: FieldKind::I32,
+                    merge: None,
                 },
                 FieldSchema {
                     name: "y".into(),
                     kind: FieldKind::I32,
+                    merge: None,
                 },
             ],
         },
@@ -46,18 +50,22 @@ fn schemas() -> Vec<ComponentSchema> {
                 FieldSchema {
                     name: "u".into(),
                     kind: FieldKind::U32,
+                    merge: None,
                 },
                 FieldSchema {
                     name: "i".into(),
                     kind: FieldKind::I32,
+                    merge: None,
                 },
                 FieldSchema {
                     name: "b".into(),
                     kind: FieldKind::Bool,
+                    merge: None,
                 },
                 FieldSchema {
                     name: "f".into(),
                     kind: FieldKind::Fx,
+                    merge: None,
                 },
             ],
         },

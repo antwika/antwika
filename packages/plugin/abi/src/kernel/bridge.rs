@@ -43,6 +43,7 @@ pub fn with_context<R>(
             slots: FfiSlice::borrowed(column.slots),
             values: column.values.as_mut_ptr(),
             values_len: u32::try_from(column.values.len()).unwrap_or(u32::MAX),
+            merge: FfiSlice::borrowed(column.merge),
         })
         .collect();
     let config: Vec<ConfigEntry> = input
@@ -146,6 +147,8 @@ pub unsafe fn with_io<R>(
             slots: unsafe { column.slots.as_slice() },
             // SAFETY: as above.
             values: unsafe { super::kernel::slice_mut(column.values, column.values_len) },
+            // SAFETY: as above.
+            merge: unsafe { column.merge.as_slice() },
         })
         .collect();
     let mut output = KernelOutput {
@@ -185,6 +188,7 @@ mod tests {
                 words: 1,
                 slots: &slots,
                 values: &mut values,
+                merge: &[],
             }],
             commands: vec![],
         };

@@ -737,6 +737,37 @@ above; the ones that change a decision say so.
   same components (the platformer's motors) stay in one system. Systems
   spawn with components they do not write (D-69).
 
+### D-71 Merged components: many writers, combined by rule
+
+- **Date:** 2026-12-02
+- **Decision:** A schema field may name a merge rule: `Sum`, `Min` or
+  `Max` for numbers, `Any` or `All` for booleans; a component's fields
+  all merge or none does, and entity references never do. Any number of
+  systems may write a merged component. Each writes its own copy, which
+  starts each tick with the values that change nothing (0, the largest
+  or smallest value, false or true), so a merged component holds this
+  tick's contributions, not last tick's value; after the tick the engine
+  combines the copies field by field. A sum is added up in 64 bits and
+  limited to the field's range at the end, so the result is the same in
+  any order. On the GPU, a kernel contributes through the prelude's
+  `merge_*` functions to any entity's value, however many invocations
+  hit the same one: atomics into 64-bit accumulators for sums, atomic
+  least, most, or and and for the rest, read back into the column. Every
+  other component keeps one writer (D-06). The rules ride in the field's
+  kind code in snapshots and hashes, so unmerged schemas keep theirs;
+  written columns carry their rules to kernels, which made the ABI
+  version 5.
+- **Why:** Finer systems (D-70) need several sources to steer one thing
+  (keys and a stomp the same hero, rules and AI the same beetle)
+  without a combining system that knows every source, and the GPU needs
+  many-to-one writes (many ants marking one tile) to be safe and
+  deterministic.
+- **Consequence:** Values that persist stay unmerged and single-writer;
+  merged ones are a tick's intents, forces and signals. A CPU kernel
+  combines its own contributions to one value by the rule itself; a
+  sum it saturates partway can differ from the GPU's exact one only when
+  a partial sum leaves the field's range, which merged fields avoid.
+
 ## Open questions
 
 - **The license** (D-33).

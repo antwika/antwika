@@ -121,6 +121,7 @@ mod tests {
             fields: vec![FieldSchema {
                 name: "v".into(),
                 kind: FieldKind::U32,
+                merge: None,
             }],
         };
         let mut world = World::new(vec![schema], 0).unwrap();

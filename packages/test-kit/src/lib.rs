@@ -70,6 +70,7 @@ pub fn run_system(
                     words,
                     slots,
                     values,
+                    merge: &[],
                 }
             })
             .collect(),

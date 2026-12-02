@@ -17,6 +17,9 @@ pub struct ScheduledSystem {
     /// The ids its commands name components by: its writes, then the
     /// components it only spawns with (D-69).
     pub commands: Vec<u32>,
+    /// For each write, how a merged component's words merge; empty for
+    /// a component that is not merged (D-71).
+    pub merges: Vec<Vec<u32>>,
     /// Its configuration.
     pub config: SystemConfig,
 }

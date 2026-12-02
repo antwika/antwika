@@ -58,7 +58,12 @@ impl WgpuCompute {
         };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("kernel columns"),
-            entries: &[entry(0, true), entry(1, true), entry(2, false)],
+            entries: &[
+                entry(0, true),
+                entry(1, true),
+                entry(2, false),
+                entry(3, false),
+            ],
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("kernel"),
@@ -141,9 +146,11 @@ impl Compute for WgpuCompute {
         let header = storage(&self.device, &packed.header, wgpu::BufferUsages::empty());
         let data = storage(&self.device, &packed.data, wgpu::BufferUsages::empty());
         let out = storage(&self.device, &packed.out, wgpu::BufferUsages::COPY_SRC);
+        let merged = storage(&self.device, &packed.merged, wgpu::BufferUsages::COPY_SRC);
+        // The written values, then the accumulators, read back at once.
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("kernel readback"),
-            size: out.size(),
+            size: out.size() + merged.size(),
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -163,6 +170,10 @@ impl Compute for WgpuCompute {
                     binding: 2,
                     resource: out.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: merged.as_entire_binding(),
+                },
             ],
         });
         let mut encoder = self
@@ -180,6 +191,7 @@ impl Compute for WgpuCompute {
             pass.dispatch_workgroups(packed.invocations.div_ceil(WORKGROUP), 1, 1);
         }
         encoder.copy_buffer_to_buffer(&out, 0, &staging, 0, out.size());
+        encoder.copy_buffer_to_buffer(&merged, 0, &staging, out.size(), merged.size());
         self.queue.submit([encoder.finish()]);
         staging.map_async(wgpu::MapMode::Read, .., |_| {});
         self.device
@@ -193,7 +205,9 @@ impl Compute for WgpuCompute {
             .iter()
             .map(|&bytes| u32::from_le_bytes(bytes))
             .collect();
-        unpack(&packed, &words, output);
+        let (values, accumulators) =
+            words.split_at(usize::try_from(out.size() / 4).unwrap_or(words.len()));
+        unpack(&packed, values, accumulators, output);
         Ok(())
     }
 }
@@ -239,6 +253,7 @@ mod tests {
                 words: 1,
                 slots,
                 values,
+                merge: &[],
             }],
             commands: vec![],
         };
@@ -264,5 +279,96 @@ mod tests {
         let compute = WgpuCompute::new().expect("a GPU or a software Vulkan driver");
         let (mut slots, mut values) = (vec![0], vec![0]);
         assert!(run(&compute, "fn main( {", &mut slots, &mut values).is_err());
+    }
+}
+
+#[cfg(test)]
+mod merging {
+    use super::*;
+    use antwika_domain::schema::{FieldKind, Merge};
+    use antwika_ports::system::ColumnWrite;
+
+    /// Every invocation contributes to the one value of column 1: half a
+    /// billion each to the sum, its index to the least and the most, and
+    /// whether it is the last to `any`.
+    const CROWD: &str = "
+        @compute @workgroup_size(64)
+        fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+            if (id.x >= write_len(0u)) { return; }
+            let goal = write_index(1u, 7u);
+            merge_sum_i(1u, goal, 0u, 500000000);
+            merge_sum_i(1u, goal, 1u, -1);
+            merge_min_i(1u, goal, 2u, i32(id.x) - 100);
+            merge_max_i(1u, goal, 3u, i32(id.x) - 100);
+            merge_any(1u, goal, 4u, id.x == write_len(0u) - 1u);
+            merge_all(1u, goal, 5u, id.x > 0u);
+            merge_sum_u(1u, goal, 6u, 1u);
+            merge_min_u(1u, goal, 7u, id.x + 5u);
+            merge_max_u(1u, goal, 8u, id.x);
+            if (write_index(1u, 9u) != ABSENT) { write_set(0u, id.x, 0u, 1u); }
+        }";
+
+    #[test]
+    fn many_invocations_merge_into_one_value_in_any_order() {
+        let compute = WgpuCompute::new().expect("a GPU or a software Vulkan driver");
+        let rule = |merge, kind| Merge::word_code(Some(merge), kind);
+        let rules = [
+            rule(Merge::Sum, FieldKind::I32),
+            rule(Merge::Sum, FieldKind::Fx),
+            rule(Merge::Min, FieldKind::I32),
+            rule(Merge::Max, FieldKind::Fx),
+            rule(Merge::Any, FieldKind::Bool),
+            rule(Merge::All, FieldKind::Bool),
+            rule(Merge::Sum, FieldKind::U32),
+            rule(Merge::Min, FieldKind::U32),
+            rule(Merge::Max, FieldKind::U32),
+        ];
+        let identity: Vec<u32> = rules
+            .iter()
+            .map(|&code| {
+                let (merge, kind) = Merge::from_word_code(code).unwrap();
+                merge.identity(kind)
+            })
+            .collect();
+        let config = BTreeMap::new();
+        let input = KernelInput {
+            tick: 0,
+            seed: 0,
+            generations: &[],
+            reads: &[],
+            write_ids: &[],
+            config: &config,
+            inputs: &[],
+        };
+        let crowd: Vec<u32> = (0..256).collect();
+        let mut marks = vec![0; 256];
+        let mut values = identity.clone();
+        let mut output = KernelOutput {
+            writes: vec![
+                ColumnWrite {
+                    words: 1,
+                    slots: &crowd,
+                    values: &mut marks,
+                    merge: &[],
+                },
+                ColumnWrite {
+                    words: 9,
+                    slots: &[7],
+                    values: &mut values,
+                    merge: &rules,
+                },
+            ],
+            commands: vec![],
+        };
+        compute.run(CROWD, &input, &mut output).unwrap();
+        drop(output);
+        let signed = |word: u32| word.cast_signed();
+        // 128 billion, limited to the top; -256 exactly.
+        assert_eq!(signed(values[0]), i32::MAX);
+        assert_eq!(signed(values[1]), -256);
+        assert_eq!((signed(values[2]), signed(values[3])), (-100, 155));
+        assert_eq!((values[4], values[5]), (1, 0));
+        assert_eq!((values[6], values[7], values[8]), (256, 5, 255));
+        assert!(marks.iter().all(|&mark| mark == 0), "slot 9 is not written");
     }
 }

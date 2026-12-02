@@ -29,6 +29,9 @@ pub struct ColumnMut {
     pub values: *mut u32,
     /// How many words `values` holds.
     pub values_len: u32,
+    /// For a merged component, how each word of a value merges; empty
+    /// otherwise (D-71).
+    pub merge: FfiSlice<u32>,
 }
 
 /// An integer setting.
