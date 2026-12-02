@@ -1,15 +1,13 @@
 //! Rules games share: finding a value in a written column,
-//! entities by slot, where entities are, keys held and pressed, moving a
-//! paddle, a speed that eases toward a goal, numbers in two
-//! words, numbers as readout glyphs, and the places a world gave its
-//! entities.
+//! entities by slot, keys held and pressed, moving a paddle, a speed that
+//! eases toward a goal, numbers in two words, and numbers as readout
+//! glyphs.
 
-use crate::{Held, Level, Paddle, Position, Readout, Tile};
+use crate::{Held, Paddle, Readout, Tile};
 use antwika_abi::kernel::{Kernel, WriteColumn};
 use antwika_domain::entity::Entity;
 use antwika_domain::fixed_point::Fx;
 use antwika_domain::storage::ColumnRef;
-use std::collections::BTreeMap;
 
 /// A slot's value in a written column.
 #[must_use]
@@ -29,19 +27,6 @@ pub fn entity(generations: &[u32], slot: u32) -> Entity {
         .copied()
         .unwrap_or(0);
     Entity::new(slot, generation)
-}
-
-/// Where each of `slots` is, those with a position: the slot and its
-/// tile.
-#[must_use]
-pub fn placed(slots: &[u32], positions: &mut WriteColumn<'_>) -> Vec<(u32, (i32, i32))> {
-    slots
-        .iter()
-        .filter_map(|&slot| {
-            let at = Position::read(value_mut(positions, slot)?);
-            Some((slot, (at.x, at.y)))
-        })
-        .collect()
 }
 
 /// The input kinds pressed this tick (D-58): events whose first word is
@@ -212,55 +197,11 @@ pub fn show(
     }
 }
 
-/// Writes every readout's glyph: the number of its source in `numbers`
-/// (0 past its end), in the place its column gives it.
-pub fn show_numbers(
-    readouts: &mut WriteColumn<'_>,
-    positions: &mut WriteColumn<'_>,
-    numbers: &[u64],
-) {
-    show(
-        readouts,
-        |slot| value_mut(positions, slot).map(|words| Position::read(words).x),
-        |source| {
-            usize::try_from(source)
-                .ok()
-                .and_then(|index| numbers.get(index))
-                .copied()
-                .unwrap_or(0)
-        },
-    );
-}
-
-/// Records where the world file placed each entity with a `Level`: its
-/// position, copied on a game's first tick.
-pub fn record_homes(levels: &mut WriteColumn<'_>, positions: &mut WriteColumn<'_>) {
-    for (slot, value) in levels.entries() {
-        value_mut(positions, slot).into_iter().for_each(|at| {
-            let at = Position::read(at);
-            Level { x: at.x, y: at.y }.write(value);
-        });
-    }
-}
-
-/// Every entity's recorded place, by slot.
-#[must_use]
-pub fn homes(levels: &WriteColumn<'_>) -> BTreeMap<u32, (i32, i32)> {
-    levels
-        .slots
-        .iter()
-        .zip(levels.values.chunks(Level::WORDS))
-        .map(|(&slot, words)| {
-            let level = Level::read(words);
-            (slot, (level.x, level.y))
-        })
-        .collect()
-}
-
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
     use super::*;
+    use crate::Position;
 
     #[test]
     fn readouts_show_their_number_by_place() {
@@ -292,34 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn places_homes_and_numbers_by_slot() {
-        let slots = [1, 2];
-        let mut places = [5, 6, 7, 8];
-        let mut positions = WriteColumn {
-            words: 2,
-            slots: &slots,
-            values: &mut places,
-        };
-        assert_eq!(placed(&[1, 3], &mut positions), vec![(1, (5, 6))]);
-        let level_slots = [2, 4];
-        let mut level_values = [0; 4];
-        let mut levels = WriteColumn {
-            words: 2,
-            slots: &level_slots,
-            values: &mut level_values,
-        };
-        record_homes(&mut levels, &mut positions);
-        assert_eq!(homes(&levels), BTreeMap::from([(2, (7, 8)), (4, (0, 0))]));
-        let readout_slots = [1, 2];
-        let mut glyphs = [1, 0, 0, 0];
-        let mut readouts = WriteColumn {
-            words: 2,
-            slots: &readout_slots,
-            values: &mut glyphs,
-        };
-        show_numbers(&mut readouts, &mut positions, &[4]);
-        // Slot 1 shows source 1, past the numbers: "0"; slot 2 source 0: "4".
-        assert_eq!(glyphs, [1, 1, 0, 5]);
+    fn entities_and_arrows_by_number() {
         assert_eq!(entity(&[3, 9], 1), Entity::new(1, 9));
         assert_eq!(entity(&[], 5), Entity::new(5, 0));
         assert_eq!(
