@@ -7,7 +7,7 @@ use antwika_domain::snapshot::{decode, encode};
 use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
 use antwika_ports::system::System;
-use antwika_use_cases::tick::run_ticks;
+use antwika_use_cases::tick::tick;
 use antwika_use_cases::wiring::{Schedule, wire};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -91,8 +91,10 @@ impl Engine {
     /// good tick.
     pub fn tick(&mut self, count: u64) -> Result<(), String> {
         let schedule = self.schedule.as_ref().ok_or("wire the systems first")?;
-        self.world = run_ticks(self.world.clone(), schedule, self.compute.as_deref(), count)
-            .map_err(|error| format!("tick: {error:?}"))?;
+        for _ in 0..count {
+            tick(&mut self.world, schedule, self.compute.as_deref())
+                .map_err(|error| format!("tick: {error:?}"))?;
+        }
         Ok(())
     }
 

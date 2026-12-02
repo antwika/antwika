@@ -10,84 +10,82 @@ use antwika_ports::compute::Compute;
 use antwika_ports::system::{ColumnWrite, KernelInput, KernelOutput};
 use std::thread::{Scope, ScopedJoinHandle};
 
-/// The next world and what applying its commands did.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TickOutcome {
-    /// The world at tick N+1.
-    pub world: World,
-    /// The commands applied and rejected.
-    pub report: ApplyReport,
-}
-
 type Job<'scope> = ScopedJoinHandle<'scope, Result<Vec<Command>, TickError>>;
 
-/// Computes the next tick. Systems and chunks may run on several
-/// threads; the result is the same as running them one by one in any
-/// order.
+/// Computes the next tick in place. Systems read the frozen columns of
+/// tick N and write copies of their own columns, which replace the old
+/// ones only when every kernel succeeded; columns no system writes are
+/// never copied. Systems and chunks may run on several threads; the
+/// result is the same as running them one by one in any order.
 ///
 /// # Errors
 ///
 /// A schedule for other schemas, a failed kernel, or a GPU placement
 /// without `compute`. When several kernels fail, the first in schedule
-/// order is reported.
-pub fn run_tick(
-    world: &World,
+/// order is reported. The world is unchanged on error.
+pub fn tick(
+    world: &mut World,
     schedule: &Schedule,
     compute: Option<&dyn Compute>,
-) -> Result<TickOutcome, TickError> {
+) -> Result<ApplyReport, TickError> {
     if schedule.schemas != world.schemas() {
         return Err(TickError::ScheduleMismatch);
     }
-    let mut next = world.clone();
-    let views: Vec<ColumnRef<'_>> = world.sets().iter().map(SparseSet::view).collect();
-    let reads: Vec<Vec<ColumnRef<'_>>> = schedule
-        .systems
-        .iter()
-        .map(|scheduled| {
-            scheduled
-                .reads
-                .iter()
-                .filter_map(|&id| views.get(index(id)).copied())
-                .collect()
-        })
-        .collect();
-    let mut free: Vec<Option<&mut SparseSet>> = next.sets_mut().iter_mut().map(Some).collect();
-    let writes: Vec<Vec<&mut SparseSet>> = schedule
+    let mut columns: Vec<Vec<(u32, SparseSet)>> = schedule
         .systems
         .iter()
         .map(|scheduled| {
             scheduled
                 .writes
                 .iter()
-                .filter_map(|&id| free.get_mut(index(id)).and_then(Option::take))
+                .filter_map(|&id| world.set(id).map(|set| (id, set.clone())))
                 .collect()
         })
         .collect();
-    let context = Context {
-        world,
-        min_chunk: schedule.min_chunk,
-        compute,
-    };
-    let results: Vec<Result<Vec<Command>, TickError>> = std::thread::scope(|scope| {
-        let pending: Vec<Vec<Pending<'_, '_>>> = schedule
+    let results: Vec<Result<Vec<Command>, TickError>> = {
+        let frozen: &World = world;
+        let views: Vec<ColumnRef<'_>> = frozen.sets().iter().map(SparseSet::view).collect();
+        let reads: Vec<Vec<ColumnRef<'_>>> = schedule
             .systems
             .iter()
-            .zip(&reads)
-            .zip(writes)
-            .map(|((scheduled, reads), writes)| context.start(scope, scheduled, reads, writes))
+            .map(|scheduled| {
+                scheduled
+                    .reads
+                    .iter()
+                    .filter_map(|&id| views.get(index(id)).copied())
+                    .collect()
+            })
             .collect();
-        pending.into_iter().flatten().map(Pending::finish).collect()
-    });
+        let writes: Vec<Vec<&mut SparseSet>> = columns
+            .iter_mut()
+            .map(|columns| columns.iter_mut().map(|(_, set)| set).collect())
+            .collect();
+        let context = Context {
+            world: frozen,
+            min_chunk: schedule.min_chunk,
+            compute,
+        };
+        std::thread::scope(|scope| {
+            let pending: Vec<Vec<Pending<'_, '_>>> = schedule
+                .systems
+                .iter()
+                .zip(&reads)
+                .zip(writes)
+                .map(|((scheduled, reads), writes)| context.start(scope, scheduled, reads, writes))
+                .collect();
+            pending.into_iter().flatten().map(Pending::finish).collect()
+        })
+    };
     let mut commands = Vec::new();
     for result in results {
         commands.extend(result?);
     }
-    let report = next.apply(commands);
-    next.advance();
-    Ok(TickOutcome {
-        world: next,
-        report,
-    })
+    for (id, set) in columns.into_iter().flatten() {
+        world.sets_mut()[index(id)] = set;
+    }
+    let report = world.apply(commands);
+    world.advance();
+    Ok(report)
 }
 
 /// Runs `ticks` ticks.
@@ -102,7 +100,7 @@ pub fn run_ticks(
     ticks: u64,
 ) -> Result<World, TickError> {
     for _ in 0..ticks {
-        world = run_tick(&world, schedule, compute)?.world;
+        tick(&mut world, schedule, compute)?;
     }
     Ok(world)
 }

@@ -10,6 +10,41 @@ use antwika_ports::system::System;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// The next world and what applying its commands did.
+#[derive(Debug, PartialEq, Eq)]
+struct TickOutcome {
+    world: World,
+    report: antwika_domain::world::ApplyReport,
+}
+
+/// Ticks a copy of `world`.
+fn run_tick(
+    world: &World,
+    schedule: &Schedule,
+    compute: Option<&dyn antwika_ports::compute::Compute>,
+) -> Result<TickOutcome, TickError> {
+    let mut next = world.clone();
+    let report = tick(&mut next, schedule, compute)?;
+    Ok(TickOutcome {
+        world: next,
+        report,
+    })
+}
+
+#[test]
+fn a_failed_tick_leaves_the_world_as_it_was() {
+    let mut world = world(
+        3,
+        vec![
+            config("count", Placement::Cpu, Threads::Auto),
+            config("fail", Placement::Cpu, Threads::Auto),
+        ],
+    );
+    let before = world.clone();
+    assert!(tick(&mut world, &schedule(&before), None).is_err());
+    assert_eq!(world, before);
+}
+
 fn config(name: &str, run_on: Placement, threads: Threads) -> SystemConfig {
     SystemConfig {
         name: name.into(),

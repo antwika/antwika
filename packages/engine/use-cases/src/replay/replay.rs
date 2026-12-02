@@ -60,7 +60,7 @@ mod tests {
         let mut live = world.clone();
         for tick in 0..4 {
             live.push_inputs(log.iter().filter(|e| e.tick == tick).cloned());
-            live = crate::tick::run_tick(&live, &schedule, None).unwrap().world;
+            crate::tick::tick(&mut live, &schedule, None).unwrap();
         }
         let replayed = replay(world, log, 4, &schedule, None).unwrap();
         assert_eq!(
