@@ -1,0 +1,5 @@
+// Energy a thing holds: `amount` of at most `most` (D-79). Energy is
+// conserved: it moves between things, never made or lost, and the engine
+// checks every tick that the world's total has not changed. Only the
+// energy system moves it.
+(name: "Energy", version: 1, fields: [(name: "amount", kind: U32, conserved: true), (name: "most", kind: U32)])

@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of eight (D-70). Each owns the
+//! The systems games share, one plugin of nine (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -19,6 +19,9 @@
 //!   (D-76, D-77).
 //! - `perceive` keeps what each body remembers of things, from what it
 //!   sees with its eyes and holds (D-78).
+//! - `energy` moves energy between bodies, food and the earth: bodies
+//!   burn it working, mouths eat it, growing things draw it, and none is
+//!   ever made or lost (D-79).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -26,6 +29,7 @@
 )]
 
 mod camera;
+mod energy;
 mod grasp;
 mod paddles;
 mod perceive;
@@ -38,9 +42,9 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Eye, Follow, Gravity, Grip,
-    Hand, Held, Hide, Kick, Lock, Motor, Mouth, Number, Paddle, Position, Readout, Recall, Scrolls,
-    Size, Solid, Tile, Velocity, View, Walker,
+    Attached, Body, Bouncy, Contact, Container, Deed, Destination, Earth, Energy, Exertion, Eye,
+    Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lock, Motor, Mouth, Number, Paddle,
+    Position, Readout, Recall, Scrolls, Size, Solid, Tile, Upkeep, Velocity, View, Walker,
 };
 
 pub use physics::{advance, span};
@@ -55,13 +59,14 @@ static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 4] = [
+static WALK_READS: [FfiStr; 5] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
     FfiStr::new(Size::NAME),
+    FfiStr::new(Energy::NAME),
 ];
-static WALK_WRITES: [FfiStr; 1] = [FfiStr::new(Walker::NAME)];
+static WALK_WRITES: [FfiStr; 2] = [FfiStr::new(Walker::NAME), FfiStr::new(Exertion::NAME)];
 static PHYSICS_READS: [FfiStr; 7] = [
     FfiStr::new(Motor::NAME),
     FfiStr::new(Gravity::NAME),
@@ -105,7 +110,16 @@ static PERCEIVE_READS: [FfiStr; 7] = [
     FfiStr::new(Lock::NAME),
 ];
 static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
-static SCHEMAS: [SchemaEntry; 30] = [
+static ENERGY_READS: [FfiStr; 6] = [
+    FfiStr::new(Exertion::NAME),
+    FfiStr::new(Upkeep::NAME),
+    FfiStr::new(Grow::NAME),
+    FfiStr::new(Earth::NAME),
+    FfiStr::new(Attached::NAME),
+    FfiStr::new(Mouth::NAME),
+];
+static ENERGY_WRITES: [FfiStr; 1] = [FfiStr::new(Energy::NAME)];
+static SCHEMAS: [SchemaEntry; 35] = [
     Held::SCHEMA,
     Paddle::SCHEMA,
     Bouncy::SCHEMA,
@@ -136,8 +150,13 @@ static SCHEMAS: [SchemaEntry; 30] = [
     Lock::SCHEMA,
     Eye::SCHEMA,
     Recall::SCHEMA,
+    Energy::SCHEMA,
+    Exertion::SCHEMA,
+    Upkeep::SCHEMA,
+    Grow::SCHEMA,
+    Earth::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 8] = [
+static SYSTEMS: [SystemEntry; 9] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&PADDLES_READS),
@@ -201,6 +220,14 @@ static SYSTEMS: [SystemEntry; 8] = [
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<perceive::Perceive>,
+    },
+    SystemEntry {
+        name: FfiStr::new("energy"),
+        reads: FfiSlice::new(&ENERGY_READS),
+        writes: FfiSlice::new(&ENERGY_WRITES),
+        spawns: FfiSlice::new(&[]),
+        wgsl: FfiStr::EMPTY,
+        cpu: run_kernel::<energy::Flow>,
     },
 ];
 

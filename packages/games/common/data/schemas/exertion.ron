@@ -1,0 +1,4 @@
+// Work a body does this tick, added up from every system that makes it
+// work: a step, a blow of a pick (D-71, D-79). The energy system burns
+// that much of the body's energy into the earth as heat.
+(name: "Exertion", version: 1, fields: [(name: "amount", kind: U32, merge: Some(Sum))])

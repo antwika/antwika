@@ -1,0 +1,3 @@
+// A thing that draws energy from the earth, at most `rate` a tick, until
+// it is full: a mushroom growing, a meal being cooked (D-79).
+(name: "Grow", version: 1, fields: [(name: "rate", kind: U32)])

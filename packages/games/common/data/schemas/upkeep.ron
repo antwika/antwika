@@ -1,0 +1,3 @@
+// What a body burns just by living: `amount` every `every` ticks, into
+// the earth as heat (D-79).
+(name: "Upkeep", version: 1, fields: [(name: "amount", kind: U32), (name: "every", kind: U32)])
