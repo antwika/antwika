@@ -1,0 +1,5 @@
+// How a dwarf feels, from -1000, miserable, to 1000, content (D-82):
+// raised by eating, drinking, waking rested, finding gold and being
+// cared for; lowered by hardship, loss and seeing another fall; drifting
+// back toward nothing. It bends how much the dwarf works and cares.
+(name: "Mood", version: 1, fields: [(name: "level", kind: I32)])

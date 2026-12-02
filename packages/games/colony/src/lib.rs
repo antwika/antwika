@@ -44,6 +44,9 @@
     clippy::arithmetic_side_effects
 )]
 
+/// A dwarf's inner life: its temper and mood (D-82).
+mod mind;
+
 /// The game's own component types, generated from `data/schemas`.
 pub mod components {
     include!(concat!(env!("OUT_DIR"), "/components.rs"));
@@ -63,7 +66,10 @@ use common_components::{
     Attached, Deed, Destination, Drink, Energy, Exertion, Food, Grip, Grow, Hand, Lie, Mouth,
     Number, Position, Recall, Rest, Solid, Tile, Walker, Wall, Water,
 };
-use components::{Bed, Coin, Colony, Dwarf, Key, Market, Meal, Ore, Pick, Pool, Purse, Trader};
+use components::{
+    Bed, Coin, Colony, Dwarf, Key, Market, Meal, Mood, Ore, Pick, Pool, Purse, Regard, Temper,
+    Trader,
+};
 use std::collections::BTreeMap;
 
 /// Tasks.
@@ -233,25 +239,29 @@ fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
         .collect()
 }
 
+/// Adds `change` to what `who` will come to feel for `whom` this tick.
+fn warm(warming: &mut BTreeMap<(u32, u32), i32>, key: (u32, u32), change: i32) {
+    let warmth = warming.entry(key).or_default();
+    *warmth = warmth.saturating_add(change);
+}
+
 /// The tile a destination names.
 fn at_of(destination: &Destination) -> (i32, i32) {
     (destination.x, destination.y)
 }
 
-/// How much a dwarf wants each thing (D-81): the steady drive to work,
-/// the bonus for keeping on with what it does, the cost of a tile to
-/// walk and of a coin to pay, and the drive to feed a fallen dwarf.
+/// How much a dwarf wants each thing (D-81): the drive to work of one
+/// with no temper of its own, the bonus for keeping on with what it does,
+/// and the cost of a tile to walk. What a coin costs it, how much it
+/// cares and how tiredness weighs are its temper's (D-82).
 const WORK: i32 = 150;
 const INERTIA: i32 = 100;
 const DISTANCE: i32 = 4;
-const PRICE: i32 = 6;
-const CARE: i32 = 400;
 /// The least water a pool tile must hold to be worth drinking from.
 const WET: u32 = 200;
-/// How much each need weighs, in thousandths.
+/// How much thirst and hunger weigh, in thousandths.
 const THIRST: i32 = 1000;
 const HUNGER: i32 = 1000;
-const WEARINESS: i32 = 700;
 
 /// How urgent a need is: the square of how empty the body is of it, in
 /// thousandths of full, so a nearly empty body wants it most; weighed.
@@ -359,14 +369,21 @@ impl CpuKernel for Tasks {
             picks,
             energies,
             rests,
+            tempers,
         ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
         ]
         .map(|index| kernel.read(index));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let thing = |slot| entity(generations, slot);
         let links = Links::new(attached.slots, attached.values, generations);
+        let mouth_of = |body| {
+            links
+                .parts(body)
+                .into_iter()
+                .find(|&part| mouths.get(part).is_some())
+        };
         let hands_of = |body| -> Vec<u32> {
             links
                 .parts(body)
@@ -432,6 +449,8 @@ impl CpuKernel for Tasks {
             exertions,
             drinks,
             lies,
+            moods,
+            regards,
         ] = kernel.writes()
         else {
             return Err(1);
@@ -474,6 +493,26 @@ impl CpuKernel for Tasks {
                 Some((slot, (walker.x, walker.y)))
             })
             .collect();
+        // Every dwarf as it was: where, at what, working or not, and whom
+        // it was feeding; and what each feels for each other (D-82).
+        let others: Vec<(u32, (i32, i32), Dwarf)> = dwarves
+            .slots
+            .iter()
+            .zip(dwarves.values.chunks(Dwarf::WORDS))
+            .filter_map(|(&slot, words)| {
+                let walker = Walker::read(walkers.get(slot)?);
+                Some((slot, (walker.x, walker.y), Dwarf::read(words)))
+            })
+            .collect();
+        let bonds: BTreeMap<(u32, u32), (u32, i32)> = regards
+            .entries()
+            .map(|(slot, words)| {
+                let regard = Regard::read(words);
+                ((regard.who.slot, regard.whom.slot), (slot, regard.warmth))
+            })
+            .collect();
+        let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).map_or(0, |&(_, warmth)| warmth);
+        let mut warming: BTreeMap<(u32, u32), i32> = BTreeMap::new();
         let mut aided: Vec<u32> = dwarves
             .values
             .chunks(Dwarf::WORDS)
@@ -519,10 +558,52 @@ impl CpuKernel for Tasks {
                 },
                 Rest::read,
             );
+            // Its temper and mood, and what moves the mood this tick
+            // (D-82): hardship, seeing another fallen, being fed.
+            let temper = tempers.get(slot).map_or(mind::EVEN, Temper::read);
+            let mood = value_mut(moods, slot).map_or(0, |words| Mood::read(words).level);
+            let mut feeling: i32 = 0;
+            let (thirsty, starving, weary) = (
+                urgency(water.amount, water.most, THIRST),
+                urgency(energy.amount, energy.most, HUNGER),
+                urgency(
+                    rest.amount,
+                    rest.most,
+                    i32::try_from(temper.sloth).unwrap_or(0),
+                ),
+            );
+            if thirsty.max(starving).max(weary) > mind::HARD {
+                feeling = feeling.saturating_add(mind::HARDSHIP);
+            }
+            if fallen
+                .iter()
+                .any(|&(other, at)| other != slot && in_sight(&grid, here, at, SIGHT))
+            {
+                feeling = feeling.saturating_add(mind::DISTRESS);
+            }
+            let fed = links
+                .parts(slot)
+                .into_iter()
+                .filter(|&part| mouths.get(part).is_some())
+                .any(|part| links.held_by(part).is_some());
+            let feeder = others
+                .iter()
+                .find(|(_, _, other)| other.task == FEED && other.aid.slot == slot)
+                .map(|&(other, ..)| other);
+            if let Some(feeder) = feeder.filter(|_| spent && fed) {
+                feeling = feeling.saturating_add(mind::FED_BY_ANOTHER);
+                warm(&mut warming, (slot, feeder), mind::FED_ME);
+            }
             if spent || rest.asleep {
                 asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
                 dwarf.working = false;
                 dwarf.write(value);
+                value_mut(moods, slot).into_iter().for_each(|words| {
+                    Mood {
+                        level: mind::moved(mood, feeling, tick),
+                    }
+                    .write(words)
+                });
                 continue;
             }
             let worker = its_hands.last().copied();
@@ -537,9 +618,10 @@ impl CpuKernel for Tasks {
             // What it remembers: its own purse and pick, and the coins
             // and mushrooms it knows of, as it last saw them. What its
             // hands and mouth hold it knows by touch.
-            let mind = minds.remove(&slot).unwrap_or_default();
+            let recalled = minds.remove(&slot).unwrap_or_default();
             let own = |kind: ColumnRef<'_>| {
-                mind.iter()
+                recalled
+                    .iter()
                     .find(|memory| memory.mine && kind.get(memory.what.slot).is_some())
                     .copied()
             };
@@ -563,7 +645,8 @@ impl CpuKernel for Tasks {
             let purse_near = purse_at.is_some_and(|at| near(at, here));
             let purse_far = purse_at.is_some() && !purse_near;
             let known = |kind: ColumnRef<'_>, how: u32, by: Entity| -> Vec<(u32, (i32, i32))> {
-                mind.iter()
+                recalled
+                    .iter()
                     .filter(|memory| {
                         !memory.gone
                             && memory.how == how
@@ -594,6 +677,24 @@ impl CpuKernel for Tasks {
             if deed.done && deed.act == PUT && deed.into == till && is(coins, Some(deed.item.slot))
             {
                 dwarf.paid = dwarf.paid.saturating_add(1);
+            }
+            // What its hand did last tick that pleased it: food into its
+            // mouth, a coin into its purse.
+            let pleased = |kind: ColumnRef<'_>, into: Entity| {
+                deed.done
+                    && deed.act == PUT
+                    && deed.into == into
+                    && kind.get(deed.item.slot).is_some()
+            };
+            let own_mouth = mouth_of(slot).map_or(Entity::NONE, thing);
+            for (kind, into, joy) in [
+                (meals, own_mouth, mind::ATE_MEAL),
+                (foods, own_mouth, mind::ATE_MUSHROOM),
+                (coins, purse_entity, mind::FOUND_GOLD),
+            ] {
+                if pleased(kind, into) {
+                    feeling = feeling.saturating_add(joy);
+                }
             }
             let edible = |item: Option<u32>| {
                 item.filter(|&item| is(meals, Some(item)) || is(foods, Some(item)))
@@ -637,11 +738,6 @@ impl CpuKernel for Tasks {
                     .iter()
                     .any(|&(other, claim)| other != slot && claim == tile)
             };
-            let (thirsty, starving, weary) = (
-                urgency(water.amount, water.most, THIRST),
-                urgency(energy.amount, energy.most, HUNGER),
-                urgency(rest.amount, rest.most, WEARINESS),
-            );
             let option = |task, at: (i32, i32), score: i32| Choice {
                 task,
                 at: Some(at),
@@ -649,7 +745,10 @@ impl CpuKernel for Tasks {
                 price: 0,
                 score: score.saturating_sub(away(at)),
             };
-            let mut choices = vec![Choice::WORK];
+            let mut choices = vec![Choice {
+                score: mind::bent(temper.work, mood),
+                ..Choice::WORK
+            }];
             // Drinking takes a mouth, and a pool tile nearly dry is not
             // worth going to.
             choices.extend(
@@ -662,7 +761,7 @@ impl CpuKernel for Tasks {
                 choices.extend(can_buy.map(|(at, cost)| {
                     let paying = i32::try_from(cost)
                         .unwrap_or(i32::MAX)
-                        .saturating_mul(PRICE);
+                        .saturating_mul(i32::try_from(temper.thrift).unwrap_or(0));
                     Choice {
                         price: cost,
                         ..option(EAT, at, starving.saturating_sub(paying))
@@ -697,9 +796,14 @@ impl CpuKernel for Tasks {
                                 && (dwarf.aid.slot == other || !aided.contains(&other))
                                 && in_sight(&grid, here, at, SIGHT)
                         })
-                        .map(|&(other, at)| Choice {
-                            aid: other,
-                            ..option(FEED, at, CARE)
+                        // Care, bent by mood, and warmer for a friend.
+                        .map(|&(other, at)| {
+                            let care = mind::bent(temper.care, mood)
+                                .saturating_add(warmth(slot, other).checked_div(2).unwrap_or(0));
+                            Choice {
+                                aid: other,
+                                ..option(FEED, at, care)
+                            }
                         }),
                 );
             }
@@ -710,6 +814,7 @@ impl CpuKernel for Tasks {
                 price: dwarf.price,
                 score: 0,
             };
+            let woke = dwarf.task == SLEEP && rest.amount >= rest.most;
             let busy = eating.is_some()
                 || (dwarf.task == EAT && (dwarf.paid > 0 || food_in_hand.is_some()));
             let chosen = choose(&choices, &doing);
@@ -930,6 +1035,7 @@ impl CpuKernel for Tasks {
             }
             // At the pool it drinks; in bed it lies down to sleep.
             if dwarf.task == DRINK && arrived {
+                feeling = feeling.saturating_add(mind::DRINKING);
                 let pool = pools.iter().find(|(_, tile)| *tile == at);
                 drinking.extend(pool.map(|&(pool, _)| (slot, thing(pool))));
             }
@@ -1009,6 +1115,27 @@ impl CpuKernel for Tasks {
             if target.set {
                 claimed.push((slot, (target.x, target.y)));
             }
+            // Woken rested in its bed, or missing its things.
+            if woke {
+                feeling = feeling.saturating_add(mind::WOKE_RESTED);
+            }
+            if missing.is_some() {
+                feeling = feeling.saturating_add(mind::LOSS);
+            }
+            // Working beside another, it warms to it.
+            if dwarf.working && dwarf.task == MINE {
+                for &(other, at, them) in &others {
+                    if other != slot && them.working && them.task == MINE && near(at, here) {
+                        warm(&mut warming, (slot, other), mind::WORKED_BESIDE);
+                    }
+                }
+            }
+            value_mut(moods, slot).into_iter().for_each(|words| {
+                Mood {
+                    level: mind::moved(mood, feeling, tick),
+                }
+                .write(words)
+            });
             dwarf.write(value);
             target.write(target_words);
         }
@@ -1042,6 +1169,26 @@ impl CpuKernel for Tasks {
                 _ => IDLE,
             };
             asked.push((hand, serve));
+        }
+        // What each now feels for each other: warmer or colder, or, for a
+        // first time, a new regard.
+        for (&(who, whom), &change) in &warming {
+            match bonds.get(&(who, whom)) {
+                Some(&(slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
+                    let mut regard = Regard::read(words);
+                    regard.warmth = mind::warmed(held, change);
+                    regard.write(words);
+                }),
+                None => commands.push(PluginCommand::Spawn(vec![(
+                    WRITE_REGARD,
+                    Regard {
+                        who: thing(who),
+                        whom: thing(whom),
+                        warmth: mind::warmed(0, change),
+                    }
+                    .to_words(),
+                )])),
+            }
         }
         for (slot, value) in drinks.entries() {
             let from = drinking
@@ -1085,15 +1232,17 @@ impl CpuKernel for Tasks {
     }
 }
 
+/// Where `tasks` writes regards, which it spawns too.
+const WRITE_REGARD: u32 = 9;
 /// The components `tasks` spawns mushrooms and coins with, by their
 /// place after its writes.
-const SPAWN_FOOD: u32 = 8;
-const SPAWN_COIN: u32 = 9;
-const SPAWN_ATTACHED: u32 = 10;
-const SPAWN_TILE: u32 = 11;
-const SPAWN_POSITION: u32 = 12;
-const SPAWN_ENERGY: u32 = 13;
-const SPAWN_GROW: u32 = 14;
+const SPAWN_FOOD: u32 = 10;
+const SPAWN_COIN: u32 = 11;
+const SPAWN_ATTACHED: u32 = 12;
+const SPAWN_TILE: u32 = 13;
+const SPAWN_POSITION: u32 = 14;
+const SPAWN_ENERGY: u32 = 15;
+const SPAWN_GROW: u32 = 16;
 /// The components `market` spawns meals with.
 const TRADE_MEAL: u32 = 1;
 const TRADE_ATTACHED: u32 = 2;
@@ -1102,7 +1251,7 @@ const TRADE_POSITION: u32 = 4;
 const TRADE_ENERGY: u32 = 5;
 const TRADE_GROW: u32 = 6;
 
-static TASKS_READS: [FfiStr; 22] = [
+static TASKS_READS: [FfiStr; 23] = [
     FfiStr::new(Water::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -1125,8 +1274,9 @@ static TASKS_READS: [FfiStr; 22] = [
     FfiStr::new(Pick::NAME),
     FfiStr::new(Energy::NAME),
     FfiStr::new(Rest::NAME),
+    FfiStr::new(Temper::NAME),
 ];
-static TASKS_WRITES: [FfiStr; 8] = [
+static TASKS_WRITES: [FfiStr; 10] = [
     FfiStr::new(Dwarf::NAME),
     FfiStr::new(Destination::NAME),
     FfiStr::new(Colony::NAME),
@@ -1135,6 +1285,8 @@ static TASKS_WRITES: [FfiStr; 8] = [
     FfiStr::new(Exertion::NAME),
     FfiStr::new(Drink::NAME),
     FfiStr::new(Lie::NAME),
+    FfiStr::new(Mood::NAME),
+    FfiStr::new(Regard::NAME),
 ];
 static TASKS_SPAWNS: [FfiStr; 7] = [
     FfiStr::new(Food::NAME),
@@ -1155,12 +1307,15 @@ static MARKET_SPAWNS: [FfiStr; 6] = [
     FfiStr::new(Energy::NAME),
     FfiStr::new(Grow::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 33] = [
+static SCHEMAS: [SchemaEntry; 36] = [
     Dwarf::SCHEMA,
     Water::SCHEMA,
     Rest::SCHEMA,
     Drink::SCHEMA,
     Lie::SCHEMA,
+    Temper::SCHEMA,
+    Mood::SCHEMA,
+    Regard::SCHEMA,
     Colony::SCHEMA,
     Pool::SCHEMA,
     Bed::SCHEMA,
@@ -1267,8 +1422,10 @@ mod tests {
             Exertion::WORDS,
             Drink::WORDS,
             Lie::WORDS,
+            Mood::WORDS,
+            Regard::WORDS,
         ]);
-        let reads: Vec<_> = (0..22).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
         run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -1311,7 +1468,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..22).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..23).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
@@ -1321,6 +1478,8 @@ mod tests {
             column(Exertion::WORDS as u32, &[]),
             column(Drink::WORDS as u32, &[]),
             column(Lie::WORDS as u32, &[]),
+            column(Mood::WORDS as u32, &[]),
+            column(Regard::WORDS as u32, &[]),
         ];
         run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);

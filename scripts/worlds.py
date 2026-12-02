@@ -328,6 +328,8 @@ def colony():
             x, y = x + dx, y + dy
     dwarves = [(18, 15), (19, 15), (20, 15), (21, 15), (22, 15)]
     needs = [(300, 200, 900), (800, 1100, 200), (100, 600, 1500), (1000, 400, 600), (500, 1300, 1800)]
+    # Each dwarf's temper (D-82): diligent, kind, thrifty, lazy, even.
+    tempers = [(220, 300, 6, 600), (140, 700, 6, 700), (170, 250, 12, 700), (100, 400, 6, 1000), (150, 400, 6, 700)]
     pool = [(16, 12), (17, 12), (16, 13), (17, 13)]
     beds = [(23, 12), (23, 14), (23, 16)]
     mushrooms = [(17, 17), (19, 17), (21, 17)]
@@ -364,6 +366,8 @@ def colony():
             f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Dwarf": {{"aid": Signal(None)}}, '
             f'"Water": {{"amount": Int({2400 - t}), "most": Int(2400)}}, "Sweat": {{"amount": Int(1), "every": Int(1)}}, '
             f'"Rest": {{"amount": Int({3000 - r}), "most": Int(3000)}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
+            f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
+            f'"sloth": Int({tempers[i][3]})}}, "Mood": {{}}, '
             f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, "Upkeep": {{"amount": Int(1), "every": Int(2)}}, '
             f'"Exertion": {{}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
@@ -427,7 +431,8 @@ def colony():
         "D-77). Each sees with an eye, and each dwarf knows from the start",
         "where its own purse and pick are (D-78). Dwarves, food and the earth",
         "hold energy, and dwarves, the pool and the earth water, which only",
-        "move between them (D-79, D-80).",
+        "move between them (D-79, D-80). The dwarves are, in turn, diligent,",
+        "kind, thrifty, lazy and even-tempered (D-82).",
     ]
     return world("colony", comment, rows, entities, instances)
 

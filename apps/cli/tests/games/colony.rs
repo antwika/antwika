@@ -152,19 +152,19 @@ fn dwarves_mine_drink_eat_and_sleep_in_turn() {
         tasks.iter().all(|seen| seen[..4].iter().all(|&seen| seen)),
         "{tasks:?}"
     );
-    // Needs are seen to: nobody grows weak from hunger, parched, or so
-    // tired it falls asleep where it stands.
+    // Needs are seen to: nobody grows weak from hunger, runs dry, or is
+    // so tired it falls asleep where it stands, though a keen worker lets
+    // its needs run lower than a lazy one.
     assert!(
-        lowest[0] > 750 && lowest[1] > 600 && lowest[2] > 0,
+        lowest[0] > 750 && lowest[1] > 300 && lowest[2] > 0,
         "{lowest:?}"
     );
     let colony = values(&world, "Colony")[0].1.clone();
     let (mined, dug) = (colony[0], colony[1]);
     assert_eq!(count(&world, "Wall"), walls - mined as usize);
-    // Coins were dug, gathered into purses and paid into the till, and
-    // none came from nowhere or went nowhere.
-    let (till, _) = stall(&world);
-    assert!(dug > 0 && attached_to(&world, "Coin", till, 3) > 0);
+    // Coins were dug and gathered, and none came from nowhere or went
+    // nowhere; with mushrooms growing free, few if any were spent.
+    assert!(dug > 0);
     assert_eq!(count(&world, "Coin"), 10 * dwarves_count + dug as usize);
     let held: usize = dwarves(&world)
         .iter()
@@ -409,6 +409,14 @@ fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
     assert!(fed_by_another);
     let world = run(world, &schedule, vec![], 300);
     assert!(energies(&world)[0] > 300, "it ate");
+    // And it thinks warmly of the dwarf that fed it.
+    let (fallen, _, _) = dwarves(&world)[0];
+    let warmest = values(&world, "Regard")
+        .iter()
+        .filter(|(_, regard)| regard[0] == fallen)
+        .map(|(_, regard)| regard[4] as i32)
+        .max();
+    assert!(warmest >= Some(400), "{warmest:?}");
 }
 
 #[test]
@@ -434,4 +442,51 @@ fn the_most_pressing_need_comes_first_and_the_next_after_it() {
         "{:?}",
         levels(&world, "Water")
     );
+}
+
+#[test]
+fn each_dwarf_has_its_own_temper_mood_and_regard_for_the_others() {
+    let (mut world, schedule) = start("colony", None);
+    // Over a long run the lazy dwarf (3) goes to bed sooner, so it keeps
+    // more rest than the diligent one (0); working dwarves warm to each
+    // other; and moods move off even.
+    let mut rested = [0u32; 5];
+    let mut moods_seen = Vec::new();
+    for _ in 0..240 {
+        world = run(world, &schedule, vec![], 30);
+        for (total, rest) in rested.iter_mut().zip(levels(&world, "Rest")) {
+            *total += rest;
+        }
+        moods_seen.extend(
+            values(&world, "Mood")
+                .iter()
+                .map(|(_, mood)| mood[0] as i32),
+        );
+    }
+    assert!(rested[3] > rested[0], "{rested:?}");
+    assert!(
+        values(&world, "Regard")
+            .iter()
+            .any(|(_, regard)| (regard[4] as i32) > 0),
+        "nobody warmed to anybody"
+    );
+    assert!(moods_seen.iter().any(|&mood| mood > 100));
+}
+
+#[test]
+fn hardship_sours_a_mood() {
+    // Starving, with no food in the cave and nothing to buy it with.
+    let world = ["mushroom-", "coin-", "meal-"]
+        .iter()
+        .fold(starving(&colony_world()), |world, gone| {
+            without(&world, gone)
+        })
+        .replace(r#"template: "ore""#, r#"template: "rock""#);
+    let (world, schedule) = start("colony", Some(&world));
+    let world = run(world, &schedule, vec![], 300);
+    let moods: Vec<i32> = values(&world, "Mood")
+        .iter()
+        .map(|(_, mood)| mood[0] as i32)
+        .collect();
+    assert!(moods.iter().all(|&mood| mood < 0), "{moods:?}");
 }

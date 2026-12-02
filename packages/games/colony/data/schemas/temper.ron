@@ -1,0 +1,7 @@
+// A dwarf's temperament (D-82): its drive to `work`, its `care` for a
+// fallen dwarf, its `thrift` (what a coin weighs against a meal), and
+// its `sloth` (how much its tiredness weighs, in thousandths).
+(name: "Temper", version: 1, fields: [
+    (name: "work", kind: U32), (name: "care", kind: U32),
+    (name: "thrift", kind: U32), (name: "sloth", kind: U32),
+])

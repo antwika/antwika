@@ -1,0 +1,4 @@
+// What the dwarf `who` feels for the dwarf `whom`, from -1000 to 1000
+// (D-82): warmer for working beside it and for being fed by it. It bends
+// how much `who` cares to feed `whom`.
+(name: "Regard", version: 1, fields: [(name: "who", kind: Entity), (name: "whom", kind: Entity), (name: "warmth", kind: I32)])
