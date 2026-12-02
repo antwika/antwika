@@ -1,4 +1,5 @@
-//! Walkers stepping toward their destinations (D-85). A walker with
+//! Walkers stepping toward their destinations (D-85), on foot or, with
+//! two wings or more, flying, and falling through air with none (D-88). A walker with
 //! Energy walks at half pace when it has less than a quarter of what it
 //! can hold, not at all with none, and each step it takes is Exertion
 //! (D-79). A sleeping walker does not walk (D-80).
@@ -15,27 +16,42 @@
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
 use common_components::atlas::Atlas;
+use common_components::hold::Links;
 use common_components::nav::{estimate, step};
 use common_components::rules::{entity, value_mut};
-use common_components::terrain::{DIAGONAL, SIDE, STRAIGHT, Spot, Terrain};
+use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
 use common_components::{Destination, Energy, Exertion, Rest, Route, Walker};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// How many wings a body needs to fly (D-88).
+const WINGS: usize = 2;
+
 /// What walk keeps of a world from one tick to the next (D-86): the
-/// ground as it last read it, and the atlas charted from it.
-#[derive(Default)]
+/// ground as it last read it, and an atlas charted from it for each
+/// gait.
 struct Ways {
     terrain: Terrain,
-    atlas: Atlas,
+    walking: Atlas,
+    flying: Atlas,
+}
+
+impl Default for Ways {
+    fn default() -> Self {
+        Self {
+            terrain: Terrain::default(),
+            walking: Atlas::new(WALK),
+            flying: Atlas::new(FLY),
+        }
+    }
 }
 
 /// What walk keeps, by world.
 static WAYS: Memo<Ways> = Memo::new();
 
-/// Where a walker may stop for `target`: on it, or, when it cannot be
-/// walked on, beside it, four ways.
-fn goals(terrain: &Terrain, target: Spot) -> Vec<Spot> {
-    if terrain.open(target) {
+/// Where a walker moving by `gait` may stop for `target`: on it, or,
+/// when it cannot stop there, beside it, four ways.
+fn goals(terrain: &Terrain, target: Spot, gait: Gait) -> Vec<Spot> {
+    if terrain.passable(target, gait) {
         return vec![target];
     }
     let (x, y, z) = target;
@@ -46,7 +62,7 @@ fn goals(terrain: &Terrain, target: Spot) -> Vec<Spot> {
         (x.saturating_sub(1), y, z),
     ]
     .into_iter()
-    .filter(|&at| terrain.open(at))
+    .filter(|&at| terrain.passable(at, gait))
     .collect()
 }
 
@@ -54,6 +70,9 @@ fn goals(terrain: &Terrain, target: Spot) -> Vec<Spot> {
 struct Going {
     walker: Walker,
     weak: bool,
+    gait: Gait,
+    /// Whether it fell a level this tick.
+    fell: bool,
     /// Its goal, when it should step this tick.
     target: Option<Spot>,
     /// The tile it heads for next, once decided.
@@ -85,6 +104,9 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         let bounds = (setting("width", 64), setting("height", 64));
         let plans = usize::try_from(setting("plans", 256)).unwrap_or(0);
         let step_work = u32::try_from(setting("step", 0)).unwrap_or(0);
+        let flap =
+            u32::try_from(setting("flap", i64::from(step_work).saturating_mul(2))).unwrap_or(0);
+        let fall = u32::try_from(setting("fall", 1)).unwrap_or(1);
         let (generations, tick) = (kernel.generations(), kernel.tick());
         let (destinations, energies, rests) = (kernel.read(0), kernel.read(4), kernel.read(5));
         let changed = ways.terrain.refresh(
@@ -95,9 +117,32 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             kernel.read(7).slots,
             Some(bounds),
         );
-        ways.atlas.forget(&changed);
-        let (terrain, atlas) = (&ways.terrain, &mut ways.atlas);
+        let aired = ways.terrain.refresh_air(kernel.read(8));
+        let changed: BTreeSet<Spot> = changed.union(&aired).copied().collect();
+        ways.walking.forget(&changed);
+        ways.flying.forget(&changed);
+        let terrain = &ways.terrain;
         let charted = terrain.chunked();
+        // Bodies with wings enough fly (D-88).
+        let attached = kernel.read(10);
+        let links = Links::new(attached.slots, attached.values, generations);
+        let mut wings: BTreeMap<u32, usize> = BTreeMap::new();
+        for body in kernel
+            .read(9)
+            .slots
+            .iter()
+            .filter_map(|&wing| links.body(wing))
+        {
+            let count = wings.entry(body).or_default();
+            *count = count.saturating_add(1);
+        }
+        let gait_of = |slot: u32| {
+            if wings.get(&slot).is_some_and(|&count| count >= WINGS) {
+                FLY
+            } else {
+                WALK
+            }
+        };
         let [walkers, exertions, routes] = kernel.writes() else {
             return Err(1);
         };
@@ -117,16 +162,29 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 let weak =
                     energy.is_some_and(|energy| energy.amount.saturating_mul(4) < energy.most);
                 walker.wait = walker.wait.saturating_sub(1);
+                let gait = gait_of(slot);
+                // Over air and with no wings, it falls, whatever else it
+                // was doing, until there is a floor or something below.
+                let below = (walker.x, walker.y, walker.z.saturating_add(1));
+                let fell = gait == WALK
+                    && terrain.air((walker.x, walker.y, walker.z))
+                    && terrain.open(below);
+                if fell {
+                    (walker.z, walker.wait) = (below.2, fall);
+                    (walker.step_x, walker.step_y) = (0, 0);
+                }
                 let at = (walker.x, walker.y, walker.z);
                 let target = destinations
                     .get(slot)
                     .map(Destination::read)
                     .filter(|destination| destination.set && walker.wait == 0 && !spent)
                     .map(|destination| (destination.x, destination.y, destination.z))
-                    .filter(|&target| !goals(terrain, target).contains(&at));
+                    .filter(|&target| !goals(terrain, target, gait).contains(&at));
                 let going = Going {
                     walker,
                     weak,
+                    gait,
+                    fell,
                     target,
                     toward: None,
                 };
@@ -146,12 +204,12 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     && (route.gx, route.gy, route.gz) == target
                     && (route.x, route.y, route.z) != at
             });
-            let nearest = goals(terrain, target)
+            let nearest = goals(terrain, target, going.gait)
                 .into_iter()
                 .min_by_key(|&end| (estimate(at, end), end));
             going.toward = match route {
                 Some(route) => Some((route.x, route.y, route.z)),
-                None if charted => nearest.filter(|&end| terrain.clear(at, end)),
+                None if charted => nearest.filter(|&end| terrain.clear(at, end, going.gait)),
                 None => nearest,
             };
             if going.toward.is_none() && charted {
@@ -170,10 +228,15 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             .enumerate()
             .filter(|(index, _)| planning.contains(index));
         for (_, (_, going)) in planners {
-            let at = going.at();
+            let (at, gait) = (going.at(), going.gait);
+            let atlas = if gait == FLY {
+                &mut ways.flying
+            } else {
+                &mut ways.walking
+            };
             going.toward = going
                 .target
-                .and_then(|target| atlas.plan(terrain, at, &goals(terrain, target)));
+                .and_then(|target| atlas.plan(terrain, at, &goals(terrain, target, gait)));
         }
         let slack = if charted { SIDE } else { i32::MAX };
         let mut commands = Vec::new();
@@ -181,7 +244,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             let at = going.at();
             let mut walker = going.walker;
             if let (Some(target), Some(toward)) = (going.target, going.toward) {
-                let next = step(terrain, at, toward, slack);
+                let next = step(terrain, at, toward, slack, going.gait);
                 if let Some((x, y, z)) = next {
                     (walker.step_x, walker.step_y) =
                         (x.saturating_sub(walker.x), y.saturating_sub(walker.y));
@@ -197,9 +260,10 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         .checked_div(STRAIGHT)
                         .unwrap_or(0);
                     (walker.x, walker.y, walker.z, walker.wait) = (x, y, z, pace);
-                    value_mut(exertions, slot)
-                        .into_iter()
-                        .for_each(|words| Exertion { amount: step_work }.write(words));
+                    value_mut(exertions, slot).into_iter().for_each(|words| {
+                        let amount = if going.gait == FLY { flap } else { step_work };
+                        Exertion { amount }.write(words);
+                    });
                 }
                 let (gx, gy, gz) = target;
                 let route = Route {
@@ -219,6 +283,12 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     });
                 }
             }
+            // A fall leaves the way it was on.
+            planned
+                .get_mut(&slot)
+                .filter(|_| going.fell)
+                .into_iter()
+                .for_each(|route| route.set = false);
             walker.write(value);
         }
         for (slot, words) in routes.entries() {
@@ -241,7 +311,7 @@ mod tests {
     use antwika_domain::storage::SparseSet;
     use antwika_test_kit::{column, run_system, run_system_in};
     use common_components::terrain::chunk_of;
-    use common_components::{Chunk, Size, Solid, Tile};
+    use common_components::{Air, Attached, Chunk, Size, Solid, Tile};
 
     fn writes(walkers: &[(u32, &[u32])]) -> [SparseSet; 3] {
         [
@@ -396,10 +466,12 @@ mod tests {
         "###############...#############...##############",
     ];
 
-    /// The ground of `levels`, rows of `#` for rock, with `stairs` down
-    /// from them: the walk system's reads but its Destinations.
+    /// The ground of `levels`, rows of `#` for rock and `~` for air, with
+    /// `stairs` down from them: the walk system's reads but its
+    /// Destinations.
     fn charted(levels: &[Vec<String>], stairs: &[Spot]) -> Vec<SparseSet> {
         let mut chunks: BTreeMap<Spot, [u32; 16]> = BTreeMap::new();
+        let mut air: BTreeMap<Spot, [u32; 16]> = BTreeMap::new();
         for (z, rows) in levels.iter().enumerate() {
             for (y, line) in rows.iter().enumerate() {
                 for (x, c) in line.chars().enumerate() {
@@ -408,9 +480,32 @@ mod tests {
                     if c != '#' {
                         rows[y % 16] &= !(1 << (x % 16));
                     }
+                    if c == '~' {
+                        air.entry(chunk_of(at)).or_insert([0; 16])[y % 16] |= 1 << (x % 16);
+                    }
                 }
             }
         }
+        let air: Vec<Vec<u32>> = air
+            .into_iter()
+            .map(|((cx, cy, z), rows)| {
+                let mut words = Air {
+                    cx,
+                    cy,
+                    z,
+                    ..Air::default()
+                }
+                .to_words();
+                words[3..19].copy_from_slice(&rows);
+                words
+            })
+            .collect();
+        let air: Vec<(u32, &[u32])> = air
+            .iter()
+            .enumerate()
+            .map(|(i, words)| (150_000 + i as u32, words.as_slice()))
+            .collect();
+        let air = column(Air::WORDS as u32, &air);
         let chunks: Vec<Vec<u32>> = chunks
             .into_iter()
             .map(|((cx, cy, z), rows)| {
@@ -455,7 +550,34 @@ mod tests {
             column(Rest::WORDS as u32, &[]),
             chunks,
             stairs,
+            air,
+            column(0, &[]),
+            column(Attached::WORDS as u32, &[]),
         ]
+    }
+
+    /// `reads` with `wings` wings on each of `bodies`.
+    fn winged(mut reads: Vec<SparseSet>, bodies: &[u32], wings: u32) -> Vec<SparseSet> {
+        let parts: Vec<(u32, Vec<u32>)> = bodies
+            .iter()
+            .flat_map(|&body| {
+                (0..wings).map(move |i| {
+                    let link = Attached {
+                        to: antwika_domain::entity::Entity::new(body, 0),
+                        how: common_components::hold::PART,
+                    };
+                    (300_000 + body * 8 + i, link.to_words())
+                })
+            })
+            .collect();
+        let links: Vec<(u32, &[u32])> = parts
+            .iter()
+            .map(|(slot, words)| (*slot, words.as_slice()))
+            .collect();
+        let marks: Vec<(u32, &[u32])> = parts.iter().map(|(slot, _)| (*slot, &[][..])).collect();
+        reads[9] = column(0, &marks);
+        reads[10] = column(Attached::WORDS as u32, &links);
+        reads
     }
 
     /// Two levels of [`LEVEL`], joined by the stairs at (46, 1).
@@ -731,5 +853,124 @@ mod tests {
         fn as_bytes_at(&self, x: usize, y: usize) -> u8 {
             self[y].as_bytes()[x]
         }
+    }
+
+    /// A chasm two tiles wide across a corridor, over a floor below,
+    /// and a hole at (3, 1) over rock.
+    fn chasm() -> Vec<SparseSet> {
+        let top = [
+            "####################",
+            "#..~.....~~........#",
+            "####################",
+        ];
+        let floor = [
+            "####################",
+            "#..#...............#",
+            "####################",
+        ];
+        let rows = |level: [&str; 3]| level.iter().map(|line| line.to_string()).collect();
+        charted(&[rows(top), rows(floor)], &[])
+    }
+
+    #[test]
+    fn walkers_fall_through_air_and_fliers_fly_over_it() {
+        // Walker 0 stands on air and falls; walker 1, winged, does not;
+        // walker 2 has one wing only, and falls; walker 3 is over the
+        // hole above rock, and stays.
+        let trips = [
+            ((9, 1, 0), (9, 1, 0)),
+            ((9, 1, 0), (9, 1, 0)),
+            ((10, 1, 0), (10, 1, 0)),
+            ((3, 1, 0), (3, 1, 0)),
+        ];
+        let (ends, _) = walk(winged(chasm(), &[1], 2), &trips, 4, 10);
+        assert_eq!(ends[..2], [(9, 1, 1), (9, 1, 0)]);
+        let (ends, _) = walk(winged(chasm(), &[2], 1), &trips, 4, 10);
+        assert_eq!(ends[2..], [(10, 1, 1), (3, 1, 0)]);
+        // Across the chasm: on foot there is no way; on wings, straight.
+        let across = [((1, 1, 0), (18, 1, 0)); 2];
+        let (ends, _) = walk(winged(chasm(), &[1], 2), &across, 4, 100);
+        assert_eq!(ends, vec![(1, 1, 0), (18, 1, 0)]);
+        // Down into it and along the floor below.
+        let (ends, _) = walk(winged(chasm(), &[0], 2), &[((1, 1, 0), (17, 1, 1))], 4, 100);
+        assert_eq!(ends, vec![(17, 1, 1)]);
+    }
+
+    #[test]
+    fn flying_is_harder_work_than_walking() {
+        let system = system("walk");
+        let reads = winged(chasm(), &[1], 2);
+        let mut reads = reads;
+        let to = Destination::to(5, 1).to_words();
+        reads[0] = column(Destination::WORDS as u32, &[(0, &to), (1, &to)]);
+        let walker = Walker {
+            x: 1,
+            y: 1,
+            period: 1,
+            ..Walker::default()
+        }
+        .to_words();
+        let mut writes = writes(&[(0, &walker), (1, &walker)]);
+        writes[1] = column(1, &[(0, &[0]), (1, &[0])]);
+        let config = BTreeMap::from([("step".to_string(), 3)]);
+        run_system(system.as_ref(), &reads, &mut writes, 2, &config).unwrap();
+        assert_eq!([0, 1].map(|slot| writes[1].get(slot).unwrap()[0]), [3, 6]);
+    }
+
+    #[test]
+    fn many_fliers_cross_a_deep_sky_and_walkers_keep_to_the_floor() {
+        // Sixteen levels of sky, 32 by 32, with islands of rock floating
+        // in it, over a floor.
+        let level = |z: usize| -> Vec<String> {
+            (0..32)
+                .map(|y| {
+                    (0..32)
+                        .map(|x| {
+                            let edge = x == 0 || y == 0 || x == 31 || y == 31;
+                            let island =
+                                (x / 6 + y / 6 + z).is_multiple_of(4) && x % 6 > 1 && y % 6 > 1;
+                            match (edge || island, z == 15) {
+                                (true, _) => '#',
+                                (_, true) => '.',
+                                _ => '~',
+                            }
+                        })
+                        .collect()
+                })
+                .collect()
+        };
+        let levels: Vec<Vec<String>> = (0..16).map(level).collect();
+        let open: Vec<Spot> = (0..16)
+            .flat_map(|z| (0..32).flat_map(move |y| (0..32).map(move |x| (x, y, z))))
+            .filter(|&(x, y, z)| levels[z][y].as_bytes()[x] != b'#')
+            .map(|(x, y, z)| (x as i32, y as i32, z as i32))
+            .collect();
+        let floor: Vec<Spot> = open.iter().copied().filter(|at| at.2 == 15).collect();
+        let mut seed = 5;
+        let mut trips: Vec<(Spot, Spot)> = (0..150)
+            .map(|_| {
+                let from = open[next(&mut seed) as usize % open.len()];
+                (from, open[next(&mut seed) as usize % open.len()])
+            })
+            .collect();
+        trips.extend((0..30).map(|_| {
+            let from = floor[next(&mut seed) as usize % floor.len()];
+            (from, floor[next(&mut seed) as usize % floor.len()])
+        }));
+        let fliers: Vec<u32> = (0..150).collect();
+        let reads = winged(charted(&levels, &[]), &fliers, 2);
+        let (ends, ticks) = walk(reads, &trips, 64, 5000);
+        let lost: Vec<_> = trips
+            .iter()
+            .zip(&ends)
+            .filter(|((_, goal), end)| goal != *end)
+            .collect();
+        assert!(
+            lost.is_empty(),
+            "{} lost, e.g. {:?}",
+            lost.len(),
+            &lost[..lost.len().min(5)]
+        );
+        assert!(ticks < 5000);
     }
 }

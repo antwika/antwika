@@ -20,7 +20,7 @@
 //! changed ground touches is charted again when next needed.
 
 use crate::nav::{estimate, gates, hops, reach};
-use crate::terrain::{SIDE, Spot, Terrain, chunk_of};
+use crate::terrain::{Gait, SIDE, Spot, Terrain, chunk_of};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
@@ -151,9 +151,11 @@ fn area<K: Ord + Copy>(
     }
 }
 
-/// The ground charted in tiers, as plans have needed it.
+/// The ground charted in tiers for one gait, as plans have needed it.
 #[derive(Clone, Debug, Default)]
 pub struct Atlas {
+    /// How the bodies it is for move (D-88).
+    gait: Gait,
     chunks: BTreeMap<Spot, Charted>,
     areas: BTreeMap<(u8, Spot), Area<Region>>,
     /// How many chunks have been charted, to see what the work costs.
@@ -163,6 +165,15 @@ pub struct Atlas {
 }
 
 impl Atlas {
+    /// Nothing charted yet, for bodies that move by `gait`.
+    #[must_use]
+    pub fn new(gait: Gait) -> Self {
+        Self {
+            gait,
+            ..Self::default()
+        }
+    }
+
     /// Forgets what the ground of the chunks `changed` touches: those
     /// chunks, those beside, above and below them, whose gates face
     /// them, and the areas of every tier they are in.
@@ -190,8 +201,8 @@ impl Atlas {
         terrain.version(chunk)?;
         if !self.chunks.contains_key(&chunk) {
             self.charted = self.charted.saturating_add(1);
-            let gates = gates(terrain, chunk);
-            let all = hops(terrain, chunk, &gates);
+            let gates = gates(terrain, chunk, self.gait);
+            let all = hops(terrain, chunk, &gates, self.gait);
             let index: BTreeMap<Spot, usize> = gates
                 .iter()
                 .enumerate()
@@ -454,7 +465,7 @@ impl Atlas {
     /// none when no end can be reached.
     pub fn plan(&mut self, terrain: &Terrain, from: Spot, ends: &[Spot]) -> Option<Spot> {
         let inside = |chunk: Spot| move |at: Spot| chunk_of(at) == chunk;
-        let here = reach(terrain, from, inside(chunk_of(from)));
+        let here = reach(terrain, from, self.gait, inside(chunk_of(from)));
         let near = ends
             .iter()
             .filter_map(|end| Some((*here.get(end)?, *end)))
@@ -472,7 +483,7 @@ impl Atlas {
         let start = start?;
         let mut goals: Vec<Spot> = Vec::new();
         for &end in ends {
-            for gate in reach(terrain, end, inside(chunk_of(end))).into_keys() {
+            for gate in reach(terrain, end, self.gait, inside(chunk_of(end))).into_keys() {
                 if self.region_of(terrain, 1, gate).is_some() {
                     goals.push(gate);
                 }
@@ -519,7 +530,7 @@ impl Atlas {
             .iter()
             .take(AHEAD)
             .rev()
-            .find(|&&gate| terrain.clear(from, gate))
+            .find(|&&gate| terrain.clear(from, gate, self.gait))
             .or(gates.first())
             .copied()
     }
@@ -530,6 +541,7 @@ impl Atlas {
 mod tests {
     use super::*;
     use crate::nav::tests::ground;
+    use crate::terrain::{FLY, WALK};
 
     /// Where walking from `from` toward `ends` by plan after plan ends
     /// up, a tile at a time between waypoints, at most `legs` plans.
@@ -576,7 +588,7 @@ mod tests {
     #[test]
     fn plans_lead_through_mazes_and_nowhere_when_walled_off() {
         let terrain = ground(&[&MAZE]);
-        let mut atlas = Atlas::default();
+        let mut atlas = Atlas::new(WALK);
         for (from, to) in [
             ((1, 1, 0), (30, 17, 0)),
             ((5, 17, 0), (14, 3, 0)),
@@ -603,7 +615,7 @@ mod tests {
         };
         let start = gate_in(&mut atlas, (0, 0, 0));
         let corner = gate_in(&mut atlas, (1, 1, 0));
-        let here = reach(&terrain, (1, 1, 0), |at| chunk_of(at) == (0, 0, 0));
+        let here = reach(&terrain, (1, 1, 0), WALK, |at| chunk_of(at) == (0, 0, 0));
         assert_eq!(
             atlas.gates_toward(&terrain, (1, 1, 0), &here, start, corner),
             None
@@ -634,7 +646,7 @@ mod tests {
             .map(|z| if z % 2 == 0 { &east[..] } else { &west[..] })
             .collect();
         let terrain = ground(&levels);
-        let mut atlas = Atlas::default();
+        let mut atlas = Atlas::new(WALK);
         let goal = (15, 1, 15);
         assert_eq!(follow(&mut atlas, &terrain, (2, 1, 0), &[goal], 200), goal);
         // Each plan searched little: the charting is done once.
@@ -654,7 +666,7 @@ mod tests {
             "################################",
         ];
         let terrain = ground(&[&room]);
-        let mut atlas = Atlas::default();
+        let mut atlas = Atlas::new(WALK);
         assert_eq!(
             follow(&mut atlas, &terrain, (1, 1, 0), &[(30, 1, 0)], 10),
             (30, 1, 0)
@@ -711,7 +723,7 @@ mod tests {
             .collect();
         let refs: Vec<&[&str]> = rows.iter().map(Vec::as_slice).collect();
         let terrain = ground(&refs);
-        let mut atlas = Atlas::default();
+        let mut atlas = Atlas::new(WALK);
         let goal = (32, 32, 63);
         let mut at = (2, 2, 0);
         let mut most = 0;
@@ -726,6 +738,91 @@ mod tests {
         // No chunk charted twice, and no plan searching more than a few
         // hundred regions and gates, though the way crosses every level.
         assert!(atlas.charted <= 64 * 16, "{}", atlas.charted);
+        assert!(most < 300, "{most} at most in a plan");
+    }
+
+    #[test]
+    fn wings_cross_a_chasm_feet_cannot_and_fly_down_into_it() {
+        let top = [
+            "################################",
+            "#.............~~...............#",
+            "################################",
+        ];
+        let floor = [
+            "################################",
+            "#..............................#",
+            "################################",
+        ];
+        let terrain = ground(&[&top, &floor]);
+        let mut walking = Atlas::new(WALK);
+        assert_eq!(
+            walking.plan(&terrain, (1, 1, 0), &[(30, 1, 0)]),
+            None,
+            "no way round"
+        );
+        let mut flying = Atlas::new(FLY);
+        assert_eq!(
+            follow(&mut flying, &terrain, (1, 1, 0), &[(30, 1, 0)], 20),
+            (30, 1, 0)
+        );
+        assert_eq!(
+            follow(&mut flying, &terrain, (1, 1, 0), &[(5, 1, 1)], 20),
+            (5, 1, 1)
+        );
+        // And back up the way it came down.
+        assert_eq!(
+            follow(&mut flying, &terrain, (5, 1, 1), &[(28, 1, 0)], 20),
+            (28, 1, 0)
+        );
+    }
+
+    #[test]
+    fn fliers_cross_a_deep_sky_searching_little() {
+        // Sixteen levels of 64 by 64 tiles of sky, walled round, with
+        // islands of rock floating in it, over a floor at the bottom.
+        let level = |z: usize| -> Vec<String> {
+            (0..64)
+                .map(|y| {
+                    (0..64)
+                        .map(|x| {
+                            let edge = x == 0 || y == 0 || x == 63 || y == 63;
+                            let island =
+                                (x / 8 + y / 8 + z).is_multiple_of(5) && x % 8 > 2 && y % 8 > 2;
+                            match (edge || island, z == 15) {
+                                (true, _) => '#',
+                                (_, true) => '.',
+                                _ => '~',
+                            }
+                        })
+                        .collect()
+                })
+                .collect()
+        };
+        let levels: Vec<Vec<String>> = (0..16).map(level).collect();
+        let rows: Vec<Vec<&str>> = levels
+            .iter()
+            .map(|rows| rows.iter().map(String::as_str).collect())
+            .collect();
+        let refs: Vec<&[&str]> = rows.iter().map(Vec::as_slice).collect();
+        let terrain = ground(&refs);
+        let mut atlas = Atlas::new(FLY);
+        let mut most = 0;
+        for (from, goal) in [
+            ((2, 2, 0), (60, 60, 15)),
+            ((60, 2, 15), (2, 60, 0)),
+            ((30, 30, 7), (2, 2, 0)),
+        ] {
+            let mut at = from;
+            let mut plans = 0;
+            while at != goal && plans < 500 {
+                let before = atlas.searched;
+                at = atlas.plan(&terrain, at, &[goal]).unwrap();
+                most = most.max(atlas.searched - before);
+                plans += 1;
+            }
+            assert_eq!(at, goal, "from {from:?}");
+        }
+        assert!(atlas.charted <= 16 * 16, "{}", atlas.charted);
         assert!(most < 300, "{most} at most in a plan");
     }
 }

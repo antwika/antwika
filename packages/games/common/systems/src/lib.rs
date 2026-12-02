@@ -7,6 +7,7 @@
 //!   sight.
 //! - `walk` moves each Walker a step at a time toward its Destination,
 //!   round rock and Solid things, eight ways and up and down Stairs,
+//!   flying over and through Air on Wings or falling through it without,
 //!   planning long ways over an atlas of the ground it keeps (D-85,
 //!   D-87).
 //! - `physics` moves each Body by its Velocity, which its Motor, Kicks
@@ -50,10 +51,10 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Earth, Energy,
-    Exertion, Eye, Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lie, Lock, Motor, Mouth,
-    Number, Paddle, Position, Readout, Recall, Rest, Route, Scrolls, Seep, Size, Solid, Stair,
-    Sweat, Tile, Upkeep, Velocity, View, Walker, Water,
+    Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Earth,
+    Energy, Exertion, Eye, Follow, Gravity, Grip, Grow, Hand, Held, Hide, Kick, Lie, Lock, Motor,
+    Mouth, Number, Paddle, Position, Readout, Recall, Rest, Route, Scrolls, Seep, Size, Solid,
+    Stair, Sweat, Tile, Upkeep, Velocity, View, Walker, Water, Wing,
 };
 
 pub use physics::{advance, span};
@@ -68,7 +69,7 @@ static PLACE_READS: [FfiStr; 7] = [
     FfiStr::new(Attached::NAME),
 ];
 static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 8] = [
+static WALK_READS: [FfiStr; 11] = [
     FfiStr::new(Destination::NAME),
     FfiStr::new(Solid::NAME),
     FfiStr::new(Tile::NAME),
@@ -77,6 +78,9 @@ static WALK_READS: [FfiStr; 8] = [
     FfiStr::new(Rest::NAME),
     FfiStr::new(Chunk::NAME),
     FfiStr::new(Stair::NAME),
+    FfiStr::new(Air::NAME),
+    FfiStr::new(Wing::NAME),
+    FfiStr::new(Attached::NAME),
 ];
 static WALK_WRITES: [FfiStr; 3] = [
     FfiStr::new(Walker::NAME),
@@ -149,7 +153,9 @@ static WATER_READS: [FfiStr; 8] = [
 static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
 static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
 static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
-static SCHEMAS: [SchemaEntry; 44] = [
+static SCHEMAS: [SchemaEntry; 46] = [
+    Air::SCHEMA,
+    Wing::SCHEMA,
     Chunk::SCHEMA,
     Stair::SCHEMA,
     Route::SCHEMA,

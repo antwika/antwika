@@ -1,9 +1,10 @@
 //! The ground (D-84): chunks of solid rock, 16 by 16 tiles a level, the
-//! solid things standing on it, and stairs between levels. Every system
+//! solid things standing on it, stairs between levels, and air, where a
+//! tile has no floor (D-88). Every system
 //! that needs to know where a body can stand, walk or see asks a
 //! [`Terrain`] built from the same columns.
 
-use crate::{Chunk, Size, Tile};
+use crate::{Air, Chunk, Size, Tile};
 use antwika_domain::storage::ColumnRef;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +18,15 @@ pub const DIAGONAL: u32 = 14;
 
 /// Where the rows of a chunk start in its words.
 const ROWS: usize = 4;
+/// Where the rows of an Air start in its words.
+const AIR_ROWS: usize = 3;
+
+/// How a body moves (D-88).
+pub type Gait = u8;
+/// On foot: on floors, up and down stairs, falling through air.
+pub const WALK: Gait = 0;
+/// On wings: over air too, and up and down through it.
+pub const FLY: Gait = 1;
 
 /// The chunk a tile is in.
 #[must_use]
@@ -63,6 +73,11 @@ pub struct Terrain {
     /// The chunks' column as last read, to tell what changed.
     slots: Vec<u32>,
     values: Vec<u32>,
+    /// The rows of air of each chunk that has any, and the Air column as
+    /// last read.
+    air: BTreeMap<Spot, [u32; 16]>,
+    air_slots: Vec<u32>,
+    air_values: Vec<u32>,
     /// The least and greatest chunk coordinates, each axis on its own.
     extent: Option<(Spot, Spot)>,
 }
@@ -226,10 +241,63 @@ impl Terrain {
         }
     }
 
-    /// Whether a body can stand on `at`: no rock, and no solid thing.
+    /// Whether a body can be on `at`: no rock, and no solid thing.
     #[must_use]
     pub fn open(&self, at: Spot) -> bool {
         !self.rock(at) && !self.things.contains(&at)
+    }
+
+    /// Brings the air kept from an earlier tick up to the Air column
+    /// `air` (D-88), and says which chunks' air changed.
+    pub fn refresh_air(&mut self, air: ColumnRef<'_>) -> BTreeSet<Spot> {
+        let words = Air::WORDS;
+        let read = |value: &[u32]| {
+            let layer = Air::read(value);
+            let mut rows = [0; 16];
+            rows.iter_mut()
+                .zip(value.iter().skip(AIR_ROWS))
+                .for_each(|(row, &bits)| *row = bits);
+            ((layer.cx, layer.cy, layer.z), rows)
+        };
+        let mut dirty = BTreeSet::new();
+        if self.air_slots == air.slots && self.air_values.len() == air.values.len() {
+            let pairs = self.air_values.chunks(words).zip(air.values.chunks(words));
+            for (before, now) in pairs.filter(|(before, now)| before != now) {
+                let (old, _) = read(before);
+                let (spot, rows) = read(now);
+                self.air.remove(&old);
+                self.air.insert(spot, rows);
+                dirty.extend([old, spot]);
+            }
+        } else {
+            let fresh: BTreeMap<Spot, [u32; 16]> = air.values.chunks(words).map(read).collect();
+            let changed = |spot: &&Spot| self.air.get(spot) != fresh.get(spot);
+            dirty.extend(self.air.keys().chain(fresh.keys()).filter(changed));
+            self.air = fresh;
+            self.air_slots = air.slots.to_vec();
+        }
+        self.air_values.clear();
+        self.air_values.extend_from_slice(air.values);
+        dirty
+    }
+
+    /// Whether `at` has no floor, so that what cannot fly falls through
+    /// it to the level below (D-88).
+    #[must_use]
+    pub fn air(&self, at: Spot) -> bool {
+        let (row, column) = inside(at);
+        self.air
+            .get(&chunk_of(at))
+            .is_some_and(|rows| rows[row] >> column & 1 == 1)
+    }
+
+    /// Whether a body moving by `gait` can stop on `at`: on foot, an
+    /// open tile with a floor, or with something solid just below; on
+    /// wings, any open tile.
+    #[must_use]
+    pub fn passable(&self, at: Spot, gait: Gait) -> bool {
+        let below = (at.0, at.1, at.2.saturating_add(1));
+        self.open(at) && (gait == FLY || !self.air(at) || !self.open(below))
     }
 
     /// The version of the chunk `at` is in, if there is one.
@@ -255,7 +323,7 @@ impl Terrain {
     /// tiles around it that are open, a corner only past two open sides,
     /// and down or up a stair.
     #[must_use]
-    pub fn steps(&self, at: Spot) -> Vec<(Spot, u32)> {
+    pub fn steps(&self, at: Spot, gait: Gait) -> Vec<(Spot, u32)> {
         let (x, y, z) = at;
         let mut steps = Vec::with_capacity(10);
         for (dx, dy) in [
@@ -273,28 +341,42 @@ impl Terrain {
             let sides_open = !corner
                 || (self.open((x.saturating_add(dx), y, z))
                     && self.open((x, y.saturating_add(dy), z)));
-            if self.open(to) && sides_open {
+            if self.passable(to, gait) && sides_open {
                 steps.push((to, if corner { DIAGONAL } else { STRAIGHT }));
             }
         }
         let below = (x, y, z.saturating_add(1));
         let above = (x, y, z.saturating_sub(1));
-        if self.stairs.contains(&at) && self.open(below) {
+        let wings = gait == FLY;
+        let down = self.stairs.contains(&at) || (wings && self.air(at));
+        if down && self.passable(below, gait) {
             steps.push((below, STRAIGHT));
         }
-        if self.stairs.contains(&above) && self.open(above) {
+        let up = self.stairs.contains(&above) || (wings && self.air(above));
+        if up && self.passable(above, gait) {
             steps.push((above, STRAIGHT));
         }
         steps
     }
 
-    /// Whether a body can walk straight from `from` to `to` on one level,
-    /// without searching: each step of the line between them, drawn as
-    /// Bresenham draws it, is one a body can take.
+    /// Whether a body moving by `gait` can go straight from `from` to
+    /// `to` without searching: on one level, each step of the line
+    /// between them, drawn as Bresenham draws it, is one it can take; on
+    /// wings, so is each step straight up or down a column of air.
     #[must_use]
-    pub fn clear(&self, from: Spot, to: Spot) -> bool {
+    pub fn clear(&self, from: Spot, to: Spot, gait: Gait) -> bool {
         if from.2 != to.2 {
-            return false;
+            let column = (from.0, from.1) == (to.0, to.1);
+            let dz = to.2.saturating_sub(from.2).signum();
+            let mut at = from;
+            while column && at != to {
+                let next = (at.0, at.1, at.2.saturating_add(dz));
+                if !self.steps(at, gait).iter().any(|&(spot, _)| spot == next) {
+                    return false;
+                }
+                at = next;
+            }
+            return column;
         }
         let (dx, dy) = (
             i64::from(to.0.saturating_sub(from.0)).abs(),
@@ -317,7 +399,7 @@ impl Terrain {
                 error = error.saturating_add(dx);
                 next.1 = next.1.saturating_add(sy);
             }
-            if !self.steps(at).iter().any(|&(spot, _)| spot == next) {
+            if !self.steps(at, gait).iter().any(|&(spot, _)| spot == next) {
                 return false;
             }
             at = next;
@@ -407,7 +489,11 @@ mod tests {
     fn steps_go_eight_ways_round_corners_and_down_stairs() {
         let ground = terrain();
         let from = |at| {
-            let mut steps: Vec<Spot> = ground.steps(at).into_iter().map(|(spot, _)| spot).collect();
+            let mut steps: Vec<Spot> = ground
+                .steps(at, WALK)
+                .into_iter()
+                .map(|(spot, _)| spot)
+                .collect();
             steps.sort_unstable();
             steps
         };
@@ -418,18 +504,31 @@ mod tests {
         // The stairs at (2, 2) go down a level, and up again from below.
         assert!(from((2, 2, 0)).contains(&(2, 2, 1)));
         assert!(from((2, 2, 1)).contains(&(2, 2, 0)));
-        assert!(ground.steps((1, 1, 0)).contains(&((2, 2, 0), DIAGONAL)));
+        assert!(
+            ground
+                .steps((1, 1, 0), WALK)
+                .contains(&((2, 2, 0), DIAGONAL))
+        );
     }
 
     #[test]
     fn straight_walks_are_clear_only_past_nothing_solid() {
         let ground = terrain();
-        assert!(ground.clear((0, 5, 0), (12, 6, 0)));
-        assert!(!ground.clear((0, 5, 0), (0, 0, 0)), "through the rock row");
-        assert!(ground.clear((5, 6, 0), (5, 0, 0)), "through the gap");
-        assert!(!ground.clear((6, 8, 0), (10, 8, 0)), "the thing at (8, 8)");
-        assert!(!ground.clear((0, 0, 0), (0, 0, 1)), "not between levels");
-        assert!(ground.clear((3, 3, 1), (3, 3, 1)));
+        assert!(ground.clear((0, 5, 0), (12, 6, 0), WALK));
+        assert!(
+            !ground.clear((0, 5, 0), (0, 0, 0), WALK),
+            "through the rock row"
+        );
+        assert!(ground.clear((5, 6, 0), (5, 0, 0), WALK), "through the gap");
+        assert!(
+            !ground.clear((6, 8, 0), (10, 8, 0), WALK),
+            "the thing at (8, 8)"
+        );
+        assert!(
+            !ground.clear((0, 0, 0), (0, 0, 1), WALK),
+            "not between levels"
+        );
+        assert!(ground.clear((3, 3, 1), (3, 3, 1), WALK));
         let mut words = Chunk::default().to_words();
         assert!(!set_rock(&mut words, (17, 1, 0), true));
         assert!(set_rock(&mut words, (1, 1, 0), false));
@@ -437,5 +536,79 @@ mod tests {
         assert!(!set_rock(&mut words, (1, 1, 0), false), "open already");
         assert_eq!(Chunk::read(&words).version, 2, "nothing changed");
         assert!(!set_rock(&mut words[..2], (1, 1, 0), true), "no rows");
+    }
+
+    #[test]
+    fn air_lets_wings_up_and_down_and_feet_not_onto_it() {
+        let mut ground = terrain();
+        // Air at (4, 4) on level 0, open to level 1 below.
+        let mut rows = [0u32; 16];
+        rows[4] = 1 << 4;
+        let layer = |rows: &[u32; 16]| {
+            let mut words = Air::default().to_words();
+            words[AIR_ROWS..].copy_from_slice(rows);
+            words
+        };
+        let air = column(Air::WORDS as u32, &[(9, layer(&rows))]);
+        assert_eq!(ground.refresh_air(air.view()), BTreeSet::from([(0, 0, 0)]));
+        assert!(ground.air((4, 4, 0)) && !ground.air((4, 4, 1)) && !ground.air((40, 4, 0)));
+        assert!(ground.passable((4, 4, 0), FLY) && !ground.passable((4, 4, 0), WALK));
+        // Over the rock of a level with no chunk, air is no drop.
+        let mut bare = Terrain::new(
+            column(
+                Chunk::WORDS as u32,
+                &[(0, {
+                    let mut words = Chunk::default().to_words();
+                    words[ROWS..].fill(0);
+                    words
+                })],
+            )
+            .view(),
+            &[],
+            column(Tile::WORDS as u32, &[]).view(),
+            column(Size::WORDS as u32, &[]).view(),
+            &[],
+            None,
+        );
+        bare.refresh_air(air.view());
+        assert!(bare.passable((4, 4, 0), WALK));
+        let to = |gait| -> Vec<Spot> {
+            ground
+                .steps((4, 4, 0), gait)
+                .into_iter()
+                .map(|(at, _)| at)
+                .collect()
+        };
+        assert!(to(FLY).contains(&(4, 4, 1)), "down through the air");
+        assert!(!to(WALK).contains(&(4, 4, 1)));
+        assert!(
+            !ground
+                .steps((3, 4, 0), WALK)
+                .iter()
+                .any(|&(at, _)| at == (4, 4, 0)),
+            "feet keep off air"
+        );
+        assert!(
+            ground
+                .steps((4, 4, 1), FLY)
+                .iter()
+                .any(|&(at, _)| at == (4, 4, 0)),
+            "and back up"
+        );
+        assert!(ground.clear((4, 4, 0), (4, 4, 1), FLY) && ground.clear((4, 4, 1), (4, 4, 0), FLY));
+        assert!(!ground.clear((4, 4, 0), (4, 4, 1), WALK));
+        assert!(!ground.clear((4, 4, 0), (5, 4, 1), FLY), "not aslant");
+        // Unchanged, then moved, then gone.
+        assert_eq!(ground.refresh_air(air.view()), BTreeSet::new());
+        rows[4] = 1 << 5;
+        let moved = column(Air::WORDS as u32, &[(9, layer(&rows))]);
+        assert_eq!(
+            ground.refresh_air(moved.view()),
+            BTreeSet::from([(0, 0, 0)])
+        );
+        assert!(ground.air((5, 4, 0)) && !ground.air((4, 4, 0)));
+        let none = column(Air::WORDS as u32, &[]);
+        assert_eq!(ground.refresh_air(none.view()), BTreeSet::from([(0, 0, 0)]));
+        assert!(!ground.air((5, 4, 0)));
     }
 }

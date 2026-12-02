@@ -1,0 +1,3 @@
+// A part to fly with (D-88). A body with two or more parts Attached to
+// it with a Wing flies: over air, and up and down through it.
+(name: "Wing", version: 1, fields: [])
