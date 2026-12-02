@@ -1075,6 +1075,32 @@ above; the ones that change a decision say so.
   body is about four tenths full, and free food wins over food that
   costs coins, so the till fills more slowly.
 
+### D-82 Temper, mood and regard: an inner life for dwarves
+
+- **Date:** 2026-12-02
+- **Decision:** Each dwarf has a temperament, a mood and feelings for
+  the others, which bend how it weighs its choices (D-81).
+  - **Temper** is each dwarf's own: its drive to work, its care for a
+    fallen dwarf, what a coin weighs against a meal, and how much its
+    tiredness weighs. The five are, in turn, diligent, kind, thrifty,
+    lazy and even.
+  - **Mood**, from -1000 to 1000, rises when the dwarf eats (a meal more
+    than a mushroom), drinks, wakes rested, gathers gold, or is fed by
+    another when spent; it falls a little each tick a need is pressing,
+    something of its own is lost, or it sees a dwarf lying fallen; and
+    it drifts back toward even. Content, a dwarf works and cares up to
+    half again as much; miserable, as little as half.
+  - **Regard**, an entity per pair, is what one dwarf feels for another:
+    warmer each tick they work side by side, and much warmer toward a
+    dwarf that fed it when it lay spent. A dwarf cares the more to feed
+    one it thinks warmly of.
+- **Why:** The owner asked for these three after asking whether dwarves
+  have needs, feelings and desires.
+- **Consequence:** Dwarves now differ by nature and by what has befallen
+  them, not only by where they are. A keen, cheerful worker lets its
+  needs run lower before seeing to them. Regard only grows warmer for
+  now: no dwarf yet does another harm.
+
 ## Open questions
 
 - **The license** (D-33).
