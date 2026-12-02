@@ -205,25 +205,27 @@ mod snake {
     use super::*;
 
     fn layout(head: (i32, i32), segments: &[(i32, i32)], food: (i32, i32)) -> String {
-        let parts: Vec<String> = segments
-            .iter()
-            .enumerate()
-            .map(|(i, (x, y))| format!(r#"(id: "s{i}", at: ({x}, {y}), components: {{"Segment": {{"order": Int({i})}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#))
-            .collect();
-        format!(
-            r#"(name: "snake", entities: [
-                (id: "keyboard", components: {{"Held": {{"bits": Int(0)}}}}),
-                (id: "head", at: ({}, {}), components: {{"SnakeHead": {{"dir": Int(1), "length": Int(3), "steps": Int({})}}, "Position": {{"x": X(0), "y": Y(0)}}}}),
-                (id: "food", at: ({}, {}), components: {{"Food": {{}}, "Position": {{"x": X(0), "y": Y(0)}}}}),
-                {}
-            ])"#,
-            head.0,
-            head.1,
-            segments.len(),
-            food.0,
-            food.1,
-            parts.join(", ")
-        )
+        let tile = |(x, y): (i32, i32)| (x as usize, y as usize);
+        let mut entities = vec![
+            r#"(id: "keyboard", components: {"Held": {"bits": Int(0)}})"#.to_string(),
+            entity_at(
+                "head",
+                tile(head),
+                &format!(
+                    r#""SnakeHead": {{"dir": Int(1), "length": Int(3), "steps": Int({})}}"#,
+                    segments.len()
+                ),
+            ),
+            entity_at("food", tile(food), r#""Food": {}"#),
+        ];
+        entities.extend(segments.iter().enumerate().map(|(i, &at)| {
+            entity_at(
+                &format!("s{i}"),
+                tile(at),
+                &format!(r#""Segment": {{"order": Int({i})}}"#),
+            )
+        }));
+        world_from_map("snake", entities, (&[], 0), |_| None, &[])
     }
 
     fn head(world: &World) -> ((i32, i32), Vec<u32>) {
@@ -308,6 +310,48 @@ fn readout(world: &World, source: u32) -> String {
             _ => ['K', 'M', 'B', 'T', 'Q'][*glyph as usize - 12],
         })
         .collect()
+}
+
+/// One entity of a world file: `components` and a position at `at`.
+fn entity_at(id: &str, (x, y): (usize, usize), components: &str) -> String {
+    format!(
+        r#"(id: "{id}", at: ({x}, {y}), components: {{{components}, "Position": {{"x": X(0), "y": Y(0)}}}})"#
+    )
+}
+
+/// `columns` readout glyphs showing `source`, the first at `at`.
+fn readouts(source: u32, (x, y): (usize, usize), columns: usize) -> String {
+    format!(
+        r#"(id: "readout-{source}", template: "readout", at: ({x}, {y}), repeat: Some((columns: {columns}, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int({source})}}}})"#
+    )
+}
+
+/// A world of `entities`, more drawn as a map whose first row is at y
+/// `top` (`legend` gives a tile's components, `None` for no entity), and
+/// `instances`.
+fn world_from_map(
+    name: &str,
+    mut entities: Vec<String>,
+    (map, top): (&[&str], usize),
+    mut legend: impl FnMut(char) -> Option<String>,
+    instances: &[String],
+) -> String {
+    for (row, line) in map.iter().enumerate() {
+        for (x, tile) in line.chars().enumerate() {
+            if let Some(components) = legend(tile) {
+                entities.push(entity_at(
+                    &format!("tile-{x}-{row}"),
+                    (x, row + top),
+                    &components,
+                ));
+            }
+        }
+    }
+    format!(
+        r#"(name: "{name}", entities: [{}], instances: [{}])"#,
+        entities.join(", "),
+        instances.join(", ")
+    )
 }
 
 mod sudoku {
@@ -453,7 +497,9 @@ mod defense {
         let towers: String = at
             .iter()
             .enumerate()
-            .map(|(i, (x, y))| format!(r#"(id: "t{i}", at: ({x}, {y}), components: {{"Tower": {{}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#))
+            .map(|(i, &(x, y))| {
+                entity_at(&format!("t{i}"), (x as usize, y as usize), r#""Tower": {}"#) + ","
+            })
             .collect();
         std::fs::read_to_string(path).unwrap().replace(
             "        (id: \"cursor\"",
@@ -641,31 +687,29 @@ mod platformer {
     /// A level from a map, its first row at y 1: G grass, M masonry, C a
     /// crate, o a coin, e a beetle, @ the hero, | the goal.
     fn level(map: &[&str]) -> String {
-        let mut entities = vec![
+        let entities = vec![
             r#"(id: "keyboard", components: {"Held": {"bits": Int(0)}})"#.to_string(),
             r#"(id: "game", components: {"Platformer": {}})"#.to_string(),
         ];
-        for (row, line) in map.iter().enumerate() {
-            for (column, tile) in line.chars().enumerate() {
-                let components = match tile {
-                    'G' => r#""Block": {"kind": Int(0)}"#,
-                    'M' => r#""Block": {"kind": Int(2)}"#,
-                    'C' => r#""Block": {"kind": Int(3)}"#,
-                    'o' => r#""Coin": {}"#,
-                    'e' => r#""Crawler": {}"#,
-                    '@' => r#""Hero": {}"#,
-                    '|' => r#""Goal": {}"#,
-                    _ => continue,
-                };
-                entities.push(format!(
-                    r#"(id: "tile-{column}-{row}", at: ({column}, {y}), components: {{{components}, "Level": {{}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#,
-                    y = row + 1
-                ));
-            }
-        }
-        format!(
-            r#"(name: "platformer", entities: [{}], instances: [(id: "coins", template: "readout", at: (2, 0), repeat: Some((columns: 3, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}})])"#,
-            entities.join(", ")
+        let legend = |tile| {
+            let components = match tile {
+                'G' => r#""Block": {"kind": Int(0)}"#,
+                'M' => r#""Block": {"kind": Int(2)}"#,
+                'C' => r#""Block": {"kind": Int(3)}"#,
+                'o' => r#""Coin": {}"#,
+                'e' => r#""Crawler": {}"#,
+                '@' => r#""Hero": {}"#,
+                '|' => r#""Goal": {}"#,
+                _ => return None,
+            };
+            Some(format!(r#"{components}, "Level": {{}}"#))
+        };
+        world_from_map(
+            "platformer",
+            entities,
+            (map, 1),
+            legend,
+            &[readouts(0, (2, 0), 3)],
         )
     }
 
@@ -865,38 +909,31 @@ mod race {
     /// waypoints in order, P the player's car and R a rival's, both on
     /// tarmac.
     fn track(map: &[&str], laps: u32) -> String {
-        let mut entities = vec![
+        let entities = vec![
             r#"(id: "keyboard", components: {"Held": {"bits": Int(0)}})"#.to_string(),
             format!(r#"(id: "race", components: {{"Race": {{"laps": Int({laps})}}}})"#),
+            entity_at("lamp", (0, 9), r#""Lamp": {"index": Int(0)}"#),
         ];
         let mut rivals = 0;
-        for (y, line) in map.iter().enumerate() {
-            for (x, tile) in line.chars().enumerate() {
-                let components = match tile {
-                    '.' => r#""Ground": {}"#.to_string(),
-                    'B' => r#""Wall": {}"#.to_string(),
-                    'P' => r#""Car": {}, "Level": {}"#.to_string(),
-                    'R' => {
-                        rivals += 1;
-                        format!(r#""Car": {{"driver": Int({rivals})}}, "Level": {{}}"#)
-                    }
-                    '0'..='9' => format!(r#""Waypoint": {{"order": Int({tile})}}"#),
-                    _ => continue,
-                };
-                entities.push(format!(
-                    r#"(id: "tile-{x}-{y}", at: ({x}, {y}), components: {{{components}, "Position": {{"x": X(0), "y": Y(0)}}}})"#
-                ));
+        let legend = |tile| match tile {
+            '.' => Some(r#""Ground": {}"#.to_string()),
+            'B' => Some(r#""Wall": {}"#.to_string()),
+            'P' => Some(r#""Car": {}, "Level": {}"#.to_string()),
+            'R' => {
+                rivals += 1;
+                Some(format!(
+                    r#""Car": {{"driver": Int({rivals})}}, "Level": {{}}"#
+                ))
             }
-        }
-        entities.push(r#"(id: "lamp", at: (0, 9), components: {"Lamp": {"index": Int(0)}, "Position": {"x": X(0), "y": Y(0)}})"#.to_string());
-        format!(
-            r#"(name: "race", entities: [{}], instances: [
-                (id: "time", template: "readout", at: (0, 10), repeat: Some((columns: 3, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}}),
-                (id: "lap", template: "readout", at: (4, 10), set: {{"Readout": {{"source": Int(1)}}}}),
-                (id: "place", template: "readout", at: (6, 10), set: {{"Readout": {{"source": Int(2)}}}}),
-            ])"#,
-            entities.join(", ")
-        )
+            '0'..='9' => Some(format!(r#""Waypoint": {{"order": Int({tile})}}"#)),
+            _ => None,
+        };
+        let instances = [
+            readouts(0, (0, 10), 3),
+            readouts(1, (4, 10), 1),
+            readouts(2, (6, 10), 1),
+        ];
+        world_from_map("race", entities, (map, 0), legend, &instances)
     }
 
     /// Phase, timer, time and cars finished.
@@ -1024,29 +1061,28 @@ mod gems {
 
     type Board = [[Option<u32>; 8]; 8];
 
-    /// A started game on a board of kind digits, `*` before a digit for a
-    /// star; `phase` 4 lets it settle first.
+    /// A started game on a board of kinds, 0 to 5, or a to f for stars of
+    /// those kinds; `phase` 4 lets it settle first.
     fn game_on(rows: [&str; 8], phase: u32) -> String {
-        let mut entities = vec![format!(
+        let entities = vec![format!(
             r#"(id: "game", components: {{"Gems": {{"started": Int(1), "phase": Int({phase}), "timer": Int(1)}}}})"#
         )];
-        for (y, row) in rows.iter().enumerate() {
-            let mut star = 0;
-            let mut x = 0;
-            for c in row.chars() {
-                if c == '*' {
-                    star = 1;
-                    continue;
-                }
-                entities.push(format!(
-                    r#"(id: "gem-{x}-{y}", at: ({x}, {y}), components: {{"Gem": {{"kind": Int({c}), "star": Int({star})}}, "Position": {{"x": X(0), "y": Y(0)}}}})"#
-                ));
-                (star, x) = (0, x + 1);
-            }
-        }
-        format!(
-            r#"(name: "gems", entities: [{}], instances: [(id: "score", template: "readout", at: (2, 8), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}})])"#,
-            entities.join(", ")
+        let legend = |tile: char| {
+            let (kind, star) = match tile {
+                '0'..='5' => (u32::from(tile) - u32::from('0'), 0),
+                'a'..='f' => (u32::from(tile) - u32::from('a'), 1),
+                _ => return None,
+            };
+            Some(format!(
+                r#""Gem": {{"kind": Int({kind}), "star": Int({star})}}"#
+            ))
+        };
+        world_from_map(
+            "gems",
+            entities,
+            (&rows, 0),
+            legend,
+            &[readouts(0, (2, 8), 5)],
         )
     }
 
@@ -1176,7 +1212,7 @@ mod gems {
     #[test]
     fn a_star_in_a_line_clears_its_row_and_column() {
         let rows = [
-            "01234501", "23450123", "45012345", "01234501", "23450123", "45012345", "01*53450",
+            "01234501", "23450123", "45012345", "01234501", "23450123", "45012345", "01f34501",
             "55400123",
         ];
         let (world, schedule) = start("gems", Some(&game_on(rows, 0)));
