@@ -1311,6 +1311,49 @@ above; the ones that change a decision say so.
   only where a thing was across and down, not its level, which is
   enough while the cave has one.
 
+### D-90 Anatomy: parts with health and energy, digestion and circulation
+
+- **Date:** 2026-12-02
+- **Decision:** A body is made of parts that grow from one another, and
+  each part has its own health and, in a body that eats, its own
+  energy.
+  - **Anatomy.** A part may be attached to another part: a hand to a
+    forearm, to an arm, to the chest, to the body. A dwarf, and the
+    trader, have a chest with a neck, a head, a heart and a belly on
+    it, hips under the belly, two arms ending in hands, two legs ending
+    in feet, a mouth and two eyes on the head, and a stomach in the
+    belly. Parts that do nothing but be there are a Limb of a kind; the
+    Heart, Stomach and Foot are marked as what they do.
+  - **Health and harm.** Each part has Health. Harm, a merged
+    component, is what hurts it in a tick; a fall bruises the feet it
+    lands on. A part with energy but none left starves a point every so
+    often; one with energy to spare mends a point every so often,
+    paying for it in energy. A part with no health is broken, and so is
+    every part beyond it: a hand on a broken arm is no use.
+  - **What parts do.** A broken hand grips nothing and takes nothing
+    handed to it, a broken mouth eats and drinks nothing, a broken eye
+    sees nothing. A body with feet walks while one works, limping at
+    half pace on one, and not at all on none; one with no feet walks as
+    ever. Wings that are broken do not fly.
+  - **Digestion and circulation.** A mouth's bites go to the body's
+    working stomach, or to the body if it has no stomach at all. A
+    working stomach gives a little of what it holds to the blood, the
+    body's own energy, each tick, and a working heart sends a little of
+    the blood to every part each tick. Each part burns its own upkeep;
+    the body's work is burnt from the blood. Energy still only moves,
+    never made or lost (D-79). A dwarf's hunger counts what is in its
+    stomach as eaten.
+- **Why:** The owner asked whether a dwarf had a head, neck, chest,
+  stomach and the rest, and how food reaches them, and then asked for
+  each part to have health, injuries and energy, for digestion and
+  circulation, and for a full anatomy.
+- **Consequence:** A dwarf is now some twenty-five entities, its body, its
+  parts and what shows its feelings. Through a long colony run every
+  part stays whole. A meal now takes a while to reach the blood. Water
+  and rest are still the whole body's. Nothing yet hurts a part but a
+  fall or hunger, a broken head or heart does not yet end a life, and
+  the colony does not yet show injuries.
+
 ## Open questions
 
 - **The license** (D-33).
