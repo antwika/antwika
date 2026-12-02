@@ -171,25 +171,43 @@ fn paying_takes_coins_out_one_at_a_time_and_the_trader_hands_a_meal_over() {
 }
 
 #[test]
-fn a_purse_takes_two_hands_and_a_dwarf_without_hands_holds_nothing() {
+fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
     // Dwarf 0 has lost the hand that held its purse; dwarf 1 both.
     let world = without_hands(
         &starving(&colony_world()),
         &["dwarf-0-hand-0", "dwarf-1-hand-0", "dwarf-1-hand-1"],
     );
-    let (world, schedule) = start("colony", Some(&world));
-    let world = run(world, &schedule, vec![], 1200);
+    let (mut world, schedule) = start("colony", Some(&world));
     let all = dwarves(&world);
     let (one_handed, handless) = (all[0], all[1]);
-    // Neither could open its purse, which lies where it fell; the
-    // one-handed dwarf still holds its pick, the handless one nothing.
-    for (_, purse, _) in [one_handed, handless] {
-        assert_eq!(attached_to(&world, "Coin", purse, 3), 10);
-        assert_eq!(link(&world, purse).1, 0);
+    let hunger = |world: &World, dwarf: usize| values(world, "Needs")[dwarf].1[1];
+    // The one-handed dwarf carries its purse to the stall, sets it down,
+    // pays from it and eats; then it mines with its purse lying by it.
+    let mut fed = false;
+    let mut carried = false;
+    while !fed {
+        world = run(world, &schedule, vec![], 1);
+        carried |= link(&world, one_handed.1).1 == 2;
+        fed = hunger(&world, 0) < 100;
+        assert!(world.tick() < 1200, "never fed");
     }
-    assert_eq!(link(&world, one_handed.2).1, 2, "its pick in hand");
-    assert_eq!(link(&world, handless.2).1, 0, "its pick on the ground");
-    assert_eq!(values(&world, "Dwarf")[1].1[2], 0, "never at work");
+    assert!(carried, "it carried its purse");
+    assert!(attached_to(&world, "Coin", one_handed.1, 3) < 10, "it paid");
+    let mut mined = false;
+    for _ in 0..1200 {
+        world = run(world, &schedule, vec![], 1);
+        let dwarf = values(&world, "Dwarf")[0].1.clone();
+        mined |= dwarf[0] == 0 && dwarf[2] == 1 && link(&world, one_handed.2).1 == 2;
+    }
+    assert!(mined, "it mined, its pick in hand");
+    // The handless dwarf can take nothing: its purse and pick lie where
+    // they fell, and it goes hungry.
+    assert_eq!(attached_to(&world, "Coin", handless.1, 3), 10);
+    assert_eq!(
+        (link(&world, handless.1).1, link(&world, handless.2).1),
+        (0, 0)
+    );
+    assert!(hunger(&world, 1) > 1500, "nobody fed it");
 }
 
 #[test]

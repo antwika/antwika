@@ -366,6 +366,7 @@ def colony():
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += [hand(f"{dwarf}-hand-{side}", dwarf) for side in range(2)]
+        entities.append(f'(id: "{dwarf}-mouth", components: {{"Mouth": {{}}, {attached(dwarf, 1)}}})')
         entities.append(thing(f"purse-{i}", (x, y), '"Purse": {}', f"{dwarf}-hand-0", 2, ', "Container": {"capacity": Int(1000)}'))
         entities.append(thing(f"pick-{i}", (x, y), '"Pick": {}', f"{dwarf}-hand-1", 2))
         entities += [thing(f"coin-{i}-{c}", (x, y), '"Coin": {}', f"purse-{i}", 3) for c in range(10)]
@@ -377,10 +378,12 @@ def colony():
         f'(id: "market", at: ({mx}, {my}), components: {{"Market": {{"price": Int(3), "restock": Int(600), '
         f'"larder": {ref("larder")}, "till": {ref("till")}}}, "Solid": {{}}, {TILE}, {POSITION}}})',
         f'(id: "larder", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(6)}}, {TILE}}})',
-        f'(id: "till", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(100000)}}, {TILE}}})',
+        f'(id: "till", at: ({mx}, {my}), components: {{"Container": {{"capacity": Int(100000)}}, '
+        f'"Lock": {{"key": {ref("till-key")}, "slot": Bool(true)}}, {TILE}}})',
         f'(id: "trader", at: ({mx}, {my}), components: {{"Trader": {{}}, {TILE}, {POSITION}}})',
     ]
     entities += [hand(f"trader-hand-{side}", "trader") for side in range(2)]
+    entities.append(thing("till-key", market, '"Key": {}', "trader-hand-1", 2))
     entities += [thing(f"meal-{i}", market, '"Meal": {}', "larder", 3) for i in range(6)]
     entities += [f'(id: "icon-{i}", at: ({1 + 8 * i}, {height}), components: {{"Icon": {{"kind": Int({i})}}, {POSITION}}})' for i in range(4)]
     instances = [
@@ -398,9 +401,11 @@ def colony():
         "w the pool, b beds, m mushrooms, M the trader's stall. Below the cave:",
         "rock mined, gold in the dwarves' purses, the price of a meal and the",
         "meals the stall has. The dwarves start with different needs so they",
-        "do not all stop work at once. Each has two hands, a purse of ten",
-        "coins in one and a pick in the other; the trader behind the stall has",
-        "two hands too, a larder of six meals and a till (D-76).",
+        "do not all stop work at once. Each has a mouth and two hands, a purse",
+        "of ten coins in one and a pick in the other; the trader behind the",
+        "stall has two hands too, the key to its till in one, a larder of six",
+        "meals, and a till anyone can pay into but only the key opens (D-76,",
+        "D-77).",
     ]
     return world("colony", comment, rows, entities, instances)
 

@@ -52,9 +52,12 @@ use common_components::grid::{Grid, beside, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, near};
 use common_components::rules::{entity, split, value_mut};
 use common_components::{
-    Attached, Deed, Destination, Food, Grip, Hand, Number, Position, Solid, Tile, Walker, Wall,
+    Attached, Deed, Destination, Food, Grip, Hand, Mouth, Number, Position, Solid, Tile, Walker,
+    Wall,
 };
-use components::{Bed, Coin, Colony, Dwarf, Market, Meal, Needs, Ore, Pick, Purse, Trader, Water};
+use components::{
+    Bed, Coin, Colony, Dwarf, Key, Market, Meal, Needs, Ore, Pick, Purse, Trader, Water,
+};
 
 /// Tasks.
 const MINE: u32 = 0;
@@ -231,7 +234,9 @@ impl CpuKernel for Tasks {
             coins,
             meals,
             traders,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(|index| kernel.read(index));
+            mouths,
+        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+            .map(|index| kernel.read(index));
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let thing = |slot| entity(generations, slot);
@@ -319,21 +324,47 @@ impl CpuKernel for Tasks {
             let mut target = Destination::read(target_words);
             let here = (walker.x, walker.y);
             // Its hands: the last does the work, the first holds the
-            // purse while there are two or more.
+            // purse while there are two or more. With one, the purse lies
+            // on the ground within reach, and the dwarf carries it where
+            // it must; with none, it holds nothing.
             let its_hands = hands_of(slot);
             let worker = its_hands.last().copied();
             let keeper = its_hands.first().copied().filter(|_| its_hands.len() >= 2);
+            let one_handed = worker.is_some() && keeper.is_none();
+            let mouth = links
+                .parts(slot)
+                .into_iter()
+                .find(|&part| mouths.get(part).is_some());
             let in_hand = worker.and_then(|hand| links.held_by(hand));
+            let in_mouth = mouth.and_then(|part| links.held_by(part));
             let purse = dwarf.purse.slot;
-            let purse_held = alive(generations, dwarf.purse)
-                && keeper.is_some_and(|hand| links.held_by(hand) == Some(purse));
+            let lies_at = |item: u32| {
+                links
+                    .of(item)
+                    .filter(|attached| attached.how == LOOSE)
+                    .and(tiles.get(item))
+                    .map(Tile::read)
+                    .map(|tile| (tile.x, tile.y))
+            };
+            let purse_kept = keeper.is_some_and(|hand| links.held_by(hand) == Some(purse));
+            let purse_carried = in_hand == Some(purse);
+            let purse_at = lies_at(purse);
+            let purse_near = purse_at.is_some_and(|at| near(at, here));
+            let purse_far = purse_at.is_some() && !purse_near;
             let wallet: Vec<u32> = links
                 .inside(purse)
                 .into_iter()
                 .filter(|&item| coins.get(item).is_some())
                 .collect();
             held_gold = held_gold.saturating_add(u64::from(count(&wallet)));
-            let usable = if purse_held { wallet } else { Vec::new() };
+            // Coins it can get at now, and coins it could bring to pay.
+            let open = if purse_kept || purse_near {
+                wallet.clone()
+            } else {
+                Vec::new()
+            };
+            let own = purse_kept || purse_carried || purse_at.is_some();
+            let spendable = if own { count(&wallet) } else { 0 };
             // A coin the hand put in the till last tick has been paid.
             let deed = worker
                 .and_then(|hand| deeds.get(hand))
@@ -342,15 +373,18 @@ impl CpuKernel for Tasks {
             {
                 dwarf.paid = dwarf.paid.saturating_add(1);
             }
-            let food_held = in_hand.filter(|&item| is(meals, Some(item)) || is(foods, Some(item)));
+            let edible = |item: Option<u32>| {
+                item.filter(|&item| is(meals, Some(item)) || is(foods, Some(item)))
+            };
+            let (food_in_hand, eating) = (edible(in_hand), edible(in_mouth));
             // A meal handed over settles what was paid for it.
-            if is(meals, food_held) && dwarf.price > 0 {
+            if (is(meals, food_in_hand) || is(meals, eating)) && dwarf.price > 0 {
                 dwarf.paid = dwarf.paid.saturating_sub(dwarf.price);
                 dwarf.price = 0;
             }
             let can_buy = stall
                 .filter(|stall| {
-                    stall.stock > 0 && worker.is_some() && count(&usable) >= stall.market.price
+                    stall.stock > 0 && worker.is_some() && spendable >= stall.market.price
                 })
                 .map(|stall| (stall.tile, stall.market.price));
             let stop = |dwarf: &mut Dwarf, target: &mut Destination, task: u32| {
@@ -362,35 +396,41 @@ impl CpuKernel for Tasks {
                 };
                 target.set = false;
             };
-            // The worst need past its limit takes over from mining.
+            // The worst need past its limit takes over from mining; food
+            // is only for a dwarf with a mouth and a hand to feed it.
             if dwarf.task == MINE {
-                let food = can_buy.is_some() || (worker.is_some() && !mushrooms.is_empty());
+                let food = mouth.is_some()
+                    && (can_buy.is_some() || (worker.is_some() && !mushrooms.is_empty()));
                 called_for(&need, food)
                     .into_iter()
                     .for_each(|task| stop(&mut dwarf, &mut target, task));
             }
-            // Its pick, if it lies somewhere: a miner fetches it first.
+            let buying = dwarf.task == EAT && dwarf.price > 0;
             let pick = dwarf.pick.slot;
-            let pick_lies = alive(generations, dwarf.pick)
-                && links.of(pick).is_some_and(|attached| attached.how == LOOSE);
-            let pick_at = tiles.get(pick).map(Tile::read).map(|tile| (tile.x, tile.y));
+            let pick_at = lies_at(pick);
+            let pick_near = pick_at.is_some_and(|at| near(at, here));
+            let pick_far = pick_at.is_some() && !pick_near;
+            // Where a one-handed miner keeps its purse: by its pick.
+            let purse_by_pick = purse_at.zip(pick_at).is_some_and(|(a, b)| near(a, b));
             let near_coins: Vec<u32> = ground_coins
                 .iter()
                 .filter(|(_, at)| near(*at, here))
                 .map(|&(coin, _)| coin)
                 .collect();
             let gathering = dwarf.task == MINE
-                && purse_held
+                && (purse_kept || purse_near)
                 && worker.is_some()
                 && (!near_coins.is_empty() || is(coins, in_hand));
-            let fetching = dwarf.task == MINE
-                && worker.is_some()
-                && in_hand != Some(pick)
-                && pick_lies
-                && !gathering
-                && pick_at.is_some_and(|at| !near(at, here));
-            if fetching {
-                let (x, y) = pick_at.unwrap_or(here);
+            // What it must fetch first: a one-handed dwarf its purse, to
+            // keep by it or to pay with, then a miner its pick.
+            let fetch = if one_handed && purse_far && (buying || dwarf.task == MINE) {
+                purse_at
+            } else if dwarf.task == MINE && !gathering && in_hand != Some(pick) && pick_far {
+                pick_at
+            } else {
+                None
+            };
+            if let Some((x, y)) = fetch {
                 target = Destination { x, y, set: true };
                 dwarf.progress = 0;
             }
@@ -402,11 +442,12 @@ impl CpuKernel for Tasks {
             };
             let at_stall = target.set && stall.is_some_and(|stall| stall.tile == at);
             // A target that went away, or none yet: the nearest free one.
-            let gone = !fetching
+            let gone = fetch.is_none()
                 && match dwarf.task {
                     MINE => !rock.iter().any(|(_, tile)| *tile == at),
                     EAT => {
-                        food_held.is_none()
+                        food_in_hand.is_none()
+                            && eating.is_none()
                             && !at_stall
                             && !mushrooms.iter().any(|(_, tile)| *tile == at)
                     }
@@ -468,29 +509,37 @@ impl CpuKernel for Tasks {
                 into: Entity::NONE,
             };
             let down = |item: u32| put(item, Entity::NONE);
-            let paying = dwarf.task == EAT && at_stall && arrived && food_held.is_none();
+            let paying = dwarf.task == EAT && at_stall && arrived;
             // What the working hand does next.
             let mut work = IDLE;
-            if food_held.is_some() {
-                // Eating from the hand.
+            if let Some(food) = food_in_hand {
+                // Into the mouth, once it is empty.
+                work = mouth
+                    .filter(|_| in_mouth.is_none())
+                    .map_or(IDLE, |part| put(food, thing(part)));
+            } else if eating.is_some() {
+                // Eating what is in its mouth.
             } else if paying && dwarf.paid < dwarf.price {
-                match in_hand {
-                    Some(coin) if is(coins, Some(coin)) => work = put(coin, till),
-                    Some(other) => work = down(other),
-                    None => work = usable.first().map_or(IDLE, |&coin| take(coin)),
-                }
+                // Coin by coin from the purse into the till, anything
+                // else, the purse it carried too, put down first.
+                work = match in_hand {
+                    Some(coin) if is(coins, Some(coin)) => put(coin, till),
+                    Some(other) => down(other),
+                    None => open.first().map_or(IDLE, |&coin| take(coin)),
+                };
             } else if paying {
                 // Paid: an empty hand held out for the meal.
                 work = in_hand.map_or(IDLE, down);
                 buyers.extend(worker.filter(|_| in_hand.is_none()));
+            } else if buying && one_handed && purse_near {
+                // The purse in hand, to carry to the stall.
+                work = in_hand.map_or(take(purse), down);
             } else if dwarf.task == EAT && arrived {
-                match in_hand {
-                    Some(other) => work = down(other),
-                    None => {
-                        let mushroom = mushrooms.iter().find(|(_, tile)| *tile == at);
-                        work = mushroom.map_or(IDLE, |&(mushroom, _)| take(mushroom));
-                    }
-                }
+                let mushroom = mushrooms.iter().find(|(_, tile)| *tile == at);
+                work = match in_hand {
+                    Some(other) => down(other),
+                    None => mushroom.map_or(IDLE, |&(mushroom, _)| take(mushroom)),
+                };
             } else if gathering {
                 work = match in_hand {
                     Some(coin) if is(coins, Some(coin)) => put(coin, dwarf.purse),
@@ -498,30 +547,28 @@ impl CpuKernel for Tasks {
                     None => near_coins.first().map_or(IDLE, |&coin| take(coin)),
                 };
             } else if dwarf.task == MINE {
-                // The pick in hand, or anything else put down for it.
+                // The pick in hand; a one-handed dwarf first brings its
+                // purse to where the pick is and sets it down there.
                 work = match in_hand {
+                    Some(held) if held == purse && pick_far => IDLE,
+                    Some(held) if held == purse => down(purse),
+                    Some(_) if one_handed && purse_far => in_hand.map_or(IDLE, down),
                     Some(_) => in_hand.filter(|&held| held != pick).map_or(IDLE, down),
-                    None if pick_lies && pick_at.is_some_and(|at| near(at, here)) => take(pick),
+                    None if one_handed && purse_near && !purse_by_pick => take(purse),
+                    None if pick_near && !(one_handed && purse_far) => take(pick),
                     None => IDLE,
                 };
             }
             worker.into_iter().for_each(|hand| asked.push((hand, work)));
             // The other hand keeps hold of the purse, taking it up again
             // if it lies within reach.
-            let purse_lies = links
-                .of(purse)
-                .is_some_and(|attached| attached.how == LOOSE)
-                && tiles
-                    .get(purse)
-                    .map(Tile::read)
-                    .is_some_and(|tile| near((tile.x, tile.y), here));
             if let Some(hand) = keeper {
-                let grab = links.held_by(hand).is_none() && purse_lies;
+                let grab = links.held_by(hand).is_none() && purse_near;
                 asked.push((hand, if grab { take(purse) } else { IDLE }));
             }
             dwarf.working = match dwarf.task {
-                EAT => food_held.is_some(),
-                MINE => arrived && in_hand == Some(pick) && !gathering && !fetching,
+                EAT => eating.is_some(),
+                MINE => arrived && in_hand == Some(pick) && !gathering && fetch.is_none(),
                 _ => arrived,
             };
             if dwarf.working {
@@ -562,7 +609,7 @@ impl CpuKernel for Tasks {
                 }
                 DRINK if need.thirst == 0 => stop(&mut dwarf, &mut target, MINE),
                 EAT if need.hunger == 0 => {
-                    food_held.into_iter().for_each(|eaten| {
+                    eating.into_iter().for_each(|eaten| {
                         commands.push(PluginCommand::Despawn(entity(generations, eaten)));
                         mushrooms.retain(|&(mushroom, _)| mushroom != eaten);
                     });
@@ -648,7 +695,7 @@ const TRADE_POSITION: u32 = 4;
 
 static NEEDS_READS: [FfiStr; 1] = [FfiStr::new(Dwarf::NAME)];
 static NEEDS_WRITES: [FfiStr; 1] = [FfiStr::new(Needs::NAME)];
-static TASKS_READS: [FfiStr; 16] = [
+static TASKS_READS: [FfiStr; 17] = [
     FfiStr::new(Needs::NAME),
     FfiStr::new(Walker::NAME),
     FfiStr::new(Solid::NAME),
@@ -665,6 +712,7 @@ static TASKS_READS: [FfiStr; 16] = [
     FfiStr::new(Coin::NAME),
     FfiStr::new(Meal::NAME),
     FfiStr::new(Trader::NAME),
+    FfiStr::new(Mouth::NAME),
 ];
 static TASKS_WRITES: [FfiStr; 5] = [
     FfiStr::new(Dwarf::NAME),
@@ -688,7 +736,7 @@ static MARKET_SPAWNS: [FfiStr; 4] = [
     FfiStr::new(Tile::NAME),
     FfiStr::new(Position::NAME),
 ];
-static SCHEMAS: [SchemaEntry; 24] = [
+static SCHEMAS: [SchemaEntry; 26] = [
     Dwarf::SCHEMA,
     Needs::SCHEMA,
     Colony::SCHEMA,
@@ -713,6 +761,8 @@ static SCHEMAS: [SchemaEntry; 24] = [
     Trader::SCHEMA,
     Pick::SCHEMA,
     Purse::SCHEMA,
+    Mouth::SCHEMA,
+    Key::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 3] = [
     SystemEntry {
@@ -775,7 +825,7 @@ mod tests {
             Number::WORDS,
             Grip::WORDS,
         ]);
-        let reads: Vec<_> = (0..16).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..17).map(|_| column(0, &[])).collect();
         run_system(system(1).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
@@ -798,7 +848,7 @@ mod tests {
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
         let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..16).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..17).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
