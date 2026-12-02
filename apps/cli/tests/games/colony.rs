@@ -10,14 +10,14 @@ fn colony_world() -> String {
     .unwrap()
 }
 
-/// `world` with every dwarf hungry: its body below half its energy.
+/// `world` with every dwarf starving: its body under a third full.
 fn starving(world: &str) -> String {
     [2800, 1900, 2400, 2600, 1700]
         .iter()
         .fold(world.to_string(), |world, energy| {
             world.replace(
                 &format!(r#""Energy": {{"amount": Int({energy}), "most": Int(3000)}}"#),
-                r#""Energy": {"amount": Int(1400), "most": Int(3000)}"#,
+                r#""Energy": {"amount": Int(900), "most": Int(3000)}"#,
             )
         })
 }
@@ -221,8 +221,9 @@ fn paying_takes_coins_out_one_at_a_time_and_the_trader_hands_a_meal_over() {
 #[test]
 fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
     // Dwarf 0 has lost the hand that held its purse; dwarf 1 both.
+    // No mushrooms grown yet, so food must be bought.
     let world = without_hands(
-        &starving(&colony_world()),
+        &without(&starving(&colony_world()), "mushroom-"),
         &["dwarf-0-hand-0", "dwarf-1-hand-0", "dwarf-1-hand-1"],
     );
     let (mut world, schedule) = start("colony", Some(&world));
@@ -277,7 +278,11 @@ fn dwarves_without_coins_eat_mushrooms() {
 
 #[test]
 fn meals_cost_more_as_the_larder_empties_and_the_trader_brings_more() {
-    let (mut world, schedule) = start("colony", Some(&starving(&colony_world())));
+    // No mushrooms grown yet: starving dwarves buy.
+    let (mut world, schedule) = start(
+        "colony",
+        Some(&without(&starving(&colony_world()), "mushroom-")),
+    );
     let market = |world: &World| values(world, "Market")[0].1.clone();
     let stock = |world: &World| attached_to(world, "Meal", stall(world).1, 3);
     world = run(world, &schedule, vec![], 1);
@@ -404,4 +409,29 @@ fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
     assert!(fed_by_another);
     let world = run(world, &schedule, vec![], 300);
     assert!(energies(&world)[0] > 300, "it ate");
+}
+
+#[test]
+fn the_most_pressing_need_comes_first_and_the_next_after_it() {
+    // Dwarf 0 is nearly dry and nearly spent with tiredness: thirst,
+    // weighing more, wins; once it weighs less, it goes to bed.
+    let world = colony_world().replace(
+        r#""Water": {"amount": Int(2100), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(2100)"#,
+        r#""Water": {"amount": Int(200), "most": Int(2400)}, "Sweat": {"amount": Int(1), "every": Int(1)}, "Rest": {"amount": Int(300)"#,
+    );
+    let (mut world, schedule) = start("colony", Some(&world));
+    let task = |world: &World| values(world, "Dwarf")[0].1[0];
+    world = run(world, &schedule, vec![], 2);
+    assert_eq!(task(&world), 1, "to drink");
+    while task(&world) == 1 {
+        world = run(world, &schedule, vec![], 1);
+        assert!(world.tick() < 600, "never done drinking");
+    }
+    // It drank until thirst weighed less than tiredness, then went to bed.
+    assert_eq!(task(&world), 3, "then to bed");
+    assert!(
+        levels(&world, "Water")[0] > 600,
+        "{:?}",
+        levels(&world, "Water")
+    );
 }

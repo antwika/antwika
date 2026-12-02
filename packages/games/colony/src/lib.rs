@@ -238,24 +238,82 @@ fn at_of(destination: &Destination) -> (i32, i32) {
     (destination.x, destination.y)
 }
 
-/// The task a need past its limit calls for, the worst first, if any;
-/// each need is how far the body is below full, and how far it may be
-/// before the dwarf sees to it.
-fn called_for(
-    thirst: (u32, u32),
-    hunger: (u32, u32),
-    tiredness: (u32, u32),
-    food: bool,
-) -> Option<u32> {
-    [
-        (DRINK, thirst.0, thirst.1),
-        (EAT, hunger.0, hunger.1),
-        (SLEEP, tiredness.0, tiredness.1),
-    ]
-    .into_iter()
-    .filter(|&(task, value, limit)| value >= limit && (task != EAT || food))
-    .max_by_key(|&(_, value, limit)| value.saturating_mul(100).checked_div(limit))
-    .map(|(task, ..)| task)
+/// How much a dwarf wants each thing (D-81): the steady drive to work,
+/// the bonus for keeping on with what it does, the cost of a tile to
+/// walk and of a coin to pay, and the drive to feed a fallen dwarf.
+const WORK: i32 = 150;
+const INERTIA: i32 = 100;
+const DISTANCE: i32 = 4;
+const PRICE: i32 = 6;
+const CARE: i32 = 400;
+/// The least water a pool tile must hold to be worth drinking from.
+const WET: u32 = 200;
+/// How much each need weighs, in thousandths.
+const THIRST: i32 = 1000;
+const HUNGER: i32 = 1000;
+const WEARINESS: i32 = 700;
+
+/// How urgent a need is: the square of how empty the body is of it, in
+/// thousandths of full, so a nearly empty body wants it most; weighed.
+fn urgency(amount: u32, most: u32, weight: i32) -> i32 {
+    let empty = i64::from(most.saturating_sub(amount))
+        .saturating_mul(1000)
+        .checked_div(i64::from(most))
+        .unwrap_or(0);
+    let wanted = empty
+        .saturating_mul(empty)
+        .saturating_mul(i64::from(weight))
+        .checked_div(1_000_000)
+        .unwrap_or(0);
+    i32::try_from(wanted).unwrap_or(i32::MAX)
+}
+
+/// One thing a dwarf could do now: the task, where, whom it would feed
+/// and what it would pay, and how much it wants to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Choice {
+    task: u32,
+    at: Option<(i32, i32)>,
+    aid: u32,
+    price: u32,
+    score: i32,
+}
+
+impl Choice {
+    /// Work, which needs no place yet.
+    const WORK: Self = Self {
+        task: MINE,
+        at: None,
+        aid: u32::MAX,
+        price: 0,
+        score: WORK,
+    };
+
+    /// Whether this is what `doing` is already doing: the same task, the
+    /// same patient when feeding, the same place for anything but work.
+    fn same(&self, doing: &Self) -> bool {
+        self.task == doing.task
+            && match self.task {
+                MINE => true,
+                FEED => self.aid == doing.aid,
+                _ => self.at == doing.at,
+            }
+    }
+}
+
+/// The choice a dwarf makes: the one it wants most, what it is doing
+/// already counting a little more; of equals, the first.
+fn choose(choices: &[Choice], doing: &Choice) -> Choice {
+    choices
+        .iter()
+        .copied()
+        .rev()
+        .max_by_key(|choice| {
+            choice
+                .score
+                .saturating_add(if choice.same(doing) { INERTIA } else { 0 })
+        })
+        .unwrap_or(Choice::WORK)
 }
 
 /// Asks nothing of a hand.
@@ -441,20 +499,15 @@ impl CpuKernel for Tasks {
             // on the ground within reach, and the dwarf carries it where
             // it must; with none, it holds nothing.
             let its_hands = hands_of(slot);
-            // Its body's energy: hungry below half, weak below a quarter,
-            // and with none left it lies where it fell and does nothing.
+            // Its body's energy, water and rest, which its needs come
+            // from: weak below a quarter of its energy, and with none left
+            // it lies where it fell and does nothing; asleep, it does
+            // nothing until it wakes.
             let energy = energies
                 .get(slot)
                 .map_or(Energy { amount: 1, most: 1 }, Energy::read);
             let spent = energy.amount == 0;
             let weak = energy.amount.saturating_mul(4) < energy.most;
-            let hunger = (
-                energy.most.saturating_sub(energy.amount),
-                energy.most.div_ceil(2),
-            );
-            let hungry = hunger.0 >= hunger.1;
-            // Thirsty below half its water, tired below three tenths of
-            // its rest; asleep, it does nothing until it wakes.
             let water = waters
                 .get(slot)
                 .map_or(Water { amount: 1, most: 1 }, Water::read);
@@ -465,14 +518,6 @@ impl CpuKernel for Tasks {
                     asleep: false,
                 },
                 Rest::read,
-            );
-            let thirst = (
-                water.most.saturating_sub(water.amount),
-                water.most.div_ceil(2),
-            );
-            let tiredness = (
-                rest.most.saturating_sub(rest.amount),
-                rest.most.saturating_mul(7).checked_div(10).unwrap_or(0),
             );
             if spent || rest.asleep {
                 asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
@@ -574,29 +619,110 @@ impl CpuKernel for Tasks {
                 };
                 target.set = false;
             };
-            // The worst need past its limit takes over from mining; food
-            // is only for a dwarf with a mouth and a hand to feed it.
-            if dwarf.task == MINE {
-                let food = mouth.is_some()
-                    && (can_buy.is_some() || (worker.is_some() && !mushrooms.is_empty()));
-                called_for(thirst, hunger, tiredness, food)
-                    .into_iter()
-                    .for_each(|task| stop(&mut dwarf, &mut target, task));
-            }
-            // A dwarf at work that sees another lying spent, that nobody
-            // feeds yet, goes to feed it, if it knows of a mushroom or has
-            // food in hand.
+            // What it could do now, each scored (D-81): a need by how empty
+            // its body is of it, less how far it must go and what it must
+            // pay; work by a steady drive; feeding a fallen dwarf it sees,
+            // by care. What it does already counts a little more, so it
+            // does not flit from one thing to another, and it does not
+            // leave a meal half eaten or half paid for.
             let has_food =
                 in_hand.is_some_and(|item| is(foods, Some(item)) || is(meals, Some(item)));
-            let patient = fallen.iter().find(|&&(other, at)| {
-                other != slot && !aided.contains(&other) && in_sight(&grid, here, at, SIGHT)
-            });
-            if let Some(&(other, _)) = patient.filter(|_| {
-                dwarf.task == MINE && worker.is_some() && (has_food || !mushrooms.is_empty())
-            }) {
-                stop(&mut dwarf, &mut target, FEED);
-                dwarf.aid = thing(other);
-                aided.push(other);
+            let away = |at: (i32, i32)| {
+                i32::try_from(at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)))
+                    .unwrap_or(i32::MAX)
+                    .saturating_mul(DISTANCE)
+            };
+            let open_to_me = |tile: (i32, i32)| {
+                !claimed
+                    .iter()
+                    .any(|&(other, claim)| other != slot && claim == tile)
+            };
+            let (thirsty, starving, weary) = (
+                urgency(water.amount, water.most, THIRST),
+                urgency(energy.amount, energy.most, HUNGER),
+                urgency(rest.amount, rest.most, WEARINESS),
+            );
+            let option = |task, at: (i32, i32), score: i32| Choice {
+                task,
+                at: Some(at),
+                aid: u32::MAX,
+                price: 0,
+                score: score.saturating_sub(away(at)),
+            };
+            let mut choices = vec![Choice::WORK];
+            // Drinking takes a mouth, and a pool tile nearly dry is not
+            // worth going to.
+            choices.extend(
+                pools
+                    .iter()
+                    .filter(|&&(pool, _)| mouth.is_some() && water_in(pool) >= WET)
+                    .map(|&(_, at)| option(DRINK, at, thirsty)),
+            );
+            if mouth.is_some() && worker.is_some() {
+                choices.extend(can_buy.map(|(at, cost)| {
+                    let paying = i32::try_from(cost)
+                        .unwrap_or(i32::MAX)
+                        .saturating_mul(PRICE);
+                    Choice {
+                        price: cost,
+                        ..option(EAT, at, starving.saturating_sub(paying))
+                    }
+                }));
+                // A mushroom it can see is grown: at least half full.
+                let ripe = |mushroom: u32| {
+                    energies
+                        .get(mushroom)
+                        .map(Energy::read)
+                        .is_some_and(|energy| energy.amount.saturating_mul(2) >= energy.most)
+                };
+                choices.extend(
+                    mushrooms
+                        .iter()
+                        .filter(|&&(mushroom, at)| ripe(mushroom) && open_to_me(at))
+                        .map(|&(_, at)| option(EAT, at, starving)),
+                );
+            }
+            choices.extend(
+                bed_at
+                    .iter()
+                    .filter(|(_, at)| open_to_me(*at))
+                    .map(|&(_, at)| option(SLEEP, at, weary)),
+            );
+            if worker.is_some() && (has_food || !mushrooms.is_empty()) {
+                choices.extend(
+                    fallen
+                        .iter()
+                        .filter(|&&(other, at)| {
+                            other != slot
+                                && (dwarf.aid.slot == other || !aided.contains(&other))
+                                && in_sight(&grid, here, at, SIGHT)
+                        })
+                        .map(|&(other, at)| Choice {
+                            aid: other,
+                            ..option(FEED, at, CARE)
+                        }),
+                );
+            }
+            let doing = Choice {
+                task: dwarf.task,
+                at: target.set.then(|| at_of(&target)),
+                aid: dwarf.aid.slot,
+                price: dwarf.price,
+                score: 0,
+            };
+            let busy = eating.is_some()
+                || (dwarf.task == EAT && (dwarf.paid > 0 || food_in_hand.is_some()));
+            let chosen = choose(&choices, &doing);
+            if !busy && !chosen.same(&doing) {
+                stop(&mut dwarf, &mut target, chosen.task);
+                if let Some((x, y)) = chosen.at.filter(|_| chosen.task != MINE) {
+                    target = Destination { x, y, set: true };
+                }
+                (dwarf.paid, dwarf.price) = (0, chosen.price);
+                if chosen.task == FEED {
+                    dwarf.aid = thing(chosen.aid);
+                    aided.push(chosen.aid);
+                }
             }
             // Feeding: food to the patient's mouth, or a mushroom fetched
             // first; done once the patient has food in its mouth or is up.
@@ -688,31 +814,11 @@ impl CpuKernel for Tasks {
                     .iter()
                     .any(|&(other, claim)| other != slot && claim == tile)
             };
-            let at_stall = target.set && stall.is_some_and(|stall| stall.tile == at);
-            // A target that went away, or none yet: the nearest free one.
-            let gone = fetch.is_none()
-                && dwarf.task != FEED
-                && match dwarf.task {
-                    MINE => !rock.iter().any(|(_, tile)| *tile == at),
-                    EAT => {
-                        food_in_hand.is_none()
-                            && eating.is_none()
-                            && !at_stall
-                            && !mushrooms.iter().any(|(_, tile)| *tile == at)
-                    }
-                    // A pool tile run dry is no use.
-                    DRINK => {
-                        !target.set
-                            || pools
-                                .iter()
-                                .any(|&(pool, tile)| tile == at && water_in(pool) == 0)
-                    }
-                    _ => !target.set,
-                };
+            // Work picks its own place: the nearest free rock, if the
+            // one it had is gone or it has none yet.
+            let gone =
+                fetch.is_none() && dwarf.task == MINE && !rock.iter().any(|(_, tile)| *tile == at);
             if gone {
-                let free = |tiles: &[(u32, (i32, i32))], tile: (i32, i32)| {
-                    tiles.iter().any(|(_, at)| *at == tile) && !taken(tile)
-                };
                 // The nearest free rock it can mine, of those `worth` it.
                 let dig = |worth: &dyn Fn((i32, i32)) -> bool| {
                     let fits = |tile: (i32, i32), stand| {
@@ -727,37 +833,14 @@ impl CpuKernel for Tasks {
                             .find(|tile| fits(*tile, stand))
                     })
                 };
-                let found = match dwarf.task {
-                    // Ore it can reach first, then any rock.
-                    MINE => dig(&|tile| ore.contains(&tile)).or_else(|| dig(&|_| true)),
-                    // The fullest pool tile.
-                    DRINK => pools
-                        .iter()
-                        .max_by_key(|&&(pool, _)| water_in(pool))
-                        .map(|(_, pool)| *pool),
-                    EAT => match can_buy {
-                        Some((tile, cost)) => {
-                            (dwarf.paid, dwarf.price) = (0, cost);
-                            Some(tile)
-                        }
-                        None => grid
-                            .route(here, |tile| free(&mushrooms, tile))
-                            .map(|(_, tile)| tile),
-                    },
-                    _ => grid
-                        .route(here, |tile| free(&bed_at, tile))
-                        .map(|(_, tile)| tile),
-                };
+                // Ore it can reach first, then any rock.
+                let found = dig(&|tile| ore.contains(&tile)).or_else(|| dig(&|_| true));
                 target = found.map_or(Destination::default(), |(x, y)| Destination {
                     x,
                     y,
                     set: true,
                 });
                 dwarf.progress = 0;
-            }
-            // Hungry with nothing it can eat, it goes back to work.
-            if dwarf.task == EAT && !target.set && eating.is_none() && food_in_hand.is_none() {
-                stop(&mut dwarf, &mut target, MINE);
             }
             let at = (target.x, target.y);
             let at_stall = target.set && stall.is_some_and(|stall| stall.tile == at);
@@ -920,14 +1003,6 @@ impl CpuKernel for Tasks {
                     }
                     stop(&mut dwarf, &mut target, MINE);
                 }
-                DRINK if water.amount.saturating_mul(10) >= water.most.saturating_mul(9) => {
-                    stop(&mut dwarf, &mut target, MINE);
-                }
-                // Fed, the last of it eaten.
-                EAT if !hungry && eating.is_none() && food_in_hand.is_none() => {
-                    stop(&mut dwarf, &mut target, MINE);
-                }
-                SLEEP if rest.amount >= rest.most => stop(&mut dwarf, &mut target, MINE),
                 _ => {}
             }
             claimed.retain(|(other, _)| *other != slot);
@@ -1198,11 +1273,38 @@ mod tests {
     }
 
     #[test]
-    fn the_worst_need_past_its_limit_calls_unless_there_is_no_food() {
-        let (fine, starving, parched) = ((0, 1500), (3000, 1500), (1500, 1500));
-        assert_eq!(called_for(fine, fine, fine, true), None);
-        assert_eq!(called_for(parched, starving, fine, true), Some(EAT));
-        assert_eq!(called_for(parched, starving, fine, false), Some(DRINK));
+    fn needs_grow_urgent_as_the_body_empties_and_dwarves_keep_on_unless_outscored() {
+        assert_eq!(urgency(3000, 3000, 1000), 0);
+        assert_eq!(urgency(1500, 3000, 1000), 250);
+        assert_eq!(urgency(0, 3000, 700), 700);
+        assert_eq!(urgency(5, 0, 1000), 0, "nothing to hold");
+        let drink = Choice {
+            task: DRINK,
+            at: Some((1, 1)),
+            score: 200,
+            ..Choice::WORK
+        };
+        let other_pool = Choice {
+            at: Some((2, 1)),
+            score: 260,
+            ..drink
+        };
+        // Mining, it goes to drink once thirst outscores work and its
+        // inertia; drinking, it keeps to its pool though another scores a
+        // little more.
+        assert_eq!(choose(&[Choice::WORK, drink], &Choice::WORK), Choice::WORK);
+        assert_eq!(
+            choose(&[Choice::WORK, other_pool], &Choice::WORK),
+            other_pool
+        );
+        assert_eq!(choose(&[Choice::WORK, drink, other_pool], &drink), drink);
+        assert_eq!(choose(&[], &drink), Choice::WORK);
+        let feed = |aid| Choice {
+            task: FEED,
+            aid,
+            ..Choice::WORK
+        };
+        assert!(feed(3).same(&feed(3)) && !feed(3).same(&feed(4)));
     }
 
     #[test]
