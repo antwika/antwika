@@ -80,14 +80,7 @@ fn serve((width, height): (i32, i32), left_lost: bool, random: u32) -> Vec<(u32,
         (VELOCITY_S, velocity.to_words()),
         (CONTACT_S, Contact::default().to_words()),
         (BOUNCY_S, vec![]),
-        (
-            POSITION_S,
-            Position {
-                x: width / 2,
-                y: height / 2,
-            }
-            .to_words(),
-        ),
+        (POSITION_S, Position::at(width / 2, height / 2).to_words()),
     ]
 }
 
@@ -178,7 +171,7 @@ impl CpuKernel for Pong {
                     commands.push(PluginCommand::Spawn(vec![
                         (POINT_S, vec![]),
                         (TILE_S, Tile { x, y: 1 }.to_words()),
-                        (POSITION_S, Position { x, y: 1 }.to_words()),
+                        (POSITION_S, Position::at(x, 1).to_words()),
                     ]));
                 });
             commands.push(PluginCommand::Despawn(entity(generations, slot)));

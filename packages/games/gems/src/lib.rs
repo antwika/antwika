@@ -243,7 +243,7 @@ impl CpuKernel for MatchThree {
             commands.push(PluginCommand::Spawn(vec![
                 (GEM, gem.to_words()),
                 (TILE, Tile { x, y }.to_words()),
-                (POSITION_S, Position { x, y }.to_words()),
+                (POSITION_S, Position::at(x, y).to_words()),
             ]));
         };
 

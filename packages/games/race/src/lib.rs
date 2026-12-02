@@ -264,10 +264,7 @@ fn new_car(driver: u32, next: u32, home: (i32, i32)) -> PluginCommand {
             x: home.0,
             y: home.1,
         },
-        Position {
-            x: home.0,
-            y: home.1,
-        },
+        Position::at(home.0, home.1),
     );
     PluginCommand::Spawn(vec![
         (CAR, car.to_words()),

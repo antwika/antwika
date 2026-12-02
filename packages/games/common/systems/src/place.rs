@@ -1,4 +1,5 @@
-//! Position from where things are.
+//! Position from where things are: the tile, and how far from it a thing
+//! between tiles is drawn (D-74).
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::fixed_point::Fx;
@@ -10,12 +11,38 @@ const HIDDEN: i32 = -1000;
 /// The place kernel.
 pub struct Place;
 
-/// The tile a body is drawn on: the one under its middle.
-fn middle(body: &Body) -> (i32, i32) {
-    let half = |size: Fx| size.saturating_div(Fx::from_int(2));
+/// Half of a size.
+fn half(size: Fx) -> Fx {
+    size.saturating_div(Fx::from_int(2))
+}
+
+/// The tile under a body's middle, and how far from that tile a tile
+/// centered on the middle lies: the body's place, to draw.
+fn middle(body: &Body) -> ((i32, i32), (Fx, Fx)) {
+    let along = |from: Fx, size: Fx| {
+        let middle = from.saturating_add(half(size));
+        let tile = middle.floor();
+        let left = middle.saturating_sub(half(Fx::ONE));
+        (tile, left.saturating_sub(Fx::from_int(tile)))
+    };
+    let ((x, dx), (y, dy)) = (along(body.x, body.w), along(body.y, body.h));
+    ((x, y), (dx, dy))
+}
+
+/// A walker's tile, and how far back toward the tile it left it is
+/// drawn: all the way when it has just stepped, none when its wait is
+/// over.
+fn walking(walker: &Walker) -> ((i32, i32), (Fx, Fx)) {
+    let left = Fx::from_int(i32::try_from(walker.wait.min(walker.period)).unwrap_or(0))
+        .checked_div(Fx::from_int(i32::try_from(walker.period).unwrap_or(0)))
+        .unwrap_or(Fx::ZERO);
+    let back = |step: i32| {
+        left.saturating_mul(Fx::from_int(step.clamp(-1, 1)))
+            .saturating_neg()
+    };
     (
-        body.x.saturating_add(half(body.w)).floor(),
-        body.y.saturating_add(half(body.h)).floor(),
+        (walker.x, walker.y),
+        (back(walker.step_x), back(walker.step_y)),
     )
 }
 
@@ -31,27 +58,24 @@ impl CpuKernel for Place {
             let at = bodies
                 .get(slot)
                 .map(|words| middle(&Body::read(words)))
-                .or_else(|| {
-                    walkers.get(slot).map(|words| {
-                        let walker = Walker::read(words);
-                        (walker.x, walker.y)
-                    })
-                })
+                .or_else(|| walkers.get(slot).map(|words| walking(&Walker::read(words))))
                 .or_else(|| {
                     tiles.get(slot).map(|words| {
                         let tile = Tile::read(words);
-                        (tile.x, tile.y)
+                        ((tile.x, tile.y), (Fx::ZERO, Fx::ZERO))
                     })
                 });
             let scroll = scrolls.get(slot).is_some();
             let hidden = hides
                 .get(slot)
                 .is_some_and(|words| Hide::read(words).hidden);
-            at.into_iter().for_each(|(x, y)| {
-                let (dx, dy) = if scroll { (view.x, view.y) } else { (0, 0) };
+            at.into_iter().for_each(|((x, y), (dx, dy))| {
+                let (left, up) = if scroll { (view.x, view.y) } else { (0, 0) };
                 Position {
-                    x: x.saturating_sub(dx),
-                    y: if hidden { HIDDEN } else { y.saturating_sub(dy) },
+                    x: x.saturating_sub(left),
+                    y: if hidden { HIDDEN } else { y.saturating_sub(up) },
+                    dx,
+                    dy: if hidden { Fx::ZERO } else { dy },
                 }
                 .write(value);
             });
@@ -81,11 +105,15 @@ mod tests {
             h: Fx::ONE,
         }
         .to_words();
+        // A quarter of its step back toward the tile it left, up and to
+        // the left.
         let walker = Walker {
             x: 5,
             y: 6,
-            period: 1,
-            wait: 0,
+            period: 4,
+            wait: 1,
+            step_x: 1,
+            step_y: 1,
         }
         .to_words();
         let tile = Tile { x: 7, y: 8 }.to_words();
@@ -103,20 +131,29 @@ mod tests {
         let mut writes = [column(
             Position::WORDS as u32,
             &[
-                (0, &[0, 0]),
-                (1, &[0, 0]),
-                (2, &[0, 0]),
-                (3, &[0, 0]),
-                (4, &[9, 9]),
+                (0, &[0; 4]),
+                (1, &[0; 4]),
+                (2, &[0; 4]),
+                (3, &[0; 4]),
+                (4, &[9; 4]),
             ],
         )];
         run_system(system.as_ref(), &reads, &mut writes, 10, &BTreeMap::new()).unwrap();
-        let at = |slot| writes[0].get(slot).unwrap().to_vec();
-        assert_eq!(at(0), vec![3, 4]);
-        assert_eq!(at(1), vec![3, 5]);
-        assert_eq!(at(2), vec![7, 8]);
-        assert_eq!(at(3), vec![7, HIDDEN.cast_unsigned()]);
-        assert_eq!(at(4), vec![9, 9]);
+        let at = |slot| Position::read(writes[0].get(slot).unwrap());
+        let quarter = Fx::from_bits(1 << 14);
+        let place = |x, y, dx, dy| Position { x, y, dx, dy };
+        // The body's middle is at (3.25, 4.5): a tile centered there
+        // starts a quarter left of tile 3.
+        assert_eq!(at(0), place(3, 4, quarter.saturating_neg(), Fx::ZERO));
+        assert_eq!(
+            at(1),
+            place(3, 5, quarter.saturating_neg(), quarter.saturating_neg())
+        );
+        assert_eq!(at(2), place(7, 8, Fx::ZERO, Fx::ZERO));
+        assert_eq!(at(3), place(7, HIDDEN, Fx::ZERO, Fx::ZERO));
+        assert_eq!(at(4), Position::read(&[9; 4]));
+        // A walker that does not step is drawn on its tile.
+        assert_eq!(walking(&Walker::default()).1, (Fx::ZERO, Fx::ZERO));
         // Without a view, nothing is shifted.
         let mut writes = empty(&[Position::WORDS]);
         let mut reads = reads;

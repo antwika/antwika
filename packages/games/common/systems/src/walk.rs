@@ -32,6 +32,8 @@ impl CpuKernel for Walk {
                 .and_then(|target| grid.route(at, |tile| reached(&grid, tile, target)))
                 .map(|(step, _)| step);
             step.into_iter().for_each(|(x, y)| {
+                (walker.step_x, walker.step_y) =
+                    (x.saturating_sub(walker.x), y.saturating_sub(walker.y));
                 (walker.x, walker.y, walker.wait) = (x, y, walker.period);
             });
             walker.write(value);
@@ -59,6 +61,7 @@ mod tests {
                 y,
                 period: 3,
                 wait,
+                ..Walker::default()
             }
             .to_words()
         };
@@ -98,6 +101,8 @@ mod tests {
         };
         assert_eq!(at(0), ((0, 0), 3), "beside the rock");
         assert_eq!(at(1), ((0, 1), 3), "round the rock");
+        let stepped = Walker::read(writes[0].get(1).unwrap());
+        assert_eq!((stepped.step_x, stepped.step_y), (0, 1), "down");
         assert_eq!(at(2), ((0, 0), 1), "still waiting");
         assert_eq!(at(3), ((0, 0), 0));
         assert_eq!(at(4), ((0, 2), 0));

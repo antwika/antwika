@@ -1,2 +1,7 @@
-// Where an entity is drawn, in tiles.
-(name: "Position", version: 1, fields: [(name: "x", kind: I32), (name: "y", kind: I32)])
+// Where an entity is drawn: its tile, and how far from that tile, in
+// tiles as fixed point, a renderer may draw it, so that a thing between
+// tiles is drawn between them (D-74). Only the place system writes it.
+(name: "Position", version: 2, fields: [
+    (name: "x", kind: I32), (name: "y", kind: I32),
+    (name: "dx", kind: Fx), (name: "dy", kind: Fx),
+])

@@ -52,10 +52,7 @@ fn mover(tile: (i32, i32), (w, h): (Fx, Fx)) -> Vec<(u32, Vec<u32>)> {
         pull: GRAVITY,
         max: MAX_FALL,
     };
-    let at = Position {
-        x: tile.0,
-        y: tile.1,
-    };
+    let at = Position::at(tile.0, tile.1);
     vec![
         (MOTOR_S, Motor::default().to_words()),
         (BODY_S, body.to_words()),

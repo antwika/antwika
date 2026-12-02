@@ -87,7 +87,7 @@ fn serve((at, length): (Tile, i32), random: u32) -> Vec<(u32, Vec<u32>)> {
         (VELOCITY_S, velocity.to_words()),
         (CONTACT_S, Contact::default().to_words()),
         (BOUNCY_S, vec![]),
-        (POSITION_S, Position { x, y }.to_words()),
+        (POSITION_S, Position::at(x, y).to_words()),
     ]
 }
 
@@ -106,7 +106,7 @@ fn new_wall([columns, rows, left, top, step, brick_width]: [i32; 6]) -> Vec<Plug
                 h: 1,
             };
             commands.push(PluginCommand::Spawn(vec![
-                (POSITION_S, Position { x, y }.to_words()),
+                (POSITION_S, Position::at(x, y).to_words()),
                 (BRICK_S, vec![]),
                 (TILE_S, Tile { x, y }.to_words()),
                 (SOLID_S, vec![]),

@@ -161,7 +161,7 @@ impl CpuKernel for CastleDefense {
                         (TOWER, Tower { cooldown: 0 }.to_words()),
                         (TILE, cursor_at.to_words()),
                         (SOLID_S, vec![]),
-                        (POSITION_S, Position { x, y }.to_words()),
+                        (POSITION_S, Position::at(x, y).to_words()),
                     ]));
                 }
             }
@@ -224,10 +224,7 @@ impl CpuKernel for CastleDefense {
                     w: Fx::ZERO,
                     h: Fx::ZERO,
                 };
-                let at = Position {
-                    x: from.x,
-                    y: from.y,
-                };
+                let at = Position::at(from.x, from.y);
                 commands.push(PluginCommand::Spawn(vec![
                     (BOLT, bolt.to_words()),
                     (MOTOR, Motor::default().to_words()),
@@ -334,6 +331,7 @@ impl CpuKernel for CastleDefense {
                 y,
                 period,
                 wait: period,
+                ..Walker::default()
             };
             let goal = Destination {
                 x: keep.x,
@@ -342,7 +340,7 @@ impl CpuKernel for CastleDefense {
             };
             commands.push(PluginCommand::Spawn(vec![
                 (ENEMY, enemy.to_words()),
-                (POSITION_S, Position { x, y }.to_words()),
+                (POSITION_S, Position::at(x, y).to_words()),
                 (WALKER_S, walker.to_words()),
                 (DESTINATION_S, goal.to_words()),
             ]));

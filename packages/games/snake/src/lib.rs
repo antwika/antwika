@@ -106,7 +106,7 @@ impl CpuKernel for Snake {
                     commands.push(PluginCommand::Spawn(vec![
                         (1, at.to_words()),
                         (2, Segment { order: head.steps }.to_words()),
-                        (3, Position { x: at.x, y: at.y }.to_words()),
+                        (3, Position::at(at.x, at.y).to_words()),
                     ]));
                     head.steps = head.steps.saturating_add(1);
                     let left = at;

@@ -251,14 +251,7 @@ impl CpuKernel for Tasks {
                                     }
                                     .to_words(),
                                 ),
-                                (
-                                    SPAWN_POSITION,
-                                    Position {
-                                        x: tile.0,
-                                        y: tile.1,
-                                    }
-                                    .to_words(),
-                                ),
+                                (SPAWN_POSITION, Position::at(tile.0, tile.1).to_words()),
                             ]));
                         }
                     }

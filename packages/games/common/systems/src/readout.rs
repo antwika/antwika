@@ -60,7 +60,11 @@ mod tests {
             column(Number::WORDS as u32, &[(0, &number(1, 42))]),
             column(
                 Position::WORDS as u32,
-                &[(1, &[4, 0]), (2, &[5, 0]), (3, &[9, 0])],
+                &[
+                    (1, &Position::at(4, 0).to_words()),
+                    (2, &Position::at(5, 0).to_words()),
+                    (3, &Position::at(9, 0).to_words()),
+                ],
             ),
         ];
         let glyph = |source| Readout { source, glyph: 0 }.to_words();
