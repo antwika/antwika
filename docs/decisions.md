@@ -1260,6 +1260,38 @@ above; the ones that change a decision say so.
   restored. Solid things are still read whole each tick, as is the
   chunks' column, if only to compare it.
 
+### D-88 Air, wings and falling
+
+- **Date:** 2026-12-02
+- **Decision:** Ground can have air, where a tile has no floor, and a
+  body moves by a gait: on foot or on wings.
+  - **Air** is a layer of bits shaped like a chunk, one entity a chunk
+    with any. A tile of air is open to the tile below it: a shaft, a
+    chasm, the sky. Ground with no Air has a floor everywhere, as
+    before; air just above something solid is no drop.
+  - **Wings.** A body with two or more Wing parts flies. It may stop
+    over air and fly straight up and down through it, and each step
+    flown is twice the exertion of one walked, unless a `flap` setting
+    says otherwise. Any other body walks.
+  - **Falling.** A walker over air with open ground below falls a level
+    a tick, whatever it was doing and however it got there, until it
+    lands, waiting a `fall` setting each time, and leaves its way. It
+    never steps onto air of its own accord.
+  - **Finding the way** is the same for both gaits (D-87), from steps
+    that differ: walk keeps an atlas for each gait it sees used. On
+    wings a chunk has more gates: the middle of each patch of it from
+    which it can fly down, and of each from which it can fly up. A
+    flier goes straight up or down a column of air without searching.
+- **Why:** The owner asked whether creatures with wings could find
+  their way, and asked that walkers stepping or pushed into air fall.
+- **Consequence:** A test sends a hundred and fifty fliers across
+  sixteen levels of sky with islands of rock in it, and thirty walkers
+  along the floor below, and every one arrives; another follows fliers
+  across that sky charting each chunk once and searching only a few
+  hundred regions and gates a plan. Falling does no harm yet, and
+  nothing yet pushes a body. A fall moves a walker a level a tick and
+  is drawn as a jump from level to level.
+
 ## Open questions
 
 - **The license** (D-33).
