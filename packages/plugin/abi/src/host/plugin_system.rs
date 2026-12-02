@@ -87,11 +87,29 @@ fn to_command(command: PluginCommand, write_ids: &[u32]) -> Option<Command> {
             component: id(write)?,
             value,
         },
-        PluginCommand::Spawn(components) => Command::Spawn(
-            components
+        // A plugin knows its writes, not the world's ids: the world wants
+        // a spawn's components in id order.
+        PluginCommand::Spawn(components) => {
+            let mut components = components
                 .into_iter()
                 .map(|(write, value)| Some((id(write)?, value)))
-                .collect::<Option<Vec<_>>>()?,
-        ),
+                .collect::<Option<Vec<_>>>()?;
+            components.sort_by_key(|(id, _)| *id);
+            Command::Spawn(components)
+        }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_spawn_lists_its_components_in_world_order() {
+        let spawn = PluginCommand::Spawn(vec![(0, vec![1]), (1, vec![])]);
+        assert_eq!(
+            to_command(spawn, &[7, 3]),
+            Some(Command::Spawn(vec![(3, vec![]), (7, vec![1])]))
+        );
+    }
 }
