@@ -155,6 +155,7 @@ cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 | Zoom | Mouse wheel, or `+` and `-` |
 | Fit the world on screen | Home |
 | Show the level below or above | `>` and `<` |
+| Show a character's sheet, or close it | Click it; click elsewhere or Escape |
 | Pause and resume | Space |
 | Step one tick | `.` while paused |
 | Speed down and up | `[` and `]` |
@@ -163,7 +164,7 @@ cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 | Replay from the save and compare | `F10` |
 | Reload the system plugins | `F6` |
 | Reload the engine and composition | `F7` |
-| Quit | Escape |
+| Quit | Escape, with no sheet open |
 
 ## Web
 

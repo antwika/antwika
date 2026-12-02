@@ -1416,6 +1416,40 @@ above; the ones that change a decision say so.
   kinds, not words: there is no log of what was said yet, for want of a
   place to show text.
 
+### D-93 Character sheets: click a character to see what it is
+
+- **Date:** 2026-12-02
+- **Decision:** A player clicks a character to open its sheet, a panel
+  at the right of the screen, kept up to date as the world runs.
+  - **An overlay.** The renderer draws boxes and text over the world in
+    screen pixels, in a small five-by-seven font of its own, so every
+    game, on the desktop and on the web, can show text.
+  - **Picking.** A press and release that hardly moves is a click. A
+    click picks the first entity on that tile of the level shown with a
+    component the game's sheet names; elsewhere it picks nothing.
+    Escape puts a sheet away, and quits only when none is open. A gold
+    frame marks what is picked.
+  - **The sheet is data.** A game's appearance may list, under
+    `inspect`, what can be picked, how things are named, and the sheet's
+    sections: lines of the character's own fields; its parts, or only
+    those hurt; what its parts hold and what is inside that; and the
+    entities that name it in a field, newest first, as feelings for
+    others, what it heard and what it said. A field shows its number, a
+    word for it, or the name of the entity it names. The shell reads the
+    world by those names alone and knows nothing of dwarves.
+  - **Names.** Dwarves and the trader have a Name, an index into names
+    the colony's appearance lists: Dorna, Brakk, Helvi, Torgun, Masa and
+    Odelia.
+- **Why:** The owner wants players to be able to look at their
+  characters in the game: their vitals, health, relations, what they
+  carry, what they are doing, and their talk.
+- **Consequence:** Any game can have sheets by writing them into its
+  appearance. Sheets are read anew each frame, which is cheap for a
+  colony and would want care for one entity among millions. The panel
+  covers part of the world, and a sheet longer than the screen is cut
+  off. There is no log of past talk beyond what is still heard or
+  lingering.
+
 ## Open questions
 
 - **The license** (D-33).
