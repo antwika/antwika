@@ -1018,6 +1018,35 @@ above; the ones that change a decision say so.
   conserved field copies the world beforehand, to restore it should the
   law be broken.
 
+### D-80 Water and rest as the body's own, and feeding the fallen
+
+- **Date:** 2026-12-02
+- **Decision:** Thirst and tiredness stop being counters, as hunger did
+  (D-79), and a dwarf can feed another.
+  - **Water** is conserved like energy. Bodies, pools and the earth's
+    groundwater hold it; a shared `water` system, its only writer,
+    moves it: a body sweats it into the earth, a body whose mind asks
+    it to Drink from a source beside it, with its mouth free, takes a
+    sip a tick, and a pool seeps full again from the earth. Energy and
+    water move through one shared helper that never makes or loses
+    any.
+  - **Rest** is a body's state, written only by a shared `rest`
+    system: it runs down awake and comes back asleep. A body sleeps
+    when its mind asks it to Lie down, or wherever it stands when it
+    has none left, and wakes rested. A sleeping body does not walk.
+  - **In the colony** the Needs component and system go. A dwarf is
+    thirsty below half its water and goes to the fullest pool tile it
+    can see, tired below three tenths of its rest and goes to a bed.
+    The pool marker is now Pool, as Water names the quantity. A dwarf
+    at work that sees another lying spent, nobody yet feeding it, takes
+    up a mushroom, carries it over and puts it in the other's mouth;
+    the other eats and gets up.
+- **Why:** The owner asked for the remaining tasks of D-79: thirst and
+  tiredness made physical, and the fallen fed.
+- **Consequence:** A pool tile drinks dry if every dwarf uses it; the
+  dwarves spread over the tiles by choosing the fullest. A dwarf
+  nobody can see, or none can feed, stays where it fell.
+
 ## Open questions
 
 - **The license** (D-33).
