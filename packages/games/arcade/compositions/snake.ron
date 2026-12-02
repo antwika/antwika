@@ -2,8 +2,8 @@
 (
     name: "snake",
     plugins: ["arcade_input", "arcade_snake"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/snake.appearance.ron"),
     world: "../data/worlds/snake.ron",
     ticks_per_second: 60,

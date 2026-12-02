@@ -171,8 +171,8 @@ world, tick rate, seed, and each system's placement and configuration:
 Composition(
     name: "logic-clock",
     plugins: ["logic_gates_nand", "logic_gates_segment_display"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/appearance.ron"),
     world: "../data/worlds/clock-grid.ron",
     ticks_per_second: 60,

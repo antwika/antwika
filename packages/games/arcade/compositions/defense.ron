@@ -3,8 +3,8 @@
 (
     name: "defense",
     plugins: ["arcade_defense"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/defense.appearance.ron"),
     world: "../data/worlds/defense.ron",
     ticks_per_second: 60,

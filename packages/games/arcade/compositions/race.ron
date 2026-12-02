@@ -4,8 +4,8 @@
 (
     name: "race",
     plugins: ["arcade_input", "arcade_race"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/race.appearance.ron"),
     world: "../data/worlds/race.ron",
     ticks_per_second: 60,

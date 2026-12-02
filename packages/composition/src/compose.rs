@@ -86,6 +86,20 @@ fn ron_files(data: &dyn DataSource, dir: &str) -> Result<Vec<String>, ComposeErr
         .collect())
 }
 
+/// The `.ron` files of every folder in `dirs`, relative to the
+/// composition at `path`, folder by folder.
+fn folders(
+    data: &dyn DataSource,
+    path: &str,
+    dirs: &[String],
+) -> Result<Vec<String>, ComposeError> {
+    let mut files = Vec::new();
+    for dir in dirs {
+        files.extend(ron_files(data, &resolve(path, dir))?);
+    }
+    Ok(files)
+}
+
 /// Reads the composition at `path` and its schemas, templates and world,
 /// and builds tick 0. Plugins are not loaded: whoever runs the instance
 /// loads the ones the manifest names, and the engine checks them.
@@ -95,9 +109,8 @@ fn ron_files(data: &dyn DataSource, dir: &str) -> Result<Vec<String>, ComposeErr
 /// See [`ComposeError`].
 pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manifest), ComposeError> {
     let composition: Composition = parse(data, path)?;
-    let schema_dir = resolve(path, &composition.schemas);
     let mut schemas: Vec<ComponentSchema> = Vec::new();
-    for file in ron_files(data, &schema_dir)? {
+    for file in folders(data, path, &composition.schemas)? {
         let bytes = data.read(&file).map_err(ComposeError::Data)?;
         let text = String::from_utf8_lossy(&bytes);
         let schema = antwika_schema::parse_schema(&text).map_err(|error| ComposeError::Parse {
@@ -106,7 +119,7 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
         })?;
         schemas.push(schema);
     }
-    let mut templates: Vec<Template> = ron_files(data, &resolve(path, &composition.templates))?
+    let mut templates: Vec<Template> = folders(data, path, &composition.templates)?
         .iter()
         .map(|file| parse(data, file))
         .collect::<Result<_, _>>()?;

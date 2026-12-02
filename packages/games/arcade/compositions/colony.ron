@@ -2,8 +2,8 @@
 (
     name: "colony",
     plugins: ["arcade_colony"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/colony.appearance.ron"),
     world: "../data/worlds/colony.ron",
     ticks_per_second: 60,

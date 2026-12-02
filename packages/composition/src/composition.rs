@@ -11,10 +11,11 @@ pub struct Composition {
     pub name: String,
     /// The plugins to load, by name.
     pub plugins: Vec<String>,
-    /// The folder of component schema files.
-    pub schemas: String,
-    /// The folder of template files.
-    pub templates: String,
+    /// The folders of component schema files: shared ones first, then
+    /// the game's own.
+    pub schemas: Vec<String>,
+    /// The folders of template files, likewise.
+    pub templates: Vec<String>,
     /// The world file: the root template.
     pub world: String,
     /// The appearance file, for drawing; it names the tileset.

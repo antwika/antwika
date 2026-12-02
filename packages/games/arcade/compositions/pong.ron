@@ -3,8 +3,8 @@
 (
     name: "pong",
     plugins: ["arcade_input", "arcade_pong"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/pong.appearance.ron"),
     world: "../data/worlds/pong.ron",
     ticks_per_second: 60,

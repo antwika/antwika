@@ -2,8 +2,8 @@
 (
     name: "idle",
     plugins: ["arcade_idle"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/idle.appearance.ron"),
     world: "../data/worlds/idle.ron",
     ticks_per_second: 60,

@@ -3,8 +3,8 @@
 (
     name: "gems",
     plugins: ["arcade_gems"],
-    schemas: "../data/schemas",
-    templates: "../data/templates",
+    schemas: ["../data/schemas"],
+    templates: ["../data/templates"],
     appearance: Some("../data/gems.appearance.ron"),
     world: "../data/worlds/gems.ron",
     ticks_per_second: 60,

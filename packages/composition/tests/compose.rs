@@ -149,3 +149,24 @@ fn input_maps_are_read_in_order_under_the_composition_s_own_keys() {
             .starts_with("game/data/b.ron")
     );
 }
+
+#[test]
+fn schemas_come_from_every_folder_listed() {
+    let composition = std::str::from_utf8(
+        &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION).unwrap(),
+    )
+    .unwrap()
+    .replace(
+        "schemas: [\"../data/schemas\"]",
+        "schemas: [\"../data/schemas\", \"../more\"]",
+    );
+    let data = data()
+        .with(COMPOSITION, composition.as_bytes().to_vec())
+        .with(
+            "game/more/extra.ron",
+            b"(name: \"Extra\", version: 1, fields: [])".to_vec(),
+        );
+    let (world, _) = compose_world(COMPOSITION, &data).unwrap();
+    assert!(world.component_id("Extra").is_some());
+    assert!(world.component_id("NandOut").is_some());
+}
