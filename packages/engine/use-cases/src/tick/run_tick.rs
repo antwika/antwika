@@ -35,12 +35,23 @@ pub fn tick(
     if schedule.schemas != world.schemas() {
         return Err(TickError::ScheduleMismatch);
     }
-    // Each system's copy of its columns; a merged component's starts
-    // with the values that change nothing (D-71).
+    // The systems that run this tick; the others copy nothing and run
+    // nothing (D-97).
+    let due: Vec<bool> = schedule
+        .systems
+        .iter()
+        .map(|scheduled| scheduled.config.runs_at(world.tick()))
+        .collect();
+    // Each running system's copy of its columns; a merged component's
+    // starts with the values that change nothing (D-71).
     let mut columns: Vec<Vec<(u32, SparseSet)>> = schedule
         .systems
         .iter()
-        .map(|scheduled| {
+        .zip(&due)
+        .map(|(scheduled, &due)| {
+            if !due {
+                return Vec::new();
+            }
             scheduled
                 .writes
                 .iter()
@@ -89,7 +100,11 @@ pub fn tick(
                 .iter()
                 .zip(&reads)
                 .zip(writes)
-                .map(|((scheduled, reads), writes)| context.start(scope, scheduled, reads, writes))
+                .zip(&due)
+                .filter(|(_, due)| **due)
+                .map(|(((scheduled, reads), writes), _)| {
+                    context.start(scope, scheduled, reads, writes)
+                })
                 .collect();
             pending.into_iter().flatten().map(Pending::finish).collect()
         })
@@ -123,6 +138,20 @@ pub fn tick(
             }
             _ => replace(world, id, set),
         }
+    }
+    // A merged component none of whose writers ran this tick holds no
+    // contributions: the values that change nothing.
+    let resting: BTreeMap<u32, &[u32]> = schedule
+        .systems
+        .iter()
+        .flat_map(|scheduled| scheduled.writes.iter().zip(&scheduled.merges))
+        .filter(|(id, merge)| !merge.is_empty() && !contributions.contains_key(id))
+        .map(|(&id, merge)| (id, merge.as_slice()))
+        .collect();
+    for (id, merge) in resting {
+        let mut set = world.sets()[index(id)].clone();
+        fill_identity(&mut set, merge);
+        replace(world, id, set);
     }
     for (id, (first, others)) in contributions {
         let codes = world.schemas()[index(id)].word_merges();

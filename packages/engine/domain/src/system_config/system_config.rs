@@ -42,6 +42,22 @@ pub struct SystemConfig {
     pub config: std::collections::BTreeMap<String, i64>,
 }
 
+impl SystemConfig {
+    /// Whether the system runs at `tick` (D-97). Two settings choose:
+    /// `every`, the ticks between runs (one or less runs it every tick),
+    /// and `phase`, the tick of each period it runs at. Only the tick
+    /// decides, so the result is the same however the world is shown.
+    #[must_use]
+    pub fn runs_at(&self, tick: u64) -> bool {
+        let setting = |key: &str| self.config.get(key).copied().unwrap_or(0);
+        let Ok(every @ 2..) = u64::try_from(setting("every")) else {
+            return true;
+        };
+        let phase = setting("phase").rem_euclid(i64::try_from(every).unwrap_or(i64::MAX));
+        tick.checked_rem(every) == Some(phase.cast_unsigned())
+    }
+}
+
 impl Placement {
     /// The number written to snapshots.
     #[must_use]
@@ -96,5 +112,27 @@ mod tests {
         for threads in [Threads::Auto, Threads::Count(0), Threads::Count(8)] {
             assert_eq!(Threads::from_code(threads.code()), threads);
         }
+    }
+
+    #[test]
+    fn runs_every_so_many_ticks_at_its_phase() {
+        let config = |settings: &[(&str, i64)]| SystemConfig {
+            config: settings
+                .iter()
+                .map(|&(key, value)| (key.to_string(), value))
+                .collect(),
+            ..SystemConfig::default()
+        };
+        let runs = |config: &SystemConfig| {
+            (0..8)
+                .filter(|&tick| config.runs_at(tick))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(runs(&config(&[])), (0..8).collect::<Vec<_>>());
+        assert_eq!(runs(&config(&[("every", 1)])).len(), 8);
+        assert_eq!(runs(&config(&[("every", -3)])).len(), 8);
+        assert_eq!(runs(&config(&[("every", 3)])), [0, 3, 6]);
+        assert_eq!(runs(&config(&[("every", 3), ("phase", 4)])), [1, 4, 7]);
+        assert_eq!(runs(&config(&[("every", 3), ("phase", -1)])), [2, 5]);
     }
 }

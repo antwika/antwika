@@ -346,3 +346,52 @@ fn a_tick_that_makes_or_loses_a_conserved_quantity_fails() {
     );
     assert_eq!(changed, world, "left as it was");
 }
+
+#[test]
+fn systems_run_every_so_many_ticks_and_rest_in_between() {
+    use antwika_domain::schema::{ComponentSchema, FieldSchema, Merge};
+    let push = ComponentSchema {
+        name: "Push".into(),
+        version: 1,
+        fields: vec![FieldSchema {
+            name: "x".into(),
+            kind: FieldKind::U32,
+            merge: Some(Merge::Sum),
+            conserved: false,
+        }],
+    };
+    let mut world = World::new(vec![push, schema("Tally", &[FieldKind::U32])], 0).unwrap();
+    world.spawn(vec![(0, vec![0]), (1, vec![10])]).unwrap();
+    let every = |name: &str, step: i64, every: i64, phase: i64| SystemConfig {
+        name: name.into(),
+        config: BTreeMap::from([
+            ("step".to_string(), step),
+            ("every".to_string(), every),
+            ("phase".to_string(), phase),
+        ]),
+        ..SystemConfig::default()
+    };
+    world
+        .set_systems(vec![
+            every("one", 3, 2, 0),
+            every("two", 4, 3, 1),
+            every("tally", 1, 2, 0),
+        ])
+        .unwrap();
+    let loaded: Vec<Arc<dyn System>> = vec![
+        Arc::new(Counter(descriptor("one", &[], &["Push"], None))),
+        Arc::new(Counter(descriptor("two", &[], &["Push"], None))),
+        Arc::new(Counter(descriptor("tally", &[], &["Tally"], None))),
+    ];
+    let schedule = wire(&world, &loaded).unwrap();
+    let mut pushes = Vec::new();
+    for _ in 0..6 {
+        tick(&mut world, &schedule, None).unwrap();
+        pushes.push(world.set(0).unwrap().values()[0]);
+    }
+    // One pushes on even ticks, two on ticks 1 and 4; on ticks neither
+    // runs, nothing pushes.
+    assert_eq!(pushes, [3, 4, 3, 0, 7, 0]);
+    // The tally kept its count between its runs at ticks 0, 2 and 4.
+    assert_eq!(world.set(1).unwrap().values(), &[13]);
+}

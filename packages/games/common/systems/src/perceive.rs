@@ -1,7 +1,7 @@
 //! Seeing and remembering things (D-78).
 //!
-//! A body with eyes looks round once every `every` ticks, each in its
-//! turn, and sees things within `sight` tiles, across, down and
+//! A body with eyes looks round once every `turns` ticks, each in its
+//! turn (the system itself runs every tick), and sees things within `sight` tiles, across, down and
 //! up through the levels, that neither rock nor anything solid stands
 //! between, nor a floor: a body sees another level only through air
 //! (D-89). It sees things lying there, held there, and, within its
@@ -107,8 +107,8 @@ impl CpuKernel for Perceive {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let sight = i32::try_from(kernel.setting("sight", 6)).unwrap_or(6);
-        // Each body looks round once every `every` ticks, in turn.
-        let every = u64::try_from(kernel.setting("every", 1))
+        // Each body looks round once every `turns` ticks, in turn.
+        let every = u64::try_from(kernel.setting("turns", 1))
             .unwrap_or(1)
             .max(1);
         let now = kernel.tick();
@@ -735,7 +735,7 @@ mod tests {
             Recall::WORDS as u32,
             &[(20, &remembers(0)), (21, &remembers(1))],
         )];
-        let config = Map::from([("sight".to_string(), 6), ("every".to_string(), 2)]);
+        let config = Map::from([("sight".to_string(), 6), ("turns".to_string(), 2)]);
         let commands = run_system(
             system("perceive").as_ref(),
             &reads,
