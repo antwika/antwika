@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Writes the arcade worlds too big to keep by hand: the platformer's
+level and the race track (D-65). Each is drawn as a map, kept as a
+comment at the top of its world file, and written out as entities and
+template instances, a row's run of equal tiles as one repeated
+instance. Edit the map here, not the world file.
+
+Run from the repository root: python3 scripts/worlds.py
+"""
+import math
+
+WORLDS = "packages/games/arcade/data/worlds"
+POSITION = '"Position": {"x": X(0), "y": Y(0)}'
+
+
+def runs(row, joins=None):
+    """A row as (column, tile, length) runs; only tiles in `joins` (all
+    when None) join into runs longer than one."""
+    x = 0
+    while x < len(row):
+        tile, length = row[x], 1
+        while x + length < len(row) and row[x + length] == tile and (joins is None or tile in joins):
+            length += 1
+        yield x, tile, length
+        x += length
+
+
+def repeat(length):
+    return f", repeat: Some((columns: {length}, rows: 1, step: (1, 0)))" if length > 1 else ""
+
+
+def world(name, comment, rows, entities, instances):
+    out = ["// " + line if line else "//" for line in comment] + ["//"]
+    out += ["// " + row for row in rows]
+    out += ["(", f'    name: "{name}",', "    entities: ["]
+    out += ["        " + entity + "," for entity in entities]
+    out += ["    ],", "    instances: ["]
+    out += ["        " + instance + "," for instance in instances]
+    out += ["    ],", ")", ""]
+    return "\n".join(out)
+
+
+def platformer():
+    """The level, 160 by 16: row 0 for the readouts, ground at 14 and 15."""
+    width = 160
+    grid = [["."] * width for _ in range(16)]
+
+    def put(x, y, tile):
+        assert grid[y][x] == ".", (x, y, grid[y][x], tile)
+        grid[y][x] = tile
+
+    def row(x0, x1, y, tile):
+        for x in range(x0, x1 + 1):
+            put(x, y, tile)
+
+    def column(x, height, tile="T"):
+        for y in range(14 - height, 14):
+            put(x, y, tile)
+
+    gaps = [(43, 45), (71, 73), (107, 110)]
+    for x in range(width):
+        if not any(a <= x <= b for a, b in gaps):
+            put(x, 14, "G")
+            put(x, 15, "S")
+    put(3, 13, "@")
+    for x, y in [(4, 2), (26, 3), (38, 2), (62, 3), (79, 2), (98, 3), (118, 2), (138, 3)]:
+        put(x, y, "c")
+    for x in [7, 33, 51, 77, 92, 120, 141]:
+        put(x, 13, "b")
+    for x, tile in zip(range(9, 14), "MCMCM"):
+        put(x, 10, tile)
+    put(10, 9, "o")
+    put(12, 9, "o")
+    put(21, 10, "C")
+    put(19, 13, "e")
+    for x, height in [(27, 1), (28, 2), (29, 3)]:
+        column(x, height)
+    row(31, 35, 10, "o")
+    column(41, 2)
+    row(46, 50, 11, "M")
+    row(46, 47, 10, "o")
+    row(49, 50, 10, "o")
+    put(48, 10, "e")
+    put(55, 13, "e")
+    column(58, 2)
+    column(59, 4)
+    put(65, 13, "e")
+    put(68, 13, "e")
+    row(76, 78, 11, "M")
+    row(76, 78, 10, "o")
+    row(84, 88, 11, "M")
+    row(84, 88, 10, "o")
+    for x, tile in zip(range(82, 86), "MCCM"):
+        put(x, 7, tile)
+    put(81, 13, "e")
+    put(90, 13, "e")
+    for x, height in [(102, 1), (103, 2), (104, 3), (105, 4), (106, 4)]:
+        column(x, height)
+    row(103, 105, 6, "o")
+    for x, tile in zip(range(113, 118), "MCMCM"):
+        put(x, 10, tile)
+    put(117, 13, "e")
+    put(124, 13, "e")
+    row(122, 125, 10, "o")
+    for x, height in [(130, 1), (131, 2), (132, 3), (133, 3), (134, 3), (135, 2), (136, 1)]:
+        column(x, height)
+    row(131, 135, 8, "o")
+    for y in range(5, 14):
+        put(150, y, "|")
+    put(150, 4, "p")
+
+    rows = ["".join(r) for r in grid[1:]]
+    blocks = {"G": 0, "S": 1, "M": 2, "C": 3, "T": 5}
+    scenery = {"c": 3, "b": 4}
+    level = f'"Level": {{}}, {POSITION}'
+    entities = [
+        '(id: "keyboard", components: {"Held": {"bits": Int(0)}})',
+        '(id: "game", components: {"Platformer": {}})',
+        f'(id: "coin-icon", at: (1, 0), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
+        f'(id: "heart-icon", at: (8, 0), components: {{"Icon": {{"kind": Int(1)}}, {POSITION}}})',
+        f'(id: "flag-icon", at: (13, 0), components: {{"Icon": {{"kind": Int(2)}}, {POSITION}}})',
+    ]
+    instances = [
+        '(id: "coins", template: "readout", at: (2, 0), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}})',
+        '(id: "lives", template: "readout", at: (9, 0), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}})',
+        '(id: "clears", template: "readout", at: (14, 0), repeat: Some((columns: 3, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(2)}})',
+    ]
+    for i, line in enumerate(rows):
+        y = i + 1
+        for x, tile, length in runs(line, "GSMCTo|"):
+            at = f"at: ({x}, {y}){repeat(length)}"
+            if tile in blocks:
+                instances.append(f'(id: "{tile.lower()}-{x}-{y}", template: "block", {at}, set: {{"Block": {{"kind": Int({blocks[tile]})}}}})')
+            elif tile == "o":
+                instances.append(f'(id: "coins-{x}-{y}", template: "coin", {at})')
+            elif tile in scenery:
+                instances.append(f'(id: "scenery-{x}-{y}", template: "scenery", {at}, set: {{"Icon": {{"kind": Int({scenery[tile]})}}}})')
+            elif tile == "e":
+                entities.append(f'(id: "beetle-{x}", {at}, components: {{"Crawler": {{}}, {level}}})')
+            elif tile == "@":
+                entities.append(f'(id: "hero", {at}, components: {{"Hero": {{}}, {level}}})')
+            elif tile == "|":
+                entities.append(f'(id: "goal-{y}", {at}, components: {{"Goal": {{}}, {level}}})')
+            elif tile == "p":
+                entities.append(f'(id: "pennant", {at}, components: {{"Goal": {{}}, "Icon": {{"kind": Int(5)}}, {level}}})')
+            else:
+                assert tile == ".", tile
+    comment = [
+        f"The platformer's level, {width} tiles wide, made from this map: G grass, S soil,",
+        "M masonry, C crates, T stone, o coins, e beetles, @ the hero, | and p",
+        "the goal, c clouds, b bushes. Row 0 is for the readouts.",
+    ]
+    return world("platformer", comment, rows, entities, instances)
+
+
+def race():
+    """The track, 48 by 27, and a row of readouts below it: the road is
+    within ROAD of a closed racing line, with barriers around it."""
+    width, height = 48, 27
+    line = [(10, 5), (37, 5), (42, 10), (42, 19), (38, 23), (32, 23), (27, 14), (19, 14), (14, 23), (10, 23), (5, 18), (5, 10)]
+    road, barrier, finish_x = 2.4, 3.4, 14
+
+    def segment(p, a, b):
+        (ax, ay), (bx, by), (px, py) = a, b, p
+        dx, dy = bx - ax, by - ay
+        t = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+        return math.hypot(px - ax - t * dx, py - ay - t * dy)
+
+    def distance(p):
+        return min(segment(p, line[i], line[(i + 1) % len(line)]) for i in range(len(line)))
+
+    grid = [["."] * width for _ in range(height)]
+    for y in range(height):
+        for x in range(width):
+            d = distance((x + 0.5, y + 0.5))
+            if d <= road:
+                grid[y][x] = "F" if x == finish_x and y < 10 else "#"
+            elif d <= barrier:
+                grid[y][x] = "B"
+    # Waypoints: the line in pieces of at most 4 tiles, from just past
+    # the finish line round to it.
+    points = []
+    for i in range(len(line)):
+        a, b = line[i], line[(i + 1) % len(line)]
+        n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 4))
+        points += [(round(a[0] + (b[0] - a[0]) * k / n), round(a[1] + (b[1] - a[1]) * k / n)) for k in range(n)]
+    first = next(i for i, (x, y) in enumerate(points) if y == 5 and x > finish_x)
+    points = points[first:] + points[:first]
+    points = [(x, y) for x, y in points if not (y == 5 and finish_x - 4 < x <= finish_x)]
+    points.append((finish_x, 5))
+    for x, y in points:
+        assert grid[y][x] in "#F", (x, y)
+    trees = [(x, y) for y in range(1, 26, 4) for x in range(1 + (y // 4) % 2 * 2, 47, 5) if distance((x + 0.5, y + 0.5)) > 4.2]
+    for x, y in trees:
+        assert grid[y][x] == ".", (x, y, grid[y][x])
+        grid[y][x] = "t"
+    cars, drivers = [(12, 4), (12, 6), (10, 4), (10, 6)], [1, 2, 0, 3]
+    for x, y in cars:
+        assert grid[y][x] == "#"
+
+    rows = ["".join(r) for r in grid]
+    entities = [
+        '(id: "keyboard", components: {"Held": {"bits": Int(0)}})',
+        '(id: "race", components: {"Race": {"laps": Int(3)}})',
+        f'(id: "clock", at: (1, 27), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
+        f'(id: "lap", at: (8, 27), components: {{"Icon": {{"kind": Int(1)}}, {POSITION}}})',
+        f'(id: "place", at: (13, 27), components: {{"Icon": {{"kind": Int(2)}}, {POSITION}}})',
+    ]
+    entities += [f'(id: "lamp-{i}", at: ({22 + i}, 27), components: {{"Lamp": {{"index": Int({i})}}, {POSITION}}})' for i in range(3)]
+    entities += [f'(id: "car-{i}", at: ({x}, {y}), components: {{"Car": {{"driver": Int({d})}}, "Level": {{}}, {POSITION}}})'
+                 for i, ((x, y), d) in enumerate(zip(cars, drivers))]
+    entities += [f'(id: "waypoint-{i}", at: ({x}, {y}), components: {{"Waypoint": {{"order": Int({i})}}, {POSITION}}})' for i, (x, y) in enumerate(points)]
+    entities += [f'(id: "tree-{i}", at: ({x}, {y}), components: {{"Ground": {{"kind": Int(2)}}, {POSITION}}})' for i, (x, y) in enumerate(trees)]
+    instances = [
+        '(id: "time", template: "readout", at: (2, 27), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}})',
+        '(id: "laps", template: "readout", at: (9, 27), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}})',
+        '(id: "standing", template: "readout", at: (14, 27), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(2)}})',
+    ]
+    for y, row in enumerate(rows):
+        for x, tile, length in runs(row):
+            at = f"at: ({x}, {y}){repeat(length)}"
+            if tile == ".":
+                instances.append(f'(id: "grass-{x}-{y}", template: "ground", {at})')
+            elif tile == "F":
+                instances.append(f'(id: "finish-{x}-{y}", template: "ground", {at}, set: {{"Ground": {{"kind": Int(1)}}}})')
+            elif tile == "B":
+                instances.append(f'(id: "barrier-{x}-{y}", template: "wall", {at})')
+    comment = [
+        f"The race track, {width} by {height}: . grass, # tarmac, F the finish line, B barriers,",
+        "t trees.",
+        "The racing line runs clockwise through " + ", ".join(f"({x}, {y})" for x, y in line) + ";",
+        "waypoints split it into pieces. The cars start behind the finish line;",
+        "the player's is the third. Below the track: time, lap, place and the",
+        "start lights.",
+    ]
+    return world("race", comment, rows, entities, instances)
+
+
+def main():
+    for name, make in [("platformer", platformer), ("race", race)]:
+        with open(f"{WORLDS}/{name}.ron", "w") as file:
+            file.write(make())
+
+
+if __name__ == "__main__":
+    main()

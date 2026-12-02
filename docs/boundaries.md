@@ -99,7 +99,7 @@ packages/
       compositions/    single-clock.ron, logic-clock.ron
       components/      generated component types
       systems/         nand/  segment-display/
-scripts/       tileset.py
+scripts/       tileset.py, and worlds.py for the arcade worlds drawn as maps
 xtask/
 docs/
 ```
