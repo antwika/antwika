@@ -597,3 +597,43 @@ fn what_systems_keep_between_ticks_never_changes_what_happens() {
     let mined = values(&kept, "Colony")[0].1[0];
     assert!(mined > 0, "the ground changed under the cache");
 }
+
+#[test]
+fn a_long_run_keeps_the_colony_alive_and_its_money_moving() {
+    // Over three minutes of the colony, looked at every ten seconds.
+    let (mut world, schedule) = start("colony", None);
+    let dwarves: Vec<u32> = values(&world, "Dwarf")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let (till, _) = stall(&world);
+    let mut spent_before: Vec<u32> = Vec::new();
+    let mut paid = 0;
+    for _ in 0..20 {
+        world = run(world, &schedule, vec![], 600);
+        // No dwarf lies spent at two looks running: it is fed or eats.
+        let spent: Vec<u32> = energies(&world)
+            .iter()
+            .zip(&dwarves)
+            .filter(|(energy, _)| **energy == 0)
+            .map(|(_, &dwarf)| dwarf)
+            .collect();
+        assert!(
+            spent.iter().all(|dwarf| !spent_before.contains(dwarf)),
+            "{spent:?} still spent at tick {}",
+            world.tick()
+        );
+        spent_before = spent;
+        // Coins are neither made nor lost: ten a dwarf, and what was dug.
+        let dug = values(&world, "Colony")[0].1[1];
+        assert_eq!(count(&world, "Coin"), 10 * dwarves.len() + dug as usize);
+        paid = paid.max(attached_to(&world, "Coin", till, 3));
+    }
+    assert!(paid > 0, "nobody ever bought a meal");
+    // Their moods are not all at the bottom.
+    let moods: Vec<i32> = values(&world, "Mood")
+        .iter()
+        .map(|(_, mood)| mood[0] as i32)
+        .collect();
+    assert!(moods.iter().any(|&mood| mood > -500), "{moods:?}");
+}
