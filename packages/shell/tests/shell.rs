@@ -638,3 +638,127 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     );
     assert!(!controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
 }
+
+#[test]
+fn a_player_plays_the_colony_on_screens_large_and_small() {
+    let _gpu = gpu();
+    // What the window does, frame by frame: time passes, the player
+    // drags, zooms, looks a level down and back, clicks on dwarves and
+    // reads their sheets, scrolls them and puts them away.
+    let host = || {
+        StaticHost::new()
+            .with("common_systems", common_systems::descriptor)
+            .with("game_colony", game_colony::descriptor)
+    };
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    for screen in [(1280, 720), (390, 844), (640, 360)] {
+        let dir = tempfile::tempdir().unwrap();
+        let session = session_at(colony, dir.path(), host());
+        let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+        let (device, queue) = antwika_render_wgpu::headless().unwrap();
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut view = View::new(
+            device.clone(),
+            queue,
+            format,
+            &assets,
+            session.world(),
+            screen,
+        )
+        .unwrap();
+        let mut controls = Controls::new(session);
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: screen.0,
+                height: screen.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let size = (screen.0 as f32, screen.1 as f32);
+        let mut pointer = Pointer::default();
+        let mut sheets = 0;
+        for frame in 0..400u32 {
+            controls.session.advance(Duration::from_millis(16)).unwrap();
+            // Over the screen in a slow sweep, now and then clicking.
+            let at = (
+                (frame * 37 % screen.0) as f32,
+                (frame * 53 % screen.1) as f32,
+            );
+            let mut inputs: Vec<Input> = pointer.moved(at).into_iter().collect();
+            match frame % 50 {
+                5 => pointer.press(),
+                6 => inputs.extend(pointer.release()),
+                10 => inputs.push(Input::Wheel { lines: 1.0, at }),
+                20 => {
+                    pointer.press();
+                    inputs.extend(pointer.moved((at.0 + 30.0, at.1 + 10.0)));
+                    inputs.extend(pointer.release());
+                }
+                30 => inputs.push(Input::Key(KeyName::Char(">".into()))),
+                31 => inputs.push(Input::Key(KeyName::Char("<".into()))),
+                40 => inputs.push(Input::Key(KeyName::Home)),
+                _ => {}
+            }
+            // Every so often, straight onto a dwarf.
+            if frame % 100 == 45 {
+                let walker = &values_of(controls.session.world(), "Walker")[0];
+                let camera = view.camera;
+                let tile = (walker[0] as f32 + 0.5, walker[1] as f32 + 0.5);
+                let pixel = (
+                    (tile.0 - camera.center.0) * camera.zoom + size.0 / 2.0,
+                    (tile.1 - camera.center.1) * camera.zoom + size.1 / 2.0,
+                );
+                inputs.push(Input::Click(pixel));
+            }
+            for input in inputs {
+                assert!(controls.handle(input, &mut view, screen));
+            }
+            view.draw(
+                controls.session.world(),
+                &target.create_view(&Default::default()),
+                screen,
+                controls.session.blend(),
+            );
+            if let Some(panel) = view.panel() {
+                sheets += 1;
+                // The sheet is always wholly on the screen.
+                let frame = panel.frame;
+                assert!(
+                    frame.x >= 0.0
+                        && frame.y >= 0.0
+                        && frame.x + frame.w <= size.0
+                        && frame.y + frame.h <= size.1
+                );
+                // Scrolled over, and now and then put away.
+                let inside = (frame.x + frame.w / 2.0, frame.y + frame.h / 2.0);
+                assert!(controls.handle(
+                    Input::Wheel {
+                        lines: -1.0,
+                        at: inside
+                    },
+                    &mut view,
+                    screen
+                ));
+            }
+            if frame % 100 == 90 {
+                assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
+            }
+        }
+        assert!(controls.session.world().tick() > 300, "time passed");
+        assert!(sheets > 0, "a sheet was opened on {screen:?}");
+    }
+}
+
+/// The values of a component, slot by slot.
+fn values_of(world: &antwika_domain::world::World, component: &str) -> Vec<Vec<u32>> {
+    let set = world.set(world.component_id(component).unwrap()).unwrap();
+    let words = set.words() as usize;
+    set.values().chunks(words).map(<[u32]>::to_vec).collect()
+}
