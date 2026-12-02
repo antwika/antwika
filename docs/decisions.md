@@ -851,6 +851,36 @@ above; the ones that change a decision say so.
   over its whole step. A view that scrolls by whole tiles still moves
   everything it scrolls a tile at a time.
 
+### D-75 An economy in the dwarf colony
+
+- **Date:** 2026-12-02
+- **Decision:** The colony's dwarves earn and spend gold.
+  - **Gold** lies in veins of ore in the rock. Mining an ore tile pays
+    the miner six gold into its own Purse; a miner goes for ore it can
+    reach before plain rock. Each dwarf starts with ten.
+  - **Goods** are meals from a trader's stall. A hungry dwarf that can
+    pay walks to the stall, pays, and eats there; one that cannot eats
+    a mushroom if one has turned up, and otherwise keeps mining.
+  - **The stall** has at most six meals and brings one in every 600
+    ticks. A meal costs three gold with the stall full and two more
+    for each meal short of full, so meals grow dear when dwarves eat
+    faster than the trader brings food. What the stall takes stays in
+    its till.
+
+  The colony's `tasks` pays for meals and notes each purchase in the
+  stall's Sale, a merged sum (D-71) of the meals and gold of the tick;
+  a new `market` system takes the Sale off the stock and into the till,
+  restocks and sets the price. Each stays the one writer of its state:
+  `tasks` of the purses, `market` of the stall. The cave, with its
+  veins, is now drawn as a map in `scripts/worlds.py`.
+- **Why:** The owner asked for an economy: dwarves mine for gold and
+  pay with it for goods.
+- **Consequence:** `tasks` sees the stall's stock and price a tick
+  late, so it counts the meals it sells within a tick itself, and a
+  sale reaches the till the tick after. No gold is made or lost: the
+  purses, the till and the last tick's sale hold what the dwarves
+  started with and all that was mined.
+
 ## Open questions
 
 - **The license** (D-33).
