@@ -1450,6 +1450,39 @@ above; the ones that change a decision say so.
   off. There is no log of past talk beyond what is still heard or
   lingering.
 
+### D-94 A gui that fits any screen
+
+- **Date:** 2026-12-02
+- **Decision:** Panels are laid out by a new crate, `gui`, so that none
+  of them is ever out of reach, whatever the size of the screen.
+  - **Size.** Text is drawn one step larger for every 360 pixels of the
+    screen's shorter side, up to four times, so it reads alike on a
+    phone and a large monitor.
+  - **Place.** On a screen wider than tall a panel stands at the right,
+    at most half the width and no taller than the screen; on one taller
+    than wide it lies along the bottom, the full width and at most half
+    the height. It is always kept within the screen.
+  - **Text** wraps to the panel's width, at spaces where it can and
+    within a word where it must, and what is set in stays set in. What
+    does not fit scrolls, with a bar to show where; titles too long
+    end in an ellipsis. On a screen too small for one character, no
+    text is drawn rather than text off the screen.
+  - **Input.** The wheel or a drag over a panel scrolls it, as a finger
+    would on a touch screen; its `x` box closes it; and whatever is
+    over a panel is the panel's, not the world's.
+  - **Pure.** The crate depends on nothing: it turns a panel and a
+    screen size into boxes and text in pixels, which the shell draws
+    with the renderer's overlay (D-93). The character sheet is its
+    first panel.
+- **Why:** The owner asked for a gui framework that works for various
+  screen sizes, so that nothing is out of reach or past the edge of the
+  screen.
+- **Consequence:** A test lays panels long and short out on screens from
+  a phone's to a large monitor's, and one pixel square, and finds
+  nothing past the edge. The sheet on a phone covers the lower half of
+  the screen. Panels are laid out after they are drawn, so input over a
+  panel answers to where it was last drawn.
+
 ## Open questions
 
 - **The license** (D-33).

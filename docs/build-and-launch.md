@@ -155,7 +155,8 @@ cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 | Zoom | Mouse wheel, or `+` and `-` |
 | Fit the world on screen | Home |
 | Show the level below or above | `>` and `<` |
-| Show a character's sheet, or close it | Click it; click elsewhere or Escape |
+| Show a character's sheet, or close it | Click it; click elsewhere, its `x` or Escape |
+| Scroll a sheet | The wheel, or a drag, over it |
 | Pause and resume | Space |
 | Step one tick | `.` while paused |
 | Speed down and up | `[` and `]` |

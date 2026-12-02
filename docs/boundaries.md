@@ -26,6 +26,7 @@ table drops that prefix.
 | `render-wgpu` | `packages/adapters/render-wgpu` | Scenes, key mips, the camera and the tilemap renderer |
 | `storage-fs` | `packages/adapters/storage-fs` | Files, saves and state textures on disk |
 | `storage-web` | `packages/adapters/storage-web` | Built-in data and in-memory saves in the browser |
+| `gui` | `packages/gui` | Panels laid out to fit any screen, scrolled and closed by input (D-94) |
 | `shell` | `packages/shell` | Session, controls and view, shared by the apps with a screen |
 | `test-kit` | `packages/test-kit` | Running one system, data in memory; dev only |
 | `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
@@ -85,6 +86,7 @@ packages/
   adapters/    compute-wgpu/  render-wgpu/  storage-fs/  storage-web/
   schema/      model/  codegen/
   composition/
+  gui/
   shell/
   test-kit/
   games/
