@@ -527,6 +527,56 @@ above; the ones that change a decision say so.
 - **Consequence:** The host turns a plugin's spawn components into the
   world's component order, so a plugin can list them in its own order.
 
+### D-61 Tiles picked by value, and draw order by rule
+
+- **Date:** 2026-12-02
+- **Decision:** In a dynamic appearance (D-59), a rule may list `values`:
+  the field's value picks the tile, value 0 the first and values past the
+  end the last. Rules listed first are drawn on top of the others, then
+  later slots over earlier ones. A marker rule (no field) needs only its
+  `on` tile.
+- **Why:** Sudoku cells, readout digits and dungeon tiles each take one
+  of many tiles; a cursor has to show over what it points at.
+
+### D-62 Template instances set field values
+
+- **Date:** 2026-12-02
+- **Decision:** A template instance's `set` gives field values, by
+  component, that replace the template's in every entity of the instance
+  that has the component. Naming a component none of them has is an
+  error.
+- **Why:** A row of readout digits is one repeated template; each row
+  shows a different number, so its entities need a different `source`.
+
+### D-63 Sudoku, castle defense, a dungeon generator and an idle game
+
+- **Date:** 2026-12-02
+- **Decision:** Four more prototypes join the arcade package (D-60), each
+  one system plugin reading key presses straight from the tick's input
+  events:
+  - **Sudoku** makes its puzzle from the seed: a solved grid shuffled by
+    digits, rows, columns, bands and stacks, then emptied cell by cell
+    while a solver still finds one solution only. Clashing digits are
+    marked; a solved board turns green.
+  - **Castle defense** sends waves of goblins and, from wave 3, orcs at
+    a castle; the player builds towers that shoot bolts, paid for by
+    kills and time. A fallen castle starts the game over.
+  - **The dungeon generator** runs wave function collapse over 25 tiles
+    (rock, floor, walls, corners, doors, corridors) whose edges must fit,
+    a few cells a tick so it can be watched; a contradiction starts the
+    attempt over.
+  - **The idle game** counts gold in thousandths in two words, with six
+    producers whose prices rise by 15% each.
+
+  Numbers on screen are readout entities, one glyph each, drawn from a
+  pixel font in the tileset; a readout's place is its column.
+- **Why:** The owner asked for these games, to try the engine on
+  puzzles, simulation and generation.
+- **Consequence:** Presses in one tick reach a system in order of kind,
+  not of pressing (D-13), which a player does not notice at 60 ticks a
+  second. Unreachable dungeon corridor loops are left in; the prototype
+  does not check that rooms connect.
+
 ## Open questions
 
 - **The license** (D-33).

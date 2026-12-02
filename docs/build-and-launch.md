@@ -94,21 +94,28 @@ or to `--saves <dir>`.
 
 ### The arcade games
 
-Pong, breakout and snake (D-60) are compositions of the arcade package:
+Pong, breakout and snake (D-60), and sudoku, castle defense, a dungeon
+generator and an idle game (D-63), are compositions of the arcade
+package:
 
 ```sh
 cargo run -p antwika-desktop --release -- \
   --composition packages/games/arcade/compositions/pong.ron
 ```
 
-`breakout.ron` and `snake.ron` start the others. The keys each game
-claims (D-58) steer it instead of panning:
+`breakout.ron`, `snake.ron`, `sudoku.ron`, `defense.ron`, `dungeon.ron`
+and `idle.ron` start the others. The keys each game claims (D-58) steer
+it instead of panning:
 
 | Game | Keys |
 | --- | --- |
 | Pong | W and S for the left paddle, the up and down arrows for the right |
 | Breakout | The left and right arrows, or A and D |
 | Snake | The arrows, or W, A, S and D |
+| Sudoku | The arrows (or W, A, S and D) move, 1 to 9 write, 0 clears, N makes a new puzzle |
+| Castle defense | The arrows (or W, A, S and D) move the cursor, Space builds a tower |
+| Dungeon | Space grows a new dungeon at once |
+| Idle | Space digs, 1 to 6 buy producers |
 
 A screenshot without a window:
 
@@ -157,8 +164,9 @@ cargo xtask serve        # http://localhost:8080
 ```
 
 The page runs the grid of clocks with the plugins linked in and the
-game's files built in; `#pong`, `#breakout` and `#snake` after the
-address start an arcade game instead; saves last until the page closes. It draws with
+game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
+`#defense`, `#dungeon` or `#idle` after the address starts an arcade
+game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ## Headless

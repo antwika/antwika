@@ -132,6 +132,9 @@ inverse (D-55).
   (D-58, D-60).
 - **R-43** Their moving entities must be drawn where they are each frame
   (D-59).
+- **R-44** Sudoku, castle defense, the dungeon generator and the idle
+  game must run as compositions of the arcade package; sudoku's puzzles
+  and the dungeons must come from the seed (D-63).
 
 ## Quality
 
