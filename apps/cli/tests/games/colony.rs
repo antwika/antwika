@@ -298,7 +298,7 @@ fn one_hand_uses_a_purse_on_the_ground_and_no_hands_hold_nothing() {
     for _ in 0..1200 {
         world = run(world, &schedule, vec![], 1);
         let dwarf = values(&world, "Dwarf")[0].1.clone();
-        mined |= dwarf[0] == 0 && dwarf[2] == 1 && link(&world, one_handed.2).1 == 2;
+        mined |= dwarf[0] == 0 && dwarf[1] == 1 && link(&world, one_handed.2).1 == 2;
     }
     assert!(mined, "it mined, its pick in hand");
     // The handless dwarf can take nothing: its purse and pick lie where
@@ -449,7 +449,7 @@ fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
     let at = walker(&world);
     let world = run(world, &schedule, vec![], 600);
     assert_eq!(walker(&world), at, "it has not moved");
-    assert_eq!(values(&world, "Dwarf")[0].1[2], 0, "nor worked");
+    assert_eq!(values(&world, "Dwarf")[0].1[1], 0, "nor worked");
     assert_eq!(link(&world, pick).1, 2, "its pick still in its hand");
     assert_eq!(energies(&world)[0], 0, "and nobody has fed it");
     // With the others about, one sees it, brings it a mushroom and puts

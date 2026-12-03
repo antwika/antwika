@@ -417,7 +417,7 @@ def colony():
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]})}}, "Mood": {{}}, '
             f'"Energy": {{"amount": Int({3000 - h}), "most": Int(3000)}}, '
-            f'"Exertion": {{}}, "Shove": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
+            f'"Exertion": {{}}, "Toil": {{}}, "Shove": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True)

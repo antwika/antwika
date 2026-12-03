@@ -1,0 +1,5 @@
+// A dwarf's digging, which `dig` keeps: the tile it digs and the ticks
+// it has dug it. Another tile starts the count over (D-100).
+(name: "Toil", version: 1, fields: [
+    (name: "progress", kind: U32), (name: "x", kind: I32), (name: "y", kind: I32),
+])

@@ -1,7 +1,7 @@
 // The dwarf colony: dwarves mine, drink, eat and sleep on their own,
 // and buy meals with the gold they mine, handling it all with their
 // hands (D-76). The colony's own systems decide
-// (needs, tasks, market); the shared ones walk the dwarves, place
+// (tasks, then dig and feel, market); the shared ones walk the dwarves, place
 // everything and show the numbers (D-70, D-75). The cave's rock and
 // gold ore are bits of its chunks, which walk charts (D-84, D-87).
 (
@@ -15,6 +15,8 @@
     seed: 1,
     systems: [
         (name: "tasks", config: {"width": 40, "height": 30}),
+        (name: "dig", config: {"width": 40}),
+        (name: "feel", config: {"width": 40, "height": 30}),
         (name: "market"),
         (name: "talk"),
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600}),

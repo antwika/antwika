@@ -1,4 +1,5 @@
-//! The minds of the dwarves and the trader: what each does next (D-75, D-81).
+//! The minds of the dwarves and the trader: what each does next (D-75,
+//! D-81). It decides; `dig` digs and `feel` feels, a tick later (D-100).
 
 use super::*;
 
@@ -9,8 +10,26 @@ pub struct Tasks;
 /// chunk-shaped bits, rows from `rows` on, each with the slot it is in.
 /// The cave's chunks set no bits past its edge.
 pub(crate) fn bits(column: &mut WriteColumn<'_>, rows: usize) -> Vec<(u32, (i32, i32))> {
+    bits_of(column.entries().map(|(slot, words)| (slot, &*words)), rows)
+}
+
+/// A read column's entries: each slot with its value.
+pub(crate) fn entries(column: ColumnRef<'_>) -> impl Iterator<Item = (u32, &[u32])> {
+    let words = usize::try_from(column.words).unwrap_or(1).max(1);
+    column
+        .slots
+        .iter()
+        .copied()
+        .zip(column.values.chunks(words))
+}
+
+/// The tiles [`bits`] finds, in a read column's entries.
+pub(crate) fn bits_of<'w>(
+    entries: impl IntoIterator<Item = (u32, &'w [u32])>,
+    rows: usize,
+) -> Vec<(u32, (i32, i32))> {
     let mut set = Vec::new();
-    for (slot, words) in column.entries() {
+    for (slot, words) in entries {
         let [cx, cy, z] = [0, 1, 2].map(|i| words.get(i).copied().unwrap_or(0).cast_signed());
         let level = words.get(rows..).unwrap_or_default().iter().take(16);
         for (row, &bits) in level.enumerate().filter(|_| z == 0) {
@@ -179,35 +198,21 @@ antwika_abi::reads! {
         chatter: crate::Chatter,
         heard: crate::Heard,
         vital: crate::Vital,
-    }
-}
-
-antwika_abi::writes! {
-    /// The components `tasks` writes, and those it spawns with.
-    pub struct TasksWrites {
-        dwarf: crate::Dwarf,
-        destination: crate::Destination,
-        colony: crate::Colony,
-        number: crate::Number,
-        grip: crate::Grip,
-        exertion: crate::Exertion,
-        drink: crate::Drink,
-        lie: crate::Lie,
         mood: crate::Mood,
         regard: crate::Regard,
         chunk: crate::Chunk,
         lode: crate::Lode,
-        harm: crate::Harm,
-        shove: crate::Shove,
     }
-    spawns {
-        food: crate::Food,
-        coin: crate::Coin,
-        attached: crate::Attached,
-        tile: crate::Tile,
-        position: crate::Position,
-        energy: crate::Energy,
-        grow: crate::Grow,
+}
+
+antwika_abi::writes! {
+    /// The components `tasks` writes.
+    pub struct TasksWrites {
+        dwarf: crate::Dwarf,
+        destination: crate::Destination,
+        grip: crate::Grip,
+        drink: crate::Drink,
+        lie: crate::Lie,
     }
 }
 
@@ -244,6 +249,10 @@ impl CpuKernel for Tasks {
             chatter: chatters,
             heard: heards,
             vital: vitals,
+            mood: moods,
+            regard: regards,
+            chunk: chunks,
+            lode: lodes,
             ..
         } = reading;
         let generations = kernel.generations();
@@ -288,44 +297,19 @@ impl CpuKernel for Tasks {
         // What each dwarf heard said lately, and whose cries for help
         // (D-92).
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-        let heard: Vec<Heard> = heards
+        let called: BTreeSet<(u32, u32)> = heards
             .values
             .chunks(Heard::WORDS)
             .map(Heard::read)
-            .collect();
-        let called: BTreeSet<(u32, u32)> = heard
-            .iter()
             .filter(|heard| heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED)
             .map(|heard| (heard.who.slot, heard.speaker.slot))
             .collect();
-        // What each heard said last tick, by who heard it.
-        let mut lately: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
-        for one in heard
-            .into_iter()
-            .filter(|heard| now.wrapping_sub(heard.said) == 2)
-        {
-            lately.entry(one.who.slot).or_default().push(one);
-        }
         // What each dwarf remembers, by who remembers it (D-78).
         let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
         for words in memories.values.chunks(Recall::WORDS) {
             let memory = Recall::read(words);
             minds.entry(memory.who.slot).or_default().push(memory);
         }
-        // The gold in purses, for the readout: the world as it is.
-        let purse_gold: u64 = purses
-            .slots
-            .iter()
-            .map(|&purse| {
-                let inside = links.inside(purse);
-                u64::from(count(
-                    &inside
-                        .into_iter()
-                        .filter(|&item| coins.get(item).is_some())
-                        .collect::<Vec<_>>(),
-                ))
-            })
-            .sum();
         let stall = tiles_of(markets.slots, tiles)
             .into_iter()
             .next()
@@ -342,18 +326,9 @@ impl CpuKernel for Tasks {
         let Some(TasksWrites {
             dwarf: dwarves,
             destination: destinations,
-            colony: colonies,
-            number: numbers,
             grip: grips,
-            exertion: exertions,
             drink: drinks,
             lie: lies,
-            mood: moods,
-            regard: regards,
-            chunk: chunks,
-            lode: lodes,
-            harm: harms,
-            shove: shoves,
             ..
         }) = TasksWrites::of(kernel)
         else {
@@ -361,20 +336,14 @@ impl CpuKernel for Tasks {
         };
         // Rock and ore within the cave, on its one level, by the slot of
         // the chunk or lode each is in (D-84).
-        let mut rock = bits(chunks, 4);
-        let ore: Vec<(i32, i32)> = bits(lodes, 3).into_iter().map(|(_, tile)| tile).collect();
-        let lode_of: BTreeMap<(i32, i32), u32> = bits(lodes, 3)
+        let rock = bits_of(entries(chunks), 4);
+        let ore: Vec<(i32, i32)> = bits_of(entries(lodes), 3)
             .into_iter()
-            .map(|(slot, tile)| (tile, slot))
+            .map(|(_, tile)| tile)
             .collect();
         for &(_, tile) in &rock {
             grid.set_blocked(tile, true);
         }
-        let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
-            return Ok(());
-        };
-        let mut colony = Colony::read(state);
-        let mut commands = Vec::new();
         let mut asked: Vec<(u32, Grip)> = Vec::new();
         // Dwarves at the stall that have paid and hold out an empty hand.
         let mut buyers: Vec<u32> = Vec::new();
@@ -395,18 +364,11 @@ impl CpuKernel for Tasks {
             .collect();
         // Dwarves lying spent, where they lie, and those already being
         // fed by another.
-        // The dead, and where they lie (D-95).
         let living = |slot: u32| lives(&links, healths, vitals, slot);
         let where_lies = |slot: u32| {
             let walker = Walker::read(walkers.get(slot)?);
             Some((slot, (walker.x, walker.y)))
         };
-        let dead: Vec<(u32, (i32, i32))> = dwarves
-            .slots
-            .iter()
-            .filter(|&&slot| !living(slot))
-            .filter_map(|&slot| where_lies(slot))
-            .collect();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
             .iter()
@@ -429,15 +391,14 @@ impl CpuKernel for Tasks {
                 Some((slot, (walker.x, walker.y), Dwarf::read(words)))
             })
             .collect();
-        let bonds: BTreeMap<(u32, u32), (u32, i32)> = regards
-            .entries()
-            .map(|(slot, words)| {
-                let regard = Regard::read(words);
-                ((regard.who.slot, regard.whom.slot), (slot, regard.warmth))
-            })
+        // What each feels for each other, as `feel` left it (D-82).
+        let bonds: BTreeMap<(u32, u32), i32> = regards
+            .values
+            .chunks(Regard::WORDS)
+            .map(Regard::read)
+            .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
             .collect();
-        let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).map_or(0, |&(_, warmth)| warmth);
-        let mut warming: BTreeMap<(u32, u32), i32> = BTreeMap::new();
+        let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).copied().unwrap_or(0);
         let mut aided: Vec<u32> = dwarves
             .values
             .chunks(Dwarf::WORDS)
@@ -471,105 +432,24 @@ impl CpuKernel for Tasks {
                 rest,
                 temper,
                 spent,
-                weak,
                 thirsty,
                 starving,
                 weary,
                 lonely,
+                ..
             } = needs(
                 slot,
                 [energies, waters, rests, tempers, chatters],
                 digesting(slot),
             );
-            // Its mood, and what moves it this tick (D-82): hardship,
-            // seeing another fallen, being fed.
-            let mood = value_mut(moods, slot).map_or(0, |words| Mood::read(words).level);
-            let mut feeling: i32 = 0;
-            // What it heard said to it last tick: talk warms it to the
-            // speaker; gossip moves it toward the speaker's feeling for
-            // another, if it thinks well of the speaker.
-            let fresh = |topic: u32| {
-                lately
-                    .get(&slot)
-                    .into_iter()
-                    .flatten()
-                    .filter(move |heard| heard.topic == topic)
-            };
-            for talk in fresh(CHAT_TALK) {
-                feeling = feeling.saturating_add(mind::CHATTED);
-                warm(&mut warming, (slot, talk.speaker.slot), mind::WARM_CHAT);
-            }
-            for talk in fresh(GOSSIP) {
-                feeling = feeling.saturating_add(mind::CHATTED);
-                if warmth(slot, talk.speaker.slot) >= 0 {
-                    let change = talk.feeling.checked_div(mind::HEARSAY).unwrap_or(0);
-                    warm(&mut warming, (slot, talk.about.slot), change);
-                }
-            }
-            if thirsty.max(starving).max(weary).max(lonely) > mind::HARD {
-                feeling = feeling.saturating_add(mind::HARDSHIP);
-            }
-            if fallen
-                .iter()
-                .any(|&(other, at)| other != slot && in_sight(&grid, here, at, SIGHT))
-            {
-                feeling = feeling.saturating_add(mind::DISTRESS);
-            }
-            // Seeing one dead, it grieves, the more for a friend.
-            for &(other, _) in dead
-                .iter()
-                .filter(|&&(other, at)| other != slot && in_sight(&grid, here, at, SIGHT))
-            {
-                let friend = i32::from(warmth(slot, other) >= mind::FOND);
-                feeling =
-                    feeling.saturating_add(mind::GRIEF.saturating_mul(friend.saturating_add(1)));
-            }
-            let fed = links
-                .parts(slot)
-                .into_iter()
-                .filter(|&part| mouths.get(part).is_some())
-                .any(|part| links.held_by(part).is_some());
-            let feeder = others
-                .iter()
-                .find(|(_, _, other)| other.task == FEED && other.aid.slot == slot)
-                .map(|&(other, ..)| other);
-            if let Some(feeder) = feeder.filter(|_| spent && fed) {
-                feeling = feeling.saturating_add(mind::FED_BY_ANOTHER);
-                warm(&mut warming, (slot, feeder), mind::FED_ME);
-            }
+            // Its mood, as `feel` left it (D-82).
+            let mood = moods.get(slot).map_or(0, |words| Mood::read(words).level);
             // The dead do nothing at all.
             if spent || rest.asleep || !living(slot) {
                 asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
                 dwarf.working = false;
                 dwarf.write(value);
-                value_mut(moods, slot).into_iter().for_each(|words| {
-                    Mood {
-                        level: mind::moved(mood, feeling, tick),
-                    }
-                    .write(words)
-                });
                 continue;
-            }
-            // Miserable, it now and then shoves one beside it, living and
-            // no friend of its, which thinks the worse of it (D-95).
-            let lashing = mind::look(mood) == 0
-                && tick
-                    .wrapping_add(u64::from(slot))
-                    .is_multiple_of(LASH_EVERY);
-            let victim = others.iter().find(|&&(other, at, _)| {
-                lashing
-                    && other != slot
-                    && living(other)
-                    && near(at, here)
-                    && warmth(slot, other) < mind::FOND
-            });
-            if let Some(&(other, (x, y), _)) = victim {
-                let away = (x.saturating_sub(here.0), y.saturating_sub(here.1));
-                let (dx, dy) = if away == (0, 0) { (1, 0) } else { away };
-                value_mut(shoves, other)
-                    .into_iter()
-                    .for_each(|words| Shove { dx, dy }.write(words));
-                warm(&mut warming, (other, slot), mind::WRONGED);
             }
             let worker = its_hands.last().copied();
             let keeper = its_hands.first().copied().filter(|_| its_hands.len() >= 2);
@@ -619,24 +499,6 @@ impl CpuKernel for Tasks {
             {
                 dwarf.paid = dwarf.paid.saturating_add(1);
             }
-            // What its hand did last tick that pleased it: food into its
-            // mouth, a coin into its purse.
-            let pleased = |kind: ColumnRef<'_>, into: Entity| {
-                deed.done
-                    && deed.act == PUT
-                    && deed.into == into
-                    && kind.get(deed.item.slot).is_some()
-            };
-            let own_mouth = mouth_of(slot).map_or(Entity::NONE, thing);
-            for (kind, into, joy) in [
-                (meals, own_mouth, mind::ATE_MEAL),
-                (foods, own_mouth, mind::ATE_MUSHROOM),
-                (coins, purse_entity, mind::FOUND_GOLD),
-            ] {
-                if pleased(kind, into) {
-                    feeling = feeling.saturating_add(joy);
-                }
-            }
             let edible = |item: Option<u32>| {
                 item.filter(|&item| is(meals, Some(item)) || is(foods, Some(item)))
             };
@@ -654,7 +516,6 @@ impl CpuKernel for Tasks {
             let stop = |dwarf: &mut Dwarf, target: &mut Destination, task: u32| {
                 *dwarf = Dwarf {
                     task,
-                    progress: 0,
                     working: false,
                     aid: Entity::NONE,
                     ..*dwarf
@@ -759,7 +620,6 @@ impl CpuKernel for Tasks {
                 price: dwarf.price,
                 score: 0,
             };
-            let woke = dwarf.task == SLEEP && rest.amount >= rest.most;
             let busy = eating.is_some()
                 || (dwarf.task == EAT && (dwarf.paid > 0 || food_in_hand.is_some()));
             let chosen = choose(&choices, &doing);
@@ -865,7 +725,6 @@ impl CpuKernel for Tasks {
             };
             if let Some((x, y)) = fetch {
                 target = Destination::to(x, y);
-                dwarf.progress = 0;
             }
             let at = (target.x, target.y);
             let taken = |tile: (i32, i32)| {
@@ -895,7 +754,6 @@ impl CpuKernel for Tasks {
                 // Ore it can reach first, then any rock.
                 let found = dig(&|tile| ore.contains(&tile)).or_else(|| dig(&|_| true));
                 target = found.map_or(Destination::default(), |(x, y)| Destination::to(x, y));
-                dwarf.progress = 0;
             }
             let at = (target.x, target.y);
             let at_stall = target.set && stall.is_some_and(|stall| stall.tile == at);
@@ -985,7 +843,6 @@ impl CpuKernel for Tasks {
             }
             // At the pool it drinks; in bed it lies down to sleep.
             if dwarf.task == DRINK && arrived {
-                feeling = feeling.saturating_add(mind::DRINKING);
                 let pool = pools.iter().find(|(_, tile)| *tile == at);
                 drinking.extend(pool.map(|&(pool, _)| (slot, thing(pool))));
             }
@@ -998,106 +855,10 @@ impl CpuKernel for Tasks {
                 MINE => arrived && in_hand == Some(pick) && !gathering && fetch.is_none(),
                 _ => arrived,
             };
-            // Weak, it works at half pace; digging is exertion.
-            if dwarf.working && (!weak || tick.is_multiple_of(2)) {
-                dwarf.progress = dwarf.progress.saturating_add(1);
-            }
-            if dwarf.working && dwarf.task == MINE {
-                value_mut(exertions, slot)
-                    .into_iter()
-                    .for_each(|words| Exertion { amount: DIG_WORK }.write(words));
-                // Now and then the pick slips, and cuts the hand (D-95).
-                let slipped = random_u32(seed, tick, slot, 3).is_multiple_of(ACCIDENT);
-                worker
-                    .filter(|_| slipped)
-                    .and_then(|hand| value_mut(harms, hand))
-                    .into_iter()
-                    .for_each(|words| Harm { amount: CUT }.write(words));
-            }
-            match dwarf.task {
-                MINE if dwarf.progress >= DIG => {
-                    for (chunk, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
-                        value_mut(chunks, chunk).into_iter().for_each(|words| {
-                            set_rock(words, (tile.0, tile.1, 0), false);
-                        });
-                        lode_of
-                            .get(&tile)
-                            .and_then(|&lode| value_mut(lodes, lode))
-                            .into_iter()
-                            .for_each(|words| clear_bit(words, 3, tile));
-                        // What turns up is the tile's own luck.
-                        let mined =
-                            u32::try_from(tile.1.saturating_mul(width).saturating_add(tile.0))
-                                .unwrap_or(0);
-                        colony.mined = colony.mined.saturating_add(1);
-                        // A thing lying on the mined tile, with `more`.
-                        let lying = |kind, words, more: &[(u32, Vec<u32>)]| {
-                            let parts = vec![
-                                (kind, words),
-                                (SPAWN_ATTACHED, Attached::default().to_words()),
-                                (SPAWN_TILE, Tile::at(tile.0, tile.1).to_words()),
-                                (SPAWN_POSITION, Position::at(tile.0, tile.1).to_words()),
-                            ];
-                            PluginCommand::Spawn([parts, more.to_vec()].concat())
-                        };
-                        if ore.contains(&tile) {
-                            colony.gold = colony.gold.saturating_add(ORE_GOLD);
-                            commands.extend(
-                                (0..ORE_GOLD)
-                                    .map(|mark| lying(SPAWN_COIN, Coin { mark }.to_words(), &[])),
-                            );
-                        }
-                        if random_u32(seed, tick, mined, 0).is_multiple_of(MUSHROOM_ODDS) {
-                            // A mushroom starts empty and grows.
-                            let empty = Energy {
-                                amount: 0,
-                                most: MUSHROOM_ENERGY,
-                            };
-                            commands.push(lying(
-                                SPAWN_FOOD,
-                                Vec::new(),
-                                &[
-                                    (SPAWN_ENERGY, empty.to_words()),
-                                    (
-                                        SPAWN_GROW,
-                                        Grow {
-                                            rate: MUSHROOM_GROWTH,
-                                        }
-                                        .to_words(),
-                                    ),
-                                ],
-                            ));
-                        }
-                    }
-                    stop(&mut dwarf, &mut target, MINE);
-                }
-                _ => {}
-            }
             claimed.retain(|(other, _)| *other != slot);
             if target.set {
                 claimed.push((slot, (target.x, target.y)));
             }
-            // Woken rested in its bed, or missing its things.
-            if woke {
-                feeling = feeling.saturating_add(mind::WOKE_RESTED);
-            }
-            if missing.is_some() {
-                feeling = feeling.saturating_add(mind::LOSS);
-            }
-            // Working beside another, it warms to it.
-            if dwarf.working && dwarf.task == MINE {
-                for &(other, at, them) in &others {
-                    if other != slot && them.working && them.task == MINE && near(at, here) {
-                        warm(&mut warming, (slot, other), mind::WORKED_BESIDE);
-                    }
-                }
-            }
-            value_mut(moods, slot).into_iter().for_each(|words| {
-                Mood {
-                    level: mind::moved(mood, feeling, tick),
-                }
-                .write(words)
-            });
             dwarf.write(value);
             target.write(target_words);
         }
@@ -1130,9 +891,6 @@ impl CpuKernel for Tasks {
                 ),
             ));
         }
-        // What each now feels for each other: warmer or colder, or, for a
-        // first time, a new regard.
-        commands.extend(feel(&warming, &bonds, regards, thing));
         for (slot, value) in drinks.entries() {
             let from = drinking
                 .iter()
@@ -1153,24 +911,6 @@ impl CpuKernel for Tasks {
                 .map_or(IDLE, |(_, grip)| *grip);
             grip.write(value);
         }
-        colony.write(state);
-        let shown = [
-            u64::from(colony.mined),
-            purse_gold,
-            u64::from(stall.map_or(0, |stall| stall.market.price)),
-            u64::from(stall.map_or(0, |stall| stall.stock)),
-        ];
-        for (_, value) in numbers.entries() {
-            let mut number = Number::read(value);
-            (number.low, number.high) = split(
-                shown
-                    .get(usize::try_from(number.source).unwrap_or(usize::MAX))
-                    .copied()
-                    .unwrap_or(0),
-            );
-            number.write(value);
-        }
-        commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
@@ -1181,8 +921,6 @@ pub(crate) struct Needs {
     pub(crate) temper: Temper,
     /// No energy left: it lies where it fell.
     pub(crate) spent: bool,
-    /// Under a quarter of its energy: it works at half pace.
-    pub(crate) weak: bool,
     pub(crate) thirsty: i32,
     pub(crate) starving: i32,
     pub(crate) weary: i32,
@@ -1223,7 +961,6 @@ pub(crate) fn needs(
     );
     Needs {
         spent: energy.amount == 0,
-        weak: energy.amount.saturating_mul(4) < energy.most,
         thirsty: urgency(water.amount, water.most, THIRST),
         starving: urgency(
             energy.amount.saturating_add(digesting).min(energy.most),
@@ -1304,36 +1041,6 @@ pub(crate) fn serving(
         }),
         _ => IDLE,
     }
-}
-
-/// What each now feels for each other: an old regard warmer or colder,
-/// written in place, or, for a first time, a new one spawned.
-pub(crate) fn feel(
-    warming: &BTreeMap<(u32, u32), i32>,
-    bonds: &BTreeMap<(u32, u32), (u32, i32)>,
-    regards: &mut WriteColumn<'_>,
-    thing: impl Fn(u32) -> Entity,
-) -> Vec<PluginCommand> {
-    let mut commands = Vec::new();
-    for (&(who, whom), &change) in warming {
-        match bonds.get(&(who, whom)) {
-            Some(&(slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
-                let mut regard = Regard::read(words);
-                regard.warmth = mind::warmed(held, change);
-                regard.write(words);
-            }),
-            None => commands.push(PluginCommand::Spawn(vec![(
-                WRITE_REGARD,
-                Regard {
-                    who: thing(who),
-                    whom: thing(whom),
-                    warmth: mind::warmed(0, change),
-                }
-                .to_words(),
-            )])),
-        }
-    }
-    commands
 }
 
 /// What a dwarf could do now, gathered for weighing (D-81).

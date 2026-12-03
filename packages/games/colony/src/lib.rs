@@ -22,12 +22,17 @@
 //! back only asleep (D-80). A dwarf that sees another lying spent picks
 //! up a mushroom and feeds it.
 //!
-//! The colony decides; the shared systems do the rest (D-70). Its three
+//! The colony decides; the shared systems do the rest (D-70). Its
 //! systems:
 //!
 //! - `tasks` is the dwarves' and the trader's minds: it picks each
-//!   dwarf's task and where it heads, mines, and asks every hand for
-//!   what it should do next (its Grip).
+//!   dwarf's task and where it heads, and asks every hand for what it
+//!   should do next (its Grip). It decides; others do (D-100):
+//! - `dig` digs for a dwarf `tasks` left mining at its rock with its
+//!   pick, turns up coins and mushrooms, and keeps the colony's counts.
+//! - `feel` moves each dwarf's mood and what it feels for the others by
+//!   what it saw, heard, was given and did, and has the miserable shove.
+//! - `talk` and `faces` speak and show feelings (D-92, D-83).
 //! - `market` brings meals into the trader's larder now and then, and
 //!   sets the price by how many the larder has.
 //! - `sprout` starts a mushroom growing on open floor each time it
@@ -44,7 +49,9 @@
     clippy::arithmetic_side_effects
 )]
 
+mod dig;
 mod faces;
+mod feel;
 mod market;
 /// A dwarf's inner life: its temper and mood (D-82).
 mod mind;
@@ -52,7 +59,9 @@ mod sprout;
 mod talk;
 mod tasks;
 
+use dig::{Dig, DigReads, DigWrites};
 use faces::{Faces, FacesReads, FacesWrites};
+use feel::{Feel, FeelReads, FeelWrites};
 use market::{Trade, TradeReads, TradeWrites};
 use sprout::{Sprout, SproutReads, SproutWrites};
 use tasks::*;
@@ -81,7 +90,7 @@ use common_components::{
 };
 use components::{
     Bed, Chatter, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool,
-    Purse, Regard, Temper, Trader,
+    Purse, Regard, Temper, Toil, Trader,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -134,16 +143,6 @@ fn count<T>(list: &[T]) -> u32 {
     u32::try_from(list.len()).unwrap_or(u32::MAX)
 }
 
-/// Where `tasks` writes regards, which it spawns too.
-const WRITE_REGARD: u32 = TasksWrites::regard;
-/// The components `tasks` spawns mushrooms and coins with.
-const SPAWN_FOOD: u32 = TasksWrites::food;
-const SPAWN_COIN: u32 = TasksWrites::coin;
-const SPAWN_ATTACHED: u32 = TasksWrites::attached;
-const SPAWN_TILE: u32 = TasksWrites::tile;
-const SPAWN_POSITION: u32 = TasksWrites::position;
-const SPAWN_ENERGY: u32 = TasksWrites::energy;
-const SPAWN_GROW: u32 = TasksWrites::grow;
 /// How often a digging hand is cut, one tick of digging in so many, and
 /// how badly (D-95).
 const ACCIDENT: u32 = 500;
@@ -158,7 +157,8 @@ const TRADE_POSITION: u32 = TradeWrites::position;
 const TRADE_ENERGY: u32 = TradeWrites::energy;
 const TRADE_GROW: u32 = TradeWrites::grow;
 
-static SCHEMAS: [SchemaEntry; 46] = [
+static SCHEMAS: [SchemaEntry; 47] = [
+    Toil::SCHEMA,
     Vital::SCHEMA,
     Chatter::SCHEMA,
     Ear::SCHEMA,
@@ -206,7 +206,7 @@ static SCHEMAS: [SchemaEntry; 46] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 5] = [
+static SYSTEMS: [SystemEntry; 7] = [
     SystemEntry {
         name: FfiStr::new("tasks"),
         reads: FfiSlice::new(&TasksReads::NAMES),
@@ -252,6 +252,24 @@ static SYSTEMS: [SystemEntry; 5] = [
         split: false,
         cpu: run_kernel::<Faces>,
     },
+    SystemEntry {
+        name: FfiStr::new("dig"),
+        reads: FfiSlice::new(&DigReads::NAMES),
+        writes: FfiSlice::new(&DigWrites::NAMES),
+        spawns: FfiSlice::new(&DigWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Dig>,
+    },
+    SystemEntry {
+        name: FfiStr::new("feel"),
+        reads: FfiSlice::new(&FeelReads::NAMES),
+        writes: FfiSlice::new(&FeelWrites::NAMES),
+        spawns: FfiSlice::new(&FeelWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Feel>,
+    },
 ];
 
 export_plugin!(PluginDescriptor {
@@ -277,29 +295,22 @@ mod tests {
     }
 
     #[test]
-    fn fail_without_their_written_columns_and_tasks_wait_for_a_colony() {
+    fn fail_without_their_written_columns_and_dig_waits_for_a_colony() {
         // Sprout writes nothing, so it has nothing to miss.
-        for index in [0, 1, 3, 4] {
+        for index in [0, 1, 3, 4, 5, 6] {
             assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
         }
         let mut writes = empty(&[
-            Dwarf::WORDS,
-            Destination::WORDS,
-            Colony::WORDS,
-            Number::WORDS,
-            Grip::WORDS,
-            Exertion::WORDS,
-            Drink::WORDS,
-            Lie::WORDS,
-            Mood::WORDS,
-            Regard::WORDS,
+            Toil::WORDS,
             Chunk::WORDS,
             Lode::WORDS,
+            Colony::WORDS,
+            Number::WORDS,
+            Exertion::WORDS,
             Harm::WORDS,
-            Shove::WORDS,
         ]);
-        let reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
-        run_system(system(0).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
+        let reads: Vec<_> = (0..10).map(|_| column(0, &[])).collect();
+        run_system(system(5).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
     #[test]
@@ -401,24 +412,14 @@ mod tests {
 
     #[test]
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
-        let colony = Colony::default().to_words();
         let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
+        let reads: Vec<_> = (0..30).map(|_| column(0, &[])).collect();
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
             column(Destination::WORDS as u32, &[]),
-            column(Colony::WORDS as u32, &[(1, &colony)]),
-            column(Number::WORDS as u32, &[]),
             column(Grip::WORDS as u32, &[]),
-            column(Exertion::WORDS as u32, &[]),
             column(Drink::WORDS as u32, &[]),
             column(Lie::WORDS as u32, &[]),
-            column(Mood::WORDS as u32, &[]),
-            column(Regard::WORDS as u32, &[]),
-            column(Chunk::WORDS as u32, &[]),
-            column(Lode::WORDS as u32, &[]),
-            column(Harm::WORDS as u32, &[]),
-            column(Shove::WORDS as u32, &[]),
         ];
         run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
         assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
@@ -429,8 +430,8 @@ mod tests {
         // Dwarf 0 heard dwarf 1 talk and gossip about dwarf 2; it thinks
         // ill of dwarf 1, so believes it not. It heard dwarf 3 gossip
         // about dwarf 2 too, and believes that.
-        let colony = Colony::default().to_words();
-        let mut reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
+        let mut reads: Vec<_> = (0..24).map(|_| column(0, &[])).collect();
+        reads[0] = column(Dwarf::WORDS as u32, &[(0, &Dwarf::default().to_words())]);
         reads[1] = column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]);
         let heard = |speaker, topic, feeling| {
             Heard {
@@ -444,7 +445,7 @@ mod tests {
             }
             .to_words()
         };
-        reads[24] = column(
+        reads[16] = column(
             Heard::WORDS as u32,
             &[
                 (50, &heard(1, CHAT_TALK, 0)),
@@ -459,26 +460,12 @@ mod tests {
         }
         .to_words();
         let mut writes = [
-            column(Dwarf::WORDS as u32, &[(0, &Dwarf::default().to_words())]),
-            column(
-                Destination::WORDS as u32,
-                &[(0, &Destination::default().to_words())],
-            ),
-            column(Colony::WORDS as u32, &[(9, &colony)]),
-            column(Number::WORDS as u32, &[]),
-            column(Grip::WORDS as u32, &[]),
-            column(Exertion::WORDS as u32, &[]),
-            column(Drink::WORDS as u32, &[]),
-            column(Lie::WORDS as u32, &[]),
             column(Mood::WORDS as u32, &[(0, &Mood::default().to_words())]),
             column(Regard::WORDS as u32, &[(40, &ill)]),
-            column(Chunk::WORDS as u32, &[]),
-            column(Lode::WORDS as u32, &[]),
-            column(Harm::WORDS as u32, &[]),
             column(Shove::WORDS as u32, &[]),
         ];
         let commands = run_system(
-            system(0).as_ref(),
+            system(6).as_ref(),
             &reads,
             &mut writes,
             60,
@@ -486,7 +473,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            Regard::read(writes[9].get(40).unwrap()).warmth,
+            Regard::read(writes[1].get(40).unwrap()).warmth,
             -45,
             "warmed by talk"
         );
@@ -496,15 +483,14 @@ mod tests {
             .collect();
         assert_eq!(spawned.len(), 1);
         assert_eq!((spawned[0].whom.slot, spawned[0].warmth), (2, 50));
-        assert!(Mood::read(writes[8].get(0).unwrap()).level > 0, "cheered");
+        assert!(Mood::read(writes[0].get(0).unwrap()).level > 0, "cheered");
     }
 
     #[test]
     fn a_dwarf_with_food_goes_to_feed_one_it_heard_cry_out_but_cannot_see() {
         // Dwarf 0 at (1, 1) holds mushroom 6 in hand 5; dwarf 1 lies spent
         // at (30, 1), far out of sight, and cried for help.
-        let colony = Colony::default().to_words();
-        let mut reads: Vec<_> = (0..26).map(|_| column(0, &[])).collect();
+        let mut reads: Vec<_> = (0..30).map(|_| column(0, &[])).collect();
         let walker = |x| {
             Walker {
                 x,
@@ -546,18 +532,9 @@ mod tests {
         let mut writes = [
             column(Dwarf::WORDS as u32, &[(0, &dwarf), (1, &dwarf)]),
             column(Destination::WORDS as u32, &[(0, &to), (1, &to)]),
-            column(Colony::WORDS as u32, &[(9, &colony)]),
-            column(Number::WORDS as u32, &[]),
             column(Grip::WORDS as u32, &[(5, &IDLE.to_words())]),
-            column(Exertion::WORDS as u32, &[]),
             column(Drink::WORDS as u32, &[]),
             column(Lie::WORDS as u32, &[]),
-            column(Mood::WORDS as u32, &[]),
-            column(Regard::WORDS as u32, &[]),
-            column(Chunk::WORDS as u32, &[]),
-            column(Lode::WORDS as u32, &[]),
-            column(Harm::WORDS as u32, &[]),
-            column(Shove::WORDS as u32, &[]),
         ];
         run_system(
             system(0).as_ref(),
