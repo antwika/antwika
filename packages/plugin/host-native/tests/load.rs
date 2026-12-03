@@ -29,6 +29,7 @@ fn loads_a_plugin_and_runs_its_kernel() {
         tick: 0,
         seed: 0,
         lineage: 0,
+        frame: 0,
         generations: &[],
         reads: &[],
         write_ids: &[0],

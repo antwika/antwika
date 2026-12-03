@@ -91,6 +91,7 @@ pub fn tick(
             .collect();
         let context = Context {
             world: frozen,
+            frame: antwika_ports::system::fresh_frame(),
             min_chunk: schedule.min_chunk,
             compute,
         };
@@ -229,6 +230,7 @@ pub fn run_ticks(
 
 struct Context<'w> {
     world: &'w World,
+    frame: u64,
     min_chunk: usize,
     compute: Option<&'w dyn Compute>,
 }
@@ -262,6 +264,7 @@ impl<'w> Context<'w> {
             tick: self.world.tick(),
             seed: self.world.seed(),
             lineage: self.world.lineage(),
+            frame: self.frame,
             generations: self.world.entities().generations(),
             reads,
             write_ids: &scheduled.commands,

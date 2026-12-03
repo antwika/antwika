@@ -6,6 +6,7 @@ mod context;
 mod cpu_kernel;
 mod kernel;
 mod memo;
+mod shared;
 
 pub use antwika_domain::storage::ColumnRef;
 pub use columns::index_of;
@@ -13,3 +14,4 @@ pub use context::{ColumnMut, ColumnView, CommandSink, ConfigEntry, InputView, Ke
 pub use cpu_kernel::{CpuKernel, run_kernel};
 pub use kernel::{Kernel, WriteColumn};
 pub use memo::Memo;
+pub use shared::Shared;

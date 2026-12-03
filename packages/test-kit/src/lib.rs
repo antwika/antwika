@@ -79,6 +79,7 @@ pub fn run_system_in(
         tick: 0,
         seed: 0,
         lineage,
+        frame: antwika_ports::system::fresh_frame(),
         generations: &generations,
         reads: &views,
         write_ids: &write_ids,

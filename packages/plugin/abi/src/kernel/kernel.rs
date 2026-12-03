@@ -84,6 +84,14 @@ impl<'a> Kernel<'a> {
         self.context.lineage
     }
 
+    /// This run of the tick (D-99): the same for every system in it and
+    /// never for another, so what is shared under it was worked out from
+    /// this very world. `0` shares nothing.
+    #[must_use]
+    pub fn frame(&self) -> u64 {
+        self.context.frame
+    }
+
     /// The world's seed.
     #[must_use]
     pub fn seed(&self) -> u64 {

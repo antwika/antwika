@@ -4,6 +4,16 @@ use antwika_domain::command::Command;
 use antwika_domain::input::InputEvent;
 use antwika_domain::storage::ColumnRef;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The last frame handed out.
+static FRAMES: AtomicU64 = AtomicU64::new(0);
+
+/// A number no other run of a tick has had, for [`KernelInput::frame`].
+#[must_use]
+pub fn fresh_frame() -> u64 {
+    FRAMES.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+}
 
 /// The frozen state of tick N, as one kernel run sees it.
 #[derive(Clone, Copy, Debug)]
@@ -15,6 +25,11 @@ pub struct KernelInput<'a> {
     /// The world's lineage, under which a kernel may keep what it can
     /// work out again (D-86).
     pub lineage: u64,
+    /// This run of the tick, the same for every system in it and never
+    /// for another run, even of the same tick: what the systems of a
+    /// plugin work out from the frozen world once and share (D-99) is
+    /// kept under it. `0` shares nothing.
+    pub frame: u64,
     /// The generation of every slot, to check entity references.
     pub generations: &'a [u32],
     /// The columns of the components the system reads, in declared order.
@@ -75,6 +90,7 @@ mod tests {
             tick: 0,
             seed: 0,
             lineage: 0,
+            frame: 0,
             generations: &[],
             reads: &[],
             write_ids: &[],

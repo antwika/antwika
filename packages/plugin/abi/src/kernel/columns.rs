@@ -219,6 +219,7 @@ mod tests {
             tick: 0,
             seed: 0,
             lineage: 0,
+            frame: 0,
             generations: &[0, 0, 0],
             reads: &reads,
             write_ids: &[],

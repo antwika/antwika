@@ -68,6 +68,7 @@ pub fn with_context<R>(
         tick: input.tick,
         seed: input.seed,
         lineage: input.lineage,
+        frame: input.frame,
         generations: FfiSlice::borrowed(input.generations),
         reads: FfiSlice::borrowed(&reads),
         writes: FfiSlice::borrowed(&writes),
@@ -133,6 +134,7 @@ pub unsafe fn with_io<R>(
         tick: context.tick,
         seed: context.seed,
         lineage: context.lineage,
+        frame: context.frame,
         // SAFETY: as above.
         generations: unsafe { context.generations.as_slice() },
         reads: &reads,
@@ -179,6 +181,7 @@ mod tests {
             tick: 4,
             seed: 5,
             lineage: 0,
+            frame: 0,
             generations: &[0, 0],
             reads: &reads,
             write_ids: &[],

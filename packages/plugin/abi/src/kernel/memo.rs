@@ -10,8 +10,9 @@ const WORLDS: usize = 4;
 /// kernel keeps only what it can work out again from the world, and
 /// checks it against the world before using it, so that what it
 /// computes is the same whether it had kept anything or not: a world
-/// restored after a failed tick, or loaded, or copied, has a lineage of
-/// its own and starts with nothing kept.
+/// loaded or copied has a lineage of its own and starts with nothing
+/// kept, while one a refused tick was taken back on keeps its lineage
+/// (D-96), and with it what was kept while the tick ran.
 pub struct Memo<T> {
     kept: Mutex<Vec<(u64, T)>>,
 }
