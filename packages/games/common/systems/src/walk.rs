@@ -15,7 +15,9 @@
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
+use antwika_domain::entity::Entity;
 use common_components::atlas::Atlas;
+use common_components::chronicle::{FELL, note};
 use common_components::hold::{Links, lives, works};
 use common_components::nav::{estimate, step};
 use common_components::rules::{entity, value_mut};
@@ -124,6 +126,9 @@ antwika_abi::writes! {
         exertion: crate::Exertion,
         route: crate::Route,
         harm: crate::Harm,
+    }
+    spawns {
+        note: crate::Note,
     }
 }
 
@@ -368,7 +373,15 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     });
                 }
             }
-            // A fall bruises the feet it lands on.
+            // A fall bruises the feet it lands on, and is noted (D-102).
+            if going.fell {
+                let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                let fell = note(entity(generations, slot), FELL, Entity::NONE, when, 1);
+                commands.push(PluginCommand::Spawn(vec![(
+                    WalkWrites::note,
+                    fell.to_words(),
+                )]));
+            }
             for &foot in going.feet.iter().filter(|_| going.fell) {
                 value_mut(harms, foot)
                     .into_iter()
@@ -760,7 +773,13 @@ mod tests {
                 &config,
             )
             .unwrap();
-            assert_eq!(commands, vec![], "every walker has a Route");
+            // Every walker has a Route already; a fall is only noted.
+            assert!(
+                commands
+                    .iter()
+                    .all(|command| matches!(command, Command::Spawn(_))),
+                "{commands:?}"
+            );
             let now = at(&writes);
             // Stopped when no one has moved for a few ticks.
             still = if now == last { still + 1 } else { 0 };
@@ -1147,7 +1166,8 @@ mod tests {
             Harm::WORDS as u32,
             &feet.map(|(_, foot)| (foot, &[0u32][..])),
         );
-        run_system(system.as_ref(), &reads, &mut writes, 20, &BTreeMap::new()).unwrap();
+        let commands =
+            run_system(system.as_ref(), &reads, &mut writes, 20, &BTreeMap::new()).unwrap();
         let at = |slot| {
             let walker = Walker::read(writes[0].get(slot).unwrap());
             ((walker.x, walker.z), walker.wait)
@@ -1158,6 +1178,13 @@ mod tests {
         );
         let harm = |foot| writes[3].get(foot).unwrap()[0];
         assert_eq!([10, 16, 17].map(harm), [0, 5, 5]);
+        // The fall is noted, of body 3 (D-102).
+        let fell: Vec<(u32, u32)> = antwika_test_kit::spawned(&commands)
+            .iter()
+            .map(|(_, words)| common_components::Note::read(words))
+            .map(|note| (note.who.slot, note.what))
+            .collect();
+        assert_eq!(fell, vec![(3, FELL)]);
     }
 
     #[test]

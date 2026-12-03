@@ -1,0 +1,80 @@
+//! What happened to whom (D-102): the kinds of a Note, and how a system
+//! writes one only when it is news.
+
+use crate::Note;
+use antwika_domain::entity::Entity;
+use antwika_domain::storage::ColumnRef;
+
+/// Hurt: `amount` health lost to harm in a tick.
+pub const HURT: u32 = 1;
+/// Fell from one level to another.
+pub const FELL: u32 = 2;
+/// Died: a vital part broke.
+pub const DIED: u32 = 3;
+/// Cut its hand on its pick.
+pub const CUT: u32 = 4;
+/// Mined a tile.
+pub const MINED: u32 = 5;
+/// Struck gold: `amount` coins.
+pub const STRUCK_GOLD: u32 = 6;
+/// Was shoved by `other`.
+pub const SHOVED: u32 = 7;
+/// Grieved for `other`, who lies dead.
+pub const GRIEVED: u32 = 8;
+/// Lost `other`, a thing of its own.
+pub const LOST: u32 = 9;
+/// Was fed by `other`, lying spent.
+pub const FED: u32 = 10;
+
+/// A note of `what` happening to `who` with `other`, on tick `when`.
+#[must_use]
+pub fn note(who: Entity, what: u32, other: Entity, when: u32, amount: i32) -> Note {
+    Note {
+        who,
+        what,
+        other,
+        when,
+        amount,
+    }
+}
+
+/// Whether `notes` hold one like `like`, of the same kind about the
+/// same two, written within `within` ticks before `like`: what goes on
+/// for a while, grief or being fed, is written once, when it begins.
+#[must_use]
+pub fn known(notes: ColumnRef<'_>, like: &Note, within: u32) -> bool {
+    notes
+        .values
+        .chunks(Note::WORDS)
+        .map(Note::read)
+        .any(|note| {
+            note.who == like.who
+                && note.what == like.what
+                && note.other == like.other
+                && like.when.wrapping_sub(note.when) <= within
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use antwika_domain::storage::SparseSet;
+
+    #[test]
+    fn a_like_note_of_late_is_known_and_an_old_or_other_one_is_not() {
+        let (me, you) = (Entity::new(1, 0), Entity::new(2, 0));
+        let held = note(me, GRIEVED, you, 100, 0);
+        let notes = SparseSet::from_parts(
+            u32::try_from(Note::WORDS).unwrap(),
+            vec![5],
+            held.to_words(),
+        )
+        .unwrap();
+        let notes = notes.view();
+        assert!(known(notes, &note(me, GRIEVED, you, 150, 0), 60));
+        assert!(!known(notes, &note(me, GRIEVED, you, 161, 0), 60), "old");
+        assert!(!known(notes, &note(you, GRIEVED, you, 150, 0), 60));
+        assert!(!known(notes, &note(me, LOST, you, 150, 0), 60));
+        assert!(!known(notes, &note(me, GRIEVED, me, 150, 0), 60));
+    }
+}

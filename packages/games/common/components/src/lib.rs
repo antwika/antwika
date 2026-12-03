@@ -11,6 +11,7 @@
 include!(concat!(env!("OUT_DIR"), "/components.rs"));
 
 pub mod atlas;
+pub mod chronicle;
 pub mod grid;
 pub mod hold;
 pub mod nav;

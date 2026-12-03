@@ -5,12 +5,17 @@
 //! of health every so often (D-95); one with energy to spare mends a
 //! point every so often, which the energy system charges it for at the
 //! same moment, unless its body is dead: a vital part broken, nothing of
-//! the body mends again (D-95).
+//! the body mends again (D-95). A body hurt, or dead this tick, gets a
+//! Note of it (D-102).
 
+use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
+use antwika_domain::entity::Entity;
+use common_components::chronicle::{DIED, HURT, note};
 use common_components::hold::{Links, STARVE_EVERY, body_of, lives_with, mends};
+use common_components::rules::entity;
 use common_components::{Energy, Harm, Health, Water};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The health kernel.
 pub struct Mend;
@@ -31,6 +36,9 @@ antwika_abi::writes! {
     pub struct MendWrites {
         health: crate::Health,
     }
+    spawns {
+        note: crate::Note,
+    }
 }
 
 impl CpuKernel for Mend {
@@ -39,7 +47,9 @@ impl CpuKernel for Mend {
         let tick = kernel.tick();
         let (harms, energies, waters) = (reading.harm, reading.energy, reading.water);
         let (attached, vitals) = (reading.attached, reading.vital);
-        let links = Links::shared(kernel.frame(), attached, kernel.generations());
+        let generations = kernel.generations();
+        let links = Links::shared(kernel.frame(), attached, generations);
+        let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let Some(MendWrites {
             health: healths, ..
         }) = MendWrites::of(kernel)
@@ -53,9 +63,15 @@ impl CpuKernel for Mend {
             .map(|(slot, _)| slot)
             .collect();
         let whole = |part: u32| !broken.contains(&part);
+        // What each body was hurt by this tick.
+        let mut hurt: BTreeMap<u32, u32> = BTreeMap::new();
         for (slot, words) in healths.entries() {
             let health = Health::read(words);
             let harm = harms.get(slot).map_or(0, |words| Harm::read(words).amount);
+            if harm > 0 {
+                let taken = hurt.entry(body_of(&links, slot)).or_default();
+                *taken = taken.saturating_add(harm);
+            }
             let energy = energies.get(slot).map(|words| Energy::read(words).amount);
             let water = waters.get(slot).map(|words| Water::read(words).amount);
             let dry = energy == Some(0) || water == Some(0);
@@ -69,6 +85,33 @@ impl CpuKernel for Mend {
                 .saturating_add(u32::from(mending))
                 .min(health.most);
             Health { amount, ..health }.write(words);
+        }
+        // Bodies whose vital part broke this tick.
+        let broken_now: BTreeSet<u32> = healths
+            .entries()
+            .filter(|(_, words)| Health::read(words).amount == 0)
+            .map(|(slot, _)| slot)
+            .collect();
+        let whole_now = |part: u32| !broken_now.contains(&part);
+        let bodies: BTreeSet<u32> = vitals
+            .slots
+            .iter()
+            .map(|&part| body_of(&links, part))
+            .collect();
+        let died = bodies.into_iter().filter(|&body| {
+            lives_with(&links, &whole, vitals, body)
+                && !lives_with(&links, &whole_now, vitals, body)
+        });
+        let notes = hurt
+            .into_iter()
+            .map(|(body, harm)| (body, HURT, i32::try_from(harm).unwrap_or(i32::MAX)))
+            .chain(died.map(|body| (body, DIED, 0)));
+        for (body, what, amount) in notes {
+            let written = note(entity(generations, body), what, Entity::NONE, when, amount);
+            kernel.command(&PluginCommand::Spawn(vec![(
+                MendWrites::note,
+                written.to_words(),
+            )]));
         }
         Ok(())
     }
@@ -116,5 +159,48 @@ mod tests {
         run_system_in(0, system.as_ref(), &reads, &mut writes, 5, &BTreeMap::new()).unwrap();
         let amount = |slot| Health::read(writes[0].get(slot).unwrap()).amount;
         assert_eq!([0, 1, 2, 3, 4].map(amount), [43, 19, 21, 50, 5]);
+    }
+
+    #[test]
+    fn a_hurt_body_gets_a_note_of_it_and_one_whose_vital_part_breaks_of_dying() {
+        use common_components::hold::PART;
+        use common_components::{Attached, Note};
+        let system = system("health");
+        // Body 9's head, part 0, has 5 health and takes 7 harm; body 8's
+        // head, part 1, takes 2 of its 50.
+        let link = |to| {
+            Attached {
+                to: Entity::new(to, 0),
+                how: PART,
+            }
+            .to_words()
+        };
+        let reads = [
+            column(Harm::WORDS as u32, &[(0, &[7]), (1, &[2])]),
+            column(Energy::WORDS as u32, &[]),
+            column(Water::WORDS as u32, &[]),
+            column(Attached::WORDS as u32, &[(0, &link(9)), (1, &link(8))]),
+            column(0, &[(0, &[]), (1, &[])]),
+        ];
+        let health = |amount| Health { amount, most: 50 }.to_words();
+        let mut writes = [column(
+            Health::WORDS as u32,
+            &[(0, &health(5)), (1, &health(50))],
+        )];
+        let commands = run_system_in(
+            0,
+            system.as_ref(),
+            &reads,
+            &mut writes,
+            10,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        let notes: Vec<(u32, u32, i32)> = antwika_test_kit::spawned(&commands)
+            .iter()
+            .map(|(_, words)| Note::read(words))
+            .map(|note| (note.who.slot, note.what, note.amount))
+            .collect();
+        assert_eq!(notes, vec![(8, HURT, 2), (9, HURT, 7), (9, DIED, 0)]);
     }
 }

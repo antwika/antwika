@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of thirteen (D-70). Each owns the
+//! The systems games share, one plugin of fourteen (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -33,6 +33,8 @@
 //! - `hear` lets bodies with ears hear what is said near them (D-92).
 //! - `health` hurts parts, starves those with no energy left and mends
 //!   those with energy to spare (D-90).
+//! - `chronicle` forgets the notes of what happened to whom in time
+//!   (D-102).
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -40,6 +42,7 @@
 )]
 
 mod camera;
+mod chronicle;
 mod energy;
 mod flow;
 mod grasp;
@@ -60,14 +63,15 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
     Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Ear, Earth,
     Energy, Exertion, Eye, Fat, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heard,
-    Heart, Held, Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Number, Paddle, Position, Readout,
-    Recall, Rest, Route, Scrolls, Seep, Shove, Size, Solid, Stair, Stomach, Sweat, Tile, Upkeep,
-    Utterance, Velocity, View, Vital, Walker, Water, Wing,
+    Heart, Held, Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Note, Number, Paddle, Position,
+    Readout, Recall, Rest, Route, Scrolls, Seep, Shove, Size, Solid, Stair, Stomach, Sweat, Tile,
+    Upkeep, Utterance, Velocity, View, Vital, Walker, Water, Wing,
 };
 
 pub use physics::{advance, span};
 
-static SCHEMAS: [SchemaEntry; 58] = [
+static SCHEMAS: [SchemaEntry; 59] = [
+    Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
     Ear::SCHEMA,
@@ -127,7 +131,16 @@ static SCHEMAS: [SchemaEntry; 58] = [
     Rest::SCHEMA,
     Lie::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 13] = [
+static SYSTEMS: [SystemEntry; 14] = [
+    SystemEntry {
+        name: FfiStr::new("chronicle"),
+        reads: FfiSlice::new(&chronicle::ChronicleReads::NAMES),
+        writes: FfiSlice::new(&chronicle::ChronicleWrites::NAMES),
+        spawns: FfiSlice::new(&chronicle::ChronicleWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<chronicle::Chronicle>,
+    },
     SystemEntry {
         name: FfiStr::new("paddles"),
         reads: FfiSlice::new(&paddles::PaddlesReads::NAMES),

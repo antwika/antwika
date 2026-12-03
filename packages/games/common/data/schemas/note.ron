@@ -1,0 +1,11 @@
+// Something that happened to `who` (D-102), for the story of its life:
+// of the kind `what` (1 hurt, 2 fell, 3 died, 4 cut its hand, 5 mined
+// a tile, 6 struck gold, 7 was shoved by another, 8 grieved for
+// another, 9 lost a thing of its own, 10 was fed by another), with
+// `other`, the one or thing it was with, on tick `when`, and how much
+// (`amount`). Notes are written as things happen and nothing decides
+// from them; the chronicle system forgets them in time.
+(name: "Note", version: 1, fields: [
+    (name: "who", kind: Entity), (name: "what", kind: U32), (name: "other", kind: Entity),
+    (name: "when", kind: U32), (name: "amount", kind: I32),
+])
