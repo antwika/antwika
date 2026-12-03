@@ -186,6 +186,8 @@ Status: **design approved (2026-12-01)**. No implementation has started.
   system's linear pass is split into chunks across a thread pool. Running
   across processes or machines is designed for (snapshot plus input log)
   but not built yet.
+- **Superseded in part by D-97:** a system is split across threads only
+  when its descriptor says it can be.
 
 ### D-18 Hot swap: between ticks, state outside plugins
 
@@ -736,6 +738,8 @@ above; the ones that change a decision say so.
   per component still holds, so the parts of a game that all write the
   same components (the platformer's motors) stay in one system. Systems
   spawn with components they do not write (D-69).
+- **Superseded in part by D-100:** the colony's mind decides in `tasks`,
+  and `dig` and `feel` act on its decisions.
 
 ### D-71 Merged components: many writers, combined by rule
 
@@ -1226,6 +1230,8 @@ above; the ones that change a decision say so.
   may not depend on what they kept. A forked or restored world starts
   cold and is slower for a tick or so. Tests run each system call as a
   world of its own unless they name a lineage.
+- **Superseded in part by D-96:** a world a refused tick was taken back
+  on keeps its lineage.
 
 ### D-87 Finding the way in tiers of regions
 
@@ -1539,7 +1545,183 @@ above; the ones that change a decision say so.
   over a long run see a hand cut and nothing broken. A crowd that sees
   everything still costs perceive the square of its size: a stress run
   of 200 dwarves in the one cavern is where it shows first.
+- **Superseded in part by D-97:** perceive's setting `every` is now
+  `turns`.
+
+## Decided 2026-12-03
+
+The owner asked for the improvements an architecture review proposed
+for a large, very detailed colony, but not for less detail where the
+camera does not look: nothing the camera does may change what is
+simulated.
+
+### D-96 A tick keeps only what it changes, to take it back
+
+- **Date:** 2026-12-03
+- **Decision:** A world with conserved quantities (D-79) no longer
+  copies itself whole each tick in case the tick must be refused. The
+  tick keeps the storage it replaces, which it moves rather than copies,
+  and before applying commands copies only the entities and the
+  components those commands touch. A refused tick puts these back, and
+  the world is exactly as it was.
+- **Why:** The cost of the copy grew with the world, read-only tiles
+  and all, not with what the tick did.
+- **Consequence:** A world a refused tick was taken back on keeps its
+  lineage (D-86), and with it what kernels kept while the tick ran;
+  they check what they keep before using it, as they always had to.
+- **Supersedes in part:** D-86, where a refused tick left a world of a
+  new lineage.
+
+### D-97 Systems that run every so many ticks, and split only when they can
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Rates.** A system's settings may name `every`, the ticks between
+    its runs, and `phase`, the tick of each period it runs at. On other
+    ticks the engine neither copies its columns nor runs it: what it
+    writes keeps its values, and a merged component none of whose
+    writers ran holds the values that change nothing (D-71). Only the
+    tick decides, never the camera or anything else about how the world
+    is shown. The colony's mushrooms sprout every hundred ticks this way.
+  - **Splitting.** A system says in its descriptor whether its CPU
+    kernel may be split across threads, each run given part of its
+    written columns. Only one whose every value depends on nothing but
+    the frozen world and its own entry, and which sends no commands,
+    may: the gates and segments, place, and the ants' lure and fade.
+    Perceive's own `every`, a body looking round in turn while the
+    system runs every tick, is now `turns`.
+- **Why:** Most of a colony's slow processes need not run every tick,
+  and a system with nothing to do still copied every column it writes.
+  The engine split any system whose columns shared their slots once a
+  column had thousands of values; a system that reads its own column
+  to decide, or moves amounts between entities, then came out
+  differently by the number of threads, so a big colony would have
+  ended differently on different machines.
+- **Consequence:** The ABI is version 8. A test runs every game in many
+  small chunks and in one, and they must agree.
+- **Supersedes in part:** D-17, where every system could be split, and
+  D-95, whose `every` is now `turns`.
+
+### D-98 Systems declare their columns by name
+
+- **Date:** 2026-12-03
+- **Decision:** A system declares what it reads and writes once, with
+  the `reads!` and `writes!` macros, as structs with a field per
+  component. The descriptor's lists, the kernel's columns and the ids
+  its commands name components by all come from that one declaration,
+  and a name that is not declared fails the build.
+- **Why:** Kernels took columns by position, `read(8)` being Air only
+  because Air was ninth in a list kept in another file; a slip in
+  either order compiled and quietly did the wrong thing, more likely
+  the more columns a system has.
+
+### D-99 Frames, and what a plugin's systems share
+
+- **Date:** 2026-12-03
+- **Decision:** A kernel knows its frame: a number for this run of the
+  tick, the same for every system in it and never for another run, not
+  even of the same tick. `Shared` keeps what the first system of a
+  plugin to ask builds from the frozen world under that frame, for the
+  others. The links between things and what they hang from, the ground
+  as the senses take it, and places, every thing filed by area where
+  what it hangs from stands, are each built once a frame; perceive asks
+  places what is round a body, and hear who stands near a speaker.
+- **Why:** A dozen systems built the same links every tick, two the
+  same ground, and hear tried every listener against every utterance.
+- **Consequence:** What is shared must be a pure function of the
+  columns it is built from, so that a system computes the same whether
+  it built it or was handed it. The frame crosses the plugin boundary.
+
+### D-100 The colony's mind decides; others do
+
+- **Date:** 2026-12-03
+- **Decision:** `tasks` only decides: each dwarf's task and destination,
+  and what its hands, mouth and body are asked to do. `dig` digs for a
+  dwarf `tasks` left mining at its rock, keeping its count in a Toil of
+  its own, turns up coins and mushrooms, and keeps the colony's counts.
+  `feel` moves moods and regards by what each dwarf saw, heard, was
+  given and did, and has the miserable shove. They act on the decision
+  a tick later, and `tasks` decides on the mood and regard `feel` left.
+- **Why:** `tasks` was the whole mind in one loop, writing fourteen
+  components; every new detail of a dwarf's life had to be woven into
+  it.
+- **Supersedes in part:** D-70, where the colony's decisions were one
+  system.
+
+### D-101 Minds that hold only so much
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Memories.** Perceive holds a body to `memories` memories, if set:
+    past that it forgets those it saw longest ago, never what it saw at
+    its last look, of its own things nor of what is inside them. The
+    colony sets no limit: with forty, or two hundred, its dwarves forgot
+    where mushrooms grew among the coins they saw, bought meals instead,
+    spent every coin into the till and starved by a full larder in ten
+    minutes, from every seed tried.
+  - **Regards.** Every `fade` ticks a regard cools or warms a point back
+    toward nothing, and is forgotten when it gets there; a dwarf holding
+    more than `regards` forgets the weakest.
+  - **Hearsay.** Knowing nothing it saw itself, a dwarf passes on the
+    latest thing it was told of, a tile off as like as not, so news
+    travels and loses its detail on the way.
+- **Why:** Memories and regards grew with the world, regards with the
+  square of the colony, and news went one dwarf further and stopped.
+- **Consequence:** What a mind forgets must depend on what it needs,
+  which perceive, shared by every game, does not know; until a game can
+  say so, a limit is for worlds too large to remember whole.
+
+### D-102 Notes, and a chronicle
+
+- **Date:** 2026-12-03
+- **Decision:** A Note records what happened to a body: of what kind,
+  with whom or what, when and how much. Health notes harm and death,
+  walk a fall, dig a cut hand, a mined tile and gold struck, feel a
+  shove and, once while they go on, grief, a loss and being fed. A
+  chronicle system forgets notes after `keep` ticks and past the `most`
+  newest of each body, and need not run every tick. A dwarf's sheet
+  shows its story, newest first. Notes live in the world, so a save
+  keeps a character's story; nothing decides from them.
+- **Why:** A sheet showed what a character is, never why; in a game of
+  consequences, the chain of them is the story.
+- **Consequence:** Forgetting notes frees their slots for entities
+  spawned later, which changes the course a colony takes.
+
+### D-103 The colony's balance in its composition
+
+- **Date:** 2026-12-03
+- **Decision:** What digging is like, how much each event moves a mood
+  or a regard, how often the miserable lash out, and what weighs in a
+  choice are settings of `dig`, `feel` and `tasks`, each defaulting to
+  the constant of its name, and the colony's composition lists them
+  all. A test runs five minutes of the colony from four seeds and checks
+  how it fares: nobody dies, runs dry or lies spent at two looks
+  running, coins are kept and spent, moods are not all at the bottom.
+- **Why:** Balancing a game of many interacting details means changing
+  numbers often; a rebuild for each was too slow, and one run from one
+  seed said little of how the colony fares.
+- **Consequence:** Runs of ten minutes from eight seeds found the
+  memory limit of D-101 starving the colony, which one run of three
+  minutes from one seed had not. They also show the colony's money
+  flowing one way: the trader never spends what is paid into its till,
+  so the colony lives on mushrooms once its ore is dug.
+
+### D-104 The ABI's layout, frozen
+
+- **Date:** 2026-12-03
+- **Decision:** At version 8 the plugin ABI carries what a large game
+  needs, and its layout is frozen: a test checks the size, alignment
+  and field offsets of every type that crosses the boundary, on 64-bit
+  targets, against `packages/plugin/abi/layout.txt`. A field may only
+  be added at the end of a type, with `ABI_VERSION` raised and
+  `layout.txt` grown to match.
+- **Why:** The ABI changed six times in two days, each change breaking
+  every plugin built before it.
 
 ## Open questions
 
 - **The license** (D-33).
+- **What a mind forgets** (D-101): a limit to memory needs what a mind
+  needs to weigh, so that a dwarf forgets a coin before a meal.
+- **The colony's money** (D-103): the trader keeps every coin paid to
+  it; what it should spend them on, so that money goes round.

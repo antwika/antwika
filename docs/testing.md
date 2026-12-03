@@ -13,6 +13,8 @@
 | Boundary | Crates depend only on what `boundaries.ron` allows; state crates have no floats | `cargo xtask check-boundaries`, `check-floats` |
 | Game behavior | The clock shows 0–7 and repeats; every part has its truth table (R-32 to R-35) | `apps/cli/tests/logic_clock.rs` |
 | Game behavior | Each game plays from scripted key presses, one a tick (R-42 to R-48) | `apps/cli/tests/games/`, a module per game |
+| Fares | The colony fares well from several seeds: nobody dies, runs dry or lies spent, coins are kept and spent (D-103) | `apps/cli/tests/games/colony.rs` |
+| ABI layout | Every type crossing the plugin boundary keeps its size and field offsets (D-104) | `packages/plugin/abi/layout.txt` |
 
 Game behavior tests live in the cli app because game crates may not use
 the engine (D-50). Render tests against reference images are not
@@ -25,7 +27,8 @@ pixels of the layer above it (R-47).
 - **Twice:** run a world N ticks two times in one process and compare
   hashes.
 - **Scheduling:** run with one thread and with many, and with systems in
-  reverse registration order; the hashes must match.
+  reverse registration order; the hashes must match. Every game is run
+  this way in many small chunks (D-97).
 - **Platforms:** CI checks the golden hashes on Linux and Windows.
   Checking them in WASM is not set up yet.
 - **Round trips:** binary → texture → binary, and snapshot → load →
