@@ -610,46 +610,6 @@ fn what_systems_keep_between_ticks_never_changes_what_happens() {
 }
 
 #[test]
-fn a_long_run_keeps_the_colony_alive_and_its_money_moving() {
-    // Over three minutes of the colony, looked at every ten seconds.
-    let (mut world, schedule) = start("colony", None);
-    let dwarves: Vec<u32> = values(&world, "Dwarf")
-        .iter()
-        .map(|(slot, _)| *slot)
-        .collect();
-    let (till, _) = stall(&world);
-    let mut spent_before: Vec<u32> = Vec::new();
-    let mut paid = 0;
-    for _ in 0..20 {
-        world = run(world, &schedule, vec![], 600);
-        // No dwarf lies spent at two looks running: it is fed or eats.
-        let spent: Vec<u32> = energies(&world)
-            .iter()
-            .zip(&dwarves)
-            .filter(|(energy, _)| **energy == 0)
-            .map(|(_, &dwarf)| dwarf)
-            .collect();
-        assert!(
-            spent.iter().all(|dwarf| !spent_before.contains(dwarf)),
-            "{spent:?} still spent at tick {}",
-            world.tick()
-        );
-        spent_before = spent;
-        // Coins are neither made nor lost: ten a dwarf, and what was dug.
-        let dug = values(&world, "Colony")[0].1[1];
-        assert_eq!(count(&world, "Coin"), 10 * dwarves.len() + dug as usize);
-        paid = paid.max(attached_to(&world, "Coin", till, 3));
-    }
-    assert!(paid > 0, "nobody ever bought a meal");
-    // Their moods are not all at the bottom.
-    let moods: Vec<i32> = values(&world, "Mood")
-        .iter()
-        .map(|(_, mood)| mood[0] as i32)
-        .collect();
-    assert!(moods.iter().any(|&mood| mood > -500), "{moods:?}");
-}
-
-#[test]
 fn a_dwarf_whose_heart_breaks_dies_and_the_others_grieve() {
     // Dwarf 0's heart broken from the start (D-95).
     let broken = colony_world().replace(
@@ -720,4 +680,102 @@ fn a_miserable_dwarf_lashes_out_and_is_thought_the_worse_of() {
         .iter()
         .any(|(_, note)| note[2] == 7 && note[3] == first);
     assert!(shoved, "the shove is noted");
+}
+
+/// The colony, sown from `seed` instead of its own.
+fn seeded(seed: u64) -> (World, antwika_use_cases::wiring::Schedule) {
+    let path = "games/colony/compositions/colony.ron";
+    let composition = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/games/colony/compositions/colony.ron"),
+    )
+    .unwrap();
+    let sown = composition.replacen("seed: 1,", &format!("seed: {seed},"), 1);
+    assert!(sown.contains(&format!("seed: {seed},")));
+    let data = data().with(path, sown.as_str());
+    let instance = compose(path, &data, &mut antwika_cli::host()).unwrap();
+    (instance.world, instance.schedule)
+}
+
+/// How a colony fared, looked at every ten seconds: its broken vital
+/// parts are its dead.
+#[derive(Debug, Default)]
+struct Fared {
+    /// Vital parts broken at the end.
+    dead: usize,
+    /// Looks at which some dwarf had no water left.
+    dry: usize,
+    /// Looks at which a dwarf lay spent as it had at the look before.
+    left_spent: usize,
+    /// The most coins ever in the till.
+    paid: usize,
+    /// Whether coins were neither made nor lost.
+    coins_kept: bool,
+}
+
+fn fare(seed: u64, looks: usize) -> (Fared, Vec<i32>) {
+    let (mut world, schedule) = seeded(seed);
+    let dwarves: Vec<u32> = values(&world, "Dwarf")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let (till, _) = stall(&world);
+    let mut fared = Fared {
+        coins_kept: true,
+        ..Fared::default()
+    };
+    let mut spent_before: Vec<u32> = Vec::new();
+    for _ in 0..looks {
+        world = run(world, &schedule, vec![], 600);
+        let water = levels(&world, "Water");
+        fared.dry += usize::from(water.iter().take(dwarves.len()).any(|&water| water == 0));
+        let spent: Vec<u32> = energies(&world)
+            .iter()
+            .zip(&dwarves)
+            .filter(|(energy, _)| **energy == 0)
+            .map(|(_, &dwarf)| dwarf)
+            .collect();
+        fared.left_spent += spent
+            .iter()
+            .filter(|dwarf| spent_before.contains(dwarf))
+            .count();
+        spent_before = spent;
+        let dug = values(&world, "Colony")[0].1[1];
+        fared.coins_kept &= count(&world, "Coin") == 10 * dwarves.len() + dug as usize;
+        fared.paid = fared.paid.max(attached_to(&world, "Coin", till, 3));
+    }
+    let broken: Vec<u32> = values(&world, "Health")
+        .iter()
+        .filter(|(_, health)| health[0] == 0)
+        .map(|(slot, _)| *slot)
+        .collect();
+    fared.dead = values(&world, "Vital")
+        .iter()
+        .filter(|(slot, _)| broken.contains(slot))
+        .count();
+    let moods = values(&world, "Mood")
+        .iter()
+        .map(|(_, mood)| mood[0] as i32)
+        .collect();
+    (fared, moods)
+}
+
+#[test]
+fn the_colony_fares_well_across_seeds() {
+    // Five minutes of the colony from each of four seeds, looked at every
+    // ten seconds (D-103): nobody dies, runs dry or lies spent at two
+    // looks running; coins are neither made nor lost, and spent.
+    for seed in 1..=4 {
+        let (fared, moods) = fare(seed, 30);
+        assert!(
+            fared.dead == 0 && fared.dry == 0 && fared.left_spent == 0,
+            "seed {seed}: {fared:?}"
+        );
+        assert!(fared.coins_kept && fared.paid > 0, "seed {seed}: {fared:?}");
+        // Their moods are not all at the bottom.
+        assert!(
+            moods.iter().any(|&mood| mood > -500),
+            "seed {seed}: {moods:?}"
+        );
+    }
 }
