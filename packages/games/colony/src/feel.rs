@@ -6,7 +6,9 @@
 use super::*;
 
 /// The feel kernel. Settings: the cave's `width` and `height`, which
-/// sight stays within.
+/// sight stays within; `fade`, the ticks a regard takes to cool or warm
+/// a point back toward nothing, and `regards`, the most a dwarf holds,
+/// each unlimited at 0 (D-101).
 pub struct Feel;
 
 antwika_abi::reads! {
@@ -54,6 +56,11 @@ impl CpuKernel for Feel {
         let reading = FeelReads::of(kernel);
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", 40), setting("height", 30));
+        let keeping = Keeping {
+            fade: u64::try_from(kernel.setting("fade", 0)).unwrap_or(0),
+            most: usize::try_from(kernel.setting("regards", 0)).unwrap_or(0),
+            tick: kernel.tick(),
+        };
         let FeelReads {
             dwarf: dwarves,
             walker: walkers,
@@ -343,19 +350,32 @@ impl CpuKernel for Feel {
         }
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
-        let commands = regard(&warming, &bonds, regards, thing);
+        let commands = regard(&warming, &bonds, regards, thing, keeping);
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
 }
 
+/// How regards are kept (D-101): the ticks one takes to fade a point
+/// back toward nothing, the most a dwarf holds, each unlimited at 0, and
+/// the tick.
+#[derive(Clone, Copy)]
+pub(crate) struct Keeping {
+    pub(crate) fade: u64,
+    pub(crate) most: usize,
+    pub(crate) tick: u64,
+}
+
 /// What each now feels for each other: an old regard warmer or colder,
-/// written in place, or, for a first time, a new one spawned.
+/// written in place, or, for a first time, a new one spawned. Then
+/// regards fade, those faded to nothing are forgotten, and a dwarf
+/// holding more than its most forgets the weakest.
 pub(crate) fn regard(
     warming: &BTreeMap<(u32, u32), i32>,
     bonds: &BTreeMap<(u32, u32), (u32, i32)>,
     regards: &mut WriteColumn<'_>,
     thing: impl Fn(u32) -> Entity,
+    keeping: Keeping,
 ) -> Vec<PluginCommand> {
     let mut commands = Vec::new();
     for (&(who, whom), &change) in warming {
@@ -375,6 +395,31 @@ pub(crate) fn regard(
                 .to_words(),
             )])),
         }
+    }
+    let fading = keeping.fade > 0 && keeping.tick.is_multiple_of(keeping.fade);
+    let mut held: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
+    for (slot, words) in regards.entries() {
+        let mut regard = Regard::read(words);
+        if fading {
+            regard.warmth = regard.warmth.saturating_sub(regard.warmth.signum());
+            regard.write(words);
+            if regard.warmth == 0 {
+                commands.push(PluginCommand::Despawn(thing(slot)));
+                continue;
+            }
+        }
+        held.entry(regard.who.slot)
+            .or_default()
+            .push((regard.warmth.unsigned_abs(), slot));
+    }
+    for mut kept in held.into_values().filter(|_| keeping.most > 0) {
+        kept.sort_unstable();
+        let over = kept.len().saturating_sub(keeping.most);
+        commands.extend(
+            kept.into_iter()
+                .take(over)
+                .map(|(_, slot)| PluginCommand::Despawn(thing(slot))),
+        );
     }
     commands
 }

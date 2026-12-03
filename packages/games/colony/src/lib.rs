@@ -286,7 +286,7 @@ mod tests {
     use super::*;
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
-    use antwika_test_kit::{column, empty, run_system, spawned};
+    use antwika_test_kit::{column, despawned, empty, run_system, spawned};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -484,6 +484,42 @@ mod tests {
         assert_eq!(spawned.len(), 1);
         assert_eq!((spawned[0].whom.slot, spawned[0].warmth), (2, 50));
         assert!(Mood::read(writes[0].get(0).unwrap()).level > 0, "cheered");
+    }
+
+    #[test]
+    fn regards_fade_and_a_dwarf_forgets_the_weakest_past_its_most() {
+        // Dwarf 0 feels 1 for dwarf 1, -30 for dwarf 2 and 40 for dwarf 3.
+        // Fading this tick, the first comes to nothing and is forgotten;
+        // holding one at most, it forgets the weaker of the others.
+        let mut reads: Vec<_> = (0..24).map(|_| column(0, &[])).collect();
+        reads[0] = column(Dwarf::WORDS as u32, &[(0, &Dwarf::default().to_words())]);
+        reads[1] = column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]);
+        let regard = |whom, warmth| {
+            Regard {
+                who: Entity::new(0, 0),
+                whom: Entity::new(whom, 0),
+                warmth,
+            }
+            .to_words()
+        };
+        let mut writes = [
+            column(Mood::WORDS as u32, &[(0, &Mood::default().to_words())]),
+            column(
+                Regard::WORDS as u32,
+                &[
+                    (40, &regard(1, 1)),
+                    (41, &regard(2, -30)),
+                    (42, &regard(3, 40)),
+                ],
+            ),
+            column(Shove::WORDS as u32, &[]),
+        ];
+        let config = BTreeMap::from([("fade".to_string(), 10), ("regards".to_string(), 1)]);
+        let commands = run_system(system(6).as_ref(), &reads, &mut writes, 60, &config).unwrap();
+        let forgotten = despawned(&commands);
+        assert_eq!(forgotten, vec![40, 41]);
+        let warmth = |slot| Regard::read(writes[1].get(slot).unwrap()).warmth;
+        assert_eq!((warmth(41), warmth(42)), (-29, 39));
     }
 
     #[test]

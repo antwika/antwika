@@ -16,7 +16,7 @@
     systems: [
         (name: "tasks", config: {"width": 40, "height": 30}),
         (name: "dig", config: {"width": 40}),
-        (name: "feel", config: {"width": 40, "height": 30}),
+        (name: "feel", config: {"width": 40, "height": 30, "fade": 600, "regards": 12}),
         (name: "market"),
         (name: "talk"),
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600}),
