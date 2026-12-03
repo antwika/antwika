@@ -14,8 +14,8 @@
 //! the thing is not there. A gone memory of a thing not its own is
 //! forgotten; one of its own stays, for its mind to search from. A body
 //! holds at most `memories` memories, if set (D-101): past that, it
-//! forgets those it saw longest ago, but never of its own things nor of
-//! what is inside them.
+//! forgets those it saw longest ago, but never what it saw at its last
+//! look, of its own things nor of what is inside them.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
@@ -333,7 +333,9 @@ impl CpuKernel for Perceive {
         }
         // Past its most, a body forgets what it saw longest ago (D-101).
         for (who, (count, mut forgettable)) in kept.into_iter().filter(|_| most > 0) {
-            forgettable.retain(|&(.., by)| !owned.contains(&(who, by)));
+            // What it saw at its last look it would only see again.
+            let lately = |seen: u32| u64::from(tick.wrapping_sub(seen)) < every;
+            forgettable.retain(|&(seen, .., by)| !owned.contains(&(who, by)) && !lately(seen));
             forgettable.sort_unstable();
             let over = count.saturating_sub(most);
             commands.extend(
@@ -813,8 +815,9 @@ mod tests {
     fn a_body_past_its_most_memories_forgets_those_it_saw_longest_ago() {
         // Body 0, eyeless at (0, 0), remembers coins 7, 8 and 9, last
         // seen at ticks 3, 1 and 5, and its own pick 10 from tick 0. It
-        // holds three memories at most: it forgets coins 8 and 7, never
-        // its own pick nor what is inside it.
+        // holds four memories at most: it forgets coins 8 and 7, never
+        // its own pick nor what is inside it, nor coin 12, which it saw
+        // at its last look, this tick.
         let reads = [
             column(0, &[]),
             column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
@@ -854,9 +857,10 @@ mod tests {
                 (22, &remembers(9, 5, false)),
                 (23, &remembers(10, 0, true)),
                 (24, &inside_own),
+                (25, &remembers(12, 0, false)),
             ],
         )];
-        let config = Map::from([("memories".to_string(), 3)]);
+        let config = Map::from([("memories".to_string(), 4)]);
         let commands = run_system(
             system("perceive").as_ref(),
             &reads,

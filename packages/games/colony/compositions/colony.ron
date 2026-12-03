@@ -41,7 +41,9 @@
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600}),
         (name: "sprout", config: {"width": 40, "height": 30, "every": 100}),
         (name: "grasp"),
-        (name: "perceive", config: {"sight": 6, "turns": 4, "memories": 40}),
+        // No limit to what a dwarf remembers: with one, it forgets where food
+        // grows, and the colony starves (D-101).
+        (name: "perceive", config: {"sight": 6, "turns": 4}),
         (name: "energy"),
         (name: "health"),
         (name: "chronicle", config: {"every": 60, "keep": 36000, "most": 30}),
