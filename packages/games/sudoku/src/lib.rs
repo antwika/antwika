@@ -274,6 +274,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&SudokuGameWrites::NAMES),
     spawns: FfiSlice::new(&SudokuGameWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<SudokuGame>,
 }];
 

@@ -430,6 +430,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&CastleDefenseWrites::NAMES),
     spawns: FfiSlice::new(&CastleDefenseWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<CastleDefense>,
 }];
 

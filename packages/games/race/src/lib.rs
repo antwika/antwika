@@ -531,6 +531,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&RacingWrites::NAMES),
     spawns: FfiSlice::new(&RacingWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<Racing>,
 }];
 

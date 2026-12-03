@@ -304,11 +304,12 @@ impl<'w> Context<'w> {
             };
             return vec![Pending::Done(result)];
         }
-        let chunks = split(
-            writes,
-            thread_budget(scheduled.config.threads),
-            self.min_chunk,
-        );
+        let threads = if scheduled.system.descriptor().split {
+            thread_budget(scheduled.config.threads)
+        } else {
+            1
+        };
+        let chunks = split(writes, threads, self.min_chunk);
         let single = chunks.len() == 1;
         chunks
             .into_iter()

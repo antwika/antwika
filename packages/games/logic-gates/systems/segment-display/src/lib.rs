@@ -70,6 +70,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&SegmentDisplayWrites::NAMES),
     spawns: FfiSlice::new(&SegmentDisplayWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: true,
     cpu: run_kernel::<SegmentDisplay>,
 }];
 

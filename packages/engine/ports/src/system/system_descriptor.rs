@@ -15,4 +15,10 @@ pub struct SystemDescriptor {
     pub spawns: Vec<String>,
     /// The WGSL source of its GPU kernel, if any.
     pub wgsl: Option<String>,
+    /// Whether its CPU kernel may run on part of its written columns at
+    /// a time, on several threads (D-17): only a kernel whose every value
+    /// depends on nothing but the frozen world and its own entry, which
+    /// sends no commands, may be split, or the result would depend on
+    /// how many threads there are.
+    pub split: bool,
 }

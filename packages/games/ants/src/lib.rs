@@ -196,6 +196,7 @@ static SYSTEMS: [SystemEntry; 4] = [
         writes: FfiSlice::new(&ants::ForageWrites::NAMES),
         spawns: FfiSlice::new(&ants::ForageWrites::SPAWNS),
         wgsl: FfiStr::new(include_str!("../kernels/gpu.wgsl")),
+        split: false,
         cpu: run_kernel::<ants::Forage>,
     },
     SystemEntry {
@@ -204,6 +205,7 @@ static SYSTEMS: [SystemEntry; 4] = [
         writes: FfiSlice::new(&LureWrites::NAMES),
         spawns: FfiSlice::new(&LureWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: true,
         cpu: run_kernel::<Lure>,
     },
     SystemEntry {
@@ -212,6 +214,7 @@ static SYSTEMS: [SystemEntry; 4] = [
         writes: FfiSlice::new(&FadeWrites::NAMES),
         spawns: FfiSlice::new(&FadeWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: true,
         cpu: run_kernel::<Fade>,
     },
     SystemEntry {
@@ -220,6 +223,7 @@ static SYSTEMS: [SystemEntry; 4] = [
         writes: FfiSlice::new(&TallyWrites::NAMES),
         spawns: FfiSlice::new(&TallyWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<Tally>,
     },
 ];

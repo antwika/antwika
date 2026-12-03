@@ -53,6 +53,7 @@ pub struct SystemEntry {
     writes: Slice<Str>,
     spawns: Slice<Str>,
     wgsl: Str,
+    split: bool,
     cpu: unsafe extern "C" fn(*const Context) -> u32,
 }
 
@@ -86,11 +87,12 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: Slice { ptr: WRITES.as_ptr(), len: 1 },
     spawns: Slice { ptr: std::ptr::null(), len: 0 },
     wgsl: s(""),
+    split: false,
     cpu: answer,
 }];
 
 static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
-    abi_version: if cfg!(wrong_abi) { 99 } else { 7 },
+    abi_version: if cfg!(wrong_abi) { 99 } else { 8 },
     name: s("fixture"),
     version: s("0.0.1"),
     schemas: Slice { ptr: std::ptr::null(), len: 0 },

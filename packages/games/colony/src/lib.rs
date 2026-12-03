@@ -213,6 +213,7 @@ static SYSTEMS: [SystemEntry; 5] = [
         writes: FfiSlice::new(&TasksWrites::NAMES),
         spawns: FfiSlice::new(&TasksWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<Tasks>,
     },
     SystemEntry {
@@ -221,6 +222,7 @@ static SYSTEMS: [SystemEntry; 5] = [
         writes: FfiSlice::new(&TradeWrites::NAMES),
         spawns: FfiSlice::new(&TradeWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<Trade>,
     },
     SystemEntry {
@@ -229,6 +231,7 @@ static SYSTEMS: [SystemEntry; 5] = [
         writes: FfiSlice::new(&SproutWrites::NAMES),
         spawns: FfiSlice::new(&SproutWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<Sprout>,
     },
     SystemEntry {
@@ -237,6 +240,7 @@ static SYSTEMS: [SystemEntry; 5] = [
         writes: FfiSlice::new(&talk::TalkWrites::NAMES),
         spawns: FfiSlice::new(&talk::TalkWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<talk::Talk>,
     },
     SystemEntry {
@@ -245,6 +249,7 @@ static SYSTEMS: [SystemEntry; 5] = [
         writes: FfiSlice::new(&FacesWrites::NAMES),
         spawns: FfiSlice::new(&FacesWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<Faces>,
     },
 ];

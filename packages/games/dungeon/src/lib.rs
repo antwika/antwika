@@ -346,6 +346,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&DungeonGeneratorWrites::NAMES),
     spawns: FfiSlice::new(&DungeonGeneratorWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<DungeonGenerator>,
 }];
 

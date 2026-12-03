@@ -211,6 +211,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&SnakeWrites::NAMES),
     spawns: FfiSlice::new(&SnakeWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<Snake>,
 }];
 

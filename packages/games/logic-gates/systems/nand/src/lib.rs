@@ -62,6 +62,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&NandWrites::NAMES),
     spawns: FfiSlice::new(&NandWrites::SPAWNS),
     wgsl: FfiStr::new(include_str!("../kernels/gpu.wgsl")),
+    split: true,
     cpu: run_kernel::<Nand>,
 }];
 

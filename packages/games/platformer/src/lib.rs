@@ -160,6 +160,7 @@ static SYSTEMS: [SystemEntry; 3] = [
         writes: FfiSlice::new(&hero::DriveWrites::NAMES),
         spawns: FfiSlice::new(&hero::DriveWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<hero::Drive>,
     },
     SystemEntry {
@@ -168,6 +169,7 @@ static SYSTEMS: [SystemEntry; 3] = [
         writes: FfiSlice::new(&beetles::BeetlesWrites::NAMES),
         spawns: FfiSlice::new(&beetles::BeetlesWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<beetles::Beetles>,
     },
     SystemEntry {
@@ -176,6 +178,7 @@ static SYSTEMS: [SystemEntry; 3] = [
         writes: FfiSlice::new(&play::PlayWrites::NAMES),
         spawns: FfiSlice::new(&play::PlayWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<play::Play>,
     },
 ];

@@ -243,6 +243,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&PongWrites::NAMES),
     spawns: FfiSlice::new(&PongWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<Pong>,
 }];
 

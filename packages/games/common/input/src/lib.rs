@@ -59,6 +59,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&InputWrites::NAMES),
     spawns: FfiSlice::new(&InputWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<Input>,
 }];
 

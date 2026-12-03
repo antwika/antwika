@@ -459,6 +459,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&MatchThreeWrites::NAMES),
     spawns: FfiSlice::new(&MatchThreeWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<MatchThree>,
 }];
 

@@ -76,6 +76,7 @@ static SYSTEMS: [SystemEntry; 2] = [
         writes: FfiSlice::new(&WRITES),
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::new("@compute fn main() {}"),
+        split: true,
         cpu: run_kernel::<Doubler>,
     },
     SystemEntry {
@@ -84,6 +85,7 @@ static SYSTEMS: [SystemEntry; 2] = [
         writes: FfiSlice::new(&[]),
         spawns: FfiSlice::new(&[]),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<Fails>,
     },
 ];
@@ -149,7 +151,8 @@ fn loads_and_describes_the_plugin() {
     assert_eq!(double.name, "double");
     assert_eq!(double.reads, vec!["A"]);
     assert_eq!(double.writes, vec!["B"]);
-    assert!(double.wgsl.is_some());
+    assert!(double.wgsl.is_some() && double.split);
+    assert!(!plugin.systems[1].descriptor().split);
     assert_eq!(plugin.systems[1].descriptor().wgsl, None);
 }
 

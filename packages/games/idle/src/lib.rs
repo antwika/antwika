@@ -137,6 +137,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&IdleMineWrites::NAMES),
     spawns: FfiSlice::new(&IdleMineWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<IdleMine>,
 }];
 

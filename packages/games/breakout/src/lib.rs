@@ -269,6 +269,7 @@ static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     writes: FfiSlice::new(&BreakoutWrites::NAMES),
     spawns: FfiSlice::new(&BreakoutWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
+    split: false,
     cpu: run_kernel::<Breakout>,
 }];
 

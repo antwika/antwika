@@ -32,6 +32,10 @@ pub struct SystemEntry {
     pub spawns: FfiSlice<FfiStr>,
     /// The WGSL source of its GPU kernel, or empty.
     pub wgsl: FfiStr,
+    /// Whether its CPU kernel may be split across threads, each run
+    /// given part of the written columns: see
+    /// [`antwika_ports::system::SystemDescriptor::split`].
+    pub split: bool,
     /// Its CPU kernel.
     pub cpu: CpuKernelFn,
 }

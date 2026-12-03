@@ -91,6 +91,29 @@ fn checks_determinism() {
 }
 
 #[test]
+fn every_game_is_the_same_however_many_threads_run_it() {
+    // A game's systems split across threads only where they can (D-17):
+    // these runs force many small chunks.
+    for game in [
+        "colony",
+        "pong",
+        "breakout",
+        "snake",
+        "sudoku",
+        "defense",
+        "dungeon",
+        "idle",
+        "platformer",
+        "race",
+        "gems",
+    ] {
+        let composition = format!("../../packages/games/{game}/compositions/{game}.ron");
+        let out = call(&["check", "--composition", &composition, "--ticks", "120"]);
+        assert!(out.is_ok_and(|out| out.contains("deterministic")), "{game}");
+    }
+}
+
+#[test]
 fn cpu_and_gpu_kernels_agree() {
     let _gpu = gpu();
     let out = call(&["parity", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();

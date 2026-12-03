@@ -134,6 +134,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&paddles::PaddlesWrites::NAMES),
         spawns: FfiSlice::new(&paddles::PaddlesWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<paddles::Paddles>,
     },
     SystemEntry {
@@ -142,6 +143,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&place::PlaceWrites::NAMES),
         spawns: FfiSlice::new(&place::PlaceWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: true,
         cpu: run_kernel::<place::Place>,
     },
     SystemEntry {
@@ -150,6 +152,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&walk::WalkWrites::NAMES),
         spawns: FfiSlice::new(&walk::WalkWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<walk::Walk>,
     },
     SystemEntry {
@@ -158,6 +161,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&physics::PhysicsWrites::NAMES),
         spawns: FfiSlice::new(&physics::PhysicsWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<physics::Physics>,
     },
     SystemEntry {
@@ -166,6 +170,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&camera::CameraWrites::NAMES),
         spawns: FfiSlice::new(&camera::CameraWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<camera::Camera>,
     },
     SystemEntry {
@@ -174,6 +179,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&readout::ShowNumbersWrites::NAMES),
         spawns: FfiSlice::new(&readout::ShowNumbersWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<readout::ShowNumbers>,
     },
     SystemEntry {
@@ -182,6 +188,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&grasp::GraspWrites::NAMES),
         spawns: FfiSlice::new(&grasp::GraspWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<grasp::Grasp>,
     },
     SystemEntry {
@@ -190,6 +197,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&perceive::PerceiveWrites::NAMES),
         spawns: FfiSlice::new(&perceive::PerceiveWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<perceive::Perceive>,
     },
     SystemEntry {
@@ -198,6 +206,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&energy::FlowWrites::NAMES),
         spawns: FfiSlice::new(&energy::FlowWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<energy::Flow>,
     },
     SystemEntry {
@@ -206,6 +215,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&water::WatersWrites::NAMES),
         spawns: FfiSlice::new(&water::WatersWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<water::Waters>,
     },
     SystemEntry {
@@ -214,6 +224,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&health::MendWrites::NAMES),
         spawns: FfiSlice::new(&health::MendWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<health::Mend>,
     },
     SystemEntry {
@@ -222,6 +233,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&hear::HearWrites::NAMES),
         spawns: FfiSlice::new(&hear::HearWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<hear::Hear>,
     },
     SystemEntry {
@@ -230,6 +242,7 @@ static SYSTEMS: [SystemEntry; 13] = [
         writes: FfiSlice::new(&rest::SleepWrites::NAMES),
         spawns: FfiSlice::new(&rest::SleepWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
+        split: false,
         cpu: run_kernel::<rest::Sleep>,
     },
 ];
