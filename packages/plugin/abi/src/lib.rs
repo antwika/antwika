@@ -12,6 +12,9 @@ pub mod host;
 pub mod kernel;
 pub mod runtime;
 
+#[cfg(test)]
+mod layout;
+
 /// The ABI version this crate speaks. A plugin built for another
 /// version is refused.
 pub const ABI_VERSION: u32 = 8;

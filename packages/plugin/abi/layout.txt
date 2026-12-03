@@ -1,0 +1,78 @@
+FfiStr size 16 align 8
+FfiSlice size 16 align 8
+SchemaEntry size 48 align 8
+  component 0
+  hash 16
+SystemEntry size 96 align 8
+  name 0
+  reads 16
+  writes 32
+  spawns 48
+  wgsl 64
+  split 80
+  cpu 88
+PluginDescriptor size 72 align 8
+  abi_version 0
+  name 8
+  version 24
+  schemas 40
+  systems 56
+ColumnView size 56 align 8
+  words 0
+  slots 8
+  values 24
+  sparse 40
+ColumnMut size 56 align 8
+  words 0
+  slots 8
+  values 24
+  values_len 32
+  merge 40
+ConfigEntry size 24 align 8
+  key 0
+  value 16
+InputView size 32 align 8
+  tick 0
+  kind 8
+  words 16
+CommandSink size 16 align 8
+  state 0
+  push 8
+KernelContext size 128 align 8
+  tick 0
+  seed 8
+  lineage 16
+  frame 24
+  generations 32
+  reads 48
+  writes 64
+  config 80
+  inputs 96
+  commands 112
+ByteSink size 16 align 8
+  state 0
+  write 8
+DataVtable size 24 align 8
+  state 0
+  read 8
+  list 16
+ComputeVtable size 24 align 8
+  state 0
+  run 8
+  drop 16
+EngineApi size 96 align 8
+  abi_version 0
+  create 8
+  destroy 16
+  add_plugin 24
+  clear_plugins 32
+  wire 40
+  set_compute 48
+  tick 56
+  snapshot 64
+  load 72
+  delta 80
+  push_input 88
+CompositionApi size 16 align 8
+  abi_version 0
+  compose 8
