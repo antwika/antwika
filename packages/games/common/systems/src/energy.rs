@@ -85,7 +85,7 @@ impl CpuKernel for Flow {
         } = reading;
         let generations = kernel.generations();
         let tick = kernel.tick();
-        let links = Links::new(attached.slots, attached.values, generations);
+        let links = Links::shared(kernel.frame(), attached, generations);
         let Some(FlowWrites {
             energy: energies, ..
         }) = FlowWrites::of(kernel)

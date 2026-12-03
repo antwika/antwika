@@ -61,7 +61,7 @@ impl CpuKernel for Waters {
         } = reading;
         let generations = kernel.generations();
         let tick = kernel.tick();
-        let links = Links::new(attached.slots, attached.values, generations);
+        let links = Links::shared(kernel.frame(), attached, generations);
         let Some(WatersWrites { water: waters, .. }) = WatersWrites::of(kernel) else {
             return Err(1);
         };

@@ -14,6 +14,7 @@ pub mod atlas;
 pub mod grid;
 pub mod hold;
 pub mod nav;
+pub mod places;
 pub mod rules;
 pub mod speech;
 pub mod terrain;

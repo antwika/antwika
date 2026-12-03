@@ -10,6 +10,7 @@
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use common_components::hold::{Links, lives, works};
+use common_components::places::Places;
 use common_components::rules::entity;
 use common_components::terrain::{Spot, Terrain};
 use common_components::{Heard, Tile, Utterance, Walker};
@@ -66,9 +67,9 @@ impl CpuKernel for Hear {
             ..
         } = reading;
         let generations = kernel.generations();
-        let links = Links::new(attached.slots, attached.values, generations);
-        let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
-        terrain.refresh_air(airs);
+        let links = Links::shared(kernel.frame(), attached, generations);
+        let places = Places::shared(kernel.frame(), &links, walkers, tiles, attached);
+        let terrain = Terrain::sensed(kernel.frame(), chunks, solids.slots, tiles, sizes, airs);
         let spot = |slot: u32| -> Option<Spot> {
             walkers
                 .get(slot)
@@ -101,7 +102,18 @@ impl CpuKernel for Hear {
             let from = spot(utterance.speaker.slot).or_else(|| spot(slot));
             let ago = tick.wrapping_sub(utterance.said);
             let fresh = ago == 1;
-            for &body in listeners.iter().filter(|_| fresh) {
+            // Only those in the areas round the speaker can hear (D-99).
+            let nearby: BTreeSet<u32> = from
+                .filter(|_| fresh)
+                .map(|from| {
+                    places
+                        .near(from, hearing)
+                        .into_iter()
+                        .map(|(slot, _)| slot)
+                        .collect()
+                })
+                .unwrap_or_default();
+            for &body in listeners.iter().filter(|body| nearby.contains(body)) {
                 let near = |at: Spot, from: Spot| {
                     at.0.abs_diff(from.0) <= hearing
                         && at.1.abs_diff(from.1) <= hearing

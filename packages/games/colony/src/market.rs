@@ -32,7 +32,7 @@ impl CpuKernel for Trade {
         let reading = TradeReads::of(kernel);
         let attached = reading.attached;
         let generations = kernel.generations();
-        let links = Links::new(attached.slots, attached.values, generations);
+        let links = Links::shared(kernel.frame(), attached, generations);
         let Some(TradeWrites {
             market: markets, ..
         }) = TradeWrites::of(kernel)

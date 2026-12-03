@@ -164,7 +164,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         let charted = terrain.chunked();
         // Bodies with wings enough fly (D-88).
         let attached = reading.attached;
-        let links = Links::new(attached.slots, attached.values, generations);
+        let links = Links::shared(kernel.frame(), attached, generations);
         let (healths, vitals, shoves) = (reading.health, reading.vital, reading.shove);
         let working = |part: u32| works(&links, healths, part);
         let mut wings: BTreeMap<u32, usize> = BTreeMap::new();

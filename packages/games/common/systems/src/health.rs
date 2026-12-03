@@ -39,7 +39,7 @@ impl CpuKernel for Mend {
         let tick = kernel.tick();
         let (harms, energies, waters) = (reading.harm, reading.energy, reading.water);
         let (attached, vitals) = (reading.attached, reading.vital);
-        let links = Links::new(attached.slots, attached.values, kernel.generations());
+        let links = Links::shared(kernel.frame(), attached, kernel.generations());
         let Some(MendWrites {
             health: healths, ..
         }) = MendWrites::of(kernel)

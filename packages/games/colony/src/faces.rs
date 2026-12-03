@@ -36,7 +36,7 @@ impl CpuKernel for Faces {
             fond: fonds,
             ..
         } = reading;
-        let links = Links::new(attached.slots, attached.values, kernel.generations());
+        let links = Links::shared(kernel.frame(), attached, kernel.generations());
         let Some(FacesWrites {
             face: faces,
             hide: hides,

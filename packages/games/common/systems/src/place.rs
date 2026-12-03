@@ -76,7 +76,7 @@ impl CpuKernel for Place {
         let (scrolls, views, hides) = (reading.scrolls, reading.view, reading.hide);
         let view = views.value_at(0).map_or(View { x: 0, y: 0 }, View::read);
         let attached = reading.attached;
-        let links = Links::new(attached.slots, attached.values, kernel.generations());
+        let links = Links::shared(kernel.frame(), attached, kernel.generations());
         let Some(PlaceWrites {
             position: positions,
             ..

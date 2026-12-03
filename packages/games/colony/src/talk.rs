@@ -86,7 +86,7 @@ impl CpuKernel for Talk {
             ..
         } = reading;
         let generations = kernel.generations();
-        let links = Links::new(attached.slots, attached.values, generations);
+        let links = Links::shared(kernel.frame(), attached, generations);
         let spot = |slot: u32| {
             walkers
                 .get(slot)

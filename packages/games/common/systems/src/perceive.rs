@@ -19,6 +19,7 @@ use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, lives, near, works};
+use common_components::places::Places;
 use common_components::rules::entity;
 use common_components::speech::TELL;
 use common_components::terrain::{Spot, Terrain};
@@ -30,11 +31,11 @@ pub struct Perceive;
 
 /// What the kernel knows of the world, to judge what a body sees.
 struct World<'a> {
-    links: Links,
+    links: std::sync::Arc<Links>,
     walkers: ColumnRef<'a>,
     tiles: ColumnRef<'a>,
     locks: ColumnRef<'a>,
-    terrain: Terrain,
+    terrain: std::sync::Arc<Terrain>,
     generations: &'a [u32],
     sight: i32,
 }
@@ -152,11 +153,18 @@ impl CpuKernel for Perceive {
         } = reading;
         let (healths, heards, vitals) = (reading.health, reading.heard, reading.vital);
         let generations = kernel.generations();
+        let frame = kernel.frame();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
-        let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
-        terrain.refresh_air(reading.air);
+        let terrain = Terrain::sensed(
+            kernel.frame(),
+            chunks,
+            solids.slots,
+            tiles,
+            sizes,
+            reading.air,
+        );
         let world = World {
-            links: Links::new(attached.slots, attached.values, generations),
+            links: Links::shared(kernel.frame(), attached, generations),
             walkers,
             tiles,
             locks,
@@ -195,46 +203,23 @@ impl CpuKernel for Perceive {
                 Some((body, Senses { body, at, eyes }))
             })
             .collect();
-        // What each body perceives now: every thing it sees or feels.
-        let things: Vec<u32> = attached
+        // What each body perceives now: every thing it sees or feels,
+        // asked first of the things in the areas round it (D-99).
+        let things: BTreeSet<u32> = attached
             .slots
             .iter()
             .copied()
             .filter(|&slot| world.links.of(slot).is_some_and(|link| link.how != PART))
             .collect();
-        // Every thing where it is, filed by areas as wide as sight, so that
-        // a body looks only at those in the areas round its own.
-        let reach = sight.max(1);
-        let area = |(x, y, z): Spot| {
-            (
-                x.div_euclid(reach),
-                y.div_euclid(reach),
-                z.div_euclid(reach),
-            )
-        };
-        let mut filed: BTreeMap<Spot, Vec<(u32, Spot)>> = BTreeMap::new();
-        for (thing, at) in things
-            .iter()
-            .filter_map(|&thing| Some((thing, world.spot(thing)?)))
-        {
-            filed.entry(area(at)).or_default().push((thing, at));
-        }
+        let places = Places::shared(frame, &world.links, walkers, tiles, attached);
+        let reach = sight.max(0).unsigned_abs();
         let mut seen: BTreeMap<(u32, u32), Recall> = BTreeMap::new();
         for (&body, &sense) in senses.iter().filter(|&(&body, _)| looking(body)) {
-            let (ax, ay, az) = area(sense.at);
-            let around = (-1..=1).flat_map(|dz| {
-                (-1..=1).flat_map(move |dy| {
-                    (-1..=1).map(move |dx| {
-                        (
-                            ax.saturating_add(dx),
-                            ay.saturating_add(dy),
-                            az.saturating_add(dz),
-                        )
-                    })
-                })
-            });
-            let near = around.flat_map(|cell| filed.get(&cell).into_iter().flatten());
-            for &(thing, (x, y, z)) in near.filter(|&&(thing, _)| world.sees(sense, thing, 8)) {
+            let near = places
+                .near(sense.at, reach)
+                .into_iter()
+                .filter(|(thing, _)| things.contains(thing));
+            for (thing, (x, y, z)) in near.filter(|&(thing, _)| world.sees(sense, thing, 8)) {
                 let link = world.links.of(thing).unwrap_or_default();
                 let recall = Recall {
                     who: entity(generations, body),

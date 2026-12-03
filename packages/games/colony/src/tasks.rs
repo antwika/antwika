@@ -249,7 +249,7 @@ impl CpuKernel for Tasks {
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let thing = |slot| entity(generations, slot);
-        let links = Links::new(attached.slots, attached.values, generations);
+        let links = Links::shared(kernel.frame(), attached, generations);
         // Only parts that work are any use (D-90).
         let whole = |part: u32| works(&links, healths, part);
         let mouth_of = |body| {

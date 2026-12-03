@@ -9,9 +9,11 @@
 //! body is whole (D-90).
 
 use crate::{Attached, Health};
+use antwika_abi::kernel::Shared;
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// How a thing is attached.
 pub const LOOSE: u32 = 0;
@@ -25,6 +27,9 @@ pub const PUT: u32 = 2;
 
 /// The longest chain followed from a thing to what it hangs from.
 const DEPTH: usize = 8;
+
+/// The links of the frame being run, worked out once (D-99).
+static LINKS: Shared<Links> = Shared::new();
 
 /// Every thing's attachment, by slot, and the same read the other way.
 #[derive(Clone, Debug, Default)]
@@ -53,6 +58,16 @@ impl Links {
             links.set(slot, attached);
         }
         links
+    }
+
+    /// The links of a tick's frozen Attached column, worked out once a
+    /// frame and shared by every system of the plugin that reads it
+    /// (D-99), where [`Links::new`] works them out for each.
+    #[must_use]
+    pub fn shared(frame: u64, attached: ColumnRef<'_>, generations: &[u32]) -> Arc<Self> {
+        LINKS.get(frame, || {
+            Self::new(attached.slots, attached.values, generations)
+        })
     }
 
     /// How `slot` is attached, if it can be.

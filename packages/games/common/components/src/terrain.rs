@@ -5,8 +5,14 @@
 //! [`Terrain`] built from the same columns.
 
 use crate::{Air, Chunk, Size, Tile};
+use antwika_abi::kernel::Shared;
 use antwika_domain::storage::ColumnRef;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+/// The ground and air of the frame being run, as the senses take it,
+/// worked out once (D-99).
+static SENSED: Shared<Terrain> = Shared::new();
 
 /// A chunk's side, in tiles.
 pub const SIDE: i32 = 16;
@@ -95,6 +101,25 @@ enum Edge {
 }
 
 impl Terrain {
+    /// The ground of a tick's frozen columns with its air, unbounded and
+    /// with no stairs, as sight and hearing take it: worked out once a
+    /// frame and shared by every system of the plugin that asks (D-99).
+    #[must_use]
+    pub fn sensed(
+        frame: u64,
+        chunks: ColumnRef<'_>,
+        solids: &[u32],
+        tiles: ColumnRef<'_>,
+        sizes: ColumnRef<'_>,
+        air: ColumnRef<'_>,
+    ) -> Arc<Self> {
+        SENSED.get(frame, || {
+            let mut terrain = Self::new(chunks, solids, tiles, sizes, &[], None);
+            terrain.refresh_air(air);
+            terrain
+        })
+    }
+
     /// The ground from the chunks, the solid things (`solids`, with their
     /// Tile and Size) and the stairs (`stairs`, with their Tile). A world
     /// without chunks is open ground, `bounds` wide and high if given,
