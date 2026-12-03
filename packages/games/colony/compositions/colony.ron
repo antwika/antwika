@@ -22,7 +22,7 @@
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600}),
         (name: "sprout", config: {"width": 40, "height": 30, "every": 100}),
         (name: "grasp"),
-        (name: "perceive", config: {"sight": 6, "turns": 4}),
+        (name: "perceive", config: {"sight": 6, "turns": 4, "memories": 40}),
         (name: "energy"),
         (name: "health"),
         (name: "water"),

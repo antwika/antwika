@@ -1,8 +1,8 @@
 //! Seeing and remembering things (D-78).
 //!
 //! A body with eyes looks round once every `turns` ticks, each in its
-//! turn (the system itself runs every tick), and sees things within `sight` tiles, across, down and
-//! up through the levels, that neither rock nor anything solid stands
+//! turn (the system itself runs every tick), and sees things within
+//! `sight` tiles, across, down and up through the levels, that neither rock nor anything solid stands
 //! between, nor a floor: a body sees another level only through air
 //! (D-89). It sees things lying there, held there, and, within its
 //! reach on its own level, inside containers that are not locked
@@ -12,7 +12,10 @@
 //! has eyes, keeps a Recall of every thing it has seen: updated while it
 //! sees it, marked gone when it looks where it remembers the thing and
 //! the thing is not there. A gone memory of a thing not its own is
-//! forgotten; one of its own stays, for its mind to search from.
+//! forgotten; one of its own stays, for its mind to search from. A body
+//! holds at most `memories` memories, if set (D-101): past that, it
+//! forgets those it saw longest ago, but never of its own things nor of
+//! what is inside them.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
@@ -39,6 +42,10 @@ struct World<'a> {
     generations: &'a [u32],
     sight: i32,
 }
+
+/// A memory a body may forget: when it last saw the thing, the thing,
+/// the memory's slot, and what the thing was in.
+type Forgettable = (u32, u32, u32, Entity);
 
 /// One body's senses.
 #[derive(Clone, Copy)]
@@ -139,6 +146,7 @@ impl CpuKernel for Perceive {
             .unwrap_or(1)
             .max(1);
         let now = kernel.tick();
+        let most = usize::try_from(kernel.setting("memories", 0)).unwrap_or(0);
         let looking = |body: u32| u64::from(body).wrapping_add(now).is_multiple_of(every);
         let PerceiveReads {
             eye: eyes,
@@ -278,6 +286,9 @@ impl CpuKernel for Perceive {
             }
         }
         let mut commands = Vec::new();
+        // What each body remembers on: how much, and what it may forget.
+        let mut kept: BTreeMap<u32, (usize, Vec<Forgettable>)> = BTreeMap::new();
+        let mut owned: BTreeSet<(u32, Entity)> = BTreeSet::new();
         for (slot, value) in memories.entries() {
             let mut memory = Recall::read(value);
             let key = (memory.who.slot, memory.what.slot);
@@ -308,8 +319,29 @@ impl CpuKernel for Perceive {
             }
             if memory.gone && !memory.mine {
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
+            } else {
+                let (count, forgettable) = kept.entry(memory.who.slot).or_default();
+                *count = count.saturating_add(1);
+                if !memory.mine {
+                    forgettable.push((memory.seen, memory.what.slot, slot, memory.by));
+                }
+                if memory.mine {
+                    owned.insert((memory.who.slot, memory.what));
+                }
             }
             memory.write(value);
+        }
+        // Past its most, a body forgets what it saw longest ago (D-101).
+        for (who, (count, mut forgettable)) in kept.into_iter().filter(|_| most > 0) {
+            forgettable.retain(|&(.., by)| !owned.contains(&(who, by)));
+            forgettable.sort_unstable();
+            let over = count.saturating_sub(most);
+            commands.extend(
+                forgettable
+                    .into_iter()
+                    .take(over)
+                    .map(|(_, _, slot, _)| PluginCommand::Despawn(entity(generations, slot))),
+            );
         }
         // Things seen for the first time.
         commands.extend(
@@ -328,7 +360,7 @@ mod tests {
     use super::*;
     use crate::testing::system;
     use antwika_domain::command::Command;
-    use antwika_test_kit::{column, run_system, spawned};
+    use antwika_test_kit::{column, despawned, run_system, spawned};
     use common_components::{Air, Attached, Chunk, Health};
     use std::collections::BTreeMap as Map;
 
@@ -775,5 +807,65 @@ mod tests {
         assert_eq!(seen, vec![0]);
         let gone = |slot| Recall::read(writes[0].get(slot).unwrap()).gone;
         assert_eq!((gone(20), gone(21)), (true, false));
+    }
+
+    #[test]
+    fn a_body_past_its_most_memories_forgets_those_it_saw_longest_ago() {
+        // Body 0, eyeless at (0, 0), remembers coins 7, 8 and 9, last
+        // seen at ticks 3, 1 and 5, and its own pick 10 from tick 0. It
+        // holds three memories at most: it forgets coins 8 and 7, never
+        // its own pick nor what is inside it.
+        let reads = [
+            column(0, &[]),
+            column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
+            column(
+                Tile::WORDS as u32,
+                &[7, 8, 9, 10]
+                    .map(|slot| (slot, Tile::at(9, 9).to_words()))
+                    .iter()
+                    .map(|(slot, words)| (*slot, &words[..]))
+                    .collect::<Vec<_>>(),
+            ),
+            column(Attached::WORDS as u32, &[]),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+        ];
+        let remembers = |what, seen, mine| {
+            Recall {
+                seen,
+                mine,
+                ..Recall::read(&memory(0, Entity::new(what, 0), (9, 9), LOOSE, 0))
+            }
+            .to_words()
+        };
+        // And coin 11 inside its own pick, seen before all: kept too.
+        let inside_own = Recall {
+            how: INSIDE,
+            by: Entity::new(10, 0),
+            ..Recall::read(&remembers(11, 0, false))
+        }
+        .to_words();
+        let mut writes = [column(
+            Recall::WORDS as u32,
+            &[
+                (20, &remembers(7, 3, false)),
+                (21, &remembers(8, 1, false)),
+                (22, &remembers(9, 5, false)),
+                (23, &remembers(10, 0, true)),
+                (24, &inside_own),
+            ],
+        )];
+        let config = Map::from([("memories".to_string(), 3)]);
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            30,
+            &config,
+        )
+        .unwrap();
+        let forgotten = despawned(&commands);
+        assert_eq!(forgotten, vec![21, 20]);
     }
 }

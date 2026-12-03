@@ -192,6 +192,19 @@ pub fn spawned(commands: &[Command]) -> Vec<(u32, Vec<u32>)> {
         .collect()
 }
 
+/// The slots of the entities `commands` despawn: what a system had
+/// forgotten, without the rest of what it did.
+#[must_use]
+pub fn despawned(commands: &[Command]) -> Vec<u32> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::Despawn(entity) => Some(entity.slot),
+            _ => None,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +262,6 @@ mod tests {
             Command::Spawn(vec![]),
         ];
         assert_eq!(spawned(&commands), vec![(3, vec![7])]);
+        assert_eq!(despawned(&commands), vec![1]);
     }
 }
