@@ -150,43 +150,102 @@ pub(crate) struct Stall {
     pub(crate) stock: u32,
 }
 
+antwika_abi::reads! {
+    /// The components `tasks` reads.
+    pub struct TasksReads {
+        water: crate::Water,
+        walker: crate::Walker,
+        solid: crate::Solid,
+        tile: crate::Tile,
+        pool: crate::Pool,
+        bed: crate::Bed,
+        food: crate::Food,
+        market: crate::Market,
+        attached: crate::Attached,
+        deed: crate::Deed,
+        hand: crate::Hand,
+        coin: crate::Coin,
+        meal: crate::Meal,
+        trader: crate::Trader,
+        mouth: crate::Mouth,
+        recall: crate::Recall,
+        purse: crate::Purse,
+        pick: crate::Pick,
+        energy: crate::Energy,
+        rest: crate::Rest,
+        temper: crate::Temper,
+        health: crate::Health,
+        stomach: crate::Stomach,
+        chatter: crate::Chatter,
+        heard: crate::Heard,
+        vital: crate::Vital,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `tasks` writes, and those it spawns with.
+    pub struct TasksWrites {
+        dwarf: crate::Dwarf,
+        destination: crate::Destination,
+        colony: crate::Colony,
+        number: crate::Number,
+        grip: crate::Grip,
+        exertion: crate::Exertion,
+        drink: crate::Drink,
+        lie: crate::Lie,
+        mood: crate::Mood,
+        regard: crate::Regard,
+        chunk: crate::Chunk,
+        lode: crate::Lode,
+        harm: crate::Harm,
+        shove: crate::Shove,
+    }
+    spawns {
+        food: crate::Food,
+        coin: crate::Coin,
+        attached: crate::Attached,
+        tile: crate::Tile,
+        position: crate::Position,
+        energy: crate::Energy,
+        grow: crate::Grow,
+    }
+}
+
 impl CpuKernel for Tasks {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = TasksReads::of(kernel);
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", 40), setting("height", 30));
-        let [
-            waters,
-            walkers,
-            solids,
-            tiles,
-            pool_marks,
-            beds,
-            foods,
-            markets,
+        let TasksReads {
+            water: waters,
+            walker: walkers,
+            solid: solids,
+            tile: tiles,
+            pool: pool_marks,
+            bed: beds,
+            food: foods,
+            market: markets,
             attached,
-            deeds,
-            hands,
-            coins,
-            meals,
-            traders,
-            mouths,
-            memories,
-            purses,
-            picks,
-            energies,
-            rests,
-            tempers,
-            healths,
-            stomachs,
-            chatters,
-            heards,
-            vitals,
-        ] = [
-            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-            24, 25,
-        ]
-        .map(|index| kernel.read(index));
+            deed: deeds,
+            hand: hands,
+            coin: coins,
+            meal: meals,
+            trader: traders,
+            mouth: mouths,
+            recall: memories,
+            purse: purses,
+            pick: picks,
+            energy: energies,
+            rest: rests,
+            temper: tempers,
+            health: healths,
+            stomach: stomachs,
+            chatter: chatters,
+            heard: heards,
+            vital: vitals,
+            ..
+        } = reading;
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let thing = |slot| entity(generations, slot);
@@ -280,22 +339,23 @@ impl CpuKernel for Tasks {
                 })
             });
         let till = stall.map_or(Entity::NONE, |stall| stall.market.till);
-        let [
-            dwarves,
-            destinations,
-            colonies,
-            numbers,
-            grips,
-            exertions,
-            drinks,
-            lies,
-            moods,
-            regards,
-            chunks,
-            lodes,
-            harms,
-            shoves,
-        ] = kernel.writes()
+        let Some(TasksWrites {
+            dwarf: dwarves,
+            destination: destinations,
+            colony: colonies,
+            number: numbers,
+            grip: grips,
+            exertion: exertions,
+            drink: drinks,
+            lie: lies,
+            mood: moods,
+            regard: regards,
+            chunk: chunks,
+            lode: lodes,
+            harm: harms,
+            shove: shoves,
+            ..
+        }) = TasksWrites::of(kernel)
         else {
             return Err(1);
         };

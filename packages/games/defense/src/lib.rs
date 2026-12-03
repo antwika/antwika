@@ -55,19 +55,19 @@ const RELOAD: u32 = 40;
 const SPAWN_GAP: u32 = 30;
 const WAVE_GAP: u32 = 180;
 
-/// Write positions, in `WRITES` order, then the components `defense`
-/// only spawns with, in `SPAWNS` order.
-const TOWER: u32 = 1;
-const ENEMY: u32 = 2;
-const BOLT: u32 = 3;
-const TILE: u32 = 6;
-const MOTOR: u32 = 7;
-const SOLID_S: u32 = 9;
-const POSITION_S: u32 = 10;
-const WALKER_S: u32 = 11;
-const DESTINATION_S: u32 = 12;
-const BODY_S: u32 = 13;
-const VELOCITY_S: u32 = 14;
+/// Write positions as declared, then the components `defense`
+/// only spawns with, as declared.
+const TOWER: u32 = CastleDefenseWrites::tower;
+const ENEMY: u32 = CastleDefenseWrites::enemy;
+const BOLT: u32 = CastleDefenseWrites::bolt;
+const TILE: u32 = CastleDefenseWrites::tile;
+const MOTOR: u32 = CastleDefenseWrites::motor;
+const SOLID_S: u32 = CastleDefenseWrites::solid;
+const POSITION_S: u32 = CastleDefenseWrites::position;
+const WALKER_S: u32 = CastleDefenseWrites::walker;
+const DESTINATION_S: u32 = CastleDefenseWrites::destination;
+const BODY_S: u32 = CastleDefenseWrites::body;
+const VELOCITY_S: u32 = CastleDefenseWrites::velocity;
 
 /// An enemy kind's ticks per step, damage to the castle, and bounty.
 fn kind(kind: u32) -> (u32, u32, u32) {
@@ -82,27 +82,60 @@ fn price(towers: usize) -> u32 {
         .saturating_add(20)
 }
 
+antwika_abi::reads! {
+    /// The components `defense` reads.
+    pub struct CastleDefenseReads {
+        walker: crate::Walker,
+        body: crate::Body,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `defense` writes, and those it spawns with.
+    pub struct CastleDefenseWrites {
+        castle: crate::Castle,
+        tower: crate::Tower,
+        enemy: crate::Enemy,
+        bolt: crate::Bolt,
+        defense: crate::Defense,
+        cursor: crate::Cursor,
+        tile: crate::Tile,
+        motor: crate::Motor,
+        number: crate::Number,
+    }
+    spawns {
+        solid: crate::Solid,
+        position: crate::Position,
+        walker: crate::Walker,
+        destination: crate::Destination,
+        body: crate::Body,
+        velocity: crate::Velocity,
+    }
+}
+
 impl CpuKernel for CastleDefense {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = CastleDefenseReads::of(kernel);
         let width = i32::try_from(kernel.setting("width", 40)).unwrap_or(40);
         let height = i32::try_from(kernel.setting("height", 30)).unwrap_or(30);
         let presses = presses(kernel);
-        let (walkers, bodies) = (kernel.read(0), kernel.read(1));
+        let (walkers, bodies) = (reading.walker, reading.body);
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut commands = Vec::new();
-        let [
-            castles,
-            towers,
-            enemies,
-            bolts,
-            defenses,
-            cursors,
-            tiles,
-            motors,
-            numbers,
-        ] = kernel.writes()
+        let Some(CastleDefenseWrites {
+            castle: castles,
+            tower: towers,
+            enemy: enemies,
+            bolt: bolts,
+            defense: defenses,
+            cursor: cursors,
+            tile: tiles,
+            motor: motors,
+            number: numbers,
+            ..
+        }) = CastleDefenseWrites::of(kernel)
         else {
             return Err(1);
         };
@@ -374,26 +407,6 @@ impl CpuKernel for CastleDefense {
     }
 }
 
-static READS: [FfiStr; 2] = [FfiStr::new(Walker::NAME), FfiStr::new(Body::NAME)];
-static WRITES: [FfiStr; 9] = [
-    FfiStr::new(Castle::NAME),
-    FfiStr::new(Tower::NAME),
-    FfiStr::new(Enemy::NAME),
-    FfiStr::new(Bolt::NAME),
-    FfiStr::new(Defense::NAME),
-    FfiStr::new(Cursor::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Motor::NAME),
-    FfiStr::new(Number::NAME),
-];
-static SPAWNS: [FfiStr; 6] = [
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Destination::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-];
 static SCHEMAS: [SchemaEntry; 15] = [
     Castle::SCHEMA,
     Tower::SCHEMA,
@@ -413,9 +426,9 @@ static SCHEMAS: [SchemaEntry; 15] = [
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("defense"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&SPAWNS),
+    reads: FfiSlice::new(&CastleDefenseReads::NAMES),
+    writes: FfiSlice::new(&CastleDefenseWrites::NAMES),
+    spawns: FfiSlice::new(&CastleDefenseWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<CastleDefense>,
 }];

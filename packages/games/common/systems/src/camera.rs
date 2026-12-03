@@ -8,21 +8,37 @@ use common_components::{Body, View};
 /// followed body is kept (`lead`), and the `width` of what can be seen.
 pub struct Camera;
 
+antwika_abi::reads! {
+    /// The components `camera` reads.
+    pub struct CameraReads {
+        follow: crate::Follow,
+        body: crate::Body,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `camera` writes.
+    pub struct CameraWrites {
+        view: crate::View,
+    }
+}
+
 impl CpuKernel for Camera {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = CameraReads::of(kernel);
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (view, lead, width) = (
             setting("view", 32),
             setting("lead", 10),
             setting("width", 32),
         );
-        let (follows, bodies) = (kernel.read(0), kernel.read(1));
+        let (follows, bodies) = (reading.follow, reading.body);
         let followed = follows
             .slots
             .iter()
             .find_map(|&slot| bodies.get(slot))
             .map(Body::read);
-        let [views] = kernel.writes() else {
+        let Some(CameraWrites { view: views, .. }) = CameraWrites::of(kernel) else {
             return Err(1);
         };
         for (_, value) in views.entries() {

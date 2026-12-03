@@ -129,59 +129,6 @@ impl Mover {
     }
 }
 
-static HERO_READS: [FfiStr; 4] = [
-    FfiStr::new(Held::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Platformer::NAME),
-];
-static HERO_WRITES: [FfiStr; 2] = [FfiStr::new(Hero::NAME), FfiStr::new(Motor::NAME)];
-static BEETLES_READS: [FfiStr; 8] = [
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(View::NAME),
-    FfiStr::new(Platformer::NAME),
-    FfiStr::new(Hero::NAME),
-];
-static BEETLES_WRITES: [FfiStr; 3] = [
-    FfiStr::new(Crawler::NAME),
-    FfiStr::new(Motor::NAME),
-    FfiStr::new(Hurt::NAME),
-];
-static PLAY_READS: [FfiStr; 9] = [
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Goal::NAME),
-    FfiStr::new(Start::NAME),
-    FfiStr::new(Hurt::NAME),
-    FfiStr::new(Hero::NAME),
-    FfiStr::new(Crawler::NAME),
-];
-static PLAY_WRITES: [FfiStr; 5] = [
-    FfiStr::new(Coin::NAME),
-    FfiStr::new(Block::NAME),
-    FfiStr::new(Hide::NAME),
-    FfiStr::new(Platformer::NAME),
-    FfiStr::new(Number::NAME),
-];
-static PLAY_SPAWNS: [FfiStr; 11] = [
-    FfiStr::new(Hero::NAME),
-    FfiStr::new(Crawler::NAME),
-    FfiStr::new(Motor::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Gravity::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Scrolls::NAME),
-    FfiStr::new(Follow::NAME),
-    FfiStr::new(Hurt::NAME),
-];
 static SCHEMAS: [SchemaEntry; 22] = [
     Held::SCHEMA,
     Body::SCHEMA,
@@ -209,25 +156,25 @@ static SCHEMAS: [SchemaEntry; 22] = [
 static SYSTEMS: [SystemEntry; 3] = [
     SystemEntry {
         name: FfiStr::new("hero"),
-        reads: FfiSlice::new(&HERO_READS),
-        writes: FfiSlice::new(&HERO_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&hero::DriveReads::NAMES),
+        writes: FfiSlice::new(&hero::DriveWrites::NAMES),
+        spawns: FfiSlice::new(&hero::DriveWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<hero::Drive>,
     },
     SystemEntry {
         name: FfiStr::new("beetles"),
-        reads: FfiSlice::new(&BEETLES_READS),
-        writes: FfiSlice::new(&BEETLES_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&beetles::BeetlesReads::NAMES),
+        writes: FfiSlice::new(&beetles::BeetlesWrites::NAMES),
+        spawns: FfiSlice::new(&beetles::BeetlesWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<beetles::Beetles>,
     },
     SystemEntry {
         name: FfiStr::new("play"),
-        reads: FfiSlice::new(&PLAY_READS),
-        writes: FfiSlice::new(&PLAY_WRITES),
-        spawns: FfiSlice::new(&PLAY_SPAWNS),
+        reads: FfiSlice::new(&play::PlayReads::NAMES),
+        writes: FfiSlice::new(&play::PlayWrites::NAMES),
+        spawns: FfiSlice::new(&play::PlayWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<play::Play>,
     },

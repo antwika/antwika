@@ -18,14 +18,33 @@ use logic_gates_components::{NandOut, SegmentInput, SegmentLit};
 /// The segment display kernel.
 pub struct SegmentDisplay;
 
+antwika_abi::reads! {
+    /// The components `segment-display` reads.
+    pub struct SegmentDisplayReads {
+        segment_input: SegmentInput,
+        nand_out: NandOut,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `segment-display` writes.
+    pub struct SegmentDisplayWrites {
+        segment_lit: SegmentLit,
+    }
+}
+
 impl CpuKernel for SegmentDisplay {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let input = kernel.read(0);
+        let reading = SegmentDisplayReads::of(kernel);
+        let input = reading.segment_input;
         let sources = Sources {
             generations: kernel.generations(),
-            nand: kernel.read(1),
+            nand: reading.nand_out,
         };
-        let [lit] = kernel.writes() else {
+        let Some(SegmentDisplayWrites {
+            segment_lit: lit, ..
+        }) = SegmentDisplayWrites::of(kernel)
+        else {
             return Err(1);
         };
         for (slot, value) in lit.entries() {
@@ -44,14 +63,12 @@ impl CpuKernel for SegmentDisplay {
     }
 }
 
-static READS: [FfiStr; 2] = [FfiStr::new(SegmentInput::NAME), FfiStr::new(NandOut::NAME)];
-static WRITES: [FfiStr; 1] = [FfiStr::new(SegmentLit::NAME)];
 static SCHEMAS: [SchemaEntry; 3] = [SegmentInput::SCHEMA, NandOut::SCHEMA, SegmentLit::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("segment-display"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&SegmentDisplayReads::NAMES),
+    writes: FfiSlice::new(&SegmentDisplayWrites::NAMES),
+    spawns: FfiSlice::new(&SegmentDisplayWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<SegmentDisplay>,
 }];

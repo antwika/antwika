@@ -41,17 +41,17 @@ const SPEED: Fx = Fx::from_bits(1 << 15);
 const SLANT: i32 = 1 << 13;
 
 /// Write positions, then the components `breakout` spawns with.
-const KICK: u32 = 0;
-const BALL_S: u32 = 1;
-const BODY_S: u32 = 2;
-const VELOCITY_S: u32 = 3;
-const CONTACT_S: u32 = 4;
-const BOUNCY_S: u32 = 5;
-const POSITION_S: u32 = 6;
-const BRICK_S: u32 = 7;
-const TILE_S: u32 = 8;
-const SOLID_S: u32 = 9;
-const SIZE_S: u32 = 10;
+const KICK: u32 = BreakoutWrites::kick;
+const BALL_S: u32 = BreakoutWrites::ball;
+const BODY_S: u32 = BreakoutWrites::body;
+const VELOCITY_S: u32 = BreakoutWrites::velocity;
+const CONTACT_S: u32 = BreakoutWrites::contact;
+const BOUNCY_S: u32 = BreakoutWrites::bouncy;
+const POSITION_S: u32 = BreakoutWrites::position;
+const BRICK_S: u32 = BreakoutWrites::brick;
+const TILE_S: u32 = BreakoutWrites::tile;
+const SOLID_S: u32 = BreakoutWrites::solid;
+const SIZE_S: u32 = BreakoutWrites::size;
 
 fn setting(kernel: &Kernel<'_>, key: &str, default: i32) -> i32 {
     i32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
@@ -117,9 +117,43 @@ fn new_wall([columns, rows, left, top, step, brick_width]: [i32; 6]) -> Vec<Plug
     commands
 }
 
+antwika_abi::reads! {
+    /// The components `breakout` reads.
+    pub struct BreakoutReads {
+        ball: crate::Ball,
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+        paddle: crate::Paddle,
+        tile: crate::Tile,
+        brick: crate::Brick,
+        size: crate::Size,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `breakout` writes, and those it spawns with.
+    pub struct BreakoutWrites {
+        kick: crate::Kick,
+    }
+    spawns {
+        ball: crate::Ball,
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+        bouncy: crate::Bouncy,
+        position: crate::Position,
+        brick: crate::Brick,
+        tile: crate::Tile,
+        solid: crate::Solid,
+        size: crate::Size,
+    }
+}
+
 impl CpuKernel for Breakout {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = BreakoutReads::of(kernel);
         let height = setting(kernel, "height", 36);
         let layout = [
             setting(kernel, "columns", 11),
@@ -130,17 +164,13 @@ impl CpuKernel for Breakout {
             setting(kernel, "brick_width", 3),
         ];
         let (balls, bodies, velocities, contacts) = (
-            kernel.read(0),
-            kernel.read(1),
-            kernel.read(2),
-            kernel.read(3),
+            reading.ball,
+            reading.body,
+            reading.velocity,
+            reading.contact,
         );
-        let (paddles, tiles, bricks, sizes) = (
-            kernel.read(4),
-            kernel.read(5),
-            kernel.read(6),
-            kernel.read(7),
-        );
+        let (paddles, tiles, bricks, sizes) =
+            (reading.paddle, reading.tile, reading.brick, reading.size);
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let bat = paddles
@@ -152,7 +182,7 @@ impl CpuKernel for Breakout {
                 Some((tile, i32::try_from(Paddle::read(words).length).unwrap_or(1)))
             })
             .unwrap_or((Tile::at(1, 2), 1));
-        let [kicks] = kernel.writes() else {
+        let Some(BreakoutWrites { kick: kicks, .. }) = BreakoutWrites::of(kernel) else {
             return Err(1);
         };
         let mut wall: Vec<(u32, BTreeSet<(i32, i32)>)> = bricks
@@ -219,29 +249,6 @@ impl CpuKernel for Breakout {
     }
 }
 
-static READS: [FfiStr; 8] = [
-    FfiStr::new(Ball::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Paddle::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Brick::NAME),
-    FfiStr::new(Size::NAME),
-];
-static WRITES: [FfiStr; 1] = [FfiStr::new(Kick::NAME)];
-static SPAWNS: [FfiStr; 10] = [
-    FfiStr::new(Ball::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Bouncy::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Brick::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Size::NAME),
-];
 static SCHEMAS: [SchemaEntry; 12] = [
     Ball::SCHEMA,
     Body::SCHEMA,
@@ -258,9 +265,9 @@ static SCHEMAS: [SchemaEntry; 12] = [
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("breakout"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&SPAWNS),
+    reads: FfiSlice::new(&BreakoutReads::NAMES),
+    writes: FfiSlice::new(&BreakoutWrites::NAMES),
+    spawns: FfiSlice::new(&BreakoutWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Breakout>,
 }];

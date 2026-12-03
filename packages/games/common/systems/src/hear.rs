@@ -18,8 +18,33 @@ use std::collections::BTreeSet;
 /// The hear kernel. Settings: `hearing`, `linger` and `remember`.
 pub struct Hear;
 
+antwika_abi::reads! {
+    /// The components `hear` reads.
+    pub struct HearReads {
+        utterance: crate::Utterance,
+        ear: crate::Ear,
+        attached: crate::Attached,
+        walker: crate::Walker,
+        tile: crate::Tile,
+        chunk: crate::Chunk,
+        air: crate::Air,
+        solid: crate::Solid,
+        size: crate::Size,
+        health: crate::Health,
+        vital: crate::Vital,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `hear` writes.
+    pub struct HearWrites {
+        heard: crate::Heard,
+    }
+}
+
 impl CpuKernel for Hear {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = HearReads::of(kernel);
         let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (hearing, linger, remember) = (
             setting("hearing", 5),
@@ -27,18 +52,19 @@ impl CpuKernel for Hear {
             setting("remember", 600),
         );
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
-        let [
-            utterances,
-            ears,
+        let HearReads {
+            utterance: utterances,
+            ear: ears,
             attached,
-            walkers,
-            tiles,
-            chunks,
-            airs,
-            solids,
-            sizes,
-            healths,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(|index| kernel.read(index));
+            walker: walkers,
+            tile: tiles,
+            chunk: chunks,
+            air: airs,
+            solid: solids,
+            size: sizes,
+            health: healths,
+            ..
+        } = reading;
         let generations = kernel.generations();
         let links = Links::new(attached.slots, attached.values, generations);
         let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
@@ -56,7 +82,7 @@ impl CpuKernel for Hear {
                 })
         };
         // Who hears: bodies with an ear that works.
-        let vitals = kernel.read(10);
+        let vitals = reading.vital;
         let listeners: BTreeSet<u32> = ears
             .slots
             .iter()
@@ -98,14 +124,17 @@ impl CpuKernel for Hear {
                         feeling: utterance.feeling,
                         said: utterance.said,
                     };
-                    commands.push(PluginCommand::Spawn(vec![(0, heard.to_words())]));
+                    commands.push(PluginCommand::Spawn(vec![(
+                        HearWrites::heard,
+                        heard.to_words(),
+                    )]));
                 }
             }
             if ago > linger {
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
             }
         }
-        let [heards] = kernel.writes() else {
+        let Some(HearWrites { heard: heards, .. }) = HearWrites::of(kernel) else {
             return Err(1);
         };
         for (slot, words) in heards.entries() {

@@ -11,12 +11,27 @@ use common_components::{Lie, Rest};
 /// The rest kernel. Settings: `wear` and `regain`.
 pub struct Sleep;
 
+antwika_abi::reads! {
+    /// The components `rest` reads.
+    pub struct SleepReads {
+        lie: crate::Lie,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `rest` writes.
+    pub struct SleepWrites {
+        rest: crate::Rest,
+    }
+}
+
 impl CpuKernel for Sleep {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = SleepReads::of(kernel);
         let wear = u32::try_from(kernel.setting("wear", 1)).unwrap_or(1);
         let regain = u32::try_from(kernel.setting("regain", 5)).unwrap_or(5);
-        let lies = kernel.read(0);
-        let [rests] = kernel.writes() else {
+        let lies = reading.lie;
+        let Some(SleepWrites { rest: rests, .. }) = SleepWrites::of(kernel) else {
             return Err(1);
         };
         for (slot, words) in rests.entries() {

@@ -7,9 +7,25 @@ use common_components::{Number, Position};
 /// The readout kernel.
 pub struct ShowNumbers;
 
+antwika_abi::reads! {
+    /// The components `readout` reads.
+    pub struct ShowNumbersReads {
+        number: crate::Number,
+        position: crate::Position,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `readout` writes.
+    pub struct ShowNumbersWrites {
+        readout: crate::Readout,
+    }
+}
+
 impl CpuKernel for ShowNumbers {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (numbers, positions) = (kernel.read(0), kernel.read(1));
+        let reading = ShowNumbersReads::of(kernel);
+        let (numbers, positions) = (reading.number, reading.position);
         let by_source: Vec<(u32, u64)> = numbers
             .values
             .chunks(Number::WORDS)
@@ -18,7 +34,10 @@ impl CpuKernel for ShowNumbers {
                 (number.source, join(number.low, number.high))
             })
             .collect();
-        let [readouts] = kernel.writes() else {
+        let Some(ShowNumbersWrites {
+            readout: readouts, ..
+        }) = ShowNumbersWrites::of(kernel)
+        else {
             return Err(1);
         };
         show(

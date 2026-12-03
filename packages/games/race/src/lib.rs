@@ -72,15 +72,15 @@ const TOP: [Fx; 4] = [
 const POINT: Fx = Fx::from_bits(1);
 /// Physics gives a car its asked-for speed at once.
 const GRIP: Fx = Fx::ONE;
-/// Write positions, in `WRITES` order, then the components the race
-/// only spawns with, in `SPAWNS` order.
-const CAR: u32 = 0;
-const MOTOR: u32 = 3;
-const TILE_S: u32 = 5;
-const BODY_S: u32 = 6;
-const VELOCITY_S: u32 = 7;
-const CONTACT_S: u32 = 8;
-const POSITION_S: u32 = 9;
+/// Write positions as declared, then the components the race
+/// only spawns with, as declared.
+const CAR: u32 = RacingWrites::car;
+const MOTOR: u32 = RacingWrites::motor;
+const TILE_S: u32 = RacingWrites::tile;
+const BODY_S: u32 = RacingWrites::body;
+const VELOCITY_S: u32 = RacingWrites::velocity;
+const CONTACT_S: u32 = RacingWrites::contact;
+const POSITION_S: u32 = RacingWrites::position;
 /// A waypoint is passed within this distance, squared, in tiles.
 const NEAR: i64 = 9;
 /// The cosine of each heading, as fixed point bits; the sine is four
@@ -271,15 +271,55 @@ fn new_car(driver: u32, next: u32, home: (i32, i32)) -> PluginCommand {
     ])
 }
 
+antwika_abi::reads! {
+    /// The components `race` reads.
+    pub struct RacingReads {
+        held: crate::Held,
+        ground: crate::Ground,
+        wall: crate::Wall,
+        waypoint: crate::Waypoint,
+        tile: crate::Tile,
+        body: crate::Body,
+        contact: crate::Contact,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `race` writes, and those it spawns with.
+    pub struct RacingWrites {
+        car: crate::Car,
+        race: crate::Race,
+        lamp: crate::Lamp,
+        motor: crate::Motor,
+        number: crate::Number,
+    }
+    spawns {
+        tile: crate::Tile,
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+        position: crate::Position,
+    }
+}
+
 impl CpuKernel for Racing {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let keys = held(kernel.read(0));
-        let (grounds, walls, waypoints) = (kernel.read(1), kernel.read(2), kernel.read(3));
-        let (tiles, bodies, contacts) = (kernel.read(4), kernel.read(5), kernel.read(6));
+        let reading = RacingReads::of(kernel);
+        let keys = held(reading.held);
+        let (grounds, walls, waypoints) = (reading.ground, reading.wall, reading.waypoint);
+        let (tiles, bodies, contacts) = (reading.tile, reading.body, reading.contact);
         let generations = kernel.generations();
         let mut commands = Vec::new();
-        let [cars, races, lamps, motors, numbers] = kernel.writes() else {
+        let Some(RacingWrites {
+            car: cars,
+            race: races,
+            lamp: lamps,
+            motor: motors,
+            number: numbers,
+            ..
+        }) = RacingWrites::of(kernel)
+        else {
             return Err(1);
         };
         let Some(state) = races.values.get_mut(..Race::WORDS) else {
@@ -469,29 +509,6 @@ impl CpuKernel for Racing {
     }
 }
 
-static READS: [FfiStr; 7] = [
-    FfiStr::new(Held::NAME),
-    FfiStr::new(Ground::NAME),
-    FfiStr::new(Wall::NAME),
-    FfiStr::new(Waypoint::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Contact::NAME),
-];
-static WRITES: [FfiStr; 5] = [
-    FfiStr::new(Car::NAME),
-    FfiStr::new(Race::NAME),
-    FfiStr::new(Lamp::NAME),
-    FfiStr::new(Motor::NAME),
-    FfiStr::new(Number::NAME),
-];
-static SPAWNS: [FfiStr; 5] = [
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Position::NAME),
-];
 static SCHEMAS: [SchemaEntry; 14] = [
     Held::SCHEMA,
     Ground::SCHEMA,
@@ -510,9 +527,9 @@ static SCHEMAS: [SchemaEntry; 14] = [
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("race"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&SPAWNS),
+    reads: FfiSlice::new(&RacingReads::NAMES),
+    writes: FfiSlice::new(&RacingWrites::NAMES),
+    spawns: FfiSlice::new(&RacingWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Racing>,
 }];

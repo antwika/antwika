@@ -7,11 +7,27 @@ use common_components::{Paddle, Tile};
 /// The paddles kernel.
 pub struct Paddles;
 
+antwika_abi::reads! {
+    /// The components `paddles` reads.
+    pub struct PaddlesReads {
+        held: crate::Held,
+        paddle: crate::Paddle,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `paddles` writes.
+    pub struct PaddlesWrites {
+        tile: crate::Tile,
+    }
+}
+
 impl CpuKernel for Paddles {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (keys, paddles) = (held(kernel.read(0)), kernel.read(1));
+        let reading = PaddlesReads::of(kernel);
+        let (keys, paddles) = (held(reading.held), reading.paddle);
         let tick = kernel.tick();
-        let [tiles] = kernel.writes() else {
+        let Some(PaddlesWrites { tile: tiles, .. }) = PaddlesWrites::of(kernel) else {
             return Err(1);
         };
         for (&slot, words) in paddles

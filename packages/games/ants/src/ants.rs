@@ -104,14 +104,40 @@ fn score(
     word(trails, cell(sx, sy), usize::from(carrying))
 }
 
+antwika_abi::reads! {
+    /// The components `ants` reads.
+    pub struct ForageReads {
+        trail: crate::Trail,
+        patch: crate::Patch,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `ants` writes.
+    pub struct ForageWrites {
+        ant: crate::Ant,
+        body: crate::Body,
+        scent: crate::Scent,
+        haul: crate::Haul,
+    }
+}
+
 impl CpuKernel for Forage {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (trails, patches) = (kernel.read(0), kernel.read(1));
+        let reading = ForageReads::of(kernel);
+        let (trails, patches) = (reading.trail, reading.patch);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let tick_low = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let seed_low = u32::try_from(seed & u64::from(u32::MAX)).unwrap_or(0);
-        let [ants, bodies, scents, hauls] = kernel.writes() else {
+        let Some(ForageWrites {
+            ant: ants,
+            body: bodies,
+            scent: scents,
+            haul: hauls,
+            ..
+        }) = ForageWrites::of(kernel)
+        else {
             return Err(1);
         };
         let each = ants

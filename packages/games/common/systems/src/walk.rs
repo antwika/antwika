@@ -96,6 +96,37 @@ impl Going {
 /// walkers may plan in a tick.
 pub struct Walk;
 
+antwika_abi::reads! {
+    /// The components `walk` reads.
+    pub struct WalkReads {
+        destination: crate::Destination,
+        solid: crate::Solid,
+        tile: crate::Tile,
+        size: crate::Size,
+        energy: crate::Energy,
+        rest: crate::Rest,
+        chunk: crate::Chunk,
+        stair: crate::Stair,
+        air: crate::Air,
+        wing: crate::Wing,
+        attached: crate::Attached,
+        foot: crate::Foot,
+        health: crate::Health,
+        vital: crate::Vital,
+        shove: crate::Shove,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `walk` writes.
+    pub struct WalkWrites {
+        walker: crate::Walker,
+        exertion: crate::Exertion,
+        route: crate::Route,
+        harm: crate::Harm,
+    }
+}
+
 impl CpuKernel for Walk {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         WAYS.with(kernel.lineage(), |ways| walk(kernel, ways))
@@ -105,6 +136,7 @@ impl CpuKernel for Walk {
 /// A tick of walking, with what was kept from the last.
 #[allow(clippy::too_many_lines)]
 fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
+    let reading = WalkReads::of(kernel);
     {
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let bounds = (setting("width", 64), setting("height", 64));
@@ -115,28 +147,28 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         let fall = u32::try_from(setting("fall", 1)).unwrap_or(1);
         let bruise = u32::try_from(setting("bruise", 5)).unwrap_or(0);
         let (generations, tick) = (kernel.generations(), kernel.tick());
-        let (destinations, energies, rests) = (kernel.read(0), kernel.read(4), kernel.read(5));
+        let (destinations, energies, rests) = (reading.destination, reading.energy, reading.rest);
         let changed = ways.terrain.refresh(
-            kernel.read(6),
-            kernel.read(1).slots,
-            kernel.read(2),
-            kernel.read(3),
-            kernel.read(7).slots,
+            reading.chunk,
+            reading.solid.slots,
+            reading.tile,
+            reading.size,
+            reading.stair.slots,
             Some(bounds),
         );
-        let aired = ways.terrain.refresh_air(kernel.read(8));
+        let aired = ways.terrain.refresh_air(reading.air);
         let changed: BTreeSet<Spot> = changed.union(&aired).copied().collect();
         ways.walking.forget(&changed);
         ways.flying.forget(&changed);
         let terrain = &ways.terrain;
         let charted = terrain.chunked();
         // Bodies with wings enough fly (D-88).
-        let attached = kernel.read(10);
+        let attached = reading.attached;
         let links = Links::new(attached.slots, attached.values, generations);
-        let (healths, vitals, shoves) = (kernel.read(12), kernel.read(13), kernel.read(14));
+        let (healths, vitals, shoves) = (reading.health, reading.vital, reading.shove);
         let working = |part: u32| works(&links, healths, part);
         let mut wings: BTreeMap<u32, usize> = BTreeMap::new();
-        let flapping = kernel.read(9).slots.iter().filter(|&&wing| working(wing));
+        let flapping = reading.wing.slots.iter().filter(|&&wing| working(wing));
         for body in flapping.filter_map(|&wing| links.body(wing)) {
             let count = wings.entry(body).or_default();
             *count = count.saturating_add(1);
@@ -160,7 +192,14 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 WALK
             }
         };
-        let [walkers, exertions, routes, harms] = kernel.writes() else {
+        let Some(WalkWrites {
+            walker: walkers,
+            exertion: exertions,
+            route: routes,
+            harm: harms,
+            ..
+        }) = WalkWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut planned: BTreeMap<u32, Route> = routes
@@ -324,7 +363,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 if planned.insert(slot, route).is_none() && route.set {
                     commands.push(PluginCommand::Insert {
                         entity: entity(generations, slot),
-                        write: 2,
+                        write: WalkWrites::route,
                         value: route.to_words(),
                     });
                 }

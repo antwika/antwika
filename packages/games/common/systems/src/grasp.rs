@@ -156,12 +156,49 @@ impl Scene<'_> {
     }
 }
 
+antwika_abi::reads! {
+    /// The components `grasp` reads.
+    pub struct GraspReads {
+        grip: crate::Grip,
+        hand: crate::Hand,
+        container: crate::Container,
+        walker: crate::Walker,
+        mouth: crate::Mouth,
+        lock: crate::Lock,
+        health: crate::Health,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `grasp` writes.
+    pub struct GraspWrites {
+        attached: crate::Attached,
+        tile: crate::Tile,
+        deed: crate::Deed,
+    }
+}
+
 impl CpuKernel for Grasp {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let [grips, hands, containers, walkers, mouths, locks, healths] =
-            [0, 1, 2, 3, 4, 5, 6].map(|index| kernel.read(index));
+        let reading = GraspReads::of(kernel);
+        let GraspReads {
+            grip: grips,
+            hand: hands,
+            container: containers,
+            walker: walkers,
+            mouth: mouths,
+            lock: locks,
+            health: healths,
+            ..
+        } = reading;
         let generations = kernel.generations();
-        let [attached, tiles, deeds] = kernel.writes() else {
+        let Some(GraspWrites {
+            attached,
+            tile: tiles,
+            deed: deeds,
+            ..
+        }) = GraspWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut scene = Scene {

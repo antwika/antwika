@@ -54,11 +54,11 @@ const POINTS: u32 = 10;
 /// The pick key's input kind.
 const PICK: u32 = 4;
 
-/// Write positions, in `WRITES` order, then the one component the game
+/// Write positions as declared, then the one component the game
 /// only spawns with.
-const GEM: u32 = 0;
-const TILE: u32 = 2;
-const POSITION_S: u32 = 5;
+const GEM: u32 = MatchThreeWrites::gem;
+const TILE: u32 = MatchThreeWrites::tile;
+const POSITION_S: u32 = MatchThreeWrites::position;
 
 /// Kinds by cell, `None` where no gem rests.
 type Grid = [[Option<u32>; 8]; 8];
@@ -205,6 +205,26 @@ fn clear(pieces: &mut [Piece], focus: &[(i32, i32)]) -> u32 {
     count
 }
 
+antwika_abi::reads! {
+    /// The components `gems` reads.
+    pub struct MatchThreeReads {
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `gems` writes, and those it spawns with.
+    pub struct MatchThreeWrites {
+        gem: crate::Gem,
+        gems: crate::Gems,
+        tile: crate::Tile,
+        number: crate::Number,
+        cursor: crate::Cursor,
+    }
+    spawns {
+        position: crate::Position,
+    }
+}
+
 impl CpuKernel for MatchThree {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
@@ -212,7 +232,15 @@ impl CpuKernel for MatchThree {
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut commands = Vec::new();
-        let [gems, states, tiles, numbers, cursors] = kernel.writes() else {
+        let Some(MatchThreeWrites {
+            gem: gems,
+            gems: states,
+            tile: tiles,
+            number: numbers,
+            cursor: cursors,
+            ..
+        }) = MatchThreeWrites::of(kernel)
+        else {
             return Err(1);
         };
         let Some(state) = states.values.get_mut(..Gems::WORDS) else {
@@ -417,14 +445,6 @@ impl CpuKernel for MatchThree {
     }
 }
 
-static WRITES: [FfiStr; 5] = [
-    FfiStr::new(Gem::NAME),
-    FfiStr::new(Gems::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Number::NAME),
-    FfiStr::new(Cursor::NAME),
-];
-static SPAWNS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
 static SCHEMAS: [SchemaEntry; 6] = [
     Gem::SCHEMA,
     Gems::SCHEMA,
@@ -435,9 +455,9 @@ static SCHEMAS: [SchemaEntry; 6] = [
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("gems"),
-    reads: FfiSlice::new(&[]),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&SPAWNS),
+    reads: FfiSlice::new(&MatchThreeReads::NAMES),
+    writes: FfiSlice::new(&MatchThreeWrites::NAMES),
+    spawns: FfiSlice::new(&MatchThreeWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<MatchThree>,
 }];

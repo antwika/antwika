@@ -6,12 +6,43 @@ use super::*;
 /// heart shows while a dwarf it thinks warmly of stands beside it.
 pub struct Faces;
 
+antwika_abi::reads! {
+    /// The components `faces` reads.
+    pub struct FacesReads {
+        attached: crate::Attached,
+        mood: crate::Mood,
+        regard: crate::Regard,
+        walker: crate::Walker,
+        fond: crate::Fond,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `faces` writes.
+    pub struct FacesWrites {
+        face: crate::Face,
+        hide: crate::Hide,
+    }
+}
+
 impl CpuKernel for Faces {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let [attached, moods, regards, walkers, fonds] =
-            [0, 1, 2, 3, 4].map(|index| kernel.read(index));
+        let reading = FacesReads::of(kernel);
+        let FacesReads {
+            attached,
+            mood: moods,
+            regard: regards,
+            walker: walkers,
+            fond: fonds,
+            ..
+        } = reading;
         let links = Links::new(attached.slots, attached.values, kernel.generations());
-        let [faces, hides] = kernel.writes() else {
+        let Some(FacesWrites {
+            face: faces,
+            hide: hides,
+            ..
+        }) = FacesWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mood_of = |body: u32| moods.get(body).map_or(0, |words| Mood::read(words).level);

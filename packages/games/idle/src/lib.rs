@@ -36,10 +36,31 @@ fn raised(cost: u64) -> u64 {
     cost.saturating_mul(115).div_ceil(100)
 }
 
+antwika_abi::reads! {
+    /// The components `idle` reads.
+    pub struct IdleMineReads {
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `idle` writes.
+    pub struct IdleMineWrites {
+        mine: crate::Mine,
+        tier: crate::Tier,
+        number: crate::Number,
+    }
+}
+
 impl CpuKernel for IdleMine {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let presses = presses(kernel);
-        let [mines, tiers, numbers] = kernel.writes() else {
+        let Some(IdleMineWrites {
+            mine: mines,
+            tier: tiers,
+            number: numbers,
+            ..
+        }) = IdleMineWrites::of(kernel)
+        else {
             return Err(1);
         };
         let Some(state) = mines.values.get_mut(..Mine::WORDS) else {
@@ -109,17 +130,12 @@ impl CpuKernel for IdleMine {
     }
 }
 
-static WRITES: [FfiStr; 3] = [
-    FfiStr::new(Mine::NAME),
-    FfiStr::new(Tier::NAME),
-    FfiStr::new(Number::NAME),
-];
 static SCHEMAS: [SchemaEntry; 3] = [Mine::SCHEMA, Tier::SCHEMA, Number::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("idle"),
-    reads: FfiSlice::new(&[]),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&IdleMineReads::NAMES),
+    writes: FfiSlice::new(&IdleMineWrites::NAMES),
+    spawns: FfiSlice::new(&IdleMineWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<IdleMine>,
 }];

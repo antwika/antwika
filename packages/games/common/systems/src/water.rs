@@ -18,26 +18,51 @@ use common_components::{Drink, Seep, Sweat, Tile, Walker, Water};
 /// and `flow`, the most the blood gives each part.
 pub struct Waters;
 
+antwika_abi::reads! {
+    /// The components `water` reads.
+    pub struct WatersReads {
+        sweat: crate::Sweat,
+        seep: crate::Seep,
+        earth: crate::Earth,
+        drink: crate::Drink,
+        walker: crate::Walker,
+        tile: crate::Tile,
+        mouth: crate::Mouth,
+        attached: crate::Attached,
+        health: crate::Health,
+        heart: crate::Heart,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `water` writes.
+    pub struct WatersWrites {
+        water: crate::Water,
+    }
+}
+
 impl CpuKernel for Waters {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = WatersReads::of(kernel);
         let sip = u32::try_from(kernel.setting("sip", 25)).unwrap_or(25);
         let flow = u32::try_from(kernel.setting("flow", 2)).unwrap_or(2);
-        let hearts = kernel.read(9);
-        let [
-            sweats,
-            seeps,
-            earths,
-            drinks,
-            walkers,
-            tiles,
-            mouths,
+        let hearts = reading.heart;
+        let WatersReads {
+            sweat: sweats,
+            seep: seeps,
+            earth: earths,
+            drink: drinks,
+            walker: walkers,
+            tile: tiles,
+            mouth: mouths,
             attached,
-            healths,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|index| kernel.read(index));
+            health: healths,
+            ..
+        } = reading;
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::new(attached.slots, attached.values, generations);
-        let [waters] = kernel.writes() else {
+        let Some(WatersWrites { water: waters, .. }) = WatersWrites::of(kernel) else {
             return Err(1);
         };
         let mut things = Stores::new(waters.entries().map(|(slot, words)| {

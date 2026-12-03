@@ -5,12 +5,38 @@ use super::*;
 /// The market kernel.
 pub struct Trade;
 
+antwika_abi::reads! {
+    /// The components `market` reads.
+    pub struct TradeReads {
+        attached: crate::Attached,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `market` writes, and those it spawns with.
+    pub struct TradeWrites {
+        market: crate::Market,
+    }
+    spawns {
+        meal: crate::Meal,
+        attached: crate::Attached,
+        tile: crate::Tile,
+        position: crate::Position,
+        energy: crate::Energy,
+        grow: crate::Grow,
+    }
+}
+
 impl CpuKernel for Trade {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let attached = kernel.read(0);
+        let reading = TradeReads::of(kernel);
+        let attached = reading.attached;
         let generations = kernel.generations();
         let links = Links::new(attached.slots, attached.values, generations);
-        let [markets] = kernel.writes() else {
+        let Some(TradeWrites {
+            market: markets, ..
+        }) = TradeWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut commands = Vec::new();

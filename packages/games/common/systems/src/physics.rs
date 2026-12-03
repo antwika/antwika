@@ -113,17 +113,42 @@ fn step(
     }
 }
 
+antwika_abi::reads! {
+    /// The components `physics` reads.
+    pub struct PhysicsReads {
+        motor: crate::Motor,
+        gravity: crate::Gravity,
+        solid: crate::Solid,
+        tile: crate::Tile,
+        size: crate::Size,
+        bouncy: crate::Bouncy,
+        kick: crate::Kick,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `physics` writes.
+    pub struct PhysicsWrites {
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+    }
+}
+
 impl CpuKernel for Physics {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (motors, gravities, solids, tiles) = (
-            kernel.read(0),
-            kernel.read(1),
-            kernel.read(2),
-            kernel.read(3),
-        );
-        let (sizes, bouncies, kicks) = (kernel.read(4), kernel.read(5), kernel.read(6));
+        let reading = PhysicsReads::of(kernel);
+        let (motors, gravities, solids, tiles) =
+            (reading.motor, reading.gravity, reading.solid, reading.tile);
+        let (sizes, bouncies, kicks) = (reading.size, reading.bouncy, reading.kick);
         let solid: BTreeSet<(i32, i32)> = covered(solids.slots, tiles, sizes).into_iter().collect();
-        let [bodies, velocities, contacts] = kernel.writes() else {
+        let Some(PhysicsWrites {
+            body: bodies,
+            velocity: velocities,
+            contact: contacts,
+            ..
+        }) = PhysicsWrites::of(kernel)
+        else {
             return Err(1);
         };
         for (slot, value) in bodies.entries() {

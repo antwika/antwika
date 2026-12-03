@@ -31,8 +31,33 @@ use common_components::{Energy, Exertion, Grow, Health, Upkeep};
 /// down and below which it is drawn on.
 pub struct Flow;
 
+antwika_abi::reads! {
+    /// The components `energy` reads.
+    pub struct FlowReads {
+        exertion: crate::Exertion,
+        upkeep: crate::Upkeep,
+        grow: crate::Grow,
+        earth: crate::Earth,
+        attached: crate::Attached,
+        mouth: crate::Mouth,
+        health: crate::Health,
+        heart: crate::Heart,
+        stomach: crate::Stomach,
+        fat: crate::Fat,
+        vital: crate::Vital,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `energy` writes.
+    pub struct FlowWrites {
+        energy: crate::Energy,
+    }
+}
+
 impl CpuKernel for Flow {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = FlowReads::of(kernel);
         let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (bite, digest, flow) = (
             setting("bite", 25),
@@ -44,23 +69,27 @@ impl CpuKernel for Flow {
             u64::from(setting("plump", 750)),
             u64::from(setting("lean", 500)),
         );
-        let [
-            exertions,
-            upkeeps,
-            grows,
-            earths,
+        let FlowReads {
+            exertion: exertions,
+            upkeep: upkeeps,
+            grow: grows,
+            earth: earths,
             attached,
-            mouths,
-            healths,
-            hearts,
-            stomachs,
-            fats,
-            vitals,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(|index| kernel.read(index));
+            mouth: mouths,
+            health: healths,
+            heart: hearts,
+            stomach: stomachs,
+            fat: fats,
+            vital: vitals,
+            ..
+        } = reading;
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::new(attached.slots, attached.values, generations);
-        let [energies] = kernel.writes() else {
+        let Some(FlowWrites {
+            energy: energies, ..
+        }) = FlowWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut things = Stores::new(energies.entries().map(|(slot, words)| {

@@ -34,25 +34,57 @@ const TALKING: u32 = 5;
 /// The talk kernel.
 pub struct Talk;
 
+antwika_abi::reads! {
+    /// The components `talk` reads.
+    pub struct TalkReads {
+        dwarf: crate::Dwarf,
+        walker: crate::Walker,
+        recall: crate::Recall,
+        regard: crate::Regard,
+        heard: crate::Heard,
+        attached: crate::Attached,
+        mouth: crate::Mouth,
+        health: crate::Health,
+        energy: crate::Energy,
+        food: crate::Food,
+        coin: crate::Coin,
+        vital: crate::Vital,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `talk` writes, and those it spawns with.
+    pub struct TalkWrites {
+        chatter: crate::Chatter,
+    }
+    spawns {
+        utterance: crate::Utterance,
+        tile: crate::Tile,
+        position: crate::Position,
+    }
+}
+
 impl CpuKernel for Talk {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = TalkReads::of(kernel);
         let tick = kernel.tick();
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-        let [
-            dwarves,
-            walkers,
-            memories,
-            regards,
-            heards,
+        let TalkReads {
+            dwarf: dwarves,
+            walker: walkers,
+            recall: memories,
+            regard: regards,
+            heard: heards,
             attached,
-            mouths,
-            healths,
-            energies,
-            foods,
-            coins,
-            vitals,
-        ] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(|index| kernel.read(index));
+            mouth: mouths,
+            health: healths,
+            energy: energies,
+            food: foods,
+            coin: coins,
+            vital: vitals,
+            ..
+        } = reading;
         let generations = kernel.generations();
         let links = Links::new(attached.slots, attached.values, generations);
         let spot = |slot: u32| {
@@ -78,7 +110,10 @@ impl CpuKernel for Talk {
             felt.entry(one.who.slot).or_default().push(one);
         }
 
-        let [chatters] = kernel.writes() else {
+        let Some(TalkWrites {
+            chatter: chatters, ..
+        }) = TalkWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut commands = Vec::new();
@@ -188,7 +223,7 @@ impl CpuKernel for Talk {
                 // Drawn just above the speaker's head.
                 let (bx, by, bz) = (at.0, at.1.saturating_sub(1), at.2);
                 commands.push(PluginCommand::Spawn(vec![
-                    (1, utterance.to_words()),
+                    (TalkWrites::utterance, utterance.to_words()),
                     (
                         2,
                         Tile {

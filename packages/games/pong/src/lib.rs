@@ -37,15 +37,15 @@ const SPEED: Fx = Fx::from_bits(1 << 15);
 const SPIN: i32 = 1 << 12;
 
 /// Write positions, then the components `pong` serves a ball with.
-const KICK: u32 = 1;
-const POINT_S: u32 = 2;
-const TILE_S: u32 = 3;
-const POSITION_S: u32 = 4;
-const BALL_S: u32 = 5;
-const BODY_S: u32 = 6;
-const VELOCITY_S: u32 = 7;
-const CONTACT_S: u32 = 8;
-const BOUNCY_S: u32 = 9;
+const KICK: u32 = PongWrites::kick;
+const POINT_S: u32 = PongWrites::point;
+const TILE_S: u32 = PongWrites::tile;
+const POSITION_S: u32 = PongWrites::position;
+const BALL_S: u32 = PongWrites::ball;
+const BODY_S: u32 = PongWrites::body;
+const VELOCITY_S: u32 = PongWrites::velocity;
+const CONTACT_S: u32 = PongWrites::contact;
+const BOUNCY_S: u32 = PongWrites::bouncy;
 
 /// A ball from the middle toward the side that just lost the point.
 fn serve((width, height): (i32, i32), left_lost: bool, random: u32) -> Vec<(u32, Vec<u32>)> {
@@ -84,17 +84,48 @@ fn serve((width, height): (i32, i32), left_lost: bool, random: u32) -> Vec<(u32,
     ]
 }
 
+antwika_abi::reads! {
+    /// The components `pong` reads.
+    pub struct PongReads {
+        ball: crate::Ball,
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+        paddle: crate::Paddle,
+        tile: crate::Tile,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `pong` writes, and those it spawns with.
+    pub struct PongWrites {
+        score: crate::Score,
+        kick: crate::Kick,
+    }
+    spawns {
+        point: crate::Point,
+        tile: crate::Tile,
+        position: crate::Position,
+        ball: crate::Ball,
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+        bouncy: crate::Bouncy,
+    }
+}
+
 impl CpuKernel for Pong {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = PongReads::of(kernel);
         let width = i32::try_from(kernel.setting("width", 64)).unwrap_or(64);
         let height = i32::try_from(kernel.setting("height", 32)).unwrap_or(32);
         let (balls, bodies, velocities, contacts) = (
-            kernel.read(0),
-            kernel.read(1),
-            kernel.read(2),
-            kernel.read(3),
+            reading.ball,
+            reading.body,
+            reading.velocity,
+            reading.contact,
         );
-        let (paddles, tiles) = (kernel.read(4), kernel.read(5));
+        let (paddles, tiles) = (reading.paddle, reading.tile);
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         // Each paddle's column, top row and length.
@@ -108,7 +139,12 @@ impl CpuKernel for Pong {
                 Some((tile.x, tile.y, length))
             })
             .collect();
-        let [scores, kicks] = kernel.writes() else {
+        let Some(PongWrites {
+            score: scores,
+            kick: kicks,
+            ..
+        }) = PongWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut commands = Vec::new();
@@ -188,25 +224,6 @@ impl CpuKernel for Pong {
     }
 }
 
-static READS: [FfiStr; 6] = [
-    FfiStr::new(Ball::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Paddle::NAME),
-    FfiStr::new(Tile::NAME),
-];
-static WRITES: [FfiStr; 2] = [FfiStr::new(Score::NAME), FfiStr::new(Kick::NAME)];
-static SPAWNS: [FfiStr; 8] = [
-    FfiStr::new(Point::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Ball::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-    FfiStr::new(Bouncy::NAME),
-];
 static SCHEMAS: [SchemaEntry; 11] = [
     Ball::SCHEMA,
     Body::SCHEMA,
@@ -222,9 +239,9 @@ static SCHEMAS: [SchemaEntry; 11] = [
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("pong"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&SPAWNS),
+    reads: FfiSlice::new(&PongReads::NAMES),
+    writes: FfiSlice::new(&PongWrites::NAMES),
+    spawns: FfiSlice::new(&PongWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Pong>,
 }];

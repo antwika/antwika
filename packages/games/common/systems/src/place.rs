@@ -49,14 +49,39 @@ fn walking(walker: &Walker) -> ((i32, i32), (Fx, Fx)) {
     )
 }
 
+antwika_abi::reads! {
+    /// The components `place` reads.
+    pub struct PlaceReads {
+        tile: crate::Tile,
+        walker: crate::Walker,
+        body: crate::Body,
+        scrolls: crate::Scrolls,
+        view: crate::View,
+        hide: crate::Hide,
+        attached: crate::Attached,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `place` writes.
+    pub struct PlaceWrites {
+        position: crate::Position,
+    }
+}
+
 impl CpuKernel for Place {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (tiles, walkers, bodies) = (kernel.read(0), kernel.read(1), kernel.read(2));
-        let (scrolls, views, hides) = (kernel.read(3), kernel.read(4), kernel.read(5));
+        let reading = PlaceReads::of(kernel);
+        let (tiles, walkers, bodies) = (reading.tile, reading.walker, reading.body);
+        let (scrolls, views, hides) = (reading.scrolls, reading.view, reading.hide);
         let view = views.value_at(0).map_or(View { x: 0, y: 0 }, View::read);
-        let attached = kernel.read(6);
+        let attached = reading.attached;
         let links = Links::new(attached.slots, attached.values, kernel.generations());
-        let [positions] = kernel.writes() else {
+        let Some(PlaceWrites {
+            position: positions,
+            ..
+        }) = PlaceWrites::of(kernel)
+        else {
             return Err(1);
         };
         for (slot, value) in positions.entries() {

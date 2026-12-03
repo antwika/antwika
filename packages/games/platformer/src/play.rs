@@ -28,17 +28,17 @@ const CRAWLER_SIZE: (Fx, Fx) = (Fx::from_bits(57344), Fx::from_bits(49152));
 
 /// The components `play` makes the hero and beetles with, by their
 /// place after its five writes.
-const HERO_S: u32 = 5;
-const CRAWLER_S: u32 = 6;
-const MOTOR_S: u32 = 7;
-const BODY_S: u32 = 8;
-const VELOCITY_S: u32 = 9;
-const CONTACT_S: u32 = 10;
-const GRAVITY_S: u32 = 11;
-const POSITION_S: u32 = 12;
-const SCROLLS_S: u32 = 13;
-const FOLLOW_S: u32 = 14;
-const HURT_S: u32 = 15;
+const HERO_S: u32 = PlayWrites::hero;
+const CRAWLER_S: u32 = PlayWrites::crawler;
+const MOTOR_S: u32 = PlayWrites::motor;
+const BODY_S: u32 = PlayWrites::body;
+const VELOCITY_S: u32 = PlayWrites::velocity;
+const CONTACT_S: u32 = PlayWrites::contact;
+const GRAVITY_S: u32 = PlayWrites::gravity;
+const POSITION_S: u32 = PlayWrites::position;
+const SCROLLS_S: u32 = PlayWrites::scrolls;
+const FOLLOW_S: u32 = PlayWrites::follow;
+const HURT_S: u32 = PlayWrites::hurt;
 
 /// What makes a body that moves: standing on the floor of `tile`.
 fn mover(tile: (i32, i32), (w, h): (Fx, Fx)) -> Vec<(u32, Vec<u32>)> {
@@ -64,12 +64,52 @@ fn mover(tile: (i32, i32), (w, h): (Fx, Fx)) -> Vec<(u32, Vec<u32>)> {
     ]
 }
 
+antwika_abi::reads! {
+    /// The components `play` reads.
+    pub struct PlayReads {
+        body: crate::Body,
+        contact: crate::Contact,
+        tile: crate::Tile,
+        solid: crate::Solid,
+        goal: crate::Goal,
+        start: crate::Start,
+        hurt: crate::Hurt,
+        hero: crate::Hero,
+        crawler: crate::Crawler,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `play` writes, and those it spawns with.
+    pub struct PlayWrites {
+        coin: crate::Coin,
+        block: crate::Block,
+        hide: crate::Hide,
+        platformer: crate::Platformer,
+        number: crate::Number,
+    }
+    spawns {
+        hero: crate::Hero,
+        crawler: crate::Crawler,
+        motor: crate::Motor,
+        body: crate::Body,
+        velocity: crate::Velocity,
+        contact: crate::Contact,
+        gravity: crate::Gravity,
+        position: crate::Position,
+        scrolls: crate::Scrolls,
+        follow: crate::Follow,
+        hurt: crate::Hurt,
+    }
+}
+
 impl CpuKernel for Play {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (bodies, contacts, tiles) = (kernel.read(0), kernel.read(1), kernel.read(2));
-        let (solids, goals, starts) = (kernel.read(3), kernel.read(4), kernel.read(5));
-        let (hurts, heroes, crawlers) = (kernel.read(6), kernel.read(7), kernel.read(8));
+        let reading = PlayReads::of(kernel);
+        let (bodies, contacts, tiles) = (reading.body, reading.contact, reading.tile);
+        let (solids, goals, starts) = (reading.solid, reading.goal, reading.start);
+        let (hurts, heroes, crawlers) = (reading.hurt, reading.hero, reading.crawler);
         let generations = kernel.generations();
         let solid: BTreeMap<(i32, i32), u32> = tiles_of(solids.slots, tiles)
             .into_iter()
@@ -93,7 +133,15 @@ impl CpuKernel for Play {
         let hit = hurts
             .get(hero_slot)
             .is_some_and(|words| Hurt::read(words).hit);
-        let [coins, blocks, hides, games, numbers] = kernel.writes() else {
+        let Some(PlayWrites {
+            coin: coins,
+            block: blocks,
+            hide: hides,
+            platformer: games,
+            number: numbers,
+            ..
+        }) = PlayWrites::of(kernel)
+        else {
             return Err(1);
         };
         let Some(state) = games.values.get_mut(..Platformer::WORDS) else {

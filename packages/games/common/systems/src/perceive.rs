@@ -103,9 +103,35 @@ impl World<'_> {
     }
 }
 
+antwika_abi::reads! {
+    /// The components `perceive` reads.
+    pub struct PerceiveReads {
+        eye: crate::Eye,
+        walker: crate::Walker,
+        tile: crate::Tile,
+        attached: crate::Attached,
+        solid: crate::Solid,
+        size: crate::Size,
+        lock: crate::Lock,
+        chunk: crate::Chunk,
+        air: crate::Air,
+        health: crate::Health,
+        heard: crate::Heard,
+        vital: crate::Vital,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `perceive` writes.
+    pub struct PerceiveWrites {
+        recall: crate::Recall,
+    }
+}
+
 impl CpuKernel for Perceive {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = PerceiveReads::of(kernel);
         let sight = i32::try_from(kernel.setting("sight", 6)).unwrap_or(6);
         // Each body looks round once every `turns` ticks, in turn.
         let every = u64::try_from(kernel.setting("turns", 1))
@@ -113,13 +139,22 @@ impl CpuKernel for Perceive {
             .max(1);
         let now = kernel.tick();
         let looking = |body: u32| u64::from(body).wrapping_add(now).is_multiple_of(every);
-        let [eyes, walkers, tiles, attached, solids, sizes, locks, chunks] =
-            [0, 1, 2, 3, 4, 5, 6, 7].map(|index| kernel.read(index));
-        let (healths, heards, vitals) = (kernel.read(9), kernel.read(10), kernel.read(11));
+        let PerceiveReads {
+            eye: eyes,
+            walker: walkers,
+            tile: tiles,
+            attached,
+            solid: solids,
+            size: sizes,
+            lock: locks,
+            chunk: chunks,
+            ..
+        } = reading;
+        let (healths, heards, vitals) = (reading.health, reading.heard, reading.vital);
         let generations = kernel.generations();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let mut terrain = Terrain::new(chunks, solids.slots, tiles, sizes, &[], None);
-        terrain.refresh_air(kernel.read(8));
+        terrain.refresh_air(reading.air);
         let world = World {
             links: Links::new(attached.slots, attached.values, generations),
             walkers,
@@ -129,7 +164,10 @@ impl CpuKernel for Perceive {
             generations,
             sight,
         };
-        let [memories] = kernel.writes() else {
+        let Some(PerceiveWrites {
+            recall: memories, ..
+        }) = PerceiveWrites::of(kernel)
+        else {
             return Err(1);
         };
         // Who perceives: bodies with eyes, and bodies that remember.
@@ -290,8 +328,9 @@ impl CpuKernel for Perceive {
         }
         // Things seen for the first time.
         commands.extend(
-            seen.into_values()
-                .map(|recall| PluginCommand::Spawn(vec![(0, recall.to_words())])),
+            seen.into_values().map(|recall| {
+                PluginCommand::Spawn(vec![(PerceiveWrites::recall, recall.to_words())])
+            }),
         );
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())

@@ -67,139 +67,6 @@ use common_components::{
 
 pub use physics::{advance, span};
 
-static PLACE_READS: [FfiStr; 7] = [
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Scrolls::NAME),
-    FfiStr::new(View::NAME),
-    FfiStr::new(Hide::NAME),
-    FfiStr::new(Attached::NAME),
-];
-static PLACE_WRITES: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
-static WALK_READS: [FfiStr; 15] = [
-    FfiStr::new(Destination::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Size::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Rest::NAME),
-    FfiStr::new(Chunk::NAME),
-    FfiStr::new(Stair::NAME),
-    FfiStr::new(Air::NAME),
-    FfiStr::new(Wing::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Foot::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Vital::NAME),
-    FfiStr::new(Shove::NAME),
-];
-static WALK_WRITES: [FfiStr; 4] = [
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Exertion::NAME),
-    FfiStr::new(Route::NAME),
-    FfiStr::new(Harm::NAME),
-];
-static PHYSICS_READS: [FfiStr; 7] = [
-    FfiStr::new(Motor::NAME),
-    FfiStr::new(Gravity::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Size::NAME),
-    FfiStr::new(Bouncy::NAME),
-    FfiStr::new(Kick::NAME),
-];
-static PHYSICS_WRITES: [FfiStr; 3] = [
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Velocity::NAME),
-    FfiStr::new(Contact::NAME),
-];
-static PADDLES_READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Paddle::NAME)];
-static PADDLES_WRITES: [FfiStr; 1] = [FfiStr::new(Tile::NAME)];
-static CAMERA_READS: [FfiStr; 2] = [FfiStr::new(Follow::NAME), FfiStr::new(Body::NAME)];
-static CAMERA_WRITES: [FfiStr; 1] = [FfiStr::new(View::NAME)];
-static READOUT_READS: [FfiStr; 2] = [FfiStr::new(Number::NAME), FfiStr::new(Position::NAME)];
-static READOUT_WRITES: [FfiStr; 1] = [FfiStr::new(Readout::NAME)];
-static GRASP_READS: [FfiStr; 7] = [
-    FfiStr::new(Grip::NAME),
-    FfiStr::new(Hand::NAME),
-    FfiStr::new(Container::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Mouth::NAME),
-    FfiStr::new(Lock::NAME),
-    FfiStr::new(Health::NAME),
-];
-static GRASP_WRITES: [FfiStr; 3] = [
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Deed::NAME),
-];
-static PERCEIVE_READS: [FfiStr; 12] = [
-    FfiStr::new(Eye::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Size::NAME),
-    FfiStr::new(Lock::NAME),
-    FfiStr::new(Chunk::NAME),
-    FfiStr::new(Air::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Heard::NAME),
-    FfiStr::new(Vital::NAME),
-];
-static PERCEIVE_WRITES: [FfiStr; 1] = [FfiStr::new(Recall::NAME)];
-static ENERGY_READS: [FfiStr; 11] = [
-    FfiStr::new(Exertion::NAME),
-    FfiStr::new(Upkeep::NAME),
-    FfiStr::new(Grow::NAME),
-    FfiStr::new(Earth::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Mouth::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Heart::NAME),
-    FfiStr::new(Stomach::NAME),
-    FfiStr::new(Fat::NAME),
-    FfiStr::new(Vital::NAME),
-];
-static ENERGY_WRITES: [FfiStr; 1] = [FfiStr::new(Energy::NAME)];
-static WATER_READS: [FfiStr; 10] = [
-    FfiStr::new(Sweat::NAME),
-    FfiStr::new(Seep::NAME),
-    FfiStr::new(Earth::NAME),
-    FfiStr::new(Drink::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Mouth::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Heart::NAME),
-];
-static WATER_WRITES: [FfiStr; 1] = [FfiStr::new(Water::NAME)];
-static HEALTH_READS: [FfiStr; 5] = [
-    FfiStr::new(Harm::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Water::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Vital::NAME),
-];
-static HEALTH_WRITES: [FfiStr; 1] = [FfiStr::new(Health::NAME)];
-static HEAR_READS: [FfiStr; 11] = [
-    FfiStr::new(Utterance::NAME),
-    FfiStr::new(Ear::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Chunk::NAME),
-    FfiStr::new(Air::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Size::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Vital::NAME),
-];
-static HEAR_WRITES: [FfiStr; 1] = [FfiStr::new(Heard::NAME)];
-static REST_READS: [FfiStr; 1] = [FfiStr::new(Lie::NAME)];
-static REST_WRITES: [FfiStr; 1] = [FfiStr::new(Rest::NAME)];
 static SCHEMAS: [SchemaEntry; 58] = [
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -263,105 +130,105 @@ static SCHEMAS: [SchemaEntry; 58] = [
 static SYSTEMS: [SystemEntry; 13] = [
     SystemEntry {
         name: FfiStr::new("paddles"),
-        reads: FfiSlice::new(&PADDLES_READS),
-        writes: FfiSlice::new(&PADDLES_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&paddles::PaddlesReads::NAMES),
+        writes: FfiSlice::new(&paddles::PaddlesWrites::NAMES),
+        spawns: FfiSlice::new(&paddles::PaddlesWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<paddles::Paddles>,
     },
     SystemEntry {
         name: FfiStr::new("place"),
-        reads: FfiSlice::new(&PLACE_READS),
-        writes: FfiSlice::new(&PLACE_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&place::PlaceReads::NAMES),
+        writes: FfiSlice::new(&place::PlaceWrites::NAMES),
+        spawns: FfiSlice::new(&place::PlaceWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<place::Place>,
     },
     SystemEntry {
         name: FfiStr::new("walk"),
-        reads: FfiSlice::new(&WALK_READS),
-        writes: FfiSlice::new(&WALK_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&walk::WalkReads::NAMES),
+        writes: FfiSlice::new(&walk::WalkWrites::NAMES),
+        spawns: FfiSlice::new(&walk::WalkWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<walk::Walk>,
     },
     SystemEntry {
         name: FfiStr::new("physics"),
-        reads: FfiSlice::new(&PHYSICS_READS),
-        writes: FfiSlice::new(&PHYSICS_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&physics::PhysicsReads::NAMES),
+        writes: FfiSlice::new(&physics::PhysicsWrites::NAMES),
+        spawns: FfiSlice::new(&physics::PhysicsWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<physics::Physics>,
     },
     SystemEntry {
         name: FfiStr::new("camera"),
-        reads: FfiSlice::new(&CAMERA_READS),
-        writes: FfiSlice::new(&CAMERA_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&camera::CameraReads::NAMES),
+        writes: FfiSlice::new(&camera::CameraWrites::NAMES),
+        spawns: FfiSlice::new(&camera::CameraWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<camera::Camera>,
     },
     SystemEntry {
         name: FfiStr::new("readout"),
-        reads: FfiSlice::new(&READOUT_READS),
-        writes: FfiSlice::new(&READOUT_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&readout::ShowNumbersReads::NAMES),
+        writes: FfiSlice::new(&readout::ShowNumbersWrites::NAMES),
+        spawns: FfiSlice::new(&readout::ShowNumbersWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<readout::ShowNumbers>,
     },
     SystemEntry {
         name: FfiStr::new("grasp"),
-        reads: FfiSlice::new(&GRASP_READS),
-        writes: FfiSlice::new(&GRASP_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&grasp::GraspReads::NAMES),
+        writes: FfiSlice::new(&grasp::GraspWrites::NAMES),
+        spawns: FfiSlice::new(&grasp::GraspWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<grasp::Grasp>,
     },
     SystemEntry {
         name: FfiStr::new("perceive"),
-        reads: FfiSlice::new(&PERCEIVE_READS),
-        writes: FfiSlice::new(&PERCEIVE_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&perceive::PerceiveReads::NAMES),
+        writes: FfiSlice::new(&perceive::PerceiveWrites::NAMES),
+        spawns: FfiSlice::new(&perceive::PerceiveWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<perceive::Perceive>,
     },
     SystemEntry {
         name: FfiStr::new("energy"),
-        reads: FfiSlice::new(&ENERGY_READS),
-        writes: FfiSlice::new(&ENERGY_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&energy::FlowReads::NAMES),
+        writes: FfiSlice::new(&energy::FlowWrites::NAMES),
+        spawns: FfiSlice::new(&energy::FlowWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<energy::Flow>,
     },
     SystemEntry {
         name: FfiStr::new("water"),
-        reads: FfiSlice::new(&WATER_READS),
-        writes: FfiSlice::new(&WATER_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&water::WatersReads::NAMES),
+        writes: FfiSlice::new(&water::WatersWrites::NAMES),
+        spawns: FfiSlice::new(&water::WatersWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<water::Waters>,
     },
     SystemEntry {
         name: FfiStr::new("health"),
-        reads: FfiSlice::new(&HEALTH_READS),
-        writes: FfiSlice::new(&HEALTH_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&health::MendReads::NAMES),
+        writes: FfiSlice::new(&health::MendWrites::NAMES),
+        spawns: FfiSlice::new(&health::MendWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<health::Mend>,
     },
     SystemEntry {
         name: FfiStr::new("hear"),
-        reads: FfiSlice::new(&HEAR_READS),
-        writes: FfiSlice::new(&HEAR_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&hear::HearReads::NAMES),
+        writes: FfiSlice::new(&hear::HearWrites::NAMES),
+        spawns: FfiSlice::new(&hear::HearWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<hear::Hear>,
     },
     SystemEntry {
         name: FfiStr::new("rest"),
-        reads: FfiSlice::new(&REST_READS),
-        writes: FfiSlice::new(&REST_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&rest::SleepReads::NAMES),
+        writes: FfiSlice::new(&rest::SleepWrites::NAMES),
+        spawns: FfiSlice::new(&rest::SleepWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<rest::Sleep>,
     },

@@ -52,9 +52,9 @@ mod sprout;
 mod talk;
 mod tasks;
 
-use faces::Faces;
-use market::Trade;
-use sprout::Sprout;
+use faces::{Faces, FacesReads, FacesWrites};
+use market::{Trade, TradeReads, TradeWrites};
+use sprout::{Sprout, SproutReads, SproutWrites};
 use tasks::*;
 
 /// The game's own component types, generated from `data/schemas`.
@@ -135,16 +135,15 @@ fn count<T>(list: &[T]) -> u32 {
 }
 
 /// Where `tasks` writes regards, which it spawns too.
-const WRITE_REGARD: u32 = 9;
-/// The components `tasks` spawns mushrooms and coins with, by their
-/// place after its writes.
-const SPAWN_FOOD: u32 = 14;
-const SPAWN_COIN: u32 = 15;
-const SPAWN_ATTACHED: u32 = 16;
-const SPAWN_TILE: u32 = 17;
-const SPAWN_POSITION: u32 = 18;
-const SPAWN_ENERGY: u32 = 19;
-const SPAWN_GROW: u32 = 20;
+const WRITE_REGARD: u32 = TasksWrites::regard;
+/// The components `tasks` spawns mushrooms and coins with.
+const SPAWN_FOOD: u32 = TasksWrites::food;
+const SPAWN_COIN: u32 = TasksWrites::coin;
+const SPAWN_ATTACHED: u32 = TasksWrites::attached;
+const SPAWN_TILE: u32 = TasksWrites::tile;
+const SPAWN_POSITION: u32 = TasksWrites::position;
+const SPAWN_ENERGY: u32 = TasksWrites::energy;
+const SPAWN_GROW: u32 = TasksWrites::grow;
 /// How often a digging hand is cut, one tick of digging in so many, and
 /// how badly (D-95).
 const ACCIDENT: u32 = 500;
@@ -152,76 +151,13 @@ const CUT: u32 = 12;
 /// How often a miserable dwarf may lash out at one beside it.
 const LASH_EVERY: u64 = 120;
 /// The components `market` spawns meals with.
-const TRADE_MEAL: u32 = 1;
-const TRADE_ATTACHED: u32 = 2;
-const TRADE_TILE: u32 = 3;
-const TRADE_POSITION: u32 = 4;
-const TRADE_ENERGY: u32 = 5;
-const TRADE_GROW: u32 = 6;
+const TRADE_MEAL: u32 = TradeWrites::meal;
+const TRADE_ATTACHED: u32 = TradeWrites::attached;
+const TRADE_TILE: u32 = TradeWrites::tile;
+const TRADE_POSITION: u32 = TradeWrites::position;
+const TRADE_ENERGY: u32 = TradeWrites::energy;
+const TRADE_GROW: u32 = TradeWrites::grow;
 
-static TASKS_READS: [FfiStr; 26] = [
-    FfiStr::new(Water::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Pool::NAME),
-    FfiStr::new(Bed::NAME),
-    FfiStr::new(Food::NAME),
-    FfiStr::new(Market::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Deed::NAME),
-    FfiStr::new(Hand::NAME),
-    FfiStr::new(Coin::NAME),
-    FfiStr::new(Meal::NAME),
-    FfiStr::new(Trader::NAME),
-    FfiStr::new(Mouth::NAME),
-    FfiStr::new(Recall::NAME),
-    FfiStr::new(Purse::NAME),
-    FfiStr::new(Pick::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Rest::NAME),
-    FfiStr::new(Temper::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Stomach::NAME),
-    FfiStr::new(Chatter::NAME),
-    FfiStr::new(Heard::NAME),
-    FfiStr::new(Vital::NAME),
-];
-static TASKS_WRITES: [FfiStr; 14] = [
-    FfiStr::new(Dwarf::NAME),
-    FfiStr::new(Destination::NAME),
-    FfiStr::new(Colony::NAME),
-    FfiStr::new(Number::NAME),
-    FfiStr::new(Grip::NAME),
-    FfiStr::new(Exertion::NAME),
-    FfiStr::new(Drink::NAME),
-    FfiStr::new(Lie::NAME),
-    FfiStr::new(Mood::NAME),
-    FfiStr::new(Regard::NAME),
-    FfiStr::new(Chunk::NAME),
-    FfiStr::new(Lode::NAME),
-    FfiStr::new(Harm::NAME),
-    FfiStr::new(Shove::NAME),
-];
-static TASKS_SPAWNS: [FfiStr; 7] = [
-    FfiStr::new(Food::NAME),
-    FfiStr::new(Coin::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Grow::NAME),
-];
-static MARKET_READS: [FfiStr; 1] = [FfiStr::new(Attached::NAME)];
-static MARKET_WRITES: [FfiStr; 1] = [FfiStr::new(Market::NAME)];
-static MARKET_SPAWNS: [FfiStr; 6] = [
-    FfiStr::new(Meal::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Grow::NAME),
-];
 static SCHEMAS: [SchemaEntry; 46] = [
     Vital::SCHEMA,
     Chatter::SCHEMA,
@@ -270,87 +206,44 @@ static SCHEMAS: [SchemaEntry; 46] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SPROUT_READS: [FfiStr; 5] = [
-    FfiStr::new(Food::NAME),
-    FfiStr::new(Solid::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Chunk::NAME),
-    FfiStr::new(Size::NAME),
-];
-static SPROUT_SPAWNS: [FfiStr; 6] = [
-    FfiStr::new(Food::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Position::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Grow::NAME),
-];
-static FACES_READS: [FfiStr; 5] = [
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Mood::NAME),
-    FfiStr::new(Regard::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Fond::NAME),
-];
-static FACES_WRITES: [FfiStr; 2] = [FfiStr::new(Face::NAME), FfiStr::new(Hide::NAME)];
-static TALK_READS: [FfiStr; 12] = [
-    FfiStr::new(Dwarf::NAME),
-    FfiStr::new(Walker::NAME),
-    FfiStr::new(Recall::NAME),
-    FfiStr::new(Regard::NAME),
-    FfiStr::new(Heard::NAME),
-    FfiStr::new(Attached::NAME),
-    FfiStr::new(Mouth::NAME),
-    FfiStr::new(Health::NAME),
-    FfiStr::new(Energy::NAME),
-    FfiStr::new(Food::NAME),
-    FfiStr::new(Coin::NAME),
-    FfiStr::new(Vital::NAME),
-];
-static TALK_WRITES: [FfiStr; 1] = [FfiStr::new(Chatter::NAME)];
-static TALK_SPAWNS: [FfiStr; 3] = [
-    FfiStr::new(Utterance::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Position::NAME),
-];
 static SYSTEMS: [SystemEntry; 5] = [
     SystemEntry {
         name: FfiStr::new("tasks"),
-        reads: FfiSlice::new(&TASKS_READS),
-        writes: FfiSlice::new(&TASKS_WRITES),
-        spawns: FfiSlice::new(&TASKS_SPAWNS),
+        reads: FfiSlice::new(&TasksReads::NAMES),
+        writes: FfiSlice::new(&TasksWrites::NAMES),
+        spawns: FfiSlice::new(&TasksWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Tasks>,
     },
     SystemEntry {
         name: FfiStr::new("market"),
-        reads: FfiSlice::new(&MARKET_READS),
-        writes: FfiSlice::new(&MARKET_WRITES),
-        spawns: FfiSlice::new(&MARKET_SPAWNS),
+        reads: FfiSlice::new(&TradeReads::NAMES),
+        writes: FfiSlice::new(&TradeWrites::NAMES),
+        spawns: FfiSlice::new(&TradeWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Trade>,
     },
     SystemEntry {
         name: FfiStr::new("sprout"),
-        reads: FfiSlice::new(&SPROUT_READS),
-        writes: FfiSlice::new(&[]),
-        spawns: FfiSlice::new(&SPROUT_SPAWNS),
+        reads: FfiSlice::new(&SproutReads::NAMES),
+        writes: FfiSlice::new(&SproutWrites::NAMES),
+        spawns: FfiSlice::new(&SproutWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Sprout>,
     },
     SystemEntry {
         name: FfiStr::new("talk"),
-        reads: FfiSlice::new(&TALK_READS),
-        writes: FfiSlice::new(&TALK_WRITES),
-        spawns: FfiSlice::new(&TALK_SPAWNS),
+        reads: FfiSlice::new(&talk::TalkReads::NAMES),
+        writes: FfiSlice::new(&talk::TalkWrites::NAMES),
+        spawns: FfiSlice::new(&talk::TalkWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<talk::Talk>,
     },
     SystemEntry {
         name: FfiStr::new("faces"),
-        reads: FfiSlice::new(&FACES_READS),
-        writes: FfiSlice::new(&FACES_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&FacesReads::NAMES),
+        writes: FfiSlice::new(&FacesWrites::NAMES),
+        spawns: FfiSlice::new(&FacesWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Faces>,
     },

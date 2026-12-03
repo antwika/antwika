@@ -22,18 +22,42 @@ const SQUASH_TICKS: u32 = 30;
 const CRAWL: Fx = Fx::from_bits(2294);
 const BOUNCE: Fx = Fx::from_bits(19661);
 
+antwika_abi::reads! {
+    /// The components `beetles` reads.
+    pub struct BeetlesReads {
+        body: crate::Body,
+        contact: crate::Contact,
+        velocity: crate::Velocity,
+        tile: crate::Tile,
+        solid: crate::Solid,
+        view: crate::View,
+        platformer: crate::Platformer,
+        hero: crate::Hero,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `beetles` writes.
+    pub struct BeetlesWrites {
+        crawler: crate::Crawler,
+        motor: crate::Motor,
+        hurt: crate::Hurt,
+    }
+}
+
 impl CpuKernel for Beetles {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = BeetlesReads::of(kernel);
         let view_width = i32::try_from(kernel.setting("view", 32)).unwrap_or(32);
-        let (bodies, contacts, velocities) = (kernel.read(0), kernel.read(1), kernel.read(2));
-        let (tiles, solids) = (kernel.read(3), kernel.read(4));
+        let (bodies, contacts, velocities) = (reading.body, reading.contact, reading.velocity);
+        let (tiles, solids) = (reading.tile, reading.solid);
         let view = kernel
             .read(5)
             .value_at(0)
             .map_or(View::default(), View::read);
-        let playing = phase(kernel.read(6)) == PLAYING;
-        let hero_slot = kernel.read(7).slots.first().copied().unwrap_or(u32::MAX);
+        let playing = phase(reading.platformer) == PLAYING;
+        let hero_slot = reading.hero.slots.first().copied().unwrap_or(u32::MAX);
         let generations = kernel.generations();
         let tick = kernel.tick();
         let mover = |slot| Mover::of(slot, bodies, velocities, contacts).unwrap_or_default();
@@ -42,7 +66,13 @@ impl CpuKernel for Beetles {
             .map(|(_, tile)| tile)
             .collect();
         let hero = mover(hero_slot);
-        let [crawlers, motors, hurts] = kernel.writes() else {
+        let Some(BeetlesWrites {
+            crawler: crawlers,
+            motor: motors,
+            hurt: hurts,
+            ..
+        }) = BeetlesWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut commands = Vec::new();

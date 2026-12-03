@@ -35,9 +35,25 @@ const CLASH: u32 = 2;
 const UNDER_CURSOR: u32 = 3;
 const SOLVED: u32 = 6;
 
+antwika_abi::reads! {
+    /// The components `sudoku` reads.
+    pub struct SudokuGameReads {
+        tile: crate::Tile,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `sudoku` writes.
+    pub struct SudokuGameWrites {
+        sudoku: crate::Sudoku,
+        sudoku_cell: crate::SudokuCell,
+    }
+}
+
 impl CpuKernel for SudokuGame {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let positions = kernel.read(0);
+        let reading = SudokuGameReads::of(kernel);
+        let positions = reading.tile;
         // Cells in reading order: rows by y, columns by x.
         let mut placed: Vec<(i32, i32, u32)> = positions
             .slots
@@ -50,7 +66,12 @@ impl CpuKernel for SudokuGame {
             .collect();
         let events = presses(kernel);
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let [boards, cells] = kernel.writes() else {
+        let Some(SudokuGameWrites {
+            sudoku: boards,
+            sudoku_cell: cells,
+            ..
+        }) = SudokuGameWrites::of(kernel)
+        else {
             return Err(1);
         };
         placed.retain(|(_, _, slot)| cells.slots.binary_search(slot).is_ok());
@@ -246,14 +267,12 @@ fn solutions(grid: &mut [u8; 81], limit: u32) -> u32 {
     found
 }
 
-static READS: [FfiStr; 1] = [FfiStr::new(Tile::NAME)];
-static WRITES: [FfiStr; 2] = [FfiStr::new(Sudoku::NAME), FfiStr::new(SudokuCell::NAME)];
 static SCHEMAS: [SchemaEntry; 3] = [Tile::SCHEMA, Sudoku::SCHEMA, SudokuCell::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("sudoku"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&SudokuGameReads::NAMES),
+    writes: FfiSlice::new(&SudokuGameWrites::NAMES),
+    spawns: FfiSlice::new(&SudokuGameWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<SudokuGame>,
 }];

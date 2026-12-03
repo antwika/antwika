@@ -15,14 +15,31 @@ use logic_gates_components::{InputA, InputB, NandOut};
 /// The NAND kernel.
 pub struct Nand;
 
+antwika_abi::reads! {
+    /// The components `nand` reads.
+    pub struct NandReads {
+        input_a: crate::InputA,
+        input_b: crate::InputB,
+        nand_out: crate::NandOut,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `nand` writes.
+    pub struct NandWrites {
+        nand_out: crate::NandOut,
+    }
+}
+
 impl CpuKernel for Nand {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let (input_a, input_b) = (kernel.read(0), kernel.read(1));
+        let reading = NandReads::of(kernel);
+        let (input_a, input_b) = (reading.input_a, reading.input_b);
         let sources = Sources {
             generations: kernel.generations(),
-            nand: kernel.read(2),
+            nand: reading.nand_out,
         };
-        let [out] = kernel.writes() else {
+        let Some(NandWrites { nand_out: out, .. }) = NandWrites::of(kernel) else {
             return Err(1);
         };
         for (slot, value) in out.entries() {
@@ -38,18 +55,12 @@ impl CpuKernel for Nand {
     }
 }
 
-static READS: [FfiStr; 3] = [
-    FfiStr::new(InputA::NAME),
-    FfiStr::new(InputB::NAME),
-    FfiStr::new(NandOut::NAME),
-];
-static WRITES: [FfiStr; 1] = [FfiStr::new(NandOut::NAME)];
 static SCHEMAS: [SchemaEntry; 3] = [InputA::SCHEMA, InputB::SCHEMA, NandOut::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("nand"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&NandReads::NAMES),
+    writes: FfiSlice::new(&NandWrites::NAMES),
+    spawns: FfiSlice::new(&NandWrites::SPAWNS),
     wgsl: FfiStr::new(include_str!("../kernels/gpu.wgsl")),
     cpu: run_kernel::<Nand>,
 }];

@@ -41,13 +41,37 @@ fn drive(hero: &mut Hero, keys: u32) -> Motor {
     }
 }
 
+antwika_abi::reads! {
+    /// The components `hero` reads.
+    pub struct DriveReads {
+        held: crate::Held,
+        contact: crate::Contact,
+        velocity: crate::Velocity,
+        platformer: crate::Platformer,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `hero` writes.
+    pub struct DriveWrites {
+        hero: crate::Hero,
+        motor: crate::Motor,
+    }
+}
+
 impl CpuKernel for Drive {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let keys = held(kernel.read(0));
-        let (contacts, velocities) = (kernel.read(1), kernel.read(2));
-        let phase = phase(kernel.read(3));
+        let reading = DriveReads::of(kernel);
+        let keys = held(reading.held);
+        let (contacts, velocities) = (reading.contact, reading.velocity);
+        let phase = phase(reading.platformer);
         let tick = kernel.tick();
-        let [heroes, motors] = kernel.writes() else {
+        let Some(DriveWrites {
+            hero: heroes,
+            motor: motors,
+            ..
+        }) = DriveWrites::of(kernel)
+        else {
             return Err(1);
         };
         for (slot, value) in heroes.entries() {

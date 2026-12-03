@@ -37,8 +37,29 @@ fn setting(kernel: &Kernel<'_>, key: &str, default: i32) -> i32 {
     i32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
 }
 
+antwika_abi::reads! {
+    /// The components `snake` reads.
+    pub struct SnakeReads {
+        held: crate::Held,
+        food: crate::Food,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `snake` writes, and those it spawns with.
+    pub struct SnakeWrites {
+        snake_head: crate::SnakeHead,
+        tile: crate::Tile,
+        segment: crate::Segment,
+    }
+    spawns {
+        position: crate::Position,
+    }
+}
+
 impl CpuKernel for Snake {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = SnakeReads::of(kernel);
         let (width, height) = (setting(kernel, "width", 40), setting(kernel, "height", 30));
         let period = u64::try_from(setting(kernel, "period", 6))
             .unwrap_or(1)
@@ -46,12 +67,18 @@ impl CpuKernel for Snake {
         if !kernel.tick().is_multiple_of(period) {
             return Ok(());
         }
-        let (keys, food) = (held(kernel.read(0)), kernel.read(1));
+        let (keys, food) = (held(reading.held), reading.food);
         let generations = kernel.generations();
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let mut commands = Vec::new();
         {
-            let [heads, positions, segments] = kernel.writes() else {
+            let Some(SnakeWrites {
+                snake_head: heads,
+                tile: positions,
+                segment: segments,
+                ..
+            }) = SnakeWrites::of(kernel)
+            else {
                 return Err(1);
             };
             // The body, oldest first.
@@ -98,9 +125,12 @@ impl CpuKernel for Snake {
                     at = Tile::at(width / 2, height / 2);
                 } else {
                     commands.push(PluginCommand::Spawn(vec![
-                        (1, at.to_words()),
-                        (2, Segment { order: head.steps }.to_words()),
-                        (3, Position::at(at.x, at.y).to_words()),
+                        (SnakeWrites::tile, at.to_words()),
+                        (
+                            SnakeWrites::segment,
+                            Segment { order: head.steps }.to_words(),
+                        ),
+                        (SnakeWrites::position, Position::at(at.x, at.y).to_words()),
                     ]));
                     head.steps = head.steps.saturating_add(1);
                     let left = at;
@@ -167,13 +197,6 @@ fn free_tile(
         .find(|at| !taken.contains(&(at.x, at.y)))
 }
 
-static READS: [FfiStr; 2] = [FfiStr::new(Held::NAME), FfiStr::new(Food::NAME)];
-static WRITES: [FfiStr; 3] = [
-    FfiStr::new(SnakeHead::NAME),
-    FfiStr::new(Tile::NAME),
-    FfiStr::new(Segment::NAME),
-];
-static SPAWNS: [FfiStr; 1] = [FfiStr::new(Position::NAME)];
 static SCHEMAS: [SchemaEntry; 6] = [
     Position::SCHEMA,
     Held::SCHEMA,
@@ -184,9 +207,9 @@ static SCHEMAS: [SchemaEntry; 6] = [
 ];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("snake"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&SPAWNS),
+    reads: FfiSlice::new(&SnakeReads::NAMES),
+    writes: FfiSlice::new(&SnakeWrites::NAMES),
+    spawns: FfiSlice::new(&SnakeWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Snake>,
 }];

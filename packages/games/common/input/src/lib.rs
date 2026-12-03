@@ -14,13 +14,26 @@ use common_components::Held;
 /// The input kernel.
 pub struct Input;
 
+antwika_abi::reads! {
+    /// The components `input` reads.
+    pub struct InputReads {
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `input` writes.
+    pub struct InputWrites {
+        held: crate::Held,
+    }
+}
+
 impl CpuKernel for Input {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let events: Vec<(u32, bool)> = kernel
             .inputs()
             .map(|(kind, words)| (kind, words.first() == Some(&1)))
             .collect();
-        let [held] = kernel.writes() else {
+        let Some(InputWrites { held, .. }) = InputWrites::of(kernel) else {
             return Err(1);
         };
         for (_, value) in held.entries() {
@@ -39,13 +52,12 @@ impl CpuKernel for Input {
     }
 }
 
-static WRITES: [FfiStr; 1] = [FfiStr::new(Held::NAME)];
 static SCHEMAS: [SchemaEntry; 1] = [Held::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("input"),
-    reads: FfiSlice::new(&[]),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&InputReads::NAMES),
+    writes: FfiSlice::new(&InputWrites::NAMES),
+    spawns: FfiSlice::new(&InputWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<Input>,
 }];

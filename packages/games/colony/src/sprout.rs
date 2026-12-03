@@ -6,23 +6,42 @@ use super::*;
 /// run is one chance of a mushroom, so `every` sets how often.
 pub struct Sprout;
 
+antwika_abi::reads! {
+    /// The components `sprout` reads.
+    pub struct SproutReads {
+        food: crate::Food,
+        solid: crate::Solid,
+        tile: crate::Tile,
+        chunk: crate::Chunk,
+        size: crate::Size,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `sprout` writes, and those it spawns with.
+    pub struct SproutWrites {
+    }
+    spawns {
+        food: crate::Food,
+        attached: crate::Attached,
+        tile: crate::Tile,
+        position: crate::Position,
+        energy: crate::Energy,
+        grow: crate::Grow,
+    }
+}
+
 impl CpuKernel for Sprout {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = SproutReads::of(kernel);
         let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", 40), setting("height", 30));
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let (foods, solids, tiles) = (kernel.read(0), kernel.read(1), kernel.read(2));
+        let (foods, solids, tiles) = (reading.food, reading.solid, reading.tile);
         if foods.slots.len() >= MOST_MUSHROOMS {
             return Ok(());
         }
-        let ground = Terrain::new(
-            kernel.read(3),
-            solids.slots,
-            tiles,
-            kernel.read(4),
-            &[],
-            None,
-        );
+        let ground = Terrain::new(reading.chunk, solids.slots, tiles, reading.size, &[], None);
         let foods = tiles_of(foods.slots, tiles);
         let taken = |(x, y): (i32, i32)| {
             !ground.open((x, y, 0)) || foods.iter().any(|&(_, food)| food == (x, y))
@@ -45,11 +64,11 @@ impl CpuKernel for Sprout {
         let commands: Vec<PluginCommand> = spot
             .map(|(x, y)| {
                 PluginCommand::Spawn(vec![
-                    (0, vec![]),
-                    (1, Attached::default().to_words()),
-                    (2, Tile::at(x, y).to_words()),
-                    (3, Position::at(x, y).to_words()),
-                    (4, empty.to_words()),
+                    (SproutWrites::food, vec![]),
+                    (SproutWrites::attached, Attached::default().to_words()),
+                    (SproutWrites::tile, Tile::at(x, y).to_words()),
+                    (SproutWrites::position, Position::at(x, y).to_words()),
+                    (SproutWrites::energy, empty.to_words()),
                     (
                         5,
                         Grow {

@@ -229,13 +229,29 @@ fn glyph(options: u32) -> u32 {
     }
 }
 
+antwika_abi::reads! {
+    /// The components `dungeon` reads.
+    pub struct DungeonGeneratorReads {
+        tile: crate::Tile,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `dungeon` writes.
+    pub struct DungeonGeneratorWrites {
+        dungeon: crate::Dungeon,
+        dungeon_tile: crate::DungeonTile,
+    }
+}
+
 impl CpuKernel for DungeonGenerator {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = DungeonGeneratorReads::of(kernel);
         let width = usize::try_from(kernel.setting("width", 48)).unwrap_or(48);
         let height = usize::try_from(kernel.setting("height", 32)).unwrap_or(32);
         let speed = kernel.setting("speed", 12).max(1);
         let pause = u64::try_from(kernel.setting("pause", 240)).unwrap_or(240);
-        let positions = kernel.read(0);
+        let positions = reading.tile;
         let restart = kernel
             .inputs()
             .any(|(kind, words)| kind == 0 && words.first() == Some(&1));
@@ -252,7 +268,12 @@ impl CpuKernel for DungeonGenerator {
                     .then_some((slot, y.saturating_mul(width).saturating_add(x)))
             })
             .collect();
-        let [generators, tiles] = kernel.writes() else {
+        let Some(DungeonGeneratorWrites {
+            dungeon: generators,
+            dungeon_tile: tiles,
+            ..
+        }) = DungeonGeneratorWrites::of(kernel)
+        else {
             return Err(1);
         };
         let Some(state) = generators.values.get_mut(..Dungeon::WORDS) else {
@@ -318,14 +339,12 @@ impl CpuKernel for DungeonGenerator {
     }
 }
 
-static READS: [FfiStr; 1] = [FfiStr::new(Tile::NAME)];
-static WRITES: [FfiStr; 2] = [FfiStr::new(Dungeon::NAME), FfiStr::new(DungeonTile::NAME)];
 static SCHEMAS: [SchemaEntry; 3] = [Tile::SCHEMA, Dungeon::SCHEMA, DungeonTile::SCHEMA];
 static SYSTEMS: [SystemEntry; 1] = [SystemEntry {
     name: FfiStr::new("dungeon"),
-    reads: FfiSlice::new(&READS),
-    writes: FfiSlice::new(&WRITES),
-    spawns: FfiSlice::new(&[]),
+    reads: FfiSlice::new(&DungeonGeneratorReads::NAMES),
+    writes: FfiSlice::new(&DungeonGeneratorWrites::NAMES),
+    spawns: FfiSlice::new(&DungeonGeneratorWrites::SPAWNS),
     wgsl: FfiStr::EMPTY,
     cpu: run_kernel::<DungeonGenerator>,
 }];

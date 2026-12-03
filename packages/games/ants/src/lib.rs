@@ -49,10 +49,24 @@ const SHADES: [u32; 4] = [256, 1024, 4096, 16384];
 /// The lure kernel.
 pub struct Lure;
 
+antwika_abi::reads! {
+    /// The components `lure` reads.
+    pub struct LureReads {
+        patch: crate::Patch,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `lure` writes.
+    pub struct LureWrites {
+        scent: crate::Scent,
+    }
+}
+
 impl CpuKernel for Lure {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let patches = kernel.read(0);
-        let [scents] = kernel.writes() else {
+        let patches = LureReads::of(kernel).patch;
+        let Some(LureWrites { scent: scents, .. }) = LureWrites::of(kernel) else {
             return Err(1);
         };
         for (slot, value) in scents.entries() {
@@ -75,10 +89,24 @@ fn shade(strength: u32) -> u32 {
 /// The trail kernel.
 pub struct Fade;
 
+antwika_abi::reads! {
+    /// The components `trail` reads.
+    pub struct FadeReads {
+        scent: crate::Scent,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `trail` writes.
+    pub struct FadeWrites {
+        trail: crate::Trail,
+    }
+}
+
 impl CpuKernel for Fade {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let scents = kernel.read(0);
-        let [trails] = kernel.writes() else {
+        let scents = FadeReads::of(kernel).scent;
+        let Some(FadeWrites { trail: trails, .. }) = FadeWrites::of(kernel) else {
             return Err(1);
         };
         for (slot, value) in trails.entries() {
@@ -106,13 +134,33 @@ impl CpuKernel for Fade {
 /// The tally kernel.
 pub struct Tally;
 
+antwika_abi::reads! {
+    /// The components `tally` reads.
+    pub struct TallyReads {
+        haul: crate::Haul,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `tally` writes.
+    pub struct TallyWrites {
+        hill: crate::Hill,
+        number: crate::Number,
+    }
+}
+
 impl CpuKernel for Tally {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let brought = kernel
-            .read(0)
+        let brought = TallyReads::of(kernel)
+            .haul
             .value_at(0)
             .map_or(0, |words| Haul::read(words).count);
-        let [hills, numbers] = kernel.writes() else {
+        let Some(TallyWrites {
+            hill: hills,
+            number: numbers,
+            ..
+        }) = TallyWrites::of(kernel)
+        else {
             return Err(1);
         };
         let mut total = 0;
@@ -131,19 +179,6 @@ impl CpuKernel for Tally {
     }
 }
 
-static ANTS_READS: [FfiStr; 2] = [FfiStr::new(Trail::NAME), FfiStr::new(Patch::NAME)];
-static ANTS_WRITES: [FfiStr; 4] = [
-    FfiStr::new(Ant::NAME),
-    FfiStr::new(Body::NAME),
-    FfiStr::new(Scent::NAME),
-    FfiStr::new(Haul::NAME),
-];
-static LURE_READS: [FfiStr; 1] = [FfiStr::new(Patch::NAME)];
-static LURE_WRITES: [FfiStr; 1] = [FfiStr::new(Scent::NAME)];
-static TRAIL_READS: [FfiStr; 1] = [FfiStr::new(Scent::NAME)];
-static TRAIL_WRITES: [FfiStr; 1] = [FfiStr::new(Trail::NAME)];
-static TALLY_READS: [FfiStr; 1] = [FfiStr::new(Haul::NAME)];
-static TALLY_WRITES: [FfiStr; 2] = [FfiStr::new(Hill::NAME), FfiStr::new(Number::NAME)];
 static SCHEMAS: [SchemaEntry; 8] = [
     Ant::SCHEMA,
     Body::SCHEMA,
@@ -157,33 +192,33 @@ static SCHEMAS: [SchemaEntry; 8] = [
 static SYSTEMS: [SystemEntry; 4] = [
     SystemEntry {
         name: FfiStr::new("ants"),
-        reads: FfiSlice::new(&ANTS_READS),
-        writes: FfiSlice::new(&ANTS_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&ants::ForageReads::NAMES),
+        writes: FfiSlice::new(&ants::ForageWrites::NAMES),
+        spawns: FfiSlice::new(&ants::ForageWrites::SPAWNS),
         wgsl: FfiStr::new(include_str!("../kernels/gpu.wgsl")),
         cpu: run_kernel::<ants::Forage>,
     },
     SystemEntry {
         name: FfiStr::new("lure"),
-        reads: FfiSlice::new(&LURE_READS),
-        writes: FfiSlice::new(&LURE_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&LureReads::NAMES),
+        writes: FfiSlice::new(&LureWrites::NAMES),
+        spawns: FfiSlice::new(&LureWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Lure>,
     },
     SystemEntry {
         name: FfiStr::new("trail"),
-        reads: FfiSlice::new(&TRAIL_READS),
-        writes: FfiSlice::new(&TRAIL_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&FadeReads::NAMES),
+        writes: FfiSlice::new(&FadeWrites::NAMES),
+        spawns: FfiSlice::new(&FadeWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Fade>,
     },
     SystemEntry {
         name: FfiStr::new("tally"),
-        reads: FfiSlice::new(&TALLY_READS),
-        writes: FfiSlice::new(&TALLY_WRITES),
-        spawns: FfiSlice::new(&[]),
+        reads: FfiSlice::new(&TallyReads::NAMES),
+        writes: FfiSlice::new(&TallyWrites::NAMES),
+        spawns: FfiSlice::new(&TallyWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
         cpu: run_kernel::<Tally>,
     },

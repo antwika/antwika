@@ -15,13 +15,35 @@ use std::collections::BTreeSet;
 /// The health kernel.
 pub struct Mend;
 
+antwika_abi::reads! {
+    /// The components `health` reads.
+    pub struct MendReads {
+        harm: crate::Harm,
+        energy: crate::Energy,
+        water: crate::Water,
+        attached: crate::Attached,
+        vital: crate::Vital,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `health` writes.
+    pub struct MendWrites {
+        health: crate::Health,
+    }
+}
+
 impl CpuKernel for Mend {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = MendReads::of(kernel);
         let tick = kernel.tick();
-        let (harms, energies, waters) = (kernel.read(0), kernel.read(1), kernel.read(2));
-        let (attached, vitals) = (kernel.read(3), kernel.read(4));
+        let (harms, energies, waters) = (reading.harm, reading.energy, reading.water);
+        let (attached, vitals) = (reading.attached, reading.vital);
         let links = Links::new(attached.slots, attached.values, kernel.generations());
-        let [healths] = kernel.writes() else {
+        let Some(MendWrites {
+            health: healths, ..
+        }) = MendWrites::of(kernel)
+        else {
             return Err(1);
         };
         // Which parts had no health left as the tick began.
