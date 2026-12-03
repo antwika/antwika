@@ -66,6 +66,7 @@
             ])),
             (title: "Injuries", rows: Parts(component: "Health", fields: [(field: "amount", then: "/"), (field: "most")], less: Some(("amount", "most")))),
             (title: "Carrying", rows: Held),
+            (title: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by"], then: " "), (field: "other")], newest: "when", last: 6)),
             (title: "Feelings", rows: Refers(component: "Regard", by: "who", fields: [(field: "whom", then: " "), (field: "warmth")])),
             (title: "Heard", rows: Refers(component: "Heard", by: "who", fields: [(field: "speaker", then: ": "), (field: "topic", values: ["", "news of", "help!", "chat", "gossip of"], then: " "), (field: "about")], newest: "said", last: 4)),
             (title: "Said", rows: Refers(component: "Utterance", by: "speaker", fields: [(field: "topic", values: ["", "news of", "help!", "chat", "gossip of"], then: " "), (field: "about")], newest: "said", last: 3)),

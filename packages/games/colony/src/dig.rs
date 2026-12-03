@@ -1,6 +1,7 @@
 //! Digging (D-100): what a dwarf the tasks set to mining, and found at
 //! its rock with its pick in hand, does to the rock. `tasks` decides;
-//! `dig` does it a tick later, and keeps the colony's counts.
+//! `dig` does it a tick later, and keeps the colony's counts. A cut
+//! hand, a mined tile and gold struck are each noted (D-102).
 
 use super::*;
 
@@ -43,6 +44,7 @@ antwika_abi::writes! {
         position: crate::Position,
         energy: crate::Energy,
         grow: crate::Grow,
+        note: crate::Note,
     }
 }
 
@@ -122,6 +124,12 @@ impl CpuKernel for Dig {
         };
         let mut colony = Colony::read(state);
         let mut commands = Vec::new();
+        let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        // Of what happened to a dwarf (D-102).
+        let noted = |slot, what, amount| {
+            let written = note(entity(generations, slot), what, Entity::NONE, when, amount);
+            PluginCommand::Spawn(vec![(DigWrites::note, written.to_words())])
+        };
         for (slot, value) in toils.entries() {
             let dwarf = dwarves.get(slot).map_or(Dwarf::default(), Dwarf::read);
             let target = destinations
@@ -152,11 +160,13 @@ impl CpuKernel for Dig {
                 .for_each(|words| Exertion { amount: DIG_WORK }.write(words));
             // Now and then the pick slips, and cuts the hand (D-95).
             let slipped = random_u32(seed, tick, slot, 3).is_multiple_of(ACCIDENT);
-            worker(slot)
+            let cut = worker(slot)
                 .filter(|_| slipped)
-                .and_then(|hand| value_mut(harms, hand))
-                .into_iter()
-                .for_each(|words| Harm { amount: CUT }.write(words));
+                .and_then(|hand| value_mut(harms, hand));
+            if let Some(words) = cut {
+                Harm { amount: CUT }.write(words);
+                commands.push(noted(slot, chronicle::CUT, 0));
+            }
             if toil.progress >= DIG {
                 toil.progress = 0;
                 for (chunk, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
@@ -172,6 +182,7 @@ impl CpuKernel for Dig {
                     let mined = u32::try_from(tile.1.saturating_mul(width).saturating_add(tile.0))
                         .unwrap_or(0);
                     colony.mined = colony.mined.saturating_add(1);
+                    commands.push(noted(slot, chronicle::MINED, 1));
                     // A thing lying on the mined tile, with `more`.
                     let lying = |kind, words, more: &[(u32, Vec<u32>)]| {
                         let parts = vec![
@@ -184,6 +195,8 @@ impl CpuKernel for Dig {
                     };
                     if ore.contains(&tile) {
                         colony.gold = colony.gold.saturating_add(ORE_GOLD);
+                        let coins = i32::try_from(ORE_GOLD).unwrap_or(0);
+                        commands.push(noted(slot, chronicle::STRUCK_GOLD, coins));
                         commands.extend(
                             (0..ORE_GOLD)
                                 .map(|mark| lying(DigWrites::coin, Coin { mark }.to_words(), &[])),

@@ -674,15 +674,25 @@ fn a_dwarf_whose_heart_breaks_dies_and_the_others_grieve() {
             .skip(1)
             .map(|(_, mood)| mood[0] as i32)
             .sum();
+        // Grief is noted, of those who saw it (D-102): kind 8, for
+        // `other` the dead.
+        let grieved = values(&world, "Note")
+            .iter()
+            .filter(|(_, note)| note[2] == 8 && note[3] == dead)
+            .count();
         eprintln!(
             "walker0 {:?} first {first:?} now {:?} dwarf {dead}",
             values(&world, "Walker")[0].0,
             place(&world)
         );
-        (place(&world) == first, said, moods)
+        (place(&world) == first, said, moods, grieved)
     };
-    let (stayed, said, grieving) = moods_after(&broken);
-    let (moved, _, content) = moods_after(&colony_world());
+    let (stayed, said, grieving, grieved) = moods_after(&broken);
+    let (moved, _, content, none) = moods_after(&colony_world());
+    assert!(
+        grieved > 0 && none == 0,
+        "grief noted: {grieved} against {none}"
+    );
     assert!(
         stayed && !moved,
         "the dead stay where they fell, the living go"
@@ -705,4 +715,9 @@ fn a_miserable_dwarf_lashes_out_and_is_thought_the_worse_of() {
             .any(|(_, regard)| regard[2] == first && (regard[4] as i32) < 0);
     }
     assert!(wronged, "nobody thinks the worse of it");
+    // The shove is in the story of the one shoved: kind 7, by `first`.
+    let shoved = values(&world, "Note")
+        .iter()
+        .any(|(_, note)| note[2] == 7 && note[3] == first);
+    assert!(shoved, "the shove is noted");
 }

@@ -78,6 +78,7 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
 use antwika_domain::storage::ColumnRef;
+use common_components::chronicle::{self, known, note};
 use common_components::grid::{Grid, beside, in_sight, reached};
 use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, lives, near, works};
 use common_components::rules::{entity, split, value_mut};
@@ -85,8 +86,8 @@ use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP};
 use common_components::terrain::{SIDE, Terrain, set_rock};
 use common_components::{
     Attached, Chunk, Deed, Destination, Drink, Ear, Energy, Exertion, Food, Grip, Grow, Hand, Harm,
-    Health, Heard, Hide, Lie, Mouth, Number, Position, Recall, Rest, Shove, Size, Solid, Stomach,
-    Tile, Utterance, Vital, Walker, Water,
+    Health, Heard, Hide, Lie, Mouth, Note, Number, Position, Recall, Rest, Shove, Size, Solid,
+    Stomach, Tile, Utterance, Vital, Walker, Water,
 };
 use components::{
     Bed, Chatter, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool,

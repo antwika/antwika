@@ -25,6 +25,7 @@
         (name: "perceive", config: {"sight": 6, "turns": 4, "memories": 40}),
         (name: "energy"),
         (name: "health"),
+        (name: "chronicle", config: {"every": 60, "keep": 36000, "most": 30}),
         (name: "water"),
         (name: "rest"),
         (name: "faces"),

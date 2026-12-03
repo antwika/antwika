@@ -5,6 +5,10 @@
 
 use super::*;
 
+/// The ticks within which what goes on, grief, a loss, being fed, is
+/// noted only once (D-102).
+const NOTED_AGAIN: u32 = 3600;
+
 /// The feel kernel. Settings: the cave's `width` and `height`, which
 /// sight stays within; `fade`, the ticks a regard takes to cool or warm
 /// a point back toward nothing, and `regards`, the most a dwarf holds,
@@ -38,6 +42,7 @@ antwika_abi::reads! {
         recall: crate::Recall,
         purse: crate::Purse,
         pick: crate::Pick,
+        note: crate::Note,
     }
 }
 
@@ -47,6 +52,9 @@ antwika_abi::writes! {
         mood: crate::Mood,
         regard: crate::Regard,
         shove: crate::Shove,
+    }
+    spawns {
+        note: crate::Note,
     }
 }
 
@@ -86,6 +94,7 @@ impl CpuKernel for Feel {
             recall: memories,
             purse: purses,
             pick: picks,
+            note: notes,
             ..
         } = reading;
         let generations = kernel.generations();
@@ -189,6 +198,13 @@ impl CpuKernel for Feel {
             .collect();
         let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).map_or(0, |&(_, warmth)| warmth);
         let mut warming: BTreeMap<(u32, u32), i32> = BTreeMap::new();
+        // What happened to each, noted once while it goes on (D-102).
+        let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let mut noted: Vec<Note> = Vec::new();
+        let news = |who: u32, what, other: Entity| {
+            Some(note(thing(who), what, other, when, 0))
+                .filter(|written| !known(notes, written, NOTED_AGAIN))
+        };
         for &(slot, here, dwarf) in &others {
             let Needs {
                 rest,
@@ -238,6 +254,7 @@ impl CpuKernel for Feel {
                 .iter()
                 .filter(|&&(other, at)| other != slot && sees(at))
             {
+                noted.extend(news(slot, chronicle::GRIEVED, thing(other)));
                 let friend = i32::from(warmth(slot, other) >= mind::FOND);
                 feeling =
                     feeling.saturating_add(mind::GRIEF.saturating_mul(friend.saturating_add(1)));
@@ -252,6 +269,7 @@ impl CpuKernel for Feel {
                 .find(|(_, _, other)| other.task == FEED && other.aid.slot == slot)
                 .map(|&(other, ..)| other);
             if let Some(feeder) = feeder.filter(|_| spent && fed) {
+                noted.extend(news(slot, chronicle::FED, thing(feeder)));
                 feeling = feeling.saturating_add(mind::FED_BY_ANOTHER);
                 warm(&mut warming, (slot, feeder), mind::FED_ME);
             }
@@ -285,6 +303,7 @@ impl CpuKernel for Feel {
                     .into_iter()
                     .for_each(|words| Shove { dx, dy }.write(words));
                 warm(&mut warming, (other, slot), mind::WRONGED);
+                noted.push(note(thing(other), chronicle::SHOVED, thing(slot), when, 0));
             }
             // Its own purse and pick, as it remembers them, believing
             // nothing told it by one it thinks ill of (D-92).
@@ -330,10 +349,12 @@ impl CpuKernel for Feel {
             }
             // Missing its pick or its purse, it feels the loss.
             let held = |item: u32| in_hand == Some(item) || purse_kept && item == purse_entity.slot;
-            let missing = [my_pick, my_purse].into_iter().any(|memory| {
-                lost_at(memory).is_some() && memory.is_some_and(|memory| !held(memory.what.slot))
-            });
-            if missing {
+            let missing = [my_pick, my_purse]
+                .into_iter()
+                .flatten()
+                .find(|memory| lost_at(Some(*memory)).is_some() && !held(memory.what.slot));
+            if let Some(lost) = missing {
+                noted.extend(news(slot, chronicle::LOST, lost.what));
                 feeling = feeling.saturating_add(mind::LOSS);
             }
             // Working beside another, it warms to it.
@@ -350,7 +371,12 @@ impl CpuKernel for Feel {
         }
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
-        let commands = regard(&warming, &bonds, regards, thing, keeping);
+        let mut commands = regard(&warming, &bonds, regards, thing, keeping);
+        commands.extend(
+            noted
+                .into_iter()
+                .map(|written| PluginCommand::Spawn(vec![(FeelWrites::note, written.to_words())])),
+        );
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
