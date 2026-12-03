@@ -6,7 +6,12 @@
 use super::*;
 
 /// The dig kernel. Settings: the cave's `width`, for the luck of each
-/// mined tile.
+/// mined tile; and what digging is like (D-103), each defaulting to the
+/// constant of its name: `dig`, the ticks a tile takes; `dig_work`, the
+/// exertion of a tick of it; `accident`, one tick in so many the pick
+/// slips; `cut`, the harm it does the hand; `ore_gold`, the coins a tile
+/// of ore holds; `mushroom_odds`, one mined tile in so many turns up a
+/// mushroom.
 pub struct Dig;
 
 antwika_abi::reads! {
@@ -53,6 +58,19 @@ impl CpuKernel for Dig {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = DigReads::of(kernel);
         let width = i32::try_from(kernel.setting("width", 40)).unwrap_or(0);
+        let knob = |key, default: u32| {
+            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
+        };
+        let (dig, dig_work, accident) = (
+            knob("dig", DIG),
+            knob("dig_work", DIG_WORK),
+            knob("accident", ACCIDENT),
+        );
+        let (cut_harm, ore_gold, odds) = (
+            knob("cut", CUT),
+            knob("ore_gold", ORE_GOLD),
+            knob("mushroom_odds", MUSHROOM_ODDS),
+        );
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -157,17 +175,17 @@ impl CpuKernel for Dig {
             }
             value_mut(exertions, slot)
                 .into_iter()
-                .for_each(|words| Exertion { amount: DIG_WORK }.write(words));
+                .for_each(|words| Exertion { amount: dig_work }.write(words));
             // Now and then the pick slips, and cuts the hand (D-95).
-            let slipped = random_u32(seed, tick, slot, 3).is_multiple_of(ACCIDENT);
+            let slipped = random_u32(seed, tick, slot, 3).is_multiple_of(accident.max(1));
             let cut = worker(slot)
                 .filter(|_| slipped)
                 .and_then(|hand| value_mut(harms, hand));
             if let Some(words) = cut {
-                Harm { amount: CUT }.write(words);
+                Harm { amount: cut_harm }.write(words);
                 commands.push(noted(slot, chronicle::CUT, 0));
             }
-            if toil.progress >= DIG {
+            if toil.progress >= dig {
                 toil.progress = 0;
                 for (chunk, tile) in rock.extract_if(.., |(_, tile)| *tile == at) {
                     value_mut(chunks, chunk).into_iter().for_each(|words| {
@@ -194,15 +212,15 @@ impl CpuKernel for Dig {
                         PluginCommand::Spawn([parts, more.to_vec()].concat())
                     };
                     if ore.contains(&tile) {
-                        colony.gold = colony.gold.saturating_add(ORE_GOLD);
-                        let coins = i32::try_from(ORE_GOLD).unwrap_or(0);
+                        colony.gold = colony.gold.saturating_add(ore_gold);
+                        let coins = i32::try_from(ore_gold).unwrap_or(0);
                         commands.push(noted(slot, chronicle::STRUCK_GOLD, coins));
                         commands.extend(
-                            (0..ORE_GOLD)
+                            (0..ore_gold)
                                 .map(|mark| lying(DigWrites::coin, Coin { mark }.to_words(), &[])),
                         );
                     }
-                    if random_u32(seed, tick, mined, 0).is_multiple_of(MUSHROOM_ODDS) {
+                    if random_u32(seed, tick, mined, 0).is_multiple_of(odds.max(1)) {
                         // A mushroom starts empty and grows.
                         let empty = Energy {
                             amount: 0,

@@ -10,9 +10,11 @@ use super::*;
 const NOTED_AGAIN: u32 = 3600;
 
 /// The feel kernel. Settings: the cave's `width` and `height`, which
-/// sight stays within; `fade`, the ticks a regard takes to cool or warm
-/// a point back toward nothing, and `regards`, the most a dwarf holds,
-/// each unlimited at 0 (D-101).
+/// sight stays within; how much each event moves a mood or a regard,
+/// each named for its field of [`mind::Feelings`] (D-103); `lash_every`,
+/// how often the miserable may shove; `fade`, the ticks a regard takes
+/// to cool or warm a point back toward nothing, and `regards`, the most
+/// a dwarf holds, each unlimited at 0 (D-101).
 pub struct Feel;
 
 antwika_abi::reads! {
@@ -64,6 +66,12 @@ impl CpuKernel for Feel {
         let reading = FeelReads::of(kernel);
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", 40), setting("height", 30));
+        let felt = mind::Feelings::of(|key, default| kernel.setting(key, default));
+        let urges = Urges::of(|key, default| kernel.setting(key, default));
+        let lash_every =
+            u64::try_from(kernel.setting("lash_every", i64::try_from(LASH_EVERY).unwrap_or(0)))
+                .unwrap_or(LASH_EVERY)
+                .max(1);
         let keeping = Keeping {
             fade: u64::try_from(kernel.setting("fade", 0)).unwrap_or(0),
             most: usize::try_from(kernel.setting("regards", 0)).unwrap_or(0),
@@ -218,6 +226,7 @@ impl CpuKernel for Feel {
                 slot,
                 [energies, waters, rests, tempers, chatters],
                 digesting(slot),
+                urges,
             );
             let mood = value_mut(moods, slot).map_or(0, |words| Mood::read(words).level);
             let mut feeling: i32 = 0;
@@ -232,22 +241,22 @@ impl CpuKernel for Feel {
                     .filter(move |heard| heard.topic == topic)
             };
             for talk in fresh(CHAT_TALK) {
-                feeling = feeling.saturating_add(mind::CHATTED);
-                warm(&mut warming, (slot, talk.speaker.slot), mind::WARM_CHAT);
+                feeling = feeling.saturating_add(felt.chatted);
+                warm(&mut warming, (slot, talk.speaker.slot), felt.warm_chat);
             }
             for talk in fresh(GOSSIP) {
-                feeling = feeling.saturating_add(mind::CHATTED);
+                feeling = feeling.saturating_add(felt.chatted);
                 if warmth(slot, talk.speaker.slot) >= 0 {
-                    let change = talk.feeling.checked_div(mind::HEARSAY).unwrap_or(0);
+                    let change = talk.feeling.checked_div(felt.hearsay).unwrap_or(0);
                     warm(&mut warming, (slot, talk.about.slot), change);
                 }
             }
-            if thirsty.max(starving).max(weary).max(lonely) > mind::HARD {
-                feeling = feeling.saturating_add(mind::HARDSHIP);
+            if thirsty.max(starving).max(weary).max(lonely) > felt.hard {
+                feeling = feeling.saturating_add(felt.hardship);
             }
             let sees = |at: (i32, i32)| in_sight(&grid, here, at, SIGHT);
             if fallen.iter().any(|&(other, at)| other != slot && sees(at)) {
-                feeling = feeling.saturating_add(mind::DISTRESS);
+                feeling = feeling.saturating_add(felt.distress);
             }
             // Seeing one dead, it grieves, the more for a friend.
             for &(other, _) in dead
@@ -257,7 +266,7 @@ impl CpuKernel for Feel {
                 noted.extend(news(slot, chronicle::GRIEVED, thing(other)));
                 let friend = i32::from(warmth(slot, other) >= mind::FOND);
                 feeling =
-                    feeling.saturating_add(mind::GRIEF.saturating_mul(friend.saturating_add(1)));
+                    feeling.saturating_add(felt.grief.saturating_mul(friend.saturating_add(1)));
             }
             let fed = links
                 .parts(slot)
@@ -270,8 +279,8 @@ impl CpuKernel for Feel {
                 .map(|&(other, ..)| other);
             if let Some(feeder) = feeder.filter(|_| spent && fed) {
                 noted.extend(news(slot, chronicle::FED, thing(feeder)));
-                feeling = feeling.saturating_add(mind::FED_BY_ANOTHER);
-                warm(&mut warming, (slot, feeder), mind::FED_ME);
+                feeling = feeling.saturating_add(felt.fed_by_another);
+                warm(&mut warming, (slot, feeder), felt.fed_me);
             }
             let moved = |feeling| Mood {
                 level: mind::moved(mood, feeling, tick),
@@ -288,7 +297,7 @@ impl CpuKernel for Feel {
             let lashing = mind::look(mood) == 0
                 && tick
                     .wrapping_add(u64::from(slot))
-                    .is_multiple_of(LASH_EVERY);
+                    .is_multiple_of(lash_every);
             let victim = others.iter().find(|&&(other, at, _)| {
                 lashing
                     && other != slot
@@ -302,7 +311,7 @@ impl CpuKernel for Feel {
                 value_mut(shoves, other)
                     .into_iter()
                     .for_each(|words| Shove { dx, dy }.write(words));
-                warm(&mut warming, (other, slot), mind::WRONGED);
+                warm(&mut warming, (other, slot), felt.wronged);
                 noted.push(note(thing(other), chronicle::SHOVED, thing(slot), when, 0));
             }
             // Its own purse and pick, as it remembers them, believing
@@ -328,9 +337,9 @@ impl CpuKernel for Feel {
                 .map_or(Deed::default(), Deed::read);
             let own_mouth = mouth_of(slot).map_or(Entity::NONE, thing);
             for (kind, into, joy) in [
-                (meals, own_mouth, mind::ATE_MEAL),
-                (foods, own_mouth, mind::ATE_MUSHROOM),
-                (coins, purse_entity, mind::FOUND_GOLD),
+                (meals, own_mouth, felt.ate_meal),
+                (foods, own_mouth, felt.ate_mushroom),
+                (coins, purse_entity, felt.found_gold),
             ] {
                 let pleased = deed.done
                     && deed.act == PUT
@@ -342,10 +351,10 @@ impl CpuKernel for Feel {
             }
             // At the pool it drinks; woken rested in its bed, it is glad.
             if dwarf.task == DRINK && dwarf.working {
-                feeling = feeling.saturating_add(mind::DRINKING);
+                feeling = feeling.saturating_add(felt.drinking);
             }
             if dwarf.task == SLEEP && rest.amount >= rest.most {
-                feeling = feeling.saturating_add(mind::WOKE_RESTED);
+                feeling = feeling.saturating_add(felt.woke_rested);
             }
             // Missing its pick or its purse, it feels the loss.
             let held = |item: u32| in_hand == Some(item) || purse_kept && item == purse_entity.slot;
@@ -355,13 +364,13 @@ impl CpuKernel for Feel {
                 .find(|memory| lost_at(Some(*memory)).is_some() && !held(memory.what.slot));
             if let Some(lost) = missing {
                 noted.extend(news(slot, chronicle::LOST, lost.what));
-                feeling = feeling.saturating_add(mind::LOSS);
+                feeling = feeling.saturating_add(felt.loss);
             }
             // Working beside another, it warms to it.
             if dwarf.working && dwarf.task == MINE {
                 for &(other, at, them) in &others {
                     if other != slot && them.working && them.task == MINE && near(at, here) {
-                        warm(&mut warming, (slot, other), mind::WORKED_BESIDE);
+                        warm(&mut warming, (slot, other), felt.worked_beside);
                     }
                 }
             }

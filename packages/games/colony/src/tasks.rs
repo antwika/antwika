@@ -91,6 +91,31 @@ pub(crate) const WET: u32 = 200;
 pub(crate) const THIRST: i32 = 1000;
 pub(crate) const HUNGER: i32 = 1000;
 
+/// How much each need weighs, in thousandths (D-103): thirst, hunger
+/// and the want of company, from a system's settings `thirst`, `hunger`
+/// and `social`, each defaulting to the constant of its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Urges {
+    pub(crate) thirst: i32,
+    pub(crate) hunger: i32,
+    pub(crate) social: i32,
+}
+
+impl Urges {
+    /// The urges `setting` gives: a setting's value by its key, or the
+    /// default given.
+    pub(crate) fn of(setting: impl Fn(&str, i64) -> i64) -> Self {
+        let get = |key: &str, default: i32| {
+            i32::try_from(setting(key, i64::from(default))).unwrap_or(default)
+        };
+        Self {
+            thirst: get("thirst", THIRST),
+            hunger: get("hunger", HUNGER),
+            social: get("social", mind::SOCIAL),
+        }
+    }
+}
+
 /// How urgent a need is: the square of how empty the body is of it, in
 /// thousandths of full, so a nearly empty body wants it most; weighed.
 pub(crate) fn urgency(amount: u32, most: u32, weight: i32) -> i32 {
@@ -141,7 +166,7 @@ impl Choice {
 
 /// The choice a dwarf makes: the one it wants most, what it is doing
 /// already counting a little more; of equals, the first.
-pub(crate) fn choose(choices: &[Choice], doing: &Choice) -> Choice {
+pub(crate) fn choose(choices: &[Choice], doing: &Choice, inertia: i32) -> Choice {
     choices
         .iter()
         .copied()
@@ -149,7 +174,7 @@ pub(crate) fn choose(choices: &[Choice], doing: &Choice) -> Choice {
         .max_by_key(|choice| {
             choice
                 .score
-                .saturating_add(if choice.same(doing) { INERTIA } else { 0 })
+                .saturating_add(if choice.same(doing) { inertia } else { 0 })
         })
         .unwrap_or(Choice::WORK)
 }
@@ -222,6 +247,13 @@ impl CpuKernel for Tasks {
         let reading = TasksReads::of(kernel);
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", 40), setting("height", 30));
+        // What weighs in a choice (D-103).
+        let (inertia, distance) = (
+            setting("inertia", INERTIA.into()),
+            setting("distance", DISTANCE.into()),
+        );
+        let wet = u32::try_from(kernel.setting("wet", WET.into())).unwrap_or(WET);
+        let urges = Urges::of(|key, default| kernel.setting(key, default));
         let TasksReads {
             water: waters,
             walker: walkers,
@@ -441,6 +473,7 @@ impl CpuKernel for Tasks {
                 slot,
                 [energies, waters, rests, tempers, chatters],
                 digesting(slot),
+                urges,
             );
             // Its mood, as `feel` left it (D-82).
             let mood = moods.get(slot).map_or(0, |words| Mood::read(words).level);
@@ -533,7 +566,7 @@ impl CpuKernel for Tasks {
             let away = |at: (i32, i32)| {
                 i32::try_from(at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)))
                     .unwrap_or(i32::MAX)
-                    .saturating_mul(DISTANCE)
+                    .saturating_mul(distance)
             };
             let open_to_me = |tile: (i32, i32)| {
                 !claimed
@@ -565,6 +598,7 @@ impl CpuKernel for Tasks {
                 });
             let weighing = Weighing {
                 here,
+                distance,
                 work: mind::bent(temper.work, mood),
                 thirsty,
                 starving,
@@ -574,7 +608,7 @@ impl CpuKernel for Tasks {
                 // worth going to.
                 pools: pools
                     .iter()
-                    .filter(|&&(pool, _)| mouth.is_some() && water_in(pool) >= WET)
+                    .filter(|&&(pool, _)| mouth.is_some() && water_in(pool) >= wet)
                     .map(|&(_, at)| at)
                     .collect(),
                 meal: can_buy.filter(|_| eats).map(|(at, cost)| {
@@ -622,7 +656,7 @@ impl CpuKernel for Tasks {
             };
             let busy = eating.is_some()
                 || (dwarf.task == EAT && (dwarf.paid > 0 || food_in_hand.is_some()));
-            let chosen = choose(&choices, &doing);
+            let chosen = choose(&choices, &doing, inertia);
             if !busy && !chosen.same(&doing) {
                 stop(&mut dwarf, &mut target, chosen.task);
                 if let Some((x, y)) = chosen.at.filter(|_| chosen.task != MINE) {
@@ -934,6 +968,7 @@ pub(crate) fn needs(
     slot: u32,
     [energies, waters, rests, tempers, chatters]: [ColumnRef<'_>; 5],
     digesting: u32,
+    urges: Urges,
 ) -> Needs {
     let energy = energies
         .get(slot)
@@ -961,18 +996,18 @@ pub(crate) fn needs(
     );
     Needs {
         spent: energy.amount == 0,
-        thirsty: urgency(water.amount, water.most, THIRST),
+        thirsty: urgency(water.amount, water.most, urges.thirst),
         starving: urgency(
             energy.amount.saturating_add(digesting).min(energy.most),
             energy.most,
-            HUNGER,
+            urges.hunger,
         ),
         weary: urgency(
             rest.amount,
             rest.most,
             i32::try_from(temper.sloth).unwrap_or(0),
         ),
-        lonely: urgency(company.company, company.most, mind::SOCIAL),
+        lonely: urgency(company.company, company.most, urges.social),
         rest,
         temper,
     }
@@ -1049,6 +1084,8 @@ pub(crate) struct Weighing {
     pub(crate) here: (i32, i32),
     /// Its drive to work, bent by its mood.
     pub(crate) work: i32,
+    /// What a tile to walk costs it.
+    pub(crate) distance: i32,
     pub(crate) thirsty: i32,
     pub(crate) starving: i32,
     pub(crate) weary: i32,
@@ -1075,7 +1112,7 @@ impl Weighing {
         let away = |at: (i32, i32)| {
             i32::try_from(at.0.abs_diff(self.here.0).max(at.1.abs_diff(self.here.1)))
                 .unwrap_or(i32::MAX)
-                .saturating_mul(DISTANCE)
+                .saturating_mul(self.distance)
         };
         let option = |task, at: (i32, i32), score: i32| Choice {
             task,

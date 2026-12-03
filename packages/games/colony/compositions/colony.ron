@@ -14,9 +14,28 @@
     ticks_per_second: 60,
     seed: 1,
     systems: [
-        (name: "tasks", config: {"width": 40, "height": 30}),
-        (name: "dig", config: {"width": 40}),
-        (name: "feel", config: {"width": 40, "height": 30, "fade": 600, "regards": 12}),
+        // The colony's balance is in these settings, each at what the
+        // game's code takes when it is left out (D-103); tasks and feel
+        // weigh needs alike.
+        (name: "tasks", config: {
+            "width": 40, "height": 30,
+            "inertia": 100, "distance": 4, "wet": 200,
+            "thirst": 1000, "hunger": 1000, "social": 500,
+        }),
+        (name: "dig", config: {
+            "width": 40,
+            "dig": 45, "dig_work": 1, "accident": 500, "cut": 12,
+            "ore_gold": 6, "mushroom_odds": 12,
+        }),
+        (name: "feel", config: {
+            "width": 40, "height": 30, "fade": 600, "regards": 12,
+            "thirst": 1000, "hunger": 1000, "social": 500, "hard": 400,
+            "ate_meal": 150, "ate_mushroom": 80, "drinking": 1, "woke_rested": 100,
+            "found_gold": 10, "fed_by_another": 200, "hardship": -1, "loss": -1,
+            "distress": -1, "grief": -3, "chatted": 20, "warm_chat": 5,
+            "hearsay": 10, "worked_beside": 1, "fed_me": 400, "wronged": -150,
+            "lash_every": 120,
+        }),
         (name: "market"),
         (name: "talk"),
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600}),

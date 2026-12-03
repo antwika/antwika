@@ -42,7 +42,11 @@
 //! The shared `grasp` does what hands are asked, as bodies can, `walk`
 //! moves the dwarves, `place` draws everything and `readout` shows the
 //! numbers. Settings of `tasks`: the cave's `width` and `height`; its
-//! border cannot be mined.
+//! border cannot be mined; and what weighs in a choice (D-103):
+//! `inertia`, what keeping on with a task counts; `distance`, what a
+//! tile to walk costs; `wet`, the least water a pool tile is worth
+//! going to; and `thirst`, `hunger` and `social`, how much each need
+//! weighs, as for `feel`. Each defaults to the constant of its name.
 #![deny(
     clippy::float_arithmetic,
     clippy::as_conversions,
@@ -315,10 +319,31 @@ mod tests {
     }
 
     #[test]
+    fn urges_come_from_settings_or_default_to_the_constants() {
+        let even = Urges::of(|_, default| default);
+        assert_eq!(
+            even,
+            Urges {
+                thirst: THIRST,
+                hunger: HUNGER,
+                social: mind::SOCIAL,
+            }
+        );
+        let parched = Urges::of(|key, default| if key == "thirst" { 3000 } else { default });
+        assert_eq!(parched.thirst, 3000);
+        assert_eq!(
+            Urges::of(|_, _| i64::MIN),
+            even,
+            "out of range, the constant"
+        );
+    }
+
+    #[test]
     fn a_dwarf_weighs_what_it_could_do_by_need_care_and_distance() {
         let weighing = Weighing {
             here: (0, 0),
             work: 150,
+            distance: DISTANCE,
             thirsty: 300,
             starving: 400,
             weary: 50,
@@ -396,13 +421,19 @@ mod tests {
         // Mining, it goes to drink once thirst outscores work and its
         // inertia; drinking, it keeps to its pool though another scores a
         // little more.
-        assert_eq!(choose(&[Choice::WORK, drink], &Choice::WORK), Choice::WORK);
         assert_eq!(
-            choose(&[Choice::WORK, other_pool], &Choice::WORK),
+            choose(&[Choice::WORK, drink], &Choice::WORK, INERTIA),
+            Choice::WORK
+        );
+        assert_eq!(
+            choose(&[Choice::WORK, other_pool], &Choice::WORK, INERTIA),
             other_pool
         );
-        assert_eq!(choose(&[Choice::WORK, drink, other_pool], &drink), drink);
-        assert_eq!(choose(&[], &drink), Choice::WORK);
+        assert_eq!(
+            choose(&[Choice::WORK, drink, other_pool], &drink, INERTIA),
+            drink
+        );
+        assert_eq!(choose(&[], &drink, INERTIA), Choice::WORK);
         let feed = |aid| Choice {
             task: FEED,
             aid,

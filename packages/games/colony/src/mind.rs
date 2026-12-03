@@ -47,6 +47,60 @@ pub const FED_ME: i32 = 400;
 /// How regard falls toward one that shoved it (D-95).
 pub const WRONGED: i32 = -150;
 
+/// How much each event moves a mood or a regard, and how far gone a
+/// need is before it is hardship, as a system's settings have it
+/// (D-103): each setting is named for its field and defaults to the
+/// constant of the same name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Feelings {
+    pub ate_meal: i32,
+    pub ate_mushroom: i32,
+    pub drinking: i32,
+    pub woke_rested: i32,
+    pub found_gold: i32,
+    pub fed_by_another: i32,
+    pub hardship: i32,
+    pub loss: i32,
+    pub distress: i32,
+    pub grief: i32,
+    pub hard: i32,
+    pub chatted: i32,
+    pub warm_chat: i32,
+    pub hearsay: i32,
+    pub worked_beside: i32,
+    pub fed_me: i32,
+    pub wronged: i32,
+}
+
+impl Feelings {
+    /// The feelings `setting` gives: a setting's value by its key, or
+    /// the default given.
+    pub fn of(setting: impl Fn(&str, i64) -> i64) -> Self {
+        let get = |key: &str, default: i32| {
+            i32::try_from(setting(key, i64::from(default))).unwrap_or(default)
+        };
+        Self {
+            ate_meal: get("ate_meal", ATE_MEAL),
+            ate_mushroom: get("ate_mushroom", ATE_MUSHROOM),
+            drinking: get("drinking", DRINKING),
+            woke_rested: get("woke_rested", WOKE_RESTED),
+            found_gold: get("found_gold", FOUND_GOLD),
+            fed_by_another: get("fed_by_another", FED_BY_ANOTHER),
+            hardship: get("hardship", HARDSHIP),
+            loss: get("loss", LOSS),
+            distress: get("distress", DISTRESS),
+            grief: get("grief", GRIEF),
+            hard: get("hard", HARD),
+            chatted: get("chatted", CHATTED),
+            warm_chat: get("warm_chat", WARM_CHAT),
+            hearsay: get("hearsay", HEARSAY),
+            worked_beside: get("worked_beside", WORKED_BESIDE),
+            fed_me: get("fed_me", FED_ME),
+            wronged: get("wronged", WRONGED),
+        }
+    }
+}
+
 /// A drive bent by mood: half again at its most content, half at its
 /// most miserable.
 pub fn bent(drive: u32, mood: i32) -> i32 {
@@ -100,6 +154,19 @@ pub fn warmed(warmth: i32, change: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feelings_come_from_settings_or_default_to_the_constants() {
+        let even = Feelings::of(|_, default| default);
+        assert_eq!(
+            (even.ate_meal, even.grief, even.wronged),
+            (ATE_MEAL, GRIEF, WRONGED)
+        );
+        let bitter = Feelings::of(|key, default| if key == "grief" { -9 } else { default });
+        assert_eq!(bitter, Feelings { grief: -9, ..even });
+        let wild = Feelings::of(|_, _| i64::MAX);
+        assert_eq!(wild, even, "out of range, the constant");
+    }
 
     #[test]
     fn mood_bends_drives_drifts_home_and_stays_in_bounds() {
