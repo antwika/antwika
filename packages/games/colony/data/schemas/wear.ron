@@ -1,0 +1,6 @@
+// How worn a thing is (D-142): the ticks of work it has done, or, for a
+// part, the share of its life gone, in the ticks its kind lasts. A thing
+// without one is new; the wear system, its only writer once a thing is,
+// adds one the first time the thing is worked with. A thing made of worn
+// parts, or a part taken out of a thing, is made worn (D-163).
+(name: "Wear", version: 1, fields: [(name: "used", kind: U32)])

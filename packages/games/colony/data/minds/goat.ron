@@ -1,0 +1,40 @@
+// A cave goat's mind (D-157), in the words of `vocabulary.ron`, as a
+// dwarf's is in `dwarf.ron`: it drinks at pools, grazes what grows ripe
+// on the ground, taking it in its jaws, and rests where it stands. It
+// keeps no purse, digs nothing and makes nothing.
+(
+    senses: [
+        (name: "thirst_empty", is: "max(water_held_most - water_held, 0) * 1000 / water_held_most"),
+        (name: "thirst", is: "thirst_empty * thirst_empty * thirst_urge / 1000000"),
+        (name: "hunger_empty", is: "max(fed_most - fed, 0) * 1000 / fed_most"),
+        (name: "hunger", is: "hunger_empty * hunger_empty * hunger_urge / 1000000"),
+        (name: "weary_empty", is: "max(rested_most - rested, 0) * 1000 / rested_most"),
+        (name: "weariness", is: "weary_empty * weary_empty * sloth / 1000000"),
+        // Its jaws take what it eats, as a dwarf's hand does.
+        (name: "eats", is: "has_mouth && has_worker"),
+        (name: "room_to_eat", is: "fed * 3 < fed_most * 2"),
+    ],
+    rules: [
+        (name: "drink", task: "drink", places: "pools",
+            when: "has_mouth && water >= wet", score: "thirst - away - climb"),
+        (name: "graze", task: "eat", places: "mushrooms",
+            when: "eats && room_to_eat && ripe && free", score: "hunger - away"),
+        (name: "rest", task: "sleep", places: "nowhere", score: "weariness"),
+    ],
+    habits: [
+        (name: "eating", when: "food_in_hand", branches: [
+            (holding: "always", when: "mouth_free", act: "put", object: "mouth"),
+        ]),
+        (name: "chewing", when: "eating", branches: []),
+        (name: "grazing", when: "task == eat && arrived", branches: [
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "mushroom_target"),
+        ]),
+        (name: "drinking", part: "mouth", when: "task == drink && arrived", branches: [
+            (holding: "always", act: "drink", object: "pool_target"),
+        ]),
+        (name: "resting", part: "body", when: "task == sleep", branches: [
+            (holding: "always", act: "lie"),
+        ]),
+    ],
+)

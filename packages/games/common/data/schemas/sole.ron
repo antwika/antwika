@@ -1,0 +1,5 @@
+// A thing worn on the feet that stands between them and the floor
+// (D-218): boots. It soaks up what it steps in, in its Water, in place
+// of the feet, and grips `grip` thousandths better than bare feet, so
+// that a step in it slips the less.
+(name: "Sole", version: 1, fields: [(name: "grip", kind: U32)])

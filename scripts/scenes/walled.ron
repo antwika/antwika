@@ -1,0 +1,14 @@
+// A room walled round with stone on open floor, its door in its top
+// wall, and a dwarf outside it (D-172).
+(
+    about: "A room walled round with stone on open floor, its door in its top wall, and a dwarf outside it.",
+    map: [
+        ".......",
+        ".XXDXX.",
+        ".X...X.",
+        ".X...X.",
+        ".X...X.",
+        ".XXXXX.",
+        "d......",
+    ],
+)

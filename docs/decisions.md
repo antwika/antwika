@@ -921,6 +921,8 @@ above; the ones that change a decision say so.
   done, so paying for a meal takes several ticks a coin. Spawns that
   are exactly alike are one spawn (D-10), so the coins dug from one
   tile at once carry a `mark` that tells them apart.
+- **Superseded in part by D-106:** coins are stacks, not one thing
+  each; a dwarf takes up and pays a stack at once, and `mark` is gone.
 
 ### D-77 Reach, locks and mouths: handling by what bodies can do
 
@@ -1670,6 +1672,9 @@ simulated.
 - **Consequence:** What a mind forgets must depend on what it needs,
   which perceive, shared by every game, does not know; until a game can
   say so, a limit is for worlds too large to remember whole.
+- **Superseded in part by D-105:** the limit counts only memories a
+  body may forget, and it forgets the least vivid first; the colony
+  holds forty.
 
 ### D-102 Notes, and a chronicle
 
@@ -1718,10 +1723,3337 @@ simulated.
 - **Why:** The ABI changed six times in two days, each change breaking
   every plugin built before it.
 
+### D-105 What a mind forgets
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Vivid.** A memory may carry a Vivid, written by the game: how
+    vividly it is held, what was felt when it was formed, and when.
+    Perceive only reads it: past its most, a body forgets the least
+    vivid first, and among equals what it saw longest ago. A memory
+    without one weighs nothing, so a game that writes none forgets as
+    before.
+  - **What counts.** The limit counts only memories a body may forget.
+    Its own things, what is inside them and what it saw at its last
+    look, it holds besides.
+  - **Heed.** The colony's `heed` writes Vivid every four ticks. A
+    memory of food weighs `food` always, and as much more as its owner
+    is hungry, as `tasks` weighs hunger. A new memory is felt as
+    strongly as its owner's mood is far from nothing, in either
+    direction, by `stirred`. That feeling fades a point every `fade`
+    ticks. Food weighs more than anything can be felt, so what was felt
+    orders only the rest: a coin seen gladly is kept longer than one
+    seen in an even mood, which weighs nothing and goes first. The
+    colony holds forty memories.
+- **Why:** The memory limit of D-101 starved the colony from every
+  seed: its dwarves forgot where mushrooms grew. What to forget depends
+  on what matters, which only a game knows; what is felt strongly and
+  what is needed are kept longer. The limit also counted the coins in a
+  dwarf's own purse and everything in sight. A dwarf held up to a
+  hundred such, so as soon as those reached forty, every other memory
+  went, however vivid.
+- **Consequence:** Ten minutes of the colony from each of eight seeds,
+  with forty memories, fare well: nobody dies, runs dry or lies spent.
+  With the limit counting only what may be forgotten but no `heed`,
+  every seed went badly and seven saw dwarves die; with `food` below
+  what a content dwarf feels, one seed of eight still went dry and
+  spent.
+
+### D-106 Stacks of like things
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Stack.** A thing may be a Stack: `count` like things of a `kind`
+    a game numbers. One thing alone is a stack of one; merging single
+    things into a stack and stacks into a bigger one is the same act,
+    and so is splitting. The kind is data, not a component of the
+    game's own, so the shared systems handle any game's stacks without
+    knowing what they are. Only things with nothing of their own to
+    tell one from another stack: coins do; mushrooms and meals, each
+    with its energy, do not.
+  - **Moving part of one.** A Grip says how many of a stack to move,
+    all at 0. `grasp` moves the stack itself when all of it goes; when
+    part does, the part is a new stack where it went, and the rest,
+    which others may remember, stays. The Deed keeps how many moved and
+    of which kind, since the stack moved may be merged away by the time
+    a mind reads it: a dwarf's coins paid into the till once went
+    uncounted that way, and it paid twice.
+  - **Settling.** In the same run `grasp` merges the stacks of a kind
+    in one place, a container, a hand, a mouth or a tile, with the parts
+    hands moved there this tick, into the one in the lowest slot, and
+    forgets the others; parts that went where none of their kind lies
+    become one new stack. So a place holds one stack of each kind; two
+    hands putting coins on one bare tile make one stack, not two spawns
+    alike enough to be taken for one (D-10); and a stack another system
+    spawns among others is merged too. A full container still takes a
+    stack that joins one of its kind.
+  - **In the colony** a purse holds one stack of coins, whose count the
+    dwarf knows by touch; mined ore drops one stack of six; a dwarf
+    gathers a stack at once and pays what it owes at once. The Coin
+    component is gone: a coin is a Stack of the colony's kind 0, which
+    its appearance draws and names. A sheet counts a stack as many
+    things when the appearance's `count` names where its number is.
+- **Why:** A dwarf remembered every coin it saw, one memory each,
+  where what matters is where a pile is. The engine applies all of a
+  tick's writes, spawns and despawns together (D-10), so a split or a
+  merge is never seen half done. Stack has one writer, `grasp`, which
+  works out every hand's moves and every merge in one run, so no two
+  changes to a stack can overwrite each other.
+- **Consequence:** Fewer things and fewer memories: ten coins in a
+  purse are one. Paying for a meal takes two acts, not two a coin.
+  When stacks merge, memories of the ones forgotten are gone, and a
+  dwarf learns of the merged stack when it next looks. A separate
+  system to merge stacks was not possible, a component having one
+  writer; it is `grasp`'s last step.
+
+### D-107 Weight, grip and carry
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Weight.** A thing may have a Weight: what it weighs, or one of a
+    Stack's things weighs, in a unit the game picks; the colony's is the
+    gram. What a thing bears is its weight and that of everything inside
+    it, however deep. A thing without one weighs nothing.
+  - **Grip.** A Hand grips a thing weighing at most its `grip`, with all
+    inside it: a purse is held by its strap, so a full one may be too
+    heavy for the hand holding it. At 0 a hand grips anything.
+  - **Carry.** A body bears at most the Brawn of its parts that work
+    (D-90), together, of all its hands and mouths hold. It is worked out
+    from the parts each time it is asked, not kept: a broken thigh lends
+    nothing until it mends. A body none of whose parts has brawn carries
+    anything.
+  - **Hard limits.** `grasp` moves a thing only where no hand would
+    then grip, nor body bear, more than it can, besides what each bears
+    already and what hands before it put there this tick; of a stack, as
+    many go as can, and the rest stays where it was. Moving a thing
+    within one body, from a hand into a purse it holds, weighs on that
+    body no more than before.
+  - **In the colony** a coin weighs 10, a mushroom 150, a meal 500, a
+    purse 100, a pick 2,500 and the till's key 20; a hand grips 4,000;
+    chest and hips lend 4,000 each, a thigh 2,000, a shin, an upper arm
+    and a forearm 500 each, so a whole dwarf carries 16,000. A dwarf
+    gathers coins only while the hand keeping its purse can grip one
+    more and, to take more up, its body can bear one more; full, it
+    leaves the rest and mines on.
+- **Why:** The owner asked for things too heavy for a hand or a body:
+  a hand has a grip of its own, and a body's strength comes from its
+  parts.
+- **Consequence:** With these numbers nothing changes in a colony until
+  a dwarf has about 390 coins in its purse, or is hurt. Load does not
+  slow walking yet, nor does hunger or tiredness weaken a body.
+- **Superseded in part by D-109:** a thing weighs what its kind does in
+  the catalogue; there is no Weight on each thing.
+
+### D-108 Hunger and tiredness weaken
+
+- **Date:** 2026-12-03
+- **Decision:** What a body can carry (D-107) falls as it hungers and
+  tires. Each part lends its Brawn by how full of energy it is (D-90):
+  all of it when full, half when empty. The body's whole carry is then
+  scaled by how rested it is (D-80): all of it when fully rested, half
+  when it has no rest left. A part both empty and in an exhausted body
+  lends a quarter. A part without Energy, or a body without Rest, is as
+  strong as can be, so the trader and other games are unchanged. The
+  four columns carry reads travel together as `Strength`, which `grasp`
+  and the colony's `tasks` both pass to the one shared `carry`.
+- **Why:** The owner asked for hunger and tiredness to weaken a body. A
+  weak dwarf already digs and walks at half pace (D-79); the same half
+  keeps the weakest dwarf from carrying nothing at all.
+- **Consequence:** It is a hard limit on moving things, not on holding
+  them: a body that weakens while carrying more than it now could keeps
+  what it holds, and can take up no more. With the colony's numbers a
+  starving, exhausted dwarf carries 4,000 grams, more than its pick and
+  a purse of a hundred coins together.
+- **Superseded in part by D-115:** hunger and tiredness each take a
+  quarter of a part's brawn at most, so the weakest dwarf carries half
+  its strength, eight kilograms: its purse, which its grip allows up to
+  four kilograms, its pick, pack and skin weigh some seven, and at a
+  quarter it could not take up food.
+
+### D-109 A catalogue of things
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Kinds are entities.** Each kind of thing is an entity in the
+    world with a Kind: its number, what one weighs and whether they
+    stack. What a kind does besides is another component on the same
+    entity: in the colony, Edible (the energy a new one holds and how
+    fast it grows) and Digs (how fast a pick of it mines). Plugins read
+    the catalogue as they read any column; it needs no file of their
+    own.
+  - **Every thing is a Stack** of its kind, one alone a stack of one.
+    Its weight and whether it stacks come from its kind, so the Weight
+    on each thing is gone, and `grasp` splits and merges only kinds that
+    stack: two purses lying together stay two.
+  - **The colony names few kinds.** Its minds ask what a kind does,
+    whether it is food or digs, and name a kind by number only where
+    they must tell it from others: coins, purses, meals and mushrooms.
+    The Coin, Purse, Pick, Meal and Key components are gone. Spawned
+    mushrooms and meals take their energy and growth from their kind.
+  - **The catalogue's source** is one table in `scripts/worlds.py`,
+    which writes the kinds' entities into the world; the appearance
+    draws and names things by kind number, and a test checks the two
+    agree.
+- **Why:** The owner asked for many more things. With a component for
+  each, a new thing meant a schema, world entries, appearance rules and
+  code wherever it mattered; now it is a row in the table and a tile,
+  and code only for what a thing does that nothing did before.
+- **Consequence:** A kind's number is fixed once things of it exist in
+  a saved world. Food in the shared `energy` system is still whatever a
+  mouth holds; the shared Food component remains for the snake.
+
+### D-110 Materials from mining
+
+- **Date:** 2026-12-03
+- **Decision:** A mined tile of ore leaves a lump of ore beside its
+  coins, and one mined tile of rock in `stone_odds` (4) leaves a stone,
+  both kinds in the catalogue that stack: a stone weighs 2,000 grams, a
+  lump of ore 2,500. Nothing uses them yet.
+- **Why:** The owner asked for materials from mining, as groundwork for
+  building and crafting. Ore still turns into coins as before, so the
+  colony's money and balance are unchanged.
+- **Consequence:** Piles of stone and ore lie about the cave, and the
+  dwarves remember them like any other thing, least vividly (D-105).
+
+### D-111 Worn things
+
+- **Date:** 2026-12-03
+- **Decision:** A thing may be attached to a body as worn, a fifth way
+  of hanging from something: borne by the body itself, on no hand. A
+  body bears what it wears, with all inside it (D-107), and knows by
+  touch what it wears and what is inside (D-78). A worn container opens
+  to any hand within reach, as a held purse does (D-77); nothing yet
+  puts a thing on or takes it off. One shared question answers what
+  hangs from what: the hand that grips a thing and the body that bears
+  it, through any containers between.
+- **Why:** The dwarves' two hands hold a purse and a pick; a waterskin
+  needed somewhere else to go.
+- **Consequence:** Each dwarf wears a backpack with room for six
+  things, which holds its waterskin.
+
+### D-112 Waterskins
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **In the water system** a source is beside a drinker if what the
+    source hangs from is, so a skin a body carries is always beside it;
+    and a vessel, a thing with no parts, asked to Drink from a source
+    beside it fills by a sip a tick, with no mouth.
+  - **In the colony** a dwarf sips from its skin while its own water is
+    below three quarters and the skin holds some, wherever it is; at the
+    pool, the skin fills while the dwarf drinks. A dwarf's thirst counts
+    the water it carries: body and skin together, so with a full skin it
+    needs no pool, and with an empty one it goes before it runs low.
+- **Why:** The owner asked for drink to carry. Counting only the body,
+  a dwarf sipped its skin dry, wandered far, and came back to the pool
+  lower than ever.
+- **Consequence:** Fixing a stuck dwarf found on the way: a dwarf
+  choosing to mine with no destination set took the cave's corner,
+  which is rock, for its own, and never looked for rock to mine. It
+  went unseen because thirst sent it to the pool first; with a skin, it
+  stood still. With the dwarves' days so changed, ten minutes from each
+  of eight seeds found two more, both fixed: a coin paid over a meal's
+  price was left as credit once the meal was handed over, so the dwarf,
+  never done paying, held out its hand for free meals and then stood at
+  the empty stall until it died of thirst, where now a sale settles in
+  full and the trader keeps the coin, and coins put in the till once
+  the price is settled pay for nothing; and a dwarf walked forever toward
+  a mushroom it was told of a tile off, off the cave's edge, where now it
+  heeds only food on open floor. Water in a skin weighs nothing.
+
+### D-113 Food that rots
+
+- **Date:** 2026-12-03
+- **Decision:** A kind may Rot, every so many ticks. The shared
+  `energy` system has a picked thing of it, held or put away, give a
+  point of its energy back to the earth when due, and is gone when it
+  has none left; lying where it grew, it does not rot. Mushrooms rot a
+  point every ten ticks, so one carried keeps about two minutes; meals
+  keep.
+- **Why:** The owner asked for food that keeps, which means nothing
+  unless some food does not.
+- **Consequence:** Energy stays conserved: rot goes to the earth, where
+  growing things draw it back. Nothing makes food keep yet, by drying
+  or cooking.
+
+### D-114 Better picks
+
+- **Date:** 2026-12-03
+- **Decision:** A kind that Digs has a speed: a plain pick 100, a steel
+  pick 150. `dig` counts a tile's digging in hundredths of a tick's
+  digging with a plain pick and adds the speed of the pick in the
+  miner's hand each tick, halved for a weak dwarf as before; a tile
+  takes `dig` ticks with a plain pick. The colony's first, diligent
+  dwarf starts with a steel pick.
+- **Why:** The owner asked for tools that change what a dwarf can do or
+  how well.
+- **Consequence:** Nothing makes or sells a steel pick yet; a lantern
+  waits on light.
+
+### D-115 Crafting
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **Recipes are data**, entities in the world like the catalogue's
+    kinds (D-109): each names the workshop it is made at, the kind it
+    takes and how many, the kind it makes, the ticks of work, and
+    whether the crafter keeps the product or the workshop stores it. Its
+    source is a table in `scripts/worlds.py`. The colony has three: at
+    the forge 2 ore make a steel bar, at the anvil 2 bars make a steel
+    pick, at the mason's bench a stone makes a stone block. Steel bars
+    weigh 1,000 grams and stack; stone blocks 1,800 and stack.
+  - **Workshops** are solid places on the cave's west wall, each a
+    container: its store.
+  - **Gathering.** A recipe is worth its work if it makes a pick faster
+    than the dwarf's own, a thing its workshop stores fewer than twenty
+    of, or what such a recipe takes. What a worthwhile recipe takes a
+    mining dwarf gathers from beside it into its pack, as it gathers
+    coins into its purse, while the pack has room and its body can bear
+    one more.
+  - **Crafting** is a seventh task. A dwarf with the makings of a
+    worthwhile recipe in its pack would rather craft than mine; at the
+    workshop it works, and the `craft` system, after the recipe's ticks,
+    takes the makings from the stack in its pack, by forgetting it and
+    making what is left anew, since only `grasp` writes a Stack, and
+    puts the product in its pack or the workshop's store.
+  - **Room to spare.** A dwarf gathers only while it keeps three
+    kilograms' room, a pick's worth, and only as many as keep it; one
+    weakened (D-108) below that unloads what it gathered from its pack
+    onto the ground, a stack at a time, before anything but eating,
+    which it can always do, as from its own pack to its hand weighs on
+    it no more. Without it, a dwarf that loaded its pack while strong
+    could not, weakened, take up its pick or food, and starved beside a
+    mushroom. It gathers coins, too, only with that room to spare.
+  - **Tools are owned.** A dwarf's tool is on its Dwarf: the pick it
+    mines with. It mines with the fastest of its tool, what it owns and
+    what it carries, and a better one it carries, one it has made,
+    becomes its tool; `heed` holds the memory of its tool as vivid as
+    can be, so it never forgets where it put it down.
+- **Why:** The owner asked for crafting with stone and ore, in steps:
+  steel bars, then tools; and stone blocks, a material for building
+  later.
+- **Consequence:** Ten minutes of the colony, from the start, sees every
+  dwarf with a steel pick, four forged; the plain picks they put down
+  lie where they left them. Without the tool, a dwarf that put a pick it
+  had made down to gather coins went back to the pick it owned, and the
+  colony forged thirteen. `dig` digs nothing with no pick in hand, as
+  for a tick after a dwarf puts its pick down to gather, where it dug at
+  a plain pick's pace. With steel picks the colony mines its cave out,
+  but for the border, in some six minutes, and then has nothing to
+  mine. A weakened dwarf could not take up food at all under D-108's
+  quarter, so weakness is now half at most. Nothing builds with stone
+  blocks yet, and nothing uses a spare pick.
+
+### D-116 Levels: channelling and stairs
+
+- **Date:** 2026-12-03
+- **Decision:**
+  - **The world** has a level of rock above the cave and one below, each
+    with veins of ore, every chunk with an Air layer, all floor to begin
+    with (D-84, D-88).
+  - **Acts.** A mining dwarf has an act and the tile it works. It digs
+    rock on any level; channels a floor, standing beside it, which opens
+    the tile to the level below and digs out the rock there; channels a
+    roof, standing on a stool on the tile, which digs out the rock above
+    and opens its floor; and builds a stair where a tile was opened, of
+    two stone blocks from its pack, which floors the tile again and joins
+    it to the level below. `dig` does all four; it writes Air, and makes
+    Stairs.
+  - **Minds plan in levels.** `tasks` keeps each level's ground: where a
+    dwarf can stand, its rock, ore and air. A dwarf mines on its own
+    level, heeds things lying loose there, fetches its own things from
+    any, and goes to the pool, beds, stall and workshops on the first
+    level, a climb costing ten tiles' worth a level. A destination says
+    its level, and a dwarf has arrived only on it.
+  - **Opening the way.** A miner with no rock it can reach takes a stair
+    to a level with rock it can reach from the stair's foot. With none,
+    the first dwarf that lives opens a way: down first, while there is
+    rock below, then up, from the first level. It fetches the stone
+    blocks it needs from the mason's store; going up it has a stool made
+    of two more at the mason's bench, sets it down where it will stand,
+    and stands on it to channel the roof. A stool is a kind in the
+    catalogue, as heavy as three kilograms.
+  - **Things keep their level.** `grasp` puts a thing down on its body's
+    level and reaches only on its own (D-89); `dig` leaves what turns up
+    on the level it was dug from.
+- **Why:** The owner asked for dwarves that channel floors and roofs and
+  build stairs, and cross between levels. Dwarves deciding for
+  themselves fits a colony without player orders, and gives them work
+  once their level is mined out.
+- **Consequence:** From the start the colony mines its cave out in some
+  four and a half minutes, opens a stair down and mines the level below,
+  coming up for water, food and sleep, and, that level mined out after
+  some twenty-three minutes, makes a stool and opens a stair up. Before
+  this, `grasp` put a thing down on the first level wherever its body
+  was, and a pick a dwarf put down below was lost to it. Talk and feeling
+  still judge distance as if on one level; a stool set down to channel
+  a roof stays where it was set.
+
+### D-117 The minds' rules and habits as data
+
+- **Decision:** What a dwarf weighs, and what its working hand does,
+  are data the colony's world holds, not code in `tasks`:
+  - **A vocabulary.** `data/minds/vocabulary.ron` lists the words a mind
+    is written in: tasks, sets of places, what a dwarf senses of itself
+    and of a place, settings, what a hand holds, acts, objects and the
+    operations of expressions. The colony's build turns it into
+    constants; `scripts/worlds.py` reads the same file, so the two
+    cannot disagree.
+  - **Rules.** `data/minds/minds.ron` gives each rule a task, a set of
+    places, and expressions for when it holds, what it scores and what
+    it pays, as infix text (`hunger - price * thrift - away - climb`).
+    `scripts/worlds.py` compiles them into Rule entities and their
+    expressions into Op entities, steps for a stack machine, appended
+    last in the world. `tasks` senses, and lists the places of each set;
+    each rule's task at each place where it holds is a choice, and the
+    choosing is as before (D-81): most wanted, inertia for what it does,
+    of equals the earlier rule's.
+  - **Habits.** The worker hand's chain is a list of habits, each with
+    a condition and branches by what the hand holds, an act, an object
+    and a count: Habit and Branch entities. The first habit that holds
+    is followed; with no branch of it fitting, the hand rests. The other
+    hand, the opener's planning, drinking and lying down stay in code.
+  - **Why, on the sheet.** Each dwarf has a Thought: the rule it chose
+    and the two rules after it that offer most, each by its best score,
+    and the habit its hand follows. The sheet shows them under Doing, as
+    Chose, Over and Habit, named as `minds.ron` names them.
+- **Why:** The owner asked how the rules of the colony are encoded and
+  whether there was a policy language; there was none, every rule was
+  Rust in `tasks`. Rules as data can be read, changed and balanced
+  without touching code, and a mind that can say which rule won, and
+  over what, is easier to tune.
+- **Consequence:** The colony behaves exactly as before: a trace of
+  every dwarf's task, place, act and grips every thirty ticks over ten
+  minutes of two seeds is the same, but for the slots of things spawned
+  later, shifted by the new entities. What a dwarf can sense, and the
+  sets of places, are still fixed by code; a new sensor is a word in the
+  vocabulary and a line in `tasks`.
+
+### D-118 Senses and every part's habits as data
+
+- **Decision:** Two of D-117's limits lifted:
+  - **Senses.** `tasks` senses only what it must read from the world:
+    drives, mood, water, room to carry, what lies where, how far the
+    purse is from the pick. What a dwarf makes of it is a list of senses
+    in `minds.ron`, each an expression over the sensors and the senses
+    before it: a drive bent by mood (`work_drive * mood_scale / 1000`),
+    whether it eats or can feed another, is paying, is burdened, is low
+    on water, what it still owes. The world holds them as Sense
+    entities, numbered after the vocabulary's sensors. They are made
+    before a dwarf weighs its rules and again before its habits, when
+    it knows where it got to. Expressions work in 64-bit numbers, so a
+    square of thousandths fits, and give the nearest 32-bit value.
+  - **Every part's habits.** A habit names the part it drives: the
+    working hand, the hand that keeps the purse, the mouth, the
+    waterskin or the body. Each follows the first of its own habits that
+    holds. Keeping the purse, drinking at the pool, sipping from the
+    skin, filling it and lying down in bed are habits now, with the acts
+    `drink` and `lie`; `mind::bent` is gone, the data's `mood_scale` in
+    its place.
+- **Why:** The owner asked for D-117's limits to be addressed, these two
+  first.
+- **Consequence:** The colony behaves exactly as before: a trace of every
+  dwarf's task, place, act, grips, drinking and lying down every thirty
+  ticks over ten minutes of two seeds is the same, but for the slots of
+  things spawned later, shifted by the new entities. Some senses stay
+  in code, because other code needs them too: a need's urgency, which
+  `feel` turns into mood, and whether a dwarf is one-handed, buying,
+  or far from its purse or pick, which `tasks` plans its walks by. The
+  opener's planning stays in code (D-117).
+
+### D-119 The colony tested in scenes, each played twice
+
+- **Decision:** A test of what dwarves do plays a scene: a small world of
+  its own, made by `scripts/worlds.py` from a spec in `scripts/scenes`
+  (a map drawn into solid rock, in the colony's letters, and what it
+  says of each dwarf's needs, temper, coins, pick and waterskin) into
+  `packages/games/colony/data/scenes`. The real colony's world is made
+  by the same code, so a scene's dwarves, things and minds are the
+  colony's. Each test plays its scene twice: as it is, and with one
+  field of one entity changed, so that what changes between the two is
+  what that one thing does (a hungry dwarf with the price in its purse
+  buys a meal; a coin short, it eats a mushroom). The colony's unit
+  tests each check one behaviour, with only what it needs.
+- **Why:** The owner asked for tests reduced to their key parts, each
+  scenario with an A/B pair. Tests on the whole colony ran it for
+  minutes and checked several things at once, so a failure said little
+  about its cause.
+- **Consequence:** Scene tests run in a fraction of a second each. The
+  tests that are about the whole colony stay on its world: that it fares
+  well from several seeds, that what systems keep between ticks changes
+  nothing, and that the catalogue and the appearance agree. A small
+  scene showed a bug the whole colony hid: a miner that lost its pick
+  took the rock it was mining, beside where it lost it, for a spot it was
+  searching, and stood by it; now only an open tile is one.
+- **Later:** The test that the colony fares well from several seeds
+  plays 72,000 ticks, two minutes of a test run that otherwise takes
+  seconds. It is ignored by a plain `cargo test`, for a quick loop, and
+  `cargo xtask check` runs it with `--include-ignored`, though not under
+  coverage, which it adds nothing to; its seeds run side by side, in
+  about 35 seconds.
+
+## Decided 2026-12-04
+
+### D-120 Kitchen and brewery: food that keeps, and ale
+
+- **Decision:**
+  - **Two workshops** on the cave's west wall: a hearth roasts a
+    mushroom into a roast, which keeps; a still brews one into an ale.
+    Each stores what it makes, the hearth up to six, the still up to
+    four: a recipe now says the most of what it stores worth making
+    (the mason's twenty blocks, as before).
+  - **Food made keeps its energy.** What `craft` makes of food holds the
+    energy of what it took and grows to its own from the earth (a roast
+    to 1,200, an ale to 800), so energy is kept (D-79). Since `energy`
+    may move a thing's energy in the same tick, a dwarf finishes with
+    food only once it is settled: full, or not growing, and not due to
+    rot.
+  - **Eating from a store** is free: a hungry dwarf weighs each thing of
+    food in a workshop's store as it does a mushroom, goes there, takes
+    the one it came for, or any food there, and eats it.
+  - **Ale cheers.** A kind may Cheer: put in a dwarf's own mouth, it
+    lifts the mood by its amount, as a meal does (ale 300, a roast 60).
+    A dwarf wants an ale the gloomier it is: `cheer * (500 - mood) /
+    1000`, so a content one leaves it.
+  - **Foraging** is a ninth task: while a recipe wants mushrooms and its
+    pack has room, a dwarf walks to a ripe one it knows of and picks it
+    into its pack. Only ripe food is gathered at all.
+- **Why:** The owner asked for more items, interactions and
+  transformations in the colony; D-113 left food that keeps waiting on
+  cooking. Mushrooms sprout where a dwarf mined and ripen after it has
+  moved on, so without foraging none were ever gathered and the hearth
+  stood cold.
+- **Consequence:** From the start the colony keeps its hearth and still
+  stocked within two minutes, and picking mushrooms lets more sprout. A
+  forager's habit comes before eating, or the mushroom it picked went
+  into its mouth, and a full dwarf chewed it for ever.
+
+### D-121 Gems, and selling to the trader
+
+- **Decision:** One mined tile of rock in `gem_odds` (40) leaves a rough
+  gem; a jeweller's bench cuts one into a cut gem, which the crafter
+  keeps. A kind may have a Worth, the coins the trader pays for one: a
+  cut gem eight. A dwarf carrying things of worth goes to the stall,
+  puts them in the till, which takes anything through its slot (D-77),
+  and holds out an empty hand; the trader, who carries the key, takes
+  what it owes from the till, as much as the till holds, and puts it in
+  the hand, and the dwarf puts the coins in its purse. Selling is a
+  task; so is cutting a gem only while the till has coins to pay with.
+  The trader starts with sixty coins in the till.
+- **Why:** The owner asked for more content, and coins only ever flowed
+  one way, to the trader (D-103).
+- **Consequence:** Coins are moved, never made: the colony's coins stay
+  those it started with and those dug. Free roasts mean the dwarves
+  seldom buy meals now, so the trader's coins run out within minutes and
+  rough gems then wait where they lie.
+
+### D-122 Beds the colony makes
+
+- **Decision:** The mason makes a stone bed of three stones while the
+  colony has fewer beds, built or made, than living dwarves; the maker
+  keeps it, and sets it down on the open tile of the first level
+  nearest the colony's first bed with no bed or stair on it. A kind may
+  be a Bed: a thing of it lying loose on the first level is a bed like
+  those the colony was built with. Of two recipes a dwarf has the
+  makings of, it makes the first, so a bed before blocks.
+- **Why:** The owner asked for more content; five dwarves shared three
+  beds.
+- **Consequence:** The colony makes its two missing beds within two
+  minutes. A recipe is now offered only if it is itself worth making:
+  before, one was offered whenever what it takes was wanted, which with
+  beds made of stone would have had the mason make beds without end.
+
+### D-123 Spawns alike are all kept
+
+- **Decision:** The canonical order of commands (D-10) drops duplicate
+  despawns, removals and inserts, which ask for one change twice, but
+  keeps every spawn: two spawns alike are two things asked for.
+- **Why:** Two dwarves finishing the same recipe at the same workshop in
+  the same tick spawn two things exactly alike, and one was lost; with
+  food holding energy, the colony's conservation check caught it.
+- **Consequence:** No game relied on spawns being dropped. Two more
+  fixes found on the way, in the colony:
+  - **Crafting beats mining.** A dwarf mining counted its inertia (100)
+    over crafting's eagerness (50), so it crafted only once a need had
+    stopped it; `craft_eager` is now 150, as D-115 meant.
+  - **Room for the pick.** A dwarf is burdened when its room, not
+    counting its pick, is under three kilograms. Counting the pick in
+    hand, a weak miner put its pick down to unload, had room again, took
+    it up and was burdened again, by turns, for minutes.
+
+### D-124 Roles
+
+- **Decision:** Each dwarf has a role of the minds' vocabulary: miner,
+  architect, mason, smith, cook, brewer or jeweller. Each recipe names
+  the role it suits; work that suits a dwarf's role weighs `role_bonus`
+  (100) more with it: crafting a recipe of its role, a cook or brewer
+  foraging for its workshop, a mason building. Only an architect drafts
+  the plan (D-125). The colony starts with an architect (the diligent
+  dwarf), a cook, a jeweller, a miner and a mason; a role held only by
+  the dead passes to the first living miner. A dwarf's sheet shows its
+  role.
+- **Why:** The owner asked whether dwarves need a planner, and whether
+  they can take roles.
+- **Consequence:** Roles bend choices, they do not forbid them: a smith
+  still dresses stone, if nothing suits it better.
+
+### D-125 The colony's plan
+
+- **Decision:**
+  - **The architect drafts** at a drafting table, a workshop of the
+    colony's, while a step would change the plan; each sixty ticks of
+    drafting adds one step, as marks in the world: rock to dig, a bed's
+    place, a workshop's site.
+  - **Steps, in turn:** short of beds, a place by the first bed; lacking
+    the hearth, still or jeweller's bench, in that order, and with the
+    blocks for it in the mason's store, a site against a wall nearest
+    the drafting table, where it cuts off no floor and leaves every
+    solid thing beside it reachable; where there is no room for either,
+    a room dug there, five by five. With fewer than twelve tiles marked
+    to dig, a corridor from floor the colony reaches to the nearest ore
+    and its vein. With no ore left on the levels it reaches, a way to
+    the nearest level with ore, below before above, once the mason's
+    store has the blocks it takes; meanwhile, and once no level has ore,
+    rooms by the drafting table.
+  - **Miners dig only marked rock**, and take a stair to a level with
+    marked rock; the architect opens the way the plan says before it
+    mines, with a stool going up.
+  - **Building.** A dwarf, a mason sooner, fetches stone blocks from the
+    mason's store into its pack and works beside the site: two hundred
+    ticks, then three blocks make a workshop, two a bed. Blocks a dwarf
+    carries are never ballast it unloads.
+  - **Without a plan**, with no living architect or no drafting table,
+    dwarves dig the nearest rock and make beds of stone, as before.
+- **Why:** The owner asked how dwarves decide where to dig, build and
+  open levels, and for an architect role and a plan.
+- **Consequence:** The colony starts with the forge, anvil, mason's
+  bench and drafting table, and builds the rest: from the start it has
+  a bed each within two minutes, its three new workshops within three,
+  stairs down and up within five, and digs a little over a thousand
+  tiles in twenty minutes where it dug its whole first level in five. A
+  forager's mushrooms and the stone it digs keep it fed and building.
+  Found on the way: a plan that started a corridor from a lone tile of
+  floor no dwarf could reach left the colony idle until it starved, so
+  only floor joined to the drafting table or a stair counts; a site
+  beside the mason's bench walled it in; and a dwarf whose pack was full
+  put the blocks it fetched down on the floor. The whole-colony test now
+  takes about a minute, against half that before. A fallen dwarf is fed
+  only mushrooms, never food from the stores.
+
+### D-126 Measuring the colony at scale, and the first fixes
+
+- **Decision:**
+  - **Timings.** `tick_timed` adds up, outside the world's state, the
+    time each system took, and the engine's own steps: applying
+    commands and totalling what is conserved. The generator makes the
+    colony with 50 and 200 dwarves in a wider cavern (`scale-50`,
+    `scale-200`), and an ignored test plays each and prints where the
+    time went: `cargo test --release -p antwika-cli --test games scale
+    -- --ignored --nocapture`.
+  - **Systems side by side.** A system not split across threads ran
+    inline, one after another, so D-17's systems with disjoint writes
+    never ran at once. A world of at least `parallel_from` (1,024)
+    entities now runs each system on a thread of its own; results are
+    gathered in schedule order, so the world comes out the same.
+  - **Rock looked up, not searched.** A miner looking for rock checked
+    every tile of rock on its level at every tile its search reached;
+    each level's ground now holds its rock by place, and a tile asks only
+    its four sides, taking the first in the old order, so choices are
+    the same. Each level's open ground is labelled in regions
+    (`Grid::regions`), and a miner in a region with no marked rock beside
+    it, or a stair's foot in one, is not searched from at all.
+  - **What crowds remember.** With `others_held` 0, `perceive` does not
+    remember what another body holds, wears or keeps inside those, which
+    no mind uses; and `hear` keeps, with `keep`, each listener's newest
+    sayings only (the colony six), and every cry for help.
+- **Why:** The owner asked for the colony to scale to many more
+  dwarves, roles, items and tasks, measured first.
+- **Consequence:** From the start, a tick of the colony with 50 dwarves
+  took 94 ms and now takes under 3; with 200, 431 ms and now about 15,
+  under the 16.7 a tick of sixty a second allows. A crowd of 200 held
+  264,000 entities, nearly all memories and sayings, each dwarf of what
+  every other said and carried; it now holds 11,000. Every scene test
+  comes out as before. With 200 dwarves the slowest systems are now
+  `perceive` and `energy`, each about 10 ms.
+
+### D-127 Content as data, and jobs held by one
+
+- **Decision:**
+  - **Content.** The colony's kinds, workshops and recipes are RON files
+    in `data/content`, not tables in `scripts/worlds.py`: a kind says
+    what it weighs, whether it stacks, and what it does (`digs`,
+    `edible`, `rots`, `worth`, `cheer`, `bed`), how it is drawn and
+    named; a workshop, the role it suits and, if the colony builds it,
+    the blocks it takes; a recipe, its makings and product. The
+    generator writes the appearance's lists of kinds and workshops from
+    them, so a new kind or workshop is added in one place. A workshop
+    the colony builds is a Blueprint in the world, which the plan, the
+    minds and building read in place of constants.
+  - **Jobs held by one.** The plan's marks are the colony's jobs. A
+    builder holds the site it builds: one that held it first keeps it,
+    and of two that took it in the same tick the first by slot does, so
+    neither gives it up for the other. The mason's store keeps, for each
+    builder, the blocks it has still to fetch, so another fetches only
+    what is left. A builder never stands on a site or a bed's place of
+    the plan, where it would stand in another's way.
+- **Why:** The owner asked for content to grow without code, and for
+  work to be shared out by one rule.
+- **Consequence:** The world and every scene come out as before. Two
+  builders took the same site in the same tick and both gave it up;
+  two building sites side by side each stood on the other's, and
+  neither could build. Entities added to the world go last in it, as
+  the plan did: a slot is part of what decides a dwarf's luck, so an
+  entity put earlier changes every scene.
+
+### D-128 Logistics: hauling, stockpiles, and crafting from stores
+
+- **Decision:**
+  - **Crafting from stores.** A recipe's makings may be in the crafter's
+    pack or in its workshop's store; what the crafter keeps goes into its
+    pack either way.
+  - **Hauling.** Loose materials, the kinds some recipe takes that are
+    no food, are hauled, by a dwarf with nothing better to do, to the
+    store of the first workshop whose recipe takes them, or else to a
+    tile of a stockpile that holds none of another kind. The colony
+    knows what lies loose on the floor, as it knows what its stores
+    hold; a dwarf weighs the three loads nearest it. Hauling scores
+    `work + haul_eager` (50), less than keeping on mining.
+  - **Errands in steps.** A haul is an errand on the dwarf: its step,
+    fetching or delivering, the load, and where it goes, chosen once
+    when it takes the job on. Holding its load, the dwarf is busy until
+    it has put it where it goes. Loads are held as sites are (D-127).
+  - **Stockpiles.** The plan marks one, the nine free tiles nearest the
+    drafting table, once beds and sites need nothing.
+  - **Work only with rock to mine.** The work rule holds only while a
+    dwarf has rock to mine in its region, a stair to more, or a way to
+    open; otherwise mining's inertia held idle dwarves at nothing, away
+    from hauling and everything else.
+- **Why:** The owner asked for the colony's logistics, for jobs in
+  explicit steps, and for one rule to share work out.
+- **Consequence:** The stone and ore a colony digs no longer lie where
+  they fell: they go to the mason's and the forge's stores, where the
+  crafters use them. A hauler that took its load and then chose sleep
+  put it down in its bed; it now finishes the errand first.
+
+### D-129 Seeing in a crowd
+
+- **Decision:** `Places` files every thing that walks, lies or hangs
+  from something, but no body's parts, which are where the body is and
+  which nobody asks for by place; `perceive` keeps, for a run, the lines
+  of sight it traced from tile to tile, and asks whether a body would
+  see a thing it remembers only of a body that looks this tick.
+- **Why:** With 200 dwarves `perceive` took 16 ms a tick, three
+  quarters of it sifting what was near each dwarf: in a crowd, thousands
+  of things, nearly all the parts of the bodies round it.
+- **Consequence:** A tick of 200 dwarves takes 17 ms, `perceive` 11;
+  every scene comes out as before.
+
+### D-130 Exact savings before level of detail
+
+- **Decision:** `energy` asks once a run, for each body, whether it
+  lives, not once for each of its parts; and `perceive`, not heeding
+  what others hold, looks among the things no body holds, wears or
+  carries, filed once a run (`Places::only`), and feels its own body's
+  things directly, rather than sifting every body's things round it.
+- **Why:** The owner asked for level of detail in the slow systems.
+  Measured first, both were doing the same work many times over: each
+  of a body's thirty parts asked whether the body lived, and each dwarf
+  in a crowd was handed every other dwarf's purse, pick and pack.
+- **Consequence:** A tick of 200 dwarves takes 13 ms, `energy` 5 and
+  `perceive` 4, with every scene as before. Ticking idle bodies less
+  often, which would change what happens and must keep energy
+  conserved, is not needed yet.
+
+### D-131 Thinking apart from acting
+
+- **Decision:** A dwarf's mind is two systems running the same code.
+  `think` weighs each dwarf's choices, on its turn, every `think_every`
+  ticks (the colony, 1), and writes an Intent: the task, where, whom or
+  what, the price, the rule, its score and the two after it. `tasks`
+  carries out what each dwarf chose the tick before, and writes its
+  Thought from the Intent and the habit its hand follows. `think` reads
+  what each dwarf is doing as a copy it may change and drops, so what it
+  writes for a dwarf depends on nothing but the world as it was; it may
+  be split across threads. Acting, `tasks` gathers no places to weigh.
+- **Why:** The owner asked for the minds to choose apart from acting,
+  as the colony grows.
+- **Consequence:** A dwarf acts a tick after it chooses, and a few
+  scenes' numbers moved with that, as a dwarf that has just taken up a
+  task does a tick more of what it did. With 200 dwarves `think` takes
+  6 ms beside `tasks`' 7; thinking less often would make `think` cheaper,
+  but `tasks` is the longer, so it stays every tick for now.
+
+### D-132 Needs as data
+
+- **Decision:** `tasks` senses what a dwarf's needs come from (the water
+  it holds and its skin's, its energy with what it has yet to digest, its
+  rest, its company, each with its most, and how lazy it is), and
+  `minds.ron` says what each need is: how empty the body is of it, in
+  thousandths, squared, by how much it weighs (the settings
+  `thirst_urge`, `hunger_urge` and `social_urge`, and sloth).
+- **Why:** The owner asked for needs to be data, so that a new one is a
+  sense and a few lines of the minds.
+- **Consequence:** Every scene comes out as before. `feel` still works
+  out hardship from its own copy of the needs.
+
+### D-133 Sharing what the systems work out, and the minds side by side
+
+- **Decision:**
+  - **Commands touch only what they change.** Applying a despawn took
+    the entity out of every component's column, whether it held it or
+    not, so a tick that despawned anything rebuilt nearly every column
+    in the world; it now takes it out only of those that hold it.
+  - **What is worked out once a frame is shared.** `Living` says which
+    bodies live, once a frame for every system that asks (`hear`, `talk`,
+    `walk`, `plan`, `roles`, `feel`, `tasks`, `think`), where each asked
+    for each body, and `health` asks once a body a run. The minds share
+    a View of the frame: the beds, cries for help, what each dwarf
+    remembers and feels for each other, and what lies loose. The ground
+    of every level and its regions are kept, in a memo, while what they
+    are made of is as it was, built outside the memo's lock so worlds run
+    side by side do not wait on each other.
+  - **Each dwarf's mind worked out apart.** `think` and `tasks` work
+    each dwarf out from what every dwarf was the tick before, on as many
+    threads as the machine has, and apply what each came to after, in
+    order of slot. The tiles a dwarf heads for are those of the tick
+    before: of two that chose the same rock, the first by slot keeps it
+    and the other chooses again.
+  - **A system may name its chunk.** A `chunk` setting says the fewest
+    entries worth a thread when the engine splits a system, for one whose
+    every entry is dear; the colony's minds split themselves instead.
+  - **Timings** now count, besides each system, copying the columns
+    systems write (`(copy)`) and running them all (`(run)`).
+- **Why:** The owner asked for the architectural changes that would let
+  the colony scale.
+- **Consequence:** A tick of 200 dwarves takes 8.3 ms, from 15; every
+  scene comes out as before. Measured, three of the changes proposed are
+  not needed at this size: a miner's search for rock, once the regions
+  rule most of it out (D-126), costs 0.02 ms a tick, so distance fields
+  would save nothing; copying written columns costs 0.24 ms, and keeping
+  what a refused tick would put back next to nothing.
+
+### D-134 Crowds, measured
+
+- **Decision:** `scripts/worlds.py crowd <n> <path>` writes a colony of
+  `n` dwarves to a file, in a cave 120 by 90 from a thousand on, too big
+  to keep in the repository; the ignored test `a_crowd_from_a_file` plays
+  the one `CROWD` names for `TICKS` ticks, printing how long a tick takes,
+  each system's share, what the world holds most of, and a checksum of
+  the world.
+- **Why:** The owner asked how the colony would run with 2000 dwarves.
+- **Consequence:** Measured first, a tick of 1000 dwarves took 42 ms and
+  of 2000, 115 ms: twice the dwarves cost nearly three times as much, as
+  some systems asked each dwarf of every other.
+
+### D-135 Two thousand dwarves
+
+- **Decision:**
+  - **Asked round a dwarf, not of every other.** What grew with the
+    square of the crowd is looked up instead: the nearest dwarf it thinks
+    nothing of by area (`Places::nearest`), whom it is fond of by body in
+    `faces`, who works beside it and who feeds it by tile in `feel`, who
+    hears an utterance among those near it in `hear`, what others head
+    for by tile in `tasks`, and the stools and the levels with rock once
+    a run.
+  - **Nothing made only to be forgotten.** `hear` spawns no more sayings
+    for a listener in a tick than it keeps, but cries for help, and
+    `feel` no more first regards for a dwarf than it holds, the strongest
+    first: in a crowd, each made hundreds of thousands a tick, gone the
+    next.
+  - **Arrays by slot where every entry is asked.** `Links` keeps what
+    each slot is attached to and what each hand holds in arrays, its
+    lists sorted as they are built, and each body's parts the first time
+    they are asked for (`parts_of`, without a copy); `Stores` pours
+    between amounts in an array; the ground's rock, ore and air are
+    looked up in a `TileMap`; a search over the grid keeps its arrays
+    from search to search on each thread.
+  - **The machine's cores, shared.** `antwika_domain::cores` lends the
+    cores no thread works on: the engine runs every system's run and
+    chunk on them, the dearest as they last ran first, and a system
+    shares its own work with any that come free (`side_by_side`), so work
+    is never split onto more threads than there are cores. What comes out
+    is in the order of the work given: the world is the same, to the
+    checksum, on one core, four or twenty-four.
+  - **Systems working out their entries side by side.** `think`, `tasks`,
+    `feel`, what each body sees in `perceive`, `health`, what each thing
+    burns and each body's blood in `energy` and `water`, and which bodies
+    live, each work out their entries on the cores lent them and apply
+    what they come to in order of slot.
+  - **A crowd thinks less often.** With `think_crowd` set, a dwarf thinks
+    again every tick for each so many dwarves there are, at least: every
+    four ticks among 2000, with 500.
+- **Why:** The owner asked to make every improvement measuring the crowd
+  showed was needed.
+- **Consequence:** A tick of 2000 dwarves takes 28 ms, from 115, and of
+  1000, 12 ms, from 42; on one core, a tick of 2000 costs 78 ms, from
+  427. Every scene comes out as before. Not done: working out again only
+  the dwarves whose world changed. What is left is spread over every
+  system, a dwarf's mind costing 10 µs a tick, and the dwarves a crowd
+  leaves idle, asleep or spent already do nothing.
+
+### D-136 Ticks without waits or spikes
+
+- **Decision:**
+  - **What a tick waits on, built faster.** `Links` builds its lists of
+    what is in, part of or worn by each slot in one flat array by
+    counting, not sorting, with those changed since kept apart, and each
+    body's parts once, side by side; a part's own parts are worked out
+    when asked. `Places` merges its columns' slots, sorted already,
+    rather than filing each in a set. The view `think` and `tasks` share
+    works out its pieces side by side.
+  - **The ground in an array.** `Terrain` keeps, besides its maps, a box
+    of every chunk with rock, solid things, air or stairs, a row of bits
+    each, when the box is small enough: what walking, sight and hearing
+    ask of a tile is an index, not a search of three maps.
+  - **The dear part of walking, side by side.** Whether each walker can
+    go straight, each step, and the ground round each walker that plans
+    and round its goals (`Atlas::near`) are worked out side by side;
+    only the search over the atlas, which charts it, is done in turn.
+  - **Hearing a crowd.** `hear` asks which listeners are near each saying
+    side by side, among the listeners only, and does not ask whether one
+    hears a saying once it has heard all it keeps this tick, but cries
+    for help.
+  - **No list searched for every entry.** `tasks` looks up what each
+    hand, mouth and body was asked by slot; `talk` finds one in earshot
+    among the dwarves along its column; `perceive` asks only of the
+    memories of what it was told, and works out which memories it would
+    find gone side by side.
+  - **The engine's own steps.** The columns each system writes are
+    copied side by side; commands are merged into each column side by
+    side, a stretch between changes at a time, and only the slots from
+    the first change on are filed again.
+- **Why:** The owner asked for the colony to be faster. A tick of 2000
+  dwarves spent 4 to 8 ms with every system waiting on what one thread
+  built, and some ticks took 100 to 300 ms: when 1500 dwarves spoke at
+  once, and when many walkers planned.
+- **Consequence:** A tick of 2000 dwarves takes 15 ms, from 28, its
+  slowest 28 ms, from 304; of 1000, 9 ms, from 13; on one core, a tick
+  of 2000 costs 57 ms, from 78. The world is the same, to the checksum.
+  Tried and dropped: a thread waiting on another lending it its core,
+  which changed nothing measured. What is left is that the systems
+  rebuild what they share from the whole world every tick, and that
+  twenty-four threads of this machine are eight fast cores and eight
+  slow.
+
+### D-137 A catalogue designed by hand, and what things are for
+
+- **Decision:**
+  - **Designed, not generated.** The catalogue grows from 19 kinds to
+    457, its recipes from 8 to 412 and its workshops from 7 to 26, each
+    written by hand in `data/content`: every kind made by a recipe, dug
+    or grown, and each for something: made into something else, worked
+    with, eaten, drunk, slept on, set down to be seen, or sold. No kind is
+    a material crossed with a shape; each piece has the makings that
+    suit it.
+  - **Recipes of several makings.** A recipe takes up to three kinds, each
+    from the crafter's pack or the workshop's store, and yields one or
+    more of what it makes; food keeps the energy of all it was made of.
+    Which recipes are worth working is worked out once a run, by a
+    worklist from those worth it on their own through what they take and
+    what makes that; each dwarf adds only a pick or tool faster than its
+    own and a stool it wants. Only a recipe all of whose makings the
+    colony can come by counts: what there is, what its rock leaves and its
+    crops, and what its workshops make of those. What is made only for
+    what wants it is not made again while the crafter carries as many as
+    that takes.
+  - **Rock of many kinds.** Each level's strata name the stones, ores and
+    gems its rock leaves, drawn by the patch a tile lies in, plain stone
+    and gold ore most often; with none, a level leaves stone, gold ore and
+    quartz, as before.
+  - **Crops.** Any kind with odds to sprout is a crop, so many of each
+    at most; food that sprouts starts empty and grows.
+  - **Tools.** A kind may be a tool for one workshop, at a pace in
+    hundredths of bare hands': a dwarf works at the best it carries, and
+    wants one faster than its own for a workshop whose work suits its
+    role. Crafting counts its progress in hundredths of a tick.
+  - **Decor.** A kind may have a beauty: one a dwarf makes it sets down
+    where it stands, worth making while fewer than the recipe's most lie
+    about, and the most beautiful three a dwarf sees lift its mood.
+  - **Thinking weighs against what will be.** `think` weighs its choices
+    against what it chose last, which `tasks` carries out this tick, not
+    against what the dwarf does now: two choices near even otherwise
+    undid each other every tick, a thirsty dwarf stepping between its bed
+    and the pool until it ran dry (D-131).
+  - **Drawn by hand too.** Each new kind and workshop has a look, one of
+    161 shapes drawn as 8 by 8 sprites in its own colours
+    (`scripts/items.py`); tile names are checked unique across games.
+  - **Scenes keep the first catalogue.** A scene is a small world for one
+    behaviour; it has the first 19 kinds, 8 recipes and 7 workshops and
+    plain rock, as its test expects, unless it asks for the whole
+    catalogue, as the scene of decor does. The colony's world and crowds
+    have all of it, and the first kinds and recipes keep their place, so
+    the rest move no entity.
+- **Why:** The owner asked for far more items, recipes and uses, designed
+  by hand rather than made of permutations.
+- **Consequence:** In half an hour of play the colony builds 11 of its
+  workshops, the carpenter's, the potter's and the sculptor's among
+  them, digs copper, tin, iron, lead and silver, dresses granite, spins
+  rope, cuts moonstones and grows every crop. A tick of 2000 dwarves
+  takes 17 ms, from 15. The catalogue is 24 times the first, not the 100
+  times first asked for: more kinds would need uses of their own, not
+  more materials for the same ones.
+
+### D-138 A market, and a trader who is a dwarf
+
+- **Decision:**
+  - **Prices from stock and coin.** What the trader pays for one thing
+    of a kind is its worth, less the more of the kind the till holds
+    (half at a `glut` of four, a third at eight), and more the richer the
+    till, against the trader's `purse` of sixty coins: half with none,
+    its worth at a purse, twice at three purses or more. What it asks for
+    one it holds is what it would pay holding one fewer, and a coin, so
+    that trading moves coins and never makes them. Gold bars are smelted
+    from gold ore, not from coins: the colony's money is what it digs.
+  - **Supply drains.** The caravan that brings meals carries off one of
+    the kind the till holds most of past a glut, never coins or food, so
+    that a glut's price recovers and the trader keeps a few of each.
+  - **Demand answers.** A thing is worth making to sell while it fetches
+    a coin now; a recipe weighs what its product fetches now, so a
+    crafter turns from what is glutted to what is short; a seller is paid
+    at the price before its sale; and a dwarf buys from the till what it
+    wants and can pay for, which no other is buying: a pick or a tool
+    better than its own, or what its work takes. It pays into the till,
+    holds out a hand, and puts what it is handed in its pack, and never
+    sells what it uses or needs: a tool for work that suits its role, or
+    what its work takes; otherwise a dwarf bought a hammer for two coins
+    and sold it back for one, again and again.
+  - **The trader is a dwarf.** Trading is a role, as any other, and
+    keeping the stall a task: the trader, its till's key in its pack,
+    goes to the stall and serves with its own hand while nothing presses
+    more; away eating, drinking or sleeping, the stall is shut, and
+    nobody buys or sells there. A stall a dwarf keeps is a counter, not
+    solid: its keeper and customers stand at it, within reach of each
+    other. The colony's trader is a sixth dwarf by the stall, with the
+    name its old trader had; a scene keeps a trader that is no dwarf,
+    unless a dwarf of it is the trader.
+  - **Found on the way, and mended:** a trader's pick in hand is set down
+    before it serves, lest it sell it, and what a trader keeping the stall
+    has in hand never becomes its pick; and the plan never sites a
+    workshop at a dead end, nor marks rock beside a site to dig, as a
+    corridor dug on past a site was shut, dwarves and all, once the
+    workshop was built.
+- **Why:** The owner asked for supply and demand, an equilibrium, and a
+  trader who is a dwarf doing the work.
+- **Consequence:** Coins circulate: in two hours of play meals bought
+  fill the till from 60 coins to near 280, and a full till pays more for
+  wares, so that it pays some back. Trade stays thin while the colony
+  makes few goods: rope, cut quartz and moonstone in that time, and
+  nothing yet a dwarf wanted to buy. The trader's death
+  leaves its role to another (D-124), but its key where it fell: open.
+
+### D-139 Dwarves trade with one another
+
+- **Decision:**
+  - **Said aloud.** Each dwarf keeps what it would trade, a `Barter`: the
+    thing it offers, the dearest it carries that its own work does not
+    take, of a worth or that it heard wanted, and the coins it asks; and
+    the kind it wants, a tool or pick better than its own or what its
+    work lacks, and the coins it bids, twice its worth. Every other time
+    it speaks, with someone in earshot, it says one: an offer of the
+    thing, or a want of the kind, two new topics of speech.
+  - **Prices from what is heard.** A seller asks its worth times one
+    more than the wants it heard for the kind, over one more than the
+    others' offers of it heard, from a coin to three times its worth. A
+    buyer that heard an offer of a thing it wants, bidding as much as
+    asked, meets the seller half way, if it can pay.
+  - **Hand to hand.** The buyer goes where the seller is, pays into the
+    purse the seller holds, and waits; the seller, paid, takes the thing
+    from its pack and puts it in the buyer's, whatever it was doing. A
+    thing no longer carried by its seller calls the deal off.
+  - **Demand makes work.** A thing is worth making to sell while any
+    dwarf was heard to want it lately.
+  - **No stall for now.** The colony's world has no stall, till nor
+    trader; their workings stay (D-138), as scenes use them. Without
+    meals to buy, the cave grows more: each run of `sprout` is a chance
+    for every forty odds its crops have, four for the colony's fifteen
+    crops, one for the mushroom alone, as a scene has.
+- **Why:** The owner asked for dwarves to barter with one another,
+  announcing wants and offers, and for the trader to go for now.
+- **Consequence:** In half an hour of play the dwarves make some 120
+  offers and 2,000 wants and strike deals for stone, ore and food among
+  them; a smith buys a hammer from a miner hand to hand. Coins only
+  change hands. Trade is in coins, not goods for goods.
+
+### D-140 Goods for goods
+
+- **Decision:** A buyer pays for a thing in goods where it can: a thing
+  it carries and has no use for, of the kind the seller says it wants,
+  counted at what the seller bids for one; coins make up the rest of the
+  price they met at, if any. Chosen with the deal, the goods are kept
+  in its errand; beside the seller it puts them into the pack the seller
+  wears, then pays what coins are left into its purse; the seller hands
+  its thing over once both are its own. A deal paid wholly in goods
+  costs no coins, so it weighs the more for a thrifty dwarf. Both minds
+  read what each dwarf would trade, `think` from a copy.
+- **Why:** The owner asked for trades settled by swapping things too.
+- **Consequence:** A smith pays a miner for a hammer with a spare steel
+  pick the miner wanted, and the miner digs with it.
+
+### D-141 What a thing is worth to a dwarf
+
+- **Decision:** Each dwarf values one more of a kind by its own uses
+  (`prices::value`), and trades only where both sides gain:
+  - **Uses.** Work it would do now takes the thing: three times its
+    worth; work its role could take later: half again its worth; a pick
+    or a tool for its role's work faster than its own: its worth and a
+    tenth of how much faster, in hundredths; food: the more the hungrier
+    it is. With no use, half what it fetches. The second of a kind is
+    worth two thirds of the first, the third half, and so on.
+  - **Coins.** A coin weighs the more the fewer it has: twice for none,
+    as much as for a middling purse of ten, half at thirty. What a thing
+    is worth to it, in coins, is its value over that weight, so a poor
+    dwarf gives fewer coins for a thing, and asks more for one.
+  - **Offers.** It offers the spare thing, neither its tool nor its
+    purse, that others would pay most above what it is worth to it: its
+    worth, or the best bid it heard for the kind. It asks a coin more
+    than the thing is worth to it, and a share of the way toward the
+    best bid it heard: half with no rival offering, less with more.
+  - **Wants.** The pick or tool it can have that it would gain most
+    from, or what its role's work lacks; it bids what that is worth to
+    it.
+  - **Deals.** A buyer deals only for a thing it has a use for, at the
+    price half way between the asking and its bid, if its bid meets the
+    asking. It pays in goods only with a thing worth less to it than the
+    seller bids for one. It weighs a deal as work for its role, the more
+    the more the thing is worth to it. Until it has paid, it calls the
+    deal off if the seller no longer offers the thing, or the price no
+    longer suits it.
+- **Why:** The owner asked that dwarves offer only what they have no
+  more use for, now or later, and that both sides of a trade gain.
+- **Consequence:** A mason with a hammer it has no use for trades it to
+  a smith whose anvil work it speeds, for stone the mason's bench
+  takes. A deal scored as plain work never beat crafting, so none was
+  struck; scored as work for its role, it is. A workshop between two
+  dwarves stops them hearing each other, so the scene keeps the bench
+  out of the way. Attachment, a thing worth more for being made or
+  given, is not yet weighed.
+
+### D-142 Picks and tools wear, and are mended
+
+- **Decision:**
+  - **Wear.** Every pick and tool kind says how many ticks of work it
+    `lasts`, from 900 for a copper pick to 8,000 for a deepsilver
+    hammer: the better the metal, the longer. A new system, `wear`, the
+    only writer of a thing's `Wear`, counts a tick each time a dwarf
+    digs with a pick in its working hand, or crafts with the best tool it
+    carries for the workshop. A thing without a Wear is new.
+  - **Worn through.** At its last tick the thing is gone, noted in its
+    worker's story, and a metal one leaves scrap of its metal in the
+    worker's pack: copper, bronze, iron, steel, brass, silver, gold or
+    deepsilver scrap, eight new kinds, each smelted two to a bar with
+    coal. Needles, pens, and tools of wood, stone, glass or obsidian
+    leave nothing.
+  - **Mending.** A kind that can be mended says with what, by hand: a
+    bar of its metal for most, leather for the bellows, a gear for the
+    vise, a lens for the loupe, wire for the cutting wire. A recipe for
+    each, made where the kind is made, by the role that makes it, in a
+    third of the work, takes the most worn of the kind the dwarf holds
+    or carries, worn half through at least, and gives it back as new:
+    43 such recipes, kept apart from the rest, so that a dwarf weighs
+    one only for what it carries worn, and wants what mends it if it
+    lacks that. Files, needles, pens and the wooden, stone and glass
+    tools are not mended but made again.
+  - **Wanting another.** A pick or tool worn three quarters through
+    counts for nothing: its owner wants another and makes one if it can,
+    while it works on with the old one until it wears through. A pick
+    is worth making for another who wants one aloud. A want for a pick
+    or tool counts as a bid for any other that does the same work, by
+    how fast each works, so that a spare plain pick is offered to one
+    who wants a steel one. A worn thing is offered, asked for and bid
+    on for what is left of it.
+  - **No pick.** A dwarf with no pick at all digs with its bare hands,
+    at 30 hundredths of a plain pick's pace, and takes up the fastest
+    pick it saw lying loose that no dwarf works with.
+- **Why:** The owner asked for things to wear out, so that production
+  and trade are needed, with mending.
+- **Consequence:** In 45 minutes of the colony a dwarf wears through
+  its plain pick at minute 7, its iron scrap going into its pack, and
+  takes up a steel pick another left lying a minute later; the others'
+  steel picks are worn half through by the end, and mining goes on
+  longer than before. Picks are made for whoever wants one aloud, by
+  every smith that heard it, so the colony ends with 21 picks for five
+  dwarves. A dwarf that mines without stopping, as in the scenes,
+  wears through a plain pick in its 1,200 ticks of digging and digs on
+  by hand, so the mason and jeweller scenes dress and cut one fewer.
+
+### D-143 Leisure and pastimes
+
+- **Decision:**
+  - **Leisure.** Each dwarf has a `Leisure`, of 6,000, which a new
+    system, `unwind`, keeps: each tick it works at a job, mining,
+    crafting, hauling, building, foraging, drafting, selling, feeding,
+    it wears down a point; each tick it talks, it builds up two.
+    Boredom grows with the square of how worn down it is, by its sloth,
+    as weariness does: the lazy want leisure the most. Boredom only
+    weighs in its choices; it does not sour its mood.
+  - **Pastimes.** Fourteen kinds of the catalogue say how they pass the
+    time and the joy they give a tick, by hand: alone, the almanac 4,
+    the illuminated codex 7, a scroll 2, the puzzle box 5, the doll and
+    the toy cart 2; together, the cards 5 and the chess set 6; played,
+    the flute and drum 3, the horn and the songbook 4, the lute 5 and
+    the harp 7.
+  - **Unwinding.** A new task, `unwind`, by three rules: pass the time
+    with a pastime it carries, where it stands; play a game, at its
+    friend's side with cards or chess it carries, or joining a game
+    played nearby, the warmest first; and admire the most beautiful
+    decor on its level, for twice its beauty a tick. A game gives its
+    joy only with another beside who is not at work, and as much to
+    that one; music gives half its joy to everyone within five tiles.
+  - **Feelings.** Unwinding lifts a mood two a tick, music heard one; a
+    game warms the players to each other two a tick.
+  - **Demand.** A pastime is worth to a dwarf half again its worth, a
+    use for later; a dwarf unwound less than half, with nothing to pass
+    the time with, wants the pastime it can come by that gives the most
+    joy, and asks for it aloud, so that makers make it for it.
+  - The colony's jeweller starts with a flute, its mason with cards.
+- **Why:** The owner asked for dwarves to have recreation.
+- **Consequence:** In half an hour of the colony the jeweller plays its
+  flute and the mason its cards from the first minute; the three with
+  nothing wear down to no leisure and ask for cards, which want a
+  scriptorium the colony has not built, and later a chess set, which
+  none makes in that time; once decor is made, at minute 21, all five
+  admire it, their leisure settles about half full, and moods rise.
+
+### D-144 The plan builds what the colony wants
+
+- **Decision:** Of the workshops with a blueprint the colony has
+  neither built nor sited, the plan sites the one whose work its living
+  dwarves ask for most: each want counts its bid twice for a workshop
+  with a recipe that makes the thing, once for one that makes something
+  a recipe for the thing takes. It waits for the mason's store to hold
+  the blocks that workshop takes, building no other meanwhile. Wanting
+  nothing of any, it builds the first in their order that it has the
+  blocks for, as before (D-125). Roles are left as they are: any dwarf
+  works any recipe, its role only weighs with it (D-124), so a workshop
+  built for what is wanted is worked by whoever heard the want.
+- **Why:** The owner asked how the plan is decided; it built workshops
+  in the catalogue's order, whatever was wanted, so the scriptorium the
+  dwarves' cards wanted came last.
+- **Consequence:** In 45 minutes of the colony the dwarves ask for cards
+  from the first minute, and the plan builds the scriptorium at minute
+  4, then the millstone and the apothecary, which make what cards take,
+  and sites the paper press at minute 43; the cards themselves wait on
+  paper, and each workshop on the mason's blocks.
+
+### D-145 Migrants and children
+
+- **Decision:**
+  - **Made a layer a tick.** A new system, `arrive`, makes newcomers. A
+    system cannot know the entity of a thing it spawns until the tick
+    after, and a dwarf is many things linked: so it is made by its body's
+    plan, as the colony's first five were made, a layer a tick, each
+    piece noting its place in the plan and whose it is, so that the next
+    is put on it: its body, then its chest, face and pack, and so on to
+    its feet, its purse and pick, and its knowing them its own; whole in
+    seven ticks.
+  - **Energy and water are never made** (D-79): a newcomer's body and
+    parts start with none, and grow and seep from the earth until they
+    have their fill, as crops and pools do, when the system takes away
+    their growing; its waterskin fills likewise, and its purse comes
+    empty, so that no coin is made.
+  - **Migrants** come, one at a look, every five minutes as like as not,
+    while the colony does well: a bed for each dwarf (the plan builds the
+    newcomer's), the energy of a good meal, 1,500, in food no dwarf
+    carries for each, half fed and watered on the whole with none spent,
+    its dwarves content, on average a mood of a hundred, and its pools
+    seeping back what all its bodies sweat and one more's besides. A
+    migrant comes at the cave's middle with the trade the colony asks for
+    most aloud that none has, else the first it lacks of miner, mason,
+    smith, cook, brewer, carpenter and scribe, a temper like one of the
+    first five's, and the next of 48 names.
+  - **Children.** At a look when the colony does as well, the two grown
+    dwarves fondest of each other, each past a regard of 200 for the
+    other and neither unhappy, have a child, if none is growing up: it
+    comes beside the one, it and its parents fond of each other, twice
+    that. A child does no work, mining, crafting, hauling, building,
+    selling or trading, but eats, drinks, sleeps, talks and plays; it
+    grows up in ten minutes, and works.
+  - **Found on the way, and mended:**
+    - A setting named `every` is the engine's own, how often a system
+      runs (D-136): the system's is `look_every`.
+    - Food made into what is no food, as inkcaps into dye, lost its
+      energy, failing the tick once the apothecary made ink: it now
+      leaves mash, holding the energy, in the store, which rots back to
+      the earth a point a tick.
+    - Food that stacked could lose its energy merging; food no longer
+      stacks, and a recipe takes its makings from as many stacks as make
+      up the count, where it took only from one that held it all, so
+      that a dwarf could craft forever at what it never finished.
+    - A dwarf joined a game another had only joined, and nobody had
+      the cards: none unwound, and the joiners played on, hungry. Only
+      one who carries the game hosts it, and boredom weighs half what it
+      did (D-143), less than hunger.
+- **Why:** The owner asked for migrants and births.
+- **Consequence:** In ninety minutes of the colony a smith, a scribe and
+  a brewer come by minute fifteen, and the colony stops at eight, all
+  its pools can water, content and none dead; no two grow fond enough
+  for a child before then, so none is born. Before the pools were
+  weighed it grew to ten, with two children, and its newest died of
+  thirst. Water is now what limits the colony's size: more pools, or
+  their seeping faster, would let it grow.
+
+### D-146 Exploring the world as it unfolds
+
+- **Decision:**
+  - **Anything can be looked at.** An appearance may list, besides the
+    first sheet, `sheets` for other things, each for what it selects. A
+    click on a tile picks what is there with a sheet, the first sheet's
+    first, and clicked again, the next thing there. The colony has
+    sheets for dwarves, parts of a body, things, workshops, pools, beds,
+    stairs and the plan's marks.
+  - **Every name leads on.** A line of a sheet or a board that names an
+    entity is a link, drawn blue: clicked, it shows that entity's sheet.
+    A sheet shows the way back to what was looked at before, and `b`
+    goes back.
+  - **New sections:**
+    - `Body`, every part as a tree, each with what of its columns it has.
+    - `Inside`, what a thing holds or has in it.
+    - `Holder`, what a thing hangs from, and that from, up to what
+      holds it all, or that it lies loose.
+    - `Refers` may name what refers.
+  - **Readable numbers:**
+    - A row may read its component from the thing's kind, found by
+      `kinds`: a thing's sheet shows its worth, what it is food for, how
+      it digs, what tool it is and for what, how long it lasts, what
+      pastime it is, how much it weighs.
+    - A field may have `bands`, words by how high it is ("friend (412)"),
+      or a `clock`, a tick as minutes and seconds.
+    - A field naming nothing shows nothing.
+  - **Boards**, each opened by a key, list the world, each line leading
+    to what it names: the colony's dwarves, `r`, what each does and how
+    it feels; its events, `e`, newest first, mining left out; and its
+    relations, `w`, strongest first. Help, `h` or `?`, lists the controls
+    and the boards. A board keeps to the left, a sheet to the right, on
+    a tall screen the top and the bottom.
+  - **A bar along the top** shows the session, the level, whether the
+    camera follows, and what the appearance's `status` counts, labelled:
+    the colony's dwarves, children, coins, food and mood. It replaces
+    the colony's unlabelled readouts in the world.
+  - **A glance.** The pointer over a thing frames its tile and shows its
+    name and a line or two, a sheet's `brief`, and how many more are
+    there.
+  - **Following.** `f` makes the camera follow what is picked, onto its
+    level, a thing carried where what carries it is; a board's link
+    takes the camera there once.
+  - **Family and events.** A child's parents are each its `Kin`; a
+    birth, an arrival and a workshop built are noted, for the events.
+  - **Screenshots** show what `--pick`, `--open` and `--hover` ask, on
+    the `--level` asked, so that what a player sees is checked as it is
+    built.
+  - **Found on the way, and mended:** a dwarf told gossip of itself grew
+    fond of itself; it is no longer moved by talk of itself.
+- **Why:** The owner asked that a player can easily look at dwarves,
+  things, what is held, bodies, inventories and relations, and explore
+  the world as it unfolds.
+- **Consequence:** The sheet reads the world through an index of what
+  hangs from what, built once a frame for each sheet, board and glance,
+  where it searched the links once a question. A colony's sheet of a
+  dwarf runs long with its body; it scrolls. Trades are not yet noted
+  as events.
+
+### D-147 The colony at 32 pixels a tile
+
+- **Decision:**
+  - **Tiles drawn by their neighbours.** A terrain rule may be
+    `autotile`: each set bit is drawn with the tile
+    `{tile}-{mask}-{variant}`, its mask which of its four neighbours,
+    north 1, east 2, south 4, west 8, are set in the bits of `joins`, or
+    its own, past the edge set; its variant its place in a square of
+    `period` tiles, so that a pattern wider than a tile joins up from
+    tile to tile. An appearance may have a `floor`, drawn under all on
+    every tile of the level shown, chosen likewise by the bits beside
+    it.
+  - **The colony's tileset is 32 pixels a tile**, the others staying at
+    16; the renderer took its size from the tileset already. A new
+    script, `scripts/colony32.py`, draws anew:
+    - its rock, as boulders lit from the top left and bevelled, with a
+      face where the floor lies south and a crevice at an open side;
+    - its gold ore, the rock with nuggets that catch the light;
+    - its floor, worn flagstones shadowed under and beside the rock;
+    - its water, still and seamless, so a pool reads as one;
+    - its dwarves at each task, a riveted helm, a russet beard, a belted
+      tunic, a pick over the shoulder, a waterskin, a meal, a hand
+      raised, lying asleep;
+    - its beds, its mushroom, its stairs, a hole in the floor, and the
+      forge, anvil, mason's bench, drafting table, hearth, still and
+      jeweller's bench.
+    The rock, ore and floor are each 16 masks by 4 variants, the pattern
+    two tiles a side. What is not drawn anew is drawn from its 16-pixel
+    art: things as icons in the middle of a tile, all else doubled.
+- **Why:** The owner asked for the graphics at 32 by 32 pixels a tile,
+  starting with the size and the neighbour-aware terrain.
+- **Consequence:** The cave reads as one mass of rock, with the floor
+  and the pools within it, where it was a grid of squares. The other
+  nineteen workshops, the speech bubbles, the faces and the plan's marks
+  are the 16-pixel art doubled, and things the 16-pixel icons, until
+  drawn anew.
+
+### D-148 The colony's art drawn anew at 32
+
+- **Decision:** All of the colony's art that was doubled from 16 pixels
+  is drawn anew, by hand, except the font:
+    - every thing's shape (163 of them, in `scripts/items16.py`) is a
+      16-pixel icon in the middle of a tile, in light, middle and dark
+      tones of its main and accent colours, a white glint, and an
+      outline drawn round it; the first catalogue's things, which have
+      no look, are given a shape and colours there too (`FIRST`);
+    - the eight shapes a workshop takes (a furnace, a wheel, a
+      workbench, a loom, a vat, a stove, a millstone, a press) are drawn
+      whole at 32, in the manner of the forge, in the workshop's main
+      and accent colours;
+    - the speech bubbles, the faces, the fond heart, the trader and its
+      stall, and the plan's marks, in a thin line with a dark edge
+      inside it, are drawn at 32.
+  The 8-pixel shapes of `scripts/items.py` stay for games drawn at 16.
+- **Why:** The owner asked that the rest of the art be redrawn after
+  D-147, and that design be done by hand, not by permutation.
+- **Consequence:** Nothing in the colony's atlas but its font is doubled.
+  A thing's icon fills half a tile, so a dwarf, a workshop or a bed
+  stands out from the things on the floor round it.
+
+### D-149 No steel of gold ore
+
+- **Decision:** The colony's first recipe, two lumps of gold ore forged
+  into a steel bar at the forge, is gone. Steel is smelted from iron
+  bars and coal at the smelter, or from steel scrap (D-142); gold ore
+  smelts only into gold. The forge keeps its bellows. The recipes after
+  the first seven are numbered from the first number free, so the
+  smelter's copper now takes number 0.
+- **Why:** It was left from before there was a smelter or iron, and made
+  steel without iron or coal.
+- **Consequence:** A steel pick takes iron from the cave, coal, a
+  smelter and an anvil, so the colony digs with plain picks for longer.
+  An architect digging to a vein no longer stops to forge the ore it
+  gathers.
+
+### D-150 The surface, and the earth 256 levels deep
+
+- **Decision:**
+  - **The surface.** The colony starts on level 0, open ground with
+    grass drawn on it (a floor rule's `surface` tiles, drawn on level 0
+    instead of its own), its pool, beds and workshops in the middle,
+    and six outcrops of rock about it, with no ore. It brings eight
+    stone blocks in the mason's store, for its first stairs.
+  - **The earth.** Under it, levels 1 to 255, all made up front by
+    `scripts/worlds.py` (`depths`): rock with caves carved by a cellular
+    automaton (a third of the rock open to start, more the deeper, to
+    45% by level 64; four passes of the four-five rule, past the edge
+    counted as rock), and veins of ore, four on a level and one more
+    for every twenty levels down to the hundred and twentieth. A chunk
+    with no ore has no Lode. The world is about 2 MB.
+  - **Passages.** Stairs worn in the rock join the caves: from the
+    surface down to level 5, then from one level in four, each in the
+    cave the stair above it reaches, over a cave of the next level or a
+    pocket carved for it, so that caves join in systems a few levels
+    deep, to be broken into.
+  - **Strata by depth.** A stratum runs from its level down to the
+    next one's: sediment and copper, zinc and coal from the surface;
+    hard rock and tin, iron and lead from level 8; the precious from
+    40; deepsilver from 120.
+  - **What is looked at.** Only what the colony reaches costs a tick:
+    the levels joined to the surface level by level, by a stair or a
+    hole on each (`reached_levels`). `dig` finds a tile's chunk and
+    lode by where it is, not by listing every rock; `tasks` keeps each
+    level's ground and regions apart, built again only when that
+    level's chunks, lodes, air or solid things change, and weighs rock
+    to mine only on the levels reached; `plan` surveys only those and
+    the levels next to them; `feel` reads only the first level's
+    chunks.
+  - **Going down.** The plan opens the way to ore before siting another
+    workshop, once no ore is left to find or marked on the levels
+    reached, and keeps a stair's two blocks from workshops while there
+    is rock below. Its rooms for stone are dug by the foot of the
+    deepest stair. With a plan, its marks come first: a miner, while
+    rock is marked, and the opener, while a way is wanted, take mining
+    as work that suits them, a role's bonus, and are no keener on
+    crafting or hauling than on mining (`mine_suits`); a miner with
+    nothing marked on its level
+    takes the stair toward the nearest level with marks, however many
+    levels down. The opener, the way further than the next level, goes
+    there first with a stair's blocks, fetching them first.
+- **Why:** The owner asked for dwarves that start on the surface and
+  dig down to find ore, through an earth perhaps 256 levels deep with
+  caves made by a procedure, all of it made up front, without the game
+  growing slow.
+- **Consequence:** A tick of the colony takes about as long as before:
+  2.4 ms with 50 dwarves (2.0 in the cave), 4.3 ms with 200 (4.0).
+  In an hour of play the colony mines some 300 tiles, coming down the
+  entrance to dig to the ore of levels 1 and 2; it goes deeper slowly,
+  its miner one dwarf in five and the mines a walk and a climb from
+  the pool, beds and workshops on the surface. Natural cave floors are
+  drawn as the dug floor is, there being nothing to tell them apart.
+  The colony's world is about 2 MB, `scale-200` 4.7.
+
+### D-151 Ore first, belts, and the caves' own floor
+
+- **Decision:**
+  - **Ore first, down and along.** After beds, the plan marks a
+    corridor to the nearest ore on a level the colony reaches, the
+    deepest with water to drink first, then the deepest of the rest;
+    then opens the way to the nearest level with ore it does not reach
+    as soon as the mason's store has the blocks, not waiting for the
+    ore above to run out; only then workshops' sites, the stockpile and
+    rooms for stone. The colony starts with two miners, and while fewer
+    than a third of it mine, a newcomer comes as a miner. A miner opens
+    the way, the architect being left to draft; opening it, it goes only
+    toward it, and never cuts a hole where a stair above comes down.
+  - **Below the surface, fed and watered.** Each passage opens into a
+    hall carved at its foot, with a spring, a pool two tiles a side, in
+    a corner, and three grown mushrooms by it. Mushrooms sprout on the
+    natural floor of the caves of every level the colony reaches. A
+    dwarf weighs the surface's pools and those on its own level it can
+    walk to, and mushrooms on its own level only where it can walk to
+    them, each level's regions saying. Its needs weigh the more the
+    farther below it is, by what the climb back costs (`reserve`), so
+    that it turns back in time, and the nearer place to eat or drink
+    still wins; mining comes first for a miner only while it is at
+    least half fed and watered. Below the surface, or starving, it eats
+    what it carries in its pack (`food_carried`, `pack_food`).
+  - **Belts.** The leather belt joins the first catalogue, the twentieth
+    kind (`BELT`), written after all else in a world of the first
+    catalogue, so that the others keep their slots. Each of the colony's
+    dwarves, and each newcomer, wears one, a container for two things,
+    which is no pack. A hand tool, a pick or a tool a workshop is worked
+    with (`tool`), that a habit would put down to free the hand hangs
+    from the belt instead while it has room (`belt_room`, `belt`), and
+    is as near as anything carried, so that the dwarf takes it up again
+    from there. Mining keeps the pick in hand.
+  - **The caves' floor.** A `Hollow` per chunk, below the surface, has a
+    bit set where the earth was open before any dwarf dug. Only the
+    drawing and the sprouting read it; nothing changes it. Its rule
+    draws `cave` tiles over the floor, rough uneven stone with pebbles
+    and cracks, shadowed by the rock round it, so that a cave and a
+    tunnel dug into it look apart.
+- **Why:** The owner asked that the colony dig down and along to find
+  ore before all else, that dwarves wear belts to put their picks on
+  rather than the ground, and that floors no dwarf dug look otherwise.
+  Digging down first sent dwarves far from water and food; they dropped
+  where they dug until water, food and the weighing of the climb went
+  with them.
+- **Consequence:** Picks no longer lie about the camp. In an hour the
+  colony opens the way to level 7 and mines some 270 to 540 tiles, by
+  the run; four or so of its dwarves still starve over the hour, some
+  deep and some on the surface when the stores run short, which is
+  left open.
+
+### D-152 Many roles, taken up and dropped as the colony needs
+
+- **Decision:**
+  - **A set of roles.** A dwarf's `Role` holds any of the vocabulary's
+    roles at once, a bit each (`held`), three at most. Work that suits
+    any of them weighs more with it, as one role did (D-124); a dwarf
+    with none mines. The sheet lists them all.
+  - **What the colony asks.** One `Calling` entity per role, which
+    `tasks` fills each tick: for a miner, the rock the plan marks to dig,
+    and one more while a way is to be opened; for a trade, its recipes
+    worth working (D-137) with all they take in the workshop's store or
+    lying about, or being worked, and the workshops built where it is
+    done; for a mason, besides, the sites marked to build. From it the
+    roles system wants a miner for each six tiles marked, one at least;
+    a hand for each recipe waiting, as many as the trade has workshops;
+    and a manager in a colony of six grown dwarves or more.
+  - **Looking about.** Once a minute of play each grown dwarf, on its
+    turn, takes up the role shortest of hands that it lacks, while it
+    holds fewer than three; or else drops the role it holds with the
+    most hands to spare, if it has held its roles a minute and the role
+    is not its only one. The architect's and the stall keeper's roles
+    are left alone, and pass to an heir when their holder dies, as
+    before.
+  - **The manager.** Every two seconds the manager weighs every grown
+    dwarf the same way and picks one change: a role taken up before one
+    dropped, the most pressing, by the dwarf with the fewest roles to
+    take up, the most to drop. It keeps the order in its own `Role`
+    (`whom`, `order`), and a rule offers it the dwarf's place as work
+    for its role (`direct`, at `charges`), wherever the dwarf is, a climb
+    away on another level. Beside it, the order is carried out if the
+    dwarf would still make that change itself; otherwise it is
+    forgotten. A change of its own roles it makes where it stands.
+- **Why:** The owner asked that a dwarf hold more than one role, take up
+  a trade the colony lacks hands for and drop one that is crowded, and
+  that a manager see to it diligently. With one fixed role each, the
+  colony built a smelter and had ore and coal for it, but no smith.
+- **Consequence:** Any dwarf may still do any work; a role only makes it
+  keener. In an hour of play the colony's five dwarves took up smithing
+  and carpentry, the cook with no hearth dropped cooking, and the
+  smelter made its first copper and zinc bars. Mining fell to some 220
+  tiles, the deepest dwarf on level 2, and fewer dwarves died (4 vital
+  parts broken rather than 8). Bars are made only for what a dwarf asks
+  for aloud while the colony has no trader, so they stay few. The
+  colony stayed at five, so the manager did not come into it; a scene
+  shows it at work.
+
+### D-153 Jobs timed, trees and timber, and the colony's black box
+
+- **Decision:**
+  - **Jobs timed.** `craft` and `dig` note, for each dwarf, when its
+    work at a job began and, the tick after it is done, how long it took
+    from the first work: a recipe, a site built, a tree felled, a tile
+    dug (`Crafting`, `Toil`). `tasks` folds each into its role's
+    `Calling` (`time`, `jobs`), the first as it is and then an eighth of
+    the way at a time.
+  - **The manager measures.** Weighed by a manager, a role whose jobs'
+    time is known wants as many hands as would see its work waiting done
+    within ten seconds of play (`horizon`): the work times the time, over
+    the horizon, a trade's no more than its workshops. While the colony
+    has a manager, the others leave their roles to it. A dwarf still
+    holds three roles at most: a role makes its work weigh more, and one
+    holding all would weigh none above another.
+  - **Trees.** `Tree` entities on the open surface, solid, a sapling,
+    young or grown. The `grove` system grows each a stage every two and
+    a half minutes, and now and then a grown one sows a sapling up to
+    three tiles off, on open ground with no tree beside it and four
+    tiles from any stair, pool, bed, workshop or mark, so that trees
+    never wall a way in; with none left, the wind brings one; sixty at
+    most. The world starts with fifty or so, none near the camp. They
+    are drawn anew (`tree-sapling`, `tree-young`, `tree`).
+  - **Felling.** A woodcutter role and a `chop` task: a grown tree among
+    the three nearest is work (`fell a tree`), a woodcutter's sooner,
+    while the colony's work wants logs and fewer than a felled tree's
+    three lie about or in its stores. Beside it, `craft` fells it in 300
+    ticks of bare-handed work, faster with an axe carried (felling is a
+    workshop no one builds, so that axes are tools as for any other),
+    and the tree leaves three logs. The woodcutter's `Calling` is a tree
+    or two to fell while logs are short.
+  - **Timber, with no metal.** Logs (2.5 kg) to planks, pegs and hafts
+    at the carpenter's bench, and pegged furniture where the stalk's
+    takes nails: chair, table, bench, chest, a bed, bowls, cups and a
+    stool; a stone axe and a stone pick of a haft and stone, a joiner's
+    mallet; and charcoal of logs at the kiln. The colony starts with a
+    carpenter's bench beside its first workshops. Pegs are drawn anew.
+  - **Fixes the trees brought out.** Things made, scrap and goods paid
+    go into a dwarf's pack, never its belt. Below the surface a dwarf
+    weighs the food it remembers on the surface, a climb away. A crop
+    sprouts while fewer than twelve of its kind lie on the surface, not
+    in the whole earth, whose caves hold hundreds of mushrooms of their
+    own. Food on the surface is weighed only where the dwarf can walk to
+    it. A memory of food weighs as food only once the food is ripe, so
+    that a mind full of crops still growing keeps room for those ripe.
+  - **The black box.** `watch`, a test run on purpose, plays the colony
+    from one or more seeds side by side, or from a saved world, keeps
+    for each dwarf its last records (task, needs, place and goal, the
+    rules it weighed, its habit, the food it knows and what lies ripe,
+    what it carries and grips), prints them when it dies, and saves the
+    world at the ticks asked for.
+- **Why:** The owner asked why a dwarf holds three roles, for a manager
+  that measures how long jobs take, for trees on open ground and for
+  wood worked into useful things until the colony strikes metal; and
+  for troubleshooting that does not take an hour of play a question.
+- **Consequence:** Wood is felled and worked: in an hour, by the seed,
+  the colony fells three or four trees and makes planks, pegs, hafts,
+  mallets, chairs, tables, benches and chests. Dwarves still starve:
+  from three seeds, six, three and three of seven or so in the hour.
+  The black box shows how: a dwarf a fifth fed hauls or sleeps rather
+  than going to the ripe food it knows of, and once spent does not eat
+  what it carries, which is left open.
+
+### D-154 Word of the colony, wells, drinks and fruit, and growth by density
+
+- **Decision:**
+  - **Growth by density, from an earth that does not run out.** The
+    colony's earth holds a thousand million of energy, more than its
+    dwarves could draw down. Crops and mushrooms, on the surface and in
+    the caves the colony reaches, sprout only where fewer than two grow
+    within two tiles; there is no count of each kind, nor of each level,
+    and no count of trees: a sapling takes root only with no tree beside
+    it.
+  - **Word of the colony.** At each look for a newcomer the colony is
+    scored, from -1000 to 1000: half its dwarves' mood on average, a
+    fifth more or less for whether they are fed and watered, a tenth for
+    beds for all and for food in store, less three tenths for each death
+    since the last look. What is said of it (`Renown`) goes a quarter of
+    the way there each look, the first look all of it, and a migrant
+    comes with a chance of its renown in a thousand times the odds;
+    spoken ill of, none comes. No count of water, beds or food gates a
+    migrant any more; children still come of content, fond pairs in a
+    colony that does well.
+  - **Wells.** While the pools on the surface hold less than half what
+    they could, and none is marked, the plan marks a well on the free
+    tile nearest the drafting table that cuts no way off, before all
+    else once the mason's store has four blocks. A mason builds it as it
+    builds a bed or a workshop: a pool, empty, that the earth seeps into
+    as into a spring.
+  - **Drinks hold water.** `Fill`, a common component: a thing that draws
+    water from the earth once, until full, and never again. A kind's
+    `Draught` says what water one holds full: the brewery's and the
+    still's drinks, from 150 for spirit to 700 for beer and cider. Made,
+    a thing holds the water of what it was made of besides, as it holds
+    their energy, and fills the rest from the earth.
+  - **Mouths sip.** A working mouth takes a sip of the water in what it
+    holds into its body, as it takes a bite of its energy; what it holds
+    is eaten up only once it holds neither.
+  - **Fruit.** A tree bears fruit or not, as the tree that sowed it did;
+    a third of the first do. Grown, now and then it drops a plum beside
+    it, where fewer than two lie within two tiles, which ripens with
+    energy and water both from the earth. The brewery presses three to
+    juice that keeps their water. Plums are drawn anew.
+  - **Thirst.** A thirsty dwarf with room to eat, a third of its fill,
+    drinks a drink it carries, eats a fruit or juicy food it knows of,
+    or has a drink from a store; and of what lies on a tile, it picks up
+    the juiciest. Without room it does not: what it could not swallow
+    would stay in its mouth, and it could not drink.
+  - **Checks that take seconds.** Each of these has a scene of its own:
+    a thirsty dwarf drinking the beer it carries and eating a plum; a
+    full one going to the pool past a plum; a fruit tree dropping plums
+    that fill with water; a well built while the pool is low. The black
+    box runs only when asked for, and from a saved world, to look at a
+    span that matters.
+- **Why:** The owner asked that nothing be capped by a count, that the
+  earth hold more than can be used, that growth be bounded by how thick
+  it grows, that newcomers come by what is said of the colony, for wells,
+  drinks that quench thirst and fruit, and for checks that are quicker
+  and to the point.
+- **Consequence:** In five minutes from four seeds the colony fares well:
+  none dies, runs dry or lies spent twice running. A dwarf at no water
+  with a full stomach once chewed food it could not swallow, its mouth
+  never free to drink, which the room to eat ends.
+
+### D-155 The colony at half pace, and a tick's clock on the web
+
+- **Decision:**
+  - **Half pace.** The colony plays thirty ticks a second, half the
+    other games', and its chronicle tells the time at that rate. Ticks
+    are as they were, so a "minute of play" in its code, 3,600 ticks,
+    takes two minutes to watch; the speed keys play it faster still.
+  - **A tick's clock.** The tick times its steps, for the order the
+    systems run in across cores, by a clock the web does not have:
+    `Instant::now` there panics, on the first tick, in every game. There
+    each span is none, and the systems keep their order; on one core
+    the order changes nothing.
+- **Why:** The owner found the colony too fast to follow, and the web
+  page black.
+- **Consequence:** The web app runs again. `cargo xtask check` builds
+  the web app but does not run it, which is how the panic got by.
+
+### D-156 Names, not numbers; tests about one thing; the mind in parts
+
+- **Decision:**
+  - **Content by name.** The colony's build makes a constant for each
+    kind of `kinds.ron` and each workshop of `workshops.ron`, by name and
+    numbered as the world's generator numbers them, so that code names
+    `LOG` or `MASON_BENCH` rather than counting to 467 or 2. What a
+    vocabulary list says replaces lists in code: the roles that pass
+    only to an heir (`heirs`), the place sets only the grown weigh
+    (`grown_places`). Each task has a line of `data/minds/tasks.ron`,
+    numbered by its place: the word the sheet says for it, the tile a
+    body at it is drawn with, and whether it is `work`; the build and
+    `worlds.py` read it, where they kept lists and maps of their own.
+    Meanings written twice are written once: ripeness, the map's size,
+    earshot, a core's share of jobs, the logs kept ahead.
+  - **Tests about one thing.** A scene plays with only the systems a test
+    names (`play_with`), or until what it is about comes to pass, at
+    most so long (`play_until`), rather than at ticks picked around a
+    dwarf's meals. A kernel test names the columns it fills (`Run`, in
+    the test kit), each put where the system's descriptor says it reads
+    or writes it, the rest empty, so that a column added changes no
+    test; a system is found by its name, not its place. Scene tests name
+    kinds, tasks, roles and topics, not their numbers.
+  - **The mind in parts.** `tasks` is a folder: the ground and its
+    levels (`ground`), how a mind chooses (`choice`), what it needs and
+    remembers (`memory`), and the kernels and the mind itself.
+  - **A world's checksum.** The black box ends with a sum of every word
+    of every component; a change meant to change nothing is shown to by
+    the same sum, from two seeds over five minutes, before and after.
+- **Why:** The owner asked to take a hard look at the code with more
+  creatures, things, recipes and features to come: numbers that mean
+  content, tests that break for what they are not about, behaviour
+  bound up in one function.
+- **Consequence:** Adding a kind or a workshop moves no number the code
+  depends on; a test that plays a scene runs what it is about and
+  breaks only for that. Each place set of the mind is still worked out
+  in one function, `mind`, of some 3,000 lines; declaring the simple
+  ones in data is the next step (D-157).
+
+### D-157 Creatures in data: bodies, blueprints and a mind for each species
+
+- **Decision:**
+  - **Bodies.** A creature's body and belongings are a file of
+    `data/creatures`, each piece named and on one named before it: a
+    part a limb, lending strength, and an organ; fat; a face; a thing of
+    the catalogue, worn, inside or held; what the creature knows of a
+    thing of its own. `worlds.py` makes the colony's first dwarves' parts
+    of `dwarf.ron`, and writes it into the world as `Anatomy` entities,
+    by which `arrive` makes newcomers, where it kept a table of its own;
+    a test showed the data made the very newcomer the table did.
+  - **Blueprints.** What the plan has built is a Blueprint: by the kind
+    of mark it is built at, a workshop's site, a bed's place or a well's,
+    the blocks it takes, and a well's water and seep, from
+    `content/builds.ron` besides `workshops.ron`.
+  - **A mind for each species.** The vocabulary lists the species; each
+    has a minds file, `data/minds/<species>.ron`, compiled into rules,
+    habits and senses marked with it, numbered after the species'
+    before. A body's `Species` picks its mind; a body without one is a
+    dwarf. The colony's dwarves, for its standing, its beds, its feelings,
+    its roster and its count, are the bodies with no other species.
+  - **The cave goat.** The first creature not a dwarf: its body four legs,
+    a head with jaws that take what it grazes as a hand would, and a
+    mouth; its mind to drink at pools, graze what grows ripe and rest
+    where it stands; two on the colony's open ground, drawn anew. It
+    needed no code of its own.
+- **Why:** The owner asked that creatures and their behaviour be data,
+  with more to come.
+- **Consequence:** A creature that does what the colony's acts and places
+  allow is a body file, a minds file and a sprite. A creature that needs
+  a place set or an act no mind has yet still needs Rust; the simple
+  place sets, things of a component, nearest, not taken, could be
+  declared in data, and things could advertise what may be done at them.
+  Five minutes from four seeds, with the goats grazing the colony's
+  food, the colony fares as well.
+
+### D-158 Trees and bodies in the catalogue and the creature files
+
+- **Decision:**
+  - **Tree kinds.** A tree is of a kind of the catalogue, `tree` or
+    `plum-tree`, as its Tree's `kind` says, which its saplings take
+    after. A tree kind's entity carries `Timber`, the kind and count of
+    logs it is felled for and the ticks of work that takes at bare
+    hands' pace, and, if it bears fruit, `Bears`, the kind of fruit.
+    Felling and the grove read them, where they named three logs, three
+    hundred ticks and the plum in code. Fruit crowds out fruit of its own
+    kind. The wind still brings a plain tree, the one tree kind the code
+    names.
+  - **Physique.** What a body holds is in its creature file, `holds`:
+    the body's energy, water and rest, fed and at most, and how often it
+    sweats; each part's health, energy and water and how often it burns
+    and sweats; the stomach's room; the fat's store. `worlds.py` makes
+    the first dwarves and the goats of it, and writes the dwarf's into
+    the world as a `Physique`, by which `arrive` makes newcomers, where
+    the generator and `arrive` each kept the same numbers. The world it
+    makes is as before but for that entity.
+  - **Tests.** The scene tests name kinds, link modes, talk topics and
+    notes by the colony's own names, not numbers; the test of mash's
+    number went with the numbers it guarded.
+- **Why:** The owner asked for fewer numbers in code, in favour of data,
+  and for creatures in data (D-156, D-157).
+- **Consequence:** A new tree is a line of the catalogue; a creature with
+  another body chemistry is its file. The logs the colony keeps ahead
+  stay a number of the mind's, three, a tree's worth as a rule.
+
+### D-159 The simple sets of places in data
+
+- **Decision:**
+  - **Declared.** `data/minds/places.ron` declares the simple sets of
+    places a mind weighs, a line each: the set it fills, the source it is
+    found from, only the nearest so many if it says, whether the found
+    thing is what the mind aims at, and the place sensors it fills, of
+    `water`, `ripe`, `juice`, `free` and `suits` with the role it names.
+    The pools, the food below and on the surface, the beds and the grown
+    trees are declared there. `build.rs` makes the declarations a table
+    in the vocabulary's own constants, so that a word it does not know
+    fails to build. `tasks` fills every set of the table in one loop,
+    where it had a block of code for each.
+  - **Sources.** The vocabulary lists the sources `tasks` finds things
+    from: the pools a mind can reach, the food it knows of below and on
+    the surface, the beds, the grown trees. A new set of one of them, or
+    a creature's own selection of one, is a line of data.
+  - **When, in the rule.** The trees were found only while the dwarf had
+    a hand to work and its work wanted logs that were short. That is now
+    the rule's to say, by the sensor `logs_wanted` and `has_worker`, as
+    every other rule says when it holds.
+- **Why:** The owner asked for behaviour in data rather than code (D-156).
+- **Consequence:** The black box gave the same checksum on two seeds over
+  ten minutes with the table as with the code it replaced, the world
+  being the same. Sets found in ways of their own, the stall, friends,
+  the fallen, recipes, wares and deals, are still code; a new source is
+  still a line of Rust.
+
+### D-160 The Dwarf component is the Mind
+
+- **Decision:** The component that holds what a body is doing, its task,
+  whether it is at it, whom it aids, its tool and its work, is `Mind`,
+  where it was `Dwarf`: goats have one too (D-157). Its schema starts
+  again at version 1. The appearance, the generator and the tests name
+  it so; comments that speak of a dwarf in a test still say dwarf. The
+  colony's dwarves are still the minds with no other species.
+- **Why:** The plan for creatures in data (D-156) named it so: the
+  component was a dwarf's in name only.
+- **Consequence:** Ten minutes from two seeds give the same histories
+  as before. The black box's checksum moved all the same, since a
+  component's id follows its name and the checksum folds the components
+  in that order; it is to be compared only between worlds whose
+  components have the same names.
+
+### D-161 Things offer what may be done at them
+
+- **Decision:**
+  - **Offer.** A thing says what may be done at it by an `Offer`: the
+    set of the minds' places it is one of. A pool offers `pools`, a bed
+    built `beds`, a tree once grown `trees`. A kind of the catalogue may
+    offer too, with `offers` in `kinds.ron`, for every thing of it lying
+    loose: the beds a carpenter makes offer `beds` so. The generator
+    writes the offers of the colony's first world; `craft` gives a well
+    and a bed it builds theirs, and `grove` a tree the turn it grows.
+  - **One source.** The minds' `offered` source gathers what offers a
+    set, on the surface a climb away or on a mind's own level where it
+    can walk to it, as the pools were (D-151). `places.ron` takes the
+    pools, the beds and the trees from it, where `tasks` found each in a
+    way of its own.
+- **Why:** The owner asked for creatures and behaviour in data (D-156);
+  a new thing to drink at, sleep in or fell is now its data.
+- **Consequence:** Ten minutes from two seeds give the same histories as
+  before. Beds below the surface, which the colony does not build, are
+  now weighed on their own level, as pools are, where they were taken
+  for the surface's. A new kind of thing to do is still a word of the
+  vocabulary and a rule of a minds file; a sensor of a place no set has
+  yet, still Rust.
+
+### D-162 Each dwarf its own nature
+
+- **Decision:**
+  - **Temper drawn.** A newcomer's temper is drawn within its species'
+    bounds, each drive as likely as any other between its least and its
+    most, as `data/creatures/dwarf.ron` says under `nature`. The
+    generator writes the bounds into the world, a `Natures` beside the
+    species' Physique. It replaces the five tempers newcomers were dealt
+    in turn (D-82). The first five keep theirs.
+  - **Nature.** Each dwarf has a `Nature` besides:
+    - **Knack.** A role it has a knack for. It works at 150 hundredths
+      of its pace there: mining, building as a mason, felling as a
+      woodcutter, crafting at a recipe of the role. It takes the role up
+      before any other short of hands, and drops it last.
+    - **Fumble.** A role it fumbles, at 70 hundredths. It takes the role
+      up only when no other is short, and drops it first. It never
+      fumbles its knack nor the role it comes for.
+    - **Fare and loathing.** A food it relishes and one it loathes.
+      Eating either lifts or sinks its mood by 150, besides what the
+      food does. Hungry, it picks the one and passes the other over.
+    - **Pastime.** A pastime it loves best, which gives it twice the
+      joy.
+    - **Strength.** Its strength, in hundredths of its species'. Its
+      limbs lend that much of what its file says.
+
+    The knack and fumble are drawn from the roles the colony calls for,
+    but not the manager's nor those that pass only to an heir. The food
+    and pastime come from the catalogue's kinds of each. The generator
+    draws natures for the colony's first dwarves. A scene's dwarves have
+    none, and are plain, so that only what a test sets apart differs.
+  - **Children take after their parents.** A child's temper comes whole
+    from one parent; its tastes in food, its pastime and its strength
+    each from one or the other. Its knack and fumble are its own.
+  - **In data.** Paces, mood and joy are settings of the systems that
+    use them: `knack` and `fumble` in `dig` and `craft`, `relished` and
+    `loathed` in `feel`, `favourite` in `unwind`. A mind weighs what it
+    makes of a place's thing through a new place sensor, `liking`: 1 for
+    the food it relishes, the pastime it loves or work at its knack, -1
+    for food it loathes or work it fumbles. The minds file has liking
+    weigh a third of its hunger more or less, half its boredom, and half
+    the role bonus at a recipe. It picks what it likes, but never eats
+    or plays for liking alone.
+  - **Shown.** The sheet's Nature section names the temper in words
+    (tireless to idle, kind-hearted to aloof, thrifty to free-handed,
+    hardy to lazy), its build, its knack, fumble, fare, loathing and
+    pastime.
+- **Why:** The owner asked whether dwarves have preferences, traits,
+  strengths and weaknesses, and to let each be unique.
+- **Consequence:** No two dwarves are alike, and what one is good at
+  bends what it takes up and how fast it works. The colony's histories
+  differ from before. A dwarf with no Nature is as plain as before.
+  Natures do not change with time yet: practice does not make a knack,
+  nor a hardship a dislike.
+
+### D-163 Things taken apart
+
+- **Decision:**
+  - **Ways apart, by hand.** `data/content/apart.ron` says, for each
+    thing that can be taken apart, what it gives back. Each way is
+    written by hand, not worked out from how the thing is made. A thing
+    is taken apart where it is made, by the role that makes it, in about
+    a third of the work. There are about 200 ways.
+  - **Joined or shaped.** What a thing was joined of comes back whole: a
+    handle knocked out of a head, a gem prised from its setting, a chest's
+    hinges and lock, bricks off their mortar. Parts that stack (nails,
+    pegs, straps, wire, beads) come back fewer, some bent or torn past
+    use. What a thing was shaped of comes back as leftovers: a quarter to
+    a half of the stuff that went in, the rest lost. Metal comes back as
+    scrap, two to a bar; wood as offcuts; stone as rubble of its rock;
+    glass as cullet, three to a lump; fired clay as sherds; cloth as rags;
+    leather as scraps. Ten new kinds hold these leftovers. New recipes
+    make stuff of them again:
+    - five new metal scraps smelted to bars;
+    - cullet melted to smoky glass;
+    - offcuts burnt to charcoal;
+    - sherds crushed into bricks in place of sand;
+    - rags pulped to paper;
+    - leather scraps cut into straps.
+
+    A thing with less than a bar of metal and nothing joined to it
+    (cups, needles, pens, plain rings) is not worth the work, and has no
+    way apart.
+  - **Chemistry.** An alloy parts only by chemistry. Electrum is parted
+    with salt at the apothecary by a herbalist, its silver lost to the
+    salt. Brass is parted in the smelter's fire, its zinc boiled away.
+    Bronze, pewter and steel never part. Nor do food, drink, dye, ink,
+    medicine, or the paint, gilding and thread worked into a thing.
+  - **Parts wear.** The parts worth wearing have a life of 1,000 and no
+    longer stack, so that each is worn alone: tool-handle, wooden-haft,
+    bronze-gear, brass-spring, iron-hinge, glass-lens, brass-key and
+    iron-lock. A part comes back as worn as the thing it came out of,
+    plus the way's `wears` hundredths of its life. If that wears it
+    through, the part is lost. A thing made of worn parts is made as
+    worn as the most worn of them, if its kind wears. A worn part fetches
+    less, as a worn tool does (D-142).
+  - **When a dwarf takes a thing apart.** The thing must be spare:
+    - the colony neither wants it nor makes more of it;
+    - if the colony keeps the kind stocked, it holds more than its most;
+    - it is not the tool the dwarf would keep: the fastest it carries for
+      that workshop, and of those the least worn.
+
+    Something the colony works at must want one of the parts, and the
+    thing must be in the dwarf's pack or the workshop's store. A part a
+    thing on hand would give counts as obtainable, so work that waits
+    only on that part is worth doing. The minds weigh taking apart as
+    crafting. The parts and leftovers are set down where the dwarf works,
+    and haulers carry them to the stores that take them.
+  - **Recipe v6** gains the second and third things a way gives, whether
+    it takes `apart`, and how it `wears` its parts.
+- **Why:** The owner asked whether things can be torn apart: assembled
+  things into their parts, melded ones only by smelting and chemistry.
+  Some is to be lost, a half to three quarters, and parts are to come
+  back more worn. Each way is to be designed by hand.
+- **Consequence:** What the colony no longer uses goes back into what it
+  makes, at a loss, and parts wear out over their reuse. Handles, hafts,
+  gears, springs, hinges and lenses no longer stack, so a pack holds
+  them one to a place. The colony's histories differ from before.
+  Stocked goods and decor are taken apart only past their most, which
+  is rare.
+
+### D-164 What dwarves own, the treasury and wages
+
+- **Decision:**
+  - **Owners all can see.** A thing a dwarf owns carries an `Owner`;
+    a thing without one is the colony's. What lies inside an owned
+    container, a purse, a pack, a chest, is its owner's too. A dwarf's
+    purse, pick, pack, belt and pastime start as its own. A thing passes
+    to another when its owner puts it into the other's hand, pack or
+    purse, given or sold. The `mine` memory (D-78) stays: a dwarf still
+    remembers where its things are, and may lose them.
+  - **Gold is the colony's.** Coins struck from ore lie loose and are
+    hauled into the colony's coffer, a stone coffer with a slot that
+    anyone may pay into, locked to all but the treasurer, who carries
+    its key. Dwarves no longer gather loose coins; a dwarf puts coins in
+    its hand into its purse.
+  - **Accounts.** Each dwarf has an `Account` with the treasury: what the
+    colony owes it, or, below nothing, what it owes. The treasurer pays
+    what the colony owes: coins taken from the coffer and put into the
+    dwarf's purse, itself too. A dwarf that owes pays it into the coffer
+    through the slot. Each is a price paid, as at the stall (D-138).
+  - **Wages.** Each tick a dwarf works for the colony counts. At each
+    payday, a minute apart, the treasury shares out the gold in its
+    coffer that it does not already owe, less what it keeps in reserve,
+    by the work done since the last. It can never pay out more than it
+    holds.
+  - **What a dwarf makes for itself** is its own: a thing it keeps that
+    is not of a stack nor a bed: a pick, a tool, a ring. That work earns
+    no wage, and it owes the colony what the makings were worth.
+    Materials, bars and blocks, are the colony's, and smelting is work
+    for a wage.
+  - **Tax.** Of coins one dwarf pays another, the payee owes the colony
+    the tax.
+- **Why:** The owner asked that dwarves own things and build wealth,
+  from wages and from what they make; dug gold goes to the colony, and
+  the digger earns a wage for its work.
+- **Consequence:** An architect working alone digs less in a while, as
+  a poorer dwarf crafts more to sell. The colony's money moves through
+  the coffer, so a colony without a treasurer pays nobody.
+
+### D-165 Votes and offices
+
+- **Decision:**
+  - **Rates by vote.** At the start, and each term after (ten minutes),
+    each grown dwarf would have a rate as its interest goes, and the
+    colony takes the middle, the lower of two, which no majority would
+    overturn:
+    - the **tax**: a dwarf would tax as much of what one dwarf pays
+      another as the share of its living its wages are, but never more
+      than half, what it would keep of its own earnings;
+    - the **reserve**: as thrifty as it is, within its kind's bounds;
+    - the **rent** (D-169): as much as the share of its rent that it is
+      paid rather than pays, at most half;
+    - the **fine** (D-170): the more it cares for others.
+  - **Offices by regard.** Each grown dwarf votes for the dwarf it feels
+    warmest to, the most votes win, and of equals the holder keeps it:
+    a treasurer, then a judge of the others. An office whose holder has
+    died is filled at once.
+  - **Keys cut anew.** A key `Opens` the lock it was cut for, and a lock
+    opens only to its key. A new treasurer has the coffer's lock changed:
+    the old key opens nothing, and a new one is cut into its pack.
+- **Why:** The owner asked how the colony manages its funds together,
+  by a societal system that is not arbitrary.
+- **Consequence:** Tests set a rate through the dwarves' accounts and
+  tempers, as the vote at the start would otherwise undo it.
+
+### D-166 Clothes and jewellery worn
+
+- **Decision:** A kind to wear has a `Garb`: where on the body it is worn,
+  of twelve places, one thing on each, and its finery. A hand puts a
+  thing on its own body to wear it, and takes it off again (grasp). A
+  dwarf puts on the finest thing it carries for each place it wears
+  nothing on, hanging its tool on its belt or in its pack first. What it
+  wears lifts its mood by its finery each tick. A thing it would wear is
+  a use, so worth more to it, and with coins to spare it asks aloud for
+  the finest it could wear and can pay for, of what there is or could
+  be made, so that crafters make it to sell.
+- **Why:** The owner asked that dwarves own clothes, jewellery and gems.
+- **Consequence:** A worn thing is no longer carried, so a dwarf never
+  sells what it wears.
+
+### D-167 Chests of one's own
+
+- **Decision:** A kind that `Holds` things, a chest or a cabinet, is
+  made with room in it. A dwarf carrying things of its own it has no use
+  for now (keepsakes) puts them away in a chest of its own; with none,
+  it buys one of the colony's lying about, at its worth, charged to its
+  account, the nearer and cheaper the sooner, and one in its home first
+  (D-169). A chest made with a lock has a key cut for whoever owns it,
+  and cut anew when it passes to another. Haulers leave owned things
+  alone.
+- **Why:** Dwarves cannot carry all they own; they need somewhere to
+  keep it.
+- **Consequence:** A chest bought where it lies stays there.
+
+### D-168 Rooms
+
+- **Decision:** A room is floor walled in all round by rock and by
+  doors. The society system finds them from each door each second: a
+  side of a door that floods no further, with no hole or stair in it,
+  and is not the larger side, is a room, known by its first door. A
+  room is worth its floor, a coin a tile, and what lies in it. With
+  fewer rooms, and rooms marked, than grown dwarves, the architect plans
+  a bedroom on the first level: a doorway in rock beside the colony's
+  floor, a room three by three beyond with rock all round it, and a bed
+  in its middle; the rock round rooms and rooms marked is never dug. A
+  stone door, of two blocks, is built in the doorway once it is dug,
+  after the workshops.
+- **Why:** The owner asked that the architect plan rooms: spaces walled
+  in, with at least one door.
+- **Consequence:** A door may be built before its room is all dug; the
+  room grows as it is. The plan digs bedrooms between its corridors.
+
+### D-169 Homes: rent, sale and landlords
+
+- **Decision:** Whose a room is, is its door's `Owner`; who rents it,
+  its door's `Lease`. At each payday:
+  - rent is paid: the tenant owes it, a landlord is paid it less the
+    tax, the colony keeps the colony's; a tenant who then has less than
+    nothing is put out;
+  - a dwarf with no home, the richest first, buys the finest of the
+    colony's empty rooms it can pay for, or rents the finest empty room
+    whose rent its last wage pays;
+  - a tenant of the colony's that can pay for its room buys it;
+  - a dwarf with a home of its own and coins enough buys the cheapest
+    empty room of the colony's to let, while any has no home.
+
+  The colony asks its voted rent of what a room is worth, each payday;
+  a landlord as much, more the more there are without homes than empty
+  rooms. A bed in a room another lives in is that one's own.
+- **Why:** The owner asked that dwarves own or rent rooms, and that
+  dwarves may be landlords.
+
+### D-170 Theft and justice
+
+- **Decision:** A dwarf may take another's thing lying loose, or in a
+  chest lying loose that is not locked against it. It weighs what the
+  thing is worth to it against the fine, as likely as it is to be
+  caught (sure if any sees it, or else as often as the judge convicts,
+  even odds before any theft), as dear to it as a price, and against
+  its conscience, the more it cares for others. A theft taken from its
+  owner is counted; seen by others within sight on its level, it is a
+  `Crime`. The judge goes to a thief seen, and beside it tries it: the
+  thief pays the victim the thing's worth, and the colony the fine, its
+  voted share of the worth; the thing is then the thief's.
+- **Why:** The owner asked that thefts may happen, prevented by locks or
+  deterred by a justice system.
+- **Consequence:** A theft of a stack, coins or gems from a chest, goes
+  unnoticed: only things with an owner of their own are known stolen.
+  There is no cell; a thief works its debt off through its wages.
+
+### D-171 Heirs
+
+- **Decision:** What a dead dwarf owns passes to its living children,
+  eldest first, each thing in turn; with none, to its living parents;
+  with no kin living, back to the colony. What the colony owed it is
+  shared among its heirs; what it owed dies with it. An heir carrying
+  no key to a chest it inherits has one cut.
+- **Why:** The owner asked for inheritance, so that wealth passes down.
+
+### D-172 Coins minted, gold deep, rooms walled on open ground
+
+- **Decision:**
+  - **Coins are minted, not dug.** Mining ore leaves a lump of it and no
+    coins. A smith mints coins at the mint, a workshop of three blocks,
+    from bars: three of a copper bar, five of bronze or brass, twelve of
+    silver, thirty of gold. Minted coins go straight into the colony's
+    coffer, while it holds fewer than sixty. With an empty coffer the
+    architect sites the mint first, then what smelts the bars it mints
+    of.
+  - **Gold is rare and deep.** Gold ore is found only from the fortieth
+    level down, one lode in seven or eight; near the surface the common
+    ores, copper most.
+  - **Coins lying loose** are gathered by a miner into its pack as it
+    mines, and brought to the coffer as work of its own, not as dues.
+  - **Rooms on open ground.** Where no rock is left to dig a bedroom
+    into, the architect marks one on free floor: walls round a room
+    three by three, each built of a stone block, solid, a door on the
+    side nearest the colony, and a bed in its middle. A built wall walls
+    a room as rock does. Walls are built after workshops, doors last.
+  - **Wants that can be met.** A dwarf asks aloud for a pick, a tool, a
+    pastime or a thing to wear only if there is one, or a built workshop
+    could make one now of what there is.
+- **Why:** The owner asked that digging not drop coins, that coins be
+  minted, of baser metals at first, and that gold ore be rare and deep.
+  Watching the colony showed coins struck below never reached the
+  coffer, no bedroom fit in the surface's ragged outcrops, and every
+  dwarf wanted only a pick none could make.
+- **Consequence:** The colony pays no wages until it has a mint and a
+  smelter and has smelted copper; in forty minutes of play it minted
+  some thirty coins. Building a walled bedroom takes fifteen blocks.
+
+### D-173 Migrants paid, blocks found, loads fetched from below
+
+- **Decision:**
+  - **Migrants and children** come with an account with the treasury,
+    and their purse, pick, pack, belt and the rest their own, as the
+    founders' are.
+  - **Blocks lying loose.** A builder short of blocks fetches them from
+    the mason's store, or else from blocks lying loose on the first
+    level, the nearest with as many as it lacks; and the plan counts
+    them with those in the store.
+  - **Loads from other levels.** A hauler weighs, besides the nearest
+    three loads on its own level, the nearest three on other levels a
+    stair or a hole joins to the first, each a climb away by how many
+    levels, so that ore and coal dug below come up to the smelter.
+- **Why:** Watching the colony showed migrants never paid, stone blocks
+  dropped by the bedroom left lying for forty minutes while its door
+  waited, and the mint starved of copper while its ore lay where it was
+  dug, levels below.
+- **Consequence:** A thing on the level below may still be taken up
+  through the floor by a dwarf standing over it, as before.
+
+### D-174 Purses are made, and hands are alike
+
+- **Decision:**
+  - **No purse at birth.** A dwarf is made, and the founders start, with
+    no purse: it keeps its coins in its own pack. A purse is a thing like
+    any other, made at the tannery of leather or at the tailor's table of
+    cloth, holding things, and its maker's. A dwarf with coins and
+    nothing but its pack to keep them in values a purse as a use, and
+    asks for one aloud, after any tool, pastime or finery it lacks, once
+    it can pay for one that is or could be made now.
+  - **Where coins are kept.** A dwarf's coins are those in the purses and
+    packs it carries; it pays from them, and what it is paid, a wage, a
+    price, coins in its hand, it puts in a purse of its own it carries,
+    or else its pack. A seller is paid into its purse or pack; the
+    treasurer pays a dwarf into its purse or pack; the treasury counts a
+    dwarf's coins in every container it owns.
+  - **Hands alike.** No hand keeps a purse. Each hand is as able as
+    another: the one that holds something works with it, or else the
+    last; the rest rest. A dwarf with one hand left works with that; with
+    none, it holds nothing.
+  - **Paying through.** A dwarf with a price agreed and coins in hand
+    pays them before it turns to aught else.
+  - **No coins gathered.** Coins lying loose are hauled to the coffer, as
+    any load, not gathered by miners into their packs, where they would
+    be mixed with their own.
+  - **Reach.** A hand takes nothing lying on another level, however near;
+    a test now shows it, as grasp already had it (D-116).
+- **Why:** The owner asked that purses be made as other things are, that
+  a dwarf may keep its coins in something else, a pack, that dwarves
+  not start with purses, that both hands be alike, and that nothing be
+  taken through a floor.
+- **Consequence:** A dwarf's pack holds its coins in one of its six
+  places. The thing taken through a floor, seen watching the colony,
+  was fetched by the stair (D-173).
+
+### D-175 What is carried and should not be: blocks, coins, skins, pegs
+
+- **Decision:**
+  - **Blocks put back.** A dwarf carrying stone blocks it is not
+    building with takes them back to the mason's store, a task of its
+    own (`return`), weighed as work by the way there. The blocks are
+    then where the next builder looks for them.
+  - **Coins kept.** A dwarf too burdened to bear its pick lightens its
+    pack of what it gathered, never of its coins.
+  - **The skin it drinks from.** It never offers to sell the waterskin it
+    drinks from, as it never offers its tool or purse; a second one it
+    may.
+  - **A batch, then no more.** A thing it keeps and makes for its own
+    sake (one the trader buys, or one asked for aloud) it makes no more
+    of while it carries a batch, or as many as a recipe worth working
+    takes, if that is more. Before, such a thing was made without end.
+- **Why:** In the two-hour run, builders kept the blocks they fetched
+  after the build was done. Blocks ended scattered two to a pack, the
+  store stood empty, and the mint and the doors waited. Burdened miners
+  dropped their coins, which were found lying on deep levels. Dwarves
+  offered their only waterskin. Two carpenters carried 362 wooden pegs
+  between them.
+- **Consequence:** Scene tests show each case: blocks back to the store
+  (and kept with no mason's bench), coins kept while stones are put
+  down, a stair's leftover block returned. A unit test covers the batch
+  rule (`tasks::choice::carried_enough`). No scene reproduced the
+  waterskin offer, which needs a heard bid; the change is the one
+  condition.
+
+### D-176 Sandstone and basalt square to plain blocks
+
+- **Decision:** The mason squares sandstone (upper levels) and basalt
+  (deep levels) into plain stone blocks, as it already did granite,
+  limestone and gneiss.
+- **Why:** Building takes plain blocks only. A colony whose levels yield
+  sandstone or basalt besides plain stone had fewer ways to them than
+  the strata allow.
+- **Consequence:** Data only (`data/content/recipes.ron`).
+
+### D-177 A room is closed before the next is begun
+
+- **Decision:** In the building order, a room's door comes with its
+  walls, in the plan's order, after beds and workshops, instead of all
+  doors after all walls (D-168).
+- **Why:** In the run, two bedrooms had all their walls but no doors:
+  the blocks went to the next room's walls first and none were left.
+  Neither counted as a room after two hours.
+- **Consequence:** A room is whole, and counts, as soon as the blocks for
+  it are spent. A scene test with blocks for one wall and one door shows
+  the door built, not the next room's wall.
+
+### D-178 A dwarf with a trade and no workshop asks for one
+
+- **Decision:** When the architect picks the next workshop to site
+  (D-144), each dwarf whose every recipe is worked at a workshop the
+  colony lacks asks for the first thing its trade makes there, at a
+  coin, the least it could bid. This counts with the wants dwarves say
+  aloud.
+- **Why:** In the two-hour run, migrant cooks idled for most of an hour
+  with no hearth. A dwarf with no work at hand bids for nothing, since
+  it has no work to want things for, so the workshop that would give
+  it work never won.
+- **Consequence:** `plan::idle_wants`, with a unit test. A coin is the
+  weakest want there is, so a workshop whose work other dwarves ask for
+  aloud still comes first. Among workshops nobody bids for, those with
+  idle hands come before the rest.
+
+### D-179 A ware handed over from the hand that holds it; nothing of another's offered
+
+- **Decision:**
+  - **The holding hand.** A seller paid in full hands the thing over
+    with the hand that holds it, if one does, else its last hand.
+  - **Only its own.** A dwarf offers to sell nothing another owns.
+  - **A deal it can finish.** A buyer that has paid is held to the deal
+    (D-174) only while its seller is on its own level, where it can come
+    to it. With the seller gone to another level, it is free to see to
+    its needs, and what it paid is lost, as with a seller who never
+    hands over.
+- **Why:** In the iteration's second run a miner held a limestone it
+  had sold in its first hand. Its last hand reached for it, could never
+  take it from the other, and tried again every tick. The buyer, paid
+  in full, was held to the deal (D-174) and died of thirst beside it.
+  Hands became alike in D-174, but the hand-over still used the last
+  hand. The same run showed the treasurer offering the colony's coffer
+  key for a coin. A third run showed a buyer, paid up, following its
+  seller to a level it could not reach, and dying of thirst there.
+- **Consequence:** `tasks::choice::handing_hand`, with a unit test, and a
+  scene test with an A/B case for a thing the colony owns. The miner
+  that held the ware could not be set up in a scene (a miner holding
+  something other than its pick sets it down), so the hand rule is
+  tested on its own. A scene, `deal-apart`, shows a paid-up buyer handed
+  its ware by a seller beside it, and freed when the seller is on the
+  level below. A buyer whose seller stays on its level and never hands
+  over would still wait; no such case is known.
+
+### D-180 A pick wanted is one the colony can come by
+
+- **Decision:**
+  - **Not another's.** The pick or tool another dwarf works with is not
+    there to be had when a dwarf weighs what it may ask for aloud: it is
+    never offered (D-175).
+  - **Made in turn, of enough.** What a dwarf may ask for is what there
+    is, or what the built workshops could make of what there is, in
+    turn, and not only in one step (D-172). A recipe counts only if
+    there are as many of each making as it takes, or the making could
+    itself be made.
+  - **Soonest first.** Of the picks and tools it would gain from, it
+    asks for the one the fewest makings away, and of those the one it
+    would gain most from.
+  - **Gain alike.** A tool's gain is how much faster it works than with
+    what it carries for that workshop, as a pick's is over its own pick
+    and as what it is worth to it already reckoned it; before, a tool
+    counted its whole speed.
+- **Why:** In the two-hour run every miner whose pick wore through
+  asked for a steel pick for two hours. The only one was the architect's
+  own, which it would never sell, so the want could not be met, and
+  since a smith makes a pick only for one who asks for it (D-142), no
+  copper pick was ever made, though the colony had copper, coal and
+  handles. Letting the want reach further showed two more faults: one
+  steel bar lying about made a steel pick, which takes two, seem at
+  hand; and miners asked for a joiner's mallet (125 at the carpenter's
+  bench, where they may make stone picks) over a copper pick (110 over
+  bare hands).
+- **Consequence:** Three scene tests in `scenes::wear`, on the new scene
+  `pick-want`: another's steel pick is not asked for, a spare one lying
+  loose is; one steel bar is not enough, two are; a pickless miner asks
+  for a pick before a mallet. In the run, every pickless miner asks for
+  a copper pick.
+
+### D-181 The world ends in rock
+
+- **Decision:** Every tile of a chunk past the edge of a world's map, on
+  every level, is solid rock, as tiles no chunk covers already were.
+  `scripts/worlds.py` writes it so for the colony and its scenes.
+- **Why:** The colony's map is 40 by 30, but chunks are 16 by 16, so its
+  chunks ran on to 48 by 32, and the tiles past the map were open
+  ground. Walking went by the chunks, while the paths a dwarf weighs, the
+  plan and the digging are bounded by the map's width and height. In a
+  run a woodcutter walked out to the 41st column, found no way back to
+  water and died of thirst there.
+- **Consequence:** A test (`colony::the_ground_past_the_colonys_edge_is_rock`)
+  checks every chunk tile past the edge. No scene test changed.
+
+### D-182 What work wants is hauled first
+
+- **Decision:** A hauler weighs, of the loads on its own level and of
+  those on other levels, the loads of what work worth doing takes (what
+  the colony's worthwhile recipes take, in turn, D-137) before the rest;
+  of each, the fewest levels away, then the nearest, as before (D-128,
+  D-172). It still weighs three of each.
+- **Why:** In every run of the iteration, coal lay on levels three to
+  five for two hours, while the smelter on the surface held copper ore
+  and no coal. A hauler weighed the nearest three loads on other levels,
+  and the levels nearer the surface always had loads, stones and stalks
+  nobody needed, so the coal was never among them. With no coal, no
+  copper was smelted, no coins were minted and no copper pick was made.
+- **Consequence:** `tasks::choice::load_order`, with a unit test. A load
+  nothing wants waits while there are loads work wants. A miner still
+  gathers into its pack what any worthwhile work takes, since any dwarf
+  works any worthwhile recipe (D-137): a change to gather only its own
+  trade's makings broke six scenes where miners dress stone and was not
+  kept.
+
+### D-183 Made for itself, until it has one
+
+- **Decision:** What a dwarf makes for its own sake (D-137), a pick or
+  tool faster than its own, a stool to stand on, and what they take, it
+  makes no more of once it carries one, or as many as a worthwhile recipe
+  takes, if that is more.
+- **Why:** Such recipes were left out of the batch rule (D-175), so that
+  a pick nothing takes would still be made, and so were made without
+  end. In a run a cook made 48 pegs in two minutes at the carpenter's
+  bench, one batch after another.
+- **Consequence:** `tasks::choice::carried_enough_for_me`, with a unit
+  test. It is not the whole cause: in the iteration's final run two
+  dwarves still carried over a hundred pegs each. What else makes or
+  gathers them is left for the next iteration.
+
+### D-184 Food it can get to, eaten from the hand that holds it
+
+- **Decision:**
+  - **Food it can walk to.** A dwarf below weighs the food it remembers
+    on the surface only where one coming up a stair can walk: the tile,
+    or one beside it, in a region of the surface a stair down is in or
+    beside. With no stair on the surface, all of it, as before.
+  - **The hand that holds the food.** Eating, a dwarf works with the hand
+    that holds food, if one does, so that the food reaches its mouth
+    whatever the other hand holds. Otherwise the hand it works with is
+    as before (D-174).
+- **Why:** In the iteration's last runs three dwarves died. A miner on
+  the first level, thirsty, chose a plum it remembered on the surface,
+  in a tile shut in by two trees and rock, over the pool fifteen tiles
+  off on its own level; it could find no way there, stood still, and
+  died of thirst. A smith that had sold a mallet held it in one hand and
+  a plum in the other: the hand it worked with was the mallet's, which
+  never reached its mouth, and it starved holding both; its buyer, paid
+  up and held to the deal while the seller stayed on its level (D-179),
+  died of thirst beside it.
+- **Consequence:** `tasks::ground::{stair_regions, up_to}` and
+  `tasks::choice::working_hand`, each with a unit test. A buyer held to a
+  deal its seller does not finish is still held while the seller is on
+  its level; with the seller able to eat, the case that showed it is
+  gone, but the rule stands open.
+
+### D-185 Another recipe at the same bench is another task
+
+- **Decision:** A dwarf crafting weighs another recipe at the workshop it
+  works at as a change of what it does, as it weighs another workshop:
+  what it does is the recipe it makes, there, not only the place. On
+  choosing it, it makes that recipe from then on.
+- **Why:** The pegs piled up in packs (iteration 2's Next #2) because a
+  choice to craft counted as what the dwarf was already doing whenever it
+  was at the same workshop. A miner wanting a joiner's mallet made the
+  twelve pegs the bench's work took, then chose the mallet at the same
+  bench; that counted as the same, so the recipe it made stayed pegs, and
+  it made pegs of every plank it carried, 96 of them. The batch rules
+  (D-175, D-183) were right but never reached.
+- **Consequence:** `Choice::same` compares the recipe for crafting, and
+  the choice a dwarf weighs against carries the recipe it makes; a unit
+  test (`tasks::choice`) and a scene test on `pick-want` (six planks and a
+  haft: 12 pegs, not 72). In the run that followed, the largest pile of
+  one kind any dwarf carried fell from 139 pegs to 16.
+
+### D-186 The colony counts wages paid and coins traded
+
+- **Decision:** The colony's `Polity` keeps two running counts: the coins
+  its treasury has credited as wages at each payday, and the coins one
+  dwarf has paid another, a price, rent or a deal. The look viewer's
+  `score` shows both.
+- **Why:** The scorecard could not tell whether the economy moved at all
+  (iteration 2's Next #5): coins in the world and in the coffer say what
+  there is, not what changed hands.
+- **Consequence:** `Polity` is version 2. Two scene tests in
+  `scenes::treasury`.
+
+### D-187 A ware handed over into the pack, or else a free hand
+
+- **Decision:** A seller paid in full hands the ware into the buyer's
+  pack if it has room for it (a place free, or a stack of its kind to
+  join), or else into a hand of the buyer that holds nothing. A buyer
+  that could take the ware in neither way is not held to the deal
+  (D-174, D-179).
+- **Why:** In the iteration's second run two dwarves died held to deals.
+  Each had paid for a ware its seller stood beside it holding, but its
+  pack was full (six places: coins, a waterskin, a key cut into it when
+  it became treasurer, and odds and ends). The hand-over into the pack
+  failed every tick, and the buyer, paid up and held, starved beside
+  the seller (iteration 2's Next #4).
+- **Consequence:** A scene test in `scenes::trade`: on `deal-apart` with
+  the buyer's pack full, the hammer it bought goes into its hand. What it
+  does with the ware then is its own; a dwarf at work sets down what it
+  holds.
+
+### D-188 A full pack emptied at the store that takes its load
+
+- **Decision:** A dwarf whose pack has no place left takes a load out of
+  it to the store of the workshop that takes it, as a haul whose load it
+  takes up where it stands: what it gathered or was left with for the
+  colony's work, not a thing it owns, its coins, a key nor blocks it
+  builds with (D-175); of those, first what its own work would not take.
+  With its pack full, mining no longer comes first for it (D-150), as
+  when it is hungry (D-151); and emptying its pack is the rest of the
+  gathering it was doing, so it counts as keeping on at it (the
+  `inertia` setting): the rule `empty its pack`, on the place set
+  `unload`, scores `work + keen + inertia`.
+- **Why:** In the iteration's runs every dwarf's pack filled in the first
+  half hour with odds and ends: pegs, hafts, planks, ores, scrap, bars,
+  keys. A full pack gathers nothing more, so the coal and ore that
+  miners dig below lay where they fell (no coal reached the surface in
+  40 minutes of the third run, and no copper bar was smelted), and a
+  ware bought could not be handed over (D-187). Nothing ever took a
+  thing out of a pack but crafting, so a dwarf carried what it gathered
+  for good.
+- **Consequence:** A scene test in `scenes::work` on `pick-want`: with a
+  full pack, the miner takes its stone to the carpenter's bench, which
+  takes stone; with the pack one place larger, it keeps it. A deep miner
+  with a full pack now climbs to the surface with a load, which is how
+  what is dug below comes up; the climb is the cost.
+
+### D-189 What it would make its own pick of is kept, and what it put away is counted
+
+- **Decision:**
+  - **Not put away.** A dwarf does not put away in its chest (D-167) a
+    thing of its own that a recipe worth making for itself (D-183), a
+    pick or tool faster than its own or a stool, takes: it has a use for
+    it now.
+  - **Put away is made.** Whether a dwarf has made enough of a thing
+    (D-175, D-183) counts what lies in its own chests with what it
+    carries: what is in a chest of its own is its own (D-164).
+- **Why:** In the iteration's first run every founder's pick wore through
+  in the first fifteen minutes. Each wanted a stone pick, a haft and two
+  stones at the carpenter's bench, and made two hafts of a plank; the
+  hafts were its own and of no use to it that moment, so it put them away
+  in its chest, carried none, and made two more. At two hours Masa's
+  chest held six stacks of hafts and Torgun's seven, while neither ever
+  had a haft and two stones in hand at once (iteration 3's Next #4).
+- **Consequence:** Two scene tests in `scenes::chest`, on `pick-want`: a
+  pickless dwarf keeps its haft where one with a pick puts it away; two
+  hafts in a dwarf's own chest stop it making more. A dwarf still does
+  not fetch from its chest what it put away there.
+
+### D-190 No bar minted that a thing asked for aloud takes
+
+- **Decision:** Coins are worth minting (D-172) only of a bar that no
+  thing asked for aloud, made at a workshop the colony has, takes. While
+  a dwarf asks for a copper pick, copper bars go to the anvil, not the
+  mint; once nobody does, the mint takes them again, while the coffer
+  holds fewer than its most.
+- **Why:** In the two-hour run no pick was made: every miner asked aloud
+  for a copper pick, three copper bars and a handle at the anvil, but
+  each bar smelted was minted as soon as a smith carried it, since the
+  mint takes one bar and the coffer, paid out in wages, never reached
+  sixty (iteration 3's Next #1). A tool asked for is a need of the
+  colony's work; coins it mints only of what is spare.
+- **Consequence:** `tasks::mind` (`aloud_takes`). A scene test in
+  `scenes::treasury` on `pick-want`: a smith with three copper bars by a
+  mint mints them while the other miner has a steel pick, and makes a
+  copper pick while it asks for one. The coffer fills more slowly while
+  picks are wanted. With this iteration's changes the first seed mints
+  within five minutes, so the many-seed test
+  (`colony::the_colony_fares_well_across_seeds`) now checks that no coin
+  is lost, not that none is made, which held only while no mint ran.
+
+### D-191 Doors of every way are built, and a walled room waits for its stone
+
+- **Decision:**
+  - **A door's blueprint.** The blocks building a mark takes are its
+    kind's blueprint's; only a workshop's site looks its blueprint up by
+    what it marks, the workshop. A door's mark says the way into its
+    room, and was looked up by that way, so that only a door facing up
+    had a blueprint; any other took more blocks than there are.
+  - **A door is its room.** The plan counts a door built as a room,
+    whole or not, with the rooms and the doors marked, against the
+    grown dwarves: a door built before its room is dug or walled no
+    longer leaves the colony short of a room it has begun.
+  - **Stone first.** The plan marks a bedroom walled on open ground
+    (D-172) only once the mason's store has the blocks its walls and
+    door take, as it does a workshop (D-144) and a well (D-157), by the
+    blueprints of the wall and the door. Without them, it marks rock to
+    dig for stone, as it does with nothing else to do (D-150).
+- **Why:** No room was ever made in four iterations. In this one's
+  second run, mining stopped at ninety minutes: the plan, short of
+  rooms, marked a walled bedroom at each spell of drafting, three
+  outlines in all, with no blocks to build them, and so never reached the
+  step that marks rock to dig. With nothing marked, no miner mined, so
+  no stone came to make blocks of. A scene showed a door marked facing
+  down never built with blocks to hand (iteration 3's Next #2; D-177's
+  guess that the blocks went elsewhere was not the whole cause).
+- **Consequence:** `blocks_for` in `lib.rs`; `Survey::wall_blocks` and
+  `door_blocks`. A scene test in `scenes::room` builds a door facing
+  down; the plan's unit test for a walled bedroom marks none with
+  sixteen blocks and marks it with seventeen; the bedroom scene test now
+  sees as many doors as grown dwarves, not one.
+
+### D-192 A home before a workshop nobody asks for, walled where the floor stays joined
+
+- **Decision:**
+  - **Rooms first.** While the colony has fewer rooms, rooms begun and
+    rooms marked than grown dwarves (D-191), the plan sites only a
+    workshop whose work a dwarf asks for aloud (`plan::wanted_aloud`), or
+    the mint while the coffer is empty (D-172). A workshop only an idle
+    trade asks for, at a coin (D-178), or one nobody asks for at all,
+    waits until every grown dwarf has a room; its blocks go to the rooms.
+  - **Five by five.** A bedroom built on open ground (D-172) needs its
+    room and its walls, five by five, free, where the floor round it stays
+    joined with it walled in (`Survey::joined_round`), and its door on a
+    side with floor outside it. Before, it needed seven by seven free, the
+    way round it too.
+- **Why:** No room was made in four iterations (iteration 4's Next #2).
+  Each block the mason squared went into the next workshop, as those
+  nobody works at were sited by D-178's coin or, wanting none, by the
+  first the store had blocks for, so the store never held a bedroom's
+  seventeen. The surface's outcrops are too small to dig a bedroom into
+  (five by five of rock), and trees and things lying about left no seven
+  by seven of free floor on the surface, so a walled bedroom was never
+  marked even with the blocks for it.
+- **Consequence:** Two scene tests in `scenes::plan`: `plan-pair` with
+  the mason's bench a forge and three blocks lying loose sites a workshop
+  of them with a door each for its two dwarves (`Scene::housed`), and
+  none without; the test of a builder fetching loose blocks now houses
+  its dwarves first, as does the test of a loose stone hauled, and of a
+  stone hauled up a stair, whose dwarves would otherwise dig a bedroom
+  whose stones are hauled first. Unit tests: `wanted_aloud`, and
+  `joined_round` on a corridor. The unit test of a walled bedroom now
+  has its drafting table solid, and the room nearer it, at (4, 3) with
+  its door on the left, where before it was at (4, 4): the expected
+  place changed with the rule. A bedroom dug into rock on a level below
+  the surface was tried and not kept: builders build only on the first
+  level, and the doors marked below were never built.
+
+### D-193 Every tile of rock leaves a stone
+
+- **Decision:** A tile of rock dug leaves a stone, every one
+  (`stone_odds` 1 in the composition and in `dig`'s default), not one in
+  four.
+- **Why:** The strata promise that blocks to build with never run short
+  (D-150); with one tile in four leaving a stone, and four in ten of
+  those plain, the colony squared some twenty blocks an hour, all of
+  them spent on workshops and stairs, and none on rooms. A tile of rock
+  dug out is rubble: that each leaves a stone is the physical case.
+- **Consequence:** More stone to haul and dress: miners and architects
+  dig fewer tiles in a scene's time, as they see to the stone. Tried in
+  iteration 4 and put back for eleven scene tests; their expectations
+  change here, each because more stone is dug, and none weakened:
+  - `mined_ore_leaves_a_lump_and_rock_a_stone_but_never_coins` (renamed
+    from `..._now_and_then_a_stone_...`): four stones from four tiles,
+    not one;
+  - `a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room`:
+    15 blocks dressed, not 5; with its store full, 15 stones hauled in,
+    not 7;
+  - `with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed...`: 7
+    blocks, not 5, and 10 with a bed each, not 7 (three stones still go
+    into the bed);
+  - `only_an_architect_draws_the_plan...`: the architect digs 5 tiles in
+    1,500 ticks, not 11, and a miner 11, not 18;
+  - `a_dwarf_with_nothing_to_mine_below_climbs_to_the_cave...`: looked
+    for as it goes up within the same 1,200 ticks, not where it is at the
+    end, as it comes down now and then to work;
+  - four tests checked a thing gone by its slot, and a stone dug took the
+    slot once the thing was eaten or drunk: they now check the slot holds
+    the thing's kind (the mushroom and the beer in `scenes::needs`, the
+    mushroom below in `scenes::work`);
+  - `what_a_dwarf_put_away_in_its_chest_counts_as_made`: the hafts made
+    count those in the stone picks made of them, now that the other
+    dwarf digs the stone for one.
+
+### D-194 The old key is handed in
+
+- **Decision:** When a lock is changed, for a new treasurer (D-165) or a
+  chest's new owner (D-167), the key that opened it is handed in and
+  cut again for the new holder: it is gone from where it was, and the
+  new key is in the new holder's pack.
+- **Why:** Each new treasurer and each chest bought had a key cut from
+  nothing, and the old one stayed in its holder's pack opening nothing:
+  23 keys at the end of iteration 4's run, 22 of them opening nothing
+  (iteration 4's Next #3). The key passes from one holder to the other
+  at the vote or the sale, which is not walked: a teleport, as the vote
+  itself is held without a gathering.
+- **Consequence:** The coffer's and a chest's old key are despawned by
+  `society`, and the new key may take the old one's slot, so the two
+  tests (`scenes::polity`, `scenes::chest`) now check that the only key
+  there is is the new one, in the new holder's pack, where they checked
+  the lock's key was not the old slot. The brass keys every dwarf makes
+  at the anvil, which no lock was cut for, are another matter, left for
+  the next iteration; `score` now counts them apart.
+
+### D-195 A pick is sharpened at the forge with coal
+
+- **Decision:** A pick of any metal says what it is heated with to be
+  sharpened (`sharpen` in `data/content/kinds.ron`): a lump of coal.
+  `scripts/worlds.py` makes a recipe of it for each, at the forge, by a
+  smith, in a third of the work of making the pick, mending as the bar
+  recipes do (D-142): it takes the pick worn half through and the coal,
+  and gives the pick back as new. No metal is added: the point is drawn
+  out again. Mending with a bar of its metal stays.
+- **Why:** No pick was made in five iterations, and by the end no dwarf
+  carried one (iteration 5's Next #1). A plain pick lasts 1,200 ticks of
+  work, some twenty-five tiles, and was mended only with an iron bar,
+  found from the eighth level down; a copper pick takes three bars, six
+  copper ore and three coal, and lasts some twenty tiles. A pick is
+  sharpened, not remade, as it blunts; the forge's fire is the cost.
+- **Consequence:** Seven new recipes, numbered after the mending ones. A
+  scene, `sharpen`, and a test in `scenes::wear`: a miner by a forge with
+  a spare pick worn past half through sharpens it with the coal in its
+  pack; without coal it stays worn. A dwarf with a worn pick and no coal
+  asks for coal aloud, as for any mending (D-142).
+
+### D-196 Company: none missed asleep, a friend sought on another level
+
+- **Decision:**
+  - **Asleep.** A dwarf's company runs down only while it is awake
+    (`talk` reads `Rest`); asleep, it misses nobody.
+  - **Another level.** A lonely dwarf seeks company on its own level
+    first, a friend and then one it thinks nothing of, and only then on
+    another level, a climb away by how many levels, as a load there is
+    (D-172). The rule `seek a friend` no longer asks `same_level` and
+    scores `loneliness - away - climb`; a dwarf talking follows its
+    friend to its level, and stops beside it there.
+- **Why:** Two or three dwarves ended each of the last runs at -500 mood,
+  fed, watered and rested (iteration 5's Next #2). Their company had run
+  down below a tenth: loneliness past `hard` is hardship, a point a tick,
+  and a mood held at a point a tick down settles at -500
+  (`mind::moved`). Company ran down a point every four ticks whatever a
+  dwarf did, so a sleep of a few thousand ticks woke it lonely, and a
+  miner alone below sought nobody: the friend it weighed was the one it
+  liked best, wherever it was, and the rule held only on its own level.
+- **Consequence:** `talk::tests::asleep_company_holds`; a scene,
+  `lonely-levels`, and `scenes::work::a_lonely_dwarf_below_climbs_to_company_above`.
+  The unit test of the rule (`lib.rs`) changes what it expects, as the
+  rule does: a friend on another level is now offered at its loneliness
+  less the way and the climb, where before it was not offered (renamed
+  `a_dwarf_would_seek_a_friend_by_its_loneliness_less_the_way_and_the_climb`).
+  A lonely miner now climbs to talk, at the cost of its digging.
+
+### D-197 A room shuts nobody in: no pool, no pocket, no doorstep, no dwarf
+
+- **Decision:**
+  - **Joined round.** Whether the floor round a bedroom built on open
+    ground stays joined (D-192) counts a tile marked, a wall or a door
+    to be, as no way through, and asks that each solid thing beside the
+    room, a workshop or the pool, keep a side of that joined floor to be
+    reached from.
+  - **Doorsteps.** A tile beside a door, built or marked, is not free
+    for a room, a bed or a site (`Survey::doorways`); and a new
+    bedroom's door goes only on a side whose step is floor not marked,
+    nor in or round another room: every door opens onto floor that stays
+    floor.
+  - **Nobody walled in.** A wall, a door, a bed or a workshop is built
+    only with nobody on its site and nobody but its builder beside it,
+    who might step onto it as it is built.
+- **Why:** The iteration's runs, once dwarves sought company and slept
+  without growing lonely, lived longer on the surface and met the plan's
+  walls there. In two runs every dwarf died of thirst in the same
+  minute, at 40 and at 60 minutes: a bedroom's walls were marked beside
+  the pool, between two workshops and the walls of another bedroom only
+  marked, which counted as floor, so the floor round it seemed joined;
+  once built, the pool's sides were in a pocket of three by two nobody
+  could reach, and every dwarf walked to the nearest side of the pool
+  and got no nearer. In the next run four died: one stood in a wall
+  built as it stepped onto the site (the site was clear the tick the
+  builder looked, and the walker stepped in the same tick), and three
+  were in a bedroom whose door opened onto the wall of another
+  bedroom; the run after showed the door marked facing that bedroom's
+  marked wall, which counted as floor.
+- **Consequence:** `plan::tests::a_room_built_on_open_ground_shuts_no_pool_or_pocket_away`,
+  `plan::tests::nothing_is_built_on_the_step_of_a_door`,
+  `plan::tests::a_bedrooms_door_opens_onto_floor_that_stays_floor`, and
+  `scenes::room::a_wall_is_not_built_beside_another_who_might_step_onto_it`.
+  A builder waits while another passes beside its site. A dwarf busy at
+  an errand it cannot finish, paying wages to one it cannot reach, did
+  not stop to drink beside water; not yet looked at.
+
+### D-198 A mushroom on the surface is a climb away
+
+- **Decision:** The rules `eat a mushroom` and `eat for the thirst`
+  subtract `climb`, as every rule whose place may lie on the first level
+  does. A mushroom a dwarf below remembers lying on the surface (D-153)
+  was already sensed a climb away; the rules left it out.
+- **Why:** At the end of iteration 6's run, and again in this
+  iteration's first, miners on levels 4 to 6 were "eating (on the way)"
+  at six to eight tenths fed, headed for mushrooms on the surface: the
+  rule scored `hunger + reserve - away`, and `reserve`, which grows with
+  the depth so that a dwarf below turns back in time (D-151), was pure
+  gain for a place on the surface with no climb set against it. The
+  deeper a miner dug, the sooner it climbed to eat, and mining fell to
+  one to seven tiles in five minutes in the last quarter hour (iteration
+  6's Next #1).
+- **Consequence:** `scenes::work::a_miner_deep_below_climbs_to_a_mushroom_on_the_surface_only_hungry`:
+  four levels down, seven tenths fed, a miner digs on rather than climb
+  to a mushroom it remembers above; a fifth fed, it heads up. A mushroom
+  on its own level, which has no climb, scores as before.
+
+### D-199 Builders go below, and a bedroom is dug there when the surface has no place
+
+- **Decision:**
+  - **Sites on any level.** A builder weighs the plan's next site on
+    any level a stair joins to the first, as a hauler weighs a load
+    (D-172): the site must be open on its own level's ground, it stands
+    beside it on that level, and the place is a climb away by how many
+    levels. Fetching blocks it still goes to the mason's store on the
+    first. Before, a site's tile was looked up on the first level's
+    ground whatever its level, and the builder was sent to that tile on
+    the first level, where it could never build.
+  - **A bedroom below.** While the colony is short of rooms (D-191) and
+    the first level has no place for a bedroom, neither rock to dig one
+    into nor five by five of free floor to wall one on, the plan digs
+    one on a level below, by the foot of a stair down, the level nearest
+    the surface first (`Survey::bedroom_below`). With a place on the
+    surface and too few blocks, it waits for the blocks, as before: a
+    trial run that dug below whenever the surface was short of blocks
+    marked five doors below in twenty minutes, each counted as a room
+    begun (D-191), so that workshops nobody asked for took every block
+    and no door was built.
+- **Why:** Rooms fell from 4 to 3 and workshops from 13 to 11 in
+  iteration 6. It is not a broken rule: after D-197 every tile beside a
+  door and every marked wall is kept, and trees are solid, so by the
+  hour no five by five of free floor was left on the surface, and no
+  outcrop was five by five of rock. The plan then marked nothing, stayed
+  short of rooms for the rest of the run with seven grown dwarves and
+  three rooms, and so sited only the workshops asked for aloud (D-192).
+  Below, there is rock without end, and a dug bedroom costs only a door
+  and a bed, and gives stone; but builders built only on the first
+  level (iteration 5's and 6's Next #2), which is why D-192's trial of
+  bedrooms below was not kept.
+- **Consequence:** `scenes::work::a_builder_goes_down_a_stair_to_build_a_door_the_plan_marks_below`,
+  and `plan::tests::short_of_rooms_with_no_place_on_the_surface_the_plan_digs_a_bedroom_below`
+  (open ground waits for blocks; ground with a tree every third tile
+  digs below). In the iteration's final run two of six rooms were dug
+  on level 1, and the colony, no longer short of rooms, built 21
+  workshops. A miner who owns a room below sleeps near its work. A
+  dwarf on the surface does not yet weigh a bed below (`offered` places
+  are on the first level or its own).
+
+### D-200 What the colony's work takes is counted of all who would work it
+
+- **Decision:** Whether a dwarf has made enough of a thing kept for a
+  recipe worth working for the colony (one spread from another, D-137,
+  not one worth making alone) counts, besides what it keeps itself, what
+  every dwarf keeps, in its packs and its own chests, whose roles suit a
+  recipe worth working that takes it (`held_for_work`). The most of the
+  two is set against what the recipes take.
+- **Why:** Each dwarf counted only its own: every dwarf the manager made
+  a smith made its own pair of brass keys for an iron lock, and twelve
+  brass keys lay in six packs opening nothing (iteration 4's, 5's and
+  6's Next). Counting only holders who could work the recipe keeps a
+  key held by one who left the trade from stopping the next smith.
+- **Consequence:** A scene, `keys`, and
+  `scenes::work::a_smith_makes_no_brass_keys_while_another_smith_holds_them`.
+  A smith without the keys in its own pack waits for the one who has
+  them; handing them over is left to trade.
+
+### D-201 The viewer counts picks sharpened and things mended
+
+- **Decision:** The look viewer runs a `go` in steps of ten ticks, and
+  after each counts a job finished, a dwarf's `Crafting.done` moving on,
+  while its `Mind` makes a recipe that `mends`: a sharpening if it is
+  heated with coal (D-195), else a mending. `score` reports both.
+- **Why:** Whether D-195 worked in the colony could not be seen
+  (iteration 6's Next #5). Ten ticks is shorter than the quickest
+  mending, so no job is missed.
+- **Consequence:** The scorecard's `tools` line reports them from
+  iteration 7. The viewer is an example, outside the build's coverage.
+
+### D-202 The opener digs a landing in the pocket at a stair's foot
+
+- **Decision:** The opener, wanting a way opened from a level where no
+  tile it can reach will do, digs a landing: the first rock, in the
+  order rock is dug, beside floor it can reach, marked to dig or not, and
+  opens the way from there once it is dug. The foot of a stair dug into
+  solid rock is a pocket of one tile, and that tile is never opened from,
+  as a way down there would cut the stair above off (D-151).
+- **Why:** In iteration 8's first run Dorna, the opener, stood at the
+  foot of the stair from level 6 on level 7, (9, 17), "mining (on the
+  way)" with no destination, at 45 and again at 65 minutes; iteration
+  7's run ended with two miners held so on level 11 (iteration 7's
+  Next #1). With the plan, only marked rock is dug, the pocket's rock was
+  not marked, and every tile that would do to channel was excluded, so
+  the opener's target stayed unset for good.
+- **Consequence:** `scenes::work::the_opener_in_the_pocket_at_a_stairs_foot_digs_room_beside_it_to_open_the_way_on`.
+  The landing is the only rock dug without a mark. Miners that are not
+  the opener and find no rock they can reach still stand at the mine
+  task with no destination; with the way opened they follow it.
+
+### D-203 A pick is sharpened on a stone before it wears through
+
+- **Decision:**
+  - **On a stone.** A pick is sharpened at the forge by grinding its
+    point on a plain stone, which is worn away (`sharpen` in
+    `data/content/kinds.ron`), not heated with coal (D-195).
+  - **The blunter, the sooner.** A new place sensor, `blunt`, is how far
+    the pick a dwarf digs with is worn past half through, in thousandths
+    of the rest of its life, at a recipe that would mend it to hand, and
+    0 elsewhere. A new rule, `sharpen its pick`, the last, offers that
+    recipe at `blunt + reserve - away - climb`: it outscores keeping on at
+    mining (work, the miner's bonus and inertia, some 400) at about seven
+    tenths worn, and from below it weighs the climb no more than food
+    does.
+  - **Kept as it comes by it.** What would mend the pick it digs with,
+    or anything it carries worn half through, a dwarf gathers as it
+    mines, while its pack holds fewer than the recipe takes; it neither
+    makes nor takes things apart for it.
+  - **Its own pick kept.** Taking a thing apart (D-163) never takes the
+    pick a dwarf digs with, the fastest it carries, of those the least
+    worn, as it never takes the best tool for a workshop.
+- **Why:** No pick was sharpened in iteration 7 or in iteration 8's
+  first run (iteration 7's Next #2). Looking closer, each founder's
+  plain pick was gone within two minutes, by tick 3000, with some 20
+  tiles mined: a pick is no tool, so one hung from a belt, a worn
+  container as a pack is, was taken apart at the anvil for its handle
+  (recipe 506, pick into a tool handle and iron scrap). The colony then
+  dug by hand, at three tenths of a plain pick's pace, for two hours.
+  With the picks kept, they still wore through unsharpened: with the
+  plan marking rock, mining always outscored a mending, which counted
+  only what a sharpened pick would fetch; coal turns up only in lodes,
+  and the miner never kept any.
+- **Consequence:** `scenes::apart::a_smith_never_takes_apart_the_pick_it_digs_with`;
+  in `scenes::wear`, `a_miner_sharpens_the_pick_it_digs_with_before_it_digs_on`
+  and `a_miner_keeps_a_stone_it_comes_by_to_sharpen_its_pick`. Two tests
+  change what they expect, as the rule does: D-195's
+  `a_miner_sharpens_its_pick_at_the_forge_with_coal` is now
+  `a_miner_sharpens_its_pick_at_the_forge_on_a_stone`, and since a miner
+  digs a stone in every tile, its other case is now a pick worn less
+  than half through, left be, where it was a pick left worn for want of
+  coal; and `a_smith_mends_a_pick_worn_half_through_with_a_bar_and_wants_one_without`
+  belts the smith for its second case, as a smith without a belt now
+  puts its worn steel pick down to take up the stone it digs, and so no
+  longer carries the pick it would want a bar for. In the final run the
+  first five minutes mined 74 tiles, where they mined 36, and picks were
+  carried all run; but no pick was sharpened, as the miners' packs were
+  full of the pigments and whiting they kept as millers, with no room
+  for a stone.
+
+### D-204 A need past hardship breaks an errand
+
+- **Decision:** `tasks` reads `hard`, how strong a need is before it is
+  hardship, as `feel` does (400, in both systems' settings). A dwarf
+  whose thirst or hunger is past it is no longer held by an errand: a
+  load it carries, wages it pays, a deal, a ware it buys, dues it
+  settles. Eating it is still held by until it has eaten. What it holds
+  stays in its hand while it drinks.
+- **Why:** A dwarf busy at an errand it could not finish, paying wages
+  to one it could not reach, did not stop to drink beside water
+  (D-197; iteration 7's Next #4).
+- **Consequence:** A scene, `busy-thirst`, and
+  `scenes::treasury::a_treasurer_thirsty_past_hardship_drinks_before_it_pays`.
+  `scenes::work::a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room`
+  changes what it expects in its second case: the mason, thirsty
+  mid-haul, now drinks sooner, and by tick 2400 has hauled 16 stones
+  into the store, where it had hauled 15. The key handed in at a vote is
+  still a teleport (D-194).
+
+### D-205 What the workshops' stores hold counts as held for the work
+
+- **Decision:** Of each kind a recipe worth working for the colony takes,
+  what lies in the workshops' stores counts with what the dwarves keep
+  (`held_for_work`, D-200), whoever put it there: a making for the
+  colony's work is made no more once the stores and those who would use
+  it hold as many as it takes.
+- **Why:** A dwarf with a full pack puts what it keeps for the colony's
+  work in the store of the workshop that takes it (D-188), and from then
+  on it was counted no more, so it was made again. In iteration 8's run
+  the mason's store held 21 limestone blocks, squared one batch after
+  another for the sculptor's and the coffer's recipes, while no stone
+  block was left for a stair or a room.
+- **Consequence:**
+  `scenes::work::a_smith_makes_no_brass_keys_while_the_anvils_store_holds_them`.
+
+### D-206 A miner goes down a stair only to a level with rock it may dig
+
+- **Decision:** A stair on a dwarf's level is reason to mine
+  (`can_mine`) only while another level the colony reaches has rock
+  beside its floor that the dwarf may dig. The opener's way to open is
+  unchanged (D-128).
+- **Why:** In iteration 8's run two miners, not the opener, stood
+  "mining (on the way)" with no destination for the last twenty minutes
+  in the pocket at a stair's foot on level 11, the only rock marked to
+  dig on level 12, which no stair reached (iteration 8's Next #1). A
+  stair was enough for mining to be offered, and mining, with its
+  inertia, outscored everything else.
+- **Consequence:** A scene, `work-pocket`, and
+  `scenes::work::a_miner_in_a_pocket_with_no_rock_it_may_dig_on_any_level_reached_does_not_mine`.
+
+### D-207 The plan reaches a level below only by the colony's own stairs
+
+- **Decision:** The floor the plan counts as reached on a level other
+  than the first starts from the ends of the stairs whose other end lies
+  on, or beside, floor reached on the level next nearer the first, in
+  turn. A stair of a cave the world was made with, which the colony has
+  not dug its way to, reaches nothing.
+- **Why:** Any stair on or ending at a level counted, so the plan marked
+  rock to dig on level 12 from a cave's passage that no miner could
+  reach, and digging stopped for the last half hour of iteration 8's run
+  (iteration 8's Next #2).
+- **Consequence:**
+  `plan::tests::a_cave_below_that_no_stair_of_the_colonys_joins_is_not_dug_from`.
+
+### D-208 A dwarf too full to swallow is not held eating
+
+- **Decision:** A dwarf with food in its mouth is held at eating (busy)
+  only while its stomach has room to swallow it. Full, the food stays in
+  its mouth until it has digested some, and the dwarf is free to do what
+  it chose.
+- **Why:** In iteration 8's run Odelia stood at 2% rest for twenty
+  minutes in a pocket on level 11, mood −403: her intent was to sleep in
+  a bed on the surface, but a mushroom lay in her mouth with her stomach
+  at 99%, and eating kept her at the task she had, mining (iteration 8's
+  Next #1).
+- **Consequence:**
+  `scenes::needs::a_dwarf_too_full_to_swallow_what_is_in_its_mouth_is_not_held_eating`.
+
+### D-209 The viewer counts a pick ground on a stone as sharpened
+
+- **Decision:** The look viewer counts a finished job at a recipe that
+  mends as a sharpening when its second making is a stone (D-203), and
+  as a mending otherwise (a bar, a spring, leather, a block).
+- **Why:** The viewer still counted as sharpened only a job heated with
+  coal (D-195, D-201), so since D-203 every sharpening was counted as a
+  mending: iteration 8's "2 things mended" may have been sharpenings.
+  The stopped attempt at this iteration counted all but bars as
+  sharpenings, which would count a spring or leather mend so.
+- **Consequence:** The scorecard's tools metric now separates the two
+  again.
+
+### D-210 A pick known gone ranks below one carried
+
+- **Decision:** Of the picks a dwarf could dig with, one it knows gone
+  ranks below any it carries or knows where to find, before speed and
+  before being its tool. It looks round for a lost pick only while it
+  has no other.
+- **Why:** In this iteration's first run the opener, Dorna, stood by the
+  mason's bench "mining" from the 25th minute to the 40th and again
+  later, and the way down stopped at level 14. She remembered her first
+  pick, worn through, as gone, and the steel pick she carried had taken
+  its slot. Fetching blocks for a stair, she hung the steel pick on her
+  belt to free her hand; with it out of her hand, the gone pick, ranked
+  as her tool, outranked it, so she went to look for it. The next tick
+  she took the steel pick up again to mine, and went back for the
+  blocks. This went on with no block ever fetched. With picks kept since
+  D-203, a worn-out pick's memory lasts all run, so it could only happen
+  from iteration 8 on.
+- **Consequence:**
+  `scenes::minds::a_dwarf_that_lost_its_pick_but_carries_another_digs_with_that_one`.
+
+### D-211 The climb's reserve weighs on a need only below half
+
+- **Decision:** What the climb back to the first level costs
+  (`reserve`, D-151) is added to a need's score only once the dwarf is
+  down to half of it: half its water, half fed, half rested, the line
+  below which mining no longer comes first (D-151). Three senses in
+  `data/minds/dwarf.ron`, `thirst_reserve`, `hunger_reserve` and
+  `weary_reserve`, carry it, and every rule that added `reserve` to a
+  need adds its own instead. Sharpening a pick (D-203) keeps the whole
+  reserve, as `blunt` is already 0 until the pick is half worn.
+- **Why:** A pool, a mushroom or a bed on a dwarf's own level below has
+  no climb set against it, so the reserve was pure gain there: on level
+  13 it was worth 520, more than mining (some 310), however full the
+  dwarf. In iteration 9's final run four miners on level 13 went back
+  and forth between the pool by the stair's foot and the rock marked to
+  dig 20 tiles east: once a few tiles from the pool, its score less the
+  way still beat mining, so they turned back, sipped and set off again.
+  Over 5,400 ticks of play from the 90th minute, the dwarves were seen
+  at the rock 3 times in 630 looks, and mining was 1 to 7 tiles in five
+  minutes for 50 minutes. The stopped attempt at iteration 9 gated the
+  reserve on the need being felt at all (`thirst > 0`), which held them
+  as well, since a sip lost is a need felt. That attempt was reverted in
+  `dwarf.ron`, but the worlds were not regenerated, so iteration 9's
+  final run and its tests played the reverted gate (D-212); the test
+  that "passed without it" read the stale scene.
+- **Consequence:** `scenes::work::a_miner_deep_below_by_a_pool_on_its_level_drinks_there_only_thirsty`:
+  on level 13, nine tenths watered, a miner leaves a pool three tiles
+  off be; under half, it drinks. Above half, a place on the surface is
+  now a climb away for a need, as it is for work; below half, the
+  reserve and the climb cancel, as before.
+
+### D-212 A run and a test never play stale worlds
+
+- **Decision:** The skill's `session.sh` regenerates the worlds
+  (`scripts/worlds.py`) before it builds the viewer whenever a mind,
+  content, creature, schema or scene file, or `worlds.py`, is newer than
+  `data/world.ron`; `ab.sh` takes `--scene NAME` or `--worlds` to
+  regenerate after each swap when the file it toggles is compiled into
+  the worlds, and warns when it is and neither is given.
+- **Why:** The minds, content and scenes are compiled into the world
+  files that the viewer and the scene tests read. Iteration 9 reverted a
+  change to `dwarf.ron` without regenerating, so its final run and every
+  test still played the reverted rules, and its A/B of that change,
+  toggling `dwarf.ron` alone, showed nothing. Snapshots carry the minds
+  too: a `Rule`, `Sense` and `Habit` are entities of the world, so a
+  snapshot loaded plays the minds it was saved with, not the files'.
+- **Consequence:** A replay after a change to the minds starts from
+  tick 0, or from a snapshot saved after the change. The skill says so.
+
+### D-213 Mining waits on a full pack only while it has something to empty
+
+- **Decision:** With its pack full, mining no longer comes first for a
+  miner (D-188) only while the pack holds something it could take out to
+  a store: a thing it gathered or was left with for the colony's work,
+  which a workshop's store takes; not what it owns, its coins, its keys
+  nor blocks it builds with (D-175). `tasks` asks the same of a thing in
+  both places (`unloadable`), so the two cannot drift apart.
+- **Why:** A pack full of what a dwarf owns and its coins has nothing the
+  rule `empty its pack` can take out, so it stayed full, and mining never
+  came first again: hauling outscored it for good. In this iteration's
+  first run Helvi, a miner with no home and so no chest for her
+  keepsakes (D-167), hauled on the surface for half an hour with rock
+  marked to dig on levels 14 and 16, her six-stack pack holding her pick,
+  coins, waterskin, flute, mallet and a key; the colony mined 10 tiles
+  from the 30th minute to the 50th.
+- **Consequence:**
+  `scenes::work::a_miner_whose_pack_is_full_of_its_own_things_still_mines_first`:
+  full of its own things, mining scores for it as with a place to spare;
+  full with a stone the mason's store takes, it does not. A miner whose
+  pack is full of keepsakes leaves what it digs lying, as any full pack
+  does, to be hauled.
+
+### D-214 Nothing holding water is taken apart
+
+- **Decision:** Taking a thing apart (D-163) never takes one that holds
+  water: a waterskin, a cauldron or a jug with any in it is passed over,
+  as the pick a dwarf digs with is (D-203). `craft::to_take_apart`
+  reads the `Water` column for it, in `tasks` and in `craft` alike.
+- **Why:** A thing taken apart is despawned, and what it gives is made
+  anew; the water in it went with it. The engine's count of water broke
+  and the run stopped: in this iteration's first run, at tick 180065,
+  Ragna, a brewer at the tannery, took apart her own waterskin, 200
+  water in it, for two leather scraps, and the viewer panicked on
+  `Unconserved { component: "Water", before: 611700, after: 611500 }`.
+  Water is conserved (D-79); spilling it would need somewhere to go.
+- **Consequence:**
+  `scenes::apart::a_smith_never_takes_apart_a_cauldron_with_water_in_it`.
+  A waterskin drunk empty may still be taken apart: Ragna's was, a few
+  minutes later in the same snapshot, and Dorna and Helvi lost theirs
+  earlier in the run. Keeping the skin a dwarf drinks from, as its pick
+  is kept, is left to the next iteration; a scene that makes a tanner
+  want scraps enough to take a skin apart was not found in time.
+- **Replaced** by D-216, the owner's choice: a thing holding water is
+  taken apart, and its water spills onto the floor.
+
+### D-215 The viewer names the kinds made and the slots found
+
+- **Decision:** The look viewer's `made` lists the kinds some recipe
+  makes that there are now, with how many, and how many of all the
+  recipes' kinds that is; `find` gives each thing's slot, for `raw`,
+  and the water it holds. The skill's `ask.sh` stops, and says why, when
+  the viewer has panicked, and `play.sh` stops with it; `panic.sh`
+  finds the tick of a panic from a snapshot and saves the world one
+  tick before it; `tally.sh` counts what each dwarf is seen doing over
+  a stretch of play.
+- **Why:** `score` gave only a count of kinds made, so which kinds a run
+  lost against another could not be seen. Finding the water lost at
+  tick 180065 (D-214) took a slot that `find` did not give. A viewer
+  that panicked left `play.sh` waiting twenty minutes on each question.
+  The reserve's livelock (D-211) showed only once the dwarves' tasks
+  were counted: 180 looks "mining (on the way)" to 3 "mining".
+- **Consequence:** The viewer is an example, outside the build's
+  coverage; it passes clippy.
+
+### D-216 A thing holding water is taken apart, and its water spills
+
+- **Decision:** By the owner's choice, a waterskin, a cauldron or a mop
+  with water in it may be taken apart again (D-163); this replaces
+  D-214. `craft` spawns the water it held as a `Puddle` where the crafter
+  stands: a common component, on an entity with a `Tile`, a `Position`
+  and the `Water` that lies there. It takes a thing apart only while its
+  water is still this tick, with no `Drink` from it or of its own and no
+  `Pour`, so that the puddle holds what the despawned thing held and the
+  engine's count of water (D-79) holds. The `water` system joins two
+  puddles on a tile into the first and takes a dried one away; the
+  appearance draws a puddle, a new tile of `scripts/colony32.py`.
+- **Why:** D-214 kept water in the world by never taking a full vessel
+  apart. The owner wants it physical instead: the water goes somewhere,
+  onto the floor, and is cleaned up or dries (D-217, D-219). Spawning the
+  puddle in the same tick as the thing is despawned keeps the total, as
+  long as no system moves the thing's water that tick, which `craft`
+  can see from the same frozen frame `water` reads.
+- **Consequence:** D-214's test is now
+  `scenes::apart::a_smith_takes_apart_a_cauldron_with_water_in_it_and_spills_the_water`,
+  its expectation turned over by the owner's decision; and
+  `scenes::spill::a_tanner_taking_apart_a_full_waterskin_spills_its_water_where_it_works`
+  (the scene `spill`, a tanner set to the waterskin's recipe, only
+  `craft` and `water` running) shows the 1,200 water lying where it
+  worked. `craft::to_take_apart` no longer reads `Water`.
+
+### D-217 Puddles dry into the earth, and wet floor slips
+
+- **Decision:** Every `dry_every` ticks each puddle, each film of water
+  on bare feet and each pair of boots worn dries `dry` water into the
+  earth, as sweat goes (D-80); the colony has 1 every 10 ticks, so a
+  spilled waterskin dries in about seven minutes and a wet print in
+  seconds. A new colony system, `slip`, rolls for each step a walker
+  took the tick before (D-218), by the colony's seed with
+  `random_u32`, as `dig` rolls for a cut hand (D-95). Its odds, in
+  millionths, are the water lying on the tile times `wet_odds` (40) plus
+  the water on the feet times `feet_odds` (20), raised `load_odds` (50)
+  thousandths a kilogram carried, and lowered by the grip of the boots
+  worn, in thousandths (miners' boots 600). A fall lands on the hips, a
+  hand or the head, a third each, and writes `harm` (3) and `harm_load`
+  (200) thousandths of a point a kilogram to that part's `Harm`, which
+  `health` takes and mends as any harm (D-90); it is noted, a new
+  chronicle kind `SLIPPED` (15), with the part and the harm.
+- **Why:** The owner's choices: water evaporates, and walking on soaked
+  floor may slip and injure, the more with weight, less in boots.
+  Evaporation into the earth keeps water conserved. Harm is merged by
+  sum (D-90), so `slip` writes it beside `walk` and `dig`. The head can
+  be hurt, a vital part; three points a fall against fifty of health
+  mend long before another.
+- **Consequence:** `a_puddle_dries_into_the_earth_and_is_gone_once_dry`,
+  `slip::tests` (the odds on wetness, wet feet, load and boots, and the
+  harm with load) and
+  `a_slip_lands_on_the_hips_a_hand_or_the_head_and_hurts_it_the_more_it_carries`.
+  A fall costs no time yet: the dwarf walks on.
+
+### D-218 Wet feet: boots soak, bare feet hold a film, and wet steps leave prints
+
+- **Decision:** `walk` notes on each `Walker` whether it `moved` this
+  tick (Walker version 4). The tick after, `water` soaks up to `soak`
+  (40) of the water lying on the tile stepped onto into what the walker
+  wears on its feet: a thing with a `Sole`, boots, holding water up to
+  what their kind soaks (miners' boots 300); bare, into a `Film`, a new
+  common component on an entity of its own that names the body it is
+  `on` and holds at most `film` (100) water, made as it first steps in
+  water and taken away once dry. It has no `Attached`, so that no system
+  takes it for a thing the body carries, sees, weighs or could lose. A step onto a dry
+  tile with wet feet leaves `track` (5) of their water there, a puddle
+  made if none lies there. While its feet are wet, a dwarf's mood falls
+  `wet_feet` (1) a tick (`feel`), and each step may slip (D-217). A
+  dwarf wipes its feet, a task of its own (`wipe`), the water onto the
+  floor where it stands: the rule `wipe its feet` scores the water on
+  its feet by how much it cares, and the habit `wiping its feet`, of a
+  new part, `feet`, asks them to `pour` onto the `floor`. Kinds that
+  soak say so in `kinds.ron`, `soaks: (water, grip, mops)`, a `Soaks`
+  on the kind's entity; `craft` makes boots with a `Sole`.
+- **Why:** The owner's four effects of wet feet. A film of its own keeps
+  the water on bare feet out of the feet's tissue water, which the heart
+  keeps topped up (D-95), and out of the body's drink; water is one
+  conserved `Water`, so it has to be held by some entity. The step is
+  read the tick after because `water` and `slip` read the frame `walk`
+  wrote.
+- **Consequence:**
+  `boots_soak_up_a_puddle_stepped_in_and_bare_feet_do_without`,
+  `wet_boots_leave_a_wet_print_on_each_dry_tile_stepped_on` and
+  `a_dwarf_wipes_its_wet_boots_and_the_water_is_left_on_the_floor`. A
+  wiped puddle lies where it was wiped, for another to step in or mop.
+
+### D-219 A mop soaks up puddles, and is wrung out into a pool or the earth
+
+- **Decision:** A new kind, the `mop` (900 grams, worth 2, soaks 600),
+  made at the tailor's table of a cloth and a tool handle, and taken
+  apart into the handle and rags. `craft` makes it with an empty
+  `Water`, a `Drink` and a `Pour`. A new common component, `Pour`, asks
+  a thing to pour its water out a sip a tick: into what it names beside
+  it while that has room, into the earth from anywhere, or onto the
+  floor under it; `tasks` writes it, `water` does it. The minds gain the
+  tasks `mop` and `wring` (work), a place set `puddles` of a new source
+  (water on the floor on its level, or on the surface a climb away), the
+  part `mop`, the act `pour`, the objects `puddle_target`, `floor` and
+  `earth`, the place sensor `room` and the sensors `mop_water`,
+  `mop_room` and `outside`. `mop up` scores the water its mop would take
+  by its care, twice a thousandth; `wring the mop` at a pool with room,
+  or `outside`, on the surface, where it stands, by its care and the
+  water in the mop, three hundred more once it is full. The habit
+  `mopping` has the mop drink from the puddle; `wringing the mop` pours
+  it into the earth on the surface, or below into the pool it came to.
+  A dwarf that cares at least `tidy` (500) wants a mop while any water
+  lies on the floor.
+- **Why:** The owner's choices: a hand-designed mop from what the colony
+  has, wrung into a pool or the earth outside, mopping chosen by those
+  who mind mess. Care is the temper that minds mess; a careless dwarf
+  leaves a puddle to dry. A wet print is worth nothing to mop against
+  the walk to it. A pool seeps itself full from the earth, so it takes
+  a wrung mop only while it has room; the surface is where the earth
+  takes it. The colony has no drain to build yet.
+- **Consequence:**
+  `a_mop_soaks_up_a_puddle_and_is_wrung_out_into_the_earth` and
+  `a_caring_dwarf_mops_and_a_careless_one_leaves_the_puddle`. A mop works
+  from the pack it is carried in, as a waterskin fills there (D-112).
+
+### D-220 A careful dwarf steps round wet floor
+
+- **Decision:** A new common component, `Wary`, the water on a tile
+  past which a walker steps round it. `walk`, where the step it would
+  take goes onto a tile wetter than that, not its goal, takes a drier
+  one that brings it nearer its next tile instead, if there is one. The
+  mind sets it: a new sense, `nerve`, is `max(700 - care_drive, 0) * 20`,
+  less the more it carries, `load` (half as much with twenty kilograms),
+  and the body's habit `minding its step` acts `shun` with it as its
+  count; `tasks` gives a dwarf its `Wary` the first time.
+- **Why:** The owner wants a dwarf to weigh the slip risk by its temper
+  when choosing a path. A careful dwarf, caring 700, steps round any
+  wet; a reckless one, 250, crosses up to some 7,500 water. Going round
+  a step at a time keeps one search serving all walkers (D-85): only
+  the step changes, and only when a drier one gains as much ground, so
+  a walker never turns back nor goes in circles.
+- **Consequence:**
+  `a_careful_dwarf_steps_round_a_puddle_and_a_reckless_one_crosses_it`.
+  A narrow way all wet is still crossed.
+
+### D-221 The viewer shows puddles, wet feet and slips
+
+- **Decision:** The look viewer's `map` draws a puddle as `,`; `tile`
+  names the water lying there; `dwarf` says whether its feet are bare
+  or in boots, wet or dry, how often it slipped this session and its
+  hurt parts; `go` says how many slipped; and `score` begins with a
+  `spills` line: the puddles lying and their water, the living with
+  wet feet, the slips and their harm. The slips are counted from the
+  chronicle's notes every ten ticks of a `go`, and saved with a
+  snapshot's counts.
+- **Why:** To see in a run what the feature does.
+- **Consequence:** The scorecard defines the `spills` metrics. A
+  snapshot saved before keeps loading, with no slips counted.
+
 ## Open questions
 
 - **The license** (D-33).
-- **What a mind forgets** (D-101): a limit to memory needs what a mind
-  needs to weigh, so that a dwarf forgets a coin before a meal.
-- **The colony's money** (D-103): the trader keeps every coin paid to
-  it; what it should spend them on, so that money goes round.
+- **Bulk** (D-107): a container holds things by count, however big. A
+  bulk for each thing and a container's room in bulk would limit how
+  many of a stack go in, as weight does for hands and bodies.
+- **Load** (D-107): what a body bears could slow it past a share of
+  what it carries; a body weakened past what it holds (D-108) could
+  drop something.
+- **Gold from the rock** (D-106): a stack's count could be conserved
+  (D-79) if the gold dug came out of stacks in the ore, not from
+  nowhere.
+- **Surprise** (D-105): what a dwarf did not expect, a thing not where
+  it remembered or a kind it never saw, is not yet felt more strongly
+  than anything else seen in the same mood.
+- **Minds beyond the colony's** (D-117): the vocabulary, the compiler
+  and the stack machine are the colony's own; another game with minds
+  would want them shared, and the sensors and place sets declared by
+  the game rather than fixed in `tasks`.
+- **The colony's money** (D-103, D-121): the trader buys cut gems
+  with what it takes for meals, but with free food from the stores the
+  dwarves seldom buy, so its till runs dry; what else would bring coins
+  back to it, so that money goes round.

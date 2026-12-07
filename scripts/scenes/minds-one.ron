@@ -1,0 +1,9 @@
+// A dwarf alone in a cave of one tile, with nothing to do but dig.
+(
+    about: "A dwarf alone in a cave of one tile, with nothing to do but dig.",
+    map: [
+        "###",
+        "#d#",
+        "###",
+    ],
+)

@@ -1,0 +1,12 @@
+// A smith by an anvil, with the colony's whole catalogue (D-142).
+(
+    about: "A smith by an anvil, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "Wd....",
+        "......",
+    ],
+    dwarves: [(role: "smith")],
+    workshops: [1],
+    catalogue: "all",
+)

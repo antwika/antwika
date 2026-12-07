@@ -169,7 +169,14 @@ impl App {
             .create_view(&wgpu::TextureViewDescriptor::default());
         if let Some(view) = self.view.as_mut() {
             let blend = self.controls.session.blend();
-            view.draw(self.controls.session.world(), &target, screen, blend);
+            let status = self.controls.session.status();
+            view.draw(
+                self.controls.session.world(),
+                &target,
+                screen,
+                blend,
+                &status,
+            );
         }
         gpu.queue.present(frame);
         if let Some(window) = &self.window {

@@ -1,0 +1,12 @@
+// What makes a dwarf itself (D-162), besides its Temper, drawn when it
+// comes or is born: the role it has a `knack` for, which it works the
+// faster at and takes up sooner, and the one it `fumble`s, slower at and
+// taken up last; the kind of food it relishes, its `fare`, and the one it
+// `loathes`; the kind of pastime it loves best; and its `strength`, in
+// hundredths of its species', which its limbs lend to carry. A dwarf
+// without one is as plain as its species.
+(name: "Nature", version: 1, fields: [
+    (name: "knack", kind: U32), (name: "fumble", kind: U32),
+    (name: "fare", kind: U32), (name: "loathes", kind: U32),
+    (name: "pastime", kind: U32), (name: "strength", kind: U32),
+])

@@ -1,22 +1,26 @@
 //! The shell: what the desktop and web apps share. A [`Session`] runs an
 //! instance in real time, [`Controls`] turn input into actions and
-//! camera moves, and a [`View`] draws the world and the sheet of what
-//! is picked (D-93). None of it needs a
+//! camera moves, and a [`View`] draws the world and, over it, what a
+//! player looks at: the sheet of what is picked, boards, a bar and a
+//! glance at what is under the pointer (D-93, D-146). None of it needs a
 //! window, so all of it is tested headless.
 #![forbid(unsafe_code)]
 
 mod controls;
 mod session;
 mod sheet;
+mod ui;
 mod view;
 
 pub use controls::{Controls, Input, KeyName, Pointer};
 pub use session::{Action, RuntimeLoader, SPEEDS, Session};
-pub use sheet::{Line, frame, paint, panel, pick, place, sheet};
-pub use view::{Assets, View, load_assets, screenshot};
+pub use sheet::{Line, board, brief, frame, paint, panel, pick, pick_all, place, sheet, status};
+pub use ui::{HELP, Open, Ui};
+pub use view::{Assets, View, load_assets, opening, screenshot};
 
-/// The size and framing of a screenshot.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The size and framing of a screenshot, and what it shows over the
+/// world (D-146).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Framing {
     /// Pixels across and down.
     pub size: (u32, u32),
@@ -24,4 +28,12 @@ pub struct Framing {
     pub zoom: Option<f32>,
     /// The tile at the center, or the world's center.
     pub center: Option<(f32, f32)>,
+    /// The level shown.
+    pub level: i32,
+    /// The tile whose first thing is picked, its sheet shown.
+    pub pick: Option<(i32, i32)>,
+    /// The key of the board, or help, shown open.
+    pub open: Option<String>,
+    /// Where the pointer is, a glance at what is under it shown.
+    pub hover: Option<(f32, f32)>,
 }

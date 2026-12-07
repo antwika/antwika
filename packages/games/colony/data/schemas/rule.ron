@@ -1,0 +1,11 @@
+// A mind as data (D-117), compiled from `data/minds/<species>.ron`, of
+// the creatures of `species` (D-157).
+//
+// A Rule, numbered `number`, offers the task `task` at each place of the
+// set `places`, where the expression `when` holds, scored by `score`,
+// paying `pays` coins; an expression of u32::MAX is none, which holds,
+// and scores and pays nothing.
+(name: "Rule", version: 2, fields: [
+    (name: "number", kind: U32), (name: "task", kind: U32), (name: "species", kind: U32), (name: "places", kind: U32),
+    (name: "when", kind: U32), (name: "score", kind: U32), (name: "pays", kind: U32),
+])

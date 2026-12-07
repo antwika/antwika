@@ -1,0 +1,8 @@
+// A stack of `count` like things of the kind `kind` (D-106): coins in a
+// purse, a pile of them on the ground. One thing alone is a stack of
+// one. A game numbers its kinds; only things with nothing of their own
+// to tell one from another stack. The grasp system, its only writer,
+// splits a stack when a hand moves part of it and merges stacks of a
+// kind that come to the same place, so that a place holds one stack of
+// each kind; other systems may spawn stacks, and grasp merges them too.
+(name: "Stack", version: 1, fields: [(name: "kind", kind: U32), (name: "count", kind: U32)])

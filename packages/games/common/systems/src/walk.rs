@@ -12,18 +12,30 @@
 //! along the straight line when that is clear and otherwise searches only
 //! the ground near the walker and its Route's tile. A world with no
 //! chunks has no chart: its walkers search all of it.
+//!
+//! A Wary walker steps round a tile of floor wetter than it will cross,
+//! when a drier step gains it ground too, and never round the tile it is
+//! going to (D-220). Each walker notes whether it `moved` this tick, for
+//! the water and the slips a step brings, read the tick after (D-218).
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
+use antwika_domain::cores::side_by_side;
 use antwika_domain::entity::Entity;
 use common_components::atlas::Atlas;
 use common_components::chronicle::{FELL, note};
-use common_components::hold::{Links, lives, works};
+use common_components::hold::{Links, Living, works};
 use common_components::nav::{estimate, step};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
-use common_components::{Destination, Energy, Exertion, Harm, Rest, Route, Shove, Walker};
+use common_components::{
+    Destination, Energy, Exertion, Harm, Rest, Route, Shove, Tile, Walker, Wary, Water,
+};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// How many walkers a core takes at a time, when they are worked out
+/// side by side (D-136).
+const SIDE_BY_SIDE: usize = 64;
 
 /// How many wings a body needs to fly (D-88).
 const WINGS: usize = 2;
@@ -116,6 +128,9 @@ antwika_abi::reads! {
         health: crate::Health,
         vital: crate::Vital,
         shove: crate::Shove,
+        puddle: crate::Puddle,
+        water: crate::Water,
+        wary: crate::Wary,
     }
 }
 
@@ -167,10 +182,24 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         ways.flying.forget(&changed);
         let terrain = &ways.terrain;
         let charted = terrain.chunked();
+        // The water lying on each tile of floor, and how wet each walker
+        // will step (D-220).
+        let mut wet: BTreeMap<Spot, u32> = BTreeMap::new();
+        let lying = reading.puddle.slots.iter().filter_map(|&puddle| {
+            let tile = Tile::read(reading.tile.get(puddle)?);
+            Some(((tile.x, tile.y, tile.z), reading.water.get(puddle)?))
+        });
+        for (at, water) in lying {
+            let lying = wet.entry(at).or_default();
+            *lying = lying.saturating_add(Water::read(water).amount);
+        }
+        let wet_at = |at: Spot| wet.get(&at).copied().unwrap_or(0);
+        let wary = reading.wary;
         // Bodies with wings enough fly (D-88).
         let attached = reading.attached;
         let links = Links::shared(kernel.frame(), attached, generations);
         let (healths, vitals, shoves) = (reading.health, reading.vital, reading.shove);
+        let living = Living::shared(kernel.frame(), &links, healths, vitals);
         let working = |part: u32| works(&links, healths, part);
         let mut wings: BTreeMap<u32, usize> = BTreeMap::new();
         let flapping = reading.wing.slots.iter().filter(|&&wing| working(wing));
@@ -215,12 +244,13 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             .entries()
             .map(|(slot, value)| {
                 let mut walker = Walker::read(value);
+                walker.moved = false;
                 let energy = energies.get(slot).map(Energy::read);
                 let asleep = rests
                     .get(slot)
                     .is_some_and(|words| Rest::read(words).asleep);
                 // The dead neither walk nor fly, though they fall (D-95).
-                let dead = !lives(&links, healths, vitals, slot);
+                let dead = !living.lives(slot);
                 let spent = dead || asleep || energy.is_some_and(|energy| energy.amount == 0);
                 let weak =
                     energy.is_some_and(|energy| energy.amount.saturating_mul(4) < energy.most);
@@ -283,11 +313,9 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         // Those on their way keep their Route; those with nothing in the
         // way walk straight; the rest plan, in turn from a place that
         // moves on each tick, as many as may.
-        let mut planning: Vec<usize> = Vec::new();
-        for (index, (slot, going)) in going.iter_mut().enumerate() {
-            let (Some(target), at) = (going.target, going.at()) else {
-                continue;
-            };
+        // Worked out for each walker on its own, side by side (D-136).
+        let towards = side_by_side(&going, SIDE_BY_SIDE, |(slot, going)| {
+            let (target, at) = (going.target?, going.at());
             let route = planned.get(slot).filter(|route| {
                 route.set
                     && (route.gx, route.gy, route.gz) == target
@@ -296,12 +324,17 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             let nearest = goals(terrain, target, going.gait)
                 .into_iter()
                 .min_by_key(|&end| (estimate(at, end), end));
-            going.toward = match route {
+            Some(match route {
                 Some(route) => Some((route.x, route.y, route.z)),
                 None if charted => nearest.filter(|&end| terrain.clear(at, end, going.gait)),
                 None => nearest,
-            };
-            if going.toward.is_none() && charted {
+            })
+        });
+        let mut planning: Vec<usize> = Vec::new();
+        let decided = going.iter_mut().zip(towards).enumerate();
+        for (index, ((_, going), toward)) in decided {
+            going.toward = toward.flatten();
+            if toward.is_some_and(|toward| toward.is_none()) && charted {
                 planning.push(index);
             }
         }
@@ -311,29 +344,59 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             .unwrap_or(0);
         planning.rotate_left(turn);
         planning.truncate(plans);
-        let planning: BTreeSet<usize> = planning.into_iter().collect();
-        let planners = going
-            .iter_mut()
-            .enumerate()
-            .filter(|(index, _)| planning.contains(index));
-        for (_, (_, going)) in planners {
-            let (at, gait) = (going.at(), going.gait);
-            let atlas = if gait == FLY {
+        planning.sort_unstable();
+        // The ground round each, side by side; then the plans, in turn,
+        // as they chart the atlas (D-136).
+        let near = side_by_side(&planning, 1, |&index| {
+            let going = &going[index].1;
+            let atlas = if going.gait == FLY {
+                &ways.flying
+            } else {
+                &ways.walking
+            };
+            let ends = going
+                .target
+                .map(|target| goals(terrain, target, going.gait))
+                .unwrap_or_default();
+            let near = atlas.near(terrain, going.at(), &ends);
+            (ends, near)
+        });
+        for (index, (ends, near)) in planning.into_iter().zip(near) {
+            let going = &mut going[index].1;
+            let atlas = if going.gait == FLY {
                 &mut ways.flying
             } else {
                 &mut ways.walking
             };
-            going.toward = going
-                .target
-                .and_then(|target| atlas.plan(terrain, at, &goals(terrain, target, gait)));
+            going.toward = atlas.plan_near(terrain, going.at(), &ends, &near);
         }
         let slack = if charted { SIDE } else { i32::MAX };
+        // Each step, worked out side by side (D-136).
+        // A wary walker's step onto a tile wetter than it will cross,
+        // not its goal, goes round it by a drier one that gains as much
+        // ground, if there is one (D-220).
+        let nexts = side_by_side(&going, SIDE_BY_SIDE, |(slot, going)| {
+            let (target, toward) = (going.target?, going.toward?);
+            let next = step(terrain, going.at(), toward, slack, going.gait)?;
+            let Some(limit) = wary.get(*slot).map(|words| Wary::read(words).wet) else {
+                return Some(next);
+            };
+            if wet_at(next) <= limit || goals(terrain, target, going.gait).contains(&next) {
+                return Some(next);
+            }
+            let ground = estimate(going.at(), toward);
+            let round = terrain
+                .steps(going.at(), going.gait)
+                .into_iter()
+                .map(|(spot, _)| spot)
+                .filter(|&spot| wet_at(spot) <= limit && estimate(spot, toward) < ground)
+                .min_by_key(|&spot| (estimate(spot, toward), spot));
+            Some(round.unwrap_or(next))
+        });
         let mut commands = Vec::new();
-        for ((slot, value), (_, going)) in walkers.entries().zip(going) {
-            let at = going.at();
+        for (((slot, value), (_, going)), next) in walkers.entries().zip(going).zip(nexts) {
             let mut walker = going.walker;
             if let (Some(target), Some(toward)) = (going.target, going.toward) {
-                let next = step(terrain, at, toward, slack, going.gait);
                 if let Some((x, y, z)) = next {
                     (walker.step_x, walker.step_y) =
                         (x.saturating_sub(walker.x), y.saturating_sub(walker.y));
@@ -350,6 +413,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         .checked_div(STRAIGHT)
                         .unwrap_or(0);
                     (walker.x, walker.y, walker.z, walker.wait) = (x, y, z, pace);
+                    walker.moved = true;
                     value_mut(exertions, slot).into_iter().for_each(|words| {
                         let amount = if going.gait == FLY { flap } else { step_work };
                         Exertion { amount }.write(words);

@@ -1,0 +1,8 @@
+// What a dwarf would trade (D-139): the thing it `offer`s to sell and the
+// coins it `ask`s for it, and the kind it `want`s to buy, if not 0, and
+// the coins it would `bid` for one. Its mind keeps it, and it says them
+// aloud for others to hear.
+(name: "Barter", version: 1, fields: [
+    (name: "offer", kind: Entity), (name: "ask", kind: U32),
+    (name: "want", kind: U32), (name: "bid", kind: U32),
+])

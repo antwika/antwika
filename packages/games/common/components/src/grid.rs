@@ -29,6 +29,21 @@ pub fn covered(slots: &[u32], tiles: ColumnRef<'_>, sizes: ColumnRef<'_>) -> Vec
 /// The four tiles beside a tile: up, right, down, left.
 const STEPS: [(i32, i32); 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
+/// A tile a search has not come to.
+const UNSEEN: u32 = u32::MAX;
+
+/// What a search keeps as it goes: the tile it came to each from, and
+/// the tiles still to look from.
+#[derive(Default)]
+struct Search {
+    came: Vec<u32>,
+    queue: VecDeque<u32>,
+}
+
+thread_local! {
+    static SEARCH: std::cell::RefCell<Search> = std::cell::RefCell::default();
+}
+
 /// A `width` by `height` grid of tiles from (0, 0); tiles outside it are
 /// blocked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,34 +96,111 @@ impl Grid {
         goal: impl Fn((i32, i32)) -> bool,
     ) -> Option<((i32, i32), (i32, i32))> {
         let start = self.index(from)?;
-        let mut came: Vec<Option<(i32, i32)>> = vec![None; self.blocked.len()];
-        came[start] = Some(from);
-        let mut queue = VecDeque::from([from]);
-        while let Some(at) = queue.pop_front() {
+        // The tile each was come to from, by index, kept from search to
+        // search on each thread rather than made anew (D-135).
+        // Taken out while it searches, so a search inside a goal starts
+        // its own.
+        let Search {
+            mut came,
+            mut queue,
+        } = SEARCH.with(|search| std::mem::take(&mut *search.borrow_mut()));
+        let start = u32::try_from(start).ok()?;
+        came.clear();
+        came.resize(self.blocked.len(), UNSEEN);
+        queue.clear();
+        let slot = |index: u32| usize::try_from(index).unwrap_or(usize::MAX);
+        came[slot(start)] = start;
+        queue.push_back(start);
+        let mut found = None;
+        while let Some(index) = queue.pop_front() {
+            let at = self.tile(slot(index));
             if goal(at) {
                 // Back to the tile after the start.
-                let mut first = at;
-                while let Some(previous) = self
-                    .index(first)
-                    .and_then(|index| came[index])
-                    .filter(|&previous| previous != from)
-                {
-                    first = previous;
+                let mut first = index;
+                while first != start && came[slot(first)] != start {
+                    first = came[slot(first)];
                 }
-                return Some((first, at));
+                found = Some((self.tile(slot(first)), at));
+                break;
             }
             for (dx, dy) in STEPS {
                 let next = (at.0.saturating_add(dx), at.1.saturating_add(dy));
-                if let Some(index) = self
+                let open = self
                     .index(next)
-                    .filter(|&index| !self.blocked[index] && came[index].is_none())
-                {
-                    came[index] = Some(at);
-                    queue.push_back(next);
+                    .filter(|&next| !self.blocked[next] && came[next] == UNSEEN);
+                if let Some(next) = open {
+                    came[next] = index;
+                    queue.push_back(u32::try_from(next).unwrap_or(UNSEEN));
                 }
             }
         }
-        None
+        SEARCH.with(|search| *search.borrow_mut() = Search { came, queue });
+        found
+    }
+}
+
+/// The open tiles of a grid in regions, each the tiles a walker can get
+/// between (D-126): to know at once, for many walkers, whether a search
+/// could find anything.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Regions {
+    width: i32,
+    label: Vec<u32>,
+}
+
+impl Regions {
+    /// The region of `tile`, if it is open.
+    #[must_use]
+    pub fn of(&self, tile: (i32, i32)) -> Option<u32> {
+        if tile.0 < 0 || tile.1 < 0 || tile.0 >= self.width {
+            return None;
+        }
+        let at = usize::try_from(tile.1.saturating_mul(self.width).saturating_add(tile.0)).ok()?;
+        self.label
+            .get(at)
+            .copied()
+            .filter(|&label| label != u32::MAX)
+    }
+}
+
+impl Grid {
+    /// Its open tiles in regions, numbered in reading order of their first
+    /// tile.
+    #[must_use]
+    pub fn regions(&self) -> Regions {
+        let mut label = vec![u32::MAX; self.blocked.len()];
+        let mut next = 0;
+        for start in 0..self.blocked.len() {
+            if self.blocked[start] || label[start] != u32::MAX {
+                continue;
+            }
+            label[start] = next;
+            let mut queue = VecDeque::from([self.tile(start)]);
+            while let Some(at) = queue.pop_front() {
+                for (dx, dy) in STEPS {
+                    let step = (at.0.saturating_add(dx), at.1.saturating_add(dy));
+                    if let Some(index) = self
+                        .index(step)
+                        .filter(|&index| !self.blocked[index] && label[index] == u32::MAX)
+                    {
+                        label[index] = next;
+                        queue.push_back(step);
+                    }
+                }
+            }
+            next = next.saturating_add(1);
+        }
+        Regions {
+            width: self.width,
+            label,
+        }
+    }
+
+    /// The tile at `index`.
+    fn tile(&self, index: usize) -> (i32, i32) {
+        let index = i32::try_from(index).unwrap_or(0);
+        let width = self.width.max(1);
+        (index.rem_euclid(width), index.div_euclid(width))
     }
 }
 
@@ -150,6 +242,22 @@ pub fn reached(grid: &Grid, at: (i32, i32), target: (i32, i32)) -> bool {
 #[allow(clippy::arithmetic_side_effects)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_tiles_a_walker_can_get_between_share_a_region() {
+        // A wall down column 2 of a 5 by 3 grid parts left from right.
+        let mut grid = Grid::new(5, 3);
+        for y in 0..3 {
+            grid.set_blocked((2, y), true);
+        }
+        let regions = grid.regions();
+        assert_eq!(regions.of((0, 0)), regions.of((1, 2)));
+        assert_ne!(regions.of((0, 0)), regions.of((4, 1)));
+        assert_eq!(
+            (regions.of((2, 1)), regions.of((-1, 0)), regions.of((5, 0))),
+            (None, None, None)
+        );
+    }
 
     #[test]
     fn sees_within_range_past_nothing_blocked() {

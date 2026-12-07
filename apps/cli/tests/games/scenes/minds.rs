@@ -1,0 +1,375 @@
+//! What dwarves feel, know and tell one another (D-82, D-92).
+
+use super::*;
+
+impl Scene {
+    /// The scene with the dwarf `id` in the mood `level`.
+    fn minds_mood(self, id: &str, level: i32) -> Self {
+        let line = self.line(id).to_string();
+        let mood = format!(r#""Mood": {{"level": Int({level})}}"#);
+        Self(
+            self.0
+                .replacen(&line, &line.replacen(r#""Mood": {}"#, &mood, 1), 1),
+        )
+    }
+
+    /// The scene with the dwarf `who` thinking `warmth` of the dwarf
+    /// `whom`, its regard the world's last entity.
+    pub(super) fn minds_regard(self, who: &str, whom: &str, warmth: i32) -> Self {
+        let regard = format!(
+            r#"        (id: "{who}-regards-{whom}", components: {{"Regard": {{"who": Signal(Entity("{who}")), "whom": Signal(Entity("{whom}")), "warmth": Int({warmth})}}}}),"#
+        );
+        let end = self.0.find("\n    ],").unwrap() + 1;
+        Self(format!("{}{regard}\n{}", &self.0[..end], &self.0[end..]))
+    }
+
+    /// The scene with the thing `id` attached to `to` as `how`, or loose
+    /// for no `to`.
+    fn minds_attach(self, id: &str, to: Option<&str>, how: u32) -> Self {
+        let line = self.line(id).to_string();
+        let from = line.find(r#""Attached": {"#).unwrap();
+        let end = from + line[from..].find('}').unwrap() + 1;
+        let to = to.map_or("Signal(None)".to_string(), |to| {
+            format!(r#"Signal(Entity("{to}"))"#)
+        });
+        let attached = format!(r#""Attached": {{"to": {to}, "how": Int({how})}}"#);
+        let changed = format!("{}{attached}{}", &line[..from], &line[end..]);
+        Self(self.0.replacen(&line, &changed, 1))
+    }
+
+    /// The scene played for `ticks`, `each` shown the world every tick.
+    fn minds_watch(&self, ticks: u64, mut each: impl FnMut(&World)) -> World {
+        let (mut world, schedule) = start("colony", Some(&self.0));
+        for _ in 0..ticks {
+            world = run(world, &schedule, vec![], 1);
+            each(&world);
+        }
+        world
+    }
+}
+
+/// The mood of the dwarf `id`.
+fn mood(world: &World, scene: &Scene, id: &str) -> i32 {
+    value(world, "Mood", scene.slot(id)).unwrap()[0] as i32
+}
+
+/// The tile the dwarf `slot` stands on.
+fn standing(world: &World, slot: u32) -> (i32, i32) {
+    let walker = value(world, "Walker", slot).unwrap();
+    (walker[0] as i32, walker[1] as i32)
+}
+
+/// How warmly `who` thinks of `whom`, nothing if it never thought of it.
+fn warmth(world: &World, who: u32, whom: u32) -> Option<i32> {
+    values(world, "Regard")
+        .into_iter()
+        .find(|(_, regard)| regard[0] == who && regard[2] == whom)
+        .map(|(_, regard)| regard[4] as i32)
+}
+
+/// Whether `who` has a note of the kind `what` with `other`.
+fn noted(world: &World, who: u32, what: u32, other: u32) -> bool {
+    values(world, "Note")
+        .iter()
+        .any(|(_, note)| note[0] == who && note[2] == what && note[3] == other)
+}
+
+#[test]
+fn a_lazy_dwarf_goes_to_bed_sooner() {
+    // A dwarf two fifths tired, a bed beside it.
+    let scene = Scene::new("minds-bed");
+    let dwarf = scene.slot("dwarf-0");
+    let asleep = |scene: &Scene| value(&scene.play(120), "Rest", dwarf).unwrap()[2] == 1;
+    // A: even-tempered, it digs on.
+    assert!(!asleep(&scene));
+    // B: twice as slothful, it goes to bed.
+    assert!(asleep(&scene.clone().with(
+        "dwarf-0",
+        "Temper",
+        "sloth",
+        "Int(1400)"
+    )));
+}
+
+#[test]
+fn dwarves_digging_side_by_side_warm_to_each_other() {
+    // Two dwarves side by side, a pool two tiles off.
+    let scene = Scene::new("minds-pool");
+    let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let warmed =
+        |scene: &Scene| warmth(&scene.play(60), first, second).is_some_and(|warmth| warmth > 10);
+    // A: both dig, and the first warms to the second, more than a
+    // moment's worth.
+    assert!(warmed(&scene));
+    // B: the second is thirsty and goes to drink, and the first does not.
+    assert!(!warmed(
+        &scene.clone().with("dwarf-1", "Water", "amount", "Int(400)")
+    ));
+}
+
+#[test]
+fn hardship_sours_a_mood() {
+    // A dwarf alone, with no bed.
+    let scene = Scene::new("minds-one");
+    let soured = |scene: &Scene| mood(&scene.play(300), scene, "dwarf-0");
+    // A: rested, its mood stays even.
+    assert_eq!(soured(&scene), 0);
+    // B: worn out, with nowhere to sleep, it sours.
+    assert!(soured(&scene.clone().with("dwarf-0", "Rest", "amount", "Int(300)")) < 0);
+}
+
+#[test]
+fn a_face_shows_its_dwarfs_mood() {
+    // A dwarf alone.
+    let scene = Scene::new("minds-one");
+    let face = scene.slot("dwarf-0-face");
+    let look = |scene: &Scene| value(&scene.play(1), "Face", face).unwrap()[0];
+    // A: even, an even face.
+    assert_eq!(look(&scene), 2);
+    // B: content, a content face.
+    assert_eq!(look(&scene.clone().minds_mood("dwarf-0", 900)), 4);
+}
+
+#[test]
+fn a_heart_shows_over_a_dwarf_beside_one_it_is_fond_of() {
+    // Two dwarves side by side, the first thinking well of the second.
+    let scene = Scene::new("minds-pair");
+    let heart = scene.slot("dwarf-0-fond");
+    let hidden = |warmth: i32| {
+        let scene = scene.clone().minds_regard("dwarf-0", "dwarf-1", warmth);
+        value(&scene.play(1), "Hide", heart).unwrap()[0] == 1
+    };
+    // A: fond of it, the heart shows.
+    assert!(!hidden(200));
+    // B: only a little warm to it, it does not.
+    assert!(hidden(50));
+}
+
+#[test]
+fn a_lonely_dwarf_talks_with_another() {
+    // Two dwarves side by side.
+    let scene = Scene::new("minds-pair");
+    let second = scene.slot("dwarf-1");
+    let talked = |scene: &Scene| {
+        let mut heard = false;
+        scene.minds_watch(60, |world| {
+            heard |= values(world, "Heard")
+                .iter()
+                .any(|(_, heard)| heard[0] == second && heard[4] == CHAT_TOPIC);
+        });
+        heard
+    };
+    // A: the first wants for nothing, and they only dig.
+    assert!(!talked(&scene));
+    // B: the first is lonely, and talks to the second.
+    assert!(talked(
+        &scene
+            .clone()
+            .with("dwarf-0", "Chatter", "company", "Int(0)")
+    ));
+}
+
+#[test]
+fn a_dwarf_tells_another_where_food_lies_that_it_cannot_see() {
+    // The first dwarf sees a mushroom up a side passage; the second, in
+    // earshot, does not.
+    let scene = Scene::new("minds-tell");
+    let (first, second, mushroom) = (
+        scene.slot("dwarf-0"),
+        scene.slot("dwarf-1"),
+        scene.slot("mushroom-0"),
+    );
+    let told = |scene: &Scene| {
+        values(&scene.play(40), "Recall")
+            .iter()
+            .any(|(_, recall)| recall[0] == second && recall[2] == mushroom && recall[13] == first)
+    };
+    // A: a mushroom, and the first tells the second where it lies.
+    assert!(told(&scene));
+    // B: a stone instead, which nobody eats, and it tells nothing.
+    assert!(!told(&scene.clone().with(
+        "mushroom-0",
+        "Stack",
+        "kind",
+        "Int(6)"
+    )));
+}
+
+#[test]
+fn a_dwarf_whose_heart_breaks_says_nothing() {
+    // The first dwarf sees a mushroom the second, in earshot, does not.
+    let scene = Scene::new("minds-tell");
+    let first = scene.slot("dwarf-0");
+    let said = |scene: &Scene| {
+        let mut said = false;
+        scene.minds_watch(40, |world| {
+            said |= values(world, "Utterance")
+                .iter()
+                .any(|(_, words)| words[0] == first);
+        });
+        said
+    };
+    // A: alive, it tells of the mushroom.
+    assert!(said(&scene));
+    // B: its heart broken, it is dead, and silent.
+    assert!(!said(&scene.clone().with(
+        "dwarf-0-heart",
+        "Health",
+        "amount",
+        "Int(0)"
+    )));
+}
+
+#[test]
+fn a_dwarf_whose_heart_breaks_lies_where_it_fell() {
+    // The first dwarf hungry, a mushroom in sight two tiles up.
+    let scene = Scene::new("minds-tell").with("dwarf-0", "Energy", "amount", "Int(600)");
+    let (first, mushroom) = (scene.slot("dwarf-0"), scene.slot("mushroom-0"));
+    let went = |scene: &Scene| {
+        let world = scene.play(120);
+        (
+            standing(&world, first) != standing(&scene.play(0), first),
+            value(&world, "Stack", mushroom).is_some(),
+        )
+    };
+    // A: alive, it goes and eats the mushroom.
+    assert_eq!(went(&scene), (true, false));
+    // B: its heart broken, it stays where it fell, and the mushroom too.
+    assert_eq!(
+        went(
+            &scene
+                .clone()
+                .with("dwarf-0-heart", "Health", "amount", "Int(0)")
+        ),
+        (false, true)
+    );
+}
+
+#[test]
+fn a_dwarf_that_sees_another_die_grieves() {
+    // Two dwarves side by side.
+    let scene = Scene::new("minds-pair");
+    let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let grief = |scene: &Scene| {
+        let world = scene.play(60);
+        (
+            noted(&world, second, 8, first),
+            mood(&world, scene, "dwarf-1") < 0,
+        )
+    };
+    // A: the first alive, the second digs on unmoved.
+    assert_eq!(grief(&scene), (false, false));
+    // B: the first's heart broken, the second grieves, and its mood falls.
+    assert_eq!(
+        grief(
+            &scene
+                .clone()
+                .with("dwarf-0-heart", "Health", "amount", "Int(0)")
+        ),
+        (true, true)
+    );
+}
+
+#[test]
+fn a_miserable_dwarf_shoves_another_and_is_thought_the_worse_of() {
+    // Two dwarves side by side.
+    let scene = Scene::new("minds-pair");
+    let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let shoved = |scene: &Scene| {
+        let world = scene.play(90);
+        (
+            noted(&world, first, 7, second),
+            warmth(&world, first, second).is_some_and(|warmth| warmth < 0),
+        )
+    };
+    // A: the second even, nobody is shoved.
+    assert_eq!(shoved(&scene), (false, false));
+    // B: the second miserable, it shoves the first, which thinks the
+    // worse of it.
+    assert_eq!(
+        shoved(&scene.clone().minds_mood("dwarf-1", -900)),
+        (true, true)
+    );
+}
+
+#[test]
+fn a_dwarf_that_cannot_find_its_pick_searches_where_it_last_held_it() {
+    // A dwarf, its pick no longer in its hand, the stall out of its sight.
+    let scene = Scene::new("minds-pick");
+    let (dwarf, pick, hand) = (
+        scene.slot("dwarf-0"),
+        scene.slot("pick-0"),
+        scene.slot("dwarf-0-hand-1"),
+    );
+    let start = standing(&scene.play(0), dwarf);
+    let search = |scene: &Scene| {
+        let (mut moved, mut strayed) = (false, false);
+        let world = scene.minds_watch(300, |world| {
+            let (x, y) = standing(world, dwarf);
+            moved |= (x, y) != start;
+            strayed |= (x - start.0).abs() > 1 || (y - start.1).abs() > 1;
+        });
+        let gone = values(&world, "Recall")
+            .iter()
+            .any(|(_, recall)| recall[0] == dwarf && recall[2] == pick && recall[11] == 1);
+        (
+            value(&world, "Attached", pick).unwrap()[0] == hand,
+            gone,
+            moved,
+            strayed,
+        )
+    };
+    // A: dropped at its feet, it takes it up again and digs off.
+    assert_eq!(
+        search(&scene.clone().minds_attach("pick-0", None, 0)),
+        (true, false, true, true)
+    );
+    // B: put away in the larder, where it cannot see it, it knows it gone,
+    // never finds it, and keeps looking round where it last held it, from
+    // tile to tile but never further.
+    assert_eq!(
+        search(&scene.clone().minds_attach("pick-0", Some("larder"), 3)),
+        (false, true, true, false)
+    );
+}
+
+#[test]
+fn a_dwarf_that_lost_its_pick_but_carries_another_digs_with_that_one() {
+    // As above, its pick put away in the larder, out of its sight, and a
+    // second pick in its pack. A pick it knows gone ranks below one it
+    // carries (D-210): it takes the second and digs off, beyond the tiles
+    // round where it last held the first. Before, the pick it remembered
+    // as its own outranked the one it carried: in this iteration's run
+    // the opener, hanging its pick on its belt to fetch blocks at the
+    // mason's store, took it for lost each time, went looking for it,
+    // took it up again, and went back for the blocks, for an hour.
+    let scene = Scene::new("minds-pick").minds_attach("pick-0", Some("larder"), 3);
+    let strays = |scene: &Scene| {
+        let dwarf = scene.slot("dwarf-0");
+        let start = standing(&scene.play(0), dwarf);
+        let mut strayed = false;
+        scene.minds_watch(300, |world| {
+            let (x, y) = standing(world, dwarf);
+            strayed |= (x - start.0).abs() > 1 || (y - start.1).abs() > 1;
+        });
+        strayed
+    };
+    // The coins in its pack made a pick.
+    let spare = scene
+        .clone()
+        .with(
+            "coin-0",
+            "Stack",
+            "kind",
+            &format!("Int({})", kind_number("pick")),
+        )
+        .with("coin-0", "Stack", "count", "Int(1)");
+    assert!(!strays(&scene), "only looking round for the lost pick");
+    assert!(strays(&spare), "digging off with the one it carries");
+    let world = spare.play(300);
+    assert_eq!(
+        value(&world, "Attached", spare.slot("coin-0")).unwrap()[0],
+        spare.slot("dwarf-0-hand-1"),
+        "the pick it carried, in hand"
+    );
+}

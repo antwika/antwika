@@ -1,0 +1,11 @@
+// A room (D-168), on an entity of its own, that the society system finds
+// and keeps: floor walled in all round by rock and doors, known by its
+// first `door`; on level `z`, the box round it from `x0`, `y0` to `x1`,
+// `y1`, its floor `tiles`, and what it is `worth`: its floor, and the
+// worth of all that lies in it. Whose it is, is its door's Owner; who
+// rents it, its door's Lease (D-169).
+(name: "Room", version: 1, fields: [
+    (name: "door", kind: Entity), (name: "z", kind: I32),
+    (name: "x0", kind: I32), (name: "y0", kind: I32), (name: "x1", kind: I32), (name: "y1", kind: I32),
+    (name: "tiles", kind: U32), (name: "worth", kind: U32),
+])

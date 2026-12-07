@@ -4,19 +4,27 @@
 //! body with a working ear within `hearing` tiles of the speaker, every
 //! way, where nothing blocks the sound: neither rock nor anything solid,
 //! nor a floor, as for sight. Each who hears it keeps a Heard of it for
-//! `remember` ticks; the Utterance itself lingers `linger` ticks, to be
-//! seen, and is gone.
+//! `remember` ticks, and, if `keep` is set, only so many, the newest,
+//! but for cries for help (D-126); the Utterance itself lingers `linger`
+//! ticks, to be seen, and is gone.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
-use common_components::hold::{Links, lives, works};
+use antwika_domain::cores::side_by_side;
+use common_components::hold::{Links, Living, works};
 use common_components::places::Places;
 use common_components::rules::entity;
+use common_components::speech::HELP;
 use common_components::terrain::{Spot, Terrain};
 use common_components::{Heard, Tile, Utterance, Walker};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// The hear kernel. Settings: `hearing`, `linger` and `remember`.
+/// A slot as an index; a slot, 32 bits, always fits.
+fn at(slot: u32) -> usize {
+    usize::try_from(slot).unwrap_or_default()
+}
+
+/// The hear kernel. Settings: `hearing`, `linger`, `remember` and `keep`.
 pub struct Hear;
 
 antwika_abi::reads! {
@@ -52,6 +60,7 @@ impl CpuKernel for Hear {
             setting("linger", 60),
             setting("remember", 600),
         );
+        let keep = usize::try_from(setting("keep", 0)).unwrap_or(0);
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let HearReads {
             utterance: utterances,
@@ -84,47 +93,70 @@ impl CpuKernel for Hear {
         };
         // Who hears: bodies with an ear that works.
         let vitals = reading.vital;
+        let living = Living::shared(kernel.frame(), &links, healths, vitals);
         let listeners: BTreeSet<u32> = ears
             .slots
             .iter()
             .filter(|&&ear| works(&links, healths, ear))
             .filter_map(|&ear| links.body(ear))
             // The dead hear nothing (D-95).
-            .filter(|&body| lives(&links, healths, vitals, body))
+            .filter(|&body| living.lives(body))
             .collect();
+        let listening = places.only(|slot| listeners.contains(&slot));
         let mut commands = Vec::new();
-        let said = utterances
+        // How many sayings each listener has heard this tick, by slot: no
+        // more than it keeps are spawned, but cries for help, which it
+        // always keeps (D-135, D-136).
+        let size = listeners
+            .last()
+            .map_or(0, |&last| at(last).saturating_add(1));
+        let mut heard_now: Vec<usize> = vec![0; size];
+        let said: Vec<(u32, &[u32])> = utterances
             .slots
             .iter()
-            .zip(utterances.values.chunks(Utterance::WORDS));
-        for (&slot, words) in said {
+            .copied()
+            .zip(utterances.values.chunks(Utterance::WORDS))
+            .collect();
+        // Only the listeners in the areas round the speaker can hear
+        // (D-99), in slot order: asked for every saying side by side
+        // (D-136).
+        let near_each = side_by_side(&said, 16, |&(slot, words)| {
+            let utterance = Utterance::read(words);
+            let from = spot(utterance.speaker.slot).or_else(|| spot(slot));
+            let fresh = tick.wrapping_sub(utterance.said) == 1;
+            from.filter(|_| fresh)
+                .map(|from| listening.near(from, hearing))
+                .unwrap_or_default()
+        });
+        for ((slot, words), nearby) in said.into_iter().zip(near_each) {
             let utterance = Utterance::read(words);
             let from = spot(utterance.speaker.slot).or_else(|| spot(slot));
             let ago = tick.wrapping_sub(utterance.said);
-            let fresh = ago == 1;
-            // Only those in the areas round the speaker can hear (D-99).
-            let nearby: BTreeSet<u32> = from
-                .filter(|_| fresh)
-                .map(|from| {
-                    places
-                        .near(from, hearing)
-                        .into_iter()
-                        .map(|(slot, _)| slot)
-                        .collect()
-                })
-                .unwrap_or_default();
-            for &body in listeners.iter().filter(|body| nearby.contains(body)) {
+            let always = utterance.topic == HELP || keep == 0;
+            for (body, _) in nearby {
+                // One who has heard all it keeps this tick spawns nothing
+                // more but cries for help: not worth asking whether it
+                // hears (D-136).
+                let full = || heard_now.get(at(body)).is_some_and(|&count| count >= keep);
+                if body == utterance.speaker.slot || (!always && full()) {
+                    continue;
+                }
                 let near = |at: Spot, from: Spot| {
                     at.0.abs_diff(from.0) <= hearing
                         && at.1.abs_diff(from.1) <= hearing
                         && at.2.abs_diff(from.2) <= hearing
                         && terrain.sees(from, at)
                 };
-                let hears = body != utterance.speaker.slot
-                    && spot(body)
-                        .zip(from)
-                        .is_some_and(|(at, from)| near(at, from));
-                if hears {
+                let hears = spot(body)
+                    .zip(from)
+                    .is_some_and(|(at, from)| near(at, from));
+                // Counted only once heard.
+                let mut room = || {
+                    let count = &mut heard_now[at(body)];
+                    *count = count.saturating_add(1);
+                    *count <= keep
+                };
+                if hears && (always || room()) {
                     let heard = Heard {
                         who: entity(generations, body),
                         speaker: utterance.speaker,
@@ -149,10 +181,26 @@ impl CpuKernel for Hear {
         let Some(HearWrites { heard: heards, .. }) = HearWrites::of(kernel) else {
             return Err(1);
         };
+        // Each listener's sayings it may forget, newest first.
+        let mut kept: BTreeMap<u32, Vec<(std::cmp::Reverse<u32>, u32)>> = BTreeMap::new();
         for (slot, words) in heards.entries() {
-            if tick.wrapping_sub(Heard::read(words).said) > remember {
+            let heard = Heard::read(words);
+            if tick.wrapping_sub(heard.said) > remember {
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
+            } else if heard.topic != HELP {
+                kept.entry(heard.who.slot)
+                    .or_default()
+                    .push((std::cmp::Reverse(heard.said), slot));
             }
+        }
+        for mut sayings in kept.into_values().filter(|_| keep > 0) {
+            sayings.sort_unstable();
+            commands.extend(
+                sayings
+                    .into_iter()
+                    .skip(keep)
+                    .map(|(_, slot)| PluginCommand::Despawn(entity(generations, slot))),
+            );
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
@@ -177,7 +225,8 @@ mod tests {
         // Body 0 at (2, 2) said utterance 20 last tick; it said 21 long
         // ago. Body 1 at (4, 2) hears with ear 11; body 2 at (2, 9) is too
         // far; body 3 at (3, 2) has only a broken ear 13; body 4 at
-        // (2, 5) is behind the solid thing 9 at (2, 4).
+        // (2, 5) is behind the solid thing 9 at (2, 4); body 5, which does
+        // not walk, stands on its tile at (2, 1) and hears with ear 15.
         let walker = |x, y| {
             Walker {
                 x,
@@ -207,7 +256,17 @@ mod tests {
                 Utterance::WORDS as u32,
                 &[(20, &said(u32::MAX)), (21, &said(u32::MAX - 100))],
             ),
-            column(0, &[(10, &[]), (11, &[]), (12, &[]), (13, &[]), (14, &[])]),
+            column(
+                0,
+                &[
+                    (10, &[]),
+                    (11, &[]),
+                    (12, &[]),
+                    (13, &[]),
+                    (14, &[]),
+                    (15, &[]),
+                ],
+            ),
             column(
                 Attached::WORDS as u32,
                 &[
@@ -216,6 +275,7 @@ mod tests {
                     (12, &link(2)),
                     (13, &link(3)),
                     (14, &link(4)),
+                    (15, &link(5)),
                 ],
             ),
             column(
@@ -228,7 +288,13 @@ mod tests {
                     (4, &walker(2, 5)),
                 ],
             ),
-            column(Tile::WORDS as u32, &[(9, &Tile::at(2, 4).to_words())]),
+            column(
+                Tile::WORDS as u32,
+                &[
+                    (5, &Tile::at(2, 1).to_words()),
+                    (9, &Tile::at(2, 4).to_words()),
+                ],
+            ),
             column(0, &[]),
             column(0, &[]),
             column(Solid::WORDS as u32, &[(9, &[])]),
@@ -264,9 +330,9 @@ mod tests {
                 _ => None,
             })
             .collect();
-        // Only body 1 hears; the speaker does not hear itself, and the old
-        // one is not heard again.
-        assert_eq!(heard, vec![1]);
+        // Only bodies 1 and 5 hear; the speaker does not hear itself, and
+        // the old one is not heard again.
+        assert_eq!(heard, vec![1, 5]);
         let gone: Vec<u32> = commands
             .iter()
             .filter_map(|command| match command {
@@ -275,5 +341,49 @@ mod tests {
             })
             .collect();
         assert_eq!(gone, vec![21, 30]);
+    }
+
+    #[test]
+    fn a_listener_keeps_only_its_newest_sayings_but_cries_for_help() {
+        // Listener 5 heard sayings 30, 31 and 32, newest last, and a cry
+        // for help, 33, before them all; it keeps one.
+        let heard = |said, topic| {
+            Heard {
+                who: Entity::new(5, 0),
+                said,
+                topic,
+                ..Heard::default()
+            }
+            .to_words()
+        };
+        let reads: Vec<_> = [
+            Utterance::WORDS,
+            0,
+            Attached::WORDS,
+            Walker::WORDS,
+            Tile::WORDS,
+            0,
+            0,
+            Solid::WORDS,
+            Size::WORDS,
+            Health::WORDS,
+            0,
+        ]
+        .into_iter()
+        .map(|words| column(words as u32, &[]))
+        .collect();
+        let mut writes = [column(
+            Heard::WORDS as u32,
+            &[
+                (30, &heard(u32::MAX - 3, 1)),
+                (31, &heard(u32::MAX - 2, 1)),
+                (32, &heard(u32::MAX - 1, 1)),
+                (33, &heard(u32::MAX - 4, HELP)),
+            ],
+        )];
+        let config = BTreeMap::from([("keep".to_string(), 1)]);
+        let commands =
+            run_system(system("hear").as_ref(), &reads, &mut writes, 40, &config).unwrap();
+        assert_eq!(antwika_test_kit::despawned(&commands), vec![31, 30]);
     }
 }

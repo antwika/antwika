@@ -1,0 +1,8 @@
+// A dwarf by the hearth, in rock.
+(
+    about: "A dwarf by the hearth, in rock.",
+    map: [
+        "Wd",
+    ],
+    workshops: [3],
+)

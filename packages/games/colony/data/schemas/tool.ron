@@ -1,0 +1,5 @@
+// What a kind of thing is as a tool (D-137), on the kind's entity in the
+// colony's catalogue: a dwarf carrying one works at the workshop of
+// number `workshop` at `speed` hundredths of its pace with bare hands,
+// with the best it carries.
+(name: "Tool", version: 1, fields: [(name: "workshop", kind: U32), (name: "speed", kind: U32)])

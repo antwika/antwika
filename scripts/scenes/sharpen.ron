@@ -1,0 +1,12 @@
+// A miner by a forge, with the colony's whole catalogue (D-195).
+(
+    about: "A miner by a forge, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "Wd....",
+        "......",
+    ],
+    dwarves: [(role: "miner")],
+    workshops: [0],
+    catalogue: "all",
+)

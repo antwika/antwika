@@ -1,0 +1,9 @@
+// The trader's stall, and nobody to buy.
+(
+    about: "The trader's stall, and nobody to buy.",
+    map: [
+        "###",
+        "#M#",
+        "###",
+    ],
+)

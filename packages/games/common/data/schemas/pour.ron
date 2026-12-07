@@ -1,0 +1,6 @@
+// What a thing is asked to pour out this tick (D-219): its water, sip by
+// sip, `into` the thing named, beside it, or into the earth from
+// anywhere it is let; or, `floor`, onto the floor under it, as a
+// puddle. None, and not the floor, not to. A mop wrung out, wet feet
+// wiped. Only the water system moves the water.
+(name: "Pour", version: 1, fields: [(name: "into", kind: Entity), (name: "floor", kind: Bool)])

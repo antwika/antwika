@@ -14,6 +14,7 @@ pub mod atlas;
 pub mod chronicle;
 pub mod grid;
 pub mod hold;
+pub mod kinds;
 pub mod nav;
 pub mod places;
 pub mod rules;

@@ -1,0 +1,5 @@
+// What a kind of food is (D-109), on the kind's entity in the colony's
+// catalogue: a new one holds at most `energy` and grows by `grow` a tick
+// from the earth until full (D-79). A dwarf eats any thing of an edible
+// kind it holds in its mouth.
+(name: "Edible", version: 1, fields: [(name: "energy", kind: U32), (name: "grow", kind: U32)])

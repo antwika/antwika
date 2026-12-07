@@ -1,0 +1,7 @@
+// Water on the bare feet of the body it is `on` (D-218): soaked up where
+// it stepped in a puddle, its Water what it holds. It is no thing the
+// body carries, and has no Attached: nothing else takes it for one. The
+// water system makes one as a bare foot steps in water, leaves a little
+// of it on each dry tile stepped on, lets it dry into the earth, and
+// takes it away once dry; a dwarf may wipe it off.
+(name: "Film", version: 1, fields: [(name: "on", kind: Entity)])

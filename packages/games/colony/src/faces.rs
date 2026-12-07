@@ -59,20 +59,26 @@ impl CpuKernel for Faces {
             }
             .write(words);
         }
+        // Whom each body is fond of, filed by body once a run, not
+        // searched for each part (D-135).
+        let mut fond_of: std::collections::BTreeMap<u32, Vec<u32>> =
+            std::collections::BTreeMap::new();
+        for regard in regards.values.chunks(Regard::WORDS).map(Regard::read) {
+            if regard.warmth >= mind::FOND {
+                fond_of
+                    .entry(regard.who.slot)
+                    .or_default()
+                    .push(regard.whom.slot);
+            }
+        }
         for (part, words) in hides.entries() {
             let body = links.body(part).filter(|_| fonds.get(part).is_some());
             let near_friend = body.is_some_and(|body| {
-                regards
-                    .values
-                    .chunks(Regard::WORDS)
-                    .map(Regard::read)
-                    .any(|regard| {
-                        regard.who.slot == body
-                            && regard.warmth >= mind::FOND
-                            && at(body)
-                                .zip(at(regard.whom.slot))
-                                .is_some_and(|(a, b)| near(a, b))
-                    })
+                fond_of
+                    .get(&body)
+                    .into_iter()
+                    .flatten()
+                    .any(|&whom| at(body).zip(at(whom)).is_some_and(|(a, b)| near(a, b)))
             });
             Hide {
                 hidden: !near_friend,

@@ -1,0 +1,134 @@
+// The words the colony's minds are written in (D-117): the tasks a rule
+// offers, the sets of places it offers them at, what a mind senses of
+// itself and of a place, the settings it may read, what a hand may be
+// holding, what a hand does and to what, and the operations of the
+// compiled expressions. The colony's build reads this into constants;
+// `scripts/worlds.py` reads it to compile each species' minds (D-157). Order is meaning:
+// a word's number is its place in its list.
+(
+    // The tasks are in `tasks.ron`, with what each is (D-156).
+    // The places only the grown weigh: a child does no work (D-145).
+    grown_places: [
+        "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
+        "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
+        "puddles",
+    ],
+    places: [
+        "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
+        "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter", "wares", "deals",
+        "pastimes", "games", "sights", "charges", "trees", "coffer", "payees", "chests", "loot", "accused", "mason",
+        // A load out of its own full pack (D-188).
+        "unload",
+        // Water lying on the floor, to mop up (D-219).
+        "puddles",
+    ],
+    // What `tasks` senses of a dwarf; what it makes of them, its minds file
+    // says, in senses of its own.
+    sensors: [
+        "work_drive", "care_drive", "mood", "water_held", "water_held_most", "fed", "fed_most",
+        "rested", "rested_most", "company", "company_most", "sloth",
+        "thrift", "has_mouth", "has_worker", "food_in_hand", "mushrooms_known", "task",
+        "arrived", "at_stall", "buying", "paid", "agreed", "pick_near", "pick_far", "eating",
+        "mouth_free",
+        "beside_patient", "carry_room", "ballast", "hauling", "fetching",
+        "setting_stool", "can_take", "fetch_count", "body_water", "body_water_most",
+        "skin_water", "at_store", "wares", "owed_me", "block_in_hand", "delivering", "to_store", "can_mine",
+        "goods_owed", "leisure", "leisure_most", "mine_suits", "belt_room", "reserve", "food_carried",
+        "drink_carried", "logs_wanted",
+        // Its account with the treasury (D-164): what it owes the colony,
+        // the coins it has to pay with, whether it is the treasurer, at
+        // the coffer, and beside the dwarf it pays.
+        "dues", "coins", "treasurer", "at_coffer", "beside_payee",
+        // Coins in its working hand, which go into its purse unless it
+        // pays with them or carries them for the colony.
+        "coin_in_hand",
+        // A thing to wear where it wears nothing yet, in hand or in its
+        // pack, and a hand to put it on with (D-166).
+        "dressing",
+        // The things of its own it carries and has no use for now, to
+        // put away in a chest (D-167).
+        "keepsakes",
+        // What would come of a theft (D-170): how many see it now, the
+        // odds in thousandths the colony's judge convicts a thief, by
+        // its thefts and convictions, and the fine, in thousandths of
+        // what was stolen; and whether it is the judge.
+        "watched", "caught_odds", "fine", "judge",
+        // Stone blocks it carries and is not building with (D-175).
+        "spare_blocks",
+        // The water in the mop it carries, and the room left in it; none
+        // with no mop (D-219). The water on its feet, in its boots or on
+        // its bare feet (D-218); whether it is on the surface, outside,
+        // where the earth takes water poured on it; and the grams it
+        // carries, which a slip falls the harder for (D-217, D-220).
+        "mop_water", "mop_room", "feet_wet", "outside", "load",
+    ],
+    place_sensors: [
+        "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
+        "noticed", "warmth", "edible", "cheer", "worth", "suits", "joy", "juice",
+        // What it makes of the thing as its nature has it (D-162): 1 the
+        // food it relishes, the pastime it loves, the work it has a knack
+        // for; -1 the food it loathes, the work it fumbles; 0 else.
+        "liking",
+        // How blunt the pick it digs with is, past half worn through, in
+        // thousandths of the rest of its life, at a recipe that would
+        // mend it; 0 elsewhere (D-203).
+        "blunt",
+        // The room left in a pool, to wring a mop into (D-219).
+        "room",
+    ],
+    // Where `tasks` finds the simple sets of places `places.ron` declares
+    // (D-159): what offers to be one of the set (D-161), and the food a
+    // mind knows of below and on the surface.
+    // And the puddles lying on the floor (D-219).
+    sources: ["offered", "cave_food", "surface_food", "puddles"],
+    settings: [
+        "inertia", "wet", "craft_eager", "unload_room", "role_bonus", "haul_eager", "thirst_urge",
+        "hunger_urge", "social_urge",
+    ],
+    // What a dwarf does best (D-124), and the trades of the workshops the
+    // colony grew (D-137); a dwarf holds any of them at once, and the
+    // manager sees that the colony has hands enough for each (D-152).
+    // Where on its body a dwarf wears what it wears (D-166): one thing on
+    // each.
+    worn_on: [
+        "head", "ears", "neck", "shoulders", "breast", "torso", "front", "waist", "hands",
+        "wrists", "fingers", "feet",
+    ],
+    // The kinds of creature with a mind, each with its own in
+    // `data/minds/<species>.ron` (D-157).
+    species: ["dwarf", "goat"],
+    // The roles that pass only to an heir, when their holder dies, and
+    // are never taken up nor dropped as the colony's calls ask (D-152).
+    heirs: ["architect", "trader"],
+    roles: [
+        "miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier",
+        "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe",
+        "trader", "manager", "woodcutter",
+    ],
+    // What a habit drives: the hand that works, any as able as another
+    // (D-174), the mouth, the waterskin, or the whole body; the mop it
+    // carries (D-219), and the water on its feet, its boots' or its bare
+    // feet's (D-218).
+    parts: ["worker", "mouth", "skin", "body", "mop", "feet"],
+    holdings: [
+        "always", "empty", "any", "coin", "edible", "pick", "gathered", "block", "ware",
+        "bed", "load", "bought", "goods", "tool", "garb", "keepsake", "loot",
+    ],
+    // To pour out what it holds (D-219), and, of the body, to step round
+    // floor wetter than its `count` (D-220).
+    acts: ["idle", "down", "put", "take", "hold_out", "drink", "lie", "pour", "shun"],
+    objects: [
+        "nothing", "mouth", "patient_mouth", "till", "purse", "pack", "mushroom_here",
+        "mushroom_target", "ballast", "wallet", "nearest_stuff", "store_blocks",
+        "stool", "pick", "pool_target", "skin", "store_food", "ware", "bed", "load", "load_store",
+        "seller_purse", "goods", "seller_pack", "belt", "pack_food", "pack_drink",
+        "coffer", "coffer_coins", "payee_purse", "garb", "body", "chest", "keepsake", "loot", "mason_store", "pack_blocks",
+        // The puddle where it is going, the floor under it, and the earth,
+        // anywhere (D-219).
+        "puddle_target", "floor", "earth",
+    ],
+    ops: [
+        "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",
+        "less", "at_least", "same", "both", "either", "not",
+    ],
+)

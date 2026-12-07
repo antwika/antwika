@@ -395,3 +395,69 @@ fn systems_run_every_so_many_ticks_and_rest_in_between() {
     // The tally kept its count between its runs at ticks 0, 2 and 4.
     assert_eq!(world.set(1).unwrap().values(), &[13]);
 }
+
+#[test]
+fn a_timed_tick_counts_each_system_and_the_commands_and_does_as_a_tick_does() {
+    let world = world(3, vec![config("count", Placement::Cpu, Threads::Auto)]);
+    let schedule = schedule(&world);
+    let mut timed = world.clone();
+    let mut timings = Timings::default();
+    tick_timed(&mut timed, &schedule, None, &mut timings).unwrap();
+    tick_timed(&mut timed, &schedule, None, &mut timings).unwrap();
+    assert_eq!(
+        timed,
+        run_tick(
+            &run_tick(&world, &schedule, None).unwrap().world,
+            &schedule,
+            None
+        )
+        .unwrap()
+        .world
+    );
+    let ranked = timings.ranked();
+    let runs = |name: &str| {
+        ranked
+            .iter()
+            .find(|(at, ..)| *at == name)
+            .map(|&(_, _, runs)| runs)
+    };
+    assert_eq!(
+        (runs("count"), runs("(commands)"), runs("(conserve)")),
+        (Some(2), Some(2), Some(2))
+    );
+}
+
+#[test]
+fn systems_run_side_by_side_come_out_as_one_by_one() {
+    let world = world(
+        8,
+        vec![
+            config("count", Placement::Cpu, Threads::Auto),
+            config("copy", Placement::Cpu, Threads::Auto),
+        ],
+    );
+    let alone = schedule(&world);
+    let together = schedule(&world).with_parallel_from(0);
+    let mut one = world.clone();
+    let mut other = world;
+    for _ in 0..3 {
+        tick(&mut one, &alone, None).unwrap();
+        tick(&mut other, &together, None).unwrap();
+    }
+    assert_eq!(one, other);
+}
+
+#[test]
+fn a_system_that_names_its_own_chunk_is_split_so_and_comes_out_the_same() {
+    let whole = world(8, vec![config("count", Placement::Cpu, Threads::Count(4))]);
+    let mut chunked_config = config("count", Placement::Cpu, Threads::Count(4));
+    chunked_config.config.insert("chunk".to_string(), 1);
+    let chunked = world(8, vec![chunked_config]);
+    let (mut one, mut other) = (whole.clone(), chunked.clone());
+    for _ in 0..3 {
+        tick(&mut one, &schedule(&whole), None).unwrap();
+        tick(&mut other, &schedule(&chunked), None).unwrap();
+    }
+    let counts = |world: &World| world.set(3).unwrap().values().to_vec();
+    assert_eq!(counts(&one), counts(&other));
+}

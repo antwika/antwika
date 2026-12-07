@@ -1,0 +1,14 @@
+// A woodcutter by the carpenter's bench, and a grown tree a few tiles
+// off, on open ground (D-153).
+(
+    about: "A woodcutter by the carpenter's bench, and a grown tree a few tiles off.",
+    map: [
+        "#########",
+        "#Wd....T#",
+        "#.......#",
+        "#########",
+    ],
+    dwarves: [(role: "woodcutter")],
+    workshops: [12],
+    catalogue: "all",
+)

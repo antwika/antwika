@@ -1,0 +1,4 @@
+// The kind of creature a body with a mind is, by the vocabulary's
+// `species` (D-157): its mind is that species' rules, habits and senses.
+// A body without one is a dwarf.
+(name: "Species", version: 1, fields: [(name: "number", kind: U32)])

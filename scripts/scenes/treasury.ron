@@ -1,0 +1,12 @@
+// The colony's coffer by two dwarves, the first its treasurer (D-164).
+(
+    about: "The colony's coffer by two dwarves, the first its treasurer.",
+    map: [
+        "C.....",
+        "d....d",
+        "......",
+    ],
+    dwarves: [(role: "miner"), (role: "miner")],
+    treasurer: 0,
+    gold: 50,
+)

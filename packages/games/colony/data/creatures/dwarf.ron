@@ -1,0 +1,68 @@
+// A dwarf's body and belongings (D-90 to D-112, D-151, D-157): each
+// piece on one named before it, `body` the body itself, in the order a
+// newcomer is made, layer by layer (D-145); `scripts/worlds.py` makes the
+// colony's first dwarves of it, and writes it into the world for
+// `arrive` to make newcomers by. A part may be a limb, lending its body
+// strength to carry, `brawn`, and an organ besides; a thing is of a kind
+// of the catalogue, `room` to hold things if it is a container, `water`
+// if it holds water, and worn, inside or held by what it is on; what the
+// dwarf knows of a thing of its own, on the thing, and the hand it is
+// in.
+(
+    pieces: [
+        (name: "chest", on: "body", limb: "chest", brawn: 4000),
+        (name: "face", on: "body", is: "face"),
+        (name: "fond", on: "body", is: "fond"),
+        (name: "backpack", on: "body", is: "thing", kind: "backpack", room: 6, how: "worn"),
+        (name: "neck", on: "chest", limb: "neck"),
+        (name: "heart", on: "chest", organ: "heart"),
+        (name: "belly", on: "chest", limb: "belly"),
+        (name: "arm-0", on: "chest", limb: "arm", brawn: 500),
+        (name: "arm-1", on: "chest", limb: "arm", brawn: 500),
+        (name: "waterskin", on: "backpack", is: "thing", kind: "waterskin", how: "inside", water: 1200),
+        (name: "head", on: "neck", limb: "head", organ: "head"),
+        (name: "stomach", on: "belly", organ: "stomach"),
+        (name: "hips", on: "belly", limb: "hips", brawn: 4000),
+        (name: "forearm-0", on: "arm-0", limb: "forearm", brawn: 500),
+        (name: "forearm-1", on: "arm-1", limb: "forearm", brawn: 500),
+        (name: "belly-fat", on: "belly", is: "fat"),
+        (name: "mouth", on: "head", organ: "mouth"),
+        (name: "eye", on: "head", organ: "eye"),
+        (name: "eye-1", on: "head", organ: "eye"),
+        (name: "ear", on: "head", organ: "ear"),
+        (name: "ear-1", on: "head", organ: "ear"),
+        (name: "hand-0", on: "forearm-0", organ: "hand"),
+        (name: "hand-1", on: "forearm-1", organ: "hand"),
+        (name: "thigh-0", on: "hips", limb: "thigh", brawn: 2000),
+        (name: "thigh-1", on: "hips", limb: "thigh", brawn: 2000),
+        (name: "shin-0", on: "thigh-0", limb: "shin", brawn: 500),
+        (name: "shin-1", on: "thigh-1", limb: "shin", brawn: 500),
+        (name: "fat-0", on: "thigh-0", is: "fat"),
+        (name: "fat-1", on: "thigh-1", is: "fat"),
+        (name: "pick", on: "hand-1", is: "thing", kind: "pick", how: "held"),
+        (name: "foot-0", on: "shin-0", organ: "foot"),
+        (name: "foot-1", on: "shin-1", organ: "foot"),
+        (name: "knows-pick", on: "pick", is: "knows", thing: "pick", by: "hand-1"),
+        // A belt to hang its pick from (D-151).
+        (name: "belt", on: "body", is: "thing", kind: "leather-belt", room: 2, how: "worn"),
+    ],
+    // What its body holds (D-158), each amount as (fed, most): fed, as
+    // a newcomer fills to from the earth, and the most it holds. The body
+    // itself, its energy, water and rest, and the ticks between a point
+    // of water it sweats; each part, its health, energy and water, and
+    // the ticks between a point of the one it burns and of the other it
+    // sweats; the most its stomach holds of what it eats; and its fat.
+    holds: (
+        body: (energy: (2000, 3000), water: (1800, 2400), rest: (2400, 3000), sweat: 1),
+        part: (health: 50, energy: (50, 60), water: (40, 50), burn: 42, sweat: 60),
+        stomach: 3000,
+        fat: (300, 1000),
+    ),
+    // What each dwarf is drawn to be, within these bounds, as it comes
+    // (D-162): its drive to work, its care for the fallen, what a coin
+    // weighs with it against a meal, how much its tiredness weighs, and
+    // its strength, in hundredths of what its limbs say. Each also has a
+    // knack and a fumble among the roles, a food it relishes and one it
+    // loathes, and a pastime it loves best.
+    nature: (work: (100, 220), care: (250, 700), thrift: (6, 12), sloth: (600, 1000), strength: (80, 125)),
+)

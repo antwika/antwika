@@ -3,6 +3,7 @@
 use super::TickError;
 use crate::wiring::{Schedule, ScheduledSystem};
 use antwika_domain::command::Command;
+use antwika_domain::cores;
 use antwika_domain::schema::{ComponentSchema, FieldKind, Merge};
 use antwika_domain::storage::{ColumnRef, SparseSet};
 use antwika_domain::system_config::{Placement, Threads};
@@ -11,9 +12,69 @@ use antwika_ports::compute::Compute;
 use antwika_ports::system::{ColumnWrite, KernelInput, KernelOutput};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::thread::{Scope, ScopedJoinHandle};
+use std::sync::Mutex;
+use std::time::Duration;
 
-type Job<'scope> = ScopedJoinHandle<'scope, Result<Vec<Command>, TickError>>;
+/// A moment to time from: the machine's clock, which the web does not
+/// have, so that there every span is none and the systems keep the order
+/// they were given; nothing else is timed there.
+#[derive(Clone, Copy)]
+struct Clock(#[cfg(not(target_arch = "wasm32"))] std::time::Instant);
+
+impl Clock {
+    /// Now.
+    fn now() -> Self {
+        Self(
+            #[cfg(not(target_arch = "wasm32"))]
+            std::time::Instant::now(),
+        )
+    }
+
+    /// The time since it was taken.
+    fn elapsed(self) -> Duration {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.0.elapsed()
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            Duration::ZERO
+        }
+    }
+}
+
+/// Where the time of ticks went, by system, and by the engine's own
+/// steps, in brackets: applying commands, and checking what is conserved
+/// (D-126). Never part of a world's state.
+#[derive(Debug, Default)]
+pub struct Timings {
+    /// Each name's total time, and how many runs it is of.
+    pub spent: BTreeMap<String, (Duration, u64)>,
+}
+
+impl Timings {
+    /// Adds a run of `name` that took `took`.
+    pub fn add(&mut self, name: &str, took: Duration) {
+        let entry = self.spent.entry(name.to_string()).or_default();
+        entry.0 = entry.0.saturating_add(took);
+        entry.1 = entry.1.saturating_add(1);
+    }
+
+    /// The names by the time they took, most first.
+    #[must_use]
+    pub fn ranked(&self) -> Vec<(&str, Duration, u64)> {
+        let mut ranked: Vec<(&str, Duration, u64)> = self
+            .spent
+            .iter()
+            .map(|(name, &(took, runs))| (name.as_str(), took, runs))
+            .collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        ranked
+    }
+}
+
+/// A system's run, or a chunk of one, still to do.
+type Job<'env> = Box<dyn FnOnce() -> Result<Vec<Command>, TickError> + Send + 'env>;
 
 /// Computes the next tick in place. Systems read the frozen columns of
 /// tick N and write copies of their own columns, which replace the old
@@ -32,6 +93,56 @@ pub fn tick(
     schedule: &Schedule,
     compute: Option<&dyn Compute>,
 ) -> Result<ApplyReport, TickError> {
+    timed_tick(world, schedule, compute, None)
+}
+
+/// [`tick`], adding the time each system and step took to `timings`.
+///
+/// # Errors
+///
+/// As [`tick`].
+pub fn tick_timed(
+    world: &mut World,
+    schedule: &Schedule,
+    compute: Option<&dyn Compute>,
+    timings: &mut Timings,
+) -> Result<ApplyReport, TickError> {
+    let shared = Mutex::new(std::mem::take(timings));
+    let result = timed_tick(world, schedule, compute, Some(&shared));
+    *timings = shared.into_inner().unwrap_or_default();
+    result
+}
+
+/// Adds the time since `began` to `timings` under `name`, if there are
+/// any.
+fn since(timings: Option<&Mutex<Timings>>, name: &str, began: Clock) {
+    timings
+        .into_iter()
+        .flat_map(Mutex::lock)
+        .for_each(|mut timings| timings.add(name, began.elapsed()));
+}
+
+/// Times `step` into `timings` under `name`, if there are any.
+fn timed<T>(timings: Option<&Mutex<Timings>>, name: &str, step: impl FnOnce() -> T) -> T {
+    let Some(timings) = timings else {
+        return step();
+    };
+    let began = Clock::now();
+    let result = step();
+    let took = began.elapsed();
+    timings
+        .lock()
+        .into_iter()
+        .for_each(|mut timings| timings.add(name, took));
+    result
+}
+
+fn timed_tick(
+    world: &mut World,
+    schedule: &Schedule,
+    compute: Option<&dyn Compute>,
+    timings: Option<&Mutex<Timings>>,
+) -> Result<ApplyReport, TickError> {
     if schedule.schemas != world.schemas() {
         return Err(TickError::ScheduleMismatch);
     }
@@ -44,11 +155,12 @@ pub fn tick(
         .collect();
     // Each running system's copy of its columns; a merged component's
     // starts with the values that change nothing (D-71).
-    let mut columns: Vec<Vec<(u32, SparseSet)>> = schedule
-        .systems
-        .iter()
-        .zip(&due)
-        .map(|(scheduled, &due)| {
+    let copying = Clock::now();
+    // Each copied side by side (D-136).
+    let copies: Vec<(&ScheduledSystem, bool)> =
+        schedule.systems.iter().zip(due.iter().copied()).collect();
+    let mut columns: Vec<Vec<(u32, SparseSet)>> =
+        cores::side_by_side(&copies, 1, |&(scheduled, due)| {
             if !due {
                 return Vec::new();
             }
@@ -62,8 +174,9 @@ pub fn tick(
                     Some((id, set))
                 })
                 .collect()
-        })
-        .collect();
+        });
+    since(timings, "(copy)", copying);
+    let running = Clock::now();
     let results: Vec<Result<Vec<Command>, TickError>> = {
         let frozen: &World = world;
         let views: Vec<ColumnRef<'_>> = frozen.sets().iter().map(SparseSet::view).collect();
@@ -89,27 +202,51 @@ pub fn tick(
                     .collect()
             })
             .collect();
+        // A world big enough runs each system on a thread of its own, all
+        // at once (D-126); the result is the same.
+        let alive = frozen.entities().alive_count();
         let context = Context {
             world: frozen,
             frame: antwika_ports::system::fresh_frame(),
             min_chunk: schedule.min_chunk,
             compute,
+            timings,
+            parallel: alive >= schedule.parallel_from && thread_budget(Threads::Auto) > 1,
         };
-        std::thread::scope(|scope| {
-            let pending: Vec<Vec<Pending<'_, '_>>> = schedule
-                .systems
-                .iter()
-                .zip(&reads)
-                .zip(writes)
-                .zip(&due)
-                .filter(|(_, due)| **due)
-                .map(|(((scheduled, reads), writes), _)| {
-                    context.start(scope, scheduled, reads, writes)
-                })
-                .collect();
-            pending.into_iter().flatten().map(Pending::finish).collect()
-        })
+        let pending: Vec<Pending<'_>> = schedule
+            .systems
+            .iter()
+            .zip(&reads)
+            .zip(writes)
+            .zip(&due)
+            .filter(|(_, due)| **due)
+            .flat_map(|(((scheduled, reads), writes), _)| context.start(scheduled, reads, writes))
+            .collect();
+        // What is left to run, on the machine's cores as they come free,
+        // shared with the systems' own work side by side (D-135); each
+        // result back in its place.
+        // The dearest, as they last ran, first, so that none is left to
+        // run alone at the end.
+        let mut jobs: Vec<(Duration, usize, Job<'_>)> = Vec::new();
+        let mut results: Vec<Option<Result<Vec<Command>, TickError>>> = Vec::new();
+        for (at, pending) in pending.into_iter().enumerate() {
+            match pending {
+                Pending::Done(result) => results.push(Some(result)),
+                Pending::Running(job, name) => {
+                    jobs.push((cost(&name), at, job));
+                    results.push(None);
+                }
+            }
+        }
+        jobs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        let places: Vec<usize> = jobs.iter().map(|&(_, at, _)| at).collect();
+        let ran = cores::all(jobs.into_iter().map(|(_, _, job)| job).collect());
+        for (at, result) in places.into_iter().zip(ran) {
+            results[at] = Some(result);
+        }
+        results.into_iter().flatten().collect::<Vec<_>>()
     };
+    since(timings, "(run)", running);
     let mut commands = Vec::new();
     for result in results {
         commands.extend(result?);
@@ -117,7 +254,7 @@ pub fn tick(
     // What the conservation law holds to, and what the tick changed,
     // to put back should it break the law: only the storage it replaces
     // and the commands touch, never the whole world (D-96).
-    let conserved = totals(world);
+    let conserved = timed(timings, "(conserve)", || totals(world));
     let mut undo = (!conserved.is_empty()).then(Undo::default);
     let mut replace = |world: &mut World, id: u32, set: SparseSet| {
         let old = world.replace_set(id, set);
@@ -160,14 +297,17 @@ pub fn tick(
         replace(world, id, set);
     }
     let Some(mut undo) = undo else {
-        let report = world.apply(commands);
+        let report = timed(timings, "(commands)", || world.apply(commands));
         world.advance();
         return Ok(report);
     };
-    let report = world.apply_keeping(commands, &mut undo);
+    let report = timed(timings, "(commands)", || {
+        world.apply_keeping(commands, &mut undo)
+    });
+    let after = timed(timings, "(conserve)", || totals(world));
     let broken = conserved
         .into_iter()
-        .zip(totals(world))
+        .zip(after)
         .find(|(was, now)| was.2 != now.2);
     if let Some(((component, field, before), (.., after))) = broken {
         world.undo(undo);
@@ -233,22 +373,31 @@ struct Context<'w> {
     frame: u64,
     min_chunk: usize,
     compute: Option<&'w dyn Compute>,
+    timings: Option<&'w Mutex<Timings>>,
+    parallel: bool,
 }
 
-enum Pending<'scope, 'env> {
+enum Pending<'env> {
     Done(Result<Vec<Command>, TickError>),
-    Running(Job<'scope>, std::marker::PhantomData<&'env ()>),
+    /// A run still to do, and its system's name.
+    Running(Job<'env>, String),
 }
 
-impl Pending<'_, '_> {
-    fn finish(self) -> Result<Vec<Command>, TickError> {
-        match self {
-            Self::Done(result) => result,
-            Self::Running(job, _) => job
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
-        }
-    }
+/// How long each system's run, or chunk of one, last took, by its name,
+/// in whatever world ran it: only the order runs start in hangs on it.
+fn costs() -> &'static Mutex<BTreeMap<String, Duration>> {
+    static COSTS: std::sync::OnceLock<Mutex<BTreeMap<String, Duration>>> =
+        std::sync::OnceLock::new();
+    COSTS.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+/// How long a run of the system `name` last took, or nothing.
+fn cost(name: &str) -> Duration {
+    costs()
+        .lock()
+        .ok()
+        .and_then(|costs| costs.get(name).copied())
+        .unwrap_or_default()
 }
 
 impl<'w> Context<'w> {
@@ -273,13 +422,12 @@ impl<'w> Context<'w> {
         }
     }
 
-    fn start<'scope, 'env>(
+    fn start<'env>(
         &self,
-        scope: &'scope Scope<'scope, 'env>,
         scheduled: &'env ScheduledSystem,
         reads: &'env [ColumnRef<'env>],
         writes: Vec<(&'env mut SparseSet, &'env [u32])>,
-    ) -> Vec<Pending<'scope, 'env>>
+    ) -> Vec<Pending<'env>>
     where
         'w: 'env,
     {
@@ -309,30 +457,44 @@ impl<'w> Context<'w> {
         } else {
             1
         };
-        let chunks = split(writes, threads, self.min_chunk);
+        // A system whose every entry is dear to work out may say, with its
+        // `chunk` setting, the fewest entries worth a thread (D-133).
+        let min_chunk = scheduled
+            .config
+            .config
+            .get("chunk")
+            .and_then(|&chunk| usize::try_from(chunk).ok())
+            .unwrap_or(self.min_chunk);
+        let chunks = split(writes, threads, min_chunk);
         let single = chunks.len() == 1;
         chunks
             .into_iter()
             .map(|writes| {
                 let system = &scheduled.system;
                 let name = name.clone();
+                let timings = self.timings;
+                let key = name.clone();
                 let job = move || {
                     let mut output = KernelOutput {
                         writes,
                         commands: Vec::new(),
                     };
-                    system
-                        .run_cpu(&input, &mut output)
-                        .map(|()| output.commands)
+                    let began = Clock::now();
+                    let ran = timed(timings, &name, || system.run_cpu(&input, &mut output));
+                    costs()
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .insert(name.clone(), began.elapsed());
+                    ran.map(|()| output.commands)
                         .map_err(|error| TickError::Kernel {
                             system: name,
                             error,
                         })
                 };
-                if single {
+                if single && !self.parallel {
                     Pending::Done(job())
                 } else {
-                    Pending::Running(scope.spawn(job), std::marker::PhantomData)
+                    Pending::Running(Box::new(job), key)
                 }
             })
             .collect()
@@ -423,15 +585,13 @@ fn split<'a>(
     chunks
 }
 
-#[cfg(target_arch = "wasm32")]
-fn thread_budget(_: Threads) -> usize {
-    1
-}
-
-#[cfg(not(target_arch = "wasm32"))]
+/// The threads a system may split into: as many as the machine has
+/// cores, or as it says; one on the web.
 fn thread_budget(threads: Threads) -> usize {
     match threads {
-        Threads::Auto => std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
+        Threads::Auto => cores::cores(),
+        // On the web, one, whatever it says.
+        Threads::Count(_) if cores::cores() <= 1 => 1,
         Threads::Count(count) => index(count).max(1),
     }
 }

@@ -1,0 +1,12 @@
+// What the rock of a level is made of (D-137), an entity of its own: on
+// level `level`, rock leaves stones of `stone`, `stone2` or `stone3`,
+// ore lumps of `ore`, `ore2` or `ore3`, and gems of `gem`, `gem2` or
+// `gem3`, each by the patch of the level a tile lies in; a kind of
+// `u32::MAX` is none. A level with no stratum leaves the catalogue's
+// stone, ore and rough gem.
+(name: "Stratum", version: 1, fields: [
+    (name: "level", kind: I32),
+    (name: "stone", kind: U32), (name: "stone2", kind: U32), (name: "stone3", kind: U32),
+    (name: "ore", kind: U32), (name: "ore2", kind: U32), (name: "ore3", kind: U32),
+    (name: "gem", kind: U32), (name: "gem2", kind: U32), (name: "gem3", kind: U32),
+])

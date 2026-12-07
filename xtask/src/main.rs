@@ -232,7 +232,9 @@ fn check() -> Result<(), String> {
     )?;
     check_boundaries()?;
     check_floats()?;
-    run("cargo", &["test", "--workspace"])?;
+    // Slow tests are left out of a plain `cargo test`, for a quick loop,
+    // but not out of the check.
+    run("cargo", &["test", "--workspace", "--", "--include-ignored"])?;
     check_coverage()?;
     run(
         "cargo",

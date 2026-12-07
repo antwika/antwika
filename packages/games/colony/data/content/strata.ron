@@ -1,0 +1,42 @@
+// What the rock of each level is made of (D-137, D-150): the stones a
+// mined tile leaves, the ore lumps a tile of a lode leaves, and the
+// rough gems now and then, each drawn by the patch of the level a tile
+// lies in; a kind named more than once is drawn as many times as often.
+// A stratum runs from its level down to the next one's. Plain stone is
+// in every one, and most of it, so that blocks to build with never run
+// short. Near the surface soft sediment and the common ores, copper
+// most, that the colony's first coins are minted of (D-172); below it
+// hard rock and the metals of tools; deep down dark, fine stone and the
+// precious, gold among them, rare; at the bottom the rarest.
+(
+    strata: [
+        (
+            // The surface's outcrops and the sediment under them.
+            level: 0,
+            stones: ["stone", "stone", "stone", "stone", "limestone", "sandstone", "chalk", "clay", "rock-salt", "shale"],
+            ores: ["copper-ore", "copper-ore", "copper-ore", "coal", "coal", "zinc-ore", "azurite"],
+            gems: ["rough-gem", "rough-gem", "amber-lump", "jet-lump", "rough-onyx"],
+        ),
+        (
+            // Hard rock, from the eighth level.
+            level: 8,
+            stones: ["stone", "stone", "stone", "stone", "stone", "granite", "slate", "soapstone", "gneiss", "clay", "limestone"],
+            ores: ["copper-ore", "copper-ore", "tin-ore", "iron-ore", "iron-ore", "coal", "coal", "lead-ore"],
+            gems: ["rough-gem", "rough-gem", "rough-garnet", "rough-amethyst", "rough-topaz", "rough-moonstone"],
+        ),
+        (
+            // The deep, from the fortieth.
+            level: 40,
+            stones: ["stone", "stone", "stone", "stone", "basalt", "marble", "obsidian", "brimstone", "granite"],
+            ores: ["ore", "iron-ore", "iron-ore", "silver-ore", "silver-ore", "nickel-ore", "coal", "coal"],
+            gems: ["rough-emerald", "rough-ruby", "rough-sapphire", "rough-diamond", "rough-opal", "rough-jade"],
+        ),
+        (
+            // The roots of the earth, from the hundred and twentieth.
+            level: 120,
+            stones: ["stone", "stone", "basalt", "obsidian", "obsidian", "brimstone", "marble"],
+            ores: ["ore", "deepsilver-ore", "deepsilver-ore", "silver-ore", "silver-ore", "nickel-ore", "iron-ore"],
+            gems: ["rough-diamond", "rough-diamond", "rough-ruby", "rough-sapphire", "rough-opal"],
+        ),
+    ],
+)

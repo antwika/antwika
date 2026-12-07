@@ -19,20 +19,26 @@ pub const USAGE: &str = "usage:
                   [--saves <dir>]
   antwika-desktop --composition <file> --screenshot <out.png> [--ticks <n>]
                   [--size <width>x<height>] [--zoom <pixels per tile>]
-                  [--center <x>,<y>]
+                  [--center <x>,<y>] [--level <z>] [--pick <x>,<y>]
+                  [--open <board key>] [--hover <px>,<py>]
 
 Without --plugins the app uses the system plugins built into it, and
 without --engine its built-in engine and composition; with them, it
 loads those libraries from the folder (build them with `cargo xtask
 plugins`). F6 loads the plugins again and F7 the engine, keeping the
 state. --screenshot draws the state after --ticks ticks to a PNG
-without opening a window.
+without opening a window: with --pick, the sheet of what is on that
+tile; with --open, a board, or help with h; with --hover, a glance at
+what is under that pixel.
 
-keys: drag or arrows to pan, wheel or +/- to zoom, Home to fit,
-      Space to pause, . to step, [ and ] for speed,
+keys: click to look at a thing, again for the next there; names in a
+      sheet or board lead to what they name; b back, f follow,
+      h help, and a game's boards by their keys;
+      drag or arrows to pan, wheel or +/- to zoom, Home to fit,
+      < and > for the level, Space to pause, . to step, [ and ] for speed,
       F5 to save, Shift+F5 to save a state texture, F9 to load,
       F10 to replay from the save, F6 to reload plugins,
-      F7 to reload the engine, Esc to quit";
+      F7 to reload the engine, Esc to close a panel, then to quit";
 
 /// The plugins this app has built in.
 #[must_use]
@@ -96,6 +102,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             size: options.size,
             zoom: options.zoom,
             center: options.center,
+            level: options.level,
+            pick: options.pick,
+            open: options.open.clone(),
+            hover: options.hover,
         };
         let image = screenshot(&assets, session.world(), &framing)?;
         let texture = antwika_domain::snapshot::StateTexture {

@@ -14,6 +14,7 @@
 mod convert;
 
 pub mod command;
+pub mod cores;
 pub mod entity;
 pub mod fixed_point;
 pub mod input;

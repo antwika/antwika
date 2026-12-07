@@ -1,0 +1,14 @@
+// The treasurer by the coffer and a pool, thirsty past hardship, its
+// waterskin empty, and across the hall another dwarf the colony owes
+// (D-204).
+(
+    about: "The treasurer by the coffer and a pool, thirsty, its waterskin empty, and another dwarf across the hall.",
+    map: [
+        "Cw....",
+        "d....d",
+        "......",
+    ],
+    dwarves: [(needs: (1800, 0, 0), skin: 0), (role: "miner")],
+    treasurer: 0,
+    gold: 50,
+)

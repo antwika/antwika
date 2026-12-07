@@ -1,0 +1,11 @@
+// The bounds a species' natures are drawn within (D-162), as its file in
+// `data/creatures` says, on its Physique's entity: each of a Temper's
+// drives, `work`, `care`, `thrift` and `sloth`, and a Nature's
+// `strength`, from its least to its most, each as likely.
+(name: "Natures", version: 1, fields: [
+    (name: "work_least", kind: U32), (name: "work_most", kind: U32),
+    (name: "care_least", kind: U32), (name: "care_most", kind: U32),
+    (name: "thrift_least", kind: U32), (name: "thrift_most", kind: U32),
+    (name: "sloth_least", kind: U32), (name: "sloth_most", kind: U32),
+    (name: "strength_least", kind: U32), (name: "strength_most", kind: U32),
+])

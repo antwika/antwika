@@ -1,7 +1,7 @@
 // A dwarf's want of company and its talk (D-92): `company` of at most
-// `most`, which runs down alone and fills with talk; the tick it last
-// `spoke`; and the thing it `last` told of, so that it does not tell of
-// it again and again.
+// `most`, which runs down alone and awake, not asleep (D-196), and
+// fills with talk; the tick it last `spoke`; and the thing it `last`
+// told of, so that it does not tell of it again and again.
 (name: "Chatter", version: 1, fields: [
     (name: "company", kind: U32), (name: "most", kind: U32), (name: "spoke", kind: U32), (name: "last", kind: Entity),
 ])

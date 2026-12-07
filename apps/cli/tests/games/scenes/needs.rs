@@ -1,0 +1,405 @@
+//! What dwarves do for their needs: drink, eat, buy, sleep (D-81).
+
+use super::*;
+
+impl Scene {
+    /// The scene without the hand `id`: what it held lies loose.
+    fn needs_without_hand(self, id: &str) -> Self {
+        let held = format!(r#""to": Signal(Entity("{id}")), "how": Int({HELD})"#);
+        let seen =
+            format!(r#""by": Signal(Entity("{id}")), "x": X(0), "y": Y(0), "how": Int({HELD})"#);
+        let loose = self
+            .0
+            .replace(
+                &held,
+                &format!(r#""to": Signal(None), "how": Int({LOOSE})"#),
+            )
+            .replace(
+                &seen,
+                &format!(r#""by": Signal(None), "x": X(0), "y": Y(0), "how": Int({LOOSE})"#),
+            );
+        Self(loose).without(id)
+    }
+
+    /// The scene without the dwarf numbered `n`: its body, what it knows
+    /// and what it has.
+    fn needs_without_dwarf(self, n: u32) -> Self {
+        let ids =
+            ["dwarf", "pick", "coin", "backpack", "waterskin"].map(|what| format!("{what}-{n}"));
+        let gone = |line: &str| {
+            let line = line.trim_start();
+            ids.iter().any(|id| {
+                line.starts_with(&format!("(id: \"{id}\""))
+                    || line.starts_with(&format!("(id: \"{id}-"))
+            })
+        };
+        Self(
+            self.0
+                .lines()
+                .filter(|line| !gone(line))
+                .map(|line| format!("{line}\n"))
+                .collect(),
+        )
+    }
+
+    /// The scene with dwarf 0's fat used up (D-91).
+    fn needs_lean(self) -> Self {
+        ["dwarf-0-belly-fat", "dwarf-0-fat-0", "dwarf-0-fat-1"]
+            .iter()
+            .fold(self, |scene, fat| {
+                scene.with(fat, "Energy", "amount", "Int(0)")
+            })
+    }
+}
+
+/// How many things of the kind numbered `kind` are inside `slot`: a coin
+/// 0, a meal 4.
+fn needs_inside(world: &World, kind: u32, slot: u32) -> u32 {
+    values(world, "Stack")
+        .into_iter()
+        .filter(|(at, stack)| {
+            stack[0] == kind
+                && value(world, "Attached", *at).is_some_and(|link| link[0] == slot && link[2] == 3)
+        })
+        .map(|(_, stack)| stack[1])
+        .sum()
+}
+
+#[test]
+fn a_hungry_dwarf_buys_a_meal_with_the_price_in_its_purse_else_eats_a_mushroom() {
+    // A thrifty-free dwarf beside the stall, a mushroom three tiles off.
+    let scene = Scene::new("meal");
+    let mushroom = scene.slot("mushroom-0");
+    let ate = |scene: &Scene| {
+        let world = scene.play(600);
+        // The mushroom, if its slot still holds one: once it is eaten, a
+        // stone the dwarf digs may take its slot (D-193).
+        (
+            till(&world, scene),
+            value(&world, "Stack", mushroom)
+                .is_some_and(|stack| stack[0] == kind_number("mushroom")),
+        )
+    };
+    let price = |coins: u32| {
+        scene
+            .clone()
+            .with("coin-0", "Stack", "count", &format!("Int({coins})"))
+    };
+    // A: the price, 3 coins: it pays them and leaves the mushroom.
+    assert_eq!(ate(&price(3)), (3, true));
+    // B: a coin short: it eats the mushroom and pays nothing.
+    assert_eq!(ate(&price(2)), (0, false));
+}
+
+#[test]
+fn a_buyer_pays_what_the_larder_asks_from_its_pack_and_the_trader_hands_a_meal_over() {
+    // The same dwarf with ten coins.
+    let scene = Scene::new("meal");
+    let bought = |scene: &Scene| {
+        let world = scene.play(100);
+        // It keeps its coins in its pack, having no purse (D-174).
+        let (purse, larder) = (scene.slot("backpack-0"), scene.slot("larder"));
+        (
+            needs_inside(&world, 0, purse),
+            till(&world, scene),
+            needs_inside(&world, 4, larder),
+        )
+    };
+    // A: a full larder, a meal at 3: 3 of its 10 coins into the till, and
+    // a meal of the 6 handed over.
+    assert_eq!(bought(&scene), (7, 3, 5));
+    // B: a meal short, at 5: 5 coins, and a meal of the 5.
+    let short = scene
+        .without("meal-5")
+        .with("market", "Market", "price", "Int(5)");
+    assert_eq!(bought(&short), (5, 5, 4));
+}
+
+#[test]
+fn a_meal_costs_two_coins_more_for_each_the_larder_is_short() {
+    // The stall, and nobody to buy.
+    let scene = Scene::new("needs-stall");
+    let price = |scene: &Scene| value(&scene.play(1), "Market", scene.slot("market")).unwrap()[0];
+    // A: six meals in the larder, full: 3 coins.
+    assert_eq!(price(&scene), 3);
+    // B: five: 5 coins.
+    assert_eq!(price(&scene.without("meal-5")), 5);
+}
+
+#[test]
+fn the_trader_brings_a_meal_every_600_ticks_into_a_larder_short_of_full() {
+    // The stall, and nobody to buy.
+    let scene = Scene::new("needs-stall");
+    // The meals in the larder a tick before 600 and at it, and the price.
+    let meals = |scene: &Scene| {
+        let larder = scene.slot("larder");
+        let world = scene.play(600);
+        let price = value(&world, "Market", scene.slot("market")).unwrap()[0];
+        (
+            needs_inside(&scene.play(599), 4, larder),
+            needs_inside(&world, 4, larder),
+            price,
+        )
+    };
+    // A: full: no more.
+    assert_eq!(meals(&scene), (6, 6, 3));
+    // B: a meal short: one is brought, and the price falls to 3.
+    assert_eq!(meals(&scene.without("meal-5")), (5, 6, 3));
+}
+
+#[test]
+fn a_dwarf_with_one_hand_left_pays_with_it_and_a_handless_one_takes_nothing() {
+    // A hungry dwarf four tiles from the stall, no mushroom about, one of
+    // its hands lost: either is as able as the other (D-174).
+    let scene = Scene::new("needs-one-hand").needs_without_hand("dwarf-0-hand-0");
+    // The till, and the dwarf's task.
+    let bought = |scene: &Scene| {
+        let world = scene.play(60);
+        (
+            till(&world, scene),
+            value(&world, "Mind", scene.slot("dwarf-0")).unwrap()[0],
+        )
+    };
+    // A: a hand left: it pays from its pack and eats.
+    assert_eq!(bought(&scene), (3, 2));
+    // B: no hand: it goes hungry.
+    assert_eq!(bought(&scene.needs_without_hand("dwarf-0-hand-1")), (0, 0));
+}
+
+#[test]
+fn the_most_pressing_need_comes_first_and_the_next_after_it() {
+    // A dwarf nearly dry and nearly spent with tiredness, its waterskin
+    // empty, between the pool and a bed.
+    let scene = Scene::new("needs-pressing");
+    let dwarf = scene.slot("dwarf-0");
+    let task = |world: &World| value(world, "Mind", dwarf).unwrap()[0];
+    // What it does at once and why, as its sheet shows it (D-117): the
+    // habit its hand follows, the rule it chose and the one weighed next.
+    let first = |scene: &Scene| {
+        let world = scene.play(2);
+        let thought = value(&world, "Thought", dwarf).unwrap();
+        (task(&world), thought[0], thought[1], thought[3])
+    };
+    // What it does next, and whether it has more water than `water`.
+    let next = |scene: &Scene, water: u32| {
+        let world = scene.play(40);
+        (
+            task(&world),
+            value(&world, "Water", dwarf).unwrap()[0] > water,
+        )
+    };
+    // A: thirst weighs more: on its way, its hand rests, the rule to drink
+    // over the rule to sleep; it drinks until thirst weighs less, then
+    // goes to bed.
+    assert_eq!(first(&scene), (1, u32::MAX, 1, 4));
+    assert_eq!(next(&scene, 600), (3, true));
+    // B: less thirsty: to bed at once, the rule to drink weighed next.
+    let less = scene
+        .clone()
+        .with("dwarf-0", "Water", "amount", "Int(1400)");
+    assert_eq!(first(&less), (3, u32::MAX, 4, 1));
+    assert_eq!(next(&less, 1400), (3, false));
+}
+
+#[test]
+fn a_tired_dwarf_goes_to_bed_unless_it_is_keen_enough_to_work_on() {
+    // A dwarf two thirds tired, by a bed.
+    let scene = Scene::new("needs-bed");
+    let task = |scene: &Scene| value(&scene.play(10), "Mind", scene.slot("dwarf-0")).unwrap()[0];
+    // A: an even worker: to bed.
+    assert_eq!(task(&scene), 3);
+    // B: twice as keen: it mines on.
+    assert_eq!(
+        task(&scene.with("dwarf-0", "Temper", "work", "Int(300)")),
+        0
+    );
+}
+
+#[test]
+fn a_dwarf_too_full_to_swallow_what_is_in_its_mouth_is_not_held_eating() {
+    // As above, the dwarf two thirds tired by a bed, with a mushroom in
+    // its mouth. Its stomach full, the mushroom stays in its mouth until
+    // it has digested some, and eating no longer holds it (D-208): to
+    // bed. With room in its stomach, it eats first. Before, eating held
+    // it whatever its stomach: in iteration 8's run a miner stood at 2%
+    // rest for twenty minutes, a mushroom in its mouth and fed 99%, its
+    // choice of bed never carried out, its mood at −403.
+    let scene = Scene::new("needs-bed").work_add(&format!(
+        r#"(id: "chewed", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Energy": {{"amount": Int(800), "most": Int(800)}}, "Attached": {{"to": Signal(Entity("dwarf-0-mouth")), "how": Int({HELD})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("mushroom")
+    ));
+    let task = |scene: &Scene| value(&scene.play(10), "Mind", scene.slot("dwarf-0")).unwrap()[0];
+    let full = scene
+        .clone()
+        .with("dwarf-0-stomach", "Energy", "amount", "Int(3000)");
+    assert_eq!(task(&full), 3, "to bed");
+    assert_eq!(task(&scene), 0, "eating first");
+}
+
+#[test]
+fn a_dwarf_low_on_water_sips_from_its_waterskin() {
+    // A dwarf below three quarters of its water, with a full waterskin and
+    // no pool.
+    let scene = Scene::new("needs-sip");
+    let skin =
+        |scene: &Scene| value(&scene.play(10), "Water", scene.slot("waterskin-0")).unwrap()[0];
+    // A: it sips.
+    assert!(skin(&scene) < 1200);
+    // B: full of water: the skin stays full.
+    assert_eq!(
+        skin(&scene.with("dwarf-0", "Water", "amount", "Int(2400)")),
+        1200
+    );
+}
+
+#[test]
+fn a_dwarf_drinking_at_the_pool_fills_its_waterskin() {
+    // A thirsty dwarf by the pool, its waterskin half full.
+    let scene = Scene::new("needs-fill");
+    let skin =
+        |scene: &Scene| value(&scene.play(30), "Water", scene.slot("waterskin-0")).unwrap()[0];
+    // A: it drinks, and the skin fills.
+    assert_eq!(skin(&scene), 1200);
+    // B: not thirsty: it does not drink, and the skin stays half full.
+    assert_eq!(
+        skin(&scene.with("dwarf-0", "Water", "amount", "Int(2400)")),
+        600
+    );
+}
+
+#[test]
+fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
+    // A dwarf with no energy and no fat left, a ripe mushroom by it, and
+    // another dwarf a few tiles off.
+    let scene = Scene::new("needs-fallen").needs_lean();
+    // Whether it works, whether it has eaten, whether the mushroom is
+    // left, and how warmly it thinks of another at most.
+    let fed = |scene: &Scene| {
+        let dwarf = scene.slot("dwarf-0");
+        let world = scene.play(120);
+        let warmest = values(&world, "Regard")
+            .into_iter()
+            .filter(|(_, regard)| regard[0] == dwarf)
+            .map(|(_, regard)| regard[4].cast_signed())
+            .max();
+        (
+            value(&world, "Mind", dwarf).unwrap()[1],
+            value(&world, "Energy", dwarf).unwrap()[0] > 300,
+            value(&world, "Stack", scene.slot("mushroom-0")).is_some(),
+            warmest,
+        )
+    };
+    // A: alone: it neither works nor eats, the mushroom by it.
+    assert_eq!(
+        fed(&scene.clone().needs_without_dwarf(1)),
+        (0, false, true, None)
+    );
+    // B: the other puts the mushroom in its mouth: it eats it up, gets up
+    // and works, and thinks warmly of the dwarf that fed it.
+    assert_eq!(fed(&scene), (1, true, false, Some(400)));
+}
+
+#[test]
+fn a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins() {
+    // A hungry dwarf between the stall and the hearth.
+    let scene = Scene::new("needs-hearth");
+    let ate = |scene: &Scene| {
+        let world = scene.play(300);
+        (
+            values(&world, "Stack")
+                .iter()
+                .any(|(_, stack)| stack[0] == kind_number("roast")),
+            till(&world, scene),
+        )
+    };
+    // A: a roast in the hearth's store: it eats that, free.
+    let roast = scene
+        .clone()
+        .work_food("roast", "roast", 1200, "workshop-3");
+    assert_eq!(ate(&roast), (false, 0));
+    // B: none: it buys a meal at the stall.
+    assert_eq!(ate(&scene), (false, 3));
+}
+
+#[test]
+fn a_gloomy_dwarf_drinks_an_ale_from_the_stills_store_and_cheers_up() {
+    // A dwarf by the still, an ale in its store.
+    let scene = Scene::new("needs-still").work_food("ale", "ale", 800, "workshop-4");
+    let drank = |mood: i32| {
+        let scene = Scene(scene.0.replacen(
+            r#""Mood": {}"#,
+            &format!(r#""Mood": {{"level": Int({mood})}}"#),
+            1,
+        ));
+        let world = scene.play(200);
+        let level = value(&world, "Mood", scene.slot("dwarf-0")).unwrap()[0] as i32;
+        (
+            values(&world, "Stack")
+                .iter()
+                .any(|(_, stack)| stack[0] == kind_number("ale")),
+            level - mood,
+        )
+    };
+    // A: gloomy: it drinks the ale, and its mood lifts.
+    assert_eq!(drank(-600), (false, 333));
+    // B: content: it leaves the ale.
+    assert_eq!(drank(600), (true, -114));
+}
+
+#[test]
+fn a_thirsty_dwarf_with_no_pool_drinks_the_beer_it_carries_or_eats_a_juicy_plum() {
+    // A thirsty dwarf with room to eat, its skin empty, no pool (D-153).
+    let scene = Scene::new("needs-thirst");
+    let water = |scene: &Scene| value(&scene.play(120), "Water", scene.slot("dwarf-0")).unwrap()[0];
+    let dry = water(&scene);
+    // A: a beer in its pack, holding 700: it drinks it.
+    let beer = scene.clone().work_add(&juicy(
+        "beer",
+        kind_number("barley-beer"),
+        1100,
+        700,
+        Ok("backpack-0"),
+    ));
+    assert!(water(&beer) > dry + 400, "{} against {dry}", water(&beer));
+    // B: a ripe plum lying three tiles off, holding 250: it eats it.
+    let plum = scene.work_add(&juicy("plum", kind_number("plum"), 300, 250, Err((20, 13))));
+    assert!(water(&plum) > dry + 150, "{} against {dry}", water(&plum));
+    // The beer drunk up, its water all in the dwarf: none lost. A stone
+    // the dwarf digs may take its slot (D-193).
+    assert!(
+        value(&beer.play(120), "Stack", beer.slot("beer"))
+            .is_none_or(|stack| stack[0] != kind_number("barley-beer"))
+    );
+}
+
+#[test]
+fn a_thirsty_dwarf_too_full_to_eat_drinks_at_the_pool_rather_than_chew_a_plum() {
+    // Full, it would chew a plum it could not swallow, its mouth never
+    // free to drink: it goes to the pool past it (D-153).
+    let scene = Scene::new("needs-thirst")
+        .with("dwarf-0", "Energy", "amount", "Int(3000)")
+        .work_add(&juicy("plum", kind_number("plum"), 300, 250, Err((18, 12))))
+        .work_add(&format!(r#"(id: "well", at: (21, 13), components: {{"Pool": {{}}, {}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Solid": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#, offer("pools")));
+    let world = scene.play(240);
+    assert!(value(&world, "Water", scene.slot("dwarf-0")).unwrap()[0] > 700);
+    assert!(
+        value(&world, "Stack", scene.slot("plum")).is_some(),
+        "the plum left be"
+    );
+}
+
+#[test]
+fn a_cave_goat_drinks_at_the_pool_and_grazes_with_its_jaws_by_its_own_mind() {
+    // A goat (D-157): its mind is the goat's, its jaws take what it eats.
+    let scene = Scene::new("goat");
+    let goat = scene.slot("goat-0");
+    // A: thirsty, it drinks at the pool.
+    let thirsty = scene.clone().with("goat-0", "Water", "amount", "Int(600)");
+    let (_, drank) = thirsty.play_until(600, |world| value(world, "Water", goat).unwrap()[0] > 900);
+    assert!(drank, "it drank");
+    // B: hungry, it grazes the mushroom, with nothing in hand to drop.
+    let hungry = scene.clone().with("goat-0", "Energy", "amount", "Int(600)");
+    let mushroom = scene.slot("mushroom-0");
+    let (_, grazed) = hungry.play_until(900, |world| value(world, "Stack", mushroom).is_none());
+    assert!(grazed, "it ate the mushroom");
+}

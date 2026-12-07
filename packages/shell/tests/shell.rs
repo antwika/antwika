@@ -7,7 +7,7 @@ use antwika_ports::plugin_host::PluginError;
 use antwika_runtime::Runtime;
 use antwika_shell::{
     Action, Assets, Controls, Framing, Input, KeyName, Pointer, RuntimeLoader, SPEEDS, Session,
-    View, load_assets, screenshot, sheet,
+    View, load_assets, screenshot, sheet, status,
 };
 use antwika_storage_fs::{FsData, FsStorage};
 use antwika_test_kit::MemoryData;
@@ -282,8 +282,7 @@ fn loads_assets_and_draws_screenshots() {
     assert_eq!(assets.tileset.columns, 16);
     let mut framing = Framing {
         size: (64, 48),
-        zoom: None,
-        center: None,
+        ..Framing::default()
     };
     let fitted = screenshot(&assets, session.world(), &framing).unwrap();
     assert_eq!((fitted.width, fitted.height), (64, 48));
@@ -381,6 +380,7 @@ fn a_view_draws_frames_and_fits_the_world() {
         &target.create_view(&Default::default()),
         (64, 48),
         session.blend(),
+        "",
     );
     let mut broken = assets();
     broken.appearance.position = "Nope".into();
@@ -500,7 +500,11 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
 #[test]
 fn a_press_let_go_in_place_clicks_and_one_moved_far_drags() {
     let mut pointer = Pointer::default();
-    assert_eq!(pointer.moved((10.0, 10.0)), None, "not held");
+    assert_eq!(
+        pointer.moved((10.0, 10.0)),
+        Some(Input::Hover((10.0, 10.0))),
+        "not held, it hovers"
+    );
     pointer.press();
     assert_eq!(
         pointer.moved((11.0, 10.0)),
@@ -562,10 +566,13 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     assert_eq!(lines[0], "Dorna");
     for line in [
         "Task: mining",
-        "hand: purse",
-        "  10 coin",
-        "hand: pick",
-        "With: nobody",
+        "  10 coins",
+        "hand: steel pick",
+        "worn: backpack",
+        "  1 waterskin",
+        "With:",
+        "Chose: nothing 0",
+        "Habit: resting",
     ] {
         assert!(lines.contains(&line.to_string()), "{line:?} in {lines:?}");
     }
@@ -573,6 +580,11 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         lines
             .iter()
             .any(|line| line.starts_with("Energy: 2800/3000")),
+        "{lines:?}"
+    );
+    // Why it does what it does (D-117): nothing thought yet.
+    assert!(
+        lines.contains(&"Over: nothing 0, nothing 0".to_string()),
         "{lines:?}"
     );
     // Drawn over the world.
@@ -595,6 +607,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         &target.create_view(&Default::default()),
         screen,
         1.0,
+        "",
     );
     // What is over the panel is the panel's: a click there picks
     // nothing else, and the wheel and a drag there leave the camera be.
@@ -626,6 +639,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         &target.create_view(&Default::default()),
         screen,
         1.0,
+        "",
     );
     // Escape puts the sheet away, and then quits.
     assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
@@ -635,6 +649,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         &target.create_view(&Default::default()),
         screen,
         1.0,
+        "",
     );
     assert!(!controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
 }
@@ -706,15 +721,34 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 40 => inputs.push(Input::Key(KeyName::Home)),
                 _ => {}
             }
-            // Every so often, straight onto a dwarf.
+            // Every so often, straight onto a dwarf, where it is drawn: its
+            // Position, which a click picks by, a tick behind its walking.
             if frame % 100 == 45 {
-                let walker = &values_of(controls.session.world(), "Walker")[0];
+                let world = controls.session.world();
+                let dwarf = world
+                    .set(world.component_id("Mind").unwrap())
+                    .unwrap()
+                    .slots()[0];
+                let positions = world.set(world.component_id("Position").unwrap()).unwrap();
+                let index = positions
+                    .slots()
+                    .iter()
+                    .position(|&slot| slot == dwarf)
+                    .unwrap();
+                let words = positions.words() as usize;
+                let position = &positions.values()[index * words..][..words];
                 let camera = view.camera;
-                let tile = (walker[0] as f32 + 0.5, walker[1] as f32 + 0.5);
+                let tile = (
+                    position[0] as i32 as f32 + 0.5,
+                    position[1] as i32 as f32 + 0.5,
+                );
                 let pixel = (
                     (tile.0 - camera.center.0) * camera.zoom + size.0 / 2.0,
                     (tile.1 - camera.center.1) * camera.zoom + size.1 / 2.0,
                 );
+                // Over it first, where it stands with what it holds: a
+                // glance at more than one thing.
+                inputs.extend(pointer.moved(pixel));
                 inputs.push(Input::Click(pixel));
             }
             for input in inputs {
@@ -725,6 +759,7 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 &target.create_view(&Default::default()),
                 screen,
                 controls.session.blend(),
+                "",
             );
             if let Some(panel) = view.panel() {
                 sheets += 1;
@@ -751,14 +786,214 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
             }
         }
-        assert!(controls.session.world().tick() > 300, "time passed");
+        // At the colony's thirty ticks a second (D-155).
+        assert!(controls.session.world().tick() > 150, "time passed");
         assert!(sheets > 0, "a sheet was opened on {screen:?}");
     }
 }
 
-/// The values of a component, slot by slot.
-fn values_of(world: &antwika_domain::world::World, component: &str) -> Vec<Vec<u32>> {
-    let set = world.set(world.component_id(component).unwrap()).unwrap();
-    let words = set.words() as usize;
-    set.values().chunks(words).map(<[u32]>::to_vec).collect()
+#[test]
+#[allow(clippy::too_many_lines)]
+fn a_player_explores_the_colony_from_thing_to_thing() {
+    // The colony a minute on (D-146).
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let session = session_at(colony, dir.path(), host);
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let screen = (1200, 800);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut view = View::new(
+        device.clone(),
+        queue,
+        format,
+        &assets,
+        session.world(),
+        screen,
+    )
+    .unwrap();
+    let mut controls = Controls::new(session);
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: screen.0,
+            height: screen.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let draw = |view: &mut View, controls: &Controls| {
+        view.draw(
+            controls.session.world(),
+            &target.create_view(&Default::default()),
+            screen,
+            1.0,
+            "colony",
+        );
+    };
+    let pixel = |view: &View, (x, y): (f32, f32)| {
+        let camera = view.camera;
+        (
+            (x + 0.5 - camera.center.0) * camera.zoom + screen.0 as f32 / 2.0,
+            (y + 0.5 - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
+        )
+    };
+    // A row of a panel, by its place among all its rows.
+    let row = |laid: &antwika_gui::Laid, at: usize| {
+        (laid.body.x + 2.0, laid.body.y + laid.row * at as f32 + 2.0)
+    };
+    let key = |controls: &mut Controls, view: &mut View, name: &str| {
+        controls.handle(Input::Key(KeyName::Char(name.into())), view, screen)
+    };
+    let inspect = assets.appearance.inspect.clone().unwrap();
+    let world = |controls: &Controls| controls.session.world().clone();
+    // Dorna, and on its tile, the things it carries, one click after another.
+    let dorna_at = pixel(&view, (18.0, 15.0));
+    controls.handle(Input::Click(dorna_at), &mut view, screen);
+    let dorna = view.picked().unwrap();
+    controls.handle(Input::Click(dorna_at), &mut view, screen);
+    let carried = view.picked().unwrap();
+    assert_ne!(carried, dorna);
+    let lines: Vec<String> = sheet(&world(&controls), &inspect, carried)
+        .unwrap()
+        .into_iter()
+        .map(|line| line.text)
+        .collect();
+    assert!(lines.contains(&"Where".to_string()), "{lines:?}");
+    assert!(
+        lines.iter().any(|line| line.starts_with("held by")),
+        "{lines:?}"
+    );
+    // Back to Dorna, by its link and by the key.
+    draw(&mut view, &controls);
+    let laid = view.panel().unwrap().clone();
+    assert_eq!(laid.links[0], Some(0), "the way back first");
+    controls.handle(Input::Click(row(&laid, 0)), &mut view, screen);
+    assert_eq!(view.picked(), Some(dorna));
+    controls.handle(Input::Click(dorna_at), &mut view, screen);
+    key(&mut controls, &mut view, "b");
+    assert_eq!(view.picked(), Some(dorna));
+    // Its sheet: its body, its family and what it carries, which leads on.
+    let lines = sheet(&world(&controls), &inspect, dorna).unwrap();
+    let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
+    for heading in ["Body", "Family", "Children", "Feelings", "Carrying"] {
+        assert!(texts.contains(&heading), "{texts:?}");
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|text| text.starts_with("  neck: 50/50 hp")),
+        "{texts:?}"
+    );
+    draw(&mut view, &controls);
+    let laid = view.panel().unwrap().clone();
+    let purse_row = laid.links.iter().position(Option::is_some).unwrap();
+    controls.handle(Input::Click(row(&laid, purse_row)), &mut view, screen);
+    assert_ne!(view.picked(), Some(dorna), "a link leads to what it names");
+    key(&mut controls, &mut view, "b");
+    // Followed, the camera goes where it is, on its level.
+    controls.handle(Input::Key(KeyName::Char(">".into())), &mut view, screen);
+    key(&mut controls, &mut view, "f");
+    controls.handle(
+        Input::Drag {
+            by: (300.0, 300.0),
+            at: (20.0, 400.0),
+        },
+        &mut view,
+        screen,
+    );
+    draw(&mut view, &controls);
+    assert_eq!((view.camera.center, view.level()), ((18.5, 15.5), 0));
+    key(&mut controls, &mut view, "f");
+    // A minute on, the boards: the dwarves, which lead to each, the
+    // events, the relations and help; each closes again.
+    controls.session.run(3600).unwrap();
+    assert!(key(&mut controls, &mut view, "r"));
+    draw(&mut view, &controls);
+    let roster = view.board().unwrap().clone();
+    assert_eq!(roster.links.iter().flatten().count(), 5, "five dwarves");
+    controls.handle(Input::Click(row(&roster, 1)), &mut view, screen);
+    let brakk = view.picked().unwrap();
+    assert_ne!(brakk, dorna);
+    draw(&mut view, &controls);
+    controls.handle(
+        Input::Wheel {
+            lines: -1.0,
+            at: row(&roster, 0),
+        },
+        &mut view,
+        screen,
+    );
+    for board in ["e", "w", "h"] {
+        assert!(key(&mut controls, &mut view, board));
+        draw(&mut view, &controls);
+        assert!(view.board().is_some(), "{board}");
+    }
+    // ? is help too: open, it closes it, and opens it again.
+    key(&mut controls, &mut view, "?");
+    draw(&mut view, &controls);
+    assert!(view.board().is_none());
+    key(&mut controls, &mut view, "?");
+    draw(&mut view, &controls);
+    let help = view.board().unwrap().clone();
+    controls.handle(
+        Input::Click((help.close.x + 2.0, help.close.y + 2.0)),
+        &mut view,
+        screen,
+    );
+    draw(&mut view, &controls);
+    assert!(view.board().is_none(), "closed");
+    assert!(
+        key(&mut controls, &mut view, "q"),
+        "a key that opens nothing does nothing"
+    );
+    // A glance at what is under the pointer, none over a panel.
+    controls.handle(Input::Hover(dorna_at), &mut view, screen);
+    draw(&mut view, &controls);
+    let over = view
+        .panel()
+        .map(|laid| (laid.body.x + 2.0, laid.body.y + 2.0))
+        .unwrap();
+    controls.handle(Input::Hover(over), &mut view, screen);
+    draw(&mut view, &controls);
+    // What the bar counts.
+    let counts = status(&world(&controls), &inspect);
+    assert!(counts.contains(&"dwarves 5".to_string()), "{counts:?}");
+    assert!(
+        counts.iter().any(|count| count.starts_with("coins ")),
+        "{counts:?}"
+    );
+    // Escape closes the board, then the sheet, then quits.
+    key(&mut controls, &mut view, "r");
+    assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
+    draw(&mut view, &controls);
+    assert!(view.board().is_none());
+    assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
+    assert_eq!(view.picked(), None);
+    assert!(!controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
+    // A screenshot shows what it is asked to: a sheet, a board, a glance.
+    let framing = Framing {
+        size: (320, 200),
+        pick: Some((18, 15)),
+        open: Some("e".into()),
+        hover: Some((160.0, 100.0)),
+        ..Framing::default()
+    };
+    let image = screenshot(&assets, controls.session.world(), &framing).unwrap();
+    assert_eq!((image.width, image.height), (320, 200));
+    let unopened = Framing {
+        size: (320, 200),
+        open: Some("nothing".into()),
+        ..Framing::default()
+    };
+    screenshot(&assets, controls.session.world(), &unopened).unwrap();
 }

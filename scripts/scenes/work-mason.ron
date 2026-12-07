@@ -1,0 +1,10 @@
+// A dwarf by the workshops, the mason's bench last, and its bed, in
+// rock.
+(
+    about: "A dwarf by the workshops, the mason's bench last, and its bed, in rock.",
+    map: [
+        "Wdb",
+        "W.",
+        "W.",
+    ],
+)

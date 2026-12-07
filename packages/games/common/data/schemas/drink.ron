@@ -1,3 +1,5 @@
 // What a body's mind asks of it this tick: to drink `from` a water source
-// beside it, sip by sip, while its mouth is free; none, not to (D-80).
+// beside it, sip by sip, while its mouth is free; none, not to (D-80). A
+// thing asked so, a waterskin or a mop, fills from it while it has room:
+// a mop drinks up a puddle (D-112, D-219).
 (name: "Drink", version: 1, fields: [(name: "from", kind: Entity)])

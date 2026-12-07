@@ -1,0 +1,14 @@
+// A grown fruit tree in a meadow, nobody about (D-153).
+(
+    about: "A grown fruit tree in a meadow, nobody about.",
+    map: [
+        "#########",
+        "#.......#",
+        "#.......#",
+        "#...P...#",
+        "#.......#",
+        "#.......#",
+        "#########",
+    ],
+    catalogue: "all",
+)

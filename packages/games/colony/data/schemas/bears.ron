@@ -1,0 +1,4 @@
+// The fruit a kind of tree bears (D-158), on the kind's entity in the
+// colony's catalogue: a grown tree of it drops a thing of the kind
+// `fruit` beside it now and then.
+(name: "Bears", version: 1, fields: [(name: "fruit", kind: U32)])

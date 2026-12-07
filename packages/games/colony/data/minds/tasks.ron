@@ -1,0 +1,47 @@
+// The tasks a mind may take up (D-117, D-156), each a line of its own,
+// numbered by its place here: the word the sheet says a body at it is
+// doing, the tile it is drawn with at it, and whether it is `work`,
+// which wears leisure down (D-143). `build.rs` makes them constants;
+// `scripts/worlds.py` reads them for the minds and the sheet.
+(
+    tasks: [
+        (name: "mine", doing: "mining", look: "dwarf-mine", work: true),
+        (name: "drink", doing: "drinking", look: "dwarf-drink", work: false),
+        (name: "eat", doing: "eating", look: "dwarf-eat", work: false),
+        (name: "sleep", doing: "sleeping", look: "dwarf-sleep", work: false),
+        (name: "feed", doing: "feeding", look: "dwarf-eat", work: true),
+        (name: "chat", doing: "talking", look: "dwarf-chat", work: false),
+        (name: "craft", doing: "crafting", look: "dwarf-mine", work: true),
+        (name: "sell", doing: "selling", look: "dwarf-mine", work: true),
+        (name: "furnish", doing: "furnishing", look: "dwarf-mine", work: true),
+        (name: "forage", doing: "foraging", look: "dwarf-eat", work: true),
+        (name: "build", doing: "building", look: "dwarf-mine", work: true),
+        (name: "draft", doing: "drafting", look: "dwarf-mine", work: true),
+        (name: "haul", doing: "hauling", look: "dwarf-mine", work: true),
+        (name: "tend", doing: "trading", look: "dwarf-mine", work: true),
+        (name: "buy", doing: "buying", look: "dwarf-mine", work: false),
+        (name: "deal", doing: "dealing", look: "dwarf-mine", work: false),
+        (name: "unwind", doing: "unwinding", look: "dwarf-chat", work: false),
+        (name: "direct", doing: "directing", look: "dwarf-chat", work: false),
+        (name: "chop", doing: "felling", look: "dwarf-mine", work: false),
+        // Its dues paid into the colony's coffer, and the treasurer's work,
+        // wages paid out of it (D-164).
+        (name: "settle", doing: "paying dues", look: "dwarf-mine", work: false),
+        (name: "pay", doing: "paying wages", look: "dwarf-mine", work: true),
+        // Its things it has no use for now put away in a chest of its own,
+        // bought of the colony first if it has none (D-167).
+        (name: "store", doing: "storing", look: "dwarf-mine", work: false),
+        // Another's thing taken, and the judge's work, a thief tried
+        // (D-170).
+        (name: "steal", doing: "stealing", look: "dwarf-mine", work: false),
+        (name: "try", doing: "judging", look: "dwarf-chat", work: true),
+        // Blocks it fetched and does not build with put back in the mason's
+        // store, for any builder (D-175).
+        (name: "return", doing: "returning blocks", look: "dwarf-mine", work: true),
+        // Water on the floor mopped up, the mop wrung out where it can go,
+        // and wet feet wiped (D-218, D-219).
+        (name: "mop", doing: "mopping", look: "dwarf-mine", work: true),
+        (name: "wring", doing: "wringing a mop", look: "dwarf-mine", work: true),
+        (name: "wipe", doing: "wiping its feet", look: "dwarf-chat", work: false),
+    ],
+)

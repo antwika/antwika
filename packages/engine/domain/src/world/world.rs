@@ -351,9 +351,13 @@ impl World {
                 Command::Despawn(entity) => {
                     let freed = self.entities.free(entity);
                     if freed {
-                        removes.iter_mut().for_each(|set| {
-                            set.insert(entity.slot);
-                        });
+                        // Only from the components that hold it: a column
+                        // without it is not rebuilt (D-133).
+                        for (set, removes) in self.sets.iter().zip(removes.iter_mut()) {
+                            if set.contains(entity.slot) {
+                                removes.insert(entity.slot);
+                            }
+                        }
                     }
                     report.count(freed);
                 }
@@ -380,16 +384,15 @@ impl World {
                 Command::Spawn(components) => spawns.push(components),
             }
         }
-        // Only components a command touched are rebuilt.
-        for (set, removes) in self
+        // Only components a command touched are rebuilt, side by side
+        // (D-136).
+        let removing = self
             .sets
             .iter_mut()
             .zip(&removes)
             .filter(|(_, removes)| !removes.is_empty())
-        {
-            let removes: Vec<u32> = removes.iter().copied().collect();
-            let _ = set.merge(&removes, &[]);
-        }
+            .map(|(set, removes)| (set, removes.iter().copied().collect(), Vec::new()));
+        merge_all(removing.collect());
         for components in spawns {
             let valid = self.valid_components(&components);
             let entity = valid.then(|| self.entities.allocate().ok()).flatten();
@@ -400,15 +403,13 @@ impl World {
             }
             report.count(entity.is_some());
         }
-        for (set, inserts) in self
+        let inserting = self
             .sets
             .iter_mut()
             .zip(inserts)
             .filter(|(_, inserts)| !inserts.is_empty())
-        {
-            let inserts: Vec<(u32, Vec<u32>)> = inserts.into_iter().collect();
-            let _ = set.merge(&[], &inserts);
-        }
+            .map(|(set, inserts)| (set, Vec::new(), inserts.into_iter().collect()));
+        merge_all(inserting.collect());
         report
     }
 
@@ -420,6 +421,22 @@ impl World {
                     .is_some_and(|schema| to_usize(schema.words()) == value.len())
             })
     }
+}
+
+/// A column, and what to take from it and put in it.
+type Merge<'a> = (&'a mut SparseSet, Vec<u32>, Vec<(u32, Vec<u32>)>);
+
+/// Merges into each column what is taken and put, side by side.
+fn merge_all(merges: Vec<Merge<'_>>) {
+    let merges: Vec<std::sync::Mutex<Merge<'_>>> =
+        merges.into_iter().map(std::sync::Mutex::new).collect();
+    crate::cores::side_by_side(&merges, 1, |merge| {
+        let mut merge = merge
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (set, removes, inserts) = &mut *merge;
+        let _ = set.merge(removes, inserts);
+    });
 }
 
 fn sort_schemas(mut schemas: Vec<ComponentSchema>) -> Result<Vec<ComponentSchema>, WorldError> {

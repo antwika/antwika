@@ -156,6 +156,7 @@ mod tests {
             step_x: 1,
             step_y: 1,
             z: 0,
+            moved: false,
         }
         .to_words();
         let tile = Tile::at(7, 8).to_words();

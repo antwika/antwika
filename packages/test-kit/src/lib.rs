@@ -67,6 +67,19 @@ pub fn run_system_in(
     slots: u32,
     config: &BTreeMap<String, i64>,
 ) -> Result<Vec<Command>, KernelError> {
+    run_at(lineage, 0, system, reads, writes, slots, config)
+}
+
+/// Runs a system as [`run_system_in`] does, on tick `tick`.
+fn run_at(
+    lineage: u64,
+    tick: u64,
+    system: &dyn System,
+    reads: &[SparseSet],
+    writes: &mut [SparseSet],
+    slots: u32,
+    config: &BTreeMap<String, i64>,
+) -> Result<Vec<Command>, KernelError> {
     let generations = vec![0; usize::try_from(slots).unwrap_or(0)];
     let views: Vec<_> = reads.iter().map(SparseSet::view).collect();
     // The written columns, then the components the system only spawns
@@ -76,7 +89,7 @@ pub fn run_system_in(
         .saturating_add(system.descriptor().spawns.len());
     let write_ids: Vec<u32> = (0..u32::try_from(ids).unwrap_or(0)).collect();
     let input = KernelInput {
-        tick: 0,
+        tick,
         seed: 0,
         lineage,
         frame: antwika_ports::system::fresh_frame(),
@@ -203,6 +216,105 @@ pub fn despawned(commands: &[Command]) -> Vec<u32> {
             _ => None,
         })
         .collect()
+}
+
+/// One run of a system's kernel with its columns given by name (D-156):
+/// each put where the system's descriptor says it reads or writes it,
+/// every other one empty, so that a test names only what it is about.
+pub struct Run<'a> {
+    system: &'a dyn System,
+    columns: BTreeMap<String, SparseSet>,
+    tick: u64,
+}
+
+/// What a [`Run`] left: the commands it gave and the columns it wrote.
+pub struct Ran {
+    /// The commands it gave.
+    pub commands: Vec<Command>,
+    columns: BTreeMap<String, SparseSet>,
+}
+
+impl<'a> Run<'a> {
+    /// A run of `system`, at tick 0, with every column empty.
+    #[must_use]
+    pub fn of(system: &'a dyn System) -> Self {
+        Self {
+            system,
+            columns: BTreeMap::new(),
+            tick: 0,
+        }
+    }
+
+    /// With the column of `component`, `words` to a value, holding `rows`.
+    ///
+    /// # Panics
+    ///
+    /// A component the system neither reads nor writes, or slots that are
+    /// not ascending.
+    #[must_use]
+    pub fn with(mut self, component: &str, words: usize, rows: &[(u32, Vec<u32>)]) -> Self {
+        let descriptor = self.system.descriptor();
+        assert!(
+            descriptor
+                .reads
+                .iter()
+                .chain(&descriptor.writes)
+                .any(|name| name == component),
+            "{} neither reads nor writes {component}",
+            descriptor.name
+        );
+        let mut rows = rows.to_vec();
+        rows.sort_by_key(|&(slot, _)| slot);
+        let borrowed: Vec<(u32, &[u32])> = rows
+            .iter()
+            .map(|(slot, value)| (*slot, value.as_slice()))
+            .collect();
+        let words = u32::try_from(words).unwrap_or(u32::MAX);
+        self.columns
+            .insert(component.to_string(), column(words, &borrowed));
+        self
+    }
+
+    /// On tick `tick`.
+    #[must_use]
+    pub fn at(mut self, tick: u64) -> Self {
+        self.tick = tick;
+        self
+    }
+
+    /// The run, every slot below `slots` alive, with `config`.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's error.
+    pub fn run(mut self, slots: u32, config: &BTreeMap<String, i64>) -> Result<Ran, KernelError> {
+        let descriptor = self.system.descriptor();
+        let mut take = |name: &String| self.columns.remove(name).unwrap_or_else(|| column(0, &[]));
+        let reads: Vec<SparseSet> = descriptor.reads.iter().map(&mut take).collect();
+        let mut writes: Vec<SparseSet> = descriptor.writes.iter().map(&mut take).collect();
+        let commands = run_at(
+            Lineage::new().get(),
+            self.tick,
+            self.system,
+            &reads,
+            &mut writes,
+            slots,
+            config,
+        )?;
+        Ok(Ran {
+            commands,
+            columns: descriptor.writes.iter().cloned().zip(writes).collect(),
+        })
+    }
+}
+
+impl Ran {
+    /// The value the run left `slot` of the written `component`, if it has
+    /// one.
+    #[must_use]
+    pub fn value(&self, component: &str, slot: u32) -> Option<&[u32]> {
+        self.columns.get(component)?.get(slot)
+    }
 }
 
 #[cfg(test)]

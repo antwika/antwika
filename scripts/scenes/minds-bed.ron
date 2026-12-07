@@ -1,0 +1,10 @@
+// A dwarf two fifths tired, a bed beside it.
+(
+    about: "A dwarf two fifths tired, a bed beside it.",
+    map: [
+        "####",
+        "#bd#",
+        "####",
+    ],
+    dwarves: [(needs: (0, 0, 1200))],
+)

@@ -58,6 +58,9 @@ pub enum Input {
     },
     /// A click at a pixel, which picks what is there (D-93).
     Click((f32, f32)),
+    /// The pointer over a pixel, no button held: a glance at what is
+    /// there (D-146).
+    Hover((f32, f32)),
 }
 
 /// The most a press may move, in pixels, and still be a click.
@@ -85,12 +88,17 @@ impl Pointer {
         (self.held, self.travelled) = (true, 0.0);
     }
 
-    /// The cursor moves to `now`: a drag, if the button is held.
+    /// The cursor moves to `now`: a drag, if the button is held, or
+    /// else a hover there (D-146).
     pub fn moved(&mut self, now: (f32, f32)) -> Option<Input> {
         let (at, by) = (self.at, (now.0 - self.at.0, now.1 - self.at.1));
         self.at = now;
         self.travelled += by.0.abs() + by.1.abs();
-        self.held.then_some(Input::Drag { by, at })
+        Some(if self.held {
+            Input::Drag { by, at }
+        } else {
+            Input::Hover(now)
+        })
     }
 
     /// The button comes up: a click, if it hardly moved since it went
@@ -169,14 +177,16 @@ impl Controls {
             Input::Wheel { lines, at } => view.camera.zoom_at(1.2f32.powf(lines), at, size),
             Input::Drag { by, .. } => view.camera.pan(by),
             Input::Click(at) => view.pick(self.session.world(), at, screen),
+            Input::Hover(_) => {}
             Input::KeyUp(key) => {
                 if let Some(kind) = claimed(&self.session, &key) {
                     self.session.input(kind, false);
                 }
             }
             Input::Key(key) => match key {
-                // Escape puts a sheet away first, then quits.
-                KeyName::Escape if view.picked().is_some() => view.unpick(),
+                // Escape puts a board, then a sheet, away first, then
+                // quits.
+                KeyName::Escape if view.ui.close() => {}
                 KeyName::Escape => return false,
                 KeyName::Space => self.act(Action::TogglePause),
                 KeyName::F5 if self.shift => self.act(Action::SaveTexture),
@@ -199,7 +209,13 @@ impl Controls {
                     // A level deeper, or a level up (D-84).
                     ">" => view.change_level(1),
                     "<" => view.change_level(-1),
-                    _ => {}
+                    // Back to what was looked at, and following it (D-146).
+                    "b" => view.ui.back(),
+                    "f" => view.ui.follow = !view.ui.follow && view.picked().is_some(),
+                    // Help, or a board (D-146).
+                    key => {
+                        view.toggle(key);
+                    }
                 },
             },
         }

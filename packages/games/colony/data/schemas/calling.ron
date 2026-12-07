@@ -1,0 +1,13 @@
+// What the colony asks of a role's hands (D-152), on an entity of its
+// own, one for each role: `tasks` counts the `work` waiting for them,
+// the rock marked to dig for a miner's, the trees to fell for a
+// woodcutter's, and for a trade's, its recipes worth working with all
+// they take to hand or being worked; and the `shops`, the workshops
+// built where that work is done. It learns, too, how many ticks a job
+// of the role `time`s, on average, from first work to done, of the
+// `jobs` it saw finished (D-153). The roles system weighs it against
+// the hands that hold the role.
+(name: "Calling", version: 2, fields: [
+    (name: "role", kind: U32), (name: "work", kind: U32), (name: "shops", kind: U32),
+    (name: "time", kind: U32), (name: "jobs", kind: U32),
+])

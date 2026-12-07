@@ -1,0 +1,14 @@
+// An architect in a small hall by the mason's bench and the drafting
+// table, a vein of ore two tiles into the rock.
+(
+    about: "An architect in a small hall by the mason's bench and the drafting table, a vein of ore two tiles into the rock.",
+    map: [
+        "#########",
+        "#WW.d...#",
+        "#.......#",
+        "#.......#",
+        "###########$$",
+    ],
+    dwarves: [(role: "architect")],
+    workshops: [2, 6],
+)

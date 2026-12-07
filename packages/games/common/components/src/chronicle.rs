@@ -25,6 +25,17 @@ pub const GRIEVED: u32 = 8;
 pub const LOST: u32 = 9;
 /// Was fed by `other`, lying spent.
 pub const FED: u32 = 10;
+/// Wore through a thing it worked with, of the kind numbered `amount`.
+pub const WORE_OUT: u32 = 11;
+/// Was born to `other`, its mother (D-146).
+pub const BORN: u32 = 12;
+/// Came to the colony (D-146).
+pub const ARRIVED: u32 = 13;
+/// Built a workshop, numbered `amount` (D-146).
+pub const BUILT: u32 = 14;
+/// Slipped on a wet step and fell, hurting the part it landed on, a
+/// limb or a hand, `other`, by `amount` (D-217).
+pub const SLIPPED: u32 = 15;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

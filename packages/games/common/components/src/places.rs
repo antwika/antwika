@@ -1,12 +1,12 @@
 //! Where things are, filed by area (D-99): what sight and hearing ask
 //! first, so that a body looks and listens only round itself.
 
-use crate::hold::Links;
+use crate::hold::{Links, PART};
 use crate::terrain::Spot;
 use crate::{Tile, Walker};
 use antwika_abi::kernel::Shared;
 use antwika_domain::storage::ColumnRef;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// How wide, deep and high an area is, in tiles.
@@ -16,7 +16,7 @@ pub const AREA: i32 = 8;
 static PLACES: Shared<Places> = Shared::new();
 
 /// Every thing that walks, lies on a tile or hangs from something that
-/// does, where it is, filed by area.
+/// does, but a body's parts, where it is, filed by area.
 #[derive(Clone, Debug, Default)]
 pub struct Places {
     filed: BTreeMap<Spot, Vec<(u32, Spot)>>,
@@ -45,14 +45,18 @@ impl Places {
                         .map(|tile| (tile.x, tile.y, tile.z))
                 })
         };
-        let slots: BTreeSet<u32> = [walkers.slots, tiles.slots, attached.slots]
-            .into_iter()
-            .flatten()
-            .copied()
-            .collect();
+        // Each column's slots are in order already: put together, sorted
+        // and each once (D-136).
+        let mut slots: Vec<u32> = [walkers.slots, tiles.slots, attached.slots].concat();
+        slots.sort_unstable();
+        slots.dedup();
         let mut filed: BTreeMap<Spot, Vec<(u32, Spot)>> = BTreeMap::new();
+        // A body's parts are where it is, and nobody asks for them by
+        // place: filed, a crowd's would be most of what is near (D-126).
+        let part = |slot: u32| links.of(slot).is_some_and(|link| link.how == PART);
         for (slot, at) in slots
             .into_iter()
+            .filter(|&slot| !part(slot))
             .filter_map(|slot| Some((slot, spot(slot)?)))
         {
             filed.entry(area(at)).or_default().push((slot, at));
@@ -71,6 +75,24 @@ impl Places {
         attached: ColumnRef<'_>,
     ) -> Arc<Self> {
         PLACES.get(frame, || Self::new(links, walkers, tiles, attached))
+    }
+
+    /// Only the things `keep` keeps, filed as before (D-130).
+    #[must_use]
+    pub fn only(&self, keep: impl Fn(u32) -> bool) -> Self {
+        let filed = self
+            .filed
+            .iter()
+            .map(|(&area, things)| {
+                let kept = things
+                    .iter()
+                    .filter(|&&(slot, _)| keep(slot))
+                    .copied()
+                    .collect();
+                (area, kept)
+            })
+            .collect();
+        Self { filed }
     }
 
     /// Every thing within `range` tiles of `at` on every axis, and where
@@ -120,6 +142,56 @@ impl Places {
             .collect();
         near.sort_unstable();
         near
+    }
+}
+
+impl Places {
+    /// The thing `keep` keeps nearest `at` across, on any level, as the
+    /// most of how far across and how far down it is; of those as near,
+    /// the last by slot. It looks in rings of areas round `at`, out only
+    /// as far as one could be nearer (D-135).
+    #[must_use]
+    pub fn nearest(&self, at: (i32, i32), keep: impl Fn(u32) -> bool) -> Option<(u32, Spot)> {
+        let home = area((at.0, at.1, 0));
+        let ring_of = |cell: &Spot| cell.0.abs_diff(home.0).max(cell.1.abs_diff(home.1));
+        let farthest = self.filed.keys().map(ring_of).max()?;
+        let away = |(x, y, _): Spot| x.abs_diff(at.0).max(y.abs_diff(at.1));
+        let mut best: Option<(u32, u32, Spot)> = None;
+        let nearer = |best: Option<(u32, u32, Spot)>, slot: u32, spot: Spot| {
+            let candidate = (away(spot), slot, spot);
+            let wins = best.is_none_or(|(far, last, _)| {
+                candidate.0 < far || (candidate.0 == far && slot > last)
+            });
+            if wins && keep(slot) {
+                Some(candidate)
+            } else {
+                best
+            }
+        };
+        let reach = AREA.unsigned_abs();
+        for ring in 0..=farthest {
+            let ring_i = i32::try_from(ring).unwrap_or(i32::MAX);
+            let (left, right) = (home.0.saturating_sub(ring_i), home.0.saturating_add(ring_i));
+            let (top, bottom) = (home.1.saturating_sub(ring_i), home.1.saturating_add(ring_i));
+            // The ring's cells: its top and bottom rows, and its sides
+            // between them.
+            let rows = (left..=right).flat_map(|x| [(x, top), (x, bottom)]);
+            let sides = (top.saturating_add(1)..bottom).flat_map(|y| [(left, y), (right, y)]);
+            let mut cells: Vec<(i32, i32)> = rows.chain(sides).collect();
+            cells.dedup();
+            for (x, y) in cells {
+                for (_, things) in self.filed.range((x, y, i32::MIN)..=(x, y, i32::MAX)) {
+                    for &(slot, spot) in things {
+                        best = nearer(best, slot, spot);
+                    }
+                }
+            }
+            // Anything in the rings beyond is farther than this.
+            if best.is_some_and(|(far, ..)| far <= ring.saturating_mul(reach)) {
+                break;
+            }
+        }
+        best.map(|(_, slot, spot)| (slot, spot))
     }
 }
 
@@ -175,6 +247,7 @@ mod tests {
         let slots =
             |near: Vec<(u32, Spot)>| near.into_iter().map(|(slot, _)| slot).collect::<Vec<_>>();
         assert_eq!(slots(places.near((0, 0, 0), 8)), [1, 4]);
+        assert_eq!(slots(places.only(|slot| slot != 4).near((0, 0, 0), 8)), [1]);
         assert_eq!(slots(places.near((0, 0, 0), 9)), [1, 2, 3, 4, 5]);
         assert_eq!(
             places.near((-9, 3, 0), 0),

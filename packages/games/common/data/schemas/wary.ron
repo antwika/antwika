@@ -1,0 +1,4 @@
+// How a walker minds its step (D-220): it steps round a tile of floor
+// holding more than `wet` water, if a dry step gains it as much ground;
+// a walker without one, or with u32::MAX, steps where it will.
+(name: "Wary", version: 1, fields: [(name: "wet", kind: U32)])

@@ -1,0 +1,6 @@
+// What may be done at a thing (D-161): the `set` of places of the minds'
+// vocabulary it is one of, as a pool is to drink at, a bed to sleep in, a
+// grown tree to fell. On a thing itself, or on a kind's entity in the
+// colony's catalogue, for every thing of the kind lying loose. The minds
+// gather what is offered by `data/minds/places.ron`.
+(name: "Offer", version: 1, fields: [(name: "set", kind: U32)])

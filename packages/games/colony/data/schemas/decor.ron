@@ -1,0 +1,4 @@
+// What a kind of thing is as decor (D-137), on the kind's entity in the
+// colony's catalogue: one lying where a dwarf sees it lifts its mood by
+// its `beauty`, of all it sees, the most beautiful few.
+(name: "Decor", version: 1, fields: [(name: "beauty", kind: U32)])

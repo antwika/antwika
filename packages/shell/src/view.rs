@@ -2,14 +2,14 @@
 
 use crate::Framing;
 use crate::controls::Input;
-use crate::sheet::{frame, paint, panel, pick, place, sheet};
+use crate::sheet::pick_all;
+use crate::ui::{Open, Ui};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use antwika_gui::{Event, Laid, Response, Scroll, lay, respond};
+use antwika_gui::Laid;
 use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
-use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
 use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
@@ -86,6 +86,7 @@ fn resolve(file: &str, relative: &str) -> String {
 pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<Image, String> {
     let mut scene = Scene::new(world, &assets.appearance, &assets.tileset)
         .map_err(|error| format!("{error:?}"))?;
+    scene.show_level(options.level);
     scene.update(world);
     let size = (options.size.0 as f32, options.size.1 as f32);
     let mut camera = Camera::fit(scene.bounds(), size);
@@ -95,6 +96,37 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     if let Some(center) = options.center {
         camera.center = center;
     }
+    // What a player would see over it: what the options pick, open and
+    // point at (D-146).
+    let inspect = assets.appearance.inspect.as_ref();
+    let position = &assets.appearance.position;
+    let mut ui = Ui::default();
+    if let Some((x, y)) = options.pick {
+        let here = inspect.map_or_else(Vec::new, |inspect| {
+            pick_all(world, inspect, position, (x, y), options.level)
+        });
+        ui.click(&here);
+    }
+    if let Some(open) = options
+        .open
+        .as_deref()
+        .and_then(|key| opening(inspect, key))
+    {
+        ui.toggle(open);
+    }
+    if let Some(at) = options.hover {
+        ui.offer(&Input::Hover(at));
+    }
+    let session = format!("tick {}", world.tick());
+    let overlay = ui.overlay(
+        world,
+        inspect,
+        position,
+        &camera,
+        options.size,
+        options.level,
+        &session,
+    );
     let background = assets.appearance.background;
     render_offscreen(
         &assets.tileset,
@@ -104,11 +136,24 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         Layers {
             keys: scene.layers(),
             sprites: scene.sprites(),
-            overlay: &Overlay::default(),
+            overlay: &overlay,
         },
         &camera,
         options.size,
     )
+}
+
+/// What the key `key` opens: help, or the board it names.
+#[must_use]
+pub fn opening(inspect: Option<&Inspect>, key: &str) -> Option<Open> {
+    if key == "h" || key == "?" {
+        return Some(Open::Help);
+    }
+    inspect?
+        .boards
+        .iter()
+        .position(|board| board.key == key)
+        .map(Open::Board)
 }
 
 /// A window's drawing: the scene, the renderer and the camera, and what
@@ -120,11 +165,8 @@ pub struct View {
     pub camera: Camera,
     position: String,
     inspect: Option<Inspect>,
-    picked: Option<Entity>,
-    /// The sheet's panel as last laid out, and how far it is scrolled
-    /// (D-94).
-    laid: Option<Laid>,
-    scroll: Scroll,
+    /// What the player looks at over the world (D-146).
+    pub ui: Ui,
 }
 
 impl View {
@@ -160,61 +202,56 @@ impl View {
             camera,
             position: assets.appearance.position.clone(),
             inspect: assets.appearance.inspect.clone(),
-            picked: None,
-            laid: None,
-            scroll: Scroll::default(),
+            ui: Ui::default(),
         })
     }
 
     /// Picks what is under the pixel `pixel` on the level shown, if the
-    /// appearance has a sheet for it; otherwise picks nothing.
+    /// appearance has a sheet for it, the next thing there clicked again;
+    /// otherwise picks nothing (D-146).
     pub fn pick(&mut self, world: &World, pixel: (f32, f32), screen: (u32, u32)) {
         let at = self
             .camera
             .world_at(pixel, (screen.0 as f32, screen.1 as f32));
         let tile = (at.0.floor() as i32, at.1.floor() as i32);
         let level = self.level();
-        self.picked = self
-            .inspect
-            .as_ref()
-            .and_then(|inspect| pick(world, inspect, &self.position, tile, level));
-        self.scroll = Scroll::default();
+        let here = self.inspect.as_ref().map_or_else(Vec::new, |inspect| {
+            pick_all(world, inspect, &self.position, tile, level)
+        });
+        self.ui.click(&here);
     }
 
-    /// Offers `input` to the panel on screen: whether it took it, as it
-    /// takes all that is over it. A click on its close box puts it away.
+    /// Offers `input` to the panels on screen: whether they took it.
     pub fn offer(&mut self, input: &Input) -> bool {
-        let event = match *input {
-            Input::Wheel { lines, at } => Event::Wheel { lines, at },
-            Input::Click(at) => Event::Click(at),
-            Input::Drag { by, at } => Event::Drag { by, at },
-            Input::Key(_) | Input::KeyUp(_) => return false,
-        };
-        let response = self.laid.as_ref().map_or(Response::Ignored, |laid| {
-            respond(laid, &mut self.scroll, event)
-        });
-        if response == Response::Close {
-            self.unpick();
-        }
-        response != Response::Ignored
+        self.ui.offer(input)
     }
 
     /// The sheet's panel as last drawn, if one is open.
     #[must_use]
     pub fn panel(&self) -> Option<&Laid> {
-        self.laid.as_ref()
+        self.ui.sheet_laid()
+    }
+
+    /// The board's panel as last drawn, if one is open (D-146).
+    #[must_use]
+    pub fn board(&self) -> Option<&Laid> {
+        self.ui.board_laid()
     }
 
     /// What is picked.
     #[must_use]
     pub fn picked(&self) -> Option<Entity> {
-        self.picked
+        self.ui.picked()
     }
 
-    /// Picks nothing.
-    pub fn unpick(&mut self) {
-        self.picked = None;
-        self.laid = None;
+    /// Opens the board, or help, that `key` opens, or closes it: whether
+    /// the key opens anything (D-146).
+    pub fn toggle(&mut self, key: &str) -> bool {
+        let open = opening(self.inspect.as_ref(), key);
+        if let Some(open) = open {
+            self.ui.toggle(open);
+        }
+        open.is_some()
     }
 
     /// Shows the level `by` levels down from the one shown, `by` below
@@ -244,36 +281,28 @@ impl View {
         target: &wgpu::TextureView,
         screen: (u32, u32),
         blend: f32,
+        status: &str,
     ) {
+        // Following what is picked, or going to it once, the camera
+        // looks at it, on its level (D-146).
+        if let Some((at, level)) = self.ui.target(world, self.inspect.as_ref(), &self.position) {
+            self.camera.center = (at.0 + 0.5, at.1 + 0.5);
+            if level != self.level() {
+                self.scene.show_level(level);
+            }
+        }
         let changed = self.scene.update(world);
         self.renderer.update(self.scene.layers(), &changed);
-        let lines = self
-            .inspect
-            .as_ref()
-            .zip(self.picked)
-            .and_then(|(inspect, picked)| sheet(world, inspect, picked));
-        let screen_size = (screen.0 as f32, screen.1 as f32);
-        self.laid = lines.map(|lines| lay(&panel(&lines), screen_size, &mut self.scroll));
-        let mut overlay = Overlay::default();
-        // A frame round what is picked, if it is on the level shown.
-        let placed = self
-            .inspect
-            .as_ref()
-            .zip(self.picked)
-            .and_then(|(inspect, picked)| place(world, inspect, &self.position, picked))
-            .filter(|&(_, level)| level == self.level());
-        if let Some(((x, y), _)) = placed {
-            let camera = &self.camera;
-            let corner = (
-                (x - camera.center.0) * camera.zoom + screen.0 as f32 / 2.0,
-                (y - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
-            );
-            frame(&mut overlay, corner, camera.zoom);
-        }
-        // The panel over all else.
-        if let Some(laid) = &self.laid {
-            paint(&mut overlay, &laid.paints);
-        }
+        let level = self.level();
+        let overlay = self.ui.overlay(
+            world,
+            self.inspect.as_ref(),
+            &self.position,
+            &self.camera,
+            screen,
+            level,
+            status,
+        );
         self.renderer.draw(
             target,
             &self.camera,

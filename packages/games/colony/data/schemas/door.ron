@@ -1,0 +1,4 @@
+// A door (D-168), in a doorway, where its Tile is: walked through, it
+// shuts the room behind it off from the rest, so that floor walled in
+// all round but for doors is a room.
+(name: "Door", version: 1, fields: [])

@@ -1,0 +1,12 @@
+// Two dwarves at either end of a long hall, out of each other's sight,
+// with the colony's whole catalogue (D-170).
+(
+    about: "Two dwarves at either end of a long hall, out of each other's sight, with the colony's whole catalogue.",
+    map: [
+        "..............",
+        "d............d",
+        "..............",
+    ],
+    dwarves: [(role: "miner"), (role: "smith")],
+    catalogue: "all",
+)

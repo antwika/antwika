@@ -1,0 +1,4 @@
+// What a kind of thing fetches (D-121), on the kind's entity in the
+// colony's catalogue: the trader pays `coins` from its till for each one
+// a dwarf puts in it.
+(name: "Worth", version: 1, fields: [(name: "coins", kind: U32)])

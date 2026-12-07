@@ -1,0 +1,5 @@
+// The colony's coffer (D-164): the container its gold is kept in, that
+// coins struck from ore are hauled to and dues are paid into through
+// its slot, and that only the treasurer, with its key, takes coins out
+// of to pay wages.
+(name: "Coffer", version: 1, fields: [])

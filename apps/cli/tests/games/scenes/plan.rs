@@ -1,0 +1,253 @@
+//! Roles and the colony's plan (D-124, D-125).
+
+use super::*;
+
+/// The workshops there are, by number, and the beds built.
+fn plan_built(world: &World) -> (Vec<u32>, usize) {
+    let mut shops: Vec<u32> = values(world, "Workshop")
+        .iter()
+        .map(|(_, w)| w[0])
+        .collect();
+    shops.sort_unstable();
+    let beds = values(world, "Bed")
+        .iter()
+        .filter(|(slot, _)| value(world, "Tile", *slot).is_some())
+        .count();
+    (shops, beds)
+}
+
+/// The ore left on the cave's level, and the tiles mined.
+fn plan_dug(world: &World) -> (u32, u32) {
+    let ore = values(world, "Lode")
+        .iter()
+        .filter(|(_, lode)| lode[2] == 0)
+        .map(|(_, lode)| lode[3..19].iter().map(|row| row.count_ones()).sum::<u32>())
+        .sum();
+    (ore, values(world, "Colony")[0].1[0])
+}
+
+#[test]
+fn work_that_suits_a_dwarfs_role_it_does_first() {
+    // A dwarf by the forge, anvil and mason's bench, with two steel bars
+    // and a stone in its pack: makings for either.
+    let scene = Scene::new("work-mason")
+        .work_stack("bars", "steel-bar", 2, "backpack-0")
+        .work_stack("stone", "stone", 1, "backpack-0");
+    let made = |role: &str| {
+        let world = scene
+            .clone()
+            .with(
+                "dwarf-0",
+                "Role",
+                "held",
+                &format!("Int({})", 1 << word("roles", role)),
+            )
+            .play(220);
+        let count = |kind: u32| {
+            values(&world, "Stack")
+                .iter()
+                .filter(|(_, stack)| stack[0] == kind)
+                .map(|(_, stack)| stack[1])
+                .sum::<u32>()
+        };
+        (
+            count(kind_number("steel-pick")),
+            count(kind_number("stone-block")),
+        )
+    };
+    // A: a mason: it dresses the stone first.
+    assert_eq!(made("mason"), (0, 1));
+    // B: a smith: it makes the bars into a steel pick first.
+    assert_eq!(made("smith"), (1, 0));
+}
+
+#[test]
+fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
+    // A dwarf in a small hall, a vein of ore two tiles into the rock.
+    let scene = Scene::new("plan-hall");
+    let planned = |scene: &Scene| {
+        let early = scene.play(300);
+        (
+            !values(&early, "Mark").is_empty(),
+            plan_dug(&scene.play(1500)),
+        )
+    };
+    // A: an architect: it marks a corridor to the ore and digs toward
+    // it, and a bedroom for itself (D-168); the gold it strikes the
+    // colony's, it crafts to sell between, and it sees to the stone each
+    // tile leaves (D-193).
+    assert_eq!(planned(&scene), (true, (2, 5)));
+    // B: a miner: no plan; it digs the rock nearest, and not to the ore.
+    let miner = scene.clone().with(
+        "dwarf-0",
+        "Role",
+        "held",
+        &format!("Int({})", 1 << word("roles", "miner")),
+    );
+    assert_eq!(planned(&miner), (false, (2, 11)));
+}
+
+#[test]
+fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() {
+    // The architect's hall.
+    let scene = Scene::new("plan-hall");
+    // A: eight blocks in the mason's store: the hearth and the still are
+    // built where the plan says.
+    let stocked = scene
+        .clone()
+        .work_stack("blocks", "stone-block", 8, "workshop-2");
+    assert_eq!(plan_built(&stocked.play(1500)).0, vec![2, 3, 4, 6]);
+    // B: none: no workshop.
+    assert_eq!(plan_built(&scene.play(1500)).0, vec![2, 6]);
+}
+
+#[test]
+fn with_its_ore_dug_the_plan_opens_a_way_to_the_level_below_with_ore() {
+    // The architect's hall, no ore in reach, over a level of rock; the
+    // two blocks a stair takes in the mason's store.
+    let scene = Scene::new("plan-below").work_stack("blocks", "stone-block", 2, "workshop-2");
+    let stairs = |scene: &Scene| values(&scene.play(1500), "Stair").len();
+    // A: ore on the level below: it opens a way down.
+    let ore = scene
+        .clone()
+        .with("lode-1-0-1", "Lode", "row15", "Int(3072)");
+    assert_eq!(stairs(&ore), 1);
+    // B: none below: it digs rooms by the drafting table instead.
+    assert_eq!(stairs(&scene), 0);
+}
+
+#[test]
+fn a_builder_fetches_blocks_lying_loose_where_no_store_has_any() {
+    // An architect and a mason, the mason's bench a forge, so that no
+    // store keeps blocks, and three blocks lying in the hall: the plan
+    // sites a workshop, and it is built of them (D-172).
+    let blocks = format!(
+        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-block")
+    );
+    // A door each for its two dwarves, so that the colony is not short
+    // of rooms, which would come before a workshop nobody asks for
+    // (D-192).
+    let none = Scene::new("plan-pair")
+        .with("workshop-2", "Workshop", "number", "Int(0)")
+        .housed(2);
+    let scene = none.clone().work_add(&blocks);
+    let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
+    assert_eq!(shops(&scene), shops(&none) + 1);
+}
+
+#[test]
+fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
+    // The same: an architect and a mason, no store, three blocks lying
+    // in the hall, which no dwarf asks aloud for anything to be made of.
+    let blocks = format!(
+        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-block")
+    );
+    let scene = Scene::new("plan-pair")
+        .with("workshop-2", "Workshop", "number", "Int(0)")
+        .work_add(&blocks);
+    let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
+    let before = plan_built(&scene.play(0)).0.len();
+    // A: a door each: housed, it builds a workshop of them.
+    assert_eq!(shops(&scene.clone().housed(2)), before + 1);
+    // B: no rooms: a home for each comes first, and the blocks wait for
+    // one (D-192).
+    assert_eq!(shops(&scene), before);
+}
+
+#[test]
+fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
+    // An architect and a mason by the mason's bench.
+    let scene = Scene::new("plan-pair");
+    let built = |blocks: u32| {
+        let scene = scene
+            .clone()
+            .work_stack("blocks", "stone-block", blocks, "workshop-2");
+        plan_built(&scene.play(1000)).0
+    };
+    // A: three blocks, a workshop's worth: the hearth, built once.
+    assert_eq!(built(3), vec![2, 3, 6]);
+    // B: six: the two build the hearth and the still side by side.
+    assert_eq!(built(6), vec![2, 3, 4, 6]);
+}
+
+#[test]
+fn a_loose_stone_is_hauled_to_the_workshop_that_takes_it_or_else_the_stockpile() {
+    // An architect and a mason in a hall, a stone lying in it.
+    let stone = r#"(id: "stone", at: (21, 13), components: {"Stack": {"kind": Int(6), "count": Int(1)}, "Attached": {"to": Signal(None), "how": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    // Housed, so that no bedroom is dug, whose stones would be hauled
+    // too (D-192).
+    let scene = Scene::new("plan-pair").housed(2).work_add(stone);
+    let hauled = |scene: &Scene| {
+        let world = scene.play(1500);
+        let slot = scene.slot("stone");
+        // Where the stone lies loose, if it does, and whether on the
+        // stockpile.
+        let lying = value(&world, "Attached", slot)
+            .filter(|link| link[2] == 0)
+            .and_then(|_| value(&world, "Tile", slot));
+        let piled = lying.as_ref().is_some_and(|at| {
+            values(&world, "Mark").iter().any(|(mark, kind)| {
+                kind[0] == 3 && value(&world, "Tile", *mark).unwrap()[..2] == at[..2]
+            })
+        });
+        (lying.is_some(), piled)
+    };
+    // A: the mason's bench takes stone: into its store, and dressed.
+    assert_eq!(hauled(&scene), (false, false));
+    // B: the bench a forge: nothing takes stone, so to the stockpile.
+    let forge = scene
+        .clone()
+        .with("workshop-2", "Workshop", "number", "Int(0)");
+    assert_eq!(hauled(&forge), (true, true));
+}
+
+/// The dwarves of `world` that hold the role numbered `role` (D-152).
+fn holding(world: &World, role: &str) -> Vec<u32> {
+    let role = word("roles", role);
+    values(world, "Role")
+        .iter()
+        .filter(|(_, held)| held[0] & (1 << role) != 0)
+        .map(|(slot, _)| *slot)
+        .collect()
+}
+
+#[test]
+fn the_manager_tells_a_dwarf_to_take_up_a_trade_the_colony_wants_hands_for() {
+    // Stone in the mason's store waits to be dressed into blocks, and
+    // none of the six is a mason; any may dress it, a mason sooner.
+    let scene = Scene::new("roles-manager").work_stack("stone", "stone", 30, "workshop-2");
+    // A: the manager goes to the miner with fewest roles, the first, and
+    // tells it: within seconds it is a mason.
+    let world = scene.play(900);
+    assert_eq!(holding(&world, "mason"), vec![scene.slot("dwarf-1")]);
+    let manager = value(&world, "Role", scene.slot("dwarf-0")).unwrap();
+    assert_eq!(manager[4], 0, "its order carried out");
+    // B: with no manager, nobody is told, and none is a mason by then;
+    // the six dress the stone themselves. Each looks about it on its own
+    // once a minute, and the first to, the last, takes up managing, as a
+    // colony of six wants.
+    let alone = scene.clone().with(
+        "dwarf-0",
+        "Role",
+        "held",
+        &format!("Int({})", 1 << word("roles", "miner")),
+    );
+    assert!(holding(&alone.play(900), "mason").is_empty());
+    let later = alone.play(3700);
+    assert_eq!(holding(&later, "manager"), vec![scene.slot("dwarf-5")]);
+    assert!(holding(&later, "mason").is_empty());
+}
+
+#[test]
+fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
+    // An architect and a mason, eight blocks in the mason's store (D-153).
+    let scene = Scene::new("plan-well").work_stack("blocks", "stone-block", 8, "workshop-2");
+    let pools = |scene: &Scene| values(&scene.play(1500), "Pool").len();
+    // A: the pool low: a well is marked and built, a second pool.
+    let low = scene.clone().with("pool-0", "Water", "amount", "Int(100)");
+    assert_eq!(pools(&low), 2);
+    // B: the pool full: none.
+    assert_eq!(pools(&scene), 1);
+}

@@ -1,0 +1,11 @@
+// A dwarf below three quarters of its water, with a full waterskin and
+// no pool.
+(
+    about: "A dwarf below three quarters of its water, with a full waterskin and no pool.",
+    map: [
+        "###",
+        "#d#",
+        "###",
+    ],
+    dwarves: [(needs: (700, 0, 0))],
+)

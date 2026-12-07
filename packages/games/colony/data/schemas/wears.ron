@@ -1,0 +1,7 @@
+// What a kind of thing wears out as (D-142), on the kind's entity in the
+// colony's catalogue: a pick or tool of it lasts `lasts` ticks of work,
+// and once worn through leaves `scraps` of the kind `scrap`, the metal
+// it was made of; none, if `scraps` is 0.
+(name: "Wears", version: 1, fields: [
+    (name: "lasts", kind: U32), (name: "scrap", kind: U32), (name: "scraps", kind: U32),
+])

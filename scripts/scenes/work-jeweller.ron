@@ -1,0 +1,11 @@
+// A dwarf by the jeweller's bench, its bed, and the stall with coins in
+// its till, in rock.
+(
+    about: "A dwarf by the jeweller's bench, its bed, and the stall with coins in its till, in rock.",
+    map: [
+        "Wdb",
+        "..M",
+    ],
+    workshops: [5],
+    takings: 40,
+)

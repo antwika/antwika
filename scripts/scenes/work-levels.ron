@@ -1,0 +1,11 @@
+// A dwarf by the workshops, the mason's bench last, over a level of
+// solid rock.
+(
+    about: "A dwarf by the workshops, the mason's bench last, over a level of solid rock.",
+    map: [
+        "Wd",
+        "W.",
+        "W.",
+    ],
+    below: 1,
+)

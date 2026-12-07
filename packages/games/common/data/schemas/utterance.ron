@@ -1,6 +1,7 @@
 // Something said aloud (D-92), where its Tile is: by `speaker`, of the
 // kind `topic` (1 telling where a thing is, 2 asking for help, 3 talk
-// for its own sake, 4 gossip about another), about the thing or body
+// for its own sake, 4 gossip about another, 5 offering a thing for
+// coins, 6 wanting a kind for coins, D-139), about the thing or body
 // `about` at `x`, `y`, `z`, with `feeling` for it, on tick `said`. Every
 // body with a working ear near enough, and nothing in the way, hears it
 // once; it lingers a little, to be seen, then is gone.

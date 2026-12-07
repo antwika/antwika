@@ -1,0 +1,504 @@
+// How a dwarf makes up its mind (D-117), in the words of
+// `vocabulary.ron`; `scripts/worlds.py` compiles it into the colony's
+// world, and `tasks` follows what it finds there.
+//
+// A rule offers a task at each place of a set where `when` holds, scored
+// by `score`; a dwarf does what scores most, what it does already
+// counting `inertia` more, of equals the earliest rule's. `pays` is what
+// the task costs it in coins. A place on the first level, as pools, beds,
+// the stall and workshops are, is a `climb` away from a dwarf on another.
+//
+// A habit is what the working hand does while `when` holds: the first of
+// its branches whose `holding` fits what the hand holds, and whose `when`
+// holds too, says what it does, and to what; `count`, if any, how many of
+// a stack. The first habit that holds is followed, even if no branch of
+// it fits: then the hand rests.
+//
+// A sense is what a dwarf makes of what it senses, worked out in order
+// before it weighs its rules and again before its habits are followed,
+// once it knows where it has got to: each may read those before it.
+//
+// A habit drives a `part`: the working hand, unless it says otherwise,
+// the mouth, the waterskin or the body, the mop it carries or the water
+// on its feet (D-218, D-219).
+// Each part follows the first of its own habits that holds.
+//
+// An expression reads what the dwarf senses of itself, of the place
+// weighed, and the colony's settings, in whole numbers: `+ - * /`, `<
+// <= > >= == !=`, `&& || !`, `min(a, b)`, `max(a, b)` and brackets; true
+// is 1, false 0.
+(
+    senses: [
+        // Its needs (D-132): each how empty its body is of it, in
+        // thousandths, squared, by how much the need weighs. Thirst counts
+        // the water it carries in its skin; hunger what it has eaten and
+        // not yet digested; weariness weighs by how lazy it is.
+        (name: "thirst_empty", is: "max(water_held_most - water_held, 0) * 1000 / water_held_most"),
+        (name: "thirst", is: "thirst_empty * thirst_empty * thirst_urge / 1000000"),
+        (name: "hunger_empty", is: "max(fed_most - fed, 0) * 1000 / fed_most"),
+        (name: "hunger", is: "hunger_empty * hunger_empty * hunger_urge / 1000000"),
+        (name: "weary_empty", is: "max(rested_most - rested, 0) * 1000 / rested_most"),
+        (name: "weariness", is: "weary_empty * weary_empty * sloth / 1000000"),
+        (name: "lonely_empty", is: "max(company_most - company, 0) * 1000 / company_most"),
+        // Worn down by work, it wants to unwind, the more the lazier it
+        // is (D-143), but less than it wants to eat or drink (D-145).
+        (name: "bored_empty", is: "max(leisure_most - leisure, 0) * 1000 / leisure_most"),
+        (name: "boredom", is: "bored_empty * bored_empty * sloth / 2000000"),
+        (name: "loneliness", is: "lonely_empty * lonely_empty * social_urge / 1000000"),
+        // What the climb back costs (`reserve`, D-151) weighs on a need
+        // only once the dwarf is down to half of it, the line below which
+        // mining no longer comes first: above it, a pool, a mushroom or a
+        // bed on its own level draws it no more than on the surface
+        // (D-211).
+        (name: "thirst_reserve", is: "reserve * (water_held * 2 < water_held_most)"),
+        (name: "hunger_reserve", is: "reserve * (fed * 2 < fed_most)"),
+        (name: "weary_reserve", is: "reserve * (rested * 2 < rested_most)"),
+        // A drive bent by mood: up to half as strong again in the best,
+        // down to half in the worst (D-82).
+        (name: "mood_scale", is: "min(max(mood, -1000), 1000) / 2 + 1000"),
+        (name: "work", is: "work_drive * mood_scale / 1000"),
+        // How keen it is on work besides mining, crafting and hauling:
+        // with a plan, a miner while rock is marked, and the opener while
+        // a way is wanted, are no keener on them than on mining (D-150).
+        (name: "eager", is: "craft_eager - mine_suits * craft_eager"),
+        (name: "keen", is: "haul_eager - mine_suits * haul_eager"),
+        (name: "care", is: "care_drive * mood_scale / 1000"),
+        // Eating takes a mouth and a hand; feeding another, a hand and
+        // food, in hand or known of.
+        (name: "eats", is: "has_mouth && has_worker"),
+        (name: "feeds", is: "has_worker && (food_in_hand || mushrooms_known > 0)"),
+        (name: "paying", is: "(task == eat || task == buy) && at_stall && arrived"),
+        (name: "owed", is: "max(agreed - paid, 0)"),
+        // Too weak for what it carries, with something it gathered to
+        // put down (D-108).
+        (name: "burdened", is: "carry_room < unload_room && ballast > 0"),
+        // Below three quarters of its water (D-112).
+        (name: "low", is: "body_water * 4 < body_water_most * 3"),
+        // Room in it for a meal's worth, a third of what it holds (D-153).
+        (name: "room_to_eat", is: "fed * 3 < fed_most * 2"),
+        // The odds, in thousandths, that a theft now is found out: sure if
+        // any sees it, or else as often as the judge convicts (D-170).
+        (name: "caught", is: "min(max(watched * 1000, caught_odds), 1000)"),
+        // The water lying on a tile it will step onto rather than round
+        // (D-220): the more it cares the less, none past 700; and the
+        // less the more it carries, a fall the harder for it, half as much
+        // with twenty kilograms.
+        (name: "nerve", is: "max(700 - care_drive, 0) * 20 * 1000 / (1000 + load / 20)"),
+    ],
+    rules: [
+        // What it makes of a place's thing as its nature has it, its
+        // `liking` (D-162): food it relishes or loathes weighs a third of
+        // its hunger more or less, a pastime it loves half its boredom
+        // more, so that it picks what it likes but never eats nor plays
+        // for liking alone.
+        // Mining while it has rock to mine, or a stair to more (D-128);
+        // with a plan, a miner digs what it marks as work that suits it,
+        // and the opener opens the way it wants (D-150).
+        (name: "work", task: "mine", places: "nowhere", when: "can_mine",
+            score: "work + mine_suits * role_bonus"),
+        // Its needs weigh the more the farther below it is, by what the
+        // climb back costs, so that it turns back in time, and of two
+        // places to eat or drink the nearer still wins (D-151).
+        (name: "drink", task: "drink", places: "pools",
+            when: "has_mouth && water >= wet", score: "thirst + thirst_reserve - away - climb"),
+        (name: "buy a meal", task: "eat", places: "stall",
+            when: "eats", score: "hunger + hunger_reserve + liking * hunger / 3 - price * thrift - away - climb", pays: "price"),
+        // A mushroom remembered on the surface is a climb away from below,
+        // as a store is (D-198).
+        (name: "eat a mushroom", task: "eat", places: "mushrooms",
+            when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / 3 - away - climb"),
+        (name: "sleep", task: "sleep", places: "beds", when: "free", score: "weariness + weary_reserve - away - climb"),
+        (name: "feed the fallen", task: "feed", places: "fallen",
+            when: "feeds && same_level && not_me && unaided && noticed",
+            score: "care + warmth / 2 - away"),
+        // A friend on another level is sought a climb away (D-196).
+        (name: "seek a friend", task: "chat", places: "friend",
+            when: "has_mouth", score: "loneliness - away - climb"),
+        // Crafting is work it would rather do than mine.
+        // What it makes to sell, the more it fetches now (D-138); the work
+        // it has a knack for sooner, and what it fumbles later (D-162).
+        (name: "craft", task: "craft", places: "recipes",
+            score: "work + eager + suits * role_bonus + liking * role_bonus / 2 + worth - away - climb"),
+        // Food from a workshop's store is free (D-120); ale, the gloomier
+        // it is, the more it wants.
+        (name: "eat from a store", task: "eat", places: "stores",
+            when: "eats && edible", score: "hunger + hunger_reserve + liking * hunger / 3 - away - climb"),
+        (name: "have an ale", task: "eat", places: "stores",
+            when: "eats && cheer > 100", score: "cheer * (500 - mood) / 1000 + liking * 100 - away - climb"),
+        // Selling what it made, and setting down a bed it made, are work
+        // too, and the more a sale fetches the sooner (D-121, D-122).
+        (name: "sell", task: "sell", places: "buyer", score: "work + eager + worth - away - climb"),
+        (name: "set a bed", task: "furnish", places: "bed_spots", score: "work + eager - away - climb"),
+        // Ripe mushrooms picked into its pack for the hearth and the
+        // still, while they want them (D-120).
+        (name: "forage", task: "forage", places: "harvest", when: "free",
+            score: "work + eager + suits * role_bonus - away"),
+        // A bed or a workshop built at a site of the plan, of blocks from
+        // the mason's store, a mason sooner; and the plan drafted, by the
+        // architect alone, while it would change (D-125).
+        (name: "build", task: "build", places: "sites",
+            score: "work + eager + suits * role_bonus - away - climb"),
+        (name: "draft", task: "draft", places: "drafting", when: "suits",
+            score: "work + eager - away - climb"),
+        // Loose materials carried to the workshop that takes them, or to a
+        // stockpile; less than keeping on mining (D-128).
+        // A load on another level a climb away (D-172).
+        (name: "haul", task: "haul", places: "loads", when: "free", score: "work + keen - away - climb"),
+        // The trader keeps the stall: its work, while nothing presses more;
+        // and a dwarf buys from the stall what it wants, the dearer the
+        // less (D-138).
+        (name: "tend the stall", task: "tend", places: "counter", when: "suits",
+            score: "work + eager + role_bonus - away - climb"),
+        (name: "buy a ware", task: "buy", places: "wares", when: "has_worker",
+            score: "work + eager - price * thrift - away - climb", pays: "price"),
+        // A thing another offered, that it wants, for the price they
+        // meet at, sought out where its seller is (D-139): it has a use
+        // for it, so it is work for its role, the more the more the thing
+        // is worth to it (D-141).
+        (name: "strike a deal", task: "deal", places: "deals", when: "has_worker",
+            score: "work + eager + role_bonus + worth - price * thrift - away - climb", pays: "price"),
+        // Unwinding (D-143): with a pastime it carries, where it stands; at
+        // a game with a friend, beside it; or before decor, the more the
+        // more each gives.
+        (name: "pass the time", task: "unwind", places: "pastimes", when: "free",
+            score: "boredom + liking * boredom / 2 + joy * 10 - away"),
+        (name: "play a game", task: "unwind", places: "games", when: "same_level",
+            score: "boredom + liking * boredom / 2 + joy * 10 + warmth / 10 - away"),
+        (name: "admire", task: "unwind", places: "sights", when: "same_level",
+            score: "boredom + joy * 10 - away - climb"),
+        // Below the surface, what it carries in its pack, before going
+        // up to the stores; and anywhere, starving. Last, so that the
+        // rules before it keep their numbers (D-151).
+        (name: "eat what it carries", task: "eat", places: "nowhere",
+            when: "eats && food_carried > 0 && (reserve > 0 || fed * 4 < fed_most)",
+            score: "hunger + hunger_reserve"),
+        // The manager goes to tell a dwarf to take up a role the colony
+        // wants more hands for, or to drop one it has more than enough of
+        // (D-152): work for its role, wherever the dwarf is.
+        (name: "direct", task: "direct", places: "charges", when: "suits",
+            score: "work + eager + role_bonus - away - climb"),
+        // A grown tree felled for its logs, with a hand to work, while
+        // the work wants them and too few lie about; a woodcutter sooner
+        // (D-153, D-159).
+        (name: "fell a tree", task: "chop", places: "trees", when: "free && has_worker && logs_wanted",
+            score: "work + eager + suits * role_bonus - away - climb"),
+        // Thirst quenched by what holds water besides a pool (D-153): a
+        // drink or juice it carries, a fruit or juicy food it knows of, and
+        // a drink in a workshop's store; the mouth sips the water as it
+        // eats. Only with room to eat: what it cannot swallow would stay
+        // in its mouth, and it could not drink.
+        (name: "drink what it carries", task: "eat", places: "nowhere",
+            when: "eats && room_to_eat && drink_carried > 0", score: "thirst + thirst_reserve"),
+        (name: "eat for the thirst", task: "eat", places: "mushrooms",
+            when: "eats && room_to_eat && juice > 0 && free", score: "thirst + thirst_reserve - away - climb"),
+        (name: "a drink from a store", task: "eat", places: "stores",
+            when: "eats && room_to_eat && juice > 0", score: "thirst + thirst_reserve - away - climb"),
+        // What it owes the colony, paid into the coffer as a chore, the
+        // sooner the more it owes (D-164).
+        (name: "pay its dues", task: "settle", places: "coffer",
+            when: "has_worker && dues > 0 && coins > 0", score: "work + eager + dues - away - climb",
+            pays: "min(dues, coins)"),
+        // What it carries of its own and has no use for now, put away in a
+        // chest of its own; with none, one bought of the colony, the
+        // dearer the less (D-167).
+        (name: "store its things", task: "store", places: "chests",
+            when: "has_worker && keepsakes > 0",
+            score: "work + eager + keepsakes - price * thrift - away - climb"),
+        // Another's thing it wants, lying loose or in a chest not locked
+        // against it, taken (D-170): the more it would gain, less the
+        // fine it would pay as likely as it is to be caught, sure if any
+        // sees it, as dear to it as a price it pays, and less its
+        // conscience, the more it cares for others.
+        (name: "steal", task: "steal", places: "loot", when: "has_worker && worth > 0",
+            score: "work + eager + worth - price * fine / 1000 * caught / 1000 * thrift - care_drive / 2 - away - climb"),
+        // The judge's work: a thief that was seen, gone to and tried
+        // where it is (D-170).
+        (name: "try a thief", task: "try", places: "accused", when: "judge",
+            score: "work + eager + role_bonus - away - climb"),
+        // Blocks it carries and builds nothing with, put back in the
+        // mason's store for whoever builds next (D-175).
+        (name: "return blocks", task: "return", places: "mason", when: "has_worker && spare_blocks > 0",
+            score: "work + keen - away - climb"),
+        // The treasurer's work: what the colony owes a dwarf taken from
+        // the coffer and paid into its purse, the more owed the sooner.
+        (name: "pay wages", task: "pay", places: "payees", when: "treasurer && has_worker",
+            score: "work + eager + role_bonus + worth - away - climb", pays: "worth"),
+        // Its pack full, it can gather nothing more that work wants, and
+        // mining no longer comes first: a load out of it, taken to the
+        // store that takes it, as a haul, and as the rest of the gathering
+        // it was doing, so counted as keeping on at it (D-188).
+        (name: "empty its pack", task: "haul", places: "unload", when: "free",
+            score: "work + keen + inertia"),
+        // The pick it digs with, blunt past half worn through, sharpened
+        // where it can be, with what to sharpen it to hand: the blunter,
+        // the sooner, and from below as soon as its need for food (D-203).
+        (name: "sharpen its pick", task: "craft", places: "recipes", when: "blunt > 0",
+            score: "blunt + reserve - away - climb"),
+        // Water lying on the floor mopped up, with a mop that has room, by
+        // one that minds the mess, the more it cares and the more the
+        // water its mop would take, so that a wet print is left to dry
+        // (D-219).
+        (name: "mop up", task: "mop", places: "puddles", when: "mop_room > 0 && free && has_worker",
+            score: "care_drive * min(water, mop_room) / 500 - away - climb"),
+        // The mop wrung out into a pool with room, or into the earth on the
+        // surface where it stands: the sooner the wetter, but not before
+        // the puddle it mops is nearly up, and full, at once.
+        (name: "wring the mop at a pool", task: "wring", places: "pools", when: "mop_water > 0 && room > 0",
+            score: "care_drive * mop_water / 1000 + (mop_room == 0) * 300 - away - climb"),
+        (name: "wring the mop outside", task: "wring", places: "nowhere", when: "mop_water > 0 && outside",
+            score: "care_drive * mop_water / 1000 + (mop_room == 0) * 300"),
+        // Wet feet wiped, the water left on the floor where it stands
+        // (D-218): the more it cares, and the wetter, the sooner.
+        (name: "wipe its feet", task: "wipe", places: "nowhere", when: "feet_wet > 0 && has_worker",
+            score: "feet_wet * care_drive / 400"),
+    ],
+    habits: [
+        // A hand tool, a pick most of all, any habit that would put it
+        // down hangs from its belt instead, while the belt has room, so
+        // that the hand is free without the tool on the ground (D-151).
+        // Into the patient's mouth when beside it; otherwise the mushroom
+        // it stands on taken up, anything else put down.
+        (name: "feeding", when: "task == feed", branches: [
+            (holding: "edible", when: "beside_patient", act: "put", object: "patient_mouth"),
+            (holding: "edible", act: "idle"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "mushroom_here"),
+        ]),
+        // What it picked, into its pack, not its mouth (D-120).
+        (name: "foraging", when: "task == forage && arrived", branches: [
+            (holding: "gathered", act: "put", object: "pack"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "mushroom_target"),
+        ]),
+        // Into the mouth, once it is empty.
+        (name: "eating", when: "food_in_hand", branches: [
+            (holding: "always", when: "mouth_free", act: "put", object: "mouth"),
+        ]),
+        (name: "chewing", when: "eating", branches: []),
+        // Drink it carries, out of its pack and into its hand, thirsty
+        // (D-153).
+        (name: "taking out a drink", when: "task == eat && drink_carried > 0 && low && room_to_eat", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "pack_drink"),
+        ]),
+        // Food it carries, out of its pack and into its hand, below the
+        // surface or starving (D-151).
+        (name: "taking out its food", when: "task == eat && food_carried > 0 && (reserve > 0 || fed * 4 < fed_most)", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "pack_food"),
+        ]),
+        // Too weak for what it carries: what it gathered out of its pack
+        // and down, a stack at a time.
+        (name: "unloading", when: "burdened && has_worker", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "ballast"),
+        ]),
+        // Beside the seller, what it pays in goods first, out of its own
+        // pack into the seller's (D-140).
+        (name: "paying in goods", when: "task == deal && arrived && goods_owed", branches: [
+            (holding: "goods", act: "put", object: "seller_pack"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "goods"),
+        ]),
+        // Beside the seller, the price agreed paid into its purse at once;
+        // then a hand free, while the seller hands the thing over (D-139).
+        (name: "paying a seller", when: "task == deal && arrived && paid < agreed", branches: [
+            (holding: "coin", act: "put", object: "seller_purse", count: "owed"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "wallet", count: "owed"),
+        ]),
+        (name: "waiting for the goods", when: "task == deal && agreed > 0", branches: [
+            (holding: "coin", act: "put", object: "purse"),
+            (holding: "empty", act: "idle"),
+        ]),
+        // A ware it bought, handed over and so settled, into its pack
+        // (D-138).
+        (name: "stowing a purchase", when: "task == buy && agreed == 0", branches: [
+            (holding: "bought", act: "put", object: "pack"),
+        ]),
+        // Going to keep the stall, its hand freed of its pick; at the stall
+        // its hand serves, as the trader's does (D-138).
+        (name: "tending", when: "task == tend", branches: [
+            (holding: "pick", when: "belt_room", act: "put", object: "belt"),
+            (holding: "pick", act: "put", object: "pack"),
+            (holding: "empty", act: "idle"),
+        ]),
+        // What is still owed taken from the purse at once and put in the
+        // till; anything else, the purse too, put down first.
+        (name: "paying", when: "paying && paid < agreed", branches: [
+            (holding: "coin", act: "put", object: "till", count: "owed"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "wallet", count: "owed"),
+        ]),
+        // Paid, and not yet served: an empty hand held out for the meal.
+        (name: "waiting to be served", when: "paying && agreed > 0", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "hold_out"),
+        ]),
+        // At a workshop's store, the food it came for taken out (D-120).
+        (name: "taking from a store", when: "task == eat && arrived && at_store", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "store_food"),
+        ]),
+        // A load taken up, then carried into the store it goes to, or put
+        // down on the stockpile (D-128).
+        (name: "carrying a load", when: "task == haul && arrived", branches: [
+            (holding: "load", when: "delivering && to_store", act: "put", object: "load_store"),
+            (holding: "load", when: "delivering", act: "down"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", when: "!delivering", act: "down"),
+            (holding: "empty", when: "!delivering", act: "take", object: "load"),
+        ]),
+        (name: "picking a mushroom", when: "task == eat && arrived", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "mushroom_target"),
+        ]),
+        // At the stall, its wares out of its pack and into the till, and an
+        // empty hand held out until the trader has paid; the coins into its
+        // purse (D-121).
+        (name: "selling", when: "task == sell && arrived", branches: [
+            (holding: "coin", act: "put", object: "purse"),
+            (holding: "ware", act: "put", object: "till"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", when: "wares > 0", act: "take", object: "ware"),
+            (holding: "empty", when: "owed_me > 0", act: "hold_out"),
+        ]),
+        // A bed it made out of its pack and set down where it stands
+        // (D-122).
+        (name: "setting a bed", when: "task == furnish && arrived", branches: [
+            (holding: "bed", act: "down"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "bed"),
+        ]),
+        (name: "hauling", when: "hauling", branches: [
+            (holding: "gathered", act: "put", object: "pack"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "nearest_stuff", count: "can_take"),
+        ]),
+        // At the coffer, what it owes taken from its purse and put in
+        // through the slot (D-164).
+        // What it owes, as it was when it set out, a price to pay.
+        (name: "paying dues", when: "task == settle && arrived && at_coffer && paid < agreed", branches: [
+            (holding: "coin", act: "put", object: "coffer", count: "owed"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "wallet", count: "owed"),
+        ]),
+        // The treasurer: at the coffer, what it pays taken out; then,
+        // beside the dwarf it pays, put into its purse.
+        (name: "paying wages", when: "task == pay && paid < agreed", branches: [
+            (holding: "coin", when: "beside_payee", act: "put", object: "payee_purse"),
+            (holding: "coin", act: "idle"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", when: "at_coffer", act: "take", object: "coffer_coins", count: "owed"),
+        ]),
+        // Coins in hand that it was paid, or kept back from paying, into
+        // its purse: not the colony's it carries (D-164).
+        (name: "pocketing coins", when: "coin_in_hand && task != pay && task != haul", branches: [
+            (holding: "coin", act: "put", object: "purse"),
+        ]),
+        // What it has to wear, put on where it wears nothing yet (D-166),
+        // its tool first hung from its belt, or put in its pack.
+        (name: "dressing", when: "dressing", branches: [
+            (holding: "garb", act: "put", object: "body"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "tool", act: "put", object: "pack"),
+            (holding: "empty", act: "take", object: "garb"),
+        ]),
+        // At its chest, its things out of its pack and into it (D-167).
+        (name: "storing", when: "task == store && arrived", branches: [
+            (holding: "keepsake", act: "put", object: "chest"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "keepsake"),
+        ]),
+        // Another's thing, beside it, taken and into its pack (D-170).
+        (name: "stealing", when: "task == steal && arrived", branches: [
+            (holding: "loot", act: "put", object: "pack"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "loot"),
+        ]),
+        // At the mason's store, the blocks out of its pack and in (D-175).
+        (name: "returning blocks", when: "task == return && arrived", branches: [
+            (holding: "block", act: "put", object: "mason_store"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "pack_blocks"),
+        ]),
+        // Stone blocks from the mason's store into its pack (D-116).
+        (name: "fetching blocks", when: "fetching", branches: [
+            (holding: "block", act: "put", object: "pack"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "store_blocks", count: "fetch_count"),
+        ]),
+        // Blocks in hand, fetched to build with, into its pack (D-125).
+        (name: "stowing blocks", when: "block_in_hand", branches: [
+            (holding: "block", act: "put", object: "pack"),
+        ]),
+        // Its stool set down where it stands, to stand on.
+        (name: "setting a stool", when: "setting_stool", branches: [
+            (holding: "empty", act: "take", object: "stool"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+        ]),
+        // The pick in hand.
+        (name: "mining", when: "task == mine", branches: [
+            (holding: "pick", act: "idle"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", when: "pick_near", act: "take", object: "pick"),
+        ]),
+        // At the pool it drinks, and its waterskin fills; away from it, it
+        // sips from the skin while it is low on water and the skin holds
+        // some (D-112).
+        (name: "drinking", part: "mouth", when: "task == drink && arrived", branches: [
+            (holding: "always", act: "drink", object: "pool_target"),
+        ]),
+        (name: "sipping", part: "mouth", when: "low && skin_water > 0", branches: [
+            (holding: "always", act: "drink", object: "skin"),
+        ]),
+        (name: "filling the skin", part: "skin", when: "task == drink && arrived", branches: [
+            (holding: "always", act: "drink", object: "pool_target"),
+        ]),
+        // In bed it lies down to sleep.
+        (name: "sleeping", part: "body", when: "task == sleep && arrived", branches: [
+            (holding: "always", act: "lie"),
+        ]),
+        // Awake, it steps round floor wetter than its nerve (D-220).
+        (name: "minding its step", part: "body", when: "1", branches: [
+            (holding: "always", act: "shun", count: "nerve"),
+        ]),
+        // At the puddle, its mop soaks it up; wringing it, the mop pours
+        // into the earth wherever it is on the surface, or else, below,
+        // into the pool it came to (D-219).
+        (name: "mopping", part: "mop", when: "task == mop && arrived", branches: [
+            (holding: "always", act: "drink", object: "puddle_target"),
+        ]),
+        (name: "wringing the mop", part: "mop", when: "task == wring", branches: [
+            (holding: "always", when: "outside", act: "pour", object: "earth"),
+            (holding: "always", when: "arrived", act: "pour", object: "pool_target"),
+        ]),
+        // Wiping its feet, their water onto the floor where it stands
+        // (D-218).
+        (name: "wiping its feet", part: "feet", when: "task == wipe", branches: [
+            (holding: "always", act: "pour", object: "floor"),
+        ]),
+    ],
+)

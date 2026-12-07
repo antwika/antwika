@@ -1,19 +1,48 @@
-//! Mushrooms sprouting on open floor now and then (D-79).
+//! Mushrooms sprouting on open floor now and then (D-79); and, where the
+//! catalogue has crops, any of them, by its odds (D-137).
 
 use super::*;
 
+/// How near, every way, what grows crowds a sprout out (D-153).
+const SPACING: i32 = 2;
+/// How many growing that near crowd a sprout out: crops and mushrooms
+/// spread till the ground is as thick with them as it bears, and no
+/// thicker, wherever they are (D-153).
+const CROWD: usize = 2;
+
+/// Whether `at` is too crowded for a sprout: as many growing near it, of
+/// `growing`, as crowd one out, or one on it.
+pub(crate) fn crowded(at: Spot, growing: &[Spot]) -> bool {
+    let near = |&&(x, y, z): &&Spot| {
+        z == at.2
+            && x.abs_diff(at.0) <= SPACING.unsigned_abs()
+            && y.abs_diff(at.1) <= SPACING.unsigned_abs()
+    };
+    growing.contains(&at) || growing.iter().filter(near).count() >= CROWD
+}
+/// The odds of the crops that make one try a run (D-139).
+const TRY_ODDS: u32 = 40;
+
 /// The sprout kernel. Settings: the cave's `width` and `height`; each
-/// run is one chance of a mushroom, so `every` sets how often.
+/// run is a chance of a crop for every so many odds its crops have, one
+/// for the mushroom alone, so `every` sets how often.
 pub struct Sprout;
 
 antwika_abi::reads! {
     /// The components `sprout` reads.
     pub struct SproutReads {
-        food: crate::Food,
+        kind: crate::Kind,
+        stack: crate::Stack,
         solid: crate::Solid,
         tile: crate::Tile,
         chunk: crate::Chunk,
         size: crate::Size,
+        edible: crate::Edible,
+        digs: crate::Digs,
+        sprouts: crate::Sprouts,
+        stair: crate::Stair,
+        air: crate::Air,
+        hollow: crate::Hollow,
     }
 }
 
@@ -22,7 +51,7 @@ antwika_abi::writes! {
     pub struct SproutWrites {
     }
     spawns {
-        food: crate::Food,
+        stack: crate::Stack,
         attached: crate::Attached,
         tile: crate::Tile,
         position: crate::Position,
@@ -35,52 +64,218 @@ impl CpuKernel for Sprout {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = SproutReads::of(kernel);
         let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
-        let (width, height) = (setting("width", 40), setting("height", 30));
+        let (width, height) = (setting("width", WIDTH), setting("height", HEIGHT));
         let (tick, seed) = (kernel.tick(), kernel.seed());
-        let (foods, solids, tiles) = (reading.food, reading.solid, reading.tile);
-        if foods.slots.len() >= MOST_MUSHROOMS {
-            return Ok(());
-        }
+        let (solids, tiles) = (reading.solid, reading.tile);
+        let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
+        // The crops of the catalogue, each with its odds; with none, the
+        // mushroom (D-137).
+        let crops: Vec<(u32, u32)> = reading
+            .kind
+            .slots
+            .iter()
+            .zip(reading.kind.values.chunks(Kind::WORDS))
+            .filter_map(|(&slot, words)| {
+                let odds = Sprouts::read(reading.sprouts.get(slot)?).odds;
+                Some((Kind::read(words).number, odds))
+            })
+            .collect();
+        // A try for each so many odds the cave's crops have, the more the
+        // more crops it has: one for the mushroom alone (D-139).
+        let all: u32 = crops
+            .iter()
+            .map(|&(_, odds)| odds)
+            .fold(0, u32::saturating_add);
+        let tries = all.div_ceil(TRY_ODDS).max(1);
         let ground = Terrain::new(reading.chunk, solids.slots, tiles, reading.size, &[], None);
-        let foods = tiles_of(foods.slots, tiles);
-        let taken = |(x, y): (i32, i32)| {
-            !ground.open((x, y, 0)) || foods.iter().any(|&(_, food)| food == (x, y))
-        };
-        // A few tries at a tile inside the border, open and bare.
-        let spot = (0..8).find_map(|attempt| {
-            let random = random_u32(seed, tick, attempt, 2);
-            let pick = |value: u32, size: u32| {
-                i32::try_from(value.checked_rem(size.saturating_sub(2)).unwrap_or(0))
-                    .unwrap_or(0)
-                    .saturating_add(1)
-            };
-            let tile = (pick(random & 0xffff, width), pick(random >> 16, height));
-            (!taken(tile)).then_some(tile)
-        });
-        let empty = Energy {
-            amount: 0,
-            most: MUSHROOM_ENERGY,
-        };
-        let commands: Vec<PluginCommand> = spot
-            .map(|(x, y)| {
-                PluginCommand::Spawn(vec![
-                    (SproutWrites::food, vec![]),
-                    (SproutWrites::attached, Attached::default().to_words()),
-                    (SproutWrites::tile, Tile::at(x, y).to_words()),
-                    (SproutWrites::position, Position::at(x, y).to_words()),
-                    (SproutWrites::energy, empty.to_words()),
+        // What grows on the surface, each crop and mushroom where it lies,
+        // and what sprouts this run.
+        let kinds_growing: Vec<u32> = crops
+            .iter()
+            .map(|&(kind, _)| kind)
+            .chain([MUSHROOM])
+            .collect();
+        let mut growing: Vec<Spot> = reading
+            .stack
+            .slots
+            .iter()
+            .filter(|&&thing| kinds_growing.iter().any(|&kind| catalogue.is(thing, kind)))
+            .filter_map(|&thing| {
+                let tile = Tile::read(reading.tile.get(thing)?);
+                (tile.z == 0).then_some((tile.x, tile.y, 0))
+            })
+            .collect();
+        let mut commands: Vec<PluginCommand> = Vec::new();
+        for attempt_of in 0..tries {
+            // The one that sprouts this try, by its odds; with no crops,
+            // the mushroom.
+            let mut draw = random_u32(seed, tick, attempt_of, 6)
+                .checked_rem(all.max(1))
+                .unwrap_or(0);
+            let crop = crops
+                .iter()
+                .find(|&&(_, odds)| {
+                    let here = draw < odds;
+                    draw = draw.saturating_sub(odds);
+                    here
+                })
+                .map_or(MUSHROOM, |&(kind, _)| kind);
+            // A crop that is food starts empty, and grows.
+            let food = catalogue.food(crop);
+            let taken =
+                |(x, y): (i32, i32)| !ground.open((x, y, 0)) || crowded((x, y, 0), &growing);
+            // A few tries at a tile inside the border, open and bare.
+            let spot = (0..8).find_map(|attempt| {
+                let random = random_u32(
+                    seed,
+                    tick,
+                    attempt_of.saturating_mul(8).saturating_add(attempt),
+                    2,
+                );
+                let pick = |value: u32, size: u32| {
+                    i32::try_from(value.checked_rem(size.saturating_sub(2)).unwrap_or(0))
+                        .unwrap_or(0)
+                        .saturating_add(1)
+                };
+                let tile = (pick(random & 0xffff, width), pick(random >> 16, height));
+                (!taken(tile)).then_some(tile)
+            });
+            let grows = food.map(|food| {
+                [
                     (
-                        5,
-                        Grow {
-                            rate: MUSHROOM_GROWTH,
+                        SproutWrites::energy,
+                        Energy {
+                            amount: 0,
+                            most: food.energy,
                         }
                         .to_words(),
                     ),
-                ])
-            })
-            .into_iter()
-            .collect();
+                    (SproutWrites::grow, Grow { rate: food.grow }.to_words()),
+                ]
+            });
+            let one = Stack {
+                kind: crop,
+                count: 1,
+            };
+            if let Some((x, y)) = spot {
+                growing.push((x, y, 0));
+                let parts = vec![
+                    (SproutWrites::stack, one.to_words()),
+                    (SproutWrites::attached, Attached::default().to_words()),
+                    (SproutWrites::tile, Tile::at(x, y).to_words()),
+                    (SproutWrites::position, Position::at(x, y).to_words()),
+                ];
+                commands.push(PluginCommand::Spawn(
+                    parts
+                        .into_iter()
+                        .chain(grows.into_iter().flatten())
+                        .collect(),
+                ));
+            }
+        }
+        commands.extend(below(
+            &reading,
+            &ground,
+            &catalogue,
+            (width, height),
+            (seed, tick),
+        ));
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// A mushroom, now and then, on the natural floor of a cave, a Hollow's,
+/// of each level below the surface that the colony reaches, where it
+/// is not crowded (D-153): food for the dwarves who dig there (D-151).
+fn below(
+    reading: &SproutReads<'_>,
+    ground: &Terrain,
+    catalogue: &Catalogue<'_>,
+    (width, height): (u32, u32),
+    (seed, tick): (u64, u64),
+) -> Vec<PluginCommand> {
+    let place_of = |slot: u32| {
+        let tile = Tile::read(reading.tile.get(slot)?);
+        Some((tile.x, tile.y, tile.z))
+    };
+    let stairs: Vec<Spot> = reading
+        .stair
+        .slots
+        .iter()
+        .filter_map(|&slot| place_of(slot))
+        .collect();
+    let food = catalogue.food(MUSHROOM);
+    // The mushrooms lying loose below the surface.
+    let lying: Vec<Spot> = reading
+        .stack
+        .slots
+        .iter()
+        .copied()
+        .filter(|&thing| catalogue.is(thing, MUSHROOM))
+        .filter_map(place_of)
+        .filter(|&(_, _, z)| z > 0)
+        .collect();
+    let pick = |value: u32, size: u32| {
+        i32::try_from(value.checked_rem(size.saturating_sub(2)).unwrap_or(0))
+            .unwrap_or(0)
+            .saturating_add(1)
+    };
+    reached_levels(&stairs, reading.air)
+        .into_iter()
+        .filter(|&z| z > 0)
+        .filter_map(|z| {
+            let level = z.cast_unsigned();
+            let hollows: Vec<&[u32]> = on_levels(reading.hollow, &[z])
+                .map(|(_, words)| words)
+                .collect();
+            let cave = |at: Spot| {
+                hollows.iter().any(|words| {
+                    words.get(..2)
+                        == Some(
+                            &[at.0.div_euclid(SIDE), at.1.div_euclid(SIDE)].map(i32::cast_unsigned)
+                                [..],
+                        )
+                        && has_bit(words, 3, at)
+                })
+            };
+            (0..8).find_map(|attempt| {
+                let random = random_u32(seed, tick, level.wrapping_mul(8).wrapping_add(attempt), 8);
+                let at = (pick(random & 0xffff, width), pick(random >> 16, height), z);
+                (cave(at) && ground.open(at) && !crowded(at, &lying)).then_some(at)
+            })
+        })
+        .filter_map(|(x, y, z)| {
+            let food = food?;
+            Some(PluginCommand::Spawn(vec![
+                (
+                    SproutWrites::stack,
+                    Stack {
+                        kind: MUSHROOM,
+                        count: 1,
+                    }
+                    .to_words(),
+                ),
+                (SproutWrites::attached, Attached::default().to_words()),
+                (SproutWrites::tile, Tile { x, y, z }.to_words()),
+                (
+                    SproutWrites::position,
+                    Position {
+                        z,
+                        ..Position::at(x, y)
+                    }
+                    .to_words(),
+                ),
+                (
+                    SproutWrites::energy,
+                    Energy {
+                        amount: 0,
+                        most: food.energy,
+                    }
+                    .to_words(),
+                ),
+                (SproutWrites::grow, Grow { rate: food.grow }.to_words()),
+            ]))
+        })
+        .collect()
 }

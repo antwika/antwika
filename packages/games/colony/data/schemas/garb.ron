@@ -1,0 +1,5 @@
+// What a kind of thing is to wear (D-166), on the kind's entity in the
+// colony's catalogue: where on its body a dwarf wears it, `on`, of the
+// minds' vocabulary's `worn_on`, one thing on each; and its `finery`,
+// how much wearing it lifts its wearer's mood a tick.
+(name: "Garb", version: 1, fields: [(name: "on", kind: U32), (name: "finery", kind: U32)])

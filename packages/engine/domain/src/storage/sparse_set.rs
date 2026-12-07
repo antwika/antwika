@@ -154,42 +154,55 @@ impl SparseSet {
         {
             return Err(StorageError::ValueLength);
         }
+        let words = to_usize(self.words);
         let mut slots = Vec::with_capacity(self.slots.len().saturating_add(inserts.len()));
-        let mut values = Vec::with_capacity(slots.capacity().saturating_mul(to_usize(self.words)));
-        let mut old = self.slots.iter().copied().enumerate().peekable();
-        let mut new = inserts.iter().peekable();
+        let mut values = Vec::with_capacity(slots.capacity().saturating_mul(words));
+        // The old values between changes are copied a stretch at a time
+        // (D-136); `from` is the first not yet copied, and `first` where
+        // the slots first change.
+        let (mut from, mut first): (usize, Option<usize>) = (0, None);
         let mut removes = removes.iter().copied().peekable();
+        let mut inserts = inserts.iter().peekable();
         loop {
-            let next = match (old.peek(), new.peek()) {
-                (Some(&(_, o)), Some((n, _))) if *n > o => {
-                    old.next().map(|(i, s)| (s, self.value_at(i)))
-                }
-                (Some(_), None) => old.next().map(|(i, s)| (s, self.value_at(i))),
-                _ => new.next().map(|(slot, value)| {
-                    old.next_if(|&(_, o)| o == *slot);
-                    (*slot, value.as_slice())
-                }),
+            let next = match (removes.peek(), inserts.peek()) {
+                (Some(&removed), Some((inserted, _))) => removed.min(*inserted),
+                (Some(&removed), None) => removed,
+                (None, Some((inserted, _))) => *inserted,
+                (None, None) => break,
             };
-            let Some((slot, value)) = next else { break };
-            while removes.next_if(|&r| r < slot).is_some() {}
-            if removes.next_if(|&r| r == slot).is_some() {
-                continue;
+            let upto = from.saturating_add(self.slots[from..].partition_point(|&slot| slot < next));
+            slots.extend_from_slice(&self.slots[from..upto]);
+            values.extend_from_slice(
+                &self.values[from.saturating_mul(words)..upto.saturating_mul(words)],
+            );
+            first = first.or(Some(upto));
+            // An old value there goes, removed or replaced.
+            from = upto.saturating_add(usize::from(self.slots.get(upto) == Some(&next)));
+            let removed = removes.next_if_eq(&next).is_some();
+            let inserted = inserts.next_if(|(slot, _)| *slot == next);
+            if let Some((slot, value)) = inserted.filter(|_| !removed) {
+                slots.push(*slot);
+                values.extend_from_slice(value);
             }
-            slots.push(slot);
-            values.extend_from_slice(value);
+        }
+        slots.extend_from_slice(&self.slots[from..]);
+        values.extend_from_slice(&self.values[from.saturating_mul(words)..]);
+        // Only the slots from the first change on move.
+        let first = first.unwrap_or(self.slots.len());
+        for &slot in &self.slots[first..] {
+            self.sparse[to_usize(slot)] = ABSENT;
         }
         self.slots = slots;
         self.values = values;
-        self.rebuild_sparse();
+        let size = self
+            .slots
+            .last()
+            .map_or(0, |&slot| to_usize(slot).saturating_add(1));
+        self.sparse.resize(size, ABSENT);
+        for (index, &slot) in self.slots.iter().enumerate().skip(first) {
+            self.sparse[to_usize(slot)] = to_u32(index);
+        }
         Ok(())
-    }
-
-    fn value_at(&self, index: usize) -> &[u32] {
-        let words = to_usize(self.words);
-        let start = index.saturating_mul(words);
-        self.values
-            .get(start..start.saturating_add(words))
-            .unwrap_or_default()
     }
 
     fn rebuild_sparse(&mut self) {
@@ -349,6 +362,8 @@ mod tests {
             for (slot, value) in &expected {
                 prop_assert_eq!(set.get(*slot), Some(&[*value][..]));
             }
+            // The same as built anew, where each slot is found too.
+            prop_assert_eq!(&set, &SparseSet::from_parts(1, slots, values).unwrap());
         }
     }
 }

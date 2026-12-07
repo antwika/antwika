@@ -1,0 +1,4 @@
+// The strength a part of a body lends it to carry (D-107): a body bears
+// at most the brawn of its whole parts, together, of what its hands and
+// mouths hold. A body none of whose parts has brawn carries anything.
+(name: "Brawn", version: 1, fields: [(name: "amount", kind: U32)])

@@ -1,0 +1,4 @@
+// That `parent` is a parent of `child` (D-146), on an entity of its own,
+// as regard is: the `arrive` system makes one for each parent of a child
+// born in the colony.
+(name: "Kin", version: 1, fields: [(name: "parent", kind: Entity), (name: "child", kind: Entity)])

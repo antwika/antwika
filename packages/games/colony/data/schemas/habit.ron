@@ -1,0 +1,5 @@
+// A habit, numbered `number`: what the part `part` does while `when`
+// holds, by its branches.
+(name: "Habit", version: 3, fields: [
+    (name: "number", kind: U32), (name: "part", kind: U32), (name: "species", kind: U32), (name: "when", kind: U32),
+])

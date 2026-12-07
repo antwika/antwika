@@ -1,0 +1,11 @@
+// A hungry dwarf that minds no price, by the stall, a ripe mushroom
+// three tiles off.
+(
+    about: "A hungry dwarf that minds no price, by the stall, a ripe mushroom three tiles off.",
+    map: [
+        "#######",
+        "#Md..m#",
+        "#######",
+    ],
+    dwarves: [(needs: (0, 2400, 0), temper: (150, 400, 0, 700))],
+)

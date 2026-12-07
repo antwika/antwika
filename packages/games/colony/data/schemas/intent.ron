@@ -1,0 +1,13 @@
+// What a dwarf has chosen to do (D-131), as `think` chose it for `tasks`
+// to carry out: whether it has chosen yet, the task, where, on which
+// level, if anywhere, whom or what it concerns, what it would pay, and the
+// rule that offered it with its score; and the two rules after it, as a
+// dwarf's sheet shows.
+(name: "Intent", version: 1, fields: [
+    (name: "ready", kind: Bool), (name: "task", kind: U32), (name: "set", kind: Bool),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "aid", kind: U32), (name: "price", kind: U32),
+    (name: "rule", kind: U32), (name: "score", kind: I32),
+    (name: "second", kind: U32), (name: "second_score", kind: I32),
+    (name: "third", kind: U32), (name: "third_score", kind: I32),
+])

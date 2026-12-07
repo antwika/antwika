@@ -1,0 +1,4 @@
+// How a kind of food cheers whoever eats it (D-120), on the kind's entity
+// in the colony's catalogue: put in a dwarf's own mouth, it lifts its
+// mood by `amount`, as a meal does.
+(name: "Cheer", version: 1, fields: [(name: "amount", kind: U32)])

@@ -1,5 +1,11 @@
-// A dwarf's digging, which `dig` keeps: the tile it digs and the ticks
-// it has dug it. Another tile starts the count over (D-100).
-(name: "Toil", version: 1, fields: [
+// A dwarf's digging, which `dig` keeps: the tile it digs, on level `z`
+// (D-116), and how far it has dug it, in hundredths of a tick's digging with a plain pick, which
+// a better pick does faster (D-114). Another tile starts the count over
+// (D-100). The tick it `began` the tile; and of the last tile it dug
+// out, the tick after it did, `done`, and how many ticks it `took`
+// (D-153).
+(name: "Toil", version: 3, fields: [
     (name: "progress", kind: U32), (name: "x", kind: I32), (name: "y", kind: I32),
+    (name: "z", kind: I32), (name: "began", kind: U32), (name: "done", kind: U32),
+    (name: "took", kind: U32),
 ])

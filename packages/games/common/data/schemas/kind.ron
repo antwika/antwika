@@ -1,0 +1,10 @@
+// A kind of thing, in a game's catalogue of things (D-109): the entity
+// that carries it stands for every thing of kind `number`, as a Stack
+// names it. One of them weighs `weight`, in a unit the game picks (the
+// colony's is the gram); things of a kind that `stacks` merge into one
+// stack where they lie together (D-106). What a kind does besides is in
+// other components on the same entity. A Stack of a kind with no entity
+// weighs nothing and stacks.
+(name: "Kind", version: 1, fields: [
+    (name: "number", kind: U32), (name: "weight", kind: U32), (name: "stacks", kind: Bool),
+])

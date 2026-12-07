@@ -1,0 +1,12 @@
+// Two dwarves three tiles apart in a passage, a mushroom up a side
+// passage that only the first of them can see.
+(
+    about: "Two dwarves three tiles apart in a passage, a mushroom up a side passage that only the first of them can see.",
+    map: [
+        "######",
+        "#m####",
+        "#.####",
+        "#d..d#",
+        "######",
+    ],
+)

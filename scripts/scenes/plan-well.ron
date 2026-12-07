@@ -1,0 +1,15 @@
+// An architect and a mason by the mason's bench and the drafting table,
+// and a pool, in a hall (D-153).
+(
+    about: "An architect and a mason by the mason's bench and the drafting table, and a pool.",
+    map: [
+        "#########",
+        "#WW.d.d.#",
+        "#.......#",
+        "#..w....#",
+        "#.......#",
+        "#########",
+    ],
+    dwarves: [(role: "architect"), (role: "mason")],
+    workshops: [2, 6],
+)

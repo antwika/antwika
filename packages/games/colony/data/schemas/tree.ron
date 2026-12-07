@@ -1,0 +1,10 @@
+// A tree on the surface (D-153), where its Tile is: its `stage`, 0 a
+// sapling, 1 young, 2 grown, which only a grown one is felled at; its
+// `age`, the ticks it has grown toward the next; and its `kind` in the
+// catalogue (D-158), which says what it is felled for and the fruit it
+// bears, if any, as the saplings it sows are too. The grove system grows
+// it, sows saplings from the grown and drops their fruit; felled, it
+// leaves its logs.
+(name: "Tree", version: 3, fields: [
+    (name: "stage", kind: U32), (name: "age", kind: U32), (name: "kind", kind: U32),
+])

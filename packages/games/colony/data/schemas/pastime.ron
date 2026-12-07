@@ -1,0 +1,5 @@
+// What a kind of thing is to pass the time with (D-143), on the kind's
+// entity in the colony's catalogue: `kind` 0 alone, as a book or a toy;
+// 1 with another beside, as cards or chess; 2 played, as an instrument,
+// which all in earshot enjoy; and `joy`, the leisure it gives a tick.
+(name: "Pastime", version: 1, fields: [(name: "kind", kind: U32), (name: "joy", kind: U32)])

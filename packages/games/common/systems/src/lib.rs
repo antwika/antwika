@@ -19,16 +19,22 @@
 //! - `readout` shows each Number on the readouts of its source.
 //! - `grasp` carries out what hands are asked to do: take a thing, put
 //!   it in a container, a hand, a mouth or on the ground, as bodies can
-//!   (D-76, D-77).
+//!   (D-76, D-77); of a Stack, as many as asked, splitting it, and
+//!   merges stacks of a kind that come to one place (D-106); no more
+//!   than hands can grip and bodies carry (D-107).
 //! - `perceive` keeps what each body remembers of things, from what it
 //!   sees with its eyes and holds (D-78), round rock (D-84) and through
-//!   air to other levels (D-89), and from what it is told (D-92).
+//!   air to other levels (D-89), and from what it is told (D-92); past
+//!   its most, a body forgets its least Vivid memories first (D-105).
 //! - `energy` moves energy between bodies, food and the earth: bodies
 //!   burn it working, mouths eat it, stomachs digest it into the blood,
 //!   hearts send the blood to every part, growing things draw it, and
 //!   none is ever made or lost (D-79, D-90).
 //! - `water` moves water the same way: bodies lose it to the earth and
-//!   drink it from pools, which the earth seeps back into (D-80).
+//!   drink it from pools, which the earth seeps back into (D-80); it lies
+//!   on the floor in puddles that dry, soaks the feet that step in it,
+//!   and is poured out where things are asked to pour it (D-216 to
+//!   D-219).
 //! - `rest` tires bodies awake and rests them asleep (D-80).
 //! - `hear` lets bodies with ears hear what is said near them (D-92).
 //! - `health` hurts parts, starves those with no energy left and mends
@@ -61,16 +67,17 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Air, Attached, Body, Bouncy, Chunk, Contact, Container, Deed, Destination, Drink, Ear, Earth,
-    Energy, Exertion, Eye, Fat, Follow, Foot, Gravity, Grip, Grow, Hand, Harm, Health, Heard,
-    Heart, Held, Hide, Kick, Lie, Limb, Lock, Motor, Mouth, Note, Number, Paddle, Position,
-    Readout, Recall, Rest, Route, Scrolls, Seep, Shove, Size, Solid, Stair, Stomach, Sweat, Tile,
-    Upkeep, Utterance, Velocity, View, Vital, Walker, Water, Wing,
+    Air, Attached, Body, Bouncy, Brawn, Chunk, Contact, Container, Deed, Destination, Drink, Ear,
+    Earth, Energy, Exertion, Eye, Fat, Fill, Film, Follow, Foot, Gravity, Grip, Grow, Hand, Harm,
+    Health, Heard, Heart, Held, Hide, Kick, Kind, Lie, Limb, Lock, Motor, Mouth, Note, Number,
+    Paddle, Position, Pour, Puddle, Readout, Recall, Rest, Rots, Route, Scrolls, Seep, Shove, Size,
+    Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Velocity, View, Vital,
+    Vivid, Walker, Wary, Water, Wing,
 };
 
 pub use physics::{advance, span};
 
-static SCHEMAS: [SchemaEntry; 59] = [
+static SCHEMAS: [SchemaEntry; 70] = [
     Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -119,6 +126,11 @@ static SCHEMAS: [SchemaEntry; 59] = [
     Lock::SCHEMA,
     Eye::SCHEMA,
     Recall::SCHEMA,
+    Vivid::SCHEMA,
+    Stack::SCHEMA,
+    Kind::SCHEMA,
+    Rots::SCHEMA,
+    Brawn::SCHEMA,
     Energy::SCHEMA,
     Exertion::SCHEMA,
     Upkeep::SCHEMA,
@@ -127,7 +139,13 @@ static SCHEMAS: [SchemaEntry; 59] = [
     Water::SCHEMA,
     Sweat::SCHEMA,
     Seep::SCHEMA,
+    Fill::SCHEMA,
     Drink::SCHEMA,
+    Puddle::SCHEMA,
+    Film::SCHEMA,
+    Sole::SCHEMA,
+    Pour::SCHEMA,
+    Wary::SCHEMA,
     Rest::SCHEMA,
     Lie::SCHEMA,
 ];

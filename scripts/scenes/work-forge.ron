@@ -1,0 +1,8 @@
+// A dwarf between the forge and anvil and a vein of four tiles of ore.
+(
+    about: "A dwarf between the forge and anvil and a vein of four tiles of ore.",
+    map: [
+        "Wd$$$$",
+        "W.....",
+    ],
+)

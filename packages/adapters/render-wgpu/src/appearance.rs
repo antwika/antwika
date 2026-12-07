@@ -35,12 +35,46 @@ pub struct TileRule {
 /// Ground drawn from bits (D-84): every entity with `component`, which has
 /// a chunk's `cx`, `cy` and `z` and its sixteen rows from `row0` on, is
 /// drawn with `tile` on each tile whose bit is set.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct TerrainRule {
     /// The component with the bits.
     pub component: String,
-    /// The tile a set bit is drawn with.
+    /// The tile a set bit is drawn with; with `autotile`, the start of
+    /// the names of its tiles.
     pub tile: String,
+    /// Whether a tile is drawn by its neighbours (D-147): the tile named
+    /// `{tile}-{mask}-{variant}`, its mask the neighbours set, north 1,
+    /// east 2, south 4, west 8, in `joins`' bits, or the rule's own; past
+    /// the edge, set. Its variant is its place in a square of `period`
+    /// tiles a side, across and then down, so that a pattern `period`
+    /// tiles wide joins up.
+    #[serde(default)]
+    pub autotile: bool,
+    /// The component whose bits set the mask, if not this rule's.
+    #[serde(default)]
+    pub joins: String,
+    /// Tiles a side of the square its variants repeat in; one if 0.
+    #[serde(default)]
+    pub period: u32,
+}
+
+/// A floor drawn on every tile of the level shown, under all else
+/// (D-147): the tile `{tile}-{mask}-{variant}`, its mask the neighbours
+/// set in `joins`' bits, as an autotiled terrain rule's; on the surface,
+/// level 0, `{surface}-{mask}-{variant}` if it says (D-150).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct FloorRule {
+    /// The start of the names of its tiles.
+    pub tile: String,
+    /// The component whose bits set the mask.
+    pub joins: String,
+    /// Tiles a side of the square its variants repeat in; one if 0.
+    #[serde(default)]
+    pub period: u32,
+    /// The start of the names of the tiles drawn instead on level 0, the
+    /// surface, if it is drawn otherwise (D-150).
+    #[serde(default)]
+    pub surface: Option<String>,
 }
 
 /// A component field that names a signal's source.
@@ -66,7 +100,7 @@ pub struct WireRule {
 
 /// How a character sheet shows what an entity is (D-93): what a click
 /// can pick, how things are named, and the sheet's sections.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Inspect {
     /// The components that make an entity worth picking.
     pub select: Vec<String>,
@@ -78,12 +112,158 @@ pub struct Inspect {
     /// How things hang from one another, for parts and what is held.
     #[serde(default)]
     pub links: Links,
+    /// How many things one entity is, when it stands for many, as a
+    /// stack does (D-106); one each, if none.
+    #[serde(default)]
+    pub count: Option<Counting>,
+    /// What a glance at one shows, under the cursor (D-146).
+    #[serde(default)]
+    pub brief: Vec<Row>,
+    /// Sheets for other things, each for what it selects, tried in turn
+    /// after the first (D-146).
+    #[serde(default)]
+    pub sheets: Vec<Sheet>,
+    /// Where a thing's kind is described, for rows read from it (D-146).
+    #[serde(default)]
+    pub kinds: Option<Kinds>,
+    /// Lists of the world, each opened by a key (D-146).
+    #[serde(default)]
+    pub boards: Vec<Board>,
+    /// What the bar along the top counts (D-146).
+    #[serde(default)]
+    pub status: Vec<Stat>,
+}
+
+/// A sheet for what has one of `select`: its sections, and what a
+/// glance shows (D-146).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Sheet {
+    /// The components that make an entity this sheet's.
+    pub select: Vec<String>,
+    /// Its sections.
+    #[serde(default)]
+    pub sections: Vec<Section>,
+    /// What a glance shows.
+    #[serde(default)]
+    pub brief: Vec<Row>,
+}
+
+/// How a thing's kind is found: its `component`'s field `field` is the
+/// number of the entity whose `kind`'s field `number` is that (D-146).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Kinds {
+    /// The thing's component.
+    pub component: String,
+    /// Its field naming its kind's number.
+    pub field: String,
+    /// The kind entities' component.
+    pub kind: String,
+    /// Its field with the kind's number.
+    pub number: String,
+}
+
+/// A list of the world, opened by `key` (D-146): each entity with
+/// `select`, by name if `own`, then `columns`; in `order` if given, those
+/// `skip` names left out, at most `last` if not 0. A line leads to the
+/// entity, or, not `own`, to the first entity it names.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Board {
+    /// Its title.
+    pub title: String,
+    /// The key that opens it.
+    pub key: String,
+    /// The component of what it lists.
+    pub select: String,
+    /// What each line shows.
+    pub columns: Vec<Row>,
+    /// Whether each line starts with the entity's name.
+    #[serde(default)]
+    pub own: bool,
+    /// How it is ordered, if not by slot.
+    #[serde(default)]
+    pub order: Option<Order>,
+    /// What it leaves out.
+    #[serde(default)]
+    pub skip: Vec<Skip>,
+    /// How many lines at most; all if 0.
+    #[serde(default)]
+    pub last: usize,
+}
+
+/// How a board is ordered: by a component's field, highest first, or
+/// farthest from nothing first.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub enum Order {
+    /// Highest first.
+    Newest(String, String),
+    /// Farthest from nothing first.
+    Strongest(String, String),
+}
+
+/// What a board leaves out: those whose `component`'s `field` is one of
+/// `values`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Skip {
+    /// The component.
+    pub component: String,
+    /// The field.
+    pub field: String,
+    /// The values left out.
+    pub values: Vec<u32>,
+}
+
+/// One count in the bar along the top (D-146).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub enum Stat {
+    /// How many entities have every one of `with` and none of `without`.
+    Count {
+        /// What it is.
+        label: String,
+        /// What they have.
+        with: Vec<String>,
+        /// What they have not.
+        #[serde(default)]
+        without: Vec<String>,
+    },
+    /// The sum of `component`'s `field`, over those whose field `only`
+    /// names is that value, if given.
+    Sum {
+        /// What it is.
+        label: String,
+        /// The component.
+        component: String,
+        /// The field summed.
+        field: String,
+        /// A field and the value it must have.
+        #[serde(default)]
+        only: Option<(String, u32)>,
+    },
+    /// The mean of `component`'s `field`, a signed number.
+    Mean {
+        /// What it is.
+        label: String,
+        /// The component.
+        component: String,
+        /// The field.
+        field: String,
+    },
+}
+
+/// Where the number of things an entity stands for is: the field
+/// `field` of `component`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Counting {
+    /// The component.
+    pub component: String,
+    /// The field.
+    pub field: String,
 }
 
 /// How things hang from one another (D-76): a component naming what a
-/// thing hangs from in `to` and how in `how`, as a part, held, or
-/// inside. Games' Attached, by default.
+/// thing hangs from in `to` and how in `how`, as a part, held, inside or
+/// worn (D-111). Games' Attached, by default.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(default)]
 pub struct Links {
     /// The component.
     pub component: String,
@@ -97,6 +277,8 @@ pub struct Links {
     pub held: u32,
     /// How a thing hangs from what it is inside.
     pub inside: u32,
+    /// How a thing hangs from the body that wears it.
+    pub worn: u32,
 }
 
 impl Default for Links {
@@ -108,6 +290,7 @@ impl Default for Links {
             part: 1,
             held: 2,
             inside: 3,
+            worn: 4,
         }
     }
 }
@@ -131,7 +314,7 @@ pub struct Naming {
 
 /// A field shown: its value, a word for it from `values` if listed, or
 /// the name of the entity it names; then `then`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Field {
     /// The field.
     pub field: String,
@@ -141,10 +324,23 @@ pub struct Field {
     /// What follows it.
     #[serde(default)]
     pub then: String,
+    /// Words by how high a number is: the first whose least the value
+    /// reaches, listed from the highest (D-146).
+    #[serde(default)]
+    pub bands: Vec<(i32, String)>,
+    /// Ticks a second, if the number is a tick, to show it as minutes and
+    /// seconds (D-146).
+    #[serde(default)]
+    pub clock: u32,
+    /// Whether the number is a set of bits, each naming the word of
+    /// `values` at its place, to show as a list of them (D-152).
+    #[serde(default)]
+    pub flags: bool,
 }
 
-/// A line of an entity's own: `label`, then fields of `component`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// A line of an entity's own: `label`, then fields of `component`; of
+/// its kind's, if `kind` (D-146).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Row {
     /// What the line is.
     pub label: String,
@@ -152,6 +348,9 @@ pub struct Row {
     pub component: String,
     /// Its fields shown.
     pub fields: Vec<Field>,
+    /// Whether the component is on the thing's kind.
+    #[serde(default)]
+    pub kind: bool,
 }
 
 /// What a section lists.
@@ -173,6 +372,14 @@ pub enum Rows {
     },
     /// What its parts hold, and what is inside that.
     Held,
+    /// Every part of it, as a tree, each with what of `columns` it has
+    /// (D-146).
+    Body(Vec<Row>),
+    /// What it holds or has inside it, but its parts (D-146).
+    Inside,
+    /// What it hangs from, and that from, up to what holds it all
+    /// (D-146).
+    Holder,
     /// Each entity whose `component` names it in the field `by`, newest
     /// first by the field `newest` if named, at most `last` if not 0.
     Refers {
@@ -188,6 +395,9 @@ pub enum Rows {
         /// How many to list at most; all if 0.
         #[serde(default)]
         last: usize,
+        /// Whether each line starts with the name of what names it.
+        #[serde(default)]
+        own: bool,
     },
 }
 
@@ -213,6 +423,10 @@ pub struct Appearance {
     /// top; only in a dynamic appearance.
     #[serde(default)]
     pub terrain: Vec<TerrainRule>,
+    /// A floor under the terrain, if drawn; only in a dynamic appearance
+    /// (D-147).
+    #[serde(default)]
+    pub floor: Option<FloorRule>,
     /// Wires, if drawn.
     #[serde(default)]
     pub wires: Option<WireRule>,

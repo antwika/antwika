@@ -1,0 +1,30 @@
+// A recipe of the colony's (D-115, D-137), an entity of its own in the
+// world: numbered `number`, made at a Workshop of number `at` out of
+// `count` things of the kind `takes`, and, where their counts are not 0,
+// `count2` of `takes2` and `count3` of `takes3`, into `yields` of the kind
+// `makes`, after `work` ticks of a dwarf's work there. A product it
+// `keeps` goes into the crafter's pack, others into the workshop's store,
+// where it is worth making while the store holds fewer than `most` of it
+// (D-120); decor is set down where it is made, worth making while fewer
+// than `most` of it lie about (D-137). It suits a dwarf of the `role` it
+// names (D-124). A recipe that `mends` takes a worn thing of the kind it
+// makes, first of what it takes, and gives it back as new (D-142). A
+// recipe that takes `apart` takes, first, a thing the colony has no more
+// use for, and gives back the parts and leftovers of it besides what it
+// `makes`: `yields2` of `makes2` and `yields3` of `makes3`, where those
+// counts are not 0, set down where its dwarf works; a part of a kind that
+// wears comes back as worn as the thing was, and `wears` hundredths of
+// its life more, or not at all if that wears it through (D-163); the
+// water the thing held spills there, a puddle (D-216).
+(name: "Recipe", version: 6, fields: [
+    (name: "number", kind: U32), (name: "at", kind: U32),
+    (name: "takes", kind: U32), (name: "count", kind: U32),
+    (name: "takes2", kind: U32), (name: "count2", kind: U32),
+    (name: "takes3", kind: U32), (name: "count3", kind: U32),
+    (name: "makes", kind: U32), (name: "yields", kind: U32), (name: "work", kind: U32),
+    (name: "keeps", kind: Bool), (name: "most", kind: U32), (name: "role", kind: U32),
+    (name: "mends", kind: Bool),
+    (name: "makes2", kind: U32), (name: "yields2", kind: U32),
+    (name: "makes3", kind: U32), (name: "yields3", kind: U32),
+    (name: "apart", kind: Bool), (name: "wears", kind: U32),
+])

@@ -1,0 +1,5157 @@
+//! The minds of the dwarves and the trader: what each does next (D-75,
+//! D-81). It decides; `dig` digs and `feel` feels, a tick later (D-100).
+
+use super::*;
+
+mod choice;
+mod ground;
+mod memory;
+pub(crate) use choice::*;
+pub(crate) use ground::*;
+pub(crate) use memory::*;
+// A mind's `known`, not the chronicle's.
+use memory::known;
+
+/// The tasks kernel.
+pub struct Tasks;
+
+/// The trader's stall as `tasks` sees it this tick.
+#[derive(Clone, Copy)]
+pub(crate) struct Stall {
+    pub(crate) tile: (i32, i32),
+    pub(crate) market: Market,
+    pub(crate) stock: u32,
+}
+
+/// Declares the components a dwarf's mind reads, `tasks` and `think`
+/// alike, then those the one declared reads besides (D-131): a system's
+/// columns come in the order declared, so each reads the shared ones with
+/// [`TasksReads`].
+macro_rules! mind_reads {
+    ($(#[$meta:meta])* $name:ident { $($extra:ident: $component:ty),* $(,)? }) => {
+        antwika_abi::reads! {
+            $(#[$meta])*
+            pub struct $name {
+                water: crate::Water,
+                walker: crate::Walker,
+                solid: crate::Solid,
+                tile: crate::Tile,
+                pool: crate::Pool,
+                bed: crate::Bed,
+                kind: crate::Kind,
+                market: crate::Market,
+                attached: crate::Attached,
+                deed: crate::Deed,
+                hand: crate::Hand,
+                stack: crate::Stack,
+                edible: crate::Edible,
+                trader: crate::Trader,
+                mouth: crate::Mouth,
+                recall: crate::Recall,
+                digs: crate::Digs,
+                brawn: crate::Brawn,
+                energy: crate::Energy,
+                rest: crate::Rest,
+                temper: crate::Temper,
+                health: crate::Health,
+                stomach: crate::Stomach,
+                chatter: crate::Chatter,
+                heard: crate::Heard,
+                vital: crate::Vital,
+                mood: crate::Mood,
+                regard: crate::Regard,
+                chunk: crate::Chunk,
+                lode: crate::Lode,
+                recipe: crate::Recipe,
+                workshop: crate::Workshop,
+                container: crate::Container,
+                stair: crate::Stair,
+                air: crate::Air,
+                rule: crate::Rule,
+                op: crate::Op,
+                habit: crate::Habit,
+                branch: crate::Branch,
+                sense: crate::Sense,
+                worth: crate::Worth,
+                cheer: crate::Cheer,
+                role: crate::Role,
+                plan: crate::Plan,
+                mark: crate::Mark,
+                blueprint: crate::Blueprint,
+                decor: crate::Decor,
+                tool: crate::Tool,
+                sprouts: crate::Sprouts,
+                stratum: crate::Stratum,
+                wear: crate::Wear,
+                wears: crate::Wears,
+                leisure: crate::Leisure,
+                pastime: crate::Pastime,
+                youth: crate::Youth,
+                crafting: crate::Crafting,
+                toil: crate::Toil,
+                tree: crate::Tree,
+                offer: crate::Offer,
+                species: crate::Species,
+                nature: crate::Nature,
+                account: crate::Account,
+                coffer: crate::Coffer,
+                owner: crate::Owner,
+                polity: crate::Polity,
+                garb: crate::Garb,
+                holds: crate::Holds,
+                opens: crate::Opens,
+                room: crate::Room,
+                lease: crate::Lease,
+                lock: crate::Lock,
+                crime: crate::Crime,
+                door: crate::Door,
+                puddle: crate::Puddle,
+                film: crate::Film,
+                sole: crate::Sole,
+                soaks: crate::Soaks,
+                earth: crate::Earth,
+                $($extra: $component,)*
+            }
+        }
+    };
+}
+
+mind_reads! {
+    /// The components a dwarf's mind reads.
+    TasksReads {}
+}
+
+mind_reads! {
+    /// The components `tasks` reads: what the mind reads, and what each
+    /// dwarf has chosen to do (D-131).
+    ActReads { intent: crate::Intent }
+}
+
+mind_reads! {
+    /// The components `think` reads: what the mind reads, and what each
+    /// dwarf is doing, which `tasks` writes (D-131).
+    ThinkReads {
+        dwarf: crate::Mind,
+        destination: crate::Destination,
+        errand: crate::Errand,
+        grip: crate::Grip,
+        drink: crate::Drink,
+        lie: crate::Lie,
+        thought: crate::Thought,
+        barter: crate::Barter,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `think` writes.
+    pub struct ThinkWrites {
+        intent: crate::Intent,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `tasks` writes.
+    pub struct TasksWrites {
+        dwarf: crate::Mind,
+        destination: crate::Destination,
+        grip: crate::Grip,
+        drink: crate::Drink,
+        lie: crate::Lie,
+        thought: crate::Thought,
+        errand: crate::Errand,
+        barter: crate::Barter,
+        calling: crate::Calling,
+        pour: crate::Pour,
+        wary: crate::Wary,
+    }
+}
+
+/// What every dwarf's mind works out alike from a frame's frozen world
+/// (D-133): the beds, the cries for help heard lately, what each dwarf
+/// remembers and what each feels for each other, and what lies loose.
+#[derive(Default)]
+pub(crate) struct View {
+    loose: Vec<(u32, Spot, u32)>,
+    bed_at: Vec<(u32, (i32, i32))>,
+    all_beds: usize,
+    called: BTreeSet<(u32, u32)>,
+    minds: BTreeMap<u32, Vec<Recall>>,
+    bonds: BTreeMap<(u32, u32), i32>,
+    /// The offers and wants each dwarf heard lately, and every kind any
+    /// dwarf was heard to want (D-139).
+    deals: BTreeMap<u32, Vec<Heard>>,
+    wanted_aloud: BTreeSet<u32>,
+}
+
+/// A piece of a [`View`], each worked out side by side (D-136).
+enum Piece {
+    Beds(Vec<(u32, (i32, i32))>, usize),
+    Called(BTreeSet<(u32, u32)>),
+    Minds(BTreeMap<u32, Vec<Recall>>),
+    Bonds(BTreeMap<(u32, u32), i32>),
+    Loose(Vec<(u32, Spot, u32)>),
+    Deals(BTreeMap<u32, Vec<Heard>>, BTreeSet<u32>),
+}
+
+/// The view `think` and `tasks` share, a frame at a time.
+static VIEW: antwika_abi::kernel::Shared<View> = antwika_abi::kernel::Shared::new();
+
+/// The ground `think` and `tasks` keep between ticks, for each world.
+static GROUNDS: antwika_abi::kernel::Memo<Grounds> = antwika_abi::kernel::Memo::new();
+
+/// What a dwarf's mind takes from its kernel before the columns it
+/// writes (D-131): what it reads, its settings, and the tick's.
+pub(crate) struct Info<'a> {
+    reading: TasksReads<'a>,
+    settings: BTreeMap<&'static str, i64>,
+    generations: &'a [u32],
+    tick: u64,
+    seed: u64,
+    frame: u64,
+    lineage: u64,
+    /// What each dwarf chose, for `tasks` to carry out.
+    intents: Option<ColumnRef<'a>>,
+}
+
+/// The settings a dwarf's mind reads.
+const MIND_SETTINGS: [&str; 16] = [
+    "width",
+    "height",
+    "inertia",
+    "distance",
+    "wet",
+    "craft_eager",
+    "unload_room",
+    "role_bonus",
+    "haul_eager",
+    "thirst",
+    "hunger",
+    "social",
+    "think_every",
+    "think_crowd",
+    "hard",
+    "tidy",
+];
+
+impl<'a> Info<'a> {
+    fn of(kernel: &Kernel<'a>, intents: Option<ColumnRef<'a>>) -> Self {
+        Self {
+            reading: TasksReads::of(kernel),
+            settings: MIND_SETTINGS
+                .iter()
+                .filter_map(|&key| {
+                    let value = kernel.setting(key, i64::MIN);
+                    (value != i64::MIN).then_some((key, value))
+                })
+                .collect(),
+            generations: kernel.generations(),
+            tick: kernel.tick(),
+            seed: kernel.seed(),
+            frame: kernel.frame(),
+            lineage: kernel.lineage(),
+            intents,
+        }
+    }
+}
+
+/// The columns a dwarf's mind writes as `tasks`, or, as `think`, copies
+/// of them it may change and drops (D-131).
+pub(crate) struct Columns<'c, 'w> {
+    dwarves: &'c mut WriteColumn<'w>,
+    destinations: &'c mut WriteColumn<'w>,
+    grips: &'c mut WriteColumn<'w>,
+    drinks: &'c mut WriteColumn<'w>,
+    lies: &'c mut WriteColumn<'w>,
+    thoughts_out: &'c mut WriteColumn<'w>,
+    errands: &'c mut WriteColumn<'w>,
+    /// What each would trade, when acting (D-139).
+    barters: Option<&'c mut WriteColumn<'w>>,
+    /// What the colony asks of each role's hands, when acting (D-152).
+    callings: Option<&'c mut WriteColumn<'w>>,
+    /// What each thing is asked to pour out, and how wary each walker is,
+    /// when acting (D-219, D-220).
+    pours: Option<&'c mut WriteColumn<'w>>,
+    waries: Option<&'c mut WriteColumn<'w>>,
+}
+
+impl CpuKernel for Tasks {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let info = Info::of(kernel, Some(ActReads::of(kernel).intent));
+        let Some(TasksWrites {
+            dwarf,
+            destination,
+            grip,
+            drink,
+            lie,
+            thought,
+            errand,
+            barter,
+            calling,
+            pour,
+            wary,
+            ..
+        }) = TasksWrites::of(kernel)
+        else {
+            return Err(1);
+        };
+        let columns = Columns {
+            dwarves: dwarf,
+            destinations: destination,
+            grips: grip,
+            drinks: drink,
+            lies: lie,
+            thoughts_out: thought,
+            errands: errand,
+            barters: Some(barter),
+            callings: Some(calling),
+            pours: Some(pour),
+            waries: Some(wary),
+        };
+        let commands = mind(info, columns, None)?;
+        commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
+/// The think kernel (D-131): each dwarf, on its turn, weighs what it
+/// could do and writes what it chose, for `tasks` to carry out the tick
+/// after. Settings: those of `tasks`, `think_every`, the ticks between
+/// a dwarf's turns, and `think_crowd`, past which many dwarves a tick
+/// more is added between turns for each as many again (D-135).
+pub struct Think;
+
+impl CpuKernel for Think {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let info = Info::of(kernel, None);
+        let doing = ThinkReads::of(kernel);
+        let copy =
+            |column: ColumnRef<'_>| (column.slots.to_vec(), column.values.to_vec(), column.words);
+        let mut copies = [
+            copy(doing.dwarf),
+            copy(doing.destination),
+            copy(doing.grip),
+            copy(doing.drink),
+            copy(doing.lie),
+            copy(doing.thought),
+            copy(doing.errand),
+            copy(doing.barter),
+        ];
+        let [
+            dwarves,
+            destinations,
+            grips,
+            drinks,
+            lies,
+            thoughts,
+            errands,
+            barters,
+        ] = copies.each_mut().map(|(slots, values, words)| WriteColumn {
+            words: *words,
+            slots,
+            values,
+        });
+        let (
+            mut dwarves,
+            mut destinations,
+            mut grips,
+            mut drinks,
+            mut lies,
+            mut thoughts,
+            mut errands,
+            mut barters,
+        ) = (
+            dwarves,
+            destinations,
+            grips,
+            drinks,
+            lies,
+            thoughts,
+            errands,
+            barters,
+        );
+        let Some(ThinkWrites { intent, .. }) = ThinkWrites::of(kernel) else {
+            return Err(1);
+        };
+        let columns = Columns {
+            dwarves: &mut dwarves,
+            destinations: &mut destinations,
+            grips: &mut grips,
+            drinks: &mut drinks,
+            lies: &mut lies,
+            thoughts_out: &mut thoughts,
+            errands: &mut errands,
+            barters: Some(&mut barters),
+            callings: None,
+            pours: None,
+            waries: None,
+        };
+        mind(info, columns, Some(intent)).map(|_| ())
+    }
+}
+
+/// A dwarf's mind, as `tasks`, which carries out what each dwarf chose,
+/// or, with `intents`, as `think`, which chooses (D-131): what it asks
+/// besides, a thing to pour or a walker to step warily that has no say
+/// of it yet (D-219, D-220).
+#[allow(clippy::too_many_lines)]
+fn mind(
+    info: Info<'_>,
+    columns: Columns<'_, '_>,
+    mut intents: Option<&mut WriteColumn<'_>>,
+) -> Result<Vec<PluginCommand>, u32> {
+    let Info {
+        reading,
+        settings: knobs,
+        generations,
+        tick,
+        seed,
+        frame,
+        lineage,
+        intents: chosen_intents,
+    } = info;
+    let knob = |key: &str, default: i64| knobs.get(key).copied().unwrap_or(default);
+    {
+        let setting = |key, default| i32::try_from(knob(key, default)).unwrap_or(0);
+        let (width, height) = (setting("width", WIDTH), setting("height", HEIGHT));
+        // What weighs in a choice (D-103).
+        let (inertia, distance) = (
+            setting("inertia", INERTIA.into()),
+            setting("distance", DISTANCE.into()),
+        );
+        let wet = u32::try_from(knob("wet", WET.into())).unwrap_or(WET);
+        // How strong a need is before it is hardship, as `feel` has it:
+        // past it, a need breaks an errand (D-204).
+        let hard = setting("hard", mind::HARD.into());
+        // How much a dwarf must care before it wants a mop while water
+        // lies on the floor (D-219).
+        let tidy = u32::try_from(knob("tidy", TIDY.into())).unwrap_or(TIDY);
+        // The minds' rules and habits, and the settings they read (D-117).
+        // Each species' mind, of its own senses, rules and habits
+        // (D-157).
+        let senses_all: Vec<Sense> = entries(reading.sense)
+            .map(|(_, words)| Sense::read(words))
+            .collect();
+        let rules_all: Vec<Rule> = entries(reading.rule)
+            .map(|(_, words)| Rule::read(words))
+            .collect();
+        let habits_all: Vec<Habit> = entries(reading.habit)
+            .map(|(_, words)| Habit::read(words))
+            .collect();
+        let branches_all: Vec<Branch> = entries(reading.branch)
+            .map(|(_, words)| Branch::read(words))
+            .collect();
+        let ops_all: Vec<Op> = entries(reading.op)
+            .map(|(_, words)| Op::read(words))
+            .collect();
+        let policies: Vec<Policy> = (0..u32::try_from(words::species::NAMES.len()).unwrap_or(0))
+            .map(|species| {
+                Policy::new(
+                    senses_all
+                        .iter()
+                        .filter(|it| it.species == species)
+                        .copied()
+                        .collect(),
+                    rules_all
+                        .iter()
+                        .filter(|it| it.species == species)
+                        .copied()
+                        .collect(),
+                    habits_all
+                        .iter()
+                        .filter(|it| it.species == species)
+                        .copied()
+                        .collect(),
+                    branches_all.clone(),
+                    ops_all.clone(),
+                )
+            })
+            .collect();
+        // The mind of the body in `slot`: its species', a dwarf's without
+        // one; a species with no mind, none.
+        let policy_of = |slot: u32| {
+            let species = reading
+                .species
+                .get(slot)
+                .map_or(0, |words| Species::read(words).number);
+            usize::try_from(species)
+                .ok()
+                .and_then(|at| policies.get(at))
+        };
+        let urges = Urges::of(knob);
+        let settings: Settings = [
+            inertia,
+            many(wet),
+            setting("craft_eager", CRAFT_EAGER.into()),
+            setting("unload_room", i64::try_from(UNLOAD_ROOM).unwrap_or(0)),
+            setting("role_bonus", ROLE_BONUS.into()),
+            setting("haul_eager", HAUL_EAGER.into()),
+            urges.thirst,
+            urges.hunger,
+            urges.social,
+        ];
+        let TasksReads {
+            water: waters,
+            walker: walkers,
+            solid: solids,
+            tile: tiles,
+            pool: pool_marks,
+            bed: beds,
+            market: markets,
+            attached,
+            deed: deeds,
+            hand: hands,
+            stack: stacks,
+            trader: traders,
+            mouth: mouths,
+            recall: memories,
+            energy: energies,
+            rest: rests,
+            temper: tempers,
+            health: healths,
+            stomach: stomachs,
+            chatter: chatters,
+            heard: heards,
+            vital: vitals,
+            mood: moods,
+            regard: regards,
+            chunk: chunks,
+            lode: lodes,
+            ..
+        } = reading;
+        // What each thing is, by the catalogue (D-109), and weighs,
+        // without what is inside it (D-107).
+        let catalogue = Catalogue::new(reading.kind, stacks, reading.edible, reading.digs);
+        let worn = Worn {
+            wear: reading.wear,
+            wears: reading.wears,
+        };
+        let weigh = |slot: u32| catalogue.weight(slot);
+        // The colony's recipes, and each workshop by its number: its
+        // entity, which is its store, and its tile (D-115); apart, those
+        // that mend, which a dwarf weighs only for what it carries worn
+        // (D-142), and those that take a thing apart, only for a thing
+        // the colony has no more use for (D-163).
+        let (taking, recipes): (Vec<Recipe>, Vec<Recipe>) = entries(reading.recipe)
+            .map(|(_, words)| Recipe::read(words))
+            .partition(|recipe| recipe.apart);
+        let (recipes, mending): (Vec<Recipe>, Vec<Recipe>) =
+            recipes.into_iter().partition(|recipe| !recipe.mends);
+        let containers = reading.container;
+        let workshops: BTreeMap<u32, (u32, (i32, i32))> = tiles_of(reading.workshop.slots, tiles)
+            .into_iter()
+            .filter_map(|(slot, at)| {
+                let workshop = Workshop::read(reading.workshop.get(slot)?);
+                Some((workshop.number, (slot, at)))
+            })
+            .collect();
+        let thing = |slot| entity(generations, slot);
+        let links = Links::shared(frame, attached, generations);
+        // The colony's treasury (D-164): its coffer, where it stands on
+        // the first level, and the first stack of coins in it; its
+        // treasurer; and what the colony owes each dwarf.
+        let coffer: Option<(u32, (i32, i32))> =
+            tiles_of(reading.coffer.slots, tiles).into_iter().next();
+        let coffer_coins: Option<u32> = coffer.and_then(|(coffer, _)| {
+            links
+                .inside(coffer)
+                .into_iter()
+                .find(|&thing| catalogue.is(thing, COIN))
+        });
+        let in_coffer: u32 = coffer.map_or(0, |(coffer, _)| {
+            links
+                .inside(coffer)
+                .into_iter()
+                .filter_map(|thing| catalogue.count(thing, COIN))
+                .fold(0, u32::saturating_add)
+        });
+        let polity = reading
+            .polity
+            .values
+            .chunks(Polity::WORDS)
+            .map(Polity::read)
+            .next()
+            .unwrap_or_default();
+        // Chests and cabinets lying loose, not the coffer (D-167): each,
+        // where, on which level, whose it is, and whether it has room.
+        let chests: Vec<(u32, Spot, Option<u32>, bool)> = stacks
+            .slots
+            .iter()
+            .copied()
+            .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+            .filter(|&item| reading.coffer.get(item).is_none() && !catalogue.is(item, PURSE))
+            .filter(|&item| {
+                catalogue
+                    .entity(catalogue.kind(item).unwrap_or(u32::MAX))
+                    .is_some_and(|kind| reading.holds.get(kind).is_some())
+            })
+            .filter_map(|item| {
+                let tile = Tile::read(tiles.get(item)?);
+                let room = containers.get(item).is_some_and(|words| {
+                    count(&links.inside(item)) < Container::read(words).capacity
+                });
+                let owner = reading
+                    .owner
+                    .get(item)
+                    .map(|words| Owner::read(words).by.slot);
+                Some((item, (tile.x, tile.y, tile.z), owner, room))
+            })
+            .collect();
+        // The rooms there are (D-168), and who lives in each, if anyone:
+        // who rents it, or else whose it is (D-169).
+        let homes: Vec<(Room, Option<u32>)> = entries(reading.room)
+            .map(|(_, words)| Room::read(words))
+            .map(|room| {
+                let door = room.door.slot;
+                let tenant = reading
+                    .lease
+                    .get(door)
+                    .map(|words| Lease::read(words).tenant.slot);
+                let owner = reading
+                    .owner
+                    .get(door)
+                    .map(|words| Owner::read(words).by.slot);
+                (room, tenant.or(owner))
+            })
+            .collect();
+        // Who lives in the room `(x, y, z)` is in, if any does.
+        let occupant_at = |(x, y, z): Spot| {
+            homes
+                .iter()
+                .find(|(room, _)| {
+                    room.z == z
+                        && (room.x0..=room.x1).contains(&x)
+                        && (room.y0..=room.y1).contains(&y)
+                })
+                .and_then(|&(_, occupant)| occupant)
+        };
+        let balance_of = |slot: u32| {
+            reading
+                .account
+                .get(slot)
+                .map_or(0, |words| Account::read(words).balance)
+        };
+        // Which bodies live, worked out once a frame (D-133).
+        let alive_now = Living::shared(frame, &links, healths, vitals);
+        // Only parts that work are any use (D-90).
+        let whole = |part: u32| works(&links, healths, part);
+        let mouth_of = |body| {
+            links
+                .parts_of(body)
+                .iter()
+                .copied()
+                .find(|&part| mouths.get(part).is_some() && whole(part))
+        };
+        let hands_of = |body| -> Vec<u32> {
+            links
+                .parts_of(body)
+                .iter()
+                .copied()
+                .filter(|&part| hands.get(part).is_some() && whole(part))
+                .collect()
+        };
+        // Where a dwarf keeps its coins (D-174): a purse of its own it
+        // carries, in a hand or in a pack, or else the pack it wears.
+        let wallet_of = |body: u32| -> Option<u32> {
+            let worn: Vec<u32> = links
+                .worn(body)
+                .into_iter()
+                .filter(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT))
+                .collect();
+            let mine = |item: u32| {
+                reading
+                    .owner
+                    .get(item)
+                    .is_some_and(|words| Owner::read(words).by.slot == body)
+            };
+            hands_of(body)
+                .into_iter()
+                .filter_map(|hand| links.held_by(hand))
+                .chain(worn.iter().flat_map(|&pack| links.inside(pack)))
+                .find(|&item| catalogue.is(item, PURSE) && mine(item))
+                .or_else(|| worn.first().copied())
+        };
+        // The coins a dwarf carries, by touch: in its purse and its packs.
+        let coins_carried = |body: u32| -> Vec<u32> {
+            let mut boxes: Vec<u32> = links
+                .worn(body)
+                .into_iter()
+                .filter(|&pack| containers.get(pack).is_some())
+                .chain(
+                    hands_of(body)
+                        .into_iter()
+                        .filter_map(|hand| links.held_by(hand)),
+                )
+                .filter(|&item| containers.get(item).is_some())
+                .collect();
+            let inner: Vec<u32> = boxes
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter(|&item| containers.get(item).is_some())
+                .collect();
+            boxes.extend(inner);
+            boxes
+                .into_iter()
+                .flat_map(|container| links.inside(container))
+                .filter(|&item| catalogue.is(item, COIN))
+                .collect()
+        };
+        // What a body has eaten and not yet digested.
+        let digesting = |body| -> u32 {
+            links
+                .parts_of(body)
+                .iter()
+                .copied()
+                .filter(|&part| stomachs.get(part).is_some())
+                .filter_map(|part| energies.get(part).map(|words| Energy::read(words).amount))
+                .fold(0, u32::saturating_add)
+        };
+        // Whether a body's stomach has room for a bite: full, what is in
+        // its mouth stays there until it has digested some (D-208).
+        let swallows = |body| -> bool {
+            links
+                .parts_of(body)
+                .iter()
+                .copied()
+                .filter(|&part| stomachs.get(part).is_some())
+                .filter_map(|part| energies.get(part).map(Energy::read))
+                .any(|stomach| stomach.amount < stomach.most)
+        };
+        // The pools, each with its level: the surface's, and those in the
+        // caves below (D-151).
+        let pools: Vec<(u32, Spot)> = pool_marks
+            .slots
+            .iter()
+            .filter_map(|&slot| {
+                let tile = Tile::read(tiles.get(slot)?);
+                Some((slot, (tile.x, tile.y, tile.z)))
+            })
+            .collect();
+        let water_in = |slot: u32| {
+            waters
+                .get(slot)
+                .map_or(0, |words| Water::read(words).amount)
+        };
+        // The water lying on the floor, each puddle where it lies (D-219).
+        let puddles: Vec<(u32, Spot)> = reading
+            .puddle
+            .slots
+            .iter()
+            .filter(|&&slot| water_in(slot) > 0)
+            .filter_map(|&slot| {
+                let tile = Tile::read(tiles.get(slot)?);
+                Some((slot, (tile.x, tile.y, tile.z)))
+            })
+            .collect();
+        // The earth, where water poured out on the surface goes (D-219).
+        let earth = reading
+            .earth
+            .slots
+            .iter()
+            .copied()
+            .find(|&slot| waters.get(slot).is_some());
+        // What a thing of a kind soaks up, if anything (D-218).
+        let soaks_of = |item: u32| {
+            let kind = catalogue.entity(catalogue.kind(item)?)?;
+            reading.soaks.get(kind).map(Soaks::read)
+        };
+        // What a kind does, by its entity in the catalogue: what one thing
+        // of it fetches, how it cheers, and whether it is a bed (D-120 to
+        // D-122).
+        let does = |column: ColumnRef<'_>, kind: u32| {
+            catalogue
+                .entity(kind)
+                .and_then(|slot| column.get(slot))
+                .map(<[u32]>::to_vec)
+        };
+        let coins_for =
+            |kind: u32| does(reading.worth, kind).map_or(0, |words| Worth::read(&words).coins);
+        let cheer =
+            |kind: u32| does(reading.cheer, kind).map_or(0, |words| Cheer::read(&words).amount);
+        let is_bed = |kind: u32| does(beds, kind).is_some();
+        let bed_thing = |item: u32| catalogue.kind(item).is_some_and(is_bed);
+        // What is offered (D-161): each thing with an Offer, and each
+        // thing lying loose of a kind whose entity has one, by the set of
+        // places it is one of, with where it is.
+        let mut offered: BTreeMap<u32, Vec<(u32, Spot)>> = BTreeMap::new();
+        let at = |slot: u32| {
+            let tile = Tile::read(tiles.get(slot)?);
+            Some((tile.x, tile.y, tile.z))
+        };
+        for (slot, words) in entries(reading.offer) {
+            if let Some(spot) = at(slot) {
+                offered
+                    .entry(Offer::read(words).set)
+                    .or_default()
+                    .push((slot, spot));
+            }
+        }
+        for &item in stacks.slots {
+            let set = catalogue
+                .kind(item)
+                .and_then(|kind| does(reading.offer, kind))
+                .map(|words| Offer::read(&words).set);
+            let loose = links.of(item).is_some_and(|link| link.how == LOOSE);
+            if let Some((set, spot)) = set.filter(|_| loose).zip(at(item)) {
+                offered.entry(set).or_default().push((item, spot));
+            }
+        }
+        // What every dwarf's mind works out alike from the frozen world,
+        // once a frame for `think`, all its chunks, and `tasks` (D-133).
+        let view = VIEW.get(frame, || {
+            let beds = || {
+                // The colony's beds: those it was built with, and those set
+                // down on the first level (D-122).
+                let mut bed_at = tiles_of(beds.slots, tiles);
+                bed_at.extend(
+                    stacks
+                        .slots
+                        .iter()
+                        .copied()
+                        .filter(|&item| {
+                            bed_thing(item) && links.of(item).is_some_and(|link| link.how == LOOSE)
+                        })
+                        .filter_map(|item| {
+                            let tile = Tile::read(tiles.get(item)?);
+                            (tile.z == 0).then_some((item, (tile.x, tile.y)))
+                        }),
+                );
+                let beds_made = stacks.slots.iter().filter(|&&item| bed_thing(item)).count();
+                let all_beds = tiles_of(beds.slots, tiles).len().saturating_add(beds_made);
+                Piece::Beds(bed_at, all_beds)
+            };
+            // What each dwarf heard said lately, and whose cries for help
+            // (D-92).
+            let called = || {
+                let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                Piece::Called(
+                    heards
+                        .values
+                        .chunks(Heard::WORDS)
+                        .map(Heard::read)
+                        .filter(|heard| {
+                            heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED
+                        })
+                        .map(|heard| (heard.who.slot, heard.speaker.slot))
+                        .collect(),
+                )
+            };
+            // What each dwarf remembers, by who remembers it (D-78).
+            let minds = || {
+                let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
+                for words in memories.values.chunks(Recall::WORDS) {
+                    let memory = Recall::read(words);
+                    minds.entry(memory.who.slot).or_default().push(memory);
+                }
+                Piece::Minds(minds)
+            };
+            // What each feels for each other, as `feel` left it (D-82).
+            let bonds = || {
+                Piece::Bonds(
+                    regards
+                        .values
+                        .chunks(Regard::WORDS)
+                        .map(Regard::read)
+                        .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
+                        .collect(),
+                )
+            };
+            // Every thing lying loose, where, and its kind.
+            let loose = || {
+                Piece::Loose(
+                    stacks
+                        .slots
+                        .iter()
+                        .copied()
+                        .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+                        .filter_map(|item| {
+                            let tile = Tile::read(tiles.get(item)?);
+                            Some((item, (tile.x, tile.y, tile.z), catalogue.kind(item)?))
+                        })
+                        .collect(),
+                )
+            };
+            // What each heard offered and wanted lately (D-139).
+            let deals = || {
+                let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                let mut heard: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
+                let mut wanted = BTreeSet::new();
+                let recent = heards
+                    .values
+                    .chunks(Heard::WORDS)
+                    .map(Heard::read)
+                    .filter(|heard| {
+                        (heard.topic == OFFER || heard.topic == WANT)
+                            && now.wrapping_sub(heard.said) <= DEAL_HEARD
+                    });
+                for one in recent {
+                    if one.topic == WANT {
+                        wanted.extend(
+                            reading
+                                .kind
+                                .get(one.about.slot)
+                                .map(|words| Kind::read(words).number),
+                        );
+                    }
+                    heard.entry(one.who.slot).or_default().push(one);
+                }
+                Piece::Deals(heard, wanted)
+            };
+            // Each piece side by side, as both minds wait on it (D-136).
+            let pieces =
+                antwika_domain::cores::side_by_side(
+                    &[0_u8, 1, 2, 3, 4, 5],
+                    1,
+                    |&piece| match piece {
+                        0 => beds(),
+                        1 => called(),
+                        2 => minds(),
+                        3 => bonds(),
+                        4 => deals(),
+                        _ => loose(),
+                    },
+                );
+            let mut view = View::default();
+            for piece in pieces {
+                match piece {
+                    Piece::Beds(bed_at, all_beds) => {
+                        (view.bed_at, view.all_beds) = (bed_at, all_beds)
+                    }
+                    Piece::Called(called) => view.called = called,
+                    Piece::Minds(minds) => view.minds = minds,
+                    Piece::Bonds(bonds) => view.bonds = bonds,
+                    Piece::Loose(loose) => view.loose = loose,
+                    Piece::Deals(deals, wanted) => {
+                        (view.deals, view.wanted_aloud) = (deals, wanted)
+                    }
+                }
+            }
+            view
+        });
+        let View {
+            loose: _,
+            deals: _,
+            wanted_aloud: _,
+            bed_at,
+            all_beds,
+            called,
+            minds,
+            bonds,
+        } = &*view;
+        let all_beds = *all_beds;
+        let stall = tiles_of(markets.slots, tiles)
+            .into_iter()
+            .next()
+            .and_then(|(slot, tile)| {
+                let market = Market::read(markets.get(slot)?);
+                let stock = count(&links.inside(market.larder.slot));
+                Some(Stall {
+                    tile,
+                    market,
+                    stock,
+                })
+            });
+        let till = stall.map_or(Entity::NONE, |stall| stall.market.till);
+        // The coins in the till, and whether the trader's hands hold some
+        // on the way to a seller (D-121).
+        let in_till: u32 = links
+            .inside(till.slot)
+            .into_iter()
+            .filter_map(|stack| catalogue.count(stack, COIN))
+            .fold(0, u32::saturating_add);
+        // The stall's keepers: a trader that is no dwarf, always behind it,
+        // and the dwarves whose job it is (D-138).
+        let keepers: Vec<u32> = traders
+            .slots
+            .iter()
+            .copied()
+            .filter(|&trader| reading.role.get(trader).is_none())
+            .chain(
+                reading
+                    .role
+                    .slots
+                    .iter()
+                    .zip(reading.role.values.chunks(Role::WORDS))
+                    .filter(|(_, words)| trades::holds(Role::read(words).held, roles::TRADER))
+                    .map(|(&slot, _)| slot),
+            )
+            .collect();
+        let trader_pays = keepers.iter().any(|&trader| {
+            hands_of(trader).into_iter().any(|hand| {
+                links
+                    .held_by(hand)
+                    .is_some_and(|item| catalogue.is(item, COIN))
+            })
+        });
+        // The wares in the till, each its kind, and how many of each it
+        // holds (D-138).
+        let ware_items: Vec<(u32, u32)> = links
+            .inside(till.slot)
+            .into_iter()
+            .filter_map(|item| Some((item, catalogue.kind(item)?)))
+            .filter(|&(_, kind)| kind != COIN)
+            .collect();
+        let mut held_of: BTreeMap<u32, u32> = BTreeMap::new();
+        for &(item, kind) in &ware_items {
+            let held = held_of.entry(kind).or_insert(0);
+            *held =
+                held.saturating_add(stacks.get(item).map_or(1, |words| Stack::read(words).count));
+        }
+        // What the trader pays for one of a kind, holding `held` of it: its
+        // worth, less the more it holds; and what it asks for one it holds,
+        // what it would pay holding one fewer, and a coin (D-138).
+        let trader = crate::prices::Trader {
+            glut: u32::try_from(knob("glut", GLUT.into())).unwrap_or(GLUT),
+            coins: in_till,
+            purse: u32::try_from(knob("purse", TRADER_PURSE.into())).unwrap_or(TRADER_PURSE),
+        };
+        let paying_for = |kind: u32, held: u32| trader.offer(coins_for(kind), held);
+        let offer = |kind: u32| paying_for(kind, held_of.get(&kind).copied().unwrap_or(0));
+        let ask = |kind: u32| trader.ask(coins_for(kind), held_of.get(&kind).copied().unwrap_or(0));
+        // What a stack of things fetches all told, now.
+        let fetches = |item: u32| {
+            catalogue.kind(item).map_or(0, |kind| {
+                let count = stacks.get(item).map_or(0, |words| Stack::read(words).count);
+                offer(kind).saturating_mul(count)
+            })
+        };
+        // The food in the workshops' stores, each on the first level, with
+        // the energy it holds and how it cheers (D-120).
+        let stored_food: Vec<(u32, (i32, i32), u32, u32)> = workshops
+            .values()
+            .flat_map(|&(store, at)| {
+                links
+                    .inside(store)
+                    .into_iter()
+                    .filter(|&item| catalogue.edible(item))
+                    .map(move |item| (item, at))
+            })
+            .map(|(item, at)| {
+                let energy = energies
+                    .get(item)
+                    .map_or(0, |words| Energy::read(words).amount);
+                (item, at, energy, catalogue.kind(item).map_or(0, cheer))
+            })
+            .collect();
+        let Columns {
+            dwarves,
+            destinations,
+            grips,
+            drinks,
+            lies,
+            thoughts_out,
+            errands,
+            mut barters,
+            callings,
+            pours,
+            waries,
+        } = columns;
+        // The picks dwarves work with, as they were (D-142).
+        let in_use: BTreeSet<u32> = dwarves
+            .entries()
+            .map(|(_, words)| Mind::read(words).tool.slot)
+            .collect();
+        // The games dwarves were playing, another may join (D-143): who
+        // plays, with what, and what it gives.
+        let games_on: Vec<(u32, u32, Pastime)> = dwarves
+            .entries()
+            .filter_map(|(slot, words)| {
+                let dwarf = Mind::read(words);
+                let pastime = unwind::pastime_of(&catalogue, reading.pastime, dwarf.aid.slot)?;
+                // Only one who carries the game plays it, not one who joined.
+                let carries = links.root(dwarf.aid.slot).0 == slot;
+                (dwarf.task == UNWIND
+                    && dwarf.working
+                    && carries
+                    && pastime.kind == unwind::TOGETHER)
+                    .then_some((slot, dwarf.aid.slot, pastime))
+            })
+            .collect();
+        // What each would trade, as it was (D-139, D-140).
+        let barter_of: BTreeMap<u32, Barter> = barters
+            .as_deref_mut()
+            .map(|barters| {
+                barters
+                    .entries()
+                    .map(|(slot, words)| (slot, Barter::read(words)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        // Whether the stall is kept: by a trader that is no dwarf, or by
+        // a dwarf whose job it is at work behind it (D-138); a stall
+        // nobody keeps neither sells nor buys.
+        let tended = keepers.iter().any(|&keeper| {
+            reading.role.get(keeper).is_none()
+                || value_mut(dwarves, keeper)
+                    .map(|words| Mind::read(words))
+                    .is_some_and(|dwarf| dwarf.task == TEND && dwarf.working)
+        });
+        // The wares other dwarves are buying, each the first's.
+        let mut bought_by: BTreeMap<u32, u32> = BTreeMap::new();
+        for (slot, words) in dwarves.entries() {
+            let dwarf = Mind::read(words);
+            if dwarf.task == BUY || dwarf.task == DEAL {
+                bought_by.entry(dwarf.aid.slot).or_insert(slot);
+            }
+        }
+        // The ground of every level (D-84, D-116): where it can stand,
+        // its rock and ore, and its air, which nothing stands on; and the
+        // stairs between levels.
+        let place_of = |slot: u32| {
+            let tile = Tile::read(tiles.get(slot)?);
+            Some((tile.x, tile.y, tile.z))
+        };
+        let stairs: Vec<Spot> = reading
+            .stair
+            .slots
+            .iter()
+            .filter_map(|&slot| place_of(slot))
+            .collect();
+        let new_ground = || Ground {
+            grid: Grid::new(width, height),
+            rock: Vec::new(),
+            ore: TileMap::new(width, height),
+            air: TileMap::new(width, height),
+            order: TileMap::new(width, height),
+        };
+        // The ground of every level and its regions, each kept between
+        // ticks while what it is made of is as it was (D-133): its chunks,
+        // lodes, air and solid things, by level, so that mining a tile
+        // works out its level again, not every level of the earth (D-150).
+        let solid_at: Vec<Spot> = solids
+            .slots
+            .iter()
+            .filter_map(|&slot| place_of(slot))
+            .collect();
+        let mut made_of: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
+        made_of.insert(0, Vec::new());
+        for column in [chunks, lodes, reading.air] {
+            for (slot, words) in entries(column) {
+                let z = words.get(2).copied().unwrap_or(0).cast_signed();
+                let made = made_of.entry(z).or_default();
+                made.push(slot);
+                made.extend_from_slice(words);
+            }
+        }
+        for &(x, y, z) in &solid_at {
+            made_of
+                .entry(z)
+                .or_default()
+                .extend([x, y].map(i32::cast_unsigned));
+        }
+        // Looked up, and built if need be, outside the memo's lock, so
+        // that worlds run side by side do not wait on each other.
+        let (mut kept_ground, mut kept_regions): Levels = (BTreeMap::new(), BTreeMap::new());
+        GROUNDS.with(lineage, |kept| {
+            for (z, level) in &kept.levels {
+                if made_of.get(z) == Some(&level.made_of) {
+                    kept_ground.insert(*z, std::sync::Arc::clone(&level.ground));
+                    kept_regions.insert(*z, std::sync::Arc::clone(&level.regions));
+                }
+            }
+        });
+        let stale: Vec<i32> = made_of
+            .keys()
+            .copied()
+            .filter(|z| !kept_ground.contains_key(z))
+            .collect();
+        if !stale.is_empty() {
+            let mut built: BTreeMap<i32, Ground> =
+                stale.iter().map(|&z| (z, new_ground())).collect();
+            let of_stale = |column| on_levels(column, &stale);
+            for (slot, (x, y, z)) in bits_in(of_stale(chunks), 4) {
+                let level = built.entry(z).or_insert_with(new_ground);
+                level.order.insert((x, y), level.rock.len());
+                level.rock.push((slot, (x, y)));
+                level.grid.set_blocked((x, y), true);
+            }
+            for (_, (x, y, z)) in bits_in(of_stale(lodes), 3) {
+                built.entry(z).or_insert_with(new_ground).ore.mark((x, y));
+            }
+            for (_, (x, y, z)) in bits_in(of_stale(reading.air), 3) {
+                let level = built.entry(z).or_insert_with(new_ground);
+                level.air.mark((x, y));
+                level.grid.set_blocked((x, y), true);
+            }
+            for &(x, y, z) in &solid_at {
+                if let Some(level) = built.get_mut(&z) {
+                    level.grid.set_blocked((x, y), true);
+                }
+            }
+            for (z, level) in built {
+                kept_regions.insert(z, std::sync::Arc::new(level.grid.regions()));
+                kept_ground.insert(z, std::sync::Arc::new(level));
+            }
+            GROUNDS.with(lineage, |kept| {
+                kept.levels = std::mem::take(&mut made_of)
+                    .into_iter()
+                    .filter_map(|(z, made_of)| {
+                        Some((
+                            z,
+                            KeptLevel {
+                                made_of,
+                                ground: std::sync::Arc::clone(kept_ground.get(&z)?),
+                                regions: std::sync::Arc::clone(kept_regions.get(&z)?),
+                            },
+                        ))
+                    })
+                    .collect();
+            });
+        }
+        let kept = (kept_ground, kept_regions);
+        let (ground, ground_regions) = (&kept.0, &kept.1);
+        // The ground of a level with none: rock everywhere.
+        let no_ground = new_ground();
+        // Where one coming up a stair arrives on the surface (D-184).
+        let surface_regions = ground_regions.get(&0);
+        let tops =
+            surface_regions.map_or_else(BTreeSet::new, |regions| stair_regions(regions, &stairs));
+        let up_to =
+            |at: (i32, i32)| surface_regions.is_none_or(|regions| up_to(regions, &tops, at));
+        // Whether a level has rock left to mine, inside the border.
+        // Worked out once a run, not once a dwarf (D-135).
+        let rock_levels: BTreeSet<i32> = ground
+            .iter()
+            .filter(|(_, level)| {
+                level.rock.iter().any(|&(_, (x, y))| {
+                    x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
+                })
+            })
+            .map(|(&z, _)| z)
+            .collect();
+        let rock_left = |z: i32| rock_levels.contains(&z);
+        let mut asked: Vec<(u32, Grip)> = Vec::new();
+        // Dwarves at the stall that have paid and hold out an empty hand.
+        let mut buyers: Vec<(u32, Option<u32>)> = Vec::new();
+        // The dwarves keeping the stall, each with the hand it serves with.
+        let mut tending: Vec<(u32, u32, u32)> = Vec::new();
+        // Deals paid in full: each seller, the thing and the buyer's pack.
+        let mut handing: Vec<(u32, u32, u32)> = Vec::new();
+        // Dwarves at the stall that have sold it something and hold out an
+        // empty hand for what they are owed (D-121).
+        let mut sellers: Vec<(u32, u32)> = Vec::new();
+        let inner = |(x, y): (i32, i32)| {
+            x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
+        };
+        // Whether a thing is of a kind, and how many coins a stack of them
+        // holds, if it is one (D-106).
+        let is = |kind: u32, item: Option<u32>| item.is_some_and(|item| catalogue.is(item, kind));
+        let coin = |item: Option<u32>| item.and_then(|item| catalogue.count(item, COIN));
+        let food = |item: u32| catalogue.edible(item);
+        // Where every dwarf is headed, so two do not pick the same tile.
+        let claimed: Vec<(u32, Spot)> = destinations
+            .slots
+            .iter()
+            .zip(destinations.values.chunks(Destination::WORDS))
+            .map(|(&slot, words)| (slot, Destination::read(words)))
+            .filter(|(_, destination)| destination.set)
+            .map(|(slot, destination)| (slot, (destination.x, destination.y, destination.z)))
+            .collect();
+        // The claims by tile, on its level and on any: the first by slot
+        // to claim it, and how many do, so that a dwarf asks once, not of
+        // every other (D-135).
+        let mut claims: BTreeMap<Spot, (u32, usize)> = BTreeMap::new();
+        let mut claims_across: BTreeMap<(i32, i32), (u32, usize)> = BTreeMap::new();
+        for &(slot, (x, y, z)) in &claimed {
+            for entry in [
+                claims.entry((x, y, z)).or_insert((slot, 0)),
+                claims_across.entry((x, y)).or_insert((slot, 0)),
+            ] {
+                entry.0 = entry.0.min(slot);
+                entry.1 = entry.1.saturating_add(1);
+            }
+        }
+        // Whether one but `slot` claims a tile.
+        let by_another = |claim: Option<&(u32, usize)>, slot: u32| {
+            claim.is_some_and(|&(first, many)| many > 1 || first != slot)
+        };
+        // Each dwarf's role (D-124), and the colony's plan and its marks
+        // (D-125): the rock to dig, the beds' places, the workshops' sites.
+        // Each dwarf's roles, a bit each (D-152); with none, a miner's.
+        let role_of = |slot: u32| trades::held(reading.role, slot);
+        let plan = reading
+            .plan
+            .values
+            .chunks(Plan::WORDS)
+            .map(Plan::read)
+            .next()
+            .unwrap_or_default();
+        let planning = plan.active;
+        let marks: Vec<(u32, Mark, Spot)> = entries(reading.mark)
+            .filter_map(|(slot, words)| Some((slot, Mark::read(words), place_of(slot)?)))
+            .collect();
+        let to_dig: BTreeSet<Spot> = marks
+            .iter()
+            .filter(|(_, mark, _)| mark.kind == DIG_MARK)
+            .map(|&(_, _, at)| at)
+            .collect();
+        let table_at = workshops.get(&DRAFTING_TABLE).map(|&(_, at)| at);
+        let prints = blueprints(reading.blueprint);
+        // The colony's builders, as they were (D-127): each the site of the
+        // plan it holds, and the blocks it has still to fetch for it, which
+        // the mason's store keeps for it.
+        let blocks_carried = |body: u32| -> u32 {
+            links
+                .worn(body)
+                .into_iter()
+                .flat_map(|pack| links.inside(pack))
+                .chain(
+                    hands_of(body)
+                        .into_iter()
+                        .filter_map(|hand| links.held_by(hand)),
+                )
+                .filter_map(|thing| catalogue.count(thing, STONE_BLOCK))
+                .fold(0, u32::saturating_add)
+        };
+        // Hauling (D-128): loose materials, what a recipe takes and no food,
+        // each to the store of the first workshop whose recipe takes it,
+        // or else to a tile of a stockpile the plan marks that holds none
+        // of another kind; and the haulers, each with the load it holds.
+        let piles: Vec<Spot> = marks
+            .iter()
+            .filter(|(_, mark, _)| mark.kind == PILE_MARK)
+            .map(|&(_, _, at)| at)
+            .collect();
+        let loose = &view.loose;
+        // What any recipe takes, and the first recipe of a built workshop
+        // that takes each kind, of any it takes (D-137).
+        let taken: BTreeSet<u32> = recipes
+            .iter()
+            .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
+            .collect();
+        let mut first_taking: BTreeMap<u32, u32> = BTreeMap::new();
+        for recipe in recipes
+            .iter()
+            .filter(|recipe| workshops.contains_key(&recipe.at))
+        {
+            for (kind, _) in makings(recipe) {
+                first_taking.entry(kind).or_insert(recipe.at);
+            }
+        }
+        // Coins struck from ore, too, to the coffer (D-164).
+        let material = |kind: u32| {
+            (taken.contains(&kind) && catalogue.food(kind).is_none())
+                || (kind == COIN && coffer.is_some())
+        };
+        let store_for = |kind: u32| {
+            if kind == COIN {
+                return coffer;
+            }
+            first_taking
+                .get(&kind)
+                .and_then(|at| workshops.get(at).copied())
+        };
+        let pile_for = |kind: u32| {
+            piles.iter().copied().find(|&at| {
+                loose
+                    .iter()
+                    .all(|&(_, there, other)| there != at || other == kind)
+            })
+        };
+        // Nothing a dwarf owns (D-167).
+        let loads: Vec<(u32, Spot, u32)> = loose
+            .iter()
+            .copied()
+            .filter(|&(item, at, kind)| {
+                material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
+            })
+            .filter(|&(_, _, kind)| store_for(kind).is_some() || pile_for(kind).is_some())
+            .collect();
+        let haulers: Vec<(u32, u32)> = dwarves
+            .slots
+            .iter()
+            .zip(dwarves.values.chunks(Mind::WORDS))
+            .filter(|(_, words)| Mind::read(words).task == HAUL)
+            .filter_map(|(&slot, _)| {
+                Some((slot, Errand::read(value_mut(errands, slot)?).item.slot))
+            })
+            .collect();
+        let builders: Vec<(u32, u32, u32)> = dwarves
+            .slots
+            .iter()
+            .zip(dwarves.values.chunks(Mind::WORDS))
+            .map(|(&slot, words)| (slot, Mind::read(words)))
+            .filter(|(_, dwarf)| dwarf.task == BUILD)
+            .filter_map(|(slot, dwarf)| {
+                let (_, mark, _) = marks.iter().find(|&&(mark, ..)| mark == dwarf.aid.slot)?;
+                let short = blocks_for(mark, &prints).saturating_sub(blocks_carried(slot));
+                Some((slot, dwarf.aid.slot, short))
+            })
+            .collect();
+        // Each dwarf's level, and the one that opens the way to another
+        // level when none has rock it can reach: with a plan, its first
+        // miner, or else its architect; without, the first that lives.
+        let level_of = |slot: u32| walkers.get(slot).map_or(0, |words| Walker::read(words).z);
+        // With a plan, a miner opens the way, so that the architect is
+        // free to draft the next corridor to ore; with none, the
+        // architect (D-151).
+        let opener_of = |role: u32| {
+            dwarves
+                .slots
+                .iter()
+                .copied()
+                .filter(|&slot| !planning || trades::holds(role_of(slot), role))
+                .find(|&slot| alive_now.lives(slot))
+        };
+        let opener = opener_of(roles::MINER).or_else(|| opener_of(roles::ARCHITECT));
+        // Dwarves lying spent, where they lie, and those already being
+        // fed by another.
+        let living = |slot: u32| alive_now.lives(slot);
+        let where_lies = |slot: u32| {
+            let walker = Walker::read(walkers.get(slot)?);
+            Some((slot, (walker.x, walker.y)))
+        };
+        // Whether the colony has fewer beds than living dwarves (D-122).
+        // With a plan, beds are built where it marks (D-125).
+        let needs_bed =
+            !planning && all_beds < dwarves.slots.iter().filter(|&&slot| living(slot)).count();
+        // The recipes as every dwarf weighs them alike, worked out once
+        // (D-137): those making each kind; what each workshop's store holds
+        // of each kind, and what lies about of each; and those worth their
+        // work whoever works them, with all they take, and all that make
+        // that, in turn.
+        let mut made_by: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for (at, recipe) in recipes.iter().enumerate() {
+            made_by.entry(recipe.makes).or_default().push(at);
+        }
+        let mut in_store: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+        let stored = workshops.values().flat_map(|&(store, _)| {
+            links
+                .inside(store)
+                .into_iter()
+                .filter_map(move |thing| Some((store, Stack::read(stacks.get(thing)?))))
+        });
+        for (store, stack) in stored {
+            let held = in_store.entry((store, stack.kind)).or_insert(0);
+            *held = held.saturating_add(stack.count);
+        }
+        let mut lying_about: BTreeMap<u32, u32> = BTreeMap::new();
+        for &(item, _, kind) in &view.loose {
+            let lying = lying_about.entry(kind).or_insert(0);
+            *lying =
+                lying.saturating_add(stacks.get(item).map_or(1, |words| Stack::read(words).count));
+        }
+        let is_decor = |kind: u32| does(reading.decor, kind).is_some();
+        let stored_of = |store: u32, kind: u32| in_store.get(&(store, kind)).copied().unwrap_or(0);
+        // What the colony can come by (D-137): what there is of anything,
+        // what its rock leaves and its crops, the trader's meals, and what
+        // the recipes of its workshops make of those, in turn.
+        let mut obtainable: BTreeSet<u32> = stacks
+            .values
+            .chunks(Stack::WORDS)
+            .map(|words| Stack::read(words).kind)
+            .collect();
+        obtainable.extend([STONE, ORE, ROUGH_GEM, COIN, MEAL]);
+        // Logs, while trees grow (D-153).
+        obtainable.extend(reading.tree.slots.first().map(|_| LOG));
+        for stratum in entries(reading.stratum).map(|(_, words)| Stratum::read(words)) {
+            obtainable.extend(
+                [
+                    stratum.stone,
+                    stratum.stone2,
+                    stratum.stone3,
+                    stratum.ore,
+                    stratum.ore2,
+                    stratum.ore3,
+                    stratum.gem,
+                    stratum.gem2,
+                    stratum.gem3,
+                ]
+                .into_iter()
+                .filter(|&kind| kind != u32::MAX),
+            );
+        }
+        obtainable.extend(
+            reading
+                .kind
+                .slots
+                .iter()
+                .zip(reading.kind.values.chunks(Kind::WORDS))
+                .filter(|&(&slot, _)| reading.sprouts.get(slot).is_some())
+                .map(|(_, words)| Kind::read(words).number),
+        );
+        let in_reach = |recipe: &Recipe, obtainable: &BTreeSet<u32>| {
+            workshops.contains_key(&recipe.at)
+                && makings(recipe)
+                    .iter()
+                    .all(|(kind, _)| obtainable.contains(kind))
+        };
+        // And what a thing there is would give taken apart (D-163).
+        let there: BTreeSet<u32> = stacks
+            .values
+            .chunks(Stack::WORDS)
+            .map(|words| Stack::read(words).kind)
+            .collect();
+        // What there is now, or the built workshops could make of what
+        // there is, in turn: what a dwarf asks for aloud, not what none
+        // could make yet (D-172). How many there are of each kind, and
+        // how many makings away each kind is that could be made: a recipe
+        // whose makings there are enough of, or could be made, one more
+        // than those. The pick or tool another works with is not there to
+        // be had: it is never offered (D-175, D-180).
+        let mut have_there: BTreeMap<u32, u32> = BTreeMap::new();
+        for (_, words) in stacks
+            .slots
+            .iter()
+            .zip(stacks.values.chunks(Stack::WORDS))
+            .filter(|(slot, _)| !in_use.contains(slot))
+        {
+            let stack = Stack::read(words);
+            let count = have_there.entry(stack.kind).or_insert(0);
+            *count = count.saturating_add(stack.count);
+        }
+        let mut made_in: BTreeMap<u32, u32> = BTreeMap::new();
+        for step in 1.. {
+            let ready = |(kind, count): &(u32, u32)| {
+                have_there.get(kind).is_some_and(|have| have >= count) || made_in.contains_key(kind)
+            };
+            let more: Vec<u32> = recipes
+                .iter()
+                .filter(|recipe| {
+                    !made_in.contains_key(&recipe.makes)
+                        && workshops.contains_key(&recipe.at)
+                        && makings(recipe).iter().all(ready)
+                })
+                .map(|recipe| recipe.makes)
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            made_in.extend(more.into_iter().map(|kind| (kind, step)));
+        }
+        let steps_to = |kind: u32| {
+            if have_there.contains_key(&kind) {
+                0
+            } else {
+                made_in.get(&kind).copied().unwrap_or(u32::MAX)
+            }
+        };
+        let at_hand = |kind: u32| steps_to(kind) != u32::MAX;
+        let from_apart: Vec<u32> = taking
+            .iter()
+            .filter(|recipe| there.contains(&recipe.takes) && in_reach(recipe, &obtainable))
+            .flat_map(|recipe| apart::gives(recipe).into_iter().map(|(kind, _)| kind))
+            .collect();
+        obtainable.extend(from_apart);
+        loop {
+            let more: Vec<u32> = recipes
+                .iter()
+                .filter(|recipe| {
+                    !obtainable.contains(&recipe.makes) && in_reach(recipe, &obtainable)
+                })
+                .map(|recipe| recipe.makes)
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            obtainable.extend(more);
+        }
+        // A recipe of a built workshop all of whose makings the colony can
+        // come by.
+        let built = |recipe: &Recipe| in_reach(recipe, &obtainable);
+        // Kept for what wants it: not a pick, nor decor (D-115, D-137).
+        let kept_for = |at: usize| {
+            let recipe = &recipes[at];
+            built(recipe)
+                && recipe.keeps
+                && catalogue.pick(recipe.makes).is_none()
+                && !is_decor(recipe.makes)
+                && does(reading.tool, recipe.makes).is_none()
+        };
+        // What the things asked for aloud are made of, at a workshop
+        // built: a bar one of them takes is not minted (D-189).
+        let aloud_takes: BTreeSet<u32> = recipes
+            .iter()
+            .filter(|recipe| view.wanted_aloud.contains(&recipe.makes) && built(recipe))
+            .flat_map(makings)
+            .map(|(kind, _)| kind)
+            .collect();
+        let worth_alone = |recipe: &Recipe| {
+            // Coins, while the coffer holds fewer than the most (D-172), of
+            // what nothing asked for aloud takes (D-189).
+            if recipe.makes == COIN
+                && makings(recipe)
+                    .iter()
+                    .any(|(kind, _)| aloud_takes.contains(kind))
+            {
+                return false;
+            }
+            let stored = if recipe.makes == COIN {
+                in_coffer
+            } else if is_decor(recipe.makes) {
+                lying_about.get(&recipe.makes).copied().unwrap_or(0)
+            } else {
+                workshops
+                    .get(&recipe.at)
+                    .map_or(0, |&(store, _)| stored_of(store, recipe.makes))
+            };
+            // A pick only for one who wants one aloud (D-142).
+            built(recipe)
+                && (catalogue.pick(recipe.makes).is_none()
+                    || view.wanted_aloud.contains(&recipe.makes))
+                && if recipe.keeps && !is_decor(recipe.makes) {
+                    (offer(recipe.makes) > 0 && in_till > 0)
+                        || view.wanted_aloud.contains(&recipe.makes)
+                        || (is_bed(recipe.makes) && needs_bed)
+                } else {
+                    stored < recipe.most
+                }
+        };
+        // The recipes of built workshops making picks, and tools, each with
+        // its speed; and the workshops with work suiting each role (D-137).
+        let tool_of = |kind: u32| does(reading.tool, kind).map(|words| Tool::read(&words));
+        let pick_recipes: Vec<(usize, u32)> = (0..recipes.len())
+            .filter(|&at| built(&recipes[at]))
+            .filter_map(|at| Some((at, catalogue.pick(recipes[at].makes)?)))
+            .collect();
+        let tool_recipes: Vec<(usize, Tool)> = (0..recipes.len())
+            .filter(|&at| built(&recipes[at]))
+            .filter_map(|at| Some((at, tool_of(recipes[at].makes)?)))
+            .collect();
+        // An axe is a woodcutter's tool, felling as if a workshop (D-153).
+        let suits: BTreeSet<(u32, u32)> = recipes
+            .iter()
+            .map(|recipe| (recipe.role, recipe.at))
+            .chain([(roles::WOODCUTTER, FELLING)])
+            .collect();
+        // Whether the work of a workshop suits any of the roles `held`.
+        let suited = |held: u32, workshop: u32| {
+            suits
+                .iter()
+                .any(|&(of, at)| at == workshop && trades::holds(held, of))
+        };
+        // What the work of each role could take, now or later (D-141).
+        let mut role_takes: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+        for recipe in &recipes {
+            role_takes
+                .entry(recipe.role)
+                .or_default()
+                .extend(makings(recipe).into_iter().map(|(kind, _)| kind));
+        }
+        // What the colony keeps stocked, in a store or lying about, to its
+        // most: taken apart only past that, lest it be made again (D-163).
+        let mut stocked: BTreeMap<u32, u32> = BTreeMap::new();
+        for recipe in recipes.iter().filter(|recipe| recipe.most > 0) {
+            let most = stocked.entry(recipe.makes).or_insert(0);
+            *most = (*most).max(recipe.most);
+        }
+        let past_stock = |kind: u32| {
+            stocked.get(&kind).is_none_or(|&most| {
+                let stored = in_store
+                    .iter()
+                    .filter(|&(&(_, of), _)| of == kind)
+                    .map(|(_, &count)| count)
+                    .fold(0, u32::saturating_add);
+                let lying = lying_about.get(&kind).copied().unwrap_or(0);
+                stored.saturating_add(lying) > most
+            })
+        };
+        let none: (BTreeSet<usize>, BTreeSet<u32>) = (BTreeSet::new(), BTreeSet::new());
+        let mut worth_all = (BTreeSet::new(), BTreeSet::new());
+        let seeds: Vec<usize> = (0..recipes.len())
+            .filter(|&at| worth_alone(&recipes[at]))
+            .collect();
+        worth_all.0.extend(seeds.iter().copied());
+        let alone: BTreeSet<usize> = seeds.iter().copied().collect();
+        spread(
+            &recipes,
+            &made_by,
+            &kept_for,
+            &none,
+            &mut worth_all,
+            seeds,
+            Vec::new(),
+        );
+        // What the colony's dwarves keep, in their packs and their own
+        // chests, of each kind a recipe worth working takes, counted only
+        // of a holder whose roles suit such a recipe, so that it can work
+        // it (D-200): a making for the colony's work is made no more once
+        // those who would use it hold as many as it takes, whoever made
+        // them. Before, each dwarf made its own batch.
+        let mut held_for_work: BTreeMap<u32, u32> = BTreeMap::new();
+        for (holder, _) in dwarves.entries() {
+            let held_role = role_of(holder);
+            let packs = links
+                .worn(holder)
+                .into_iter()
+                .filter(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT));
+            let own_chests = chests
+                .iter()
+                .filter(|&&(_, _, owner, _)| owner == Some(holder))
+                .map(|&(chest, ..)| chest);
+            for stack in packs
+                .chain(own_chests)
+                .flat_map(|container| links.inside(container))
+                .filter_map(|thing| Some(Stack::read(stacks.get(thing)?)))
+            {
+                let works_it = worth_all.0.iter().map(|&at| &recipes[at]).any(|recipe| {
+                    trades::holds(held_role, recipe.role)
+                        && makings(recipe).iter().any(|&(kind, _)| kind == stack.kind)
+                });
+                if works_it {
+                    let held = held_for_work.entry(stack.kind).or_insert(0);
+                    *held = held.saturating_add(stack.count);
+                }
+            }
+        }
+        // And what lies in the workshops' stores, the colony's, of each
+        // kind a recipe worth working takes (D-205): a making a dwarf put
+        // there out of its full pack (D-188) is still held for the work.
+        // Before, it was counted no more once put away there, and made
+        // again: 21 limestone blocks lay in the mason's store.
+        let taken_for_work: BTreeSet<u32> = worth_all
+            .0
+            .iter()
+            .flat_map(|&at| makings(&recipes[at]))
+            .map(|(kind, _)| kind)
+            .collect();
+        for (&(_, kind), &count) in &in_store {
+            if taken_for_work.contains(&kind) {
+                let held = held_for_work.entry(kind).or_insert(0);
+                *held = held.saturating_add(count);
+            }
+        }
+        // What the colony asks of each role's hands (D-152): a miner's,
+        // the rock marked to dig, and one more while a way is to be
+        // opened; a trade's, its recipes worth working with all they take
+        // in the workshop's store or lying about, or being worked, and
+        // the workshops built where it is done; a mason's besides, the
+        // sites the plan marks to build.
+        let mut calls: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
+        for &(role, at) in &suits {
+            if workshops.contains_key(&at) {
+                let call = calls.entry(role).or_insert((0, 0));
+                call.1 = call.1.saturating_add(1);
+            }
+        }
+        let being_made: BTreeSet<u32> = dwarves
+            .entries()
+            .map(|(_, words)| Mind::read(words))
+            .filter(|dwarf| dwarf.task == CRAFT)
+            .map(|dwarf| dwarf.make)
+            .collect();
+        let to_hand_somewhere = |recipe: &Recipe| {
+            workshops.get(&recipe.at).is_some_and(|&(store, _)| {
+                makings(recipe).iter().all(|&(kind, count)| {
+                    stored_of(store, kind)
+                        .saturating_add(lying_about.get(&kind).copied().unwrap_or(0))
+                        >= count
+                })
+            })
+        };
+        let waiting = worth_all.0.iter().map(|&at| &recipes[at]).filter(|recipe| {
+            being_made.contains(&recipe.number) || (built(recipe) && to_hand_somewhere(recipe))
+        });
+        for recipe in waiting {
+            let call = calls.entry(recipe.role).or_insert((0, 0));
+            call.0 = call.0.saturating_add(1);
+        }
+        let to_build = marks
+            .iter()
+            .filter(|(_, mark, _)| to_build_at(mark.kind))
+            .count();
+        let mason = calls.entry(roles::MASON).or_insert((0, 0));
+        mason.0 = mason
+            .0
+            .saturating_add(u32::try_from(to_build).unwrap_or(u32::MAX));
+        let digging = to_dig
+            .len()
+            .saturating_add(usize::from(planning && plan.open));
+        calls.entry(roles::MINER).or_insert((0, 0)).0 = u32::try_from(digging).unwrap_or(u32::MAX);
+        // The grown trees on the surface, and, while the colony's work
+        // wants logs, as many to fell for a woodcutter's (D-153).
+        let grown_trees: Vec<(u32, (i32, i32))> = entries(reading.tree)
+            .filter(|(_, words)| Tree::read(words).stage >= grove::GROWN)
+            .filter_map(|(slot, _)| {
+                let tile = Tile::read(tiles.get(slot)?);
+                (tile.z == 0).then_some((slot, (tile.x, tile.y)))
+            })
+            .collect();
+        // Logs are short while the colony's work wants them and fewer
+        // than a felled tree leaves lie about or in its stores; then a
+        // tree or two is work for a woodcutter.
+        let logs_had = workshops
+            .values()
+            .map(|&(store, _)| stored_of(store, LOG))
+            .fold(
+                lying_about.get(&LOG).copied().unwrap_or(0),
+                u32::saturating_add,
+            );
+        let logs_short = worth_all.1.contains(&LOG) && logs_had < LOGS_AHEAD;
+        let to_fell = grown_trees.len().min(2);
+        calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
+            u32::try_from(to_fell).unwrap_or(u32::MAX)
+        } else {
+            0
+        };
+        let fallen: Vec<(u32, (i32, i32))> = dwarves
+            .slots
+            .iter()
+            // Spent first, the cheaper to ask (D-133).
+            .filter(|&&slot| {
+                energies
+                    .get(slot)
+                    .is_some_and(|words| Energy::read(words).amount == 0)
+                    && living(slot)
+            })
+            .filter_map(|&slot| where_lies(slot))
+            .collect();
+        // Every dwarf as it was: where, at what, working or not, and whom
+        // it was feeding; and what each feels for each other (D-82).
+        let others: BTreeMap<u32, (i32, i32)> = dwarves
+            .slots
+            .iter()
+            .filter_map(|&slot| {
+                let walker = Walker::read(walkers.get(slot)?);
+                Some((slot, (walker.x, walker.y)))
+            })
+            .collect();
+        let down: BTreeSet<u32> = fallen.iter().map(|&(slot, _)| slot).collect();
+        // Every dwarf by area, to find the nearest without asking each
+        // (D-135).
+        let crowd = Places::shared(frame, &links, walkers, tiles, attached)
+            .only(|slot| others.contains_key(&slot));
+        // The first stool lying loose on each level (D-116).
+        let mut stools: BTreeMap<i32, u32> = BTreeMap::new();
+        for &thing in stacks.slots {
+            let loose = links.of(thing).is_some_and(|link| link.how == LOOSE);
+            if let Some((_, _, z)) = place_of(thing).filter(|_| loose && catalogue.is(thing, STOOL))
+            {
+                stools.entry(z).or_insert(thing);
+            }
+        }
+        let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).copied().unwrap_or(0);
+        let aided: Vec<u32> = dwarves
+            .values
+            .chunks(Mind::WORDS)
+            .map(Mind::read)
+            .filter(|dwarf| dwarf.task == FEED)
+            .map(|dwarf| dwarf.aid.slot)
+            .collect();
+        // What each dwarf asks of its body: to drink from, to lie down.
+        let mut drinking: Vec<(u32, Entity)> = Vec::new();
+        let mut pouring: Vec<(u32, Pour)> = Vec::new();
+        let mut waries_now: BTreeMap<u32, Wary> = BTreeMap::new();
+        let mut lying_down: Vec<u32> = Vec::new();
+        let mut thoughts: Vec<(u32, Thought)> = Vec::new();
+        // Each level's regions, and those with marked rock beside them, so
+        // a miner in a region with none need not search it (D-126).
+        let marked_at = |(x, y): (i32, i32), z: i32| !planning || to_dig.contains(&(x, y, z));
+        // Only the levels reached are looked at: the first, and those a
+        // stair or a hole joins to one above (D-150); any other might
+        // have rock.
+        let levels_reached = reached_levels(&stairs, reading.air);
+        let minable: BTreeMap<i32, (&Regions, BTreeSet<u32>)> = ground
+            .iter()
+            .filter(|&(z, _)| levels_reached.contains(z))
+            .filter_map(|(&z, level)| {
+                let regions: &Regions = ground_regions.get(&z)?;
+                let beside: BTreeSet<u32> = level
+                    .rock
+                    .iter()
+                    .filter(|&&(_, tile)| inner(tile) && marked_at(tile, z))
+                    .flat_map(|&(_, tile)| sides(tile))
+                    .filter_map(|stand| regions.of(stand))
+                    .collect();
+                Some((z, (regions, beside)))
+            })
+            .collect();
+        // Whether a region of level `z` might have rock to mine from `at`:
+        // not if it is known to have none.
+        let may_mine = |z: i32, at: (i32, i32)| {
+            minable.get(&z).is_none_or(|(regions, beside)| {
+                regions.of(at).is_none_or(|region| beside.contains(&region))
+            })
+        };
+        // The levels reached with rock it may dig beside their floor, which
+        // a stair leads a miner to from another level (D-206).
+        let rock_on: BTreeSet<i32> = minable
+            .iter()
+            .filter(|(_, (_, beside))| !beside.is_empty())
+            .map(|(&z, _)| z)
+            .collect();
+        // Thinking, each dwarf on its turn, every `think_every` ticks, or
+        // as soon as it has not chosen (D-131).
+        // A crowd thinks less often, each dwarf every so many ticks as
+        // there are `think_crowd` of them (D-135).
+        let think_crowd = u64::try_from(knob("think_crowd", 0)).unwrap_or(0);
+        let thinkers = u64::try_from(dwarves.slots.len()).unwrap_or(u64::MAX);
+        let every = u64::try_from(knob("think_every", 1))
+            .unwrap_or(1)
+            .max(thinkers.checked_div(think_crowd).unwrap_or(0))
+            .max(1);
+        // Each dwarf worked out apart, side by side, from what every dwarf
+        // was the tick before, and what it comes to applied after, in
+        // order of slot, so that the threads change nothing (D-133).
+        let think = intents.is_some();
+        // What each chose last, which `tasks` carries out this tick.
+        let last_of: BTreeMap<u32, Intent> = intents
+            .as_deref_mut()
+            .map(|intents| {
+                intents
+                    .entries()
+                    .map(|(slot, words)| (slot, Intent::read(words)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let snapshot = |column: &mut WriteColumn<'_>| -> BTreeMap<u32, Vec<u32>> {
+            column
+                .entries()
+                .map(|(slot, words)| (slot, words.to_vec()))
+                .collect()
+        };
+        let (targets_in, errands_in) = (snapshot(destinations), snapshot(errands));
+        let jobs: Vec<(u32, Vec<u32>)> = dwarves
+            .entries()
+            .map(|(slot, words)| (slot, words.to_vec()))
+            .collect();
+        let one = |slot: u32, mut owned: Vec<u32>| -> Option<Outcome> {
+            // Its species' mind (D-157).
+            let policy = policy_of(slot)?;
+            let value = owned.as_mut_slice();
+            let mut out = Outcome {
+                slot,
+                ..Outcome::default()
+            };
+            if think {
+                let ready = last_of.get(&slot).map(|intent| intent.ready);
+                let turn = tick.wrapping_add(u64::from(slot)).is_multiple_of(every);
+                if ready.is_none_or(|ready| ready && !turn) {
+                    return None;
+                }
+            }
+            let (Some(walker), Some(mut target_owned)) = (
+                walkers.get(slot).map(Walker::read),
+                targets_in.get(&slot).cloned(),
+            ) else {
+                return None;
+            };
+            let target_words = target_owned.as_mut_slice();
+            let mut dwarf = Mind::read(value);
+            let mut errand = errands_in
+                .get(&slot)
+                .map_or(Errand::default(), |words| Errand::read(words));
+            let mut target = Destination::read(target_words);
+            let here = (walker.x, walker.y);
+            // Dealing (D-139): the thing is its own, and the deal settled,
+            // once handed over; while another carries it, it goes where
+            // that one is; with nobody carrying it, the deal is off.
+            let carrier = links.root(dwarf.aid.slot).0;
+            let seller = (dwarf.task == DEAL && carrier != slot)
+                .then(|| walkers.get(carrier).map(Walker::read))
+                .flatten();
+            if dwarf.task == DEAL && (carrier == slot || seller.is_none()) {
+                (dwarf.paid, dwarf.price) = (0, 0);
+            }
+            if let Some(seller) = seller {
+                target = Destination {
+                    z: seller.z,
+                    ..Destination::to(seller.x, seller.y)
+                };
+            }
+            // The goods it pays with, if any, and whether they are the
+            // seller's now, in the pack it wears (D-140).
+            let goods = (dwarf.task == DEAL && errand.step == FETCH).then_some(errand.item.slot);
+            let goods_given = goods.is_none_or(|goods| links.root(goods).0 == carrier);
+            let goods_owed = goods.is_some_and(|goods| links.root(goods).0 == slot);
+            let seller_pack = seller.and_then(|_| {
+                links
+                    .worn(carrier)
+                    .into_iter()
+                    .find(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT))
+            });
+            // Where the seller keeps its coins, to pay into (D-174).
+            let seller_purse = seller.and_then(|_| wallet_of(carrier));
+            // And the dwarf the treasurer pays (D-164).
+            let payee_purse = (dwarf.task == PAY)
+                .then(|| wallet_of(dwarf.aid.slot))
+                .flatten();
+            // Its level, and that level's ground (D-116).
+            let level = walker.z;
+            let Ground {
+                grid,
+                ore,
+                air,
+                order,
+                ..
+            } = ground.get(&level).map_or(&no_ground, |level| level);
+            let on_level = |(x, y): (i32, i32)| Destination {
+                z: level,
+                ..Destination::to(x, y)
+            };
+            // Its hands, each as able as another (D-174): the one that
+            // holds something works on with it, or else the last; with
+            // none, it holds nothing.
+            let its_hands = hands_of(slot);
+            // Its waterskin, found by touch in a pack it wears or in a
+            // hand (D-112), and the water it and the body hold.
+            let skin = links
+                .worn(slot)
+                .into_iter()
+                .flat_map(|pack| links.inside(pack))
+                .chain(its_hands.iter().filter_map(|&hand| links.held_by(hand)))
+                .find(|&item| catalogue.is(item, WATERSKIN));
+            let water_of = |slot| waters.get(slot).map_or(Water::default(), Water::read);
+            let body = water_of(slot);
+            // Its body's energy, water and rest, which its needs come
+            // from: weak below a quarter of its energy, and with none left
+            // it lies where it fell and does nothing; asleep, it does
+            // nothing until it wakes.
+            let Needs {
+                rest,
+                temper,
+                spent,
+                thirsty,
+                starving,
+                ..
+            } = needs(
+                slot,
+                [energies, waters, rests, tempers, chatters],
+                digesting(slot),
+                urges,
+            );
+            // What its needs come from, for its minds to weigh (D-132): the
+            // water it holds, its skin's too, its energy with what it has
+            // yet to digest, its rest and its company, each with its most.
+            let held = waters
+                .get(slot)
+                .map_or(Water { amount: 1, most: 1 }, Water::read);
+            let in_skin = skin.map_or(Water::default(), water_of);
+            let energy = energies
+                .get(slot)
+                .map_or(Energy { amount: 1, most: 1 }, Energy::read);
+            let company = chatters.get(slot).map_or(
+                Chatter {
+                    company: 1,
+                    most: 1,
+                    ..Chatter::default()
+                },
+                Chatter::read,
+            );
+            // Its mood, as `feel` left it (D-82).
+            let mood = moods.get(slot).map_or(0, |words| Mood::read(words).level);
+            // The dead do nothing at all.
+            if spent || rest.asleep || !living(slot) {
+                out.asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
+                dwarf.working = false;
+                dwarf.write(value);
+                out.dwarf = value.to_vec();
+                return Some(out);
+            }
+            let worker = choice::working_hand(
+                &its_hands,
+                |hand| links.held_by(hand),
+                |item| {
+                    catalogue
+                        .kind(item)
+                        .and_then(|kind| catalogue.food(kind))
+                        .is_some()
+                },
+                dwarf.task == EAT,
+            );
+            let mouth = mouth_of(slot);
+            let in_hand = worker.and_then(|hand| links.held_by(hand));
+            let in_mouth = mouth.and_then(|part| links.held_by(part));
+            // What it remembers: its own purse and pick, and the coins
+            // and mushrooms it knows of, as it last saw them. What its
+            // hands and mouth hold it knows by touch.
+            // What it was told by a dwarf it thinks ill of, it does not
+            // believe (D-92).
+            let recalled: Vec<Recall> = minds
+                .get(&slot)
+                .into_iter()
+                .flatten()
+                .copied()
+                .filter(|memory| memory.told == Entity::NONE || warmth(slot, memory.told.slot) >= 0)
+                .collect();
+            // What it carries, in its hands and in the packs it wears, it
+            // knows by touch and holds its own (D-115).
+            // What it wears to put things in: its packs, and a belt to
+            // hang a hand tool from, which is no pack (D-151).
+            let (belts, packs): (Vec<u32>, Vec<u32>) = links
+                .worn(slot)
+                .into_iter()
+                .filter(|&pack| containers.get(pack).is_some())
+                .partition(|&worn| catalogue.is(worn, BELT));
+            let belt = belts.first().copied();
+            // Whether its pack has no place left (D-188).
+            let pack_full = packs.first().is_some_and(|&pack| {
+                containers.get(pack).is_some_and(|words| {
+                    count(&links.inside(pack)) >= Container::read(words).capacity
+                })
+            });
+            // What it could take out of its pack to a store (D-188): what
+            // it gathered or was left with for the colony's work, not what
+            // it owns, its coins, its keys nor blocks it builds with
+            // (D-175).
+            let unloadable = |item: u32| {
+                reading.owner.get(item).is_none()
+                    && catalogue.kind(item).is_some_and(|kind| {
+                        kind != COIN
+                            && kind != KEY
+                            && kind != STONE_BLOCK
+                            && material(kind)
+                            && store_for(kind).is_some()
+                    })
+            };
+            // Full of what it can empty: a pack full of what it owns and
+            // its coins it cannot make room in, so mining waits on it no
+            // more (D-213).
+            let pack_to_empty = pack_full
+                && packs
+                    .iter()
+                    .flat_map(|&pack| links.inside(pack))
+                    .any(unloadable);
+            let carried: Vec<u32> = packs
+                .iter()
+                .chain(&belts)
+                .flat_map(|&pack| links.inside(pack))
+                .chain(its_hands.iter().filter_map(|&hand| links.held_by(hand)))
+                .collect();
+            // The mop it carries, if any, and what it holds and has room
+            // for (D-219).
+            let mop = carried
+                .iter()
+                .copied()
+                .find(|&item| soaks_of(item).is_some_and(|soaks| soaks.mops));
+            let mop_held = mop.map_or(Water::default(), water_of);
+            // The water on its feet, in the boots it wears, else on its
+            // bare feet (D-218).
+            let feet = crate::slip::feet_of(&links, (reading.sole, reading.film), slot);
+            let feet_wet = feet
+                .iter()
+                .map(|&item| water_of(item).amount)
+                .fold(0, u32::saturating_add);
+            let wet_feet = feet.iter().copied().find(|&item| water_of(item).amount > 0);
+            // Food it carries in its packs (D-151).
+            let pack_food: Vec<u32> = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter(|&item| catalogue.edible(item))
+                .collect();
+            // Of it, what holds water to drink (D-153).
+            let pack_drink: Vec<u32> = pack_food
+                .iter()
+                .copied()
+                .filter(|&item| {
+                    waters
+                        .get(item)
+                        .is_some_and(|words| Water::read(words).amount > 0)
+                })
+                .collect();
+            // Whether its belt has room for a tool.
+            let belt_room = belt.is_some_and(|belt| {
+                containers.get(belt).is_some_and(|words| {
+                    count(&links.inside(belt)) < Container::read(words).capacity
+                })
+            });
+            // What it wears, where on its body, and the finest thing in
+            // its packs to wear where it wears nothing yet (D-166).
+            let garb_of = |item: u32| {
+                catalogue
+                    .kind(item)
+                    .and_then(|kind| does(reading.garb, kind))
+                    .map(|words| Garb::read(&words))
+            };
+            let worn_on: BTreeSet<u32> = links
+                .worn(slot)
+                .into_iter()
+                .filter_map(|item| Some(garb_of(item)?.on))
+                .collect();
+            let to_wear = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter_map(|item| Some((item, garb_of(item)?)))
+                .filter(|(_, garb)| !worn_on.contains(&garb.on))
+                .max_by_key(|&(item, garb)| (garb.finery, std::cmp::Reverse(item)))
+                .map(|(item, _)| item);
+            // Dressing (D-166): a thing in hand to wear where it wears
+            // nothing yet; or one in its pack, its hand free, or its tool
+            // to hang from its belt first, or else put in its pack.
+            let tool_in_hand = in_hand.is_some_and(|held| {
+                catalogue.digs(held).is_some()
+                    || catalogue
+                        .kind(held)
+                        .is_some_and(|kind| does(reading.tool, kind).is_some())
+            });
+            let garb_in_hand = in_hand
+                .filter(|&held| garb_of(held).is_some_and(|garb| !worn_on.contains(&garb.on)));
+            let pack_room = packs.first().is_some_and(|&pack| {
+                containers.get(pack).is_some_and(|words| {
+                    count(&links.inside(pack)) < Container::read(words).capacity
+                })
+            });
+            // How many see it where it is, others living on its level
+            // within sight (D-170); and how often a thief is convicted,
+            // as likely as not if it is not yet known.
+            let watched = others
+                .iter()
+                .filter(|&(&other, &at)| {
+                    other != slot
+                        && alive_now.lives(other)
+                        && level_of(other) == walker.z
+                        && at.0.abs_diff(walker.x).max(at.1.abs_diff(walker.y)) <= SIGHT
+                })
+                .count();
+            let caught_odds = if polity.thefts == 0 {
+                crate::society::treasury::WHOLE / 2
+            } else {
+                polity
+                    .convictions
+                    .saturating_mul(crate::society::treasury::WHOLE)
+                    .checked_div(polity.thefts)
+                    .unwrap_or(0)
+                    .min(crate::society::treasury::WHOLE)
+            };
+            // Blocks in its packs it is not building with (D-175).
+            let pack_blocks: Option<u32> = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .find(|&item| catalogue.is(item, STONE_BLOCK));
+            let spare_blocks = if dwarf.task == BUILD {
+                0
+            } else {
+                packs
+                    .iter()
+                    .flat_map(|&pack| links.inside(pack))
+                    .filter_map(|item| catalogue.count(item, STONE_BLOCK))
+                    .fold(0, u32::saturating_add)
+            };
+            let dressing = garb_in_hand.is_some()
+                || (to_wear.is_some()
+                    && (in_hand.is_none() || (tool_in_hand && (belt_room || pack_room))));
+            // Its pick: the fastest of its tool, what it owns and what it
+            // carries; of equals, its tool. A better one it carries, one it
+            // has made, becomes its tool (D-115).
+            let felt = |item: u32| {
+                let link = links.of(item).unwrap_or_default();
+                Recall {
+                    who: thing(slot),
+                    what: thing(item),
+                    by: link.to,
+                    how: link.how,
+                    mine: true,
+                    ..Recall::default()
+                }
+            };
+            let my_pick = recalled
+                .iter()
+                .filter(|memory| memory.mine || memory.what == dwarf.tool)
+                .map(|memory| (*memory, false))
+                // Keeping the stall, what it has in hand is a ware, not its
+                // own (D-138).
+                .chain(
+                    carried
+                        .iter()
+                        .filter(|&&item| {
+                            dwarf.task != TEND
+                                || !its_hands
+                                    .iter()
+                                    .any(|&hand| links.held_by(hand) == Some(item))
+                        })
+                        .map(|&item| (felt(item), true)),
+                )
+                // A pick it knows gone ranks below any it carries or knows
+                // where to find (D-210): it looks for a lost pick only with
+                // no other to dig with.
+                .filter_map(|(memory, touched)| {
+                    let speed = catalogue.digs(memory.what.slot)?;
+                    Some((
+                        (!memory.gone, speed, memory.what == dwarf.tool, touched),
+                        memory,
+                    ))
+                })
+                .max_by_key(|&(rank, _)| rank)
+                .map(|(_, memory)| memory)
+                // With none of its own, the fastest it saw lying loose that
+                // no dwarf works with (D-142).
+                .or_else(|| {
+                    recalled
+                        .iter()
+                        .filter(|memory| {
+                            memory.how == LOOSE
+                                && !memory.gone
+                                && !in_use.contains(&memory.what.slot)
+                        })
+                        .filter_map(|memory| {
+                            let speed = catalogue.digs(memory.what.slot)?;
+                            Some(((speed, std::cmp::Reverse(memory.what.slot)), *memory))
+                        })
+                        .max_by_key(|&(rank, _)| rank)
+                        .map(|(_, memory)| memory)
+                });
+            if let Some(memory) = my_pick.filter(|memory| carried.contains(&memory.what.slot)) {
+                dwarf.tool = memory.what;
+            }
+            // Where it keeps its coins (D-174).
+            let purse = wallet_of(slot).unwrap_or(u32::MAX);
+            let purse_entity = wallet_of(slot).map_or(Entity::NONE, thing);
+            // Near on its own level; where on any (D-116).
+            let level_mate =
+                |memory: Option<Recall>| memory.is_some_and(|memory| memory.z == level);
+            let placed = |memory: Option<Recall>, at: Option<(i32, i32)>| {
+                at.zip(memory).map(|((x, y), memory)| (x, y, memory.z))
+            };
+            // Things lying loose it heeds only on its own level (D-116).
+            let here_recalled: Vec<Recall> = recalled
+                .iter()
+                .filter(|memory| memory.how != LOOSE || memory.z == level)
+                .copied()
+                .collect();
+            let known = |kind: &dyn Fn(u32) -> bool, how, by| known(&here_recalled, kind, how, by);
+            let wallet: Vec<u32> = coins_carried(slot);
+            // Food lies only on open floor: a mushroom remembered, or told
+            // of a tile off, where none could lie is none to walk to.
+            let mushrooms: Vec<(u32, (i32, i32))> = known(&food, LOOSE, Entity::NONE)
+                .into_iter()
+                .filter(|&(_, at)| grid.open(at))
+                .collect();
+            // Below, the food it remembers lying on the surface too, a
+            // climb away, as the pools are (D-153).
+            let surface = ground.get(&0).map_or(&no_ground.grid, |first| &first.grid);
+            let surface_food: Vec<(u32, (i32, i32))> = recalled
+                .iter()
+                .filter(|memory| level != 0 && memory.z == 0)
+                .filter(|memory| !memory.gone && memory.how == LOOSE && memory.by == Entity::NONE)
+                .filter(|memory| food(memory.what.slot) && surface.open((memory.x, memory.y)))
+                // Not where it could never walk to from a stair (D-184).
+                .filter(|memory| up_to((memory.x, memory.y)))
+                .map(|memory| (memory.what.slot, (memory.x, memory.y)))
+                .collect();
+            // Coins it can get at now, as many as it knows by touch.
+            let open = wallet.clone();
+            let spendable = wallet
+                .iter()
+                .filter_map(|&stack| coin(Some(stack)))
+                .fold(0, u32::saturating_add);
+            // Coins the hand put in the till last tick have been paid.
+            let deed = worker
+                .and_then(|hand| deeds.get(hand))
+                .map_or(Deed::default(), Deed::read);
+            let gold = deed.done && deed.count > 0 && deed.kind == COIN;
+            // What it owes the colony, as the treasury's books say (D-164).
+            let dues = balance_of(slot).saturating_neg().max(0);
+            // Only while there is a price to pay: coins a hand puts in the
+            // till after the sale settled pay for nothing.
+            // Dues into the coffer, and wages into the purse of the dwarf
+            // the treasurer pays (D-164), are paid as a price is.
+            let paid_in = deed.into == till
+                || (dwarf.task == DEAL
+                    && seller_purse.is_some_and(|purse| deed.into.slot == purse))
+                || (dwarf.task == SETTLE
+                    && coffer.is_some_and(|(coffer, _)| deed.into.slot == coffer))
+                || (dwarf.task == PAY && payee_purse == Some(deed.into.slot));
+            if gold && deed.act == PUT && paid_in && dwarf.price > 0 {
+                dwarf.paid = dwarf.paid.saturating_add(deed.count);
+            }
+            // Selling (D-121), what it put in the till it is owed, until the
+            // trader puts coins in its hand, or has none to pay with.
+            let sold = deed.done && deed.act == PUT && deed.into == till;
+            if dwarf.task == SELL && sold {
+                // At the price before it sold (D-138).
+                let held = held_of.get(&deed.kind).copied().unwrap_or(0);
+                let before = held.saturating_sub(deed.count);
+                let owed = paying_for(deed.kind, before).saturating_mul(deed.count);
+                dwarf.paid = dwarf.paid.saturating_add(owed);
+            }
+            let unpaid = in_till == 0 && !trader_pays;
+            if dwarf.task == SELL && (coin(in_hand).is_some() || unpaid) {
+                dwarf.paid = 0;
+            }
+            let edible = |item: Option<u32>| item.filter(|&item| food(item));
+            let (food_in_hand, eating) = (edible(in_hand), edible(in_mouth));
+            // A meal handed over settles the sale in full: a coin paid
+            // over the price the trader keeps, so no credit is left to hold
+            // the dwarf at the stall.
+            if dwarf.task == BUY && in_hand == Some(dwarf.aid.slot) && dwarf.price > 0 {
+                (dwarf.paid, dwarf.price) = (0, 0);
+            }
+            if (is(MEAL, food_in_hand) || is(MEAL, eating)) && dwarf.price > 0 {
+                (dwarf.paid, dwarf.price) = (0, 0);
+            }
+            let can_buy = stall
+                .filter(|stall| {
+                    tended && stall.stock > 0 && worker.is_some() && spendable >= stall.market.price
+                })
+                .map(|stall| (stall.tile, stall.market.price));
+            let stop = |dwarf: &mut Mind, target: &mut Destination, task: u32| {
+                *dwarf = Mind {
+                    task,
+                    working: false,
+                    aid: Entity::NONE,
+                    ..*dwarf
+                };
+                target.set = false;
+            };
+            // What it could do now, each scored (D-81): a need by how empty
+            // its body is of it, less how far it must go and what it must
+            // pay; work by a steady drive; feeding a fallen dwarf it sees,
+            // by care. What it does already counts a little more, so it
+            // does not flit from one thing to another, and it does not
+            // leave a meal half eaten or half paid for.
+            let has_food = in_hand.is_some_and(food);
+            let away = |at: (i32, i32)| {
+                i32::try_from(at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)))
+                    .unwrap_or(i32::MAX)
+                    .saturating_mul(distance)
+            };
+            let open_to_me = |tile: (i32, i32)| !by_another(claims_across.get(&tile), slot);
+            // A mushroom it can see is grown: at least half full.
+            // The water a thing to eat holds, a fruit's or a drink's
+            // (D-153).
+            let juice = |item: u32| {
+                many(
+                    waters
+                        .get(item)
+                        .map_or(0, |words| Water::read(words).amount),
+                )
+            };
+            let ripe = |mushroom: u32| energies.get(mushroom).map(Energy::read).is_some_and(ripe);
+            // A fallen dwarf it cannot see it may have heard cry out.
+            let heard_of = |other: u32| called.contains(&(slot, other));
+            // Company: the dwarf it thinks most warmly of, nearest first,
+            // and not one it thinks ill of (D-92).
+            // Those it thinks warmly of first, from its own bonds; with
+            // none, the nearest it thinks nothing of (D-135). Those on its
+            // own level first, and only then those on another (D-196).
+            let fellow = |other: u32| other != slot && !down.contains(&other);
+            let company_on = |here_only: bool| {
+                let on = move |other: u32| !here_only || level_of(other) == level;
+                bonds
+                    .range((slot, 0)..=(slot, u32::MAX))
+                    .filter(|&(&(_, other), &warm)| warm > 0 && fellow(other) && on(other))
+                    .filter_map(|(&(_, other), &warm)| Some((warm, other, *others.get(&other)?)))
+                    .max_by_key(|&(warm, other, at)| (warm, std::cmp::Reverse(away(at)), other))
+                    .map(|(_, other, at)| (other, at))
+                    .or_else(|| {
+                        crowd
+                            .nearest(here, |other| {
+                                fellow(other) && warmth(slot, other) == 0 && on(other)
+                            })
+                            .map(|(other, (x, y, _))| (other, (x, y)))
+                    })
+            };
+            let friend = company_on(true).or_else(|| company_on(false));
+            // What it would craft (D-115): a recipe is worth its work if it
+            // makes a pick faster than its own, or a thing a workshop
+            // stores that it holds fewer than its most of, or what such a
+            // recipe takes; and what such a recipe takes is worth
+            // gathering while it mines, into its pack, as far as the pack
+            // has room and its body can bear.
+            // A pick soon to wear through counts for none: it wants
+            // another (D-142).
+            let best = my_pick
+                .filter(|memory| !worn.spent(&catalogue, memory.what.slot))
+                .and_then(|memory| catalogue.digs(memory.what.slot))
+                .unwrap_or(0);
+            // The opener going up wants a stool to stand on (D-116).
+            // With a plan, the way it says (D-125).
+            let up_next = if planning {
+                plan.open && plan.toward < level
+            } else {
+                !rock_left(level.saturating_add(1)) && rock_left(level.saturating_sub(1))
+            };
+            let stool_carried = carried
+                .iter()
+                .copied()
+                .find(|&thing| catalogue.is(thing, STOOL));
+            let stool_lying = stools.get(&level).copied();
+            let wants_stool =
+                Some(slot) == opener && up_next && stool_carried.is_none() && stool_lying.is_none();
+            // What is worth its work for this dwarf besides what is for any
+            // (D-137): a pick faster than its own, and a stool it wants,
+            // with all they take in turn.
+            let mut worth_mine = (BTreeSet::new(), BTreeSet::new());
+            // A tool faster than any it carries for a workshop whose work
+            // suits its role (D-137).
+            let role = role_of(slot);
+            // Whether it is a child, yet to grow up (D-145).
+            let young = reading.youth.get(slot).is_some();
+            // How unwound it is (D-143); without leisure, as if wholly.
+            let leisure = reading
+                .leisure
+                .get(slot)
+                .map_or(Leisure { amount: 1, most: 1 }, Leisure::read);
+            let mut paces: BTreeMap<u32, u32> = BTreeMap::new();
+            for tool in carried
+                .iter()
+                .filter(|&&thing| !worn.spent(&catalogue, thing))
+                .filter_map(|&thing| tool_of(catalogue.kind(thing)?))
+            {
+                let pace = paces.entry(tool.workshop).or_insert(craft::PACE);
+                *pace = (*pace).max(tool.speed);
+            }
+            let faster_tool = |tool: &Tool| {
+                tool.speed > paces.get(&tool.workshop).copied().unwrap_or(craft::PACE)
+                    && suited(role, tool.workshop)
+            };
+            let mut picks: Vec<usize> = pick_recipes
+                .iter()
+                .filter(|&&(_, speed)| speed > best)
+                .map(|&(at, _)| at)
+                .chain(
+                    tool_recipes
+                        .iter()
+                        .filter(|(_, tool)| faster_tool(tool))
+                        .map(|&(at, _)| at),
+                )
+                .collect();
+            picks.sort_unstable();
+            picks.dedup();
+            worth_mine.0.extend(picks.iter().copied());
+            let stool: Vec<u32> = wants_stool.then_some(STOOL).into_iter().collect();
+            spread(
+                &recipes,
+                &made_by,
+                &kept_for,
+                &worth_all,
+                &mut worth_mine,
+                picks,
+                stool,
+            );
+            // What would mend the pick it digs with, a stone to sharpen
+            // it on, or what it carries worn half through, it keeps as it
+            // comes by it, while its pack holds fewer than that takes
+            // (D-203): gathered, as what its work wants is, but not made
+            // nor taken apart for.
+            let tool = dwarf.tool.slot;
+            let in_pack = |kind: u32| {
+                packs
+                    .iter()
+                    .flat_map(|&pack| links.inside(pack))
+                    .filter_map(|thing| catalogue.count(thing, kind))
+                    .fold(0, u32::saturating_add)
+            };
+            let keep_to_mend: BTreeSet<u32> = mending
+                .iter()
+                .filter(|recipe| {
+                    (carried.contains(&tool) && catalogue.is(tool, recipe.takes))
+                        || carried.iter().any(|&thing| {
+                            catalogue.is(thing, recipe.takes) && worn.worn(&catalogue, thing)
+                        })
+                })
+                .flat_map(|recipe| makings(recipe).into_iter().skip(1))
+                .filter(|&(kind, count)| in_pack(kind) < count)
+                .map(|(kind, _)| kind)
+                .collect();
+            let useful = |at: usize| worth_all.0.contains(&at) || worth_mine.0.contains(&at);
+            let wanted = |kind: u32| worth_all.1.contains(&kind) || worth_mine.1.contains(&kind);
+            // What it carries of its own that it has no use for now, to put
+            // away (D-167): not its tool nor a tool at all, its purse, a
+            // pack, food, a key, a pastime, nor what it would wear; nor what
+            // it would make its own pick or stool of (D-189), which it
+            // would only make again once put away.
+            let for_mine: BTreeSet<u32> = worth_mine
+                .0
+                .iter()
+                .flat_map(|&at| makings(&recipes[at]))
+                .map(|(kind, _)| kind)
+                .collect();
+            let keepsake = |item: u32| {
+                let kind = catalogue.kind(item).unwrap_or(u32::MAX);
+                reading
+                    .owner
+                    .get(item)
+                    .is_some_and(|words| Owner::read(words).by.slot == slot)
+                    && catalogue.digs(item).is_none()
+                    && does(reading.tool, kind).is_none()
+                    && containers.get(item).is_none()
+                    && !catalogue.edible(item)
+                    && reading.opens.get(item).is_none()
+                    && does(reading.pastime, kind).is_none()
+                    && Some(item) != to_wear
+                    && !for_mine.contains(&kind)
+            };
+            let keepsakes: Vec<u32> = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter(|&item| keepsake(item))
+                .collect();
+            // What its pack holds of each kind.
+            let mut packed: BTreeMap<u32, u32> = BTreeMap::new();
+            let in_packs = packs.iter().flat_map(|&pack| links.inside(pack));
+            for stack in in_packs.filter_map(|thing| Some(Stack::read(stacks.get(thing)?))) {
+                let held = packed.entry(stack.kind).or_insert(0);
+                *held = held.saturating_add(stack.count);
+            }
+            // What it put away in its own chests, its own (D-164), counts
+            // with what it carries, for whether it has made enough (D-189): before, a
+            // thing put away was made again.
+            let mut kept = packed.clone();
+            let own_chests = chests
+                .iter()
+                .filter(|&&(_, _, owner, _)| owner == Some(slot));
+            for stack in own_chests
+                .flat_map(|&(chest, ..)| links.inside(chest))
+                .filter_map(|thing| Some(Stack::read(stacks.get(thing)?)))
+            {
+                let held = kept.entry(stack.kind).or_insert(0);
+                *held = held.saturating_add(stack.count);
+            }
+            // As many of each as a recipe worth working takes: made only for
+            // what wants it, a thing is not made again while it carries as
+            // many (D-137).
+            let mut need: BTreeMap<u32, u32> = BTreeMap::new();
+            for recipe in worth_all
+                .0
+                .iter()
+                .chain(&worth_mine.0)
+                .map(|&at| &recipes[at])
+            {
+                for (kind, count) in makings(recipe) {
+                    let most = need.entry(kind).or_insert(0);
+                    *most = (*most).max(count);
+                }
+            }
+            // What it keeps that is worth making for its own sake, as one
+            // asked for aloud, it makes no more of while it carries a
+            // batch, or as many as a recipe takes (D-175); what is worth
+            // making for itself, a pick or a stool and what they take,
+            // while it carries one, or as many as a recipe takes (D-183).
+            let carried_enough = |at: usize| {
+                let recipe = &recipes[at];
+                let carried = kept.get(&recipe.makes).copied().unwrap_or(0);
+                let needed = need.get(&recipe.makes).copied().unwrap_or(0);
+                if worth_mine.0.contains(&at) {
+                    return choice::carried_enough_for_me(carried, needed);
+                }
+                // A making for the colony's work, by what all who would
+                // use it hold (D-200).
+                let carried = if alone.contains(&at) {
+                    carried
+                } else {
+                    carried.max(held_for_work.get(&recipe.makes).copied().unwrap_or(0))
+                };
+                choice::carried_enough(
+                    carried,
+                    needed,
+                    alone.contains(&at),
+                    recipe.keeps,
+                    recipe.yields,
+                )
+            };
+            // Its makings in its pack, or in the workshop's store (D-128).
+            let to_hand = |recipe: &Recipe, makings: &[(u32, u32)]| {
+                let &(store, tile) = workshops.get(&recipe.at)?;
+                makings
+                    .iter()
+                    .all(|&(kind, count)| {
+                        packed.get(&kind).copied().unwrap_or(0) >= count
+                            || stored_of(store, kind) >= count
+                    })
+                    .then_some((recipe.number, tile, recipe.role, recipe.makes))
+            };
+            // What it carries worn half through, and what mends each
+            // (D-142).
+            let mends: Vec<&Recipe> = mending
+                .iter()
+                .filter(|recipe| {
+                    carried.iter().any(|&thing| {
+                        catalogue.is(thing, recipe.takes) && worn.worn(&catalogue, thing)
+                    })
+                })
+                .collect();
+            // What it could take apart (D-163): a thing of a kind the colony
+            // neither wants nor makes, nor keeps stocked but past its most,
+            // in what it wears
+            // or the workshop's store, but the best tool it carries, for a
+            // part or leftover of it that something worth working wants,
+            // with whatever else it takes to hand.
+            let made_now: BTreeSet<u32> = worth_all
+                .0
+                .iter()
+                .chain(&worth_mine.0)
+                .map(|&at| recipes[at].makes)
+                .collect();
+            let spare = |kind: u32| !wanted(kind) && !made_now.contains(&kind) && past_stock(kind);
+            let wearing: Vec<u32> = links
+                .worn(slot)
+                .into_iter()
+                .filter(|&pack| containers.get(pack).is_some())
+                .collect();
+            let apart_to_hand = |recipe: &Recipe| {
+                let &(store, _) = workshops.get(&recipe.at)?;
+                let makings = makings(recipe);
+                if catalogue.stacks(recipe.takes) {
+                    return to_hand(recipe, &makings);
+                }
+                let places = (wearing.as_slice(), Some(store));
+                let kind = recipe.takes;
+                craft::to_take_apart(&links, &catalogue, &worn, reading.tool, slot, places, kind)?;
+                to_hand(recipe, &makings[1..])
+            };
+            let takes_apart = taking.iter().filter(|recipe| {
+                spare(recipe.takes) && apart::gives(recipe).iter().any(|&(kind, _)| wanted(kind))
+            });
+            let crafts: Vec<(u32, (i32, i32), u32, u32)> = recipes
+                .iter()
+                .enumerate()
+                .filter(|&(at, _)| useful(at) && !carried_enough(at))
+                .filter_map(|(_, recipe)| to_hand(recipe, &makings(recipe)))
+                // A thing to mend, with what mends it to hand.
+                .chain(
+                    mends
+                        .iter()
+                        .filter_map(|recipe| to_hand(recipe, &makings(recipe)[1..])),
+                )
+                .chain(takes_apart.filter_map(apart_to_hand))
+                .collect();
+            // How blunt the pick it digs with is, past half worn through,
+            // in thousandths of the rest of its life, for the recipes that
+            // would mend it (D-203).
+            let bluntness = worn
+                .of(&catalogue, tool)
+                .filter(|_| carried.contains(&tool))
+                .map_or(0, |(used, lasts)| {
+                    let half = lasts / 2;
+                    used.saturating_sub(half)
+                        .saturating_mul(1000)
+                        .checked_div(lasts.saturating_sub(half))
+                        .unwrap_or(0)
+                });
+            let blunt = |number: u32| {
+                let mends_tool = mends
+                    .iter()
+                    .any(|recipe| recipe.number == number && catalogue.is(tool, recipe.takes));
+                if mends_tool { many(bluntness) } else { 0 }
+            };
+            let forager = recipes.iter().enumerate().any(|(at, recipe)| {
+                makings(recipe).iter().any(|&(kind, _)| kind == MUSHROOM)
+                    && trades::holds(role, recipe.role)
+                    && useful(at)
+            });
+            // What it senses of itself, and of each place it could do
+            // something at, for its rules to weigh (D-117): a place on the
+            // first level a climb away.
+            let mut senses = policy.senses();
+            for (sensor, value) in [
+                (sensors::WORK_DRIVE, many(temper.work)),
+                // Its account with the treasury (D-164).
+                (sensors::DUES, dues),
+                (sensors::COINS, many(spendable)),
+                (sensors::TREASURER, so(polity.treasurer == thing(slot))),
+                (sensors::KEEPSAKES, many(count(&keepsakes))),
+                // What would come of a theft (D-170).
+                (
+                    sensors::WATCHED,
+                    many(u32::try_from(watched).unwrap_or(u32::MAX)),
+                ),
+                (sensors::CAUGHT_ODDS, many(caught_odds)),
+                (sensors::FINE, many(polity.fine)),
+                (sensors::JUDGE, so(polity.judge == thing(slot))),
+                (sensors::SPARE_BLOCKS, many(spare_blocks)),
+                (sensors::CARE_DRIVE, many(temper.care)),
+                // Its mop and its feet (D-218, D-219), on the surface or not,
+                // and what it carries (D-220).
+                (sensors::MOP_WATER, many(mop_held.amount)),
+                (
+                    sensors::MOP_ROOM,
+                    many(mop_held.most.saturating_sub(mop_held.amount)),
+                ),
+                (sensors::FEET_WET, many(feet_wet)),
+                (sensors::OUTSIDE, so(level == 0)),
+                (
+                    sensors::LOAD,
+                    many(u32::try_from(links.borne(slot, &weigh)).unwrap_or(u32::MAX)),
+                ),
+                (sensors::MOOD, mood),
+                // Rock to mine in its region, a stair to rock elsewhere, on
+                // a level reached with rock it may dig (D-206), or a way to
+                // open (D-128).
+                (
+                    sensors::CAN_MINE,
+                    so(!young
+                        && (may_mine(level, here)
+                            || (stairs
+                                .iter()
+                                .any(|&(_, _, z)| z == level || z.saturating_add(1) == level)
+                                && rock_on.iter().any(|&z| z != level))
+                            || (Some(slot) == opener && (!planning || plan.open)))),
+                ),
+                // Whether, with a plan, mining comes first: a miner, while
+                // rock is marked to dig, or the opener while the plan wants
+                // a way opened (D-150); only while it is at least half fed
+                // and watered, so that far below it turns back in time
+                // (D-151); and only while its pack has room for what it
+                // digs, or nothing it could empty to make some (D-188,
+                // D-213).
+                (
+                    sensors::MINE_SUITS,
+                    so(planning
+                        && !pack_to_empty
+                        && energy.amount.saturating_mul(2) >= energy.most
+                        && held.amount.saturating_add(in_skin.amount).saturating_mul(2)
+                            >= held.most.saturating_add(in_skin.most)
+                        && ((trades::holds(role, roles::MINER) && !to_dig.is_empty())
+                            || (Some(slot) == opener && plan.open))),
+                ),
+                (
+                    sensors::FOOD_CARRIED,
+                    many(u32::try_from(pack_food.len()).unwrap_or(u32::MAX)),
+                ),
+                // Drink it carries, juice or brew with water in it (D-153).
+                (
+                    sensors::DRINK_CARRIED,
+                    many(u32::try_from(pack_drink.len()).unwrap_or(u32::MAX)),
+                ),
+                // Logs its work wants while too few lie about (D-159).
+                (
+                    sensors::LOGS_WANTED,
+                    so(wanted(LOG) && logs_had < LOGS_AHEAD),
+                ),
+                // What the climb back to the first level costs it, its
+                // needs weighing the more for it, so that far below it
+                // turns back in time (D-151).
+                (
+                    sensors::RESERVE,
+                    level
+                        .saturating_abs()
+                        .saturating_mul(CLIMB)
+                        .saturating_mul(distance),
+                ),
+                (
+                    sensors::WATER_HELD,
+                    many(held.amount.saturating_add(in_skin.amount)),
+                ),
+                (
+                    sensors::WATER_HELD_MOST,
+                    many(held.most.saturating_add(in_skin.most)),
+                ),
+                (
+                    sensors::FED,
+                    many(
+                        energy
+                            .amount
+                            .saturating_add(digesting(slot))
+                            .min(energy.most),
+                    ),
+                ),
+                (sensors::FED_MOST, many(energy.most)),
+                (sensors::RESTED, many(rest.amount)),
+                (sensors::RESTED_MOST, many(rest.most)),
+                (sensors::LEISURE, many(leisure.amount)),
+                (sensors::LEISURE_MOST, many(leisure.most)),
+                (sensors::COMPANY, many(company.company)),
+                (sensors::COMPANY_MOST, many(company.most)),
+                (sensors::SLOTH, many(temper.sloth)),
+                (sensors::THRIFT, many(temper.thrift)),
+                (sensors::HAS_MOUTH, so(mouth.is_some())),
+                (sensors::HAS_WORKER, so(worker.is_some())),
+                (sensors::FOOD_IN_HAND, so(has_food)),
+                (
+                    sensors::MUSHROOMS_KNOWN,
+                    many(u32::try_from(mushrooms.len()).unwrap_or(u32::MAX)),
+                ),
+            ] {
+                sense(&mut senses, sensor, value);
+            }
+            policy.make_sense(&mut senses, &settings);
+            let climb = level
+                .saturating_abs()
+                .saturating_mul(CLIMB)
+                .saturating_mul(distance);
+            // What it makes of a thing, and of a trade's work, as its
+            // nature has it (D-162).
+            let nature = reading.nature.get(slot).map(Nature::read);
+            let liked = |thing: u32| {
+                catalogue
+                    .kind(thing)
+                    .map_or(0, |kind| nature::liking(nature, kind))
+            };
+            let place = |set: u32, at: (i32, i32), first: bool, aid: u32, more: &[(u32, i32)]| {
+                let mut senses: PlaceSenses = [0; place_sensors::NAMES.len()];
+                sense(&mut senses, place_sensors::AWAY, away(at));
+                sense(
+                    &mut senses,
+                    place_sensors::CLIMB,
+                    if first { climb } else { 0 },
+                );
+                for &(sensor, value) in more {
+                    sense(&mut senses, sensor, value);
+                }
+                Place {
+                    set,
+                    at: Some(at),
+                    level: if first { 0 } else { level },
+                    aid,
+                    senses,
+                }
+            };
+            // What on its own level it can walk to, in its region, or
+            // stand beside if it is solid: below the surface, caves and
+            // tunnels are not all joined (D-151).
+            let here_region = ground_regions
+                .get(&level)
+                .and_then(|regions| regions.of(here));
+            let reachable = |at: (i32, i32)| {
+                ground_regions.get(&level).is_some_and(|regions| {
+                    std::iter::once(at)
+                        .chain(sides(at))
+                        .any(|tile| here_region.is_some() && regions.of(tile) == here_region)
+                })
+            };
+            // Only thinking weighs places; acting skips them (D-131).
+            let mut weighed = Weighed {
+                places: vec![Place::NOWHERE],
+                open: intents.is_some(),
+            };
+            // The simple sets of places, as `places.ron` declares them
+            // (D-159): each thing found of its source, where, and whether
+            // a climb to the first level away; the nearest so many, if the
+            // set says; with the sensors it asks for.
+            let gathering = if weighed.open {
+                crate::words::GATHERED
+            } else {
+                &[]
+            };
+            for gathered in gathering {
+                let mut found: Vec<(u32, (i32, i32), bool)> = match gathered.source {
+                    // What offers to be of the set: on the surface, a
+                    // climb away, or on its own level where it can walk
+                    // to it, in its region (D-151, D-161).
+                    sources::OFFERED => offered
+                        .get(&gathered.set)
+                        .into_iter()
+                        .flatten()
+                        .filter(|&&(_, (x, y, z))| z == 0 || (z == level && reachable((x, y))))
+                        // A bed in a room another lives in is its own
+                        // (D-169).
+                        .filter(|&&(_, at)| {
+                            gathered.set != places::BEDS
+                                || occupant_at(at).is_none_or(|occupant| occupant == slot)
+                        })
+                        .map(|&(thing, (x, y, z))| (thing, (x, y), z == 0))
+                        .collect(),
+                    // On the surface too: trees beside rock may shut a
+                    // patch of ground off (D-153).
+                    sources::CAVE_FOOD => mushrooms
+                        .iter()
+                        .filter(|&&(_, at)| reachable(at))
+                        .map(|&(food, at)| (food, at, false))
+                        .collect(),
+                    // Water lying on the floor on its own level, where it can
+                    // walk to it, or on the surface, a climb away (D-219).
+                    sources::PUDDLES => puddles
+                        .iter()
+                        .filter(|&&(_, (x, y, z))| z == 0 || (z == level && reachable((x, y))))
+                        .map(|&(puddle, (x, y, z))| (puddle, (x, y), z == 0))
+                        .collect(),
+                    _ => surface_food
+                        .iter()
+                        .map(|&(food, at)| (food, at, true))
+                        .collect(),
+                };
+                if gathered.nearest > 0 {
+                    found.sort_by_key(|&(thing, at, _)| (away(at), thing));
+                    found.truncate(gathered.nearest);
+                }
+                weighed.extend(found.into_iter().map(|(thing, at, first)| {
+                    let senses: Vec<(u32, i32)> = gathered
+                        .senses
+                        .iter()
+                        .map(|&sensor| {
+                            let value = match sensor {
+                                place_sensors::WATER => many(water_in(thing)),
+                                place_sensors::ROOM => many(
+                                    waters
+                                        .get(thing)
+                                        .map(Water::read)
+                                        .map_or(0, |water| water.most.saturating_sub(water.amount)),
+                                ),
+                                place_sensors::RIPE => so(ripe(thing)),
+                                place_sensors::JUICE => juice(thing),
+                                place_sensors::FREE => so(open_to_me(at)),
+                                place_sensors::LIKING => liked(thing),
+                                _ => so(trades::holds(role, gathered.suits)),
+                            };
+                            (sensor, value)
+                        })
+                        .collect();
+                    let aid = if gathered.aims { thing } else { u32::MAX };
+                    place(gathered.set, at, first, aid, &senses)
+                }));
+            }
+            weighed.extend(can_buy.map(|(at, cost)| {
+                place(
+                    places::STALL,
+                    at,
+                    true,
+                    u32::MAX,
+                    &[
+                        (place_sensors::PRICE, many(cost)),
+                        (place_sensors::LIKING, nature::liking(nature, MEAL)),
+                    ],
+                )
+            }));
+            weighed.extend(fallen.iter().map(|&(other, at)| {
+                let senses = [
+                    (place_sensors::SAME_LEVEL, so(level_of(other) == level)),
+                    (place_sensors::NOT_ME, so(other != slot)),
+                    (
+                        place_sensors::UNAIDED,
+                        so(dwarf.aid.slot == other || !aided.contains(&other)),
+                    ),
+                    (
+                        place_sensors::NOTICED,
+                        so(in_sight(grid, here, at, SIGHT) || heard_of(other)),
+                    ),
+                    (place_sensors::WARMTH, warmth(slot, other)),
+                ];
+                place(places::FALLEN, at, false, other, &senses)
+            }));
+            // A friend on another level is a climb away, by how many
+            // levels, as a load there is (D-172, D-196).
+            weighed.extend(friend.map(|(other, at)| {
+                let there = level_of(other);
+                let up = i32::try_from(there.abs_diff(level))
+                    .unwrap_or(i32::MAX)
+                    .saturating_mul(CLIMB)
+                    .saturating_mul(distance);
+                let mut friend = place(
+                    places::FRIEND,
+                    at,
+                    false,
+                    other,
+                    &[
+                        (place_sensors::SAME_LEVEL, so(there == level)),
+                        (place_sensors::CLIMB, up),
+                    ],
+                );
+                friend.level = there;
+                friend
+            }));
+            // The manager's charge (D-152): the dwarf it means to tell to
+            // take up a role or drop one, wherever it is, a climb away on
+            // another level.
+            let charge = reading
+                .role
+                .get(slot)
+                .map(Role::read)
+                .filter(|charge| charge.order != 0 && trades::holds(charge.held, roles::MANAGER))
+                .filter(|charge| thing(charge.whom.slot) == charge.whom);
+            weighed.extend(charge.and_then(|charge| {
+                let whom = charge.whom.slot;
+                let &at = others.get(&whom)?;
+                let there = level_of(whom);
+                let suits = [
+                    (place_sensors::SUITS, so(true)),
+                    (place_sensors::CLIMB, if there == level { 0 } else { climb }),
+                ];
+                let mut charge = place(places::CHARGES, at, false, whom, &suits);
+                charge.level = there;
+                Some(charge)
+            }));
+            // Its own chest, with room, to put away its things in; with
+            // none, one of the colony's to buy, at its worth (D-167).
+            let mine_room: Vec<&(u32, Spot, Option<u32>, bool)> = chests
+                .iter()
+                .filter(|&&(_, _, owner, room)| owner == Some(slot) && room)
+                .collect();
+            // Of the colony's, those in its home, if any are (D-169).
+            let for_sale: Vec<&(u32, Spot, Option<u32>, bool)> = chests
+                .iter()
+                .filter(|&&(_, _, owner, room)| owner.is_none() && room)
+                .collect();
+            let at_home: Vec<&(u32, Spot, Option<u32>, bool)> = for_sale
+                .iter()
+                .copied()
+                .filter(|&&(_, at, ..)| occupant_at(at) == Some(slot))
+                .collect();
+            let for_sale = if at_home.is_empty() {
+                for_sale
+            } else {
+                at_home
+            };
+            let to_store = if mine_room.is_empty() {
+                for_sale
+            } else {
+                mine_room
+            };
+            weighed.extend(
+                to_store
+                    .into_iter()
+                    .filter(|&&(_, (x, y, z), ..)| z == 0 || (z == level && reachable((x, y))))
+                    .map(|&(chest, (x, y, z), owner, _)| {
+                        let price = if owner.is_some() {
+                            0
+                        } else {
+                            catalogue.kind(chest).map_or(0, coins_for)
+                        };
+                        place(
+                            places::CHESTS,
+                            (x, y),
+                            z == 0,
+                            chest,
+                            &[(place_sensors::PRICE, many(price))],
+                        )
+                    }),
+            );
+            // The mason's store, to put back the blocks it carries and
+            // builds nothing with (D-175).
+            weighed.extend(
+                workshops
+                    .get(&MASON)
+                    .filter(|_| spare_blocks > 0)
+                    .map(|&(_, at)| place(places::MASON, at, true, u32::MAX, &[])),
+            );
+            // The treasurer's work (D-164): each dwarf the colony owes, to
+            // pay; empty-handed, the coffer first, for the coins.
+            let treasurer = polity.treasurer == thing(slot) && coffer.is_some();
+            let holding_pay = dwarf.task == PAY && coin(in_hand).is_some();
+            if treasurer && (in_coffer > 0 || holding_pay) {
+                weighed.extend(others.iter().filter_map(|(&payee, &at)| {
+                    let owed = balance_of(payee);
+                    if owed <= 0 || !alive_now.lives(payee) {
+                        return None;
+                    }
+                    let there = level_of(payee);
+                    // What it can pay, of what the coffer holds.
+                    let worth = [(place_sensors::WORTH, owed.min(many(in_coffer)))];
+                    Some(match coffer.filter(|_| !holding_pay) {
+                        Some((_, at)) => place(places::PAYEES, at, true, payee, &worth),
+                        None => {
+                            let mut pay = place(places::PAYEES, at, false, payee, &worth);
+                            pay.level = there;
+                            pay
+                        }
+                    })
+                }));
+            }
+            // Its pastimes (D-143): each it carries to pass the time with
+            // alone or play, where it stands; a game, with its friend;
+            // and the most beautiful decor on its level.
+            let joy = |pastime: Pastime| many(pastime.joy);
+            for &item in &carried {
+                let Some(pastime) = unwind::pastime_of(&catalogue, reading.pastime, item) else {
+                    continue;
+                };
+                if pastime.kind == unwind::TOGETHER {
+                    weighed.extend(friend.map(|(other, at)| {
+                        let senses = [
+                            (place_sensors::JOY, joy(pastime)),
+                            (place_sensors::WARMTH, warmth(slot, other)),
+                            (place_sensors::SAME_LEVEL, so(level_of(other) == level)),
+                            (place_sensors::LIKING, liked(item)),
+                        ];
+                        place(places::GAMES, at, false, item, &senses)
+                    }));
+                } else {
+                    let senses = [
+                        (place_sensors::JOY, joy(pastime)),
+                        (place_sensors::FREE, so(true)),
+                        (place_sensors::LIKING, liked(item)),
+                    ];
+                    weighed.extend(Some(place(places::PASTIMES, here, false, item, &senses)));
+                }
+            }
+            // A game another plays nearby, to join: with the warmest.
+            let join = games_on
+                .iter()
+                .filter(|&&(player, ..)| player != slot && level_of(player) == level)
+                .filter_map(|&(player, item, pastime)| {
+                    Some((
+                        warmth(slot, player),
+                        player,
+                        item,
+                        pastime,
+                        *others.get(&player)?,
+                    ))
+                })
+                .max_by_key(|&(warm, player, .., at)| (warm, std::cmp::Reverse(away(at)), player));
+            weighed.extend(join.map(|(warm, _, item, pastime, at)| {
+                let senses = [
+                    (place_sensors::JOY, joy(pastime)),
+                    (place_sensors::WARMTH, warm),
+                    (place_sensors::SAME_LEVEL, so(true)),
+                    (place_sensors::LIKING, liked(item)),
+                ];
+                place(places::GAMES, at, false, item, &senses)
+            }));
+            let sight = view
+                .loose
+                .iter()
+                .filter(|&&(_, (_, _, z), _)| z == level)
+                .filter_map(|&(item, (x, y, _), kind)| {
+                    let beauty = Decor::read(&does(reading.decor, kind)?).beauty;
+                    Some((beauty, item, (x, y)))
+                })
+                .max_by_key(|&(beauty, item, at)| (beauty, std::cmp::Reverse(away(at)), item));
+            weighed.extend(sight.map(|(beauty, item, at)| {
+                let senses = [
+                    (place_sensors::JOY, many(beauty.saturating_mul(2))),
+                    (place_sensors::SAME_LEVEL, so(true)),
+                ];
+                place(places::SIGHTS, at, false, item, &senses)
+            }));
+            weighed.extend(crafts.iter().map(|&(recipe, at, suits, makes)| {
+                // What it makes fetches now, if it sells (D-138).
+                let senses = [
+                    (place_sensors::SUITS, so(trades::holds(role, suits))),
+                    (place_sensors::WORTH, many(offer(makes))),
+                    (place_sensors::LIKING, nature::taste_for(nature, suits)),
+                    (place_sensors::BLUNT, blunt(recipe)),
+                ];
+                place(places::RECIPES, at, true, recipe, &senses)
+            }));
+            // The stall, to keep it, for the dwarf whose job it is, carrying
+            // the till's key (D-138).
+            let keyed = carried.iter().any(|&thing| catalogue.is(thing, KEY));
+            weighed.extend(
+                stall
+                    .filter(|_| trades::holds(role, roles::TRADER) && keyed)
+                    .map(|stall| {
+                        let suits = [(place_sensors::SUITS, so(true))];
+                        place(places::COUNTER, stall.tile, true, u32::MAX, &suits)
+                    }),
+            );
+            // A ware in the till it wants and can pay for, that no other is
+            // buying: a pick or a tool better than its own, or what its work
+            // wants (D-138).
+            let wants_ware = |kind: u32| {
+                catalogue.pick(kind).is_some_and(|speed| speed > best)
+                    || tool_of(kind).is_some_and(|tool| faster_tool(&tool))
+                    || wanted(kind)
+            };
+            let ware = ware_items
+                .iter()
+                .filter(|&&(item, _)| bought_by.get(&item).is_none_or(|&buyer| buyer == slot))
+                .filter(|&&(_, kind)| wants_ware(kind) && ask(kind) <= spendable)
+                .min_by_key(|&&(item, kind)| (ask(kind), item));
+            weighed.extend(stall.zip(ware).filter(|_| tended && worker.is_some()).map(
+                |(stall, &(item, kind))| {
+                    let price = [(place_sensors::PRICE, many(ask(kind)))];
+                    place(places::WARES, stall.tile, true, item, &price)
+                },
+            ));
+            weighed.extend(stored_food.iter().map(|&(item, at, energy, cheer)| {
+                let senses = [
+                    (place_sensors::EDIBLE, many(energy)),
+                    (place_sensors::CHEER, many(cheer)),
+                    (place_sensors::JUICE, juice(item)),
+                    (place_sensors::LIKING, liked(item)),
+                ];
+                place(places::STORES, at, true, item, &senses)
+            }));
+            // Ripe mushrooms it knows of, to pick into its pack while a
+            // recipe wants them and the pack has room (D-120).
+            let pack_room = packs.first().is_some_and(|&pack| {
+                containers.get(pack).is_some_and(|words| {
+                    count(&links.inside(pack)) < Container::read(words).capacity
+                })
+            });
+            let foraging = worker.is_some() && pack_room && wanted(MUSHROOM);
+            weighed.extend(
+                mushrooms
+                    .iter()
+                    .filter(|&&(mushroom, _)| {
+                        foraging && catalogue.is(mushroom, MUSHROOM) && ripe(mushroom)
+                    })
+                    .map(|&(_, at)| {
+                        let senses = [
+                            (place_sensors::FREE, so(open_to_me(at))),
+                            (place_sensors::SUITS, so(forager)),
+                        ];
+                        place(places::HARVEST, at, false, u32::MAX, &senses)
+                    }),
+            );
+            // What it would sell, and the trader can pay for, as much as
+            // the till holds (D-121).
+            // Never what it uses or needs: a tool for work that suits its
+            // role, or what such work worth working takes (D-138, D-139).
+            let my_work_takes: BTreeSet<u32> = recipes
+                .iter()
+                .enumerate()
+                .filter(|&(at, recipe)| useful(at) && trades::holds(role, recipe.role))
+                .flat_map(|(_, recipe)| makings(recipe).into_iter().map(|(kind, _)| kind))
+                .collect();
+            let uses = |item: u32| {
+                catalogue.kind(item).is_some_and(|kind| {
+                    my_work_takes.contains(&kind)
+                        || tool_of(kind).is_some_and(|tool| suited(role, tool.workshop))
+                })
+            };
+            let wares: Vec<u32> = carried
+                .iter()
+                .copied()
+                .filter(|&item| fetches(item) > 0 && !uses(item))
+                .collect();
+            let ware_worth = wares
+                .iter()
+                .map(|&item| fetches(item))
+                .fold(0, u32::saturating_add);
+            weighed.extend(
+                stall
+                    .filter(|_| tended && worker.is_some() && ware_worth > 0 && in_till > 0)
+                    .map(|stall| {
+                        let worth = [(place_sensors::WORTH, many(ware_worth.min(in_till)))];
+                        place(places::BUYER, stall.tile, true, u32::MAX, &worth)
+                    }),
+            );
+            // What it would trade, among dwarves (D-139, D-141), by what
+            // each thing is worth to it: by its uses now and later, the
+            // less the more of it it has, and in coins, the more the fewer
+            // it has. It offers what others would pay more for than it is
+            // worth to it, asking more than that; and wants a tool or pick
+            // better than its own, or what its work lacks, bidding what it
+            // is worth to it.
+            let heard_deals = view.deals.get(&slot).map_or(&[][..], Vec::as_slice);
+            // The kind of a thing offered, or the kind entity's own.
+            let heard_kind = |heard: &Heard| {
+                let about = heard.about.slot;
+                catalogue.kind(about).or_else(|| {
+                    reading
+                        .kind
+                        .get(about)
+                        .map(|words| Kind::read(words).number)
+                })
+            };
+            let heard = |topic: u32, kind: u32| {
+                heard_deals.iter().filter(move |heard| {
+                    heard.topic == topic
+                        && heard.speaker.slot != slot
+                        && heard_kind(heard) == Some(kind)
+                })
+            };
+            let heard_of = |topic: u32, kind: u32| {
+                u32::try_from(heard(topic, kind).count()).unwrap_or(u32::MAX)
+            };
+            let worth_of = |kind: u32| coins_for(kind).max(1);
+            let hunger = 100_u32.saturating_sub(
+                energy
+                    .amount
+                    .saturating_mul(100)
+                    .checked_div(energy.most)
+                    .unwrap_or(100),
+            );
+            let have_of = |kind: u32| {
+                carried
+                    .iter()
+                    .filter_map(|&item| catalogue.count(item, kind))
+                    .fold(0, u32::saturating_add)
+            };
+            let takes_later: BTreeSet<u32> = role_takes
+                .iter()
+                .filter(|&(&of, _)| trades::holds(role, of))
+                .flat_map(|(_, takes)| takes.iter().copied())
+                .collect();
+            let weight = crate::prices::coin_weight(spendable);
+            // Whether it keeps its coins in a purse (D-174).
+            let has_purse = catalogue.is(purse, PURSE);
+            // Whether it would wear a thing of `kind`: where it wears
+            // nothing, nor carries anything to wear there (D-166).
+            let carried_on: BTreeSet<u32> = carried
+                .iter()
+                .filter_map(|&item| Some(garb_of(item)?.on))
+                .collect();
+            let would_wear = |kind: u32| {
+                does(reading.garb, kind)
+                    .map(|words| Garb::read(&words).on)
+                    .is_some_and(|on| !worn_on.contains(&on) && !carried_on.contains(&on))
+            };
+            // What one more of a kind is worth to it, in its coins, and
+            // whether it has a use for it.
+            let personal = |kind: u32, have: u32| {
+                let pick_gain = catalogue
+                    .pick(kind)
+                    .map_or(0, |speed| speed.saturating_sub(best));
+                let tool_gain = tool_of(kind)
+                    .filter(|tool| suited(role, tool.workshop))
+                    .map_or(0, |tool| {
+                        let pace = paces.get(&tool.workshop).copied().unwrap_or(craft::PACE);
+                        tool.speed.saturating_sub(pace)
+                    });
+                let uses = crate::prices::Uses {
+                    worth: worth_of(kind),
+                    faster: pick_gain.max(tool_gain),
+                    now: my_work_takes.contains(&kind),
+                    // A pastime it may pass the time with (D-143), a
+                    // thing it would wear (D-166), and a purse, with none
+                    // (D-174).
+                    later: takes_later.contains(&kind)
+                        || does(reading.pastime, kind).is_some()
+                        || would_wear(kind)
+                        || (kind == PURSE && !has_purse),
+                    hunger: catalogue.food(kind).map(|_| hunger),
+                    have,
+                };
+                let (value, used) = crate::prices::value(&uses);
+                (crate::prices::in_coins(value, weight), used)
+            };
+            // What another would pay for one: its worth, or the most it
+            // heard bid for it.
+            // The most it heard bid for one: for the kind, or, for a pick
+            // or a tool, for another that does the same work, by how fast
+            // each works (D-142): a dwarf without a pick takes any.
+            let pace_of = |kind: u32| {
+                catalogue
+                    .pick(kind)
+                    .map(|speed| (u32::MAX, speed))
+                    .or_else(|| tool_of(kind).map(|tool| (tool.workshop, tool.speed)))
+            };
+            let heard_bid = |kind: u32| {
+                heard_deals
+                    .iter()
+                    .filter(|heard| heard.topic == WANT && heard.speaker.slot != slot)
+                    .filter_map(|heard| {
+                        let bid = u32::try_from(heard.feeling).ok()?;
+                        let wanted = heard_kind(heard)?;
+                        if wanted == kind {
+                            return Some(bid);
+                        }
+                        let ((work, speed), (wanted_work, wanted_speed)) =
+                            (pace_of(kind)?, pace_of(wanted)?);
+                        let like = u64::from(bid)
+                            .saturating_mul(u64::from(speed.min(wanted_speed)))
+                            .checked_div(u64::from(wanted_speed))
+                            .unwrap_or(0);
+                        (work == wanted_work).then(|| u32::try_from(like).unwrap_or(u32::MAX))
+                    })
+                    .max()
+            };
+            let market = |kind: u32| heard_bid(kind).unwrap_or(0).max(worth_of(kind));
+            let tool_slot = dwarf.tool.slot;
+            // Never what it lives by: its tool, its purse, the waterskin
+            // it drinks from (D-175).
+            // Nor what another owns: the colony's key in its treasurer's
+            // keeping, say (D-179).
+            let spare = |item: u32| {
+                item != tool_slot
+                    && item != purse
+                    && Some(item) != skin
+                    && reading
+                        .owner
+                        .get(item)
+                        .is_none_or(|words| Owner::read(words).by.slot == slot)
+            };
+            let offered = carried
+                .iter()
+                .copied()
+                .filter(|&item| spare(item))
+                // Each the less the more worn it is (D-142).
+                .filter_map(|item| {
+                    let kind = catalogue.kind(item)?;
+                    let (mine, _) = personal(kind, have_of(kind).saturating_sub(1));
+                    let mine = worn.left_of(&catalogue, item, mine);
+                    let market = worn.left_of(&catalogue, item, market(kind));
+                    (market > mine).then_some((item, kind, mine, market))
+                })
+                .max_by_key(|&(item, _, mine, market)| (market.saturating_sub(mine), item));
+            // Of the tools and picks there are or could be, the one it
+            // would gain most from, first; then what its work lacks.
+            // How much faster it would work with one: a pick than with its
+            // own, a tool than with the best it carries for that workshop,
+            // or bare hands (D-180).
+            let gain = |kind: u32| {
+                let pick = catalogue
+                    .pick(kind)
+                    .map_or(0, |speed| speed.saturating_sub(best));
+                let tool = tool_of(kind)
+                    .filter(|tool| faster_tool(tool))
+                    .map_or(0, |tool| {
+                        let pace = paces.get(&tool.workshop).copied().unwrap_or(craft::PACE);
+                        tool.speed.saturating_sub(pace)
+                    });
+                pick.max(tool)
+            };
+            let better = obtainable
+                .iter()
+                .copied()
+                .filter(|&kind| gain(kind) > 0 && at_hand(kind))
+                // The one it could have soonest, the fewest makings away;
+                // of those, the fastest (D-180).
+                .max_by_key(|&kind| {
+                    (
+                        std::cmp::Reverse(steps_to(kind)),
+                        gain(kind),
+                        std::cmp::Reverse(kind),
+                    )
+                });
+            // What mends what it carries worn, that it lacks (D-142).
+            let mend_lacks = mends.iter().flat_map(|recipe| {
+                makings(recipe)
+                    .into_iter()
+                    .skip(1)
+                    .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
+                    .map(|(kind, _)| kind)
+            });
+            // Unwound less than half, with nothing to pass the time with,
+            // the pastime it can come by that gives the most joy (D-143).
+            let pastime_joy =
+                |kind: u32| does(reading.pastime, kind).map(|words| Pastime::read(&words).joy);
+            let idle_hands = leisure.amount.saturating_mul(2) < leisure.most
+                && !carried.iter().any(|&item| {
+                    catalogue
+                        .kind(item)
+                        .is_some_and(|kind| pastime_joy(kind).is_some())
+                });
+            let pastime_wanted = obtainable
+                .iter()
+                .copied()
+                .filter(|&kind| idle_hands && at_hand(kind))
+                .filter_map(|kind| Some((pastime_joy(kind)?, kind)))
+                .max_by_key(|&(joy, kind)| (joy, std::cmp::Reverse(kind)))
+                .map(|(_, kind)| kind);
+            // With coins to spare, the finest thing it would wear that it
+            // can pay for, of what there is or could be (D-166).
+            let finery =
+                |kind: u32| does(reading.garb, kind).map_or(0, |words| Garb::read(&words).finery);
+            let finery_wanted = obtainable
+                .iter()
+                .copied()
+                .filter(|&kind| would_wear(kind) && finery(kind) > 0 && at_hand(kind))
+                .filter(|&kind| worth_of(kind) <= spendable)
+                .max_by_key(|&kind| (finery(kind), std::cmp::Reverse(kind)));
+            // With coins and nothing to keep them in but its pack, a purse
+            // (D-174).
+            let purse_wanted =
+                (!has_purse && spendable > 0 && at_hand(PURSE) && worth_of(PURSE) <= spendable)
+                    .then_some(PURSE);
+            // Caring enough, with no mop while water lies on the floor, a
+            // mop (D-219).
+            let mop_wanted = (mop.is_none()
+                && temper.care >= tidy
+                && !puddles.is_empty()
+                && at_hand(content::kinds::MOP))
+            .then_some(content::kinds::MOP);
+            let want = better
+                .into_iter()
+                .chain(mend_lacks)
+                .chain(pastime_wanted)
+                .chain(finery_wanted)
+                .chain(purse_wanted)
+                .chain(mop_wanted)
+                .chain(
+                    recipes
+                        .iter()
+                        .enumerate()
+                        .filter(|&(at, recipe)| useful(at) && trades::holds(role, recipe.role))
+                        .flat_map(|(_, recipe)| makings(recipe))
+                        .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
+                        .map(|(kind, _)| kind),
+                )
+                .next();
+            // It asks a coin more than the thing is worth to it, and
+            // toward the best bid it heard, the less the more others offer
+            // one.
+            let asking = |kind: u32, mine: u32| {
+                crate::prices::asking(mine, heard_bid(kind).unwrap_or(0), heard_of(OFFER, kind))
+            };
+            out.barter = Some(Barter {
+                offer: offered.map_or(Entity::NONE, |(item, ..)| thing(item)),
+                ask: offered.map_or(0, |(_, kind, mine, _)| asking(kind, mine)),
+                want: want.unwrap_or(0),
+                bid: want.map_or(0, |kind| personal(kind, have_of(kind)).0),
+            });
+            // What it would pay a seller with in goods (D-140, D-141): a
+            // thing it has to spare of the kind the seller wants, credited
+            // at the seller's bid, while that is more than it is worth to
+            // it.
+            let goods_for = |seller: u32| {
+                let wanted = barter_of.get(&seller).filter(|barter| barter.want != 0)?;
+                carried
+                    .iter()
+                    .copied()
+                    .filter(|&item| spare(item) && catalogue.is(item, wanted.want))
+                    .find(|_| {
+                        personal(wanted.want, have_of(wanted.want).saturating_sub(1)).0 < wanted.bid
+                    })
+                    .map(|item| (item, wanted.bid))
+            };
+            // What a deal for `item` comes to for it now: what it would bid,
+            // with a use for the thing, at least the asking; the price they
+            // meet at, half way; and the coins left to pay after its goods,
+            // with what the thing is worth to it.
+            let dealing_for = |item: u32, ask: u32, seller: u32| {
+                let kind = catalogue.kind(item)?;
+                let (bid, used) = personal(kind, have_of(kind));
+                let bid = worn.left_of(&catalogue, item, bid);
+                let price = crate::prices::met(ask, bid).filter(|_| used)?;
+                let credit = goods_for(seller).map_or(0, |(_, credit)| credit);
+                Some((price.saturating_sub(credit), bid))
+            };
+            // Before it has paid, the deal goes on only while both still
+            // want it: the seller still offers the thing for no more than
+            // it would now pay (D-141).
+            let paying_yet =
+                dwarf.paid == 0 && goods.is_none_or(|goods| links.root(goods).0 == slot);
+            let still_on = barter_of.get(&carrier).is_some_and(|barter| {
+                barter.offer.slot == dwarf.aid.slot
+                    && dealing_for(dwarf.aid.slot, barter.ask, carrier).is_some()
+            });
+            if dwarf.task == DEAL && seller.is_some() && paying_yet && !still_on {
+                stop(&mut dwarf, &mut target, MINE);
+                errand = Errand::default();
+            }
+            // A thing it heard offered that no other is buying, where its
+            // seller is on its level, which it would deal for, and can pay.
+            let deal = heard_deals
+                .iter()
+                .filter(|heard| heard.topic == OFFER && heard.speaker.slot != slot)
+                .filter(|heard| {
+                    alive(generations, heard.about)
+                        && links.root(heard.about.slot).0 == heard.speaker.slot
+                        && bought_by
+                            .get(&heard.about.slot)
+                            .is_none_or(|&buyer| buyer == slot)
+                })
+                .filter_map(|heard| {
+                    let ask = u32::try_from(heard.feeling).ok()?;
+                    let (coins, bid) = dealing_for(heard.about.slot, ask, heard.speaker.slot)?;
+                    let there = Walker::read(walkers.get(heard.speaker.slot)?);
+                    (coins <= spendable && there.z == level).then_some((
+                        heard.about.slot,
+                        (there.x, there.y),
+                        coins,
+                        bid,
+                    ))
+                })
+                .min_by_key(|&(item, _, price, bid)| (price, std::cmp::Reverse(bid), item));
+            weighed.extend(
+                deal.filter(|_| worker.is_some())
+                    .map(|(item, at, price, bid)| {
+                        let senses = [
+                            (place_sensors::PRICE, many(price)),
+                            (place_sensors::WORTH, many(bid)),
+                        ];
+                        place(places::DEALS, at, level == 0, item, &senses)
+                    }),
+            );
+            // Another's things it might take (D-170): lying loose, or in a
+            // chest lying loose that is not locked against it, on its
+            // level where it can walk to them, the nearest few; each worth
+            // to it what one more of its kind is, and as dear as its
+            // worth, of which the fine is.
+            let unlocked = |chest: u32| {
+                reading.lock.get(chest).is_none_or(|words| {
+                    let key = Lock::read(words).key.slot;
+                    links.root(key).0 == slot
+                })
+            };
+            let mut loot: Vec<(u32, (i32, i32), u32, u32)> = reading
+                .owner
+                .slots
+                .iter()
+                .copied()
+                .filter(|&item| {
+                    reading
+                        .owner
+                        .get(item)
+                        .is_some_and(|words| Owner::read(words).by.slot != slot)
+                        && stacks.get(item).is_some()
+                        && reading.opens.get(item).is_none()
+                        && reading.room.get(item).is_none()
+                        && reading.door.get(item).is_none()
+                })
+                .filter_map(|item| {
+                    let link = links.of(item)?;
+                    let lies = match link.how {
+                        LOOSE => item,
+                        INSIDE
+                            if links.of(link.to.slot).is_some_and(|it| it.how == LOOSE)
+                                && unlocked(link.to.slot) =>
+                        {
+                            link.to.slot
+                        }
+                        _ => return None,
+                    };
+                    let tile = Tile::read(tiles.get(lies)?);
+                    let at = (tile.x, tile.y);
+                    (tile.z == level && reachable(at)).then_some(())?;
+                    let kind = catalogue.kind(item)?;
+                    let (value, _) = personal(kind, have_of(kind));
+                    Some((item, at, value, coins_for(kind)))
+                })
+                .collect();
+            loot.sort_by_key(|&(item, at, ..)| (away(at), item));
+            weighed.extend(loot.into_iter().take(3).map(|(item, at, value, price)| {
+                let senses = [
+                    (place_sensors::WORTH, many(value)),
+                    (place_sensors::PRICE, many(price)),
+                ];
+                place(places::LOOT, at, false, item, &senses)
+            }));
+            // The judge's work (D-170): a thief seen, wherever it is.
+            let judge = polity.judge == thing(slot);
+            weighed.extend(
+                entries(reading.crime)
+                    .map(|(_, words)| Crime::read(words))
+                    .filter(|crime| judge && crime.seen > 0 && crime.thief.slot != slot)
+                    .filter(|crime| thing(crime.thief.slot) == crime.thief)
+                    .filter_map(|crime| {
+                        let thief = crime.thief.slot;
+                        let &at = others.get(&thief)?;
+                        let mut accused = place(places::ACCUSED, at, false, thief, &[]);
+                        accused.level = level_of(thief);
+                        Some(accused)
+                    })
+                    .take(1),
+            );
+            // Where it would set down a bed it carries (D-122): the open
+            // tile on the first level nearest the colony's first bed with
+            // no bed or stair on it, nor anyone headed there.
+            let bed_carried = carried.iter().copied().find(|&item| bed_thing(item));
+            let first_ground = ground.get(&0).map_or(&no_ground.grid, |first| &first.grid);
+            let anchor = bed_at.first().map_or(here, |&(_, at)| at);
+            // With a plan, at the nearest place it marks for a bed (D-125).
+            let bed_spot = bed_carried.and_then(|_| {
+                (1..height.saturating_sub(1))
+                    .flat_map(|y| (1..width.saturating_sub(1)).map(move |x| (x, y)))
+                    .filter(|&at| {
+                        first_ground.open(at)
+                            && !bed_at.iter().any(|&(_, bed)| bed == at)
+                            && !stairs.contains(&(at.0, at.1, 0))
+                            && open_to_me(at)
+                    })
+                    .min_by_key(|&(x, y)| (x.abs_diff(anchor.0).max(y.abs_diff(anchor.1)), y, x))
+            });
+            weighed.extend(bed_spot.map(|at| place(places::BED_SPOTS, at, true, u32::MAX, &[])));
+            // The next site of the plan another is not building (D-125):
+            // beds' places first, then workshops' in turn. With the blocks
+            // in its pack, a tile beside it; without, the mason's store, to
+            // fetch them.
+            let blocks_held = carried
+                .iter()
+                .filter_map(|&thing| catalogue.count(thing, STONE_BLOCK))
+                .fold(0, u32::saturating_add);
+            let short_for = |mark: &Mark| blocks_for(mark, &prints).saturating_sub(blocks_held);
+            let mason = workshops.get(&MASON).copied();
+            // What the store holds beyond what it keeps for other builders.
+            let reserved = builders
+                .iter()
+                .filter(|&&(other, ..)| other != slot)
+                .map(|&(.., short)| short)
+                .fold(0, u32::saturating_add);
+            let store_stack = |short: u32| {
+                mason.and_then(|(store, _)| {
+                    links.inside(store).into_iter().find(|&thing| {
+                        catalogue
+                            .count(thing, STONE_BLOCK)
+                            .is_some_and(|count| count >= short.saturating_add(reserved))
+                    })
+                })
+            };
+            // Where it fetches blocks from: the mason's store, or else
+            // blocks lying loose on the first level, the nearest with as
+            // many as it lacks, set down where none would take them up
+            // (D-172).
+            let block_source = |short: u32| -> Option<(u32, (i32, i32))> {
+                store_stack(short).zip(mason.map(|(_, at)| at)).or_else(|| {
+                    loose
+                        .iter()
+                        .filter(|&&(stack, (_, _, z), kind)| {
+                            kind == STONE_BLOCK
+                                && z == 0
+                                && catalogue
+                                    .count(stack, STONE_BLOCK)
+                                    .is_some_and(|count| count >= short)
+                        })
+                        .min_by_key(|&&(stack, (x, y, _), _)| (away((x, y)), stack))
+                        .map(|&(stack, (x, y, _), _)| (stack, (x, y)))
+                })
+            };
+            // Beds first, then workshops in order of number, and the walls
+            // and doors of rooms last (D-168), each room's door with its
+            // walls, in the plan's order, so a room is closed before the
+            // next is begun (D-177).
+            let turn = |mark: &Mark| {
+                if mark.kind == BED_MARK || mark.kind == WELL_MARK {
+                    0
+                } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK {
+                    u32::MAX
+                } else {
+                    mark.what.saturating_add(1)
+                }
+            };
+            // The ground of a site's level: a site on any level the
+            // colony reaches by a stair, its own among them (D-199).
+            let ground_on = |z: i32| ground.get(&z).map_or(&no_ground.grid, |on| &on.grid);
+            let next_site = marks
+                .iter()
+                // Not one still in rock, as a doorway is till dug (D-168).
+                .filter(|&&(_, _, (x, y, z))| {
+                    ground_on(z).open((x, y))
+                        && (z == level
+                            || (levels_reached.contains(&z) && levels_reached.contains(&level)))
+                })
+                // A site another holds: one it held first, or, of two that
+                // took it at once, the first of them.
+                .filter(|&&(mark, kind, _)| {
+                    to_build_at(kind.kind)
+                        && !builders.iter().any(|&(other, held, _)| {
+                            other != slot
+                                && held == mark
+                                && (other < slot || dwarf.aid.slot != mark)
+                        })
+                })
+                .min_by_key(|&&(mark, kind, _)| (turn(&kind), mark));
+            let suits_mason = [(place_sensors::SUITS, so(trades::holds(role, roles::MASON)))];
+            weighed.extend(next_site.filter(|_| planning && worker.is_some()).and_then(
+                |&(mark, kind, (x, y, z))| {
+                    let stand = (-1..=1)
+                        .flat_map(|dy| {
+                            (-1..=1).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy)))
+                        })
+                        // Not on any site or bed's place of the plan, where it would
+                        // stand in another's way.
+                        .find(|&at| {
+                            ground_on(z).open(at)
+                                && !marks.iter().any(|&(_, other, (mx, my, mz))| {
+                                    to_build_at(other.kind) && (mx, my, mz) == (at.0, at.1, z)
+                                })
+                        });
+                    let short = short_for(&kind);
+                    if short > 0 {
+                        // Fetching only with room in its pack for them.
+                        let room = pack_room || blocks_held > 0;
+                        let (_, at) = block_source(short).filter(|_| room)?;
+                        return Some(place(places::SITES, at, true, mark, &suits_mason));
+                    }
+                    // Its blocks in hand, beside the site, on its level, a
+                    // climb away by how many levels, as a load is (D-172,
+                    // D-199).
+                    let up = z
+                        .abs_diff(level)
+                        .try_into()
+                        .unwrap_or(i32::MAX)
+                        .saturating_mul(CLIMB)
+                        .saturating_mul(distance);
+                    let senses = [suits_mason[0], (place_sensors::CLIMB, up)];
+                    let mut site = place(places::SITES, stand?, false, mark, &senses);
+                    site.level = z;
+                    Some(site)
+                },
+            ));
+            // Loads to haul, another does not hold: one it held first, or
+            // of two that took it at once, the first of them (D-128); the
+            // nearest three on its level, and the nearest three on other
+            // levels, each a climb away by how many levels, so that what is
+            // dug below comes up to the workshops that take it (D-172).
+            // Of each, loads of what work worth doing takes first, then
+            // the rest (D-182).
+            let haul: Vec<(u32, Spot, u32)> = loads
+                .iter()
+                .filter(|_| weighed.open && worker.is_some())
+                .filter(|&&(item, _, _)| {
+                    !haulers.iter().any(|&(other, held)| {
+                        other != slot && held == item && (other < slot || errand.item.slot != item)
+                    })
+                })
+                .copied()
+                .collect();
+            let mut here_loads: Vec<(u32, Spot, u32)> = Vec::new();
+            let mut there_loads: Vec<(u32, Spot, u32)> = Vec::new();
+            // Only on the levels a stair or a hole joins to the first,
+            // its own among them, that it has a way to.
+            for load in haul {
+                if load.1.2 == level {
+                    here_loads.push(load);
+                } else if levels_reached.contains(&load.1.2) && levels_reached.contains(&level) {
+                    there_loads.push(load);
+                }
+            }
+            let load_rank = |(item, (x, y, z), kind): (u32, Spot, u32)| {
+                choice::load_order(
+                    worth_all.1.contains(&kind),
+                    z.abs_diff(level),
+                    away((x, y)),
+                    item,
+                )
+            };
+            here_loads.sort_by_key(|&load| load_rank(load));
+            there_loads.sort_by_key(|&load| load_rank(load));
+            weighed.extend(here_loads.into_iter().take(3).map(|(item, (x, y, _), _)| {
+                let free = [(place_sensors::FREE, so(open_to_me((x, y))))];
+                place(places::LOADS, (x, y), false, item, &free)
+            }));
+            weighed.extend(there_loads.into_iter().take(3).map(|(item, (x, y, z), _)| {
+                let up = z
+                    .abs_diff(level)
+                    .try_into()
+                    .unwrap_or(i32::MAX)
+                    .saturating_mul(CLIMB)
+                    .saturating_mul(distance);
+                let senses = [(place_sensors::FREE, so(true)), (place_sensors::CLIMB, up)];
+                let mut load = place(places::LOADS, (x, y), false, item, &senses);
+                load.level = z;
+                load
+            }));
+            // Its pack full, a load out of it to the store that takes it,
+            // as any load (D-188): what it gathered or was left with for
+            // the colony's work, not what it owns, its coins, its keys
+            // nor blocks it builds with (D-175); what it would itself work
+            // last.
+            let unload = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter(|_| pack_full && weighed.open && worker.is_some())
+                .filter(|&item| unloadable(item))
+                .filter_map(|item| Some((item, catalogue.kind(item)?)))
+                .min_by_key(|&(item, kind)| (worth_mine.1.contains(&kind), item));
+            weighed.extend(unload.map(|(item, _)| {
+                let free = [(place_sensors::FREE, so(true))];
+                place(places::UNLOAD, here, false, item, &free)
+            }));
+            // The drafting table, while the plan wants drafting.
+            weighed.extend(table_at.filter(|_| planning && plan.wants).map(|at| {
+                let suits = [(
+                    place_sensors::SUITS,
+                    so(trades::holds(role, roles::ARCHITECT)),
+                )];
+                place(places::DRAFTING, at, true, u32::MAX, &suits)
+            }));
+            // A child does no work (D-145): the places only the grown
+            // weigh, as the vocabulary lists them (D-156).
+            let work = |set: u32| listed(words::grown_places::NAMES, places::NAMES, set);
+            let weighing = Weighing {
+                senses: senses.clone(),
+                places: weighed
+                    .places
+                    .into_iter()
+                    .filter(|place| !young || !work(place.set))
+                    .collect(),
+            };
+            let doing = Choice {
+                task: dwarf.task,
+                at: target.set.then(|| at_of(&target)),
+                level: target.z,
+                // Crafting, the recipe it makes (D-185).
+                aid: if dwarf.task == CRAFT {
+                    dwarf.make
+                } else {
+                    dwarf.aid.slot
+                },
+                price: dwarf.price,
+                score: 0,
+                rule: 0,
+            };
+            // Where a ware bought is handed over to it (D-187): into its
+            // pack, while that has room for it, or else into a hand that
+            // holds nothing. With neither, it cannot take the ware, and no
+            // deal holds it.
+            let ware_into = (dwarf.task == DEAL)
+                .then(|| catalogue.kind(dwarf.aid.slot))
+                .flatten()
+                .and_then(|kind| {
+                    let pack = packs.first().copied().filter(|&pack| {
+                        containers.get(pack).is_some_and(|words| {
+                            let inside = links.inside(pack);
+                            (catalogue.stacks(kind)
+                                && inside.iter().any(|&thing| catalogue.is(thing, kind)))
+                                || count(&inside) < Container::read(words).capacity
+                        })
+                    });
+                    let free_hand = its_hands
+                        .iter()
+                        .copied()
+                        .find(|&hand| links.held_by(hand).is_none());
+                    pack.or(free_hand)
+                });
+            // A deal holds it only while its seller is on its level, where
+            // it can come to it; a seller gone elsewhere with what it was
+            // paid for frees it (D-179); and only while it can take the
+            // ware (D-187).
+            let deal_on = dwarf.task == DEAL
+                && seller.is_some_and(|seller| seller.z == level)
+                && ware_into.is_some();
+            // Eating, it is busy until it has eaten, while its stomach
+            // takes what is in its mouth (D-208); at an errand, while no
+            // need is past hardship (D-204).
+            let swallowing = swallows(slot);
+            let eating_busy = (eating.is_some() && swallowing)
+                || (dwarf.task == EAT
+                    && ((dwarf.paid > 0 && dwarf.price > 0)
+                        || (food_in_hand.is_some() && swallowing)));
+            let pressed = thirsty.max(starving) > hard;
+            let errand_busy = (deal_on
+                    && ((dwarf.paid > 0 && dwarf.price > 0) || (goods.is_some() && goods_given)))
+                // Paid for a ware, until it is handed over and stowed.
+                || (dwarf.task == BUY
+                    && ((dwarf.paid > 0 && dwarf.price > 0) || in_hand == Some(dwarf.aid.slot)))
+                || (dwarf.task == SELL && dwarf.paid > 0)
+                // A load in hand it carries to where it goes (D-128).
+                || (dwarf.task == HAUL
+                    && (errand.step == DELIVER || in_hand == Some(errand.item.slot)))
+                // The colony's coins in hand, until they are paid (D-164).
+                || (dwarf.task == PAY && coin(in_hand).is_some())
+                // Coins in hand to pay a price agreed, taken from its pack
+                // or purse, until they are paid (D-174).
+                || (dwarf.price > 0
+                    && coin(in_hand).is_some()
+                    && (dwarf.task == BUY || deal_on || dwarf.task == SETTLE));
+            let busy = eating_busy
+                || (dwarf.price > 0 && coin(in_hand).is_some() && dwarf.task == EAT)
+                || (errand_busy && !pressed);
+            // Thinking, it weighs its choices and writes what it chose;
+            // acting, it takes what it chose the tick before (D-131).
+            if think {
+                let choices = weighing.choices(policy, &settings);
+                // What it weighs against is what it will be doing when what
+                // it chooses is carried out: what it chose last, unless it is
+                // busy; weighed against what it does now, a choice and the
+                // last could undo each other every tick (D-137).
+                let doing = last_of
+                    .get(&slot)
+                    .filter(|intent| intent.ready && !busy)
+                    .map_or(doing, Intent::choice);
+                let chosen = choose(&choices, &doing, inertia);
+                let thought = thinking(&choices, &chosen);
+                out.intent = Some(Intent::of(&chosen, &thought));
+                return Some(out);
+            }
+            let (chosen, mut thought) = chosen_intents
+                .and_then(|intents| intents.get(slot))
+                .map(Intent::read)
+                .filter(|intent| intent.ready)
+                .map_or_else(
+                    || (doing, Thought::NOTHING),
+                    |intent| (intent.choice(), intent.thought()),
+                );
+            if !busy && !chosen.same(&doing) {
+                stop(&mut dwarf, &mut target, chosen.task);
+                if let Some((x, y)) = chosen.at.filter(|_| chosen.task != MINE) {
+                    target = Destination {
+                        z: chosen.level,
+                        ..Destination::to(x, y)
+                    };
+                }
+                (dwarf.paid, dwarf.price) = (0, chosen.price);
+                if chosen.task == FEED {
+                    dwarf.aid = thing(chosen.aid);
+                }
+                if chosen.task == CHAT
+                    || chosen.task == BUY
+                    || chosen.task == DEAL
+                    || chosen.task == DIRECT
+                    || chosen.task == PAY
+                    || chosen.task == STORE
+                    || chosen.task == STEAL
+                    || chosen.task == TRY
+                {
+                    dwarf.aid = thing(chosen.aid);
+                }
+                // A haul: the load, and where it goes, chosen once (D-128).
+                errand = Errand::default();
+                // A deal paid in goods: the goods, chosen once (D-140).
+                let goods = goods_for(links.root(chosen.aid).0).filter(|_| chosen.task == DEAL);
+                if let Some((item, _)) = goods {
+                    errand = Errand {
+                        step: FETCH,
+                        item: thing(item),
+                        ..Errand::default()
+                    };
+                }
+                if chosen.task == HAUL {
+                    let kind = catalogue.kind(chosen.aid).unwrap_or(u32::MAX);
+                    let (into, (x, y, z)) = store_for(kind).map_or_else(
+                        || (Entity::NONE, pile_for(kind).unwrap_or((0, 0, 0))),
+                        |(store, (x, y))| (thing(store), (x, y, 0)),
+                    );
+                    errand = Errand {
+                        step: FETCH,
+                        item: thing(chosen.aid),
+                        into,
+                        x,
+                        y,
+                        z,
+                    };
+                }
+                if chosen.task == CRAFT {
+                    dwarf.make = chosen.aid;
+                }
+            }
+            // Food from a store: the thing it goes for, the best there now
+            // (D-120); building, the site (D-125).
+            if !busy
+                && (chosen.task == EAT
+                    || chosen.task == BUILD
+                    || chosen.task == UNWIND
+                    || chosen.task == CHOP)
+                && chosen.aid != u32::MAX
+            {
+                dwarf.aid = thing(chosen.aid);
+            }
+            // Talking: it follows its friend, wherever it is, and stops
+            // beside it (D-196).
+            let friend_at = (dwarf.task == CHAT)
+                .then(|| others.get(&dwarf.aid.slot))
+                .flatten()
+                .filter(|_| thing(dwarf.aid.slot) == dwarf.aid)
+                .map(|&at| (at, level_of(dwarf.aid.slot)));
+            if let Some(((x, y), z)) = friend_at {
+                target = Destination {
+                    z,
+                    ..Destination::to(x, y)
+                };
+                target.set = !(z == level && near((x, y), here));
+            }
+            // Telling another what to do: it goes to it, wherever it is,
+            // and stops beside it (D-152).
+            let charge_at = (dwarf.task == DIRECT || dwarf.task == TRY)
+                .then(|| others.get(&dwarf.aid.slot))
+                .flatten()
+                .filter(|_| thing(dwarf.aid.slot) == dwarf.aid)
+                .map(|&at| (at, level_of(dwarf.aid.slot)));
+            let beside_charge = charge_at.is_some_and(|(at, z)| z == level && near(at, here));
+            if let Some(((x, y), z)) = charge_at {
+                target = Destination {
+                    z,
+                    ..Destination::to(x, y)
+                };
+                target.set = !beside_charge;
+            }
+            // Paying wages (D-164): to the coffer for the coins, then to
+            // the dwarf it pays, wherever it is, and beside it.
+            let payee_at = (dwarf.task == PAY)
+                .then(|| others.get(&dwarf.aid.slot))
+                .flatten()
+                .filter(|_| thing(dwarf.aid.slot) == dwarf.aid)
+                .map(|&at| (at, level_of(dwarf.aid.slot)));
+            let beside_payee = payee_at.is_some_and(|(at, z)| z == level && near(at, here));
+            let at_coffer = coffer.is_some_and(|(_, at)| level == 0 && near(at, here));
+            let (to, there) = if coin(in_hand).is_some() {
+                (payee_at, beside_payee)
+            } else {
+                (coffer.map(|(_, at)| (at, 0)), at_coffer)
+            };
+            if let Some(((x, y), z)) = to.filter(|_| dwarf.task == PAY) {
+                target = Destination {
+                    z,
+                    ..Destination::to(x, y)
+                };
+                target.set = !there;
+            }
+            // Feeding: food to the patient's mouth, or a mushroom fetched
+            // first; done once the patient has food in its mouth or is up.
+            let patient_at = fallen
+                .iter()
+                .find(|&&(other, _)| dwarf.task == FEED && thing(other) == dwarf.aid)
+                .map(|&(_, at)| at);
+            let patient_mouth = mouth_of(dwarf.aid.slot);
+            let fed = patient_mouth.is_some_and(|part| links.held_by(part).is_some());
+            let nearest_mushroom = mushrooms
+                .iter()
+                .min_by_key(|(_, at)| at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)))
+                .copied();
+            if dwarf.task == FEED {
+                match (patient_at.filter(|_| !fed), has_food, nearest_mushroom) {
+                    (Some((x, y)), true, _) | (Some(_), false, Some((_, (x, y)))) => {
+                        target = on_level((x, y));
+                    }
+                    _ => stop(&mut dwarf, &mut target, MINE),
+                }
+            }
+            // Hauling: to the load, and with it in hand to where it goes;
+            // put there, or gone, the errand is done (D-128).
+            if dwarf.task == HAUL {
+                let item = errand.item.slot;
+                let lying = loose
+                    .iter()
+                    .find(|&&(load, ..)| load == item)
+                    .map(|&(_, at, _)| at);
+                if in_hand == Some(item) {
+                    errand.step = DELIVER;
+                    target = Destination {
+                        z: errand.z,
+                        ..Destination::to(errand.x, errand.y)
+                    };
+                } else if let Some((x, y, z)) = lying.filter(|_| errand.step == FETCH) {
+                    target = Destination {
+                        z,
+                        ..Destination::to(x, y)
+                    };
+                } else if errand.step == FETCH
+                    && packs.iter().any(|&pack| links.inside(pack).contains(&item))
+                {
+                    // A load out of its own pack, taken where it stands
+                    // (D-188).
+                    target = on_level(here);
+                } else {
+                    stop(&mut dwarf, &mut target, MINE);
+                    errand = Errand::default();
+                }
+            }
+            let buying = (dwarf.task == EAT || dwarf.task == BUY) && dwarf.price > 0;
+            let pick = my_pick.map_or(u32::MAX, |memory| memory.what.slot);
+            let pick_at = lying(my_pick);
+            let pick_near = (pick_at.is_some_and(|at| near(at, here)) && level_mate(my_pick))
+                || carried.contains(&pick);
+            let pick_far = pick_at.is_some() && !pick_near;
+            // What its body can bear more (D-107). Coins lying loose are
+            // the colony's, hauled to its coffer, not gathered (D-164).
+            let strength = Strength {
+                healths,
+                brawns: reading.brawn,
+                energies,
+                rests,
+            };
+            let carried_room = carry(&links, &strength, slot).map_or(u64::MAX, |most| {
+                most.saturating_sub(links.borne(slot, &weigh))
+            });
+            let pick_weight = if carried.contains(&pick) {
+                weigh(pick)
+            } else {
+                0
+            };
+            let pack = packs.first().copied();
+            let room_for = |kind: u32| {
+                pack.zip(pack.and_then(|pack| containers.get(pack)))
+                    .is_some_and(|(pack, words)| {
+                        let inside = links.inside(pack);
+                        inside.iter().any(|&thing| catalogue.is(thing, kind))
+                            || count(&inside) < Container::read(words).capacity
+                    })
+            };
+            // Food only once ripe (D-120).
+            let worth = |item: u32| {
+                catalogue.kind(item).is_some_and(|kind| {
+                    (wanted(kind) || keep_to_mend.contains(&kind)) && room_for(kind)
+                }) && (!food(item) || ripe(item))
+            };
+            // It gathers only what leaves it room to bear its pick, or
+            // food, should it weaken (D-108); and a body weakened past
+            // that lightens its pack of what it gathered, which it can
+            // always do, as from its pack to its hand weighs on it no more.
+            let spare = carried_room.saturating_sub(UNLOAD_ROOM);
+            let can_take = |stuff: u32| {
+                catalogue.kind(stuff).map_or(0, |kind| {
+                    spare
+                        .checked_div(catalogue.each(kind))
+                        .map_or(u32::MAX, |fit| u32::try_from(fit).unwrap_or(u32::MAX))
+                })
+            };
+            let near_stuff: Vec<u32> = known(&worth, LOOSE, Entity::NONE)
+                .into_iter()
+                .filter(|&(stuff, at)| near(at, here) && can_take(stuff) > 0)
+                .map(|(stuff, _)| stuff)
+                .collect();
+            let ballast: Vec<u32> = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter(|&thing| {
+                    !catalogue.is(thing, WATERSKIN)
+                        && !food(thing)
+                        && catalogue.digs(thing).is_none()
+                        // Blocks it fetched to build with it keeps (D-125),
+                        // and its coins it never drops (D-175).
+                        && !catalogue.is(thing, STONE_BLOCK)
+                        && !catalogue.is(thing, COIN)
+                })
+                .collect();
+            let hauling = dwarf.task == MINE
+                && worker.is_some()
+                && (!near_stuff.is_empty() || in_hand.is_some_and(worth));
+            // A miner that has lost its pick looks for it
+            // round where it last saw it: somewhere open there, picked
+            // anew each time it gets there.
+            let missing = lost_at(my_pick)
+                .filter(|_| in_hand != Some(pick))
+                .zip(my_pick.map(|memory| memory.z));
+            let search = missing
+                .filter(|_| dwarf.task == MINE && worker.is_some())
+                .map(|(last, z)| {
+                    let grid = ground.get(&z).map_or(grid, |ground| &ground.grid);
+                    // Heading for a spot it picked: an open one, not the
+                    // rock it was mining.
+                    let looking = target.set
+                        && grid.open(at_of(&target))
+                        && near(last, at_of(&target))
+                        && here != at_of(&target);
+                    if looking {
+                        at_of(&target)
+                    } else {
+                        let random = random_u32(seed, tick, slot, 1);
+                        let offset = |shift: u32| {
+                            i32::try_from((random >> shift).checked_rem(3).unwrap_or(1))
+                                .unwrap_or(0)
+                                .saturating_sub(1)
+                        };
+                        let spot = (
+                            last.0.saturating_add(offset(0)),
+                            last.1.saturating_add(offset(2)),
+                        );
+                        if grid.open(spot) { spot } else { last }
+                    }
+                })
+                .zip(missing.map(|(_, z)| z))
+                .map(|((x, y), z)| (x, y, z));
+            // What it must fetch first: a miner its pick.
+            let fetch = if dwarf.task == FEED {
+                None
+            } else if search.is_some() {
+                search
+            } else if dwarf.task == MINE && in_hand != Some(pick) && pick_far {
+                placed(my_pick, pick_at)
+            } else {
+                None
+            };
+            if let Some((x, y, z)) = fetch {
+                target = Destination {
+                    z,
+                    ..Destination::to(x, y)
+                };
+            }
+            let at = (target.x, target.y);
+            let taken = |tile: (i32, i32)| by_another(claims.get(&(tile.0, tile.1, level)), slot);
+            let mut opening: Option<Opening> = None;
+            // Work picks its own place: the nearest free rock, if the
+            // one it had is gone or it has none yet; a destination not set
+            // is no rock, though it reads as the corner of the cave.
+            let marked = marked_at;
+            // Rock another, first by slot, chose too it leaves to that one
+            // (D-133).
+            let shared_rock = claims
+                .get(&(at.0, at.1, level))
+                .is_some_and(|&(first, _)| first < slot);
+            let has_rock = target.set && order.contains(&at) && marked(at, level) && !shared_rock;
+            let gone = fetch.is_none() && dwarf.task == MINE && !has_rock;
+            if gone {
+                // The nearest free rock it can mine, of those `worth` it.
+                let dig = |worth: &dyn Fn((i32, i32)) -> bool| {
+                    let fits = |tile: (i32, i32), stand| {
+                        worth(tile) && inner(tile) && beside(tile, stand) && !taken(tile)
+                    };
+                    // The rock beside a tile that fits, first in the list.
+                    let beside_rock = |stand: (i32, i32)| {
+                        sides(stand)
+                            .into_iter()
+                            .filter_map(|tile| Some((order.get(&tile)?, tile)))
+                            .filter(|&(_, tile)| fits(tile, stand))
+                            .min()
+                            .map(|(_, tile)| tile)
+                    };
+                    grid.route(here, |stand| beside_rock(stand).is_some())
+                        .and_then(|(_, stand)| beside_rock(stand))
+                };
+                // Ore it can reach first, then any rock.
+                // With a plan, only rock it marks (D-125); and the opener
+                // opens the way the plan says before it mines.
+                let opening_first = planning && plan.open && Some(slot) == opener;
+                let found = may_mine(level, here)
+                    .then(|| {
+                        dig(&|tile| ore.contains(&tile) && marked(tile, level))
+                            .or_else(|| dig(&|tile| marked(tile, level)))
+                    })
+                    .flatten()
+                    .filter(|_| !opening_first);
+                target = found.map_or(Destination::default(), on_level);
+                let was = dwarf.act;
+                dwarf.act = ROCK;
+                if found.is_none() {
+                    // No rock it can reach on its level (D-116): it takes a
+                    // stair to a level with rock it can reach from there,
+                    // or one nearer the first; or, the colony's opener, it
+                    // opens a way to the level below, or else above.
+                    let rock_from = |z: i32, from: (i32, i32)| {
+                        ground
+                            .get(&z)
+                            .filter(|_| may_mine(z, from))
+                            .is_some_and(|other| {
+                                other
+                                    .grid
+                                    .route(from, |stand| {
+                                        sides(stand).into_iter().any(|tile| {
+                                            other.order.contains(&tile)
+                                                && inner(tile)
+                                                && marked(tile, z)
+                                        })
+                                    })
+                                    .is_some()
+                            })
+                    };
+                    let reach = |at: (i32, i32)| grid.route(here, |stand| stand == at).is_some();
+                    let ways: Vec<Spot> = stairs
+                        .iter()
+                        .filter_map(|&(x, y, z)| {
+                            // Down from a stair on its level, up from one on
+                            // the level above.
+                            let other = (z == level)
+                                .then(|| z.saturating_add(1))
+                                .or_else(|| (z.saturating_add(1) == level).then_some(z))?;
+                            reach((x, y)).then_some((x, y, other))
+                        })
+                        .collect();
+                    let way = ways.iter().copied().find(|&(x, y, z)| rock_from(z, (x, y)));
+                    let homeward = ways
+                        .iter()
+                        .copied()
+                        .find(|&(_, _, z)| z.saturating_abs() < level.saturating_abs());
+                    let below = level.saturating_add(1);
+                    let above = level.saturating_sub(1);
+                    // The opener, the plan's way further than the next
+                    // level, goes first to the level next to it, with a
+                    // stair's blocks fetched first (D-150).
+                    let toward =
+                        (Some(slot) == opener && planning && plan.open).then_some(plan.toward);
+                    let (further, onward) = onward(&ways, level, toward, blocks_held);
+                    // With a plan, a stair toward the nearest level with
+                    // rock marked to dig, however many levels away
+                    // (D-150).
+                    let nearest_marked = to_dig
+                        .iter()
+                        .map(|&(_, _, z)| z)
+                        .filter(|&z| z != level)
+                        .min_by_key(|&z| (z.abs_diff(level), z));
+                    let toward_marks = nearest_marked.and_then(|marked| {
+                        ways.iter()
+                            .copied()
+                            .find(|&(_, _, z)| (z > level) == (marked > level))
+                    });
+                    // The opener, opening the way, goes only toward it.
+                    let way = if opening_first {
+                        onward
+                    } else {
+                        way.or(toward_marks)
+                    };
+                    let opens = Some(slot) == opener
+                        && if planning {
+                            (plan.open && (plan.toward == below || plan.toward == above))
+                                || (further && onward.is_none())
+                        } else {
+                            rock_left(below) || rock_left(above)
+                        };
+                    if let Some((x, y, z)) = way {
+                        target = Destination {
+                            z,
+                            ..Destination::to(x, y)
+                        };
+                    } else if opens {
+                        // With a plan, toward the level it says (D-125).
+                        let up = if planning {
+                            plan.toward < level
+                        } else {
+                            !rock_left(below)
+                        };
+                        let rock_at = |z: i32, at: (i32, i32)| {
+                            ground
+                                .get(&z)
+                                .is_some_and(|other| other.order.contains(&at))
+                        };
+                        let air_at = |z: i32, at: (i32, i32)| {
+                            ground.get(&z).is_some_and(|other| other.air.contains(&at))
+                        };
+                        let stair_at = |z: i32, at: (i32, i32)| stairs.contains(&(at.0, at.1, z));
+                        // Not the foot of a stair from the level above,
+                        // where its way down would cut that stair off
+                        // (D-151).
+                        let spare = |at: (i32, i32)| {
+                            inner(at)
+                                && grid.open(at)
+                                && !bed_at.iter().any(|&(_, bed)| bed == at)
+                                && !stair_at(level, at)
+                                && !stair_at(above, at)
+                        };
+                        // Its makings: two blocks a stair, and two more for a
+                        // stool to stand on going up, fetched from the
+                        // mason's store.
+                        let stool = stool_carried.or(stool_lying);
+                        let twice = u32::from(up && stool.is_none()).saturating_add(1);
+                        let need = STAIR_BLOCKS.saturating_mul(twice);
+                        // Blocks in hand count: it has just fetched them (D-125).
+                        let short = need.saturating_sub(blocks_held);
+                        let store = workshops.get(&MASON).copied();
+                        let stored = store.and_then(|(store, _)| {
+                            links
+                                .inside(store)
+                                .into_iter()
+                                .find(|&thing| catalogue.is(thing, STONE_BLOCK))
+                        });
+                        let fetch_from = store.zip(stored).filter(|_| short > 0);
+                        if let Some(((_, (x, y)), stack)) = fetch_from {
+                            target = Destination::to(x, y);
+                            opening = Some(Opening::Fetch(stack, short));
+                        } else if short == 0 && (stool.is_some() || !up) {
+                            // The tile it opens: down, a floor with rock
+                            // below to channel, or one channelled to build
+                            // a stair on; up, one to stand on with rock
+                            // above, or the roof channelled above it.
+                            let fits = |at: (i32, i32)| {
+                                if up {
+                                    spare(at)
+                                        && (rock_at(above, at)
+                                            || (air_at(above, at) && !stair_at(above, at)))
+                                } else {
+                                    (spare(at) && rock_at(below, at))
+                                        || (air.contains(&at)
+                                            && !stair_at(level, at)
+                                            && !rock_at(below, at))
+                                }
+                            };
+                            let kept = (dwarf.wx, dwarf.wy);
+                            let kept = Some(kept).filter(|&at| was != ROCK && fits(at));
+                            let near_fit = |stand: (i32, i32)| {
+                                kept.map_or_else(
+                                    || {
+                                        (-1..=1)
+                                            .flat_map(|dy| (-1..=1).map(move |dx| (dx, dy)))
+                                            .map(|(dx, dy)| {
+                                                (
+                                                    stand.0.saturating_add(dx),
+                                                    stand.1.saturating_add(dy),
+                                                )
+                                            })
+                                            .find(|&at| at != stand && fits(at))
+                                    },
+                                    |at| (beside(at, stand) && at != stand).then_some(at),
+                                )
+                            };
+                            let chosen = if up {
+                                kept.or_else(|| grid.route(here, fits).map(|(_, at)| at))
+                                    .map(|at| (at, at))
+                            } else {
+                                grid.route(here, |stand| near_fit(stand).is_some())
+                                    .and_then(|(_, stand)| Some((near_fit(stand)?, stand)))
+                            };
+                            // No tile it can reach to open from, as in
+                            // the pocket at a stair's foot dug into rock:
+                            // it digs a landing, the first rock beside
+                            // the floor it can reach, marked or not, and
+                            // opens the way from there (D-202).
+                            if chosen.is_none() {
+                                let landing = |stand: (i32, i32)| {
+                                    sides(stand)
+                                        .into_iter()
+                                        .filter(|&tile| inner(tile) && !taken(tile))
+                                        .filter_map(|tile| Some((order.get(&tile)?, tile)))
+                                        .min()
+                                        .map(|(_, tile)| tile)
+                                };
+                                let dug = grid
+                                    .route(here, |stand| landing(stand).is_some())
+                                    .and_then(|(_, stand)| landing(stand));
+                                target = dug.map_or(target, on_level);
+                            }
+                            for (at, stand) in chosen.into_iter() {
+                                target = on_level(stand);
+                                (dwarf.wx, dwarf.wy) = at;
+                                if up {
+                                    dwarf.wz = above;
+                                    dwarf.act = if rock_at(above, at) { ROOF } else { STAIRS };
+                                    let set =
+                                        stool_lying.and_then(place_of) == Some((at.0, at.1, level));
+                                    if !set {
+                                        opening = stool_carried.map(Opening::Stool);
+                                    }
+                                } else {
+                                    dwarf.wz = level;
+                                    dwarf.act = if air.contains(&at) { STAIRS } else { FLOOR };
+                                }
+                            }
+                        }
+                    } else if let Some((x, y, z)) = homeward.filter(|_| Some(slot) == opener) {
+                        target = Destination {
+                            z,
+                            ..Destination::to(x, y)
+                        };
+                    }
+                }
+            }
+            // A builder short of blocks fetches them from the mason's store
+            // (D-125), or where they lie (D-172).
+            let short = marks
+                .iter()
+                .find(|&&(mark, _, _)| mark == dwarf.aid.slot)
+                .map_or(0, |(_, mark, _)| short_for(mark));
+            let source = block_source(short)
+                .filter(|&(_, tile)| target.set && target.z == 0 && at_of(&target) == tile);
+            if dwarf.task == BUILD && short > 0 {
+                opening = source.map(|(stack, _)| Opening::Fetch(stack, short));
+            }
+            let at = (target.x, target.y);
+            let at_stall =
+                target.set && target.z == 0 && stall.is_some_and(|stall| stall.tile == at);
+            let arrived = target.set
+                && target.z == level
+                && (reached(grid, here, at) || (seller.is_some() && near(here, at)));
+            // The workshop it is headed for, whose store it takes from.
+            let store_at = workshops
+                .values()
+                .find(|&&(_, tile)| target.set && target.z == 0 && tile == at)
+                .map(|&(store, _)| store);
+            let put = |item: u32, into: Entity| Grip {
+                act: PUT,
+                item: thing(item),
+                into,
+                count: 0,
+            };
+            let take = |item: Entity| Grip {
+                act: TAKE,
+                item,
+                into: Entity::NONE,
+                count: 0,
+            };
+            // Of a stack, only `count`.
+            let only = |count, grip: Grip| Grip { count, ..grip };
+            let down = |item: u32| put(item, Entity::NONE);
+            // What the working hand does next.
+            // What the working hand does next: what the first of the
+            // colony's habits that holds says (D-117), by what it senses of
+            // itself, what the hand holds, and what each thing a habit
+            // names is.
+            let fetching = match opening.filter(|_| arrived) {
+                Some(Opening::Fetch(stack, count)) => Some((stack, count)),
+                _ => None,
+            };
+            let stool_to_set = match opening.filter(|_| arrived) {
+                Some(Opening::Stool(stool)) => Some(stool),
+                _ => None,
+            };
+            for (sensor, value) in [
+                (sensors::TASK, many(dwarf.task)),
+                (sensors::ARRIVED, so(arrived)),
+                (sensors::BUYING, so(buying)),
+                (sensors::PAID, many(dwarf.paid)),
+                (sensors::AGREED, many(dwarf.price)),
+                (sensors::PICK_NEAR, so(pick_near)),
+                (sensors::PICK_FAR, so(pick_far)),
+                (sensors::AT_STALL, so(at_stall)),
+                // Its room as if it did not carry its pick, the room it
+                // keeps for it: whether it holds the pick or has put it down
+                // to unload, it is as burdened, so it does not put the pick
+                // down and take it up again by turns.
+                (
+                    sensors::CARRY_ROOM,
+                    i32::try_from(carried_room.saturating_add(pick_weight)).unwrap_or(i32::MAX),
+                ),
+                (
+                    sensors::BALLAST,
+                    many(u32::try_from(ballast.len()).unwrap_or(u32::MAX)),
+                ),
+                (sensors::BODY_WATER, many(body.amount)),
+                (sensors::BODY_WATER_MOST, many(body.most)),
+                (
+                    sensors::SKIN_WATER,
+                    many(skin.map_or(0, |skin| water_of(skin).amount)),
+                ),
+                (sensors::EATING, so(eating.is_some())),
+                (sensors::MOUTH_FREE, so(in_mouth.is_none())),
+                (
+                    sensors::BESIDE_PATIENT,
+                    so(patient_at.is_some_and(|at| near(at, here))),
+                ),
+                (sensors::HAULING, so(hauling)),
+                (sensors::FETCHING, so(fetching.is_some())),
+                (sensors::SETTING_STOOL, so(stool_to_set.is_some())),
+                (
+                    sensors::CAN_TAKE,
+                    many(near_stuff.first().map_or(0, |&stuff| can_take(stuff))),
+                ),
+                (
+                    sensors::FETCH_COUNT,
+                    many(fetching.map_or(0, |(_, count)| count)),
+                ),
+                (sensors::AT_STORE, so(store_at.is_some())),
+                (sensors::DELIVERING, so(errand.step == DELIVER)),
+                (sensors::TO_STORE, so(errand.into != Entity::NONE)),
+                (
+                    sensors::BLOCK_IN_HAND,
+                    so(in_hand.is_some_and(|item| catalogue.is(item, STONE_BLOCK))),
+                ),
+                (sensors::WARES, many(ware_worth)),
+                (
+                    sensors::OWED_ME,
+                    many(if dwarf.task == SELL { dwarf.paid } else { 0 }),
+                ),
+                (sensors::GOODS_OWED, so(goods_owed)),
+                (sensors::BELT_ROOM, so(belt_room)),
+                (sensors::AT_COFFER, so(at_coffer)),
+                (sensors::BESIDE_PAYEE, so(beside_payee)),
+                (sensors::COIN_IN_HAND, so(coin(in_hand).is_some())),
+                (sensors::DRESSING, so(dressing)),
+            ] {
+                sense(&mut senses, sensor, value);
+            }
+            policy.make_sense(&mut senses, &settings);
+            // Of what lies on a tile, the juiciest, then the first (D-153).
+            let lying_at = |tile: (i32, i32)| {
+                mushrooms
+                    .iter()
+                    .filter(|(_, mushroom)| *mushroom == tile)
+                    .max_by_key(|&&(mushroom, _)| (juice(mushroom), std::cmp::Reverse(mushroom)))
+                    .map(|&(mushroom, _)| mushroom)
+            };
+            let object = |object: u32| -> Option<Entity> {
+                let slot = match object {
+                    objects::MOUTH => mouth,
+                    objects::PATIENT_MOUTH => patient_mouth,
+                    objects::TILL => return Some(till),
+                    objects::PURSE => return Some(purse_entity),
+                    objects::PACK => pack,
+                    objects::MUSHROOM_HERE => lying_at(here),
+                    objects::MUSHROOM_TARGET => lying_at(at),
+                    objects::BALLAST => ballast.first().copied(),
+                    objects::WALLET => open.first().copied(),
+                    objects::SELLER_PURSE => seller_purse,
+                    objects::GOODS => goods,
+                    objects::SELLER_PACK => seller_pack,
+                    objects::NEAREST_STUFF => near_stuff.first().copied(),
+                    objects::STORE_BLOCKS => fetching.map(|(stack, _)| stack),
+                    objects::STOOL => stool_to_set,
+                    objects::PICK => Some(pick),
+                    objects::POOL_TARGET => pools
+                        .iter()
+                        .find(|(_, tile)| *tile == (at.0, at.1, target.z))
+                        .map(|&(pool, _)| pool),
+                    objects::SKIN => skin,
+                    // What it came to the store for.
+                    objects::STORE_FOOD => {
+                        store_at
+                            .map(|store| links.inside(store))
+                            .and_then(|inside| {
+                                inside.contains(&dwarf.aid.slot).then_some(dwarf.aid.slot)
+                            })
+                    }
+                    objects::WARE => wares.first().copied(),
+                    objects::BED => bed_carried,
+                    objects::LOAD => Some(errand.item.slot),
+                    objects::LOAD_STORE => Some(errand.into.slot),
+                    objects::BELT => belt,
+                    objects::PACK_FOOD => pack_food.first().copied(),
+                    objects::PACK_DRINK => pack_drink.first().copied(),
+                    objects::COFFER => coffer.map(|(coffer, _)| coffer),
+                    objects::COFFER_COINS => coffer_coins,
+                    objects::PAYEE_PURSE => payee_purse,
+                    objects::GARB => to_wear,
+                    objects::BODY => Some(slot),
+                    objects::CHEST => (dwarf.task == STORE).then_some(dwarf.aid.slot),
+                    objects::KEEPSAKE => keepsakes.first().copied(),
+                    objects::LOOT => (dwarf.task == STEAL).then_some(dwarf.aid.slot),
+                    objects::MASON_STORE => workshops.get(&MASON).map(|&(store, _)| store),
+                    objects::PACK_BLOCKS => pack_blocks,
+                    // The puddle where it is going, and the earth (D-219).
+                    objects::PUDDLE_TARGET => puddles
+                        .iter()
+                        .find(|(_, tile)| *tile == (at.0, at.1, target.z))
+                        .map(|&(puddle, _)| puddle),
+                    objects::EARTH => earth,
+                    _ => None,
+                };
+                slot.map(thing)
+            };
+            let holding = |holding: u32, held: Option<u32>| match holding {
+                holdings::ALWAYS => true,
+                holdings::EMPTY => held.is_none(),
+                holdings::COIN => held.is_some_and(|item| catalogue.is(item, COIN)),
+                holdings::EDIBLE => held.is_some_and(food),
+                holdings::PICK => held == Some(pick),
+                holdings::GATHERED => held.is_some_and(worth),
+                holdings::BLOCK => held.is_some_and(|held| catalogue.is(held, STONE_BLOCK)),
+                holdings::WARE => held.is_some_and(|held| fetches(held) > 0 && !uses(held)),
+                holdings::BED => held.is_some_and(bed_thing),
+                holdings::LOAD => held == Some(errand.item.slot),
+                holdings::BOUGHT => dwarf.task == BUY && held == Some(dwarf.aid.slot),
+                holdings::GOODS => held.is_some() && held == goods,
+                holdings::GARB => held.is_some() && held == garb_in_hand,
+                holdings::KEEPSAKE => held.is_some_and(keepsake),
+                holdings::LOOT => dwarf.task == STEAL && held == Some(dwarf.aid.slot),
+                // A hand tool: a pick, or a tool a workshop is worked with
+                // (D-151).
+                holdings::TOOL => held.is_some_and(|held| {
+                    catalogue.digs(held).is_some()
+                        || catalogue
+                            .kind(held)
+                            .is_some_and(|kind| does(reading.tool, kind).is_some())
+                }),
+                _ => held.is_some(),
+            };
+            let nowhere = Place::NOWHERE.senses;
+            let holds = |expr| policy.holds(expr, &senses, &nowhere, &settings);
+            // Each part follows the first of its habits that holds (D-117):
+            // a hand grips, the mouth and the skin drink, the body lies
+            // down; a hand with no habit, or no branch of it, rests.
+            let actors = [
+                (parts::WORKER, worker),
+                (parts::MOUTH, Some(slot)),
+                (parts::SKIN, skin),
+                (parts::BODY, Some(slot)),
+                (parts::MOP, mop),
+                (parts::FEET, wet_feet),
+            ];
+            for (part, actor) in actors
+                .into_iter()
+                .filter_map(|(part, actor)| Some((part, actor?)))
+            {
+                let hand = part == parts::WORKER;
+                let held = links.held_by(actor).filter(|_| hand);
+                let habit = policy
+                    .habits
+                    .iter()
+                    .find(|(habit, _)| habit.part == part && holds(habit.when));
+                let branch = habit.and_then(|(_, branches)| {
+                    branches
+                        .iter()
+                        .find(|branch| holding(branch.holding, held) && holds(branch.when))
+                });
+                let act = branch.map_or(acts::IDLE, |branch| branch.act);
+                let target = branch.and_then(|branch| object(branch.object));
+                let grip = match (act, held, target) {
+                    (acts::DOWN, Some(held), _) => down(held),
+                    (acts::PUT, Some(held), Some(into)) => put(held, into),
+                    (acts::TAKE, _, Some(item)) => take(item),
+                    _ => IDLE,
+                };
+                let count = branch.map_or(policy::NONE, |branch| branch.count);
+                let grip = if count == policy::NONE {
+                    grip
+                } else {
+                    let count = policy.value(count, &senses, &nowhere, &settings);
+                    only(u32::try_from(count).unwrap_or(0), grip)
+                };
+                match act {
+                    // Its hand held out for a meal, it is served.
+                    acts::HOLD_OUT if dwarf.task == SELL => out.sellers.push((actor, dwarf.paid)),
+                    acts::HOLD_OUT => out
+                        .buyers
+                        .push((actor, (dwarf.task == BUY).then_some(dwarf.aid.slot))),
+                    acts::DRINK => out.drinking.extend(target.map(|from| (actor, from))),
+                    acts::LIE => out.lying.push(actor),
+                    // Poured out, onto the floor under it, or into what the
+                    // habit names (D-219).
+                    acts::POUR => {
+                        let floor = branch.is_some_and(|branch| branch.object == objects::FLOOR);
+                        let into = if floor { Some(Entity::NONE) } else { target };
+                        out.pouring
+                            .extend(into.map(|into| (actor, Pour { into, floor })));
+                    }
+                    // How wet a floor it steps round, as the habit counts
+                    // (D-220).
+                    acts::SHUN => {
+                        out.wary = Some(Wary {
+                            wet: u32::try_from(branch.map_or(0, |branch| {
+                                policy.value(branch.count, &senses, &nowhere, &settings)
+                            }))
+                            .unwrap_or(0),
+                        });
+                    }
+                    _ => {}
+                }
+                if hand {
+                    out.asked.push((actor, grip));
+                }
+                if part == parts::WORKER {
+                    thought.habit = habit.map_or(u32::MAX, |(habit, _)| habit.number);
+                }
+            }
+            // Its other hands rest.
+            out.asked.extend(
+                its_hands
+                    .iter()
+                    .filter(|&&hand| Some(hand) != worker)
+                    .map(|&hand| (hand, IDLE)),
+            );
+            out.thought = Some(thought);
+            dwarf.working = match dwarf.task {
+                EAT => eating.is_some(),
+                CHAT => friend_at.is_some_and(|(at, z)| z == level && near(at, here)),
+                DIRECT | TRY => beside_charge,
+                // With no pick at all, it digs with its bare hands (D-142).
+                MINE => {
+                    arrived
+                        && (dwarf.act == STAIRS
+                            || in_hand == Some(pick)
+                            || (my_pick.is_none() && in_hand.is_none()))
+                        && opening.is_none()
+                        && !hauling
+                        && fetch.is_none()
+                }
+                _ => arrived,
+            };
+            out.paid_for = seller
+                .filter(|_| dwarf.task == DEAL && (dwarf.price > 0 || goods.is_some()))
+                .filter(|_| arrived && dwarf.paid >= dwarf.price && goods_given)
+                .and(ware_into)
+                .map(|into| (carrier, dwarf.aid.slot, into));
+            out.tending = worker
+                .filter(|_| {
+                    trades::holds(role_of(slot), roles::TRADER)
+                        && dwarf.task == TEND
+                        && dwarf.working
+                })
+                .map(|hand| (hand, pick));
+            dwarf.write(value);
+            target.write(target_words);
+            out.dwarf = value.to_vec();
+            out.target = target_words.to_vec();
+            out.errand = Some(errand);
+            Some(out)
+        };
+        let outcomes = side_by_side(&jobs, |(slot, value)| one(*slot, value.clone()));
+        for out in outcomes.into_iter().flatten() {
+            let slot = out.slot;
+            let put = |column: &mut WriteColumn<'_>, words: &[u32]| {
+                value_mut(column, slot)
+                    .filter(|_| !words.is_empty())
+                    .into_iter()
+                    .for_each(|value| value.copy_from_slice(words));
+            };
+            put(dwarves, &out.dwarf);
+            put(destinations, &out.target);
+            if let Some(errand) = out.errand {
+                value_mut(errands, slot)
+                    .into_iter()
+                    .for_each(|words| errand.write(words));
+            }
+            if let (Some(intents), Some(intent)) = (intents.as_deref_mut(), out.intent) {
+                value_mut(intents, slot)
+                    .into_iter()
+                    .for_each(|words| intent.write(words));
+            }
+            asked.extend(out.asked);
+            buyers.extend(out.buyers);
+            tending.extend(out.tending.map(|(hand, pick)| (slot, hand, pick)));
+            handing.extend(out.paid_for);
+            if let (Some(barters), Some(barter)) = (barters.as_deref_mut(), out.barter) {
+                value_mut(barters, slot)
+                    .into_iter()
+                    .for_each(|words| barter.write(words));
+            }
+            sellers.extend(out.sellers);
+            drinking.extend(out.drinking);
+            pouring.extend(out.pouring);
+            waries_now.extend(out.wary.map(|wary| (slot, wary)));
+            lying_down.extend(out.lying);
+            thoughts.extend(out.thought.map(|thought| (slot, thought)));
+        }
+        // Thinking, that is all (D-131).
+        if intents.is_some() {
+            return Ok(Vec::new());
+        }
+        // What the colony asks of each role's hands (D-152), and how long
+        // each job of a role finished last tick took, from its first work,
+        // for the colony to learn a job's time, on average (D-153).
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let crafted = entries(reading.crafting)
+            .map(|(_, words)| Crafting::read(words))
+            .map(|job| (job.job, job.done, job.took));
+        let dug = entries(reading.toil)
+            .map(|(_, words)| Toil::read(words))
+            .map(|toil| (roles::MINER, toil.done, toil.took));
+        let mut finished: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (role, _, took) in crafted
+            .chain(dug)
+            .filter(|&(_, done, took)| done == now && took > 0)
+        {
+            finished.entry(role).or_default().push(took);
+        }
+        for (_, words) in callings.into_iter().flat_map(WriteColumn::entries) {
+            let mut calling = Calling::read(words);
+            (calling.work, calling.shops) = calls.get(&calling.role).copied().unwrap_or((0, 0));
+            for &took in finished.get(&calling.role).into_iter().flatten() {
+                calling.time = trades::learned(calling.time, calling.jobs, took);
+                calling.jobs = calling.jobs.saturating_add(1);
+            }
+            calling.write(words);
+        }
+        // The trader serves the first dwarf that has paid: takes a meal
+        // from the larder, then hands it over; and pays the first that has
+        // sold it something from its till (D-121).
+        let larder = stall.map_or(Entity::NONE, |stall| stall.market.larder);
+        let till_coins = links
+            .inside(till.slot)
+            .into_iter()
+            .find(|&stack| coin(Some(stack)).is_some());
+        // Who serves: a trader that is no dwarf, with its first hand; and
+        // each dwarf keeping the stall, with the hand it serves with, which
+        // serves before any habit of its own (D-138).
+        let hired = keepers
+            .iter()
+            .filter(|&&keeper| reading.role.get(keeper).is_none())
+            .filter_map(|&keeper| Some((keeper, hands_of(keeper).first().copied()?, u32::MAX)));
+        let mut served: Vec<(u32, Grip)> = Vec::new();
+        for (trader, hand, pick) in hired.chain(tending.iter().copied()) {
+            // The meals it has seen in its larder.
+            let stocked: Vec<u32> = minds
+                .get(&trader)
+                .into_iter()
+                .flatten()
+                .filter(|memory| memory.how == INSIDE && memory.by == larder && !memory.gone)
+                .map(|memory| memory.what.slot)
+                .collect();
+            let held = links
+                .held_by(hand)
+                .map(|item| (item, catalogue.kind(item).unwrap_or(u32::MAX)));
+            let counter = Counter {
+                buyer: buyers.first().copied(),
+                seller: sellers.first().copied(),
+                stocked: stocked.first().copied(),
+                till,
+                coins: till_coins,
+            };
+            // Its own pick, still in hand, set down first, lest it sell it.
+            let grip = match held {
+                Some((item, _)) if item == pick => Grip {
+                    act: PUT,
+                    item: thing(item),
+                    into: Entity::NONE,
+                    count: 0,
+                },
+                _ => serving(held, counter, thing),
+            };
+            served.push((hand, grip));
+        }
+        // Each seller paid in full hands the thing over: out of its pack,
+        // into the buyer's, setting down what its hand held first (D-139);
+        // with the hand that holds it, if one does, as hands are alike
+        // (D-174, D-179).
+        let sellers = handing.iter().filter_map(|&(seller, item, pack)| {
+            let hand = choice::handing_hand(&hands_of(seller), |hand| links.held_by(hand), item)?;
+            Some((hand, item, pack))
+        });
+        for (hand, item, pack) in sellers {
+            let grip = match links.held_by(hand) {
+                Some(held) if held == item => Grip {
+                    act: PUT,
+                    item: thing(item),
+                    into: thing(pack),
+                    count: 0,
+                },
+                Some(held) => Grip {
+                    act: PUT,
+                    item: thing(held),
+                    into: Entity::NONE,
+                    count: 0,
+                },
+                None => Grip {
+                    act: TAKE,
+                    item: thing(item),
+                    into: Entity::NONE,
+                    count: 0,
+                },
+            };
+            served.push((hand, grip));
+        }
+        asked.splice(0..0, served);
+        // What each was asked first, looked up by slot rather than sought
+        // in a list (D-136).
+        fn first<T: Copy>(pairs: &[(u32, T)]) -> BTreeMap<u32, T> {
+            let mut first = BTreeMap::new();
+            for &(slot, value) in pairs {
+                first.entry(slot).or_insert(value);
+            }
+            first
+        }
+        let (drinking, thoughts, asked) = (first(&drinking), first(&thoughts), first(&asked));
+        let lying_down: BTreeSet<u32> = lying_down.into_iter().collect();
+        for (slot, value) in drinks.entries() {
+            let from = drinking.get(&slot).copied().unwrap_or(Entity::NONE);
+            Drink { from }.write(value);
+        }
+        // What each thing pours out (D-219), and how wary each steps
+        // (D-220): given to one that has none yet.
+        let pouring = first(&pouring);
+        let mut given = Vec::new();
+        pours.into_iter().for_each(|pours| {
+            let had: BTreeSet<u32> = pours.entries().map(|(slot, _)| slot).collect();
+            for (slot, value) in pours.entries() {
+                pouring
+                    .get(&slot)
+                    .copied()
+                    .unwrap_or(Pour {
+                        into: Entity::NONE,
+                        floor: false,
+                    })
+                    .write(value);
+            }
+            given.extend(pouring.iter().filter(|&(slot, _)| !had.contains(slot)).map(
+                |(&slot, pour)| PluginCommand::Insert {
+                    entity: thing(slot),
+                    write: TasksWrites::pour,
+                    value: pour.to_words(),
+                },
+            ));
+        });
+        waries.into_iter().for_each(|waries| {
+            let had: BTreeSet<u32> = waries.entries().map(|(slot, _)| slot).collect();
+            for (slot, value) in waries.entries() {
+                if let Some(wary) = waries_now.get(&slot) {
+                    wary.write(value);
+                }
+            }
+            given.extend(
+                waries_now
+                    .iter()
+                    .filter(|&(slot, _)| !had.contains(slot))
+                    .map(|(&slot, wary)| PluginCommand::Insert {
+                        entity: thing(slot),
+                        write: TasksWrites::wary,
+                        value: wary.to_words(),
+                    }),
+            );
+        });
+        for (slot, value) in thoughts_out.entries() {
+            if let Some(thought) = thoughts.get(&slot) {
+                thought.write(value);
+            }
+        }
+        for (slot, value) in lies.entries() {
+            Lie {
+                down: lying_down.contains(&slot),
+            }
+            .write(value);
+        }
+        for (hand, value) in grips.entries() {
+            asked.get(&hand).copied().unwrap_or(IDLE).write(value);
+        }
+        Ok(given)
+    }
+}
+
+/// What one dwarf's mind came to (D-133), applied after every dwarf's
+/// has been worked out: its own new values, what it chose, if thinking,
+/// and what it asks of its hands, its body and the trader.
+#[derive(Default)]
+pub(crate) struct Outcome {
+    slot: u32,
+    dwarf: Vec<u32>,
+    target: Vec<u32>,
+    errand: Option<Errand>,
+    intent: Option<Intent>,
+    asked: Vec<(u32, Grip)>,
+    buyers: Vec<(u32, Option<u32>)>,
+    /// The hand it serves at the stall with, keeping it, and its pick
+    /// (D-138).
+    tending: Option<(u32, u32)>,
+    /// What it would trade (D-139).
+    barter: Option<Barter>,
+    /// A deal paid in full beside its seller: the seller, the thing, and
+    /// the pack it goes into (D-139).
+    paid_for: Option<(u32, u32, u32)>,
+    sellers: Vec<(u32, u32)>,
+    drinking: Vec<(u32, Entity)>,
+    lying: Vec<u32>,
+    thought: Option<Thought>,
+    /// What it asks its mop or its feet to pour out (D-219), and how
+    /// wary it steps (D-220).
+    pouring: Vec<(u32, Pour)>,
+    wary: Option<Wary>,
+}
+
+/// Spreads what is worth working (D-115, D-137): each kind `kinds` names
+/// and each recipe of `queue` takes is wanted, and each recipe that is
+/// `kept_for` what it makes, when that is wanted, is worth working in
+/// turn; into `found`, with what `known` has found already left out.
+fn spread(
+    recipes: &[Recipe],
+    made_by: &BTreeMap<u32, Vec<usize>>,
+    kept_for: &impl Fn(usize) -> bool,
+    known: &(BTreeSet<usize>, BTreeSet<u32>),
+    found: &mut (BTreeSet<usize>, BTreeSet<u32>),
+    mut queue: Vec<usize>,
+    kinds: Vec<u32>,
+) {
+    let mut kinds = kinds;
+    loop {
+        for kind in kinds.drain(..) {
+            if known.1.contains(&kind) || !found.1.insert(kind) {
+                continue;
+            }
+            for &maker in made_by.get(&kind).into_iter().flatten() {
+                if kept_for(maker) && !known.0.contains(&maker) && found.0.insert(maker) {
+                    queue.push(maker);
+                }
+            }
+        }
+        let Some(at) = queue.pop() else {
+            break;
+        };
+        kinds.extend(makings(&recipes[at]).into_iter().map(|(kind, _)| kind));
+    }
+}

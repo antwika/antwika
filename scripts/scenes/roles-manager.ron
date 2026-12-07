@@ -1,0 +1,15 @@
+// Six dwarves in a hall by the mason's bench, all miners and the first
+// their manager, with what the colony asks of each role (D-152).
+(
+    about: "Six dwarves in a hall by the mason's bench, all miners and the first their manager.",
+    map: [
+        "#########",
+        "#W......#",
+        "#.dddddd#",
+        "#.......#",
+        "#########",
+    ],
+    dwarves: [(role: ["miner", "manager"]), (role: "miner"), (role: "miner"), (role: "miner"), (role: "miner"), (role: "miner")],
+    workshops: [2],
+    callings: 1,
+)

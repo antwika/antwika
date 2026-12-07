@@ -1,0 +1,9 @@
+// A theft seen (D-170), on an entity of its own: the `thief`, the
+// `victim` whose thing it took, the `thing` and what it was `worth`, and
+// how many saw it, `seen`. The judge tries the thief, and the crime is
+// done with: the thief pays the victim the thing's worth, and the colony
+// the fine.
+(name: "Crime", version: 1, fields: [
+    (name: "thief", kind: Entity), (name: "victim", kind: Entity), (name: "thing", kind: Entity),
+    (name: "worth", kind: U32), (name: "seen", kind: U32),
+])

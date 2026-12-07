@@ -1,0 +1,11 @@
+// A hungry dwarf four tiles from the stall, no mushroom about, that minds
+// no price.
+(
+    about: "A hungry dwarf four tiles from the stall, no mushroom about, that minds no price.",
+    map: [
+        "#######",
+        "#M...d#",
+        "#######",
+    ],
+    dwarves: [(needs: (0, 2400, 0), temper: (150, 400, 0, 700))],
+)

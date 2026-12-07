@@ -1,0 +1,1638 @@
+//! Crafting (D-115): a dwarf the tasks set to crafting, at the workshop
+//! of its recipe, works there; when it has worked as long as the recipe
+//! says, the things it takes are taken from the stack in the pack it
+//! wears, and the thing it makes is put in that pack, if the recipe
+//! keeps it, or in the workshop's store. `tasks` decides; `craft` does
+//! it, and keeps how far each dwarf has worked.
+//!
+//! Only `grasp` writes a Stack (D-106), so `craft` takes from one by
+//! forgetting it and making the rest anew where it was, and makes a
+//! thing new; `grasp` merges them with their kind where they go. Food it
+//! makes holds the energy of what it was made of, and grows to its own
+//! from the earth (D-120), so energy is kept (D-79); since `energy` may
+//! move a thing's energy in the same tick, a dwarf finishes with food
+//! only once it is settled: full, and not due to rot.
+//!
+//! A recipe takes up to three kinds of things and yields one or more of
+//! what it makes (D-137); a dwarf works at a recipe at the pace of the
+//! best tool it carries for that workshop, its bare hands a hundred
+//! hundredths; and what it makes that is decor it sets down where it
+//! stands, to be seen. A recipe that mends takes the thing it mends, worn
+//! half through, from what the dwarf holds or carries, and makes it anew
+//! (D-142).
+//!
+//! A recipe that takes apart (D-163) takes a thing from the dwarf's pack
+//! or the workshop's store, of a kind that stacks as a recipe takes any,
+//! else the most worn there but the best tool it carries for its work,
+//! and sets down where it works the parts and leftovers it gives, a part
+//! that wears as worn as the thing, and more, or not at all. A thing made
+//! of worn parts is made as worn as the most worn (D-163). The water a
+//! thing taken apart holds spills where it works, a puddle on the floor
+//! (D-216): it takes one apart only while its water is still, nothing
+//! drinking from it nor filling it nor pouring it out this tick, so that
+//! the puddle holds what the thing held.
+//!
+//! A thing of a kind that soaks is made dry, holding at most what its
+//! kind soaks up: boots, worn on the feet, a Sole that grips as its kind
+//! says (D-218); a mop, sent to drink up a puddle and to pour out where it
+//! is wrung (D-219).
+//!
+//! A dwarf the tasks set to building, beside a workshop's site of the
+//! plan, builds there likewise (D-125): when it has worked long enough,
+//! with nobody standing on the site nor another beside it (D-197), the
+//! stone blocks it takes from its pack become the workshop.
+
+use super::*;
+
+/// The craft kernel. Settings: `knack` and `fumble`, the pace, in
+/// hundredths, of a dwarf at the trade it was born to and at the one it
+/// fumbles: a mason building, a woodcutter felling, a crafter at its
+/// recipe's (D-162).
+pub struct Craft;
+
+/// Its work at a job begun at `now`, if it had none yet (D-153).
+fn begin(craft: &mut Crafting, now: u32) {
+    if craft.progress == 0 {
+        craft.began = now;
+    }
+}
+
+/// A job of `role` finished at `now`: how long it took from the first
+/// work, noted for the tick after (D-153), and the work started over.
+fn finish(craft: &mut Crafting, role: u32, now: u32) {
+    craft.took = now.wrapping_sub(craft.began).saturating_add(1);
+    craft.done = now.wrapping_add(1);
+    craft.job = role;
+    craft.progress = 0;
+}
+
+antwika_abi::reads! {
+    /// The components `craft` reads.
+    pub struct CraftReads {
+        dwarf: crate::Mind,
+        recipe: crate::Recipe,
+        workshop: crate::Workshop,
+        attached: crate::Attached,
+        stack: crate::Stack,
+        container: crate::Container,
+        kind: crate::Kind,
+        edible: crate::Edible,
+        digs: crate::Digs,
+        energy: crate::Energy,
+        rots: crate::Rots,
+        grow: crate::Grow,
+        mark: crate::Mark,
+        tile: crate::Tile,
+        walker: crate::Walker,
+        blueprint: crate::Blueprint,
+        tool: crate::Tool,
+        decor: crate::Decor,
+        wear: crate::Wear,
+        wears: crate::Wears,
+        tree: crate::Tree,
+        water: crate::Water,
+        draught: crate::Draught,
+        timber: crate::Timber,
+        nature: crate::Nature,
+        bed: crate::Bed,
+        holds: crate::Holds,
+        coffer: crate::Coffer,
+        soaks: crate::Soaks,
+        drink: crate::Drink,
+        pour: crate::Pour,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `craft` writes, and those it spawns with.
+    pub struct CraftWrites {
+        crafting: crate::Crafting,
+    }
+    spawns {
+        stack: crate::Stack,
+        attached: crate::Attached,
+        tile: crate::Tile,
+        position: crate::Position,
+        energy: crate::Energy,
+        grow: crate::Grow,
+        workshop: crate::Workshop,
+        container: crate::Container,
+        solid: crate::Solid,
+        bed: crate::Bed,
+        note: crate::Note,
+        pool: crate::Pool,
+        offer: crate::Offer,
+        water: crate::Water,
+        seep: crate::Seep,
+        fill: crate::Fill,
+        wear: crate::Wear,
+        owner: crate::Owner,
+        door: crate::Door,
+        wall: crate::Wall,
+        puddle: crate::Puddle,
+        sole: crate::Sole,
+        drink: crate::Drink,
+        pour: crate::Pour,
+    }
+}
+
+/// `command`, a thing spawned, owned by `by`, if anyone (D-164).
+fn owned_by(command: PluginCommand, by: Option<Entity>) -> PluginCommand {
+    match (command, by) {
+        (PluginCommand::Spawn(mut parts), Some(by)) => {
+            parts.push((CraftWrites::owner, Owner { by }.to_words()));
+            PluginCommand::Spawn(parts)
+        }
+        (other, _) => other,
+    }
+}
+
+/// Whether what `recipe` makes, a dwarf makes for itself (D-164): a
+/// thing it keeps, not of a stack, as materials are, nor a bed, which is
+/// the colony's to set down.
+pub(crate) fn for_itself(recipe: &Recipe, bed: bool, stacks: bool) -> bool {
+    recipe.keeps && !bed && !stacks
+}
+
+/// `command`, a thing spawned, worn `used`, if it is at all (D-163).
+fn worn_as(command: PluginCommand, used: u32) -> PluginCommand {
+    match command {
+        PluginCommand::Spawn(mut parts) if used > 0 => {
+            parts.push((CraftWrites::wear, Wear { used }.to_words()));
+            PluginCommand::Spawn(parts)
+        }
+        other => other,
+    }
+}
+
+/// The pack `body` wears, and the stack in it of the kind `kind`
+/// holding at least `count`: its slot and how many it holds.
+pub(crate) fn supply(
+    links: &Links,
+    stacks: ColumnRef<'_>,
+    containers: ColumnRef<'_>,
+    body: u32,
+    kind: u32,
+    count: u32,
+) -> Option<(u32, u32, u32)> {
+    links
+        .worn(body)
+        .into_iter()
+        .filter(|&pack| containers.get(pack).is_some())
+        .find_map(|pack| stock(links, stacks, pack, kind, count))
+}
+
+/// Stacks of the kind `kind` in `containers`, in turn, as many as hold
+/// `count` together: each its container, its slot and how many it holds;
+/// none, if they hold fewer (D-145).
+pub(crate) fn gather(
+    links: &Links,
+    stacks: ColumnRef<'_>,
+    containers: &[u32],
+    kind: u32,
+    count: u32,
+) -> Option<Vec<(u32, u32, u32)>> {
+    let mut found = Vec::new();
+    let mut held = 0_u32;
+    for &container in containers {
+        let inside = links.inside(container).into_iter();
+        for (thing, stack) in
+            inside.filter_map(|thing| Some((thing, Stack::read(stacks.get(thing)?))))
+        {
+            if stack.kind != kind || held >= count {
+                continue;
+            }
+            held = held.saturating_add(stack.count);
+            found.push((container, thing, stack.count));
+        }
+    }
+    (held >= count && count > 0).then_some(found)
+}
+
+/// The stack in `container` of the kind `kind` holding at least `count`:
+/// the container, its slot and how many it holds.
+pub(crate) fn stock(
+    links: &Links,
+    stacks: ColumnRef<'_>,
+    container: u32,
+    kind: u32,
+    count: u32,
+) -> Option<(u32, u32, u32)> {
+    links.inside(container).into_iter().find_map(|thing| {
+        let stack = Stack::read(stacks.get(thing)?);
+        (stack.kind == kind && stack.count >= count).then_some((container, thing, stack.count))
+    })
+}
+
+/// A dwarf's pace with bare hands, in hundredths of a tick's work.
+pub(crate) const PACE: u32 = 100;
+
+/// What a recipe takes: each kind and how many, of those it names.
+pub(crate) fn makings(recipe: &Recipe) -> Vec<(u32, u32)> {
+    [
+        (recipe.takes, recipe.count),
+        (recipe.takes2, recipe.count2),
+        (recipe.takes3, recipe.count3),
+    ]
+    .into_iter()
+    .filter(|&(_, count)| count > 0)
+    .collect()
+}
+
+/// What `body` holds in its hands, then what is in the packs it wears.
+pub(crate) fn carried_by(links: &Links, body: u32) -> Vec<u32> {
+    let mut things: Vec<u32> = links
+        .parts_of(body)
+        .iter()
+        .filter_map(|&part| links.held_by(part))
+        .collect();
+    things.extend(
+        links
+            .worn(body)
+            .into_iter()
+            .flat_map(|pack| links.inside(pack)),
+    );
+    things
+}
+
+/// The best tool `body` holds or carries in what it wears for the
+/// workshop numbered `workshop`, and its pace there, if any is faster
+/// than bare hands (D-137); of equals, the first.
+pub(crate) fn best_tool(
+    links: &Links,
+    catalogue: &Catalogue<'_>,
+    tools: ColumnRef<'_>,
+    body: u32,
+    workshop: u32,
+) -> Option<(u32, u32)> {
+    carried_by(links, body)
+        .into_iter()
+        .filter_map(|thing| {
+            let tool = Tool::read(tools.get(catalogue.entity(catalogue.kind(thing)?)?)?);
+            (tool.workshop == workshop && tool.speed > PACE).then_some((thing, tool.speed))
+        })
+        .fold(
+            None,
+            |best: Option<(u32, u32)>, (thing, speed)| match best {
+                Some((_, fastest)) if fastest >= speed => best,
+                _ => Some((thing, speed)),
+            },
+        )
+}
+
+/// The pace `body` works at at the workshop numbered `workshop`, in
+/// hundredths of a tick's work: that of the best tool for it it holds or
+/// carries in what it wears, or else its bare hands' (D-137).
+pub(crate) fn tool_pace(
+    links: &Links,
+    catalogue: &Catalogue<'_>,
+    tools: ColumnRef<'_>,
+    body: u32,
+    workshop: u32,
+) -> u32 {
+    best_tool(links, catalogue, tools, body, workshop).map_or(PACE, |(_, speed)| speed)
+}
+
+/// The thing a recipe that mends would mend for `body` (D-142): of the
+/// kind it mends, what it holds or carries worn half through, the most
+/// worn; where it is, itself, and one.
+pub(crate) fn to_mend(
+    links: &Links,
+    catalogue: &Catalogue<'_>,
+    worn: &Worn<'_>,
+    body: u32,
+    kind: u32,
+) -> Option<(u32, u32, u32)> {
+    carried_by(links, body)
+        .into_iter()
+        .filter(|&thing| catalogue.is(thing, kind) && worn.worn(catalogue, thing))
+        .max_by_key(|&thing| (worn.of(catalogue, thing).map_or(0, |(used, _)| used), thing))
+        .map(|thing| (links.of(thing).map_or(body, |link| link.to.slot), thing, 1))
+}
+
+/// The thing a recipe that takes apart would take apart for `body`
+/// (D-163), of the kind `kind`, which does not stack: in its `packs`,
+/// then the workshop's `store`, the most worn, but the tool it would keep
+/// for the workshop the kind serves, or the pick it digs with, the fastest
+/// it carries, of those the least worn (D-203); one holding water too, which
+/// spills (D-216); where it is, itself, and how many it holds.
+pub(crate) fn to_take_apart(
+    links: &Links,
+    catalogue: &Catalogue<'_>,
+    worn: &Worn<'_>,
+    tools: ColumnRef<'_>,
+    body: u32,
+    (packs, store): (&[u32], Option<u32>),
+    kind: u32,
+) -> Option<(u32, u32, u32)> {
+    let serves = catalogue
+        .entity(kind)
+        .and_then(|entity| tools.get(entity))
+        .map(|words| Tool::read(words).workshop);
+    let used = |thing: u32| worn.of(catalogue, thing).map_or(0, |(used, _)| used);
+    let best = serves.and_then(|workshop| {
+        carried_by(links, body)
+            .into_iter()
+            .filter_map(|thing| {
+                let tool = Tool::read(tools.get(catalogue.entity(catalogue.kind(thing)?)?)?);
+                (tool.workshop == workshop).then_some((thing, tool.speed))
+            })
+            .max_by_key(|&(thing, speed)| {
+                (
+                    speed,
+                    std::cmp::Reverse(used(thing)),
+                    std::cmp::Reverse(thing),
+                )
+            })
+            .map(|(thing, _)| thing)
+    });
+    // A pick, the one it digs with, the fastest it carries, of those the
+    // least worn, is kept as a tool is (D-203).
+    let best = best.or_else(|| {
+        catalogue.pick(kind)?;
+        carried_by(links, body)
+            .into_iter()
+            .filter_map(|thing| Some((thing, catalogue.digs(thing)?)))
+            .max_by_key(|&(thing, speed)| {
+                (
+                    speed,
+                    std::cmp::Reverse(used(thing)),
+                    std::cmp::Reverse(thing),
+                )
+            })
+            .map(|(thing, _)| thing)
+    });
+    packs
+        .iter()
+        .copied()
+        .chain(store)
+        .flat_map(|container| {
+            links
+                .inside(container)
+                .into_iter()
+                .map(move |thing| (container, thing))
+        })
+        .filter(|&(_, thing)| catalogue.is(thing, kind) && Some(thing) != best)
+        .max_by_key(|&(_, thing)| (used(thing), thing))
+        .map(|(container, thing)| (container, thing, catalogue.count(thing, kind).unwrap_or(1)))
+}
+
+impl CpuKernel for Craft {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = CraftReads::of(kernel);
+        let generations = kernel.generations();
+        let links = Links::shared(kernel.frame(), reading.attached, generations);
+        let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
+        let worn = Worn {
+            wear: reading.wear,
+            wears: reading.wears,
+        };
+        let energies = reading.energy;
+        let knob = |key, default: u32| {
+            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
+        };
+        let paces = (knob("knack", nature::KNACK), knob("fumble", nature::FUMBLE));
+        // A dwarf's pace at the trade of `role`, as its nature has it, at
+        // `plain` (D-162).
+        let gifted = |slot: u32, role: u32, plain: u32| {
+            let nature = reading.nature.get(slot).map(Nature::read);
+            nature::paced(plain, nature::pace(nature, role, paces))
+        };
+        let tick = kernel.tick();
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        // Whether `energy` leaves a thing's energy as it is this tick: it
+        // grows, if it does, no more once full, and rots only when due.
+        let settled = |thing: u32| {
+            let energy = energies.get(thing).map(Energy::read);
+            let full = reading.grow.get(thing).is_none()
+                || energy.is_none_or(|energy| energy.amount >= energy.most);
+            let every = catalogue
+                .kind(thing)
+                .and_then(|kind| catalogue.entity(kind))
+                .and_then(|slot| reading.rots.get(slot))
+                .map_or(0, |words| Rots::read(words).every);
+            full && (every == 0 || !tick.is_multiple_of(u64::from(every)))
+        };
+        // Whether `water` leaves a thing's water as it is this tick: nothing
+        // drinks from it, it fills from nothing, and pours out nothing
+        // (D-216).
+        let drunk_from: BTreeSet<u32> = entries(reading.drink)
+            .map(|(_, words)| Drink::read(words).from)
+            .filter(|&from| alive(generations, from))
+            .map(|from| from.slot)
+            .collect();
+        let still = |thing: u32| {
+            let filling = reading
+                .drink
+                .get(thing)
+                .is_some_and(|words| alive(generations, Drink::read(words).from));
+            let pouring = reading.pour.get(thing).is_some_and(|words| {
+                let pour = Pour::read(words);
+                pour.floor || alive(generations, pour.into)
+            });
+            !drunk_from.contains(&thing) && !filling && !pouring
+        };
+        let CraftReads {
+            dwarf: dwarves,
+            recipe: recipes,
+            workshop: workshops,
+            stack: stacks,
+            container: containers,
+            ..
+        } = reading;
+        let recipe_of = |number: u32| {
+            entries(recipes)
+                .map(|(_, words)| Recipe::read(words))
+                .find(|recipe| recipe.number == number)
+        };
+        let workshop_of = |number: u32| {
+            entries(workshops)
+                .find(|(_, words)| Workshop::read(words).number == number)
+                .map(|(slot, _)| slot)
+        };
+        let Some(CraftWrites {
+            crafting: crafts, ..
+        }) = CraftWrites::of(kernel)
+        else {
+            return Err(1);
+        };
+        let mut commands = Vec::new();
+        // A thing of `kind`, `count` of them, put inside `into`; food
+        // holding `energy`, and growing to its own.
+        // What a thing of `kind` holds to drink: the water it was made of,
+        // and, as a drink, what it fills to from the earth (D-153).
+        let drinkable = |kind: u32, water: u32| {
+            let draught = catalogue
+                .entity(kind)
+                .and_then(|entity| reading.draught.get(entity))
+                .map_or(0, |words| Draught::read(words).water);
+            let most = draught.max(water);
+            (most > 0).then(|| {
+                [
+                    (
+                        CraftWrites::water,
+                        Water {
+                            amount: water,
+                            most,
+                        }
+                        .to_words(),
+                    ),
+                    (
+                        CraftWrites::fill,
+                        Fill {
+                            rate: FILL_RATE,
+                            done: water >= most,
+                        }
+                        .to_words(),
+                    ),
+                ]
+            })
+        };
+        // What a thing of a soaking `kind` is made with (D-218, D-219): dry,
+        // with room for what its kind soaks up; boots a Sole; a mop asked
+        // to drink and to pour nothing yet.
+        let soaked = |kind: u32| {
+            let soaks = catalogue
+                .entity(kind)
+                .and_then(|entity| reading.soaks.get(entity))
+                .map(Soaks::read)?;
+            let mut parts = vec![(
+                CraftWrites::water,
+                Water {
+                    amount: 0,
+                    most: soaks.water,
+                }
+                .to_words(),
+            )];
+            if soaks.grip > 0 {
+                parts.push((CraftWrites::sole, Sole { grip: soaks.grip }.to_words()));
+            }
+            if soaks.mops {
+                parts.push((CraftWrites::drink, Drink { from: Entity::NONE }.to_words()));
+                parts.push((
+                    CraftWrites::pour,
+                    Pour {
+                        into: Entity::NONE,
+                        floor: false,
+                    }
+                    .to_words(),
+                ));
+            }
+            Some(parts)
+        };
+        let made = |kind, count, into, energy: u32, water: u32| {
+            let link = Attached {
+                to: entity(generations, into),
+                how: INSIDE,
+            };
+            let food = catalogue.food(kind).map(|food| {
+                [
+                    (
+                        CraftWrites::energy,
+                        Energy {
+                            amount: energy,
+                            most: food.energy.max(energy),
+                        }
+                        .to_words(),
+                    ),
+                    (CraftWrites::grow, Grow { rate: food.grow }.to_words()),
+                ]
+            });
+            // A purse, or anything made to hold things, with room in it
+            // (D-167, D-174).
+            let room = catalogue
+                .entity(kind)
+                .and_then(|entity| reading.holds.get(entity))
+                .map(|words| {
+                    (
+                        CraftWrites::container,
+                        Container {
+                            capacity: Holds::read(words).capacity,
+                        }
+                        .to_words(),
+                    )
+                });
+            let parts: Vec<(u32, Vec<u32>)> = [
+                (CraftWrites::stack, Stack { kind, count }.to_words()),
+                (CraftWrites::attached, link.to_words()),
+                (CraftWrites::tile, Tile::default().to_words()),
+                (CraftWrites::position, Position::hidden().to_words()),
+            ]
+            .into_iter()
+            .chain(room)
+            .collect();
+            PluginCommand::Spawn(
+                parts
+                    .into_iter()
+                    .chain(food.into_iter().flatten())
+                    .chain(drinkable(kind, water).into_iter().flatten())
+                    .chain(soaked(kind).into_iter().flatten())
+                    .collect(),
+            )
+        };
+        // Decor, `count` of `kind`, set down loose where a dwarf stands
+        // (D-137).
+        let set_down = |kind, count, (x, y, z): Spot| {
+            // A chest or a cabinet with room in it (D-167).
+            let room = catalogue
+                .entity(kind)
+                .and_then(|entity| reading.holds.get(entity))
+                .map(|words| Container {
+                    capacity: Holds::read(words).capacity,
+                });
+            PluginCommand::Spawn(
+                [
+                    (CraftWrites::stack, Stack { kind, count }.to_words()),
+                    (CraftWrites::attached, Attached::default().to_words()),
+                    (CraftWrites::tile, Tile { x, y, z }.to_words()),
+                    (
+                        CraftWrites::position,
+                        Position {
+                            z,
+                            ..Position::at(x, y)
+                        }
+                        .to_words(),
+                    ),
+                ]
+                .into_iter()
+                .chain(room.map(|room| (CraftWrites::container, room.to_words())))
+                .collect(),
+            )
+        };
+        // Where each dwarf stands.
+        let stands = |slot: u32| {
+            let walker = Walker::read(reading.walker.get(slot)?);
+            Some((walker.x, walker.y, walker.z))
+        };
+        let standing: Vec<(u32, Spot)> = reading
+            .walker
+            .slots
+            .iter()
+            .filter_map(|&slot| Some((slot, stands(slot)?)))
+            .collect();
+        // The site of the plan a dwarf builds at, and the workshop's number.
+        let prints = blueprints(reading.blueprint);
+        let site = |dwarf: &Mind| {
+            let mark = Mark::read(reading.mark.get(dwarf.aid.slot)?);
+            let tile = Tile::read(reading.tile.get(dwarf.aid.slot)?);
+            to_build_at(mark.kind).then_some(((tile.x, tile.y, tile.z), mark))
+        };
+        let mut felled: BTreeSet<u32> = BTreeSet::new();
+        for (slot, value) in crafts.entries() {
+            let dwarf = dwarves.get(slot).map_or(Mind::default(), Mind::read);
+            let mut craft = Crafting::read(value);
+            let building = site(&dwarf).filter(|&((x, y, z), _)| {
+                dwarf.task == BUILD
+                    && dwarf.working
+                    && stands(slot).is_some_and(|(sx, sy, sz)| sz == z && near((sx, sy), (x, y)))
+            });
+            if let Some(((x, y, z), mark)) = building {
+                begin(&mut craft, now);
+                craft.progress = craft
+                    .progress
+                    .saturating_add(gifted(slot, roles::MASON, PACE));
+                // Nobody on the site, nor another beside it, who might
+                // step onto it as it is built and be walled in (D-197).
+                let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
+                    sz == z && ((sx, sy) == (x, y) || (other != slot && near((sx, sy), (x, y))))
+                });
+                let bed = mark.kind == BED_MARK;
+                let takes = blocks_for(&mark, &prints);
+                let blocks = supply(&links, stacks, containers, slot, STONE_BLOCK, takes);
+                if let Some((pack, thing, held)) =
+                    blocks.filter(|_| clear && craft.progress >= BUILD_WORK.saturating_mul(PACE))
+                {
+                    finish(&mut craft, roles::MASON, now);
+                    commands.push(PluginCommand::Despawn(entity(generations, thing)));
+                    let left = held.saturating_sub(takes);
+                    commands.extend((left > 0).then(|| made(STONE_BLOCK, left, pack, 0, 0)));
+                    // A bed, a well, a door, or a workshop with its store.
+                    let what = if bed {
+                        vec![
+                            (CraftWrites::bed, Bed::default().to_words()),
+                            (CraftWrites::offer, offer(places::BEDS)),
+                        ]
+                    } else if let Some(well) = prints
+                        .get(&(mark.kind, mark.what))
+                        .filter(|_| mark.kind == WELL_MARK)
+                    {
+                        // Empty, the earth seeping into it as into a
+                        // spring, as its blueprint says (D-153, D-157).
+                        vec![
+                            (CraftWrites::pool, Pool::default().to_words()),
+                            (CraftWrites::offer, offer(places::POOLS)),
+                            (
+                                CraftWrites::water,
+                                Water {
+                                    amount: 0,
+                                    most: well.water,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::seep, Seep { rate: well.seep }.to_words()),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
+                    } else if mark.kind == WALL_MARK {
+                        // Solid, a room's wall (D-172).
+                        vec![
+                            (CraftWrites::wall, Wall::default().to_words()),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                            (
+                                CraftWrites::stack,
+                                Stack {
+                                    kind: content::kinds::STONE_WALL,
+                                    count: 1,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                        ]
+                    } else if mark.kind == DOOR_MARK {
+                        // Of stone, lying where it was built, to walk
+                        // through (D-168).
+                        vec![
+                            (CraftWrites::door, Door::default().to_words()),
+                            (
+                                CraftWrites::stack,
+                                Stack {
+                                    kind: content::kinds::STONE_DOOR,
+                                    count: 1,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                        ]
+                    } else {
+                        vec![
+                            (
+                                CraftWrites::workshop,
+                                Workshop { number: mark.what }.to_words(),
+                            ),
+                            (
+                                CraftWrites::container,
+                                Container { capacity: 100 }.to_words(),
+                            ),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
+                    };
+                    let at = [
+                        (CraftWrites::tile, Tile { x, y, z }.to_words()),
+                        (
+                            CraftWrites::position,
+                            Position {
+                                z,
+                                ..Position::at(x, y)
+                            }
+                            .to_words(),
+                        ),
+                    ];
+                    commands.push(PluginCommand::Spawn(what.into_iter().chain(at).collect()));
+                    // A workshop built is noted (D-146).
+                    if !bed
+                        && mark.kind != WELL_MARK
+                        && mark.kind != DOOR_MARK
+                        && mark.kind != WALL_MARK
+                    {
+                        let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                        let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);
+                        let built = note(
+                            entity(generations, slot),
+                            chronicle::BUILT,
+                            Entity::NONE,
+                            when,
+                            amount,
+                        );
+                        commands.push(PluginCommand::Spawn(vec![(
+                            CraftWrites::note,
+                            built.to_words(),
+                        )]));
+                    }
+                }
+                craft.write(value);
+                continue;
+            }
+            // Felling (D-153): beside the grown tree it chose, at the pace of
+            // the best axe it carries; felled, the tree leaves the logs its
+            // kind is felled for where it stood (D-158).
+            let tree_at = |tree: u32| {
+                let tree_of = Tree::read(reading.tree.get(tree)?);
+                let timber = reading
+                    .timber
+                    .get(catalogue.entity(tree_of.kind)?)
+                    .map(Timber::read)?;
+                let tile = Tile::read(reading.tile.get(tree)?);
+                (tree_of.stage >= grove::GROWN).then_some(((tile.x, tile.y, tile.z), timber))
+            };
+            let felling = tree_at(dwarf.aid.slot).filter(|&((x, y, z), _)| {
+                dwarf.task == CHOP
+                    && dwarf.working
+                    && !felled.contains(&dwarf.aid.slot)
+                    && stands(slot).is_some_and(|(sx, sy, sz)| sz == z && near((sx, sy), (x, y)))
+            });
+            if let Some((at, timber)) = felling {
+                begin(&mut craft, now);
+                let pace = tool_pace(&links, &catalogue, reading.tool, slot, FELLING);
+                craft.progress =
+                    craft
+                        .progress
+                        .saturating_add(gifted(slot, roles::WOODCUTTER, pace));
+                if craft.progress >= timber.work.saturating_mul(PACE) {
+                    finish(&mut craft, roles::WOODCUTTER, now);
+                    felled.insert(dwarf.aid.slot);
+                    commands.push(PluginCommand::Despawn(dwarf.aid));
+                    commands.push(set_down(timber.log, timber.logs, at));
+                }
+                craft.write(value);
+                continue;
+            }
+            let recipe = recipe_of(dwarf.make).filter(|_| dwarf.working && dwarf.task == CRAFT);
+            let Some(recipe) = recipe else {
+                craft.progress = 0;
+                craft.write(value);
+                continue;
+            };
+            // At the pace of the best tool it carries for the workshop
+            // (D-137), as its nature has it at the recipe's trade (D-162).
+            let pace = gifted(
+                slot,
+                recipe.role,
+                tool_pace(&links, &catalogue, reading.tool, slot, recipe.at),
+            );
+            begin(&mut craft, now);
+            craft.progress = craft.progress.saturating_add(pace);
+            // The makings from its pack, or else the workshop's store (D-128);
+            // a thing to mend, from what it carries (D-142).
+            // Of a kind, as many stacks as make up the count, its packs'
+            // first (D-145).
+            let store = workshop_of(recipe.at);
+            let packs: Vec<u32> = links
+                .worn(slot)
+                .into_iter()
+                .filter(|&pack| containers.get(pack).is_some())
+                .collect();
+            let inputs: Vec<Option<Vec<(u32, u32, u32)>>> = makings(&recipe)
+                .into_iter()
+                .enumerate()
+                .map(|(at, (kind, count))| {
+                    if recipe.mends && at == 0 {
+                        return to_mend(&links, &catalogue, &worn, slot, kind).map(|one| vec![one]);
+                    }
+                    if recipe.apart && at == 0 && !catalogue.stacks(kind) {
+                        let places = (packs.as_slice(), store);
+                        return to_take_apart(
+                            &links,
+                            &catalogue,
+                            &worn,
+                            reading.tool,
+                            slot,
+                            places,
+                            kind,
+                        )
+                        .map(|one| vec![one]);
+                    }
+                    gather(&links, stacks, &packs, kind, count).or_else(|| {
+                        store.and_then(|store| gather(&links, stacks, &[store], kind, count))
+                    })
+                })
+                .collect();
+            let ready = inputs
+                .iter()
+                .flatten()
+                .flatten()
+                .all(|&(_, thing, _)| settled(thing) && still(thing))
+                && (!recipe.apart || stands(slot).is_some());
+            if craft.progress >= recipe.work.saturating_mul(PACE) && ready {
+                finish(&mut craft, recipe.role, now);
+                let pack = links
+                    .worn(slot)
+                    .into_iter()
+                    .find(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT));
+                let found: Option<Vec<Vec<(u32, u32, u32)>>> = inputs.into_iter().collect();
+                if let Some(found) = found {
+                    // The food it is made of keeps its energy (D-79), and
+                    // the water it holds (D-153).
+                    let mut energy = 0_u32;
+                    let mut water = 0_u32;
+                    // How worn each thing it takes is, if it wears (D-163).
+                    let mut worn_in: Vec<(u32, u32)> = Vec::new();
+                    for (stacks_of, (kind, count)) in found.into_iter().zip(makings(&recipe)) {
+                        let mut wanted = count;
+                        for (from, thing, held) in stacks_of {
+                            worn_in.extend(worn.of(&catalogue, thing));
+                            commands.push(PluginCommand::Despawn(entity(generations, thing)));
+                            let left = held.saturating_sub(wanted);
+                            wanted = wanted.saturating_sub(held);
+                            commands.extend((left > 0).then(|| made(kind, left, from, 0, 0)));
+                            water = water.saturating_add(
+                                reading
+                                    .water
+                                    .get(thing)
+                                    .map_or(0, |words| Water::read(words).amount),
+                            );
+                            energy = energy.saturating_add(
+                                energies
+                                    .get(thing)
+                                    .map_or(0, |words| Energy::read(words).amount),
+                            );
+                        }
+                    }
+                    // Coins minted go into the colony's coffer (D-172).
+                    let coffer = reading.coffer.slots.first().copied();
+                    let into = if recipe.makes == COIN {
+                        coffer.or(store)
+                    } else if recipe.keeps {
+                        pack.or(store)
+                    } else {
+                        store
+                    };
+                    let yields = recipe.yields.max(1);
+                    let decor = catalogue
+                        .entity(recipe.makes)
+                        .is_some_and(|kind| reading.decor.get(kind).is_some());
+                    // The life of a kind, if it wears; a part's, if it does
+                    // not stack, so that each is worn alone (D-163).
+                    let life =
+                        |kind: u32| worn.wears(&catalogue, kind).map(|wears| wears.lasts.max(1));
+                    if recipe.apart {
+                        // Its parts and leftovers, where it works (D-163).
+                        let was = worn_in.first().copied();
+                        let lay = |kind, count, used| {
+                            stands(slot).map(|at| worn_as(set_down(kind, count, at), used))
+                        };
+                        for (kind, count) in apart::gives(&recipe) {
+                            match life(kind).filter(|_| !catalogue.stacks(kind)) {
+                                Some(lasts) => commands.extend(
+                                    (0..count)
+                                        .filter_map(|_| apart::part_wear(was, recipe.wears, lasts))
+                                        .filter_map(|used| lay(kind, 1, used)),
+                                ),
+                                None => commands.extend(lay(kind, count, 0)),
+                            }
+                        }
+                        // The water it held spills where it works (D-216).
+                        let spill = stands(slot).filter(|_| water > 0);
+                        commands.extend(spill.map(|(x, y, z)| {
+                            PluginCommand::Spawn(vec![
+                                (CraftWrites::puddle, Vec::new()),
+                                (
+                                    CraftWrites::water,
+                                    Water {
+                                        amount: water,
+                                        most: 0,
+                                    }
+                                    .to_words(),
+                                ),
+                                (CraftWrites::tile, Tile { x, y, z }.to_words()),
+                                (
+                                    CraftWrites::position,
+                                    Position {
+                                        z,
+                                        ..Position::at(x, y)
+                                    }
+                                    .to_words(),
+                                ),
+                            ])
+                        }));
+                    } else {
+                        // As worn as the most worn of what it takes, a thing
+                        // mended as new (D-163).
+                        let used = life(recipe.makes)
+                            .filter(|_| !recipe.mends)
+                            .map_or(0, |lasts| apart::made_wear(worn_in, lasts));
+                        match stands(slot).filter(|_| decor) {
+                            Some(at) => {
+                                commands.push(worn_as(set_down(recipe.makes, yields, at), used))
+                            }
+                            None => commands.extend(into.map(|into| {
+                                // What it makes for itself into its pack is
+                                // its own (D-164).
+                                let bed = catalogue
+                                    .entity(recipe.makes)
+                                    .is_some_and(|kind| reading.bed.get(kind).is_some());
+                                let stacks = catalogue.stacks(recipe.makes);
+                                let mine = (Some(into) == pack && for_itself(&recipe, bed, stacks))
+                                    .then(|| entity(generations, slot));
+                                let thing = made(recipe.makes, yields, into, energy, water);
+                                worn_as(owned_by(thing, mine), used)
+                            })),
+                        }
+                    }
+                    // Food made into what is no food leaves its energy in
+                    // mash, which rots back into the earth (D-79, D-145).
+                    let kept = catalogue.food(recipe.makes).is_some() && !decor;
+                    let mash = store.or(pack).filter(|_| energy > 0 && !kept);
+                    commands.extend(mash.map(|into| {
+                        PluginCommand::Spawn(vec![
+                            (
+                                CraftWrites::stack,
+                                Stack {
+                                    kind: MASH,
+                                    count: 1,
+                                }
+                                .to_words(),
+                            ),
+                            (
+                                CraftWrites::attached,
+                                Attached {
+                                    to: entity(generations, into),
+                                    how: INSIDE,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::tile, Tile::default().to_words()),
+                            (CraftWrites::position, Position::hidden().to_words()),
+                            (
+                                CraftWrites::energy,
+                                Energy {
+                                    amount: energy,
+                                    most: energy,
+                                }
+                                .to_words(),
+                            ),
+                        ])
+                    }));
+                }
+            }
+            craft.write(value);
+        }
+        commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::as_conversions)]
+mod tests {
+    use super::*;
+    use antwika_domain::command::Command;
+    use antwika_host_static::load_alone;
+    use antwika_test_kit::{column, despawned, run_system};
+    use common_components::hold::WORN;
+
+    /// Recipe 0, at workshop 1: two ore into a thing of kind 11, a tick's
+    /// work, kept if `keeps`, else stored.
+    fn recipe(keeps: bool) -> Recipe {
+        Recipe {
+            number: 0,
+            at: 1,
+            takes: ORE,
+            count: 2,
+            takes2: 0,
+            count2: 0,
+            takes3: 0,
+            count3: 0,
+            makes: 11,
+            yields: 1,
+            work: 1,
+            keeps,
+            most: 0,
+            role: 0,
+            mends: false,
+            ..Recipe::default()
+        }
+    }
+
+    /// Dwarf 0 at the crafting of `recipe` if `working`, so far along,
+    /// with `ore` ore, 21, in the pack it wears, 20; workshop 1 is 9.
+    /// Its progress after a tick, the ore it took, and what it made,
+    /// with where it put it.
+    fn craft(
+        working: bool,
+        recipe: Recipe,
+        progress: u32,
+        ore: u32,
+    ) -> (u32, Vec<u32>, Vec<(Stack, u32)>) {
+        let stack = Stack {
+            kind: ORE,
+            count: ore,
+        };
+        let (progress, taken, spawned) = play(working, recipe, progress, stack, 0);
+        let made = spawned
+            .iter()
+            .map(|parts| {
+                (
+                    Stack::read(&parts[0].1),
+                    Attached::read(&parts[1].1).to.slot,
+                )
+            })
+            .collect();
+        (progress, taken, made)
+    }
+
+    /// The kind 11 as food, at slot 35: a thing of it holds at most
+    /// 1,200, and grows by 6 a tick.
+    const FOOD: Edible = Edible {
+        energy: 1200,
+        grow: 6,
+    };
+
+    /// A thing spawned: its components, each by column.
+    type Spawned = Vec<(u32, Vec<u32>)>;
+
+    /// As [`craft`], with `stack` in the pack holding `energy`, and what
+    /// it spawned.
+    fn play(
+        working: bool,
+        recipe: Recipe,
+        progress: u32,
+        stack: Stack,
+        energy: u32,
+    ) -> (u32, Vec<u32>, Vec<Spawned>) {
+        play_in(working, recipe, progress, stack, energy, 20)
+    }
+
+    /// As [`play`], with `stack` in `container`: the pack, 20, or the
+    /// workshop's store, 9.
+    fn play_in(
+        working: bool,
+        recipe: Recipe,
+        progress: u32,
+        stack: Stack,
+        energy: u32,
+        container: u32,
+    ) -> (u32, Vec<u32>, Vec<Spawned>) {
+        let scene = Scene {
+            stacks: vec![(21, stack, container)],
+            ..Scene::default()
+        };
+        run(working, recipe, progress, energy, &scene)
+    }
+
+    /// What a dwarf crafts among: things, each its slot, stack and the
+    /// container it is in; kinds besides food, each with its tool or
+    /// decor; and where the dwarf stands, if it walks.
+    #[derive(Default)]
+    struct Scene {
+        stacks: Vec<(u32, Stack, u32)>,
+        kinds: Vec<(u32, Kind)>,
+        tools: Vec<(u32, Tool)>,
+        decor: Vec<(u32, Decor)>,
+        standing: Option<(i32, i32)>,
+        /// The water the thing in slot 21 holds, and the kind 11's
+        /// draught, if any (D-153).
+        water: Option<u32>,
+        draught: Option<u32>,
+        /// What the kind 11's entity, 35, holds, if anything (D-167).
+        holds: Option<Holds>,
+    }
+
+    /// Dwarf 0 at the crafting of `recipe` if `working`, so far along,
+    /// in `scene`, the thing in slot 21 holding `energy`; workshop 1 is
+    /// 9, the pack it wears 20.
+    fn run(
+        working: bool,
+        recipe: Recipe,
+        progress: u32,
+        energy: u32,
+        scene: &Scene,
+    ) -> (u32, Vec<u32>, Vec<Spawned>) {
+        let system = load_alone(crate::descriptor)
+            .unwrap()
+            .systems
+            .into_iter()
+            .find(|system| system.descriptor().name == "craft")
+            .unwrap();
+        let dwarf = Mind {
+            task: CRAFT,
+            working,
+            make: recipe.number,
+            ..Mind::default()
+        };
+        let link = |to, how| Attached {
+            to: Entity::new(to, 0),
+            how,
+        };
+        let full = Energy {
+            amount: energy,
+            most: 800,
+        };
+        let food = Kind {
+            number: 11,
+            weight: 100,
+            stacks: false,
+        };
+        let set = |size: usize, mut values: Vec<(u32, Vec<u32>)>| {
+            values.sort_by_key(|(slot, _)| *slot);
+            let refs: Vec<(u32, &[u32])> = values
+                .iter()
+                .map(|(slot, words)| (*slot, words.as_slice()))
+                .collect();
+            column(size as u32, &refs)
+        };
+        let mut attached = vec![(20, link(0, WORN).to_words())];
+        attached.extend(
+            scene
+                .stacks
+                .iter()
+                .map(|&(slot, _, into)| (slot, link(into, INSIDE).to_words())),
+        );
+        let mut kinds = vec![(35, food.to_words())];
+        kinds.extend(
+            scene
+                .kinds
+                .iter()
+                .map(|(slot, kind)| (*slot, kind.to_words())),
+        );
+        let reads = [
+            column(Mind::WORDS as u32, &[(0, &dwarf.to_words())]),
+            column(Recipe::WORDS as u32, &[(30, &recipe.to_words())]),
+            column(
+                Workshop::WORDS as u32,
+                &[(9, &Workshop { number: 1 }.to_words())],
+            ),
+            set(Attached::WORDS, attached),
+            set(
+                Stack::WORDS,
+                scene
+                    .stacks
+                    .iter()
+                    .map(|(slot, stack, _)| (*slot, stack.to_words()))
+                    .collect(),
+            ),
+            column(
+                Container::WORDS as u32,
+                &[(20, &Container { capacity: 6 }.to_words())],
+            ),
+            set(Kind::WORDS, kinds),
+            column(Edible::WORDS as u32, &[(35, &FOOD.to_words())]),
+            column(Digs::WORDS as u32, &[]),
+            // Food holds energy; ore none.
+            if energy > 0 {
+                column(Energy::WORDS as u32, &[(21, &full.to_words())])
+            } else {
+                column(Energy::WORDS as u32, &[])
+            },
+            column(Rots::WORDS as u32, &[]),
+            column(Grow::WORDS as u32, &[(21, &Grow { rate: 4 }.to_words())]),
+            column(Mark::WORDS as u32, &[]),
+            column(Tile::WORDS as u32, &[]),
+            set(
+                Walker::WORDS,
+                scene
+                    .standing
+                    .iter()
+                    .map(|&(x, y)| {
+                        (
+                            0,
+                            Walker {
+                                x,
+                                y,
+                                ..Walker::default()
+                            }
+                            .to_words(),
+                        )
+                    })
+                    .collect(),
+            ),
+            column(Blueprint::WORDS as u32, &[]),
+            set(
+                Tool::WORDS,
+                scene
+                    .tools
+                    .iter()
+                    .map(|(slot, tool)| (*slot, tool.to_words()))
+                    .collect(),
+            ),
+            set(
+                Decor::WORDS,
+                scene
+                    .decor
+                    .iter()
+                    .map(|(slot, decor)| (*slot, decor.to_words()))
+                    .collect(),
+            ),
+            column(Wear::WORDS as u32, &[]),
+            column(Wears::WORDS as u32, &[]),
+            column(Tree::WORDS as u32, &[]),
+            set(
+                Water::WORDS,
+                scene
+                    .water
+                    .iter()
+                    .map(|&amount| {
+                        (
+                            21,
+                            Water {
+                                amount,
+                                most: amount,
+                            }
+                            .to_words(),
+                        )
+                    })
+                    .collect(),
+            ),
+            set(
+                Draught::WORDS,
+                scene
+                    .draught
+                    .iter()
+                    .map(|&water| (35, Draught { water }.to_words()))
+                    .collect(),
+            ),
+            column(Timber::WORDS as u32, &[]),
+            column(Nature::WORDS as u32, &[]),
+            column(Bed::WORDS as u32, &[]),
+            set(
+                Holds::WORDS,
+                scene
+                    .holds
+                    .iter()
+                    .map(|holds| (35, holds.to_words()))
+                    .collect(),
+            ),
+        ];
+        let mut writes = [column(
+            Crafting::WORDS as u32,
+            &[(
+                0,
+                &Crafting {
+                    progress,
+                    ..Crafting::default()
+                }
+                .to_words(),
+            )],
+        )];
+        let commands =
+            run_system(system.as_ref(), &reads, &mut writes, 40, &BTreeMap::new()).unwrap();
+        let made = commands
+            .iter()
+            .filter_map(|command| match command {
+                Command::Spawn(parts) => Some(parts.clone()),
+                _ => None,
+            })
+            .collect();
+        let progress = Crafting::read(writes[0].get(0).unwrap()).progress;
+        (progress, despawned(&commands), made)
+    }
+
+    #[test]
+    fn a_dwarf_crafts_until_it_has_worked_as_long_as_the_recipe_says() {
+        let slow = Recipe {
+            work: 2,
+            ..recipe(true)
+        };
+        let (progress, taken, _) = craft(true, slow, 0, 2);
+        assert_eq!((progress, taken), (PACE, vec![]));
+        let (progress, taken, _) = craft(true, slow, PACE, 2);
+        assert_eq!((progress, taken), (0, vec![21]), "done, it starts over");
+    }
+
+    #[test]
+    fn a_dwarf_that_stops_crafting_starts_over() {
+        let (progress, taken, _) = craft(false, recipe(true), PACE, 2);
+        assert_eq!((progress, taken), (0, vec![]));
+    }
+
+    #[test]
+    fn done_a_dwarf_takes_what_the_recipe_takes_from_its_pack_and_leaves_the_rest() {
+        let ore = |count| Stack { kind: ORE, count };
+        let (_, taken, made) = craft(true, recipe(true), 0, 3);
+        assert_eq!(taken, vec![21]);
+        assert_eq!(made[0], (ore(1), 20));
+    }
+
+    #[test]
+    fn done_a_dwarf_keeps_what_it_makes_if_the_recipe_keeps_it_or_stores_it_at_the_workshop() {
+        let made = |into| vec![(Stack { kind: 11, count: 1 }, into)];
+        let (_, _, kept) = craft(true, recipe(true), 0, 2);
+        let (_, _, stored) = craft(true, recipe(false), 0, 2);
+        assert_eq!((kept, stored), (made(20), made(9)));
+    }
+
+    #[test]
+    fn food_a_dwarf_makes_holds_the_energy_of_what_it_was_made_of_and_grows_to_its_own() {
+        // A full mushroom, of 800, into food, against ore holding none into
+        // a thing that is not food.
+        let mushroom = Stack {
+            kind: MUSHROOM,
+            count: 1,
+        };
+        let cook = Recipe {
+            takes: MUSHROOM,
+            count: 1,
+            ..recipe(false)
+        };
+        let (_, _, food) = play(true, cook, 0, mushroom, 800);
+        let energy = Energy {
+            amount: 800,
+            most: 1200,
+        };
+        assert_eq!(food[0][4].1, energy.to_words());
+        assert_eq!(food[0][5].1, Grow { rate: 6 }.to_words());
+        let bars = Recipe {
+            makes: 12,
+            ..recipe(false)
+        };
+        let ore = Stack {
+            kind: ORE,
+            count: 2,
+        };
+        let (_, _, bar) = play(true, bars, 0, ore, 0);
+        assert_eq!(bar[0].len(), 4, "a thing that is not food holds no energy");
+    }
+
+    #[test]
+    fn a_drink_made_holds_the_water_of_what_it_was_made_of_and_fills_the_rest_once() {
+        // A mushroom holding 100 water brewed into kind 11, a drink of
+        // 500: it holds the 100, and fills to 500 from the earth (D-153).
+        let mushroom = Stack {
+            kind: MUSHROOM,
+            count: 1,
+        };
+        let brew = Recipe {
+            takes: MUSHROOM,
+            count: 1,
+            ..recipe(false)
+        };
+        let scene = Scene {
+            stacks: vec![(21, mushroom, 20)],
+            water: Some(100),
+            draught: Some(500),
+            ..Scene::default()
+        };
+        let (_, _, made) = run(true, brew, 0, 800, &scene);
+        let water = Water {
+            amount: 100,
+            most: 500,
+        };
+        assert!(made[0].iter().any(|(_, words)| *words == water.to_words()));
+        let filling = Fill {
+            rate: FILL_RATE,
+            done: false,
+        };
+        assert!(
+            made[0]
+                .iter()
+                .any(|(_, words)| *words == filling.to_words())
+        );
+    }
+
+    #[test]
+    fn a_dwarf_finishes_with_food_only_once_it_is_full() {
+        // A mushroom full, at 800, and one still growing, at 500.
+        let mushroom = Stack {
+            kind: MUSHROOM,
+            count: 1,
+        };
+        let cook = Recipe {
+            takes: MUSHROOM,
+            count: 1,
+            ..recipe(false)
+        };
+        let (progress, taken, _) = play(true, cook, 0, mushroom, 800);
+        assert_eq!((progress, taken), (0, vec![21]));
+        let (progress, taken, _) = play(true, cook, 0, mushroom, 500);
+        assert_eq!((progress, taken), (PACE, vec![]), "it waits, done");
+    }
+
+    #[test]
+    fn a_dwarf_crafts_of_the_makings_in_the_workshops_store_and_keeps_what_it_makes() {
+        // Two ore in the store of workshop 9, none in the pack: taken from
+        // the store, and the steel bar it keeps goes into its pack, 20.
+        let ore = Stack {
+            kind: ORE,
+            count: 2,
+        };
+        let (_, taken, made) = play_in(true, recipe(true), 0, ore, 0, 9);
+        assert_eq!(taken, vec![21]);
+        assert_eq!(Attached::read(&made[0][1].1).to.slot, 20);
+    }
+
+    #[test]
+    fn with_too_few_in_its_pack_a_dwarf_makes_nothing() {
+        let (_, taken, made) = craft(true, recipe(true), 0, 1);
+        assert_eq!((taken, made), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_dwarf_takes_every_kind_a_recipe_takes_and_makes_what_it_yields() {
+        // Two ore, 21, and a coal, 22, kind 5, in the pack: three bars.
+        let smelt = Recipe {
+            takes2: 5,
+            count2: 1,
+            yields: 3,
+            ..recipe(true)
+        };
+        let scene = Scene {
+            stacks: vec![
+                (
+                    21,
+                    Stack {
+                        kind: ORE,
+                        count: 2,
+                    },
+                    20,
+                ),
+                (22, Stack { kind: 5, count: 1 }, 20),
+            ],
+            ..Scene::default()
+        };
+        let (_, taken, made) = run(true, smelt, 0, 0, &scene);
+        assert_eq!(taken, vec![21, 22]);
+        assert_eq!(Stack::read(&made[0][0].1), Stack { kind: 11, count: 3 });
+        // Without the coal, nothing.
+        let none = Scene {
+            stacks: vec![(
+                21,
+                Stack {
+                    kind: ORE,
+                    count: 2,
+                },
+                20,
+            )],
+            ..Scene::default()
+        };
+        assert_eq!(run(true, smelt, 0, 0, &none).1, Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_dwarf_works_at_the_pace_of_its_best_tool_for_the_workshop() {
+        // A hammer, kind 7 at 40, for workshop 1, half again as fast; and
+        // a chisel, kind 8 at 41, for another workshop, faster still.
+        let tool = |number| Kind {
+            number,
+            weight: 100,
+            stacks: false,
+        };
+        let slow = Recipe {
+            work: 2,
+            ..recipe(true)
+        };
+        let scene = Scene {
+            stacks: vec![
+                (
+                    21,
+                    Stack {
+                        kind: ORE,
+                        count: 2,
+                    },
+                    20,
+                ),
+                (23, Stack { kind: 7, count: 1 }, 20),
+                (24, Stack { kind: 8, count: 1 }, 20),
+            ],
+            kinds: vec![(40, tool(7)), (41, tool(8))],
+            tools: vec![
+                (
+                    40,
+                    Tool {
+                        workshop: 1,
+                        speed: 150,
+                    },
+                ),
+                (
+                    41,
+                    Tool {
+                        workshop: 2,
+                        speed: 300,
+                    },
+                ),
+            ],
+            ..Scene::default()
+        };
+        let (progress, ..) = run(true, slow, 0, 0, &scene);
+        assert_eq!(progress, 150);
+    }
+
+    #[test]
+    fn a_purse_a_dwarf_makes_has_room_in_it() {
+        // Kind 11 holds things, as a purse does (D-174), kept in the pack.
+        let scene = Scene {
+            stacks: vec![(
+                21,
+                Stack {
+                    kind: ORE,
+                    count: 2,
+                },
+                20,
+            )],
+            holds: Some(Holds {
+                capacity: 1000,
+                locks: false,
+            }),
+            ..Scene::default()
+        };
+        let (_, _, made) = run(true, recipe(true), 0, 0, &scene);
+        let room = Container { capacity: 1000 }.to_words();
+        assert!(made[0].iter().any(|(_, part)| *part == room));
+    }
+
+    #[test]
+    fn decor_a_dwarf_makes_it_sets_down_where_it_stands() {
+        // Kind 11 as decor, at 35, and the dwarf at (4, 5).
+        let scene = Scene {
+            stacks: vec![(
+                21,
+                Stack {
+                    kind: ORE,
+                    count: 2,
+                },
+                20,
+            )],
+            decor: vec![(35, Decor { beauty: 3 })],
+            standing: Some((4, 5)),
+            ..Scene::default()
+        };
+        let (_, _, made) = run(true, recipe(false), 0, 0, &scene);
+        assert_eq!(Attached::read(&made[0][1].1).how, LOOSE);
+        assert_eq!(Tile::read(&made[0][2].1), Tile { x: 4, y: 5, z: 0 });
+        assert_eq!(made[0].len(), 4, "no room in it");
+        // A chest, made with room in it (D-167).
+        let chest = Scene {
+            holds: Some(Holds {
+                capacity: 10,
+                locks: true,
+            }),
+            ..scene
+        };
+        let (_, _, made) = run(true, recipe(false), 0, 0, &chest);
+        let room = Container { capacity: 10 }.to_words();
+        assert!(made[0].iter().any(|(_, part)| *part == room));
+    }
+
+    #[test]
+    fn a_dwarf_takes_its_makings_from_as_many_stacks_as_it_needs_and_food_made_into_no_food_leaves_mash()
+     {
+        // Two things of food, kind 11, one full at 800, each a stack of its
+        // own in the pack, into a thing that is no food (D-145).
+        let one = Stack { kind: 11, count: 1 };
+        let scene = Scene {
+            stacks: vec![(21, one, 20), (22, one, 20)],
+            ..Scene::default()
+        };
+        let dye = Recipe {
+            takes: 11,
+            count: 2,
+            makes: 12,
+            ..recipe(true)
+        };
+        let (_, taken, made) = run(true, dye, 0, 800, &scene);
+        assert_eq!(taken, vec![21, 22]);
+        let holds =
+            |spawned: &Spawned, words: Vec<u32>| spawned.iter().any(|(_, part)| *part == words);
+        let mash = Stack {
+            kind: MASH,
+            count: 1,
+        };
+        let energy = Energy {
+            amount: 800,
+            most: 800,
+        };
+        assert!(
+            made.iter()
+                .any(|spawned| holds(spawned, Stack { kind: 12, count: 1 }.to_words()))
+        );
+        assert!(
+            made.iter()
+                .any(|spawned| holds(spawned, mash.to_words()) && holds(spawned, energy.to_words())),
+            "{made:?}"
+        );
+        // One alone is not enough.
+        let short = Scene {
+            stacks: vec![(21, one, 20)],
+            ..Scene::default()
+        };
+        let (_, taken, _) = run(true, dye, 0, 800, &short);
+        assert_eq!(taken, Vec::<u32>::new());
+    }
+}

@@ -7,27 +7,37 @@
 //! (D-89). It sees things lying there, held there, and, within its
 //! reach on its own level, inside containers that are not locked
 //! against it.
-//! By touch, with or without eyes, it knows what its own parts hold and
-//! what is inside what they hold. Each body that remembers anything, or
+//! By touch, with or without eyes, it knows what its own parts hold, what
+//! it wears (D-111), and what is inside what they hold. Each body that remembers anything, or
 //! has eyes, keeps a Recall of every thing it has seen: updated while it
 //! sees it, marked gone when it looks where it remembers the thing and
 //! the thing is not there. A gone memory of a thing not its own is
 //! forgotten; one of its own stays, for its mind to search from. A body
-//! holds at most `memories` memories, if set (D-101): past that, it
-//! forgets those it saw longest ago, but never what it saw at its last
-//! look, of its own things nor of what is inside them.
+//! holds at most `memories` memories it may forget, if set (D-101): past
+//! that, it forgets the least vivid first, as a game's Vivid has them,
+//! and among equals those it saw longest ago (D-105). It may forget
+//! anything but what it saw at its last look, its own things and what
+//! is inside them, which it holds besides. With `others_held` 0, it
+//! does not remember what another body holds, wears or keeps inside
+//! those, which it could not take (D-126); what crowds see then grows
+//! with them, not with its square.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
-use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, alive, lives, near, works};
+use common_components::hold::{HELD, INSIDE, LOOSE, Links, Living, PART, WORN, alive, near, works};
 use common_components::places::Places;
 use common_components::rules::entity;
 use common_components::speech::TELL;
 use common_components::terrain::{Spot, Terrain};
-use common_components::{Heard, Lock, Recall, Tile, Walker};
+use common_components::{Heard, Lock, Recall, Tile, Vivid, Walker};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// A slot as an index; a slot, 32 bits, always fits.
+fn index(slot: u32) -> usize {
+    usize::try_from(slot).unwrap_or_default()
+}
 
 /// The perceive kernel. Setting: `sight`, how far a body sees.
 pub struct Perceive;
@@ -41,11 +51,28 @@ struct World<'a> {
     terrain: std::sync::Arc<Terrain>,
     generations: &'a [u32],
     sight: i32,
+    /// Which run of the kernel this is, for the lines of sight traced in
+    /// it.
+    run: u64,
 }
 
-/// A memory a body may forget: when it last saw the thing, the thing,
-/// the memory's slot, and what the thing was in.
-type Forgettable = (u32, u32, u32, Entity);
+/// Whether each line of sight, from tile to tile, is clear.
+type Traced = BTreeMap<(Spot, Spot), bool>;
+
+/// The runs of the kernel, each its own number.
+static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+thread_local! {
+    /// Lines of sight a thread traced in a run, from tile to tile: things
+    /// crowd on few tiles, so most are asked again (D-126); each thread
+    /// its own, as bodies look side by side (D-135).
+    static TRACED: std::cell::RefCell<(u64, Traced)> =
+        std::cell::RefCell::default();
+}
+
+/// A memory a body may forget: how vivid it is, when it last saw the
+/// thing, the thing, the memory's slot, and what the thing was in.
+type Forgettable = (u32, u32, u32, u32, Entity);
 
 /// One body's senses.
 #[derive(Clone, Copy)]
@@ -79,7 +106,16 @@ impl World<'_> {
             && at.0.abs_diff(senses.at.0) <= range
             && at.1.abs_diff(senses.at.1) <= range
             && at.2.abs_diff(senses.at.2) <= range
-            && self.terrain.sees(senses.at, at)
+            && TRACED.with(|traced| {
+                let mut traced = traced.borrow_mut();
+                if traced.0 != self.run {
+                    *traced = (self.run, BTreeMap::new());
+                }
+                *traced
+                    .1
+                    .entry((senses.at, at))
+                    .or_insert_with(|| self.terrain.sees(senses.at, at))
+            })
     }
 
     /// Whether `senses` can look inside `container`: within reach, not
@@ -106,6 +142,7 @@ impl World<'_> {
         depth.checked_sub(1).is_some_and(|depth| match link.how {
             INSIDE => self.looks_into(senses, link.to.slot, depth),
             HELD if self.links.body(link.to.slot) == Some(senses.body) => true,
+            WORN if link.to.slot == senses.body => true,
             _ => self.spot(thing).is_some_and(|at| self.in_view(senses, at)),
         })
     }
@@ -126,6 +163,7 @@ antwika_abi::reads! {
         health: crate::Health,
         heard: crate::Heard,
         vital: crate::Vital,
+        vivid: crate::Vivid,
     }
 }
 
@@ -147,6 +185,7 @@ impl CpuKernel for Perceive {
             .max(1);
         let now = kernel.tick();
         let most = usize::try_from(kernel.setting("memories", 0)).unwrap_or(0);
+        let others_held = kernel.setting("others_held", 1) != 0;
         let looking = |body: u32| u64::from(body).wrapping_add(now).is_multiple_of(every);
         let PerceiveReads {
             eye: eyes,
@@ -160,6 +199,12 @@ impl CpuKernel for Perceive {
             ..
         } = reading;
         let (healths, heards, vitals) = (reading.health, reading.heard, reading.vital);
+        let vivid = |slot| {
+            reading
+                .vivid
+                .get(slot)
+                .map_or(0, |words| Vivid::read(words).amount)
+        };
         let generations = kernel.generations();
         let frame = kernel.frame();
         let tick = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
@@ -179,6 +224,9 @@ impl CpuKernel for Perceive {
             terrain,
             generations,
             sight,
+            run: RUNS
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                .wrapping_add(1),
         };
         let Some(PerceiveWrites {
             recall: memories, ..
@@ -187,7 +235,7 @@ impl CpuKernel for Perceive {
             return Err(1);
         };
         // Who perceives: bodies with eyes, and bodies that remember.
-        let mut bodies: BTreeSet<u32> = eyes
+        let mut bodies: Vec<u32> = eyes
             .slots
             .iter()
             .filter_map(|&eye| world.links.body(eye))
@@ -198,14 +246,17 @@ impl CpuKernel for Perceive {
                 .chunks(Recall::WORDS)
                 .map(|words| Recall::read(words).who.slot),
         );
+        bodies.sort_unstable();
+        bodies.dedup();
+        let living = Living::shared(frame, &world.links, healths, vitals);
         let senses: BTreeMap<u32, Senses> = bodies
             .into_iter()
             // The dead perceive nothing (D-95).
-            .filter(|&body| lives(&world.links, healths, vitals, body))
+            .filter(|&body| living.lives(body))
             .filter_map(|body| {
                 let at = world.spot(body)?;
                 let eyes =
-                    world.links.parts(body).iter().any(|&part| {
+                    world.links.parts_of(body).iter().any(|&part| {
                         eyes.get(part).is_some() && works(&world.links, healths, part)
                     });
                 Some((body, Senses { body, at, eyes }))
@@ -213,21 +264,78 @@ impl CpuKernel for Perceive {
             .collect();
         // What each body perceives now: every thing it sees or feels,
         // asked first of the things in the areas round it (D-99).
-        let things: BTreeSet<u32> = attached
+        // By slot (D-136).
+        let size = attached
             .slots
-            .iter()
-            .copied()
-            .filter(|&slot| world.links.of(slot).is_some_and(|link| link.how != PART))
-            .collect();
+            .last()
+            .map_or(0, |&last| index(last).saturating_add(1));
+        let mut things: Vec<bool> = vec![false; size];
+        for &slot in attached.slots {
+            things[index(slot)] = world.links.of(slot).is_some_and(|link| link.how != PART);
+        }
+        let is_thing = |slot: u32| things.get(index(slot)).copied().unwrap_or(false);
         let places = Places::shared(frame, &world.links, walkers, tiles, attached);
+        // Not heeding what others hold, a body looks among the things no
+        // body holds, wears or carries, and feels its own: filed once a
+        // run, not sifted from every body's things round each (D-130).
+        let root_of = |thing: u32| world.links.root(thing).0;
+        let free =
+            (!others_held).then(|| places.only(|thing| walkers.get(root_of(thing)).is_none()));
+        let mut owned_by: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        if !others_held {
+            for thing in attached
+                .slots
+                .iter()
+                .copied()
+                .filter(|&slot| is_thing(slot))
+            {
+                let root = root_of(thing);
+                if root != thing && walkers.get(root).is_some() {
+                    owned_by.entry(root).or_default().push(thing);
+                }
+            }
+        }
         let reach = sight.max(0).unsigned_abs();
         let mut seen: BTreeMap<(u32, u32), Recall> = BTreeMap::new();
-        for (&body, &sense) in senses.iter().filter(|&(&body, _)| looking(body)) {
-            let near = places
-                .near(sense.at, reach)
+        // Each body that looks this tick, side by side (D-135).
+        let lookers: Vec<(u32, Senses)> = senses
+            .iter()
+            .filter(|&(&body, _)| looking(body))
+            .map(|(&body, &sense)| (body, sense))
+            .collect();
+        let sights = antwika_domain::cores::side_by_side(&lookers, 16, |&(body, sense)| {
+            // Within sight first: the areas round it hold far more (D-126).
+            let within = |(x, y, z): Spot| {
+                x.abs_diff(sense.at.0) <= reach
+                    && y.abs_diff(sense.at.1) <= reach
+                    && z.abs_diff(sense.at.2) <= reach
+            };
+            let candidates = match &free {
+                Some(free) => {
+                    let mut near = free.near(sense.at, reach);
+                    near.extend(
+                        owned_by
+                            .get(&body)
+                            .into_iter()
+                            .flatten()
+                            .map(|&thing| (thing, sense.at)),
+                    );
+                    near
+                }
+                None => places.near(sense.at, reach),
+            };
+            let near = candidates
                 .into_iter()
-                .filter(|(thing, _)| things.contains(thing));
-            for (thing, (x, y, z)) in near.filter(|&(thing, _)| world.sees(sense, thing, 8)) {
+                .filter(|&(_, at)| within(at))
+                .filter(|&(thing, _)| is_thing(thing));
+            // Another body's things, unless it heeds them.
+            let heeded = |thing: u32| {
+                let (root, _) = world.links.root(thing);
+                others_held || root == body || walkers.get(root).is_none()
+            };
+            let sighted = near.filter(|&(thing, _)| heeded(thing) && world.sees(sense, thing, 8));
+            let mut sights: Vec<(u32, Recall)> = Vec::new();
+            for (thing, (x, y, z)) in sighted {
                 let link = world.links.of(thing).unwrap_or_default();
                 let recall = Recall {
                     who: entity(generations, body),
@@ -246,18 +354,18 @@ impl CpuKernel for Perceive {
                     gone: false,
                     told: Entity::NONE,
                 };
+                sights.push((thing, recall));
+            }
+            sights
+        });
+        for (&(body, _), sights) in lookers.iter().zip(sights) {
+            for (thing, recall) in sights {
                 seen.insert((body, thing), recall);
             }
         }
         // What each body was told where a thing is, heard last tick, but
         // for what it has seen as lately or since (D-92).
-        let known: BTreeMap<(u32, u32), u32> = memories
-            .values
-            .chunks(Recall::WORDS)
-            .map(Recall::read)
-            .map(|memory| ((memory.who.slot, memory.what.slot), memory.seen))
-            .collect();
-        let told = heards
+        let told: Vec<Heard> = heards
             .values
             .chunks(Heard::WORDS)
             .map(Heard::read)
@@ -265,7 +373,20 @@ impl CpuKernel for Perceive {
                 heard.topic == TELL
                     && tick.wrapping_sub(heard.said) == 2
                     && alive(generations, heard.about)
-            });
+            })
+            .collect();
+        // Only the memories of what was told (D-136).
+        let asked: BTreeSet<(u32, u32)> = told
+            .iter()
+            .map(|heard| (heard.who.slot, heard.about.slot))
+            .collect();
+        let known: BTreeMap<(u32, u32), u32> = memories
+            .values
+            .chunks(Recall::WORDS)
+            .map(Recall::read)
+            .map(|memory| ((memory.who.slot, memory.what.slot), memory.seen))
+            .filter(|(key, _)| asked.contains(key))
+            .collect();
         for heard in told {
             let key = (heard.who.slot, heard.about.slot);
             let fresher = known.get(&key).is_some_and(|&seen| seen >= heard.said);
@@ -286,10 +407,33 @@ impl CpuKernel for Perceive {
             }
         }
         let mut commands = Vec::new();
-        // What each body remembers on: how much, and what it may forget.
-        let mut kept: BTreeMap<u32, (usize, Vec<Forgettable>)> = BTreeMap::new();
+        // What each body remembers on that it may forget.
+        let mut kept: BTreeMap<u32, Vec<Forgettable>> = BTreeMap::new();
         let mut owned: BTreeSet<(u32, Entity)> = BTreeSet::new();
-        for (slot, value) in memories.entries() {
+        // Whether each memory a body would find gone, were it not seen
+        // now: whether it would see where the thing was. Worked out side
+        // by side (D-136), but for those seen now.
+        let recalled: Vec<Recall> = memories
+            .values
+            .chunks(Recall::WORDS)
+            .map(Recall::read)
+            .collect();
+        let would_go = |memory: &Recall, sense: Senses| {
+            looking(memory.who.slot)
+                && (!alive(generations, memory.what)
+                    || if memory.how == INSIDE {
+                        world.looks_into(sense, memory.by.slot, 8)
+                    } else {
+                        world.in_view(sense, (memory.x, memory.y, memory.z))
+                    })
+        };
+        let goes = antwika_domain::cores::side_by_side(&recalled, 256, |memory| {
+            let key = (memory.who.slot, memory.what.slot);
+            let sense = senses.get(&memory.who.slot)?;
+            let seen_now = seen.contains_key(&key) && alive(generations, memory.what);
+            (!seen_now).then(|| would_go(memory, *sense))
+        });
+        for ((slot, value), gone) in memories.entries().zip(goes) {
             let mut memory = Recall::read(value);
             let key = (memory.who.slot, memory.what.slot);
             let Some(&sense) = senses.get(&memory.who.slot) else {
@@ -307,42 +451,42 @@ impl CpuKernel for Perceive {
                 }
                 None => {
                     // Where it would be seen, if it were still there and the
-                    // body looked round this tick.
-                    let looked = !alive(generations, memory.what)
-                        || if memory.how == INSIDE {
-                            world.looks_into(sense, memory.by.slot, 8)
-                        } else {
-                            world.in_view(sense, (memory.x, memory.y, memory.z))
-                        };
-                    memory.gone |= looked && looking(memory.who.slot);
+                    // body looked round this tick: worked out above, but for
+                    // a memory of a thing seen now that another memory of
+                    // the same took first.
+                    memory.gone |= gone.unwrap_or_else(|| would_go(&memory, sense));
                 }
             }
             if memory.gone && !memory.mine {
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
+            } else if memory.mine {
+                owned.insert((memory.who.slot, memory.what));
             } else {
-                let (count, forgettable) = kept.entry(memory.who.slot).or_default();
-                *count = count.saturating_add(1);
-                if !memory.mine {
-                    forgettable.push((memory.seen, memory.what.slot, slot, memory.by));
-                }
-                if memory.mine {
-                    owned.insert((memory.who.slot, memory.what));
-                }
+                let weight = vivid(slot);
+                kept.entry(memory.who.slot).or_default().push((
+                    weight,
+                    memory.seen,
+                    memory.what.slot,
+                    slot,
+                    memory.by,
+                ));
             }
             memory.write(value);
         }
-        // Past its most, a body forgets what it saw longest ago (D-101).
-        for (who, (count, mut forgettable)) in kept.into_iter().filter(|_| most > 0) {
+        // Past its most of what it may forget, a body forgets the least
+        // vivid, and among equals what it saw longest ago (D-101, D-105):
+        // what it knows by touch or sees it holds besides.
+        for (who, mut forgettable) in kept.into_iter().filter(|_| most > 0) {
             // What it saw at its last look it would only see again.
             let lately = |seen: u32| u64::from(tick.wrapping_sub(seen)) < every;
-            forgettable.retain(|&(seen, .., by)| !owned.contains(&(who, by)) && !lately(seen));
+            forgettable.retain(|&(_, seen, .., by)| !owned.contains(&(who, by)) && !lately(seen));
             forgettable.sort_unstable();
-            let over = count.saturating_sub(most);
+            let over = forgettable.len().saturating_sub(most);
             commands.extend(
                 forgettable
                     .into_iter()
                     .take(over)
-                    .map(|(_, _, slot, _)| PluginCommand::Despawn(entity(generations, slot))),
+                    .map(|(.., slot, _)| PluginCommand::Despawn(entity(generations, slot))),
             );
         }
         // Things seen for the first time.
@@ -815,9 +959,9 @@ mod tests {
     fn a_body_past_its_most_memories_forgets_those_it_saw_longest_ago() {
         // Body 0, eyeless at (0, 0), remembers coins 7, 8 and 9, last
         // seen at ticks 3, 1 and 5, and its own pick 10 from tick 0. It
-        // holds four memories at most: it forgets coins 8 and 7, never
-        // its own pick nor what is inside it, nor coin 12, which it saw
-        // at its last look, this tick.
+        // holds one memory it may forget at most: it forgets coins 8 and
+        // 7; its own pick and what is inside it, and coin 12, which it
+        // saw at its last look, this tick, it holds besides.
         let reads = [
             column(0, &[]),
             column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
@@ -860,7 +1004,7 @@ mod tests {
                 (25, &remembers(12, 0, false)),
             ],
         )];
-        let config = Map::from([("memories".to_string(), 4)]);
+        let config = Map::from([("memories".to_string(), 1)]);
         let commands = run_system(
             system("perceive").as_ref(),
             &reads,
@@ -871,5 +1015,99 @@ mod tests {
         .unwrap();
         let forgotten = despawned(&commands);
         assert_eq!(forgotten, vec![21, 20]);
+    }
+
+    #[test]
+    fn a_body_past_its_most_memories_forgets_the_least_vivid_first() {
+        // Body 0, eyeless at (0, 0), remembers things 7, 8, 9 and 10,
+        // last seen at ticks 1, 2, 3 and 4. A game holds 7 the most
+        // vividly, 9 a little; 8 and 10 have no Vivid. Holding two at
+        // most, it forgets 8, then 10, though it saw 7 longest ago.
+        let things = [7, 8, 9, 10].map(|slot| (slot, Tile::at(9, 9).to_words()));
+        let tiles: Vec<(u32, &[u32])> = things
+            .iter()
+            .map(|(slot, words)| (*slot, &words[..]))
+            .collect();
+        let vivid = |amount| {
+            Vivid {
+                amount,
+                ..Vivid::default()
+            }
+            .to_words()
+        };
+        let reads = [
+            column(0, &[]),
+            column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
+            column(Tile::WORDS as u32, &tiles),
+            column(Attached::WORDS as u32, &[]),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+            column(0, &[]),
+            column(0, &[]),
+            column(0, &[]),
+            column(0, &[]),
+            column(0, &[]),
+            column(Vivid::WORDS as u32, &[(20, &vivid(900)), (22, &vivid(5))]),
+        ];
+        let remembers = |what, seen| {
+            Recall {
+                seen,
+                ..Recall::read(&memory(0, Entity::new(what, 0), (9, 9), LOOSE, 0))
+            }
+            .to_words()
+        };
+        let mut writes = [column(
+            Recall::WORDS as u32,
+            &[
+                (20, &remembers(7, 1)),
+                (21, &remembers(8, 2)),
+                (22, &remembers(9, 3)),
+                (23, &remembers(10, 4)),
+            ],
+        )];
+        let config = Map::from([("memories".to_string(), 2)]);
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            30,
+            &config,
+        )
+        .unwrap();
+        assert_eq!(despawned(&commands), vec![21, 23]);
+    }
+
+    #[test]
+    fn a_body_feels_what_it_wears_and_what_is_inside() {
+        // Body 0, eyeless at (0, 0), wears pack 5 with coin 6 in it, and
+        // remembers only the pack: it comes to know the coin by touch.
+        let reads = [
+            column(0, &[]),
+            column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
+            column(Tile::WORDS as u32, &[]),
+            column(
+                Attached::WORDS as u32,
+                &[(5, &link(0, WORN)), (6, &link(5, INSIDE))],
+            ),
+        ];
+        let mut writes = [column(
+            Recall::WORDS as u32,
+            &[(20, &memory(0, Entity::new(5, 0), (0, 0), WORN, 0))],
+        )];
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            30,
+            &Map::new(),
+        )
+        .unwrap();
+        let felt: Vec<Recall> = spawned(&commands)
+            .iter()
+            .map(|(_, words)| Recall::read(words))
+            .collect();
+        assert_eq!(felt.len(), 1);
+        assert_eq!((felt[0].what.slot, felt[0].how), (6, INSIDE));
     }
 }

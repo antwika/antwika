@@ -1,0 +1,9 @@
+// How vividly a body holds a memory (D-105), on the memory's own
+// entity: `amount`, what perceive weighs it by, forgetting the least
+// vivid first and, among equals, those seen longest ago; `felt`, how
+// strongly the body felt when it first saw the thing, and `since`, the
+// tick it did. A game writes it by what matters to its creatures;
+// perceive only reads it, and a memory without one weighs nothing.
+(name: "Vivid", version: 1, fields: [
+    (name: "amount", kind: U32), (name: "felt", kind: U32), (name: "since", kind: U32),
+])

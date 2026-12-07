@@ -1,0 +1,283 @@
+// What a thing is taken apart into (D-163), each by hand: where it is
+// made, by the trade that makes it, in about a third of the work of
+// making it, a thing the colony has no more use for `takes`, `count` of
+// it if it stacks (one if it does not say), and what else it takes
+// `with`, and `gives` back up to three kinds and how many of each.
+//
+// What a thing was joined of comes back whole: a handle knocked out of a
+// head, a gem prised from its setting, hinges and a lock off a chest,
+// bricks off their mortar. A part that does not stack comes back as worn
+// as the thing was, and `wears` hundredths of its life more, or not at
+// all if that wears it through; parts that stack, nails, pegs, straps,
+// wire, some bent or torn past use, come back fewer. What a thing was
+// shaped of comes back as leftovers, a quarter to a half of the stuff
+// that went in, the rest lost: metal as scrap, two to a bar; wood as
+// offcuts, for charcoal; stone as rubble of its rock; glass as cullet,
+// three to a lump; fired clay as sherds, for bricks; cloth as rags, for
+// paper; leather as scraps, for straps. A thing with less than a bar of
+// metal in it and nothing joined to it is not worth the work, and has no
+// way apart here.
+//
+// An alloy parts only by chemistry: electrum by salt, at the apothecary,
+// its silver lost to the salt; brass in the smelter's fire, its zinc
+// boiled away. Bronze, pewter and steel never part; nor food, drink,
+// dye, ink or medicine, nor paint, pigment, gilding or thread worked
+// into a thing.
+//
+// A thing that holds water, a waterskin, a cauldron, a mop, may be taken
+// apart full: its water spills onto the floor where it is taken apart,
+// as a puddle (D-216).
+(
+    apart: [
+        // ---- Chemistry: alloys parted ----
+        (takes: "electrum-bar", count: 2, with: [("salt", 2)], at: "apothecary", role: "herbalist", work: 120, gives: [("gold-bar", 1)]),
+        (takes: "brass-bar", count: 3, with: [("coal", 2)], at: "smelter", role: "smith", work: 100, gives: [("copper-bar", 1)]),
+
+        // ---- The anvil: picks, vessels and pieces of metal ----
+        (takes: "pick", at: "anvil", role: "smith", work: 50, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 1)]),
+        (takes: "copper-pick", at: "anvil", role: "smith", work: 40, wears: 20, gives: [("tool-handle", 1), ("copper-scrap", 2)]),
+        (takes: "bronze-pick", at: "anvil", role: "smith", work: 45, wears: 20, gives: [("tool-handle", 1), ("bronze-scrap", 2)]),
+        (takes: "iron-pick", at: "anvil", role: "smith", work: 50, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 2)]),
+        (takes: "steel-pick", at: "anvil", role: "smith", work: 55, wears: 20, gives: [("tool-handle", 1), ("steel-scrap", 2)]),
+        (takes: "bright-steel-pick", at: "anvil", role: "smith", work: 65, wears: 20, gives: [("tool-handle", 1), ("bright-steel-scrap", 2)]),
+        // Deepsilver gives itself up grudgingly.
+        (takes: "deepsilver-pick", at: "anvil", role: "smith", work: 100, wears: 20, gives: [("tool-handle", 1), ("deepsilver-scrap", 1)]),
+        (takes: "iron-lock", at: "anvil", role: "smith", work: 50, wears: 30, gives: [("brass-key", 1), ("brass-spring", 1), ("iron-scrap", 1)]),
+        (takes: "pewter-mug", at: "anvil", role: "smith", work: 25, gives: [("pewter-scrap", 1)]),
+        (takes: "pewter-plate", at: "anvil", role: "smith", work: 25, gives: [("pewter-scrap", 1)]),
+        (takes: "copper-pot", at: "anvil", role: "smith", work: 35, wears: 20, gives: [("tool-handle", 1), ("copper-scrap", 1)]),
+        // The spout comes off whole; the body is beaten flat for scrap.
+        (takes: "copper-kettle", at: "anvil", role: "smith", work: 40, gives: [("copper-pipe", 1), ("copper-scrap", 1)]),
+        (takes: "iron-cauldron", at: "anvil", role: "smith", work: 70, gives: [("iron-chain", 1), ("iron-scrap", 3)]),
+        (takes: "silver-goblet", at: "anvil", role: "smith", work: 50, gives: [("silver-scrap", 1)]),
+        (takes: "gold-goblet", at: "anvil", role: "smith", work: 50, gives: [("gold-scrap", 1)]),
+        (takes: "brass-candlestick", at: "anvil", role: "smith", work: 35, gives: [("brass-scrap", 1)]),
+        (takes: "iron-brazier", at: "anvil", role: "smith", work: 45, gives: [("iron-scrap", 1)]),
+        (takes: "bronze-bell", at: "anvil", role: "smith", work: 85, gives: [("iron-chain", 1), ("bronze-scrap", 3)]),
+        (takes: "bronze-gong", at: "anvil", role: "smith", work: 70, gives: [("rope", 1), ("bronze-scrap", 2)]),
+        (takes: "bronze-statuette", at: "anvil", role: "smith", work: 80, gives: [("bronze-scrap", 2)]),
+        (takes: "brass-horn", at: "anvil", role: "smith", work: 65, gives: [("brass-scrap", 2)]),
+        // Of its two straps, one comes off fit to use; the paint is lost.
+        (takes: "steel-shield", at: "anvil", role: "smith", work: 80, gives: [("leather-strap", 1), ("steel-scrap", 2)]),
+        // The gilding is lost.
+        (takes: "ceremonial-axe", at: "anvil", role: "smith", work: 100, wears: 20, gives: [("tool-handle", 1), ("bright-steel-scrap", 2)]),
+        (takes: "suit-of-armour", at: "anvil", role: "smith", work: 200, wears: 35, gives: [("iron-hinge", 4), ("leather-strap", 3), ("bright-steel-scrap", 5)]),
+
+        // ---- The forge ----
+        (takes: "forge-bellows", at: "forge", role: "smith", work: 50, gives: [("iron-nails", 3), ("leather-scraps", 4), ("offcuts", 1)]),
+
+        // ---- The toolmaker: tools off their handles ----
+        (takes: "bronze-tongs", at: "toolmakers-bench", role: "smith", work: 35, gives: [("leather-strap", 1), ("bronze-scrap", 1)]),
+        (takes: "iron-tongs", at: "toolmakers-bench", role: "smith", work: 35, gives: [("iron-scrap", 1)]),
+        (takes: "steel-tongs", at: "toolmakers-bench", role: "smith", work: 45, gives: [("steel-scrap", 1)]),
+        (takes: "bronze-hammer", at: "toolmakers-bench", role: "smith", work: 30, wears: 20, gives: [("tool-handle", 1), ("bronze-scrap", 1)]),
+        (takes: "iron-hammer", at: "toolmakers-bench", role: "smith", work: 35, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 1)]),
+        (takes: "steel-hammer", at: "toolmakers-bench", role: "smith", work: 40, wears: 20, gives: [("tool-handle", 1), ("steel-scrap", 1)]),
+        (takes: "deepsilver-hammer", at: "toolmakers-bench", role: "smith", work: 85, wears: 20, gives: [("tool-handle", 1), ("deepsilver-scrap", 1)]),
+        // A file's tang is driven deep: its handle splits the more.
+        (takes: "steel-file", at: "toolmakers-bench", role: "smith", work: 35, wears: 25, gives: [("tool-handle", 1), ("steel-scrap", 1)]),
+        (takes: "bench-vise", at: "toolmakers-bench", role: "smith", work: 60, wears: 30, gives: [("bronze-gear", 1), ("iron-scrap", 2)]),
+        (takes: "bronze-chisel", at: "toolmakers-bench", role: "mason", work: 25, wears: 20, gives: [("tool-handle", 1), ("bronze-scrap", 1)]),
+        (takes: "iron-chisel", at: "toolmakers-bench", role: "mason", work: 25, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 1)]),
+        (takes: "steel-chisel", at: "toolmakers-bench", role: "mason", work: 30, wears: 20, gives: [("tool-handle", 1), ("steel-scrap", 1)]),
+        (takes: "point-chisel", at: "toolmakers-bench", role: "sculptor", work: 35, wears: 20, gives: [("tool-handle", 1), ("bright-steel-scrap", 1)]),
+        (takes: "deepsilver-chisel", at: "toolmakers-bench", role: "sculptor", work: 80, wears: 20, gives: [("tool-handle", 1), ("deepsilver-scrap", 1)]),
+        (takes: "bronze-saw", at: "toolmakers-bench", role: "carpenter", work: 35, wears: 20, gives: [("tool-handle", 1), ("bronze-scrap", 1)]),
+        (takes: "steel-saw", at: "toolmakers-bench", role: "carpenter", work: 45, wears: 20, gives: [("tool-handle", 1), ("steel-scrap", 1)]),
+        (takes: "iron-plane", at: "toolmakers-bench", role: "carpenter", work: 35, gives: [("iron-scrap", 1), ("offcuts", 1)]),
+        (takes: "kiln-rake", at: "toolmakers-bench", role: "potter", work: 30, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 1)]),
+        (takes: "bronze-blowpipe", at: "toolmakers-bench", role: "glazier", work: 35, gives: [("bronze-scrap", 1)]),
+        (takes: "iron-blowpipe", at: "toolmakers-bench", role: "glazier", work: 35, gives: [("iron-scrap", 1)]),
+        (takes: "iron-shears", at: "toolmakers-bench", role: "tailor", work: 35, wears: 30, gives: [("brass-spring", 1), ("iron-scrap", 1)]),
+        // The obsidian blade comes out of its handle whole.
+        (takes: "obsidian-knife", at: "toolmakers-bench", role: "cook", work: 20, wears: 20, gives: [("obsidian-blade", 1), ("tool-handle", 1)]),
+        (takes: "steel-knife", at: "toolmakers-bench", role: "cook", work: 25, wears: 20, gives: [("tool-handle", 1), ("steel-scrap", 1)]),
+        (takes: "iron-skillet", at: "toolmakers-bench", role: "cook", work: 35, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 1)]),
+        (takes: "copper-pan", at: "toolmakers-bench", role: "cook", work: 30, wears: 20, gives: [("tool-handle", 1)]),
+        (takes: "copper-ladle", at: "toolmakers-bench", role: "brewer", work: 25, wears: 20, gives: [("tool-handle", 1)]),
+        (takes: "copper-alembic", at: "toolmakers-bench", role: "brewer", work: 75, gives: [("copper-pipe", 2), ("copper-scrap", 1)]),
+        (takes: "mill-pick", at: "toolmakers-bench", role: "miller", work: 30, wears: 20, gives: [("tool-handle", 1), ("iron-scrap", 1)]),
+        (takes: "bronze-scraper", at: "toolmakers-bench", role: "tanner", work: 25, wears: 20, gives: [("tool-handle", 1), ("bronze-scrap", 1)]),
+        (takes: "steel-scraper", at: "toolmakers-bench", role: "tanner", work: 30, wears: 20, gives: [("tool-handle", 1), ("steel-scrap", 1)]),
+        (takes: "brass-loupe", at: "toolmakers-bench", role: "jeweller", work: 40, wears: 25, gives: [("glass-lens", 1)]),
+        // The sandstone wheel cracks coming off its axle.
+        (takes: "lapidary-wheel", at: "toolmakers-bench", role: "jeweller", work: 65, wears: 30, gives: [("bronze-gear", 2), ("tool-handle", 1)]),
+        (takes: "paper-mould", at: "toolmakers-bench", role: "scribe", work: 35, gives: [("brass-wire", 1), ("offcuts", 1)]),
+        (takes: "cutting-wire", at: "toolmakers-bench", role: "potter", work: 15, wears: 15, gives: [("tool-handle", 1)]),
+        (takes: "copper-dye-pot", at: "toolmakers-bench", role: "weaver", work: 50, wears: 20, gives: [("tool-handle", 1), ("copper-scrap", 1)]),
+
+        // ---- The mason: dressed stone broken back to rubble of its
+        // rock, and what was set in it ----
+        (takes: "stone-bed", at: "mason-bench", role: "mason", work: 50, gives: [("stone", 1)]),
+        (takes: "stool", at: "mason-bench", role: "mason", work: 30, gives: [("stone", 1)]),
+        (takes: "granite-table", at: "mason-bench", role: "mason", work: 65, gives: [("granite", 1)]),
+        (takes: "granite-chair", at: "mason-bench", role: "mason", work: 45, gives: [("granite", 1)]),
+        (takes: "granite-throne", at: "mason-bench", role: "mason", work: 130, gives: [("granite", 2), ("rags", 1)]),
+        (takes: "marble-table", at: "mason-bench", role: "mason", work: 80, gives: [("marble", 1)]),
+        (takes: "marble-bench", at: "mason-bench", role: "mason", work: 65, gives: [("marble", 1)]),
+        (takes: "stone-coffer", at: "mason-bench", role: "mason", work: 55, wears: 30, gives: [("iron-hinge", 2), ("limestone", 1)]),
+        (takes: "basalt-urn", at: "mason-bench", role: "mason", work: 60, gives: [("basalt", 1)]),
+        (takes: "granite-mortar", at: "mason-bench", role: "herbalist", work: 40, gives: [("granite", 1)]),
+        // Bricks knocked off their mortar, half of them broken.
+        (takes: "brick-hearthstone", at: "mason-bench", role: "mason", work: 85, gives: [("fired-brick", 3), ("sherds", 2)]),
+
+        // ---- The sculptor: carving broken back to rubble ----
+        (takes: "limestone-relief", at: "sculptors-block", role: "sculptor", work: 95, gives: [("limestone", 1)]),
+        (takes: "sandstone-obelisk", at: "sculptors-block", role: "sculptor", work: 100, gives: [("sandstone", 2)]),
+        (takes: "gneiss-pillar", at: "sculptors-block", role: "sculptor", work: 85, gives: [("gneiss", 2)]),
+        (takes: "marble-pillar", at: "sculptors-block", role: "sculptor", work: 100, gives: [("marble", 2)]),
+        (takes: "granite-statue", at: "sculptors-block", role: "sculptor", work: 165, gives: [("granite", 2)]),
+        (takes: "basalt-gargoyle", at: "sculptors-block", role: "sculptor", work: 150, gives: [("basalt", 1)]),
+        (takes: "obsidian-idol", at: "sculptors-block", role: "sculptor", work: 160, gives: [("cut-garnet", 2), ("obsidian", 1)]),
+        (takes: "marble-bust", at: "sculptors-block", role: "sculptor", work: 175, gives: [("marble", 1)]),
+        (takes: "marble-statue", at: "sculptors-block", role: "sculptor", work: 230, gives: [("marble", 2)]),
+        (takes: "marble-fountain", at: "sculptors-block", role: "sculptor", work: 265, gives: [("copper-pipe", 2), ("marble", 1)]),
+        // The board's tiles prised up, half whole; the carved pieces lost.
+        (takes: "stone-chess-set", at: "sculptors-block", role: "sculptor", work: 140, gives: [("slate-tile", 2)]),
+
+        // ---- The carpenter: joints knocked apart, nails drawn, half of
+        // them bent ----
+        (takes: "stalk-chair", at: "carpenters-bench", role: "carpenter", work: 40, gives: [("iron-nails", 2), ("offcuts", 1)]),
+        (takes: "stalk-table", at: "carpenters-bench", role: "carpenter", work: 60, gives: [("stalk-plank", 1), ("iron-nails", 4), ("offcuts", 1)]),
+        (takes: "stalk-bench", at: "carpenters-bench", role: "carpenter", work: 50, gives: [("stalk-plank", 1), ("iron-nails", 3)]),
+        (takes: "stalk-cabinet", at: "carpenters-bench", role: "carpenter", work: 85, wears: 30, gives: [("iron-hinge", 2), ("stalk-plank", 2), ("iron-nails", 5)]),
+        (takes: "stalk-chest", at: "carpenters-bench", role: "carpenter", work: 65, wears: 30, gives: [("iron-lock", 1), ("iron-hinge", 2), ("stalk-plank", 1)]),
+        (takes: "bookshelf", at: "carpenters-bench", role: "carpenter", work: 75, gives: [("stalk-plank", 2), ("iron-nails", 4), ("offcuts", 1)]),
+        (takes: "carved-panel", at: "carpenters-bench", role: "carpenter", work: 80, gives: [("offcuts", 1)]),
+        (takes: "stalk-totem", at: "carpenters-bench", role: "carpenter", work: 100, gives: [("offcuts", 2)]),
+        (takes: "cradle", at: "carpenters-bench", role: "carpenter", work: 60, gives: [("pillow", 1), ("offcuts", 1)]),
+        // Staves spring when the hoops come off.
+        (takes: "barrel", at: "carpenters-bench", role: "carpenter", work: 55, gives: [("iron-band", 2), ("stalk-plank", 1), ("offcuts", 1)]),
+        (takes: "bucket", at: "carpenters-bench", role: "carpenter", work: 30, gives: [("iron-band", 1), ("rope", 1)]),
+        (takes: "stalk-crate", at: "carpenters-bench", role: "carpenter", work: 35, gives: [("stalk-plank", 1), ("iron-nails", 3), ("offcuts", 1)]),
+        (takes: "stalk-bed", at: "carpenters-bench", role: "carpenter", work: 80, gives: [("blanket", 1), ("stalk-plank", 2), ("iron-nails", 4)]),
+        (takes: "canopy-bed", at: "carpenters-bench", role: "carpenter", work: 120, gives: [("stalk-bed", 1), ("stalk-plank", 1), ("rags", 1)]),
+        (takes: "toy-cart", at: "carpenters-bench", role: "carpenter", work: 40, wears: 25, gives: [("tool-handle", 1), ("offcuts", 1)]),
+        (takes: "puzzle-box", at: "carpenters-bench", role: "carpenter", work: 65, wears: 30, gives: [("brass-spring", 1), ("offcuts", 1)]),
+        (takes: "stalk-flute", at: "carpenters-bench", role: "carpenter", work: 45, gives: [("offcuts", 1)]),
+        (takes: "hand-drum", at: "carpenters-bench", role: "carpenter", work: 55, gives: [("rope", 1), ("leather-scraps", 2), ("offcuts", 1)]),
+        // Its key is its tuning peg; its strings are cut.
+        (takes: "stalk-lute", at: "carpenters-bench", role: "carpenter", work: 100, wears: 25, gives: [("brass-key", 1), ("offcuts", 1)]),
+        (takes: "silver-harp", at: "carpenters-bench", role: "carpenter", work: 175, gives: [("silver-wire", 4), ("offcuts", 2)]),
+        (takes: "music-box", at: "carpenters-bench", role: "carpenter", work: 125, wears: 35, gives: [("bronze-gear", 3), ("brass-spring", 2), ("offcuts", 1)]),
+        (takes: "brass-shuttle", at: "carpenters-bench", role: "weaver", work: 30, gives: [("brass-wire", 1), ("offcuts", 1)]),
+        (takes: "paper-screen", at: "carpenters-bench", role: "carpenter", work: 75, gives: [("stalk-plank", 1), ("offcuts", 1)]),
+        (takes: "painted-panel", at: "carpenters-bench", role: "carpenter", work: 85, gives: [("offcuts", 1)]),
+        // Timber, pegged: pegs knocked out, two in three split.
+        (takes: "stone-axe", at: "carpenters-bench", role: "woodcutter", work: 25, wears: 20, gives: [("wooden-haft", 1)]),
+        (takes: "stone-pick", at: "carpenters-bench", role: "miner", work: 30, wears: 20, gives: [("wooden-haft", 1), ("stone", 1)]),
+        (takes: "joiners-mallet", at: "carpenters-bench", role: "carpenter", work: 25, wears: 20, gives: [("wooden-haft", 1), ("offcuts", 1)]),
+        (takes: "timber-chair", at: "carpenters-bench", role: "carpenter", work: 35, gives: [("timber-plank", 1), ("wooden-peg", 2)]),
+        (takes: "timber-table", at: "carpenters-bench", role: "carpenter", work: 55, gives: [("timber-plank", 2), ("wooden-peg", 4), ("offcuts", 1)]),
+        (takes: "timber-bench", at: "carpenters-bench", role: "carpenter", work: 45, gives: [("timber-plank", 1), ("wooden-peg", 3), ("offcuts", 1)]),
+        (takes: "timber-chest", at: "carpenters-bench", role: "carpenter", work: 55, gives: [("timber-plank", 1), ("wooden-peg", 3), ("offcuts", 1)]),
+        (takes: "timber-bed", at: "carpenters-bench", role: "carpenter", work: 75, gives: [("timber-plank", 2), ("wooden-peg", 4), ("offcuts", 1)]),
+
+        // ---- The kiln: fired clay broken to sherds ----
+        (takes: "earthen-bowl", at: "kiln", role: "potter", work: 15, gives: [("sherds", 1)]),
+        (takes: "earthen-cup", at: "kiln", role: "potter", work: 15, gives: [("sherds", 1)]),
+        (takes: "earthen-plate", at: "kiln", role: "potter", work: 15, gives: [("sherds", 1)]),
+        (takes: "earthen-jug", at: "kiln", role: "potter", work: 20, gives: [("sherds", 1)]),
+        (takes: "crock", at: "kiln", role: "potter", work: 20, gives: [("sherds", 1)]),
+        (takes: "clay-urn", at: "kiln", role: "potter", work: 25, gives: [("sherds", 2)]),
+        (takes: "clay-vase", at: "kiln", role: "potter", work: 20, gives: [("sherds", 1)]),
+        (takes: "clay-figurine", at: "kiln", role: "potter", work: 20, gives: [("sherds", 1)]),
+        (takes: "blue-glazed-vase", at: "kiln", role: "potter", work: 25, gives: [("sherds", 1)]),
+        (takes: "green-glazed-jug", at: "kiln", role: "potter", work: 25, gives: [("sherds", 1)]),
+        (takes: "red-glazed-urn", at: "kiln", role: "potter", work: 30, gives: [("sherds", 2)]),
+        (takes: "yellow-glazed-bowl", at: "kiln", role: "potter", work: 25, gives: [("sherds", 1)]),
+        (takes: "black-glazed-plate", at: "kiln", role: "potter", work: 25, gives: [("sherds", 1)]),
+        // A lamp burnt dry is a lamp again.
+        (takes: "lit-lamp", at: "potters-wheel", role: "potter", work: 10, gives: [("oil-lamp", 1)]),
+        (takes: "tile-mosaic", at: "potters-wheel", role: "potter", work: 120, gives: [("floor-tile", 4), ("sherds", 2)]),
+
+        // ---- The glass furnace: glass broken to cullet, what was set in
+        // it whole ----
+        (takes: "glass-goblet", at: "glass-furnace", role: "glazier", work: 30, gives: [("cullet", 1)]),
+        (takes: "green-goblet", at: "glass-furnace", role: "glazier", work: 35, gives: [("cullet", 1)]),
+        (takes: "smoky-vase", at: "glass-furnace", role: "glazier", work: 40, gives: [("cullet", 2)]),
+        (takes: "glass-float", at: "glass-furnace", role: "glazier", work: 40, gives: [("cullet", 2)]),
+        (takes: "crystal-orb", at: "glass-furnace", role: "glazier", work: 80, gives: [("cullet", 2)]),
+        (takes: "glow-lamp", at: "glass-furnace", role: "glazier", work: 15, gives: [("glass-bottle", 1)]),
+        (takes: "stained-glass", at: "glass-furnace", role: "glazier", work: 165, gives: [("glass-pane", 2), ("lead-scrap", 1), ("cullet", 2)]),
+        // The silver backing peels off whole; the glass cracks.
+        (takes: "mirror", at: "glass-furnace", role: "glazier", work: 75, gives: [("silver-sheet", 1), ("cullet", 1), ("offcuts", 1)]),
+        (takes: "hourglass", at: "glass-furnace", role: "glazier", work: 65, gives: [("sand", 1), ("brass-wire", 1), ("cullet", 2)]),
+        (takes: "spectacles", at: "glass-furnace", role: "glazier", work: 50, wears: 25, gives: [("glass-lens", 2), ("brass-wire", 1)]),
+        (takes: "glass-retort", at: "glass-furnace", role: "herbalist", work: 45, gives: [("copper-pipe", 1), ("cullet", 1)]),
+        (takes: "lantern", at: "glass-furnace", role: "glazier", work: 45, gives: [("glass-pane", 1), ("iron-band", 2)]),
+
+        // ---- The tailor: seams unpicked, cloth torn to rags ----
+        (takes: "work-tunic", at: "tailors-table", role: "tailor", work: 40, gives: [("rags", 1)]),
+        (takes: "miners-hood", at: "tailors-table", role: "tailor", work: 25, gives: [("rags", 1)]),
+        (takes: "red-sash", at: "tailors-table", role: "tailor", work: 20, gives: [("rags", 1)]),
+        (takes: "green-cloak", at: "tailors-table", role: "tailor", work: 60, gives: [("brass-wire", 1), ("rags", 2)]),
+        (takes: "blue-cloak", at: "tailors-table", role: "tailor", work: 60, gives: [("silver-wire", 1), ("rags", 2)]),
+        (takes: "nobles-tunic", at: "tailors-table", role: "tailor", work: 85, gives: [("gold-thread", 1), ("rags", 1)]),
+        (takes: "festival-robe", at: "tailors-table", role: "tailor", work: 105, gives: [("gold-thread", 1), ("rags", 2)]),
+        (takes: "cloth-bag", at: "tailors-table", role: "tailor", work: 25, gives: [("rope", 1), ("rags", 1)]),
+        (takes: "pillow", at: "tailors-table", role: "tailor", work: 20, gives: [("spinner-moss", 2), ("rags", 1)]),
+        (takes: "blanket", at: "tailors-table", role: "tailor", work: 35, gives: [("rags", 1)]),
+        (takes: "bedroll", at: "tailors-table", role: "tailor", work: 25, gives: [("blanket", 1), ("pillow", 1), ("leather-strap", 2)]),
+        (takes: "cloth-doll", at: "tailors-table", role: "tailor", work: 35, gives: [("rags", 1)]),
+        (takes: "red-rug", at: "tailors-table", role: "tailor", work: 65, gives: [("rags", 1)]),
+        (takes: "blue-rug", at: "tailors-table", role: "tailor", work: 65, gives: [("rags", 1)]),
+        (takes: "great-rug", at: "tailors-table", role: "tailor", work: 140, gives: [("gold-thread", 1), ("rags", 2)]),
+        (takes: "red-banner", at: "tailors-table", role: "tailor", work: 45, wears: 20, gives: [("tool-handle", 1), ("rags", 1)]),
+        (takes: "green-banner", at: "tailors-table", role: "tailor", work: 45, wears: 20, gives: [("tool-handle", 1), ("rags", 1)]),
+        (takes: "tapestry", at: "tailors-table", role: "tailor", work: 200, gives: [("gold-thread", 2), ("rags", 2)]),
+        (takes: "curtain", at: "tailors-table", role: "tailor", work: 30, gives: [("iron-band", 1), ("rags", 1)]),
+        // What water its head holds spills where it is taken apart (D-216).
+        (takes: "mop", at: "tailors-table", role: "tailor", work: 20, wears: 20, gives: [("tool-handle", 1), ("rags", 1)]),
+
+        // ---- The tannery: stitching cut, leather to scraps ----
+        (takes: "leather-belt", at: "tannery", role: "tanner", work: 25, gives: [("brass-wire", 1), ("leather-scraps", 1)]),
+        (takes: "work-gloves", at: "tannery", role: "tanner", work: 30, gives: [("leather-scraps", 2)]),
+        (takes: "miners-boots", at: "tannery", role: "tanner", work: 55, gives: [("iron-nails", 3), ("leather-scraps", 4)]),
+        (takes: "leather-apron", at: "tannery", role: "tanner", work: 35, gives: [("leather-strap", 1), ("leather-scraps", 3)]),
+        (takes: "satchel", at: "tannery", role: "tanner", work: 50, gives: [("leather-strap", 2), ("brass-wire", 1), ("leather-scraps", 3)]),
+        (takes: "tooled-panel", at: "tannery", role: "tanner", work: 85, gives: [("leather-scraps", 2), ("offcuts", 1)]),
+        (takes: "backpack", at: "tannery", role: "tanner", work: 65, gives: [("leather-strap", 2), ("leather-scraps", 4)]),
+        (takes: "waterskin", at: "tannery", role: "tanner", work: 35, gives: [("leather-scraps", 2)]),
+        (takes: "purse", at: "tannery", role: "tanner", work: 25, gives: [("leather-strap", 1), ("leather-scraps", 1)]),
+
+        // ---- The goldsmith: stones prised out, settings melted ----
+        (takes: "bronze-torc", at: "goldsmiths-bench", role: "jeweller", work: 40, gives: [("bronze-scrap", 1)]),
+        (takes: "quartz-pendant", at: "goldsmiths-bench", role: "jeweller", work: 30, gives: [("cut-gem", 1)]),
+        (takes: "garnet-ring", at: "goldsmiths-bench", role: "jeweller", work: 35, gives: [("silver-ring", 1), ("cut-garnet", 1)]),
+        (takes: "moonstone-ring", at: "goldsmiths-bench", role: "jeweller", work: 35, gives: [("silver-ring", 1), ("cut-moonstone", 1)]),
+        (takes: "ruby-ring", at: "goldsmiths-bench", role: "jeweller", work: 40, gives: [("gold-ring", 1), ("cut-ruby", 1)]),
+        (takes: "emerald-ring", at: "goldsmiths-bench", role: "jeweller", work: 40, gives: [("gold-ring", 1), ("cut-emerald", 1)]),
+        (takes: "sapphire-ring", at: "goldsmiths-bench", role: "jeweller", work: 45, gives: [("cut-sapphire", 1), ("electrum-scrap", 1)]),
+        (takes: "diamond-ring", at: "goldsmiths-bench", role: "jeweller", work: 45, gives: [("gold-ring", 1), ("cut-diamond", 1)]),
+        (takes: "signet-ring", at: "goldsmiths-bench", role: "jeweller", work: 50, gives: [("polished-onyx", 1)]),
+        // Of ten beads, two roll away.
+        (takes: "bead-necklace", at: "goldsmiths-bench", role: "jeweller", work: 20, gives: [("glass-beads", 8)]),
+        (takes: "amber-necklace", at: "goldsmiths-bench", role: "jeweller", work: 55, gives: [("polished-amber", 3), ("gold-wire", 1)]),
+        (takes: "jade-pendant", at: "goldsmiths-bench", role: "jeweller", work: 35, gives: [("polished-jade", 1), ("silver-chain", 1)]),
+        (takes: "amethyst-pendant", at: "goldsmiths-bench", role: "jeweller", work: 35, gives: [("cut-amethyst", 1), ("silver-chain", 1)]),
+        (takes: "sapphire-amulet", at: "goldsmiths-bench", role: "jeweller", work: 45, gives: [("cut-sapphire", 1), ("gold-chain", 1)]),
+        (takes: "garnet-brooch", at: "goldsmiths-bench", role: "jeweller", work: 55, gives: [("cut-garnet", 3), ("gold-wire", 1)]),
+        // The carved stone is the cameo: only its backing is had back.
+        (takes: "onyx-cameo", at: "goldsmiths-bench", role: "jeweller", work: 65, gives: [("silver-sheet", 1)]),
+        (takes: "jet-brooch", at: "goldsmiths-bench", role: "jeweller", work: 40, gives: [("polished-jet", 1)]),
+        (takes: "topaz-earrings", at: "goldsmiths-bench", role: "jeweller", work: 45, gives: [("cut-topaz", 2)]),
+        (takes: "opal-circlet", at: "goldsmiths-bench", role: "jeweller", work: 75, gives: [("cut-opal", 2), ("silver-scrap", 1)]),
+        (takes: "deepsilver-circlet", at: "goldsmiths-bench", role: "jeweller", work: 95, gives: [("cut-moonstone", 3), ("deepsilver-scrap", 1)]),
+        (takes: "emerald-diadem", at: "goldsmiths-bench", role: "jeweller", work: 100, gives: [("cut-emerald", 2), ("electrum-scrap", 2)]),
+        (takes: "jewelled-goblet", at: "goldsmiths-bench", role: "jeweller", work: 85, gives: [("gold-goblet", 1), ("cut-ruby", 1), ("cut-emerald", 1)]),
+        (takes: "jewelled-sceptre", at: "goldsmiths-bench", role: "jeweller", work: 135, gives: [("cut-sapphire", 1), ("cut-diamond", 1), ("gold-scrap", 2)]),
+        (takes: "ruby-crown", at: "goldsmiths-bench", role: "jeweller", work: 175, gives: [("cut-ruby", 3), ("cut-diamond", 1), ("gold-scrap", 3)]),
+
+        // ---- Paper and books: bindings cut, leaves scraped clean ----
+        (takes: "blank-book", at: "paper-press", role: "scribe", work: 45, gives: [("paper", 2), ("leather-scraps", 2)]),
+        (takes: "paper-lantern", at: "paper-press", role: "scribe", work: 30, wears: 20, gives: [("tool-handle", 1)]),
+        (takes: "scroll", at: "scriptorium", role: "scribe", work: 25, gives: [("paper", 1)]),
+        (takes: "deep-map", at: "scriptorium", role: "scribe", work: 70, gives: [("paper", 1)]),
+        (takes: "ledger", at: "scriptorium", role: "scribe", work: 65, gives: [("paper", 2), ("leather-scraps", 2)]),
+        (takes: "songbook", at: "scriptorium", role: "scribe", work: 85, gives: [("paper", 2), ("leather-scraps", 2)]),
+        // The map tipped into it comes out whole.
+        (takes: "almanac", at: "scriptorium", role: "scribe", work: 100, gives: [("deep-map", 1), ("paper", 2), ("leather-scraps", 2)]),
+        (takes: "illuminated-codex", at: "scriptorium", role: "scribe", work: 200, gives: [("paper", 1), ("leather-scraps", 2)]),
+    ],
+)

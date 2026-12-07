@@ -1,0 +1,11 @@
+// The colony's plan (D-125), on an entity of its own: how far the
+// architect has drafted its next step; whether it is `active`, with a
+// living architect and a drafting table; whether it `wants` drafting,
+// a step of drafting changing it; whether it found no ore left on the
+// levels the colony reaches, so that a way should be `open`ed to the
+// level `toward`, which has some; and the `stairs` there were when it
+// last looked.
+(name: "Plan", version: 1, fields: [
+    (name: "progress", kind: U32), (name: "active", kind: Bool), (name: "wants", kind: Bool),
+    (name: "open", kind: Bool), (name: "toward", kind: I32), (name: "stairs", kind: U32),
+])

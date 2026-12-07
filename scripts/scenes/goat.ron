@@ -1,0 +1,11 @@
+// A cave goat in a hall with a pool and a mushroom, nobody else (D-157).
+(
+    about: "A cave goat in a hall with a pool and a mushroom, nobody else.",
+    map: [
+        "#######",
+        "#g...m#",
+        "#.....#",
+        "#..w..#",
+        "#######",
+    ],
+)

@@ -1,0 +1,9 @@
+// Two dwarves by the mason's bench and a bed, in rock.
+(
+    about: "Two dwarves by the mason's bench and a bed, in rock.",
+    map: [
+        "Wd.",
+        "bd.",
+    ],
+    workshops: [2],
+)

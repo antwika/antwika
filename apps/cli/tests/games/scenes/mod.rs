@@ -1,0 +1,184 @@
+//! The colony in scenes (D-119): each a small world of its own, made by
+//! `scripts/worlds.py` from `scripts/scenes`, that a test plays twice, as
+//! it is and with one thing changed, to show what that one thing does.
+
+use super::*;
+use common_components::hold::{HELD, INSIDE, LOOSE, WORN};
+
+mod apart;
+mod chest;
+mod garb;
+mod heirs;
+mod home;
+mod leisure;
+mod minds;
+mod nature;
+mod needs;
+mod plan;
+mod polity;
+mod room;
+mod spill;
+mod theft;
+mod trade;
+mod treasury;
+mod wear;
+mod work;
+
+/// A scene's world, as text, to change before it starts.
+#[derive(Clone)]
+struct Scene(String);
+
+impl Scene {
+    /// The scene `name`, as `scripts/worlds.py` made it.
+    fn new(name: &str) -> Self {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../packages/games/colony/data/scenes/{name}.ron"
+        ));
+        Self(std::fs::read_to_string(path).unwrap())
+    }
+
+    /// The line of the entity `id`.
+    fn line(&self, id: &str) -> &str {
+        let tag = format!("(id: \"{id}\",");
+        self.0
+            .lines()
+            .find(|line| line.trim_start().starts_with(&tag))
+            .unwrap()
+    }
+
+    /// The scene with `field` of `component` on the entity `id` set to
+    /// `value`, as the world file writes it, `Int(3)` say.
+    fn with(self, id: &str, component: &str, field: &str, value: &str) -> Self {
+        let line = self.line(id).to_string();
+        let from = line.find(&format!("\"{component}\": {{")).unwrap();
+        let key = format!("\"{field}\": ");
+        let at = from + line[from..].find(&key).unwrap() + key.len();
+        // The value runs to the bracket that closes its first.
+        let mut depth = 0;
+        let end = at
+            + line[at..]
+                .char_indices()
+                .find(|&(_, c)| {
+                    depth += match c {
+                        '(' => 1,
+                        ')' => -1,
+                        _ => 0,
+                    };
+                    c == ')' && depth == 0
+                })
+                .unwrap()
+                .0
+            + 1;
+        let changed = format!("{}{value}{}", &line[..at], &line[end..]);
+        Self(self.0.replacen(&line, &changed, 1))
+    }
+
+    /// The scene without the entity `id`.
+    #[allow(dead_code)]
+    fn without(self, id: &str) -> Self {
+        let line = format!("{}\n", self.line(id));
+        Self(self.0.replacen(&line, "", 1))
+    }
+
+    /// The slot the entity `id` has once the scene starts: its place
+    /// among the world's entities.
+    fn slot(&self, id: &str) -> u32 {
+        let mut entities = self
+            .0
+            .lines()
+            .filter(|line| line.trim_start().starts_with("(id: \""));
+        let tag = format!("(id: \"{id}\",");
+        entities
+            .position(|line| line.trim_start().starts_with(&tag))
+            .unwrap() as u32
+    }
+
+    /// The scene started and played for `ticks`.
+    fn play(&self, ticks: u64) -> World {
+        let (world, schedule) = start("colony", Some(&self.0));
+        run(world, &schedule, vec![], ticks)
+    }
+
+    /// The scene played for `ticks` with only the systems `keep`, so that
+    /// a test runs what it is about and nothing else (D-156).
+    fn play_with(&self, ticks: u64, keep: &[&str]) -> World {
+        let (world, schedule) = start_with("colony", Some(&self.0), Some(keep));
+        run(world, &schedule, vec![], ticks)
+    }
+
+    /// The scene played a tick at a time until `done`, at most `ticks`:
+    /// the world then, and whether it came to pass (D-156).
+    fn play_until(&self, ticks: u64, done: impl Fn(&World) -> bool) -> (World, bool) {
+        let (mut world, schedule) = start("colony", Some(&self.0));
+        for _ in 0..ticks {
+            if done(&world) {
+                return (world, true);
+            }
+            world = run(world, &schedule, vec![], 1);
+        }
+        let reached = done(&world);
+        (world, reached)
+    }
+}
+
+impl Scene {
+    /// The scene with `count` doors lying in the rock of its top row, a
+    /// room begun for each of so many grown dwarves (D-191), so that the
+    /// plan, not short of rooms, digs and builds none (D-192).
+    fn housed(self, count: i32) -> Self {
+        (0..count).fold(self, |scene, at| {
+            scene.work_add(&format!(
+                r#"(id: "door-{at}", at: ({}, 1), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Door": {{}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                at * 2 + 1,
+                kind_number("stone-door")
+            ))
+        })
+    }
+}
+
+/// A thing of the catalogue's `kind`, `id`, holding `energy` and `water`
+/// in full, in `container`, or else lying at `at` (D-153).
+fn juicy(id: &str, kind: u32, energy: u32, water: u32, place: Result<&str, (i32, i32)>) -> String {
+    let (at, link) = match place {
+        Ok(container) => (
+            String::new(),
+            format!(
+                r#""Attached": {{"to": Signal(Entity("{container}")), "how": Int({INSIDE})}}, "#
+            ),
+        ),
+        Err((x, y)) => (
+            format!("at: ({x}, {y}), "),
+            format!(r#""Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "#),
+        ),
+    };
+    format!(
+        r#"(id: "{id}", {at}components: {{"Stack": {{"kind": Int({kind}), "count": Int(1)}}, "Energy": {{"amount": Int({energy}), "most": Int({energy})}}, "Water": {{"amount": Int({water}), "most": Int({water})}}, {link}"Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+    )
+}
+
+/// What a thing offers, as the world file writes it: to be one of the
+/// minds' set of places `set` (D-161).
+fn offer(set: &str) -> String {
+    format!(r#""Offer": {{"set": Int({})}}"#, word("places", set))
+}
+
+/// The value of `component` on `slot`, if it has it.
+fn value(world: &World, component: &str, slot: u32) -> Option<Vec<u32>> {
+    values(world, component)
+        .into_iter()
+        .find(|(at, _)| *at == slot)
+        .map(|(_, value)| value)
+}
+
+/// The coins in the till: the count of each stack in it.
+fn till(world: &World, scene: &Scene) -> u32 {
+    let till = scene.slot("till");
+    values(world, "Stack")
+        .into_iter()
+        .filter(|(slot, stack)| {
+            stack[0] == kind_number("coin")
+                && value(world, "Attached", *slot).is_some_and(|link| link[0] == till)
+        })
+        .map(|(_, stack)| stack[1])
+        .sum()
+}

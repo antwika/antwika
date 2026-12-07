@@ -1,0 +1,13 @@
+// A thirsty dwarf, with room to eat, its waterskin empty, with no pool,
+// in a hall with the whole catalogue (D-153).
+(
+    about: "A thirsty dwarf, with room to eat, its waterskin empty, with no pool, in a hall.",
+    map: [
+        "#######",
+        "#.d...#",
+        "#.....#",
+        "#######",
+    ],
+    dwarves: [(needs: (1800, 1500, 0), skin: 0)],
+    catalogue: "all",
+)

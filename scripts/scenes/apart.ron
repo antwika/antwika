@@ -1,0 +1,13 @@
+// A smith between an anvil and a smelter, with the colony's whole
+// catalogue (D-163).
+(
+    about: "A smith between an anvil and a smelter, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "WdW...",
+        "......",
+    ],
+    dwarves: [(role: "smith")],
+    workshops: [1, 7],
+    catalogue: "all",
+)

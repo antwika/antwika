@@ -1,0 +1,7 @@
+// One step of the expression numbered `expr`, the `index`th, worked on a
+// stack: `code` an operation of the vocabulary's, `arg` its number, or
+// which sensor, place sensor or setting it reads.
+(name: "Op", version: 1, fields: [
+    (name: "expr", kind: U32), (name: "index", kind: U32), (name: "code", kind: U32),
+    (name: "arg", kind: I32),
+])

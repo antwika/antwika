@@ -1,0 +1,5 @@
+// What a kind of thing holds (D-167), on the kind's entity in the
+// colony's catalogue: a chest or a cabinet, made with room for
+// `capacity` things in it, and a lock, if it `locks`, whose key is cut
+// for whoever owns it.
+(name: "Holds", version: 1, fields: [(name: "capacity", kind: U32), (name: "locks", kind: Bool)])

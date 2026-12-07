@@ -31,18 +31,36 @@ pub enum Command {
     Spawn(Vec<(u32, Vec<u32>)>),
 }
 
-/// Sorts commands into canonical order and drops exact duplicates, so
-/// the result does not depend on which system or thread emitted what.
+/// Sorts commands into canonical order and drops exact duplicates of
+/// those that change an entity, which ask for one thing twice, so the
+/// result does not depend on which system or thread emitted what. Every
+/// spawn is kept: two alike are two things asked for (D-123).
 #[must_use]
 pub fn canonical_order(mut commands: Vec<Command>) -> Vec<Command> {
     commands.sort_unstable();
-    commands.dedup();
+    commands.dedup_by(|a, b| a == b && !matches!(a, Command::Spawn(_)));
     commands
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spawns_alike_are_all_kept_and_changes_alike_made_once() {
+        let e1 = Entity::new(1, 0);
+        let spawn = Command::Spawn(vec![(0, vec![7])]);
+        let commands = vec![
+            spawn.clone(),
+            Command::Despawn(e1),
+            spawn.clone(),
+            Command::Despawn(e1),
+        ];
+        assert_eq!(
+            canonical_order(commands),
+            vec![Command::Despawn(e1), spawn.clone(), spawn]
+        );
+    }
 
     #[test]
     fn sorts_by_kind_then_entity_then_component() {

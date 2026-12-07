@@ -1,0 +1,8 @@
+// A dwarf still arriving (D-145), on its body: the `stage` of its body
+// and belongings made so far, a layer a tick, each part on one made the
+// tick before; and, born in the colony, its parents, `mother` and
+// `father`, else none. The `arrive` system, its only writer, forgets it
+// once the dwarf is whole.
+(name: "Arrival", version: 1, fields: [
+    (name: "stage", kind: U32), (name: "mother", kind: Entity), (name: "father", kind: Entity),
+])

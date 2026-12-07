@@ -1,0 +1,4 @@
+// A crop of the cave (D-137), on the kind's entity in the colony's
+// catalogue: of every chance a crop has to sprout on open floor, this
+// kind sprouts in `odds` parts of all the crops' odds.
+(name: "Sprouts", version: 1, fields: [(name: "odds", kind: U32)])

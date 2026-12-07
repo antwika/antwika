@@ -1,0 +1,14 @@
+// An open floor walled in by rock, a dwarf at its west end and a pool at
+// its east, for water spilled on the floor between, with the colony's
+// whole catalogue (D-216 to D-220).
+(
+    about: "An open floor, a dwarf at its west end and a pool at its east, with the colony's whole catalogue.",
+    map: [
+        "..........",
+        "..........",
+        "d........w",
+        "..........",
+        "..........",
+    ],
+    catalogue: "all",
+)

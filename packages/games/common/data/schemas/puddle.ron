@@ -1,0 +1,6 @@
+// Water lying on a tile of floor (D-216): spilled out of a thing taken
+// apart, left by a wet step, or wiped off wet feet. Its Water is what
+// lies there, its Tile where. The water system lets it dry into the
+// earth, joins two on one tile, and takes it away once dry; a dwarf
+// mops it up, and steps in it, soaking its feet, and may slip (D-217).
+(name: "Puddle", version: 1, fields: [])

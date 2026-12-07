@@ -1,0 +1,15 @@
+// A piece of a creature's body or belongings, as `data/creatures` say
+// (D-157), on an entity of its own, by its `index`, from 1, 0 the body
+// itself: on the piece numbered `on`, `what` it is (0 a part, 1 fat, 2 a
+// face, 3 the heart shown near a friend, 4 a thing, 5 what it knows of a
+// thing of its own); a part a limb of the kind `limb`, if not u32::MAX,
+// lending `brawn`, and an `organ` (0 none, 1 a head, 2 a heart, 3 a
+// stomach, 4 a mouth, 5 an eye, 6 an ear, 7 a hand, 8 a foot); a thing
+// of the catalogue's `kind`, with `room` to hold things, attached `how`,
+// with `water` room; what it knows, of the piece `thing`, held `by`.
+(name: "Anatomy", version: 1, fields: [
+    (name: "index", kind: U32), (name: "on", kind: U32), (name: "what", kind: U32),
+    (name: "limb", kind: U32), (name: "brawn", kind: U32), (name: "organ", kind: U32),
+    (name: "kind", kind: U32), (name: "room", kind: U32), (name: "how", kind: U32),
+    (name: "water", kind: U32), (name: "thing", kind: U32), (name: "by", kind: U32),
+])

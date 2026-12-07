@@ -30,10 +30,15 @@ pub struct Schedule {
     pub(crate) systems: Vec<ScheduledSystem>,
     pub(crate) schemas: Vec<ComponentSchema>,
     pub(crate) min_chunk: usize,
+    pub(crate) parallel_from: usize,
 }
 
 /// The smallest number of values worth a thread of its own.
 pub const DEFAULT_MIN_CHUNK: usize = 4096;
+
+/// The fewest entities a world holds for its systems to run each on a
+/// thread of its own, all at once (D-126).
+pub const DEFAULT_PARALLEL_FROM: usize = 1024;
 
 impl Schedule {
     /// The scheduled systems, sorted by name.
@@ -47,6 +52,13 @@ impl Schedule {
     #[must_use]
     pub fn with_min_chunk(mut self, values: usize) -> Self {
         self.min_chunk = values.max(1);
+        self
+    }
+
+    /// Sets the fewest entities for which systems run side by side.
+    #[must_use]
+    pub fn with_parallel_from(mut self, entities: usize) -> Self {
+        self.parallel_from = entities;
         self
     }
 

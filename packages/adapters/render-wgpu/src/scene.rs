@@ -38,16 +38,60 @@ struct Rule {
     size: (u32, u32),
 }
 
-/// A terrain rule, resolved: the component, the offsets of its `cx`,
-/// `cy`, `z` and first row, and the tile.
-#[derive(Clone, Copy, Debug)]
-struct Ground {
+/// Where a component's bits are: the component and the offsets of its
+/// `cx`, `cy`, `z` and first row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Bits {
     component: u32,
     cx: usize,
     cy: usize,
     z: usize,
     rows: usize,
-    tile: u16,
+}
+
+/// A terrain rule, resolved: its bits, and its tile; or, drawn by its
+/// neighbours, its tiles by mask and variant, the bits that set the
+/// mask, and the period of its variants (D-147).
+#[derive(Clone, Debug)]
+struct Ground {
+    bits: Bits,
+    tiles: Vec<u16>,
+    joins: Option<Bits>,
+    period: usize,
+}
+
+/// A floor, resolved: its tiles by mask and variant, the bits that set
+/// the mask, and the period of its variants (D-147).
+#[derive(Clone, Debug)]
+struct Floor {
+    tiles: Vec<u16>,
+    /// Those of the surface, level 0, if drawn otherwise (D-150).
+    surface: Option<Vec<u16>>,
+    joins: Bits,
+    period: usize,
+}
+
+/// The tiles of a neighbour-aware rule, `{name}-{mask}-{variant}`, by
+/// mask then variant (D-147).
+fn autotiles(tileset: &Tileset, name: &str, period: usize) -> Result<Vec<u16>, SceneError> {
+    (0..16)
+        .flat_map(|mask| {
+            (0..period * period).map(move |variant| format!("{name}-{mask}-{variant}"))
+        })
+        .map(|named| tile(tileset, &named))
+        .collect()
+}
+
+/// Where `component`'s bits are, in `world`.
+fn bits(world: &World, component: &str) -> Result<Bits, SceneError> {
+    let at = |field| field_index(world, component, field);
+    Ok(Bits {
+        component: at("cx")?.0,
+        cx: at("cx")?.1,
+        cy: at("cy")?.1,
+        z: at("z")?.1,
+        rows: at("row0")?.1,
+    })
 }
 
 /// A chunk's side, in tiles.
@@ -128,8 +172,10 @@ pub struct Scene {
     /// In a dynamic scene, the sprites of each layer.
     sprites: Vec<Vec<Sprite>>,
     rules: Vec<Rule>,
-    /// In a dynamic scene, the ground drawn from bits, under the rules.
+    /// In a dynamic scene, the ground drawn from bits, under the rules,
+    /// and the floor under that, if any (D-147).
     ground: Vec<Ground>,
+    floor: Option<Floor>,
     drawn: Vec<Drawn>,
     rule_of_slot: Vec<Option<usize>>,
     sources: Vec<Source>,
@@ -255,17 +301,46 @@ impl Scene {
             .iter()
             .filter(|_| appearance.dynamic)
             .map(|rule| {
-                let at = |field| field_index(world, &rule.component, field);
+                let period = usize::try_from(rule.period.max(1)).unwrap_or(1);
+                let (tiles, joins) = if rule.autotile {
+                    let joins = if rule.joins.is_empty() {
+                        &rule.component
+                    } else {
+                        &rule.joins
+                    };
+                    (
+                        autotiles(tileset, &rule.tile, period)?,
+                        Some(bits(world, joins)?),
+                    )
+                } else {
+                    (vec![tile(tileset, &rule.tile)?], None)
+                };
                 Ok(Ground {
-                    component: at("cx")?.0,
-                    cx: at("cx")?.1,
-                    cy: at("cy")?.1,
-                    z: at("z")?.1,
-                    rows: at("row0")?.1,
-                    tile: tile(tileset, &rule.tile)?,
+                    bits: bits(world, &rule.component)?,
+                    tiles,
+                    joins,
+                    period,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
+        let floor = appearance
+            .floor
+            .as_ref()
+            .filter(|_| appearance.dynamic)
+            .map(|rule| {
+                let period = usize::try_from(rule.period.max(1)).unwrap_or(1);
+                Ok(Floor {
+                    tiles: autotiles(tileset, &rule.tile, period)?,
+                    surface: rule
+                        .surface
+                        .as_ref()
+                        .map(|surface| autotiles(tileset, surface, period))
+                        .transpose()?,
+                    joins: bits(world, &rule.joins)?,
+                    period,
+                })
+            })
+            .transpose()?;
         let slots = world.entities().generations().len();
         let mut rule_of_slot = vec![None; slots];
         let mut drawn = Vec::new();
@@ -359,7 +434,11 @@ impl Scene {
             .map(|(entity, tiles)| Source { entity, tiles })
             .collect();
         let layers = if appearance.dynamic {
-            rules.len().max(1).saturating_add(ground.len())
+            rules
+                .len()
+                .max(1)
+                .saturating_add(ground.len())
+                .saturating_add(usize::from(floor.is_some()))
         } else {
             1
         };
@@ -376,6 +455,7 @@ impl Scene {
             sprites: vec![Vec::new(); layers],
             rules,
             ground,
+            floor,
             rule_of_slot,
             wire_tiles,
             lit: vec![0; tiles],
@@ -627,38 +707,113 @@ impl Scene {
         frame
     }
 
-    /// The ground on the level shown, on the bottom layers: each set bit
-    /// of a terrain rule's chunks, within the bounds.
-    fn draw_ground(&self, world: &World, frame: &mut Frame) {
+    /// Which tiles within the bounds `bits` sets on the level shown, row
+    /// by row.
+    fn set_bits(&self, world: &World, bits: Bits) -> Vec<bool> {
         let (width, height) = (i64::from(self.bounds.width), i64::from(self.bounds.height));
-        let layers = self.ground.len();
-        // Rules listed first are drawn last, on top.
-        let sets = self
-            .ground
-            .iter()
-            .enumerate()
-            .rev()
-            .filter_map(|(index, ground)| Some((index, ground, world.set(ground.component)?)));
-        for (index, ground, set) in sets {
-            let layer = layers.saturating_sub(1).saturating_sub(index);
-            let words = usize::try_from(set.words()).unwrap_or(1).max(1);
-            for chunk in set.values().chunks(words) {
-                let word = |offset: usize| i64::from(chunk[offset].cast_signed());
-                if word(ground.z) != i64::from(self.level) {
-                    continue;
-                }
-                let (left, top) = (word(ground.cx) * SIDE, word(ground.cy) * SIDE);
-                for (row, &bits) in chunk[ground.rows..ground.rows + 16].iter().enumerate() {
-                    for bit in (0..16).filter(|bit| bits >> bit & 1 == 1) {
-                        let column = left + i64::from(bit) - i64::from(self.bounds.x);
-                        let line = top + row as i64 - i64::from(self.bounds.y);
-                        if (0..width).contains(&column) && (0..height).contains(&line) {
-                            let cell = usize::try_from(line * width + column).unwrap_or(0);
-                            frame.layers[layer][cell] = key(ground.tile);
-                            frame.top[cell] = key(ground.tile);
-                        }
+        let mut set = vec![false; usize::try_from(width * height).unwrap_or(0)];
+        // A component no entity has sets nothing.
+        let column = world.set(bits.component);
+        let words = column.map_or(1, |column| {
+            usize::try_from(column.words()).unwrap_or(1).max(1)
+        });
+        for chunk in column
+            .map_or(&[][..], |column| column.values())
+            .chunks(words)
+        {
+            let word = |offset: usize| i64::from(chunk[offset].cast_signed());
+            if word(bits.z) != i64::from(self.level) {
+                continue;
+            }
+            let (left, top) = (word(bits.cx) * SIDE, word(bits.cy) * SIDE);
+            for (row, &line) in chunk[bits.rows..bits.rows + 16].iter().enumerate() {
+                for bit in (0..16).filter(|bit| line >> bit & 1 == 1) {
+                    let x = left + i64::from(bit) - i64::from(self.bounds.x);
+                    let y = top + row as i64 - i64::from(self.bounds.y);
+                    if (0..width).contains(&x) && (0..height).contains(&y) {
+                        set[usize::try_from(y * width + x).unwrap_or(0)] = true;
                     }
                 }
+            }
+        }
+        set
+    }
+
+    /// The tile of `tiles` for the tile at `(x, y)` within the bounds, by
+    /// which of its neighbours `joined` sets, past the edge set, and its
+    /// place in a square of `period` (D-147).
+    fn by_neighbours(
+        &self,
+        tiles: &[u16],
+        joined: &[bool],
+        period: usize,
+        (x, y): (i64, i64),
+    ) -> u16 {
+        let (width, height) = (i64::from(self.bounds.width), i64::from(self.bounds.height));
+        let set = |x: i64, y: i64| {
+            !(0..width).contains(&x)
+                || !(0..height).contains(&y)
+                || joined[usize::try_from(y * width + x).unwrap_or(0)]
+        };
+        let mask = usize::from(set(x, y - 1))
+            | usize::from(set(x + 1, y)) << 1
+            | usize::from(set(x, y + 1)) << 2
+            | usize::from(set(x - 1, y)) << 3;
+        let wrap = |at: i64| {
+            usize::try_from(at.rem_euclid(i64::try_from(period).unwrap_or(1))).unwrap_or(0)
+        };
+        let (wx, wy) = (x + i64::from(self.bounds.x), y + i64::from(self.bounds.y));
+        let variant = wrap(wx) + period * wrap(wy);
+        tiles
+            .get(mask * period * period + variant)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// The ground on the level shown, on the bottom layers: the floor on
+    /// every tile, if there is one, then each set bit of a terrain rule's
+    /// chunks, within the bounds; a rule drawn by its neighbours by them
+    /// (D-147).
+    fn draw_ground(&self, world: &World, frame: &mut Frame) {
+        let width = i64::from(self.bounds.width);
+        let below = usize::from(self.floor.is_some());
+        if let Some(floor) = &self.floor {
+            let joined = self.set_bits(world, floor.joins);
+            let tiles = floor
+                .surface
+                .as_ref()
+                .filter(|_| self.level == 0)
+                .unwrap_or(&floor.tiles);
+            for (cell, slot) in frame.layers[0].iter_mut().enumerate() {
+                let at = i64::try_from(cell).unwrap_or(0);
+                let tile =
+                    self.by_neighbours(tiles, &joined, floor.period, (at % width, at / width));
+                *slot = key(tile);
+                frame.top[cell] = key(tile);
+            }
+        }
+        let layers = self.ground.len();
+        // Rules listed first are drawn last, on top.
+        for (index, ground) in self.ground.iter().enumerate().rev() {
+            let layer = below + layers.saturating_sub(1).saturating_sub(index);
+            let own = self.set_bits(world, ground.bits);
+            let joined = ground
+                .joins
+                .filter(|&joins| joins != ground.bits)
+                .map(|joins| self.set_bits(world, joins));
+            for (cell, _) in own.iter().enumerate().filter(|&(_, &set)| set) {
+                let at = i64::try_from(cell).unwrap_or(0);
+                let tile = match ground.joins {
+                    Some(_) => self.by_neighbours(
+                        &ground.tiles,
+                        joined.as_deref().unwrap_or(&own),
+                        ground.period,
+                        (at % width, at / width),
+                    ),
+                    None => ground.tiles[0],
+                };
+                frame.layers[layer][cell] = key(tile);
+                frame.top[cell] = key(tile);
             }
         }
     }
@@ -935,6 +1090,7 @@ mod tests {
                 rule("NandOut", "level", None),
             ],
             terrain: Vec::new(),
+            floor: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1033,6 +1189,7 @@ mod tests {
             tileset: String::new(),
             tiles: vec![marker("Cursor", "wire-on"), marker("Wall", "nand-off")],
             terrain: Vec::new(),
+            floor: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1155,6 +1312,7 @@ mod tests {
                 size: None,
             }],
             terrain: Vec::new(),
+            floor: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1236,6 +1394,7 @@ mod tests {
                 size: None,
             }],
             terrain: Vec::new(),
+            floor: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1303,6 +1462,7 @@ mod tests {
         let ground = |component: &str, tile: &str| TerrainRule {
             component: component.into(),
             tile: tile.into(),
+            ..TerrainRule::default()
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -1317,6 +1477,7 @@ mod tests {
                 size: None,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
+            floor: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1336,8 +1497,104 @@ mod tests {
         // A terrain rule needs a chunk's fields.
         let broken = Appearance {
             terrain: vec![ground("Wall", "wire-off")],
-            ..appearance
+            floor: None,
+            ..appearance.clone()
         };
         assert!(Scene::new(&world, &broken, &tileset()).is_err());
+        // Drawn by their neighbours (D-147): rock by the rock round it, ore
+        // by the rock, in a pattern two tiles wide, and a floor under all,
+        // by the rock beside it; past the edge counts as rock.
+        let mut names = vec!["empty".to_string()];
+        for prefix in ["rock", "ore", "floor", "grass"] {
+            for mask in 0..16 {
+                for variant in 0..4 {
+                    names.push(format!("{prefix}-{mask}-{variant}"));
+                }
+            }
+        }
+        let auto = Tileset {
+            tiles: names
+                .iter()
+                .map(|name| crate::tileset::TileInfo {
+                    name: name.clone(),
+                    color: (0, 0, 0, 0),
+                })
+                .collect(),
+            ..tileset()
+        };
+        let by_neighbours = |component: &str, tile: &str, joins: &str| TerrainRule {
+            component: component.into(),
+            tile: tile.into(),
+            autotile: true,
+            joins: joins.into(),
+            period: 2,
+        };
+        let joined = Appearance {
+            tiles: Vec::new(),
+            terrain: vec![
+                by_neighbours("Lode", "ore", "Chunk"),
+                by_neighbours("Chunk", "rock", ""),
+            ],
+            floor: Some(crate::appearance::FloorRule {
+                tile: "floor".into(),
+                joins: "Chunk".into(),
+                period: 2,
+                surface: None,
+            }),
+            ..appearance.clone()
+        };
+        let mut scene = Scene::new(&world, &joined, &auto).unwrap();
+        scene.update(&world);
+        let named = |name: &str| key(auto.index(name).unwrap());
+        assert_eq!(scene.layers().len(), 4, "floor, rock, ore, one rule");
+        // Tile 0: rock all round; tile 1, open east; tile 2, floor, rock
+        // to its west and past the edges.
+        assert_eq!(
+            scene.layers()[0],
+            vec![
+                named("floor-15-0"),
+                named("floor-13-1"),
+                named("floor-15-0")
+            ]
+        );
+        assert_eq!(
+            scene.layers()[1][..2],
+            [named("rock-15-0"), named("rock-13-1")]
+        );
+        assert_eq!(scene.layers()[2][1], named("ore-13-1"));
+        // The surface drawn otherwise (D-150): grass on level 0, the
+        // floor below it.
+        let grassy = Appearance {
+            floor: Some(crate::appearance::FloorRule {
+                tile: "floor".into(),
+                joins: "Chunk".into(),
+                period: 2,
+                surface: Some("grass".into()),
+            }),
+            ..joined.clone()
+        };
+        // Without its tiles, it cannot draw it.
+        let grassless = Tileset {
+            tiles: auto.tiles[..193].to_vec(),
+            ..auto.clone()
+        };
+        assert!(Scene::new(&world, &grassy, &grassless).is_err());
+        let mut scene = Scene::new(&world, &grassy, &auto).unwrap();
+        scene.update(&world);
+        assert_eq!(scene.layers()[0][1], named("grass-13-1"));
+        scene.show_level(1);
+        scene.update(&world);
+        assert_eq!(scene.layers()[0][1], named("floor-7-1"));
+        // A tile it lacks, it cannot draw.
+        let short = Tileset {
+            tiles: auto.tiles[..10].to_vec(),
+            ..auto.clone()
+        };
+        assert!(Scene::new(&world, &joined, &short).is_err());
+        let floorless = Appearance {
+            terrain: Vec::new(),
+            ..joined
+        };
+        assert!(Scene::new(&world, &floorless, &short).is_err());
     }
 }

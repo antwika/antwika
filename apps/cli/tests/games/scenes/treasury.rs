@@ -1,0 +1,401 @@
+//! The colony's treasury (D-164): gold struck goes to its coffer, the
+//! treasurer pays from it what the colony owes, dwarves pay into it what
+//! they owe, wages are shared out by work at each payday, and what one
+//! dwarf pays another is taxed.
+
+use super::*;
+
+impl Scene {
+    /// The scene with the colony's government's `field` set to `value`.
+    fn treasury_polity(self, field: &str, value: u32) -> Self {
+        let line = self.line("colony").to_string();
+        let changed = line.replacen(
+            r#""Polity": {"#,
+            &format!(r#""Polity": {{"{field}": Int({value}), "#),
+            1,
+        );
+        Self(self.0.replacen(&line, &changed, 1))
+    }
+
+    /// The scene with what the colony owes `dwarf` set to `balance`.
+    fn treasury_owes(self, dwarf: &str, balance: i32) -> Self {
+        self.with(dwarf, "Account", "balance", &format!("Int({balance})"))
+    }
+
+    /// The scene with the hand `hand` having put `count` of `kind`,
+    /// `item`, into `into` the tick before.
+    fn treasury_put(self, hand: &str, item: &str, into: &str, count: u32, kind: &str) -> Self {
+        let deed = format!(
+            r#""Deed": {{"act": Int(2), "item": Signal(Entity("{item}")), "into": Signal(Entity("{into}")), "done": Bool(true), "count": Int({count}), "kind": Int({})}}"#,
+            kind_number(kind)
+        );
+        let line = self.line(hand).to_string();
+        let from = line.find(r#""Deed": {"#).unwrap();
+        let to = from + line[from..].find('}').unwrap() + 1;
+        let changed = format!("{}{deed}{}", &line[..from], &line[to..]);
+        Self(self.0.replacen(&line, &changed, 1))
+    }
+
+    /// The scene with `dwarf` at `task`, working at it.
+    fn treasury_at(self, dwarf: &str, task: &str) -> Self {
+        let line = self.line(dwarf).to_string();
+        let changed = line.replacen(
+            r#""Mind": {"#,
+            &format!(
+                r#""Mind": {{"task": Int({}), "working": Bool(true), "#,
+                word("tasks", task)
+            ),
+            1,
+        );
+        Self(self.0.replacen(&line, &changed, 1))
+    }
+}
+
+/// The coins inside the entity `id`.
+fn treasury_coins(world: &World, scene: &Scene, id: &str) -> u32 {
+    let container = scene.slot(id);
+    values(world, "Stack")
+        .into_iter()
+        .filter(|(slot, stack)| {
+            stack[0] == kind_number("coin")
+                && value(world, "Attached", *slot).is_some_and(|link| link[0] == container)
+        })
+        .map(|(_, stack)| stack[1])
+        .sum()
+}
+
+/// What the colony owes `dwarf`, below nothing what it owes the colony.
+fn balance(world: &World, scene: &Scene, dwarf: &str) -> i32 {
+    value(world, "Account", scene.slot(dwarf)).unwrap()[0] as i32
+}
+
+#[test]
+fn the_treasurer_pays_a_dwarf_what_the_colony_owes_it_out_of_the_coffer() {
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", 12);
+    let world = scene.play(300);
+    let coins = |id| treasury_coins(&world, &scene, id);
+    assert_eq!((coins("backpack-1"), coins("coffer")), (22, 38));
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0, "settled");
+    // Its lock opening to no key anybody carries, nobody pays.
+    let none = scene
+        .clone()
+        .with("coffer", "Lock", "key", r#"Signal(Entity("treasure"))"#);
+    let key = none.line("coffer-key").to_string();
+    let uncut = key.replacen(r#", "Opens": {"lock": Signal(Entity("coffer"))}"#, "", 1);
+    let none = Scene(none.0.replacen(&key, &uncut, 1));
+    let world = none.play(300);
+    assert_eq!(treasury_coins(&world, &none, "coffer"), 50);
+    assert_eq!(balance(&world, &none, "dwarf-1"), 12);
+}
+
+#[test]
+fn the_treasurer_pays_itself_too() {
+    let scene = Scene::new("treasury").treasury_owes("dwarf-0", 7);
+    let world = scene.play(300);
+    assert_eq!(treasury_coins(&world, &scene, "backpack-0"), 17);
+    assert_eq!(balance(&world, &scene, "dwarf-0"), 0);
+}
+
+#[test]
+fn a_dwarf_pays_what_it_owes_into_the_coffer_through_its_slot() {
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", -4);
+    let world = scene.play(300);
+    let coins = |id| treasury_coins(&world, &scene, id);
+    assert_eq!((coins("backpack-1"), coins("coffer")), (6, 54));
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0);
+}
+
+#[test]
+fn coins_lying_loose_are_the_colonys_and_hauled_into_its_coffer() {
+    // An architect and a mason in a hall, with nothing marked to dig,
+    // six coins struck lying in it, and the colony's coffer.
+    let lying = |id: &str, kind: &str, count: u32, (x, y): (i32, i32), more: &str| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int({count})}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}{more}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let coffer = format!(
+        r#", "Coffer": {{}}, {}, "Container": {{"capacity": Int(1000)}}"#,
+        offer("coffer")
+    );
+    let scene = Scene::new("plan-pair")
+        .work_add(&lying("struck", "coin", 6, (21, 13), ""))
+        .work_add(&lying("coffer", "stone-coffer", 1, (18, 13), &coffer));
+    let world = scene.play(600);
+    let coins = |id| treasury_coins(&world, &scene, id);
+    assert_eq!(coins("coffer"), 6);
+    assert_eq!(coins("backpack-0") + coins("backpack-1"), 20, "none kept");
+}
+
+#[test]
+fn at_payday_the_treasury_shares_out_its_free_gold_by_the_work_done() {
+    // The first works the whole minute, the second half of it: the
+    // treasury keeps nothing back.
+    let scene = Scene::new("treasury").treasury_at("dwarf-0", "mine");
+    let world = scene.play_with(1801, &["society"]);
+    assert_eq!(balance(&world, &scene, "dwarf-0"), 50);
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0, "no work, no wage");
+    // Its dwarves half-way thrifty, it keeps half in reserve, and pays
+    // half; and what it owes already it does not pay twice (D-165).
+    let reserve = scene
+        .clone()
+        .with("dwarf-0", "Temper", "thrift", "Int(9)")
+        .with("dwarf-1", "Temper", "thrift", "Int(9)");
+    let world = reserve.play_with(1801, &["society"]);
+    assert_eq!(balance(&world, &reserve, "dwarf-0"), 25);
+    let owed = scene.treasury_owes("dwarf-1", 30);
+    let world = owed.play_with(1801, &["society"]);
+    assert_eq!(balance(&world, &owed, "dwarf-0"), 20);
+}
+
+#[test]
+fn what_one_dwarf_pays_another_is_taxed_to_the_colony() {
+    // The first dwarf's hand put ten coins into the second's purse.
+    let scene = Scene::new("treasury")
+        .treasury_polity("tax", 100)
+        .treasury_put("dwarf-0-hand-1", "coin-0", "backpack-1", 10, "coin");
+    let world = scene.play_with(1, &["society"]);
+    assert_eq!(balance(&world, &scene, "dwarf-1"), -1, "a tenth of ten");
+}
+
+/// The colony's running counts for the scorecard (D-186): the coins
+/// paid out in wages, and those one dwarf paid another.
+fn wages_and_traded(world: &World, scene: &Scene) -> (u32, u32) {
+    let polity = value(world, "Polity", scene.slot("colony")).unwrap();
+    (polity[10], polity[11])
+}
+
+#[test]
+fn the_colony_counts_the_wages_it_pays() {
+    // The first works the whole minute: at payday it earns the coffer's
+    // free gold, 50, and the colony counts it.
+    let scene = Scene::new("treasury").treasury_at("dwarf-0", "mine");
+    let world = scene.play_with(1801, &["society"]);
+    assert_eq!(wages_and_traded(&world, &scene), (50, 0));
+}
+
+#[test]
+fn the_colony_counts_the_coins_one_dwarf_pays_another() {
+    // Ten coins into the second's pack count as traded; into the
+    // coffer, as dues, they do not.
+    let paid = |into: &str| {
+        let scene =
+            Scene::new("treasury").treasury_put("dwarf-0-hand-1", "coin-0", into, 10, "coin");
+        let world = scene.play_with(1, &["society"]);
+        wages_and_traded(&world, &scene).1
+    };
+    assert_eq!(paid("backpack-1"), 10);
+    assert_eq!(paid("coffer"), 0);
+}
+
+#[test]
+fn a_thing_its_owner_puts_into_anothers_pack_is_the_others() {
+    let given = |into: &str| {
+        let scene =
+            Scene::new("treasury").treasury_put("dwarf-0-hand-1", "pick-0", into, 1, "pick");
+        let world = scene.play_with(1, &["society"]);
+        value(&world, "Owner", scene.slot("pick-0")).unwrap()[0] == scene.slot("dwarf-1")
+    };
+    assert!(given("backpack-1"));
+    // Into its own pack, it keeps it.
+    assert!(!given("backpack-0"));
+}
+
+/// The number of the scene's recipe that makes `kind`.
+fn recipe_making(scene: &Scene, kind: &str) -> u32 {
+    let makes = format!(r#""makes": Int({}),"#, kind_number(kind));
+    let line = scene
+        .0
+        .lines()
+        .find(|line| line.contains(r#""Recipe": {"#) && line.contains(&makes))
+        .unwrap();
+    let from = line.find(r#""number": Int("#).unwrap() + r#""number": Int("#.len();
+    line[from..].split(')').next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn what_a_dwarf_makes_for_itself_is_its_own_and_no_work_for_a_wage() {
+    // A dwarf with two steel bars by the anvil makes itself a steel pick.
+    let scene = Scene::new("work-forge").work_stack("bars-0", "steel-bar", 2, "backpack-0");
+    let world = scene.play(1500);
+    let tool = value(&world, "Mind", scene.slot("dwarf-0")).unwrap()[7];
+    assert_eq!(
+        value(&world, "Stack", tool).unwrap()[0],
+        kind_number("steel-pick")
+    );
+    assert_eq!(
+        value(&world, "Owner", tool).unwrap()[0],
+        scene.slot("dwarf-0"),
+        "its own"
+    );
+    // It worked for the colony, mining, the ticks it did not make it.
+    let worked = value(&world, "Account", scene.slot("dwarf-0")).unwrap()[1];
+    assert!(worked > 0 && worked < 1500 - 180, "{worked}");
+}
+
+#[test]
+fn a_dwarf_pays_the_colony_what_the_makings_of_what_it_makes_itself_are_worth() {
+    // A jeweller done setting a garnet in a silver ring, worth 10 and 6.
+    let scene = Scene::new("mend");
+    let ring = recipe_making(&scene, "garnet-ring");
+    let line = scene.line("dwarf-0").to_string();
+    let changed = line
+        .replacen(
+            r#""Mind": {"#,
+            &format!(
+                r#""Mind": {{"task": Int({}), "make": Int({ring}), "#,
+                word("tasks", "craft")
+            ),
+            1,
+        )
+        .replacen(r#""Crafting": {}"#, r#""Crafting": {"done": Int(1)}"#, 1);
+    let scene = Scene(scene.0.replacen(&line, &changed, 1));
+    let world = scene.play_with(2, &["society"]);
+    assert_eq!(balance(&world, &scene, "dwarf-0"), -16);
+}
+
+/// The number of the mint among the workshops.
+fn treasury_mint() -> usize {
+    let workshops = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/games/colony/data/content/workshops.ron"),
+    )
+    .unwrap();
+    workshops
+        .lines()
+        .filter(|line| line.trim_start().starts_with("(name: \""))
+        .position(|line| line.contains("(name: \"mint\""))
+        .unwrap()
+}
+
+/// The colony's coffer, lying at `(17, 12)`.
+fn treasury_coffer() -> String {
+    format!(
+        r#"(id: "coffer", at: (17, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Coffer": {{}}, {}, "Container": {{"capacity": Int(1000)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-coffer"),
+        offer("coffer")
+    )
+}
+
+#[test]
+fn a_smith_mints_copper_bars_into_coins_for_the_coffer() {
+    // A smith at the mint with two copper bars, the coffer beside it.
+    let scene = Scene::new("mend")
+        .with(
+            "workshop-1",
+            "Workshop",
+            "number",
+            &format!("Int({})", treasury_mint()),
+        )
+        .work_stack("bars", "copper-bar", 2, "backpack-0")
+        .work_add(&treasury_coffer());
+    let (world, minted) =
+        scene.play_until(1500, |world| treasury_coins(world, &scene, "coffer") >= 6);
+    assert!(minted, "{}", treasury_coins(&world, &scene, "coffer"));
+}
+
+#[test]
+fn a_smith_mints_no_bar_that_a_pick_asked_for_aloud_takes() {
+    // In `pick-want`, the first miner a smith, by a mint, its anvil across
+    // the hall, with three copper bars and a tool handle, the coffer by.
+    // With a steel pick, the second miner wants no copper pick, and the
+    // smith mints the bars. With a plain pick, it asks aloud for a copper
+    // pick, faster, which the anvil makes of three copper bars and a
+    // handle (D-180): the smith mints none of the bars (D-189) and makes
+    // the pick. Before, the mint took every bar while the coffer held
+    // fewer than sixty, and no copper pick was made.
+    let mint = format!(
+        r#"(id: "mint", at: (15, 11), components: {{"Workshop": {{"number": Int({})}}, "Container": {{"capacity": Int(100)}}, "Solid": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        treasury_mint()
+    );
+    let coffer = treasury_coffer().replacen("at: (17, 12)", "at: (18, 13)", 1);
+    let base = Scene::new("pick-want").with(
+        "dwarf-0",
+        "Role",
+        "held",
+        &format!("Int({})", 1 << word("roles", "smith")),
+    );
+    let anvil = base.line("workshop-1").to_string();
+    let far = anvil.replacen("at: (16, 12)", "at: (20, 13)", 1);
+    let scene = Scene(base.0.replacen(&anvil, &far, 1))
+        .work_add(&mint)
+        .work_add(&coffer)
+        .work_stack("bars", "copper-bar", 3, "backpack-0")
+        .work_stack("handle", "tool-handle", 1, "backpack-0");
+    let steel = format!("Int({})", kind_number("steel-pick"));
+    let world = scene
+        .clone()
+        .with("pick-1", "Stack", "kind", &steel)
+        .play(900);
+    assert_eq!(super::work::work_count(&world, "copper-bar").0, 0, "minted");
+    assert_eq!(super::work::work_count(&world, "copper-pick").0, 0);
+    let world = scene.play(900);
+    assert_eq!(super::work::work_count(&world, "copper-pick").0, 1, "made");
+}
+
+#[test]
+fn a_dwarf_with_a_purse_of_its_own_is_paid_into_it_not_its_pack() {
+    // The second has a purse of its own in its pack (D-174).
+    let purse = format!(
+        r#"(id: "purse", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Container": {{"capacity": Int(1000)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(Entity("backpack-1")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("purse")
+    );
+    let scene = Scene::new("treasury")
+        .work_add(&purse)
+        .treasury_owes("dwarf-1", 12);
+    let world = scene.play(300);
+    assert_eq!(treasury_coins(&world, &scene, "purse"), 12);
+    assert_eq!(
+        treasury_coins(&world, &scene, "backpack-1"),
+        10,
+        "its old coins where they were"
+    );
+}
+
+#[test]
+fn a_treasurer_thirsty_past_hardship_drinks_before_it_pays() {
+    // The treasurer has the colony's twelve coins in hand to pay the
+    // other dwarf across the hall, and a pool beside it; it is thirsty
+    // past hardship. A need past hardship breaks an errand (D-204): it
+    // drinks first, the coins still in hand. Not so thirsty, it pays
+    // first. Before, coins in hand held it to paying, whatever it
+    // needed, and a treasurer paying one it could not reach did not
+    // stop to drink beside water (D-197).
+    // The coins in its working hand, its pick in its pack.
+    let scene = Scene::new("busy-thirst").treasury_owes("dwarf-1", 12);
+    let pick = scene.line("pick-0").to_string();
+    let packed = pick.replacen(
+        r#""Attached": {"to": Signal(Entity("dwarf-0-hand-1")), "how": Int(2)}"#,
+        &format!(r#""Attached": {{"to": Signal(Entity("backpack-0")), "how": Int({INSIDE})}}"#),
+        1,
+    );
+    let scene = Scene(scene.0.replacen(&pick, &packed, 1)).work_add(&format!(
+        r#"(id: "wages", components: {{"Stack": {{"kind": Int({}), "count": Int(12)}}, "Attached": {{"to": Signal(Entity("dwarf-0-hand-1")), "how": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("coin")
+    ));
+    // Paying wages (task 20), twelve agreed, to the other.
+    let line = scene.line("dwarf-0").to_string();
+    let errand = line.replacen(
+        r#""Mind": {"aid": Signal(None)"#,
+        r#""Mind": {"task": Int(20), "price": Int(12), "aid": Signal(Entity("dwarf-1"))"#,
+        1,
+    );
+    let paying = Scene(scene.0.replacen(&line, &errand, 1));
+    let treasurer = paying.slot("dwarf-0");
+    // Whether, when it first has more water than it began with, the other
+    // is still unpaid, its ten coins in its pack.
+    let drank_first = |scene: &Scene| {
+        let start = value(&scene.play(0), "Water", treasurer).unwrap()[0];
+        let (world, drank) = scene.play_until(600, |world| {
+            value(world, "Water", treasurer).unwrap()[0] > start
+        });
+        assert!(drank, "it drinks in the end");
+        treasury_coins(&world, scene, "backpack-1") == 10
+    };
+    assert!(drank_first(&paying), "drinks first");
+    let less = paying
+        .clone()
+        .with("dwarf-0", "Water", "amount", "Int(1500)");
+    assert!(!drank_first(&less), "pays first");
+}

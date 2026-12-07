@@ -1,0 +1,11 @@
+// A hungry dwarf between the stall and the hearth.
+(
+    about: "A hungry dwarf between the stall and the hearth.",
+    map: [
+        "#####",
+        "#MdW#",
+        "#####",
+    ],
+    dwarves: [(needs: (0, 2400, 0))],
+    workshops: [3],
+)

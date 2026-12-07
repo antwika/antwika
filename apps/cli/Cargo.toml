@@ -36,6 +36,7 @@ logic-gates-nand.workspace = true
 logic-gates-segment-display.workspace = true
 
 [dev-dependencies]
+common-components.workspace = true
 antwika-test-kit.workspace = true
 tempfile.workspace = true
 

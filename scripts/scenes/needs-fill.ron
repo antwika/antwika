@@ -1,0 +1,10 @@
+// A thirsty dwarf by the pool, its waterskin half full.
+(
+    about: "A thirsty dwarf by the pool, its waterskin half full.",
+    map: [
+        "####",
+        "#dw#",
+        "####",
+    ],
+    dwarves: [(needs: (1500, 0, 0), skin: 600)],
+)

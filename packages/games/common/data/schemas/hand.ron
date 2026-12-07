@@ -1,3 +1,4 @@
 // A part that can hold one thing (D-76). A body has as many hands as
-// parts Attached to it with a Hand: none, two, or many.
-(name: "Hand", version: 1, fields: [])
+// parts Attached to it with a Hand: none, two, or many. It grips a thing
+// weighing at most `grip`, with all inside it, or any at 0 (D-107).
+(name: "Hand", version: 2, fields: [(name: "grip", kind: U32)])

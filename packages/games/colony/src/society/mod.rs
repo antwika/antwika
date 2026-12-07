@@ -1,0 +1,908 @@
+//! The colony's society (D-164 to D-171): what its dwarves own, the
+//! treasury that keeps their accounts and pays their wages, and how
+//! they govern themselves. `tasks` decides what each dwarf does about
+//! it; `society` keeps the books by what was done.
+//!
+//! Each tick it reads what every hand did the tick before: coins put
+//! into the coffer by a dwarf paying its dues are put to its account;
+//! coins the treasurer put into a dwarf's purse, from the coffer, are
+//! taken from what the colony owes it; and of coins any other dwarf put
+//! into another's purse, the payee owes the colony the tax. Each tick a
+//! dwarf works for the colony counts toward its wage; at each payday the
+//! treasury shares out what gold it holds free, less what it keeps in
+//! reserve, by the work done since the last. What a dwarf makes for
+//! itself is its own, and no work for the colony: it pays the colony
+//! what its makings are worth when it is done.
+//!
+//! At the start, and each term after, the colony votes (D-165): on the
+//! tax, the reserve and the rent, each the middle of what its grown
+//! dwarves would have; and for its treasurer and its judge, each the
+//! dwarf most of them feel warmest to. An office that stands empty, its
+//! holder dead, it fills at once. A new treasurer has the coffer's lock
+//! changed, and the old key, handed in, cut again for it, into its pack
+//! (D-194).
+//!
+//! Now and then it finds the rooms there are (D-168), settles who lives
+//! in each at each payday (D-169), tries the thieves its judge goes to
+//! (D-170), and passes what the dead owned to their heirs (D-171).
+
+use super::*;
+
+pub(crate) mod heirs;
+pub(crate) mod housing;
+pub(crate) mod rooms;
+pub(crate) mod treasury;
+pub(crate) mod vote;
+
+/// The society kernel. Settings, each defaulting to the constant of its
+/// name: `payday`, the ticks from one payday to the next; `term`, from
+/// one vote to the next; `rooms`, how often it looks for rooms, and
+/// `floor`, what a tile of a room's floor is worth (D-168); and the
+/// cave's `width` and `height`; and `sight`, how far a dwarf sees a
+/// theft (D-170).
+pub struct Society;
+
+/// Ticks from one payday to the next: a minute of play; and from one
+/// vote to the next: ten.
+const PAYDAY: u32 = 1800;
+const TERM: u32 = 18000;
+/// Ticks from one look for rooms to the next, and what a tile of a
+/// room's floor is worth, in coins.
+const ROOMS: u32 = 60;
+const FLOOR: u32 = 1;
+/// How far, each way, a dwarf sees a theft.
+const SIGHT: u32 = 6;
+
+antwika_abi::reads! {
+    /// The components `society` reads.
+    pub struct SocietyReads {
+        dwarf: crate::Mind,
+        attached: crate::Attached,
+        kind: crate::Kind,
+        stack: crate::Stack,
+        edible: crate::Edible,
+        digs: crate::Digs,
+        deed: crate::Deed,
+        coffer: crate::Coffer,
+        health: crate::Health,
+        vital: crate::Vital,
+        recipe: crate::Recipe,
+        bed: crate::Bed,
+        worth: crate::Worth,
+        crafting: crate::Crafting,
+        temper: crate::Temper,
+        natures: crate::Natures,
+        regard: crate::Regard,
+        youth: crate::Youth,
+        container: crate::Container,
+        holds: crate::Holds,
+        door: crate::Door,
+        tile: crate::Tile,
+        chunk: crate::Chunk,
+        air: crate::Air,
+        stair: crate::Stair,
+        walker: crate::Walker,
+        kin: crate::Kin,
+        wall: crate::Wall,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `society` writes, and those it spawns with.
+    pub struct SocietyWrites {
+        account: crate::Account,
+        owner: crate::Owner,
+        polity: crate::Polity,
+        lock: crate::Lock,
+        opens: crate::Opens,
+        room: crate::Room,
+        lease: crate::Lease,
+        crime: crate::Crime,
+    }
+    spawns {
+        stack: crate::Stack,
+        attached: crate::Attached,
+        tile: crate::Tile,
+        position: crate::Position,
+    }
+}
+
+/// A key cut for the lock on `lock`, into `pack` (D-165), the key of
+/// `owner`, if anyone's (D-167).
+fn key_for(generations: &[u32], lock: u32, pack: u32, owner: Option<u32>) -> PluginCommand {
+    let owned = owner.map(|by| {
+        (
+            SocietyWrites::owner,
+            Owner {
+                by: entity(generations, by),
+            }
+            .to_words(),
+        )
+    });
+    let parts = vec![
+        (
+            SocietyWrites::stack,
+            Stack {
+                kind: content::kinds::KEY,
+                count: 1,
+            }
+            .to_words(),
+        ),
+        (
+            SocietyWrites::attached,
+            Attached {
+                to: entity(generations, pack),
+                how: INSIDE,
+            }
+            .to_words(),
+        ),
+        (SocietyWrites::tile, Tile::default().to_words()),
+        (SocietyWrites::position, Position::hidden().to_words()),
+        (
+            SocietyWrites::opens,
+            Opens {
+                lock: entity(generations, lock),
+            }
+            .to_words(),
+        ),
+    ];
+    PluginCommand::Spawn(parts.into_iter().chain(owned).collect())
+}
+
+/// Whose the thing in `slot` is, by its own Owner or that of a container
+/// it lies in (D-164); none, the colony's.
+pub(crate) fn owner_of(
+    links: &Links,
+    owned: &dyn Fn(u32) -> Option<u32>,
+    slot: u32,
+) -> Option<u32> {
+    std::iter::successors(Some(slot), |&at| {
+        links
+            .of(at)
+            .filter(|link| link.how == INSIDE)
+            .map(|link| link.to.slot)
+    })
+    .find_map(owned)
+}
+
+/// A room, by its `door`, of `tiles`, `worth` so much (D-168).
+fn room_of(generations: &[u32], door: u32, tiles: &[Spot], worth: u32) -> Room {
+    let ((x0, y0, z), (x1, y1, _)) = rooms::bounds(tiles).unwrap_or_default();
+    Room {
+        door: entity(generations, door),
+        z,
+        x0,
+        y0,
+        x1,
+        y1,
+        tiles: u32::try_from(tiles.len()).unwrap_or(u32::MAX),
+        worth,
+    }
+}
+
+/// The rooms the doors of the colony close (D-168): each its door, its
+/// tiles, and what it is worth: `floor` a tile, and the worth of each
+/// thing lying in it.
+fn find_rooms(
+    reading: &SocietyReads<'_>,
+    catalogue: &Catalogue<'_>,
+    links: &Links,
+    (width, height): (i32, i32),
+    floor: u32,
+) -> Vec<(u32, Vec<Spot>, u32)> {
+    let place_of = |slot: u32| {
+        let tile = Tile::read(reading.tile.get(slot)?);
+        Some((tile.x, tile.y, tile.z))
+    };
+    let doors: Vec<(u32, Spot)> = reading
+        .door
+        .slots
+        .iter()
+        .filter_map(|&slot| Some((slot, place_of(slot)?)))
+        .collect();
+    let levels: Vec<i32> = doors
+        .iter()
+        .map(|&(_, (_, _, z))| z)
+        .collect::<BTreeSet<i32>>()
+        .into_iter()
+        .collect();
+    let spots =
+        |bits: Vec<(u32, Spot)>| -> BTreeSet<Spot> { bits.into_iter().map(|(_, at)| at).collect() };
+    let rock = spots(bits_in(on_levels(reading.chunk, &levels), 4));
+    let air = spots(bits_in(on_levels(reading.air, &levels), 3));
+    let stairs: BTreeSet<Spot> = reading
+        .stair
+        .slots
+        .iter()
+        .filter_map(|&slot| place_of(slot))
+        .collect();
+    let inside = |(x, y, _): Spot| {
+        x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
+    };
+    // A wall built is no floor (D-172).
+    let walls: BTreeSet<Spot> = reading
+        .wall
+        .slots
+        .iter()
+        .filter_map(|&slot| place_of(slot))
+        .collect();
+    let floor_at = |at: Spot| inside(at) && !rock.contains(&at) && !walls.contains(&at);
+    let leaks = |at: Spot| air.contains(&at) || stairs.contains(&at);
+    // What each thing lying loose is worth, where.
+    let mut lying: BTreeMap<Spot, u32> = BTreeMap::new();
+    for &item in reading.stack.slots {
+        let loose = links.of(item).is_some_and(|link| link.how == LOOSE);
+        let worth = catalogue
+            .kind(item)
+            .and_then(|kind| catalogue.entity(kind))
+            .and_then(|kind| reading.worth.get(kind))
+            .map_or(0, |words| Worth::read(words).coins);
+        if let Some(at) = place_of(item).filter(|_| loose && worth > 0) {
+            let count = catalogue
+                .count(item, catalogue.kind(item).unwrap_or(0))
+                .unwrap_or(1);
+            let held = lying.entry(at).or_insert(0);
+            *held = held.saturating_add(worth.saturating_mul(count));
+        }
+    }
+    rooms::rooms(&doors, &floor_at, &leaks)
+        .into_iter()
+        .map(|(door, tiles)| {
+            let things = tiles
+                .iter()
+                .filter_map(|at| lying.get(at))
+                .fold(0, |all: u32, &worth| all.saturating_add(worth));
+            let worth = floor
+                .saturating_mul(u32::try_from(tiles.len()).unwrap_or(u32::MAX))
+                .saturating_add(things);
+            (door, tiles, worth)
+        })
+        .collect()
+}
+
+impl CpuKernel for Society {
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = SocietyReads::of(kernel);
+        let every = |key: &str, default: u32| {
+            u64::try_from(kernel.setting(key, default.into()))
+                .unwrap_or(default.into())
+                .max(1)
+        };
+        let (payday, term) = (every("payday", PAYDAY), every("term", TERM));
+        let looking = kernel.tick().is_multiple_of(every("rooms", ROOMS));
+        let floor_worth = u32::try_from(kernel.setting("floor", FLOOR.into())).unwrap_or(FLOOR);
+        let sight = u32::try_from(kernel.setting("sight", SIGHT.into())).unwrap_or(SIGHT);
+        let (width, height) = (
+            i32::try_from(kernel.setting("width", WIDTH)).unwrap_or(0),
+            i32::try_from(kernel.setting("height", HEIGHT)).unwrap_or(0),
+        );
+        let tick = kernel.tick();
+        let generations = kernel.generations();
+        let links = Links::shared(kernel.frame(), reading.attached, generations);
+        let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
+        let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
+        let coffer = reading.coffer.slots.first().copied();
+        let coins_in = |container: u32| -> u32 {
+            links
+                .inside(container)
+                .into_iter()
+                .filter_map(|thing| catalogue.count(thing, COIN))
+                .fold(0, u32::saturating_add)
+        };
+        // What a dwarf makes for itself (D-164), and what its makings are
+        // worth, at the worth of each kind.
+        let recipes: BTreeMap<u32, Recipe> = entries(reading.recipe)
+            .map(|(_, words)| Recipe::read(words))
+            .map(|recipe| (recipe.number, recipe))
+            .collect();
+        let of_kind = |column: ColumnRef<'_>, kind: u32| {
+            catalogue
+                .entity(kind)
+                .and_then(|entity| column.get(entity))
+                .map(<[u32]>::to_vec)
+        };
+        let own = |mind: &Mind| {
+            mind.task == CRAFT
+                && recipes.get(&mind.make).is_some_and(|recipe| {
+                    let bed = of_kind(reading.bed, recipe.makes).is_some();
+                    craft::for_itself(recipe, bed, catalogue.stacks(recipe.makes))
+                })
+        };
+        let makings_worth = |recipe: &Recipe| {
+            makings(recipe)
+                .into_iter()
+                .map(|(kind, count)| {
+                    let worth =
+                        of_kind(reading.worth, kind).map_or(0, |words| Worth::read(&words).coins);
+                    worth.saturating_mul(count)
+                })
+                .fold(0, u32::saturating_add)
+        };
+        let minds: BTreeMap<u32, Mind> = entries(reading.dwarf)
+            .map(|(slot, words)| (slot, Mind::read(words)))
+            .collect();
+        // The grown, living dwarves, who vote and may hold an office.
+        let grown: Vec<u32> = minds
+            .keys()
+            .copied()
+            .filter(|&slot| living.lives(slot) && reading.youth.get(slot).is_none())
+            .collect();
+        let warmth: BTreeMap<(u32, u32), i32> = entries(reading.regard)
+            .map(|(_, words)| Regard::read(words))
+            .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
+            .collect();
+        let packs_of = |body: u32| {
+            links
+                .worn(body)
+                .into_iter()
+                .find(|&pack| reading.container.get(pack).is_some() && !catalogue.is(pack, BELT))
+        };
+        // The rooms there are (D-168), each its door, its tiles, and what
+        // it is worth, when it looks.
+        let found: Vec<(u32, Vec<Spot>, u32)> = if looking {
+            find_rooms(&reading, &catalogue, &links, (width, height), floor_worth)
+        } else {
+            Vec::new()
+        };
+        let mut commands = Vec::new();
+        let Some(SocietyWrites {
+            account: accounts,
+            owner: owners,
+            polity: polities,
+            lock: locks,
+            opens,
+            room: room_column,
+            lease: lease_column,
+            crime: crimes,
+            ..
+        }) = SocietyWrites::of(kernel)
+        else {
+            return Err(1);
+        };
+        let owned_by: BTreeMap<u32, u32> = owners
+            .entries()
+            .map(|(slot, words)| (slot, Owner::read(words).by.slot))
+            .collect();
+        let owned = |slot: u32| owned_by.get(&slot).copied();
+        // Whose each owned thing is, alive or not.
+        let owned_whole: BTreeMap<u32, Entity> = owners
+            .entries()
+            .map(|(slot, words)| (slot, Owner::read(words).by))
+            .collect();
+        let mut polity = polities
+            .values
+            .chunks(Polity::WORDS)
+            .map(Polity::read)
+            .next()
+            .unwrap_or_default();
+        // What each dwarf's account moves by this tick.
+        let mut moves: BTreeMap<u32, i64> = BTreeMap::new();
+        let mut move_by = |slot: u32, by: i64| {
+            let total = moves.entry(slot).or_insert(0);
+            *total = total.saturating_add(by);
+        };
+        // Things that pass from one owner to another (D-164): what its
+        // owner put into another's hand, pack or purse, given or sold.
+        let mut passes: BTreeMap<u32, u32> = BTreeMap::new();
+        // What each room's lease comes to, by its door (D-169).
+        let mut leased: BTreeMap<u32, Option<Lease>> = BTreeMap::new();
+        // What each had of another dwarf, toward how it would vote.
+        let mut takings: BTreeMap<u32, u64> = BTreeMap::new();
+        // Where each dwarf is, to see a theft from (D-170).
+        let standing = |slot: u32| reading.walker.get(slot).map(Walker::read);
+        let deeds = entries(reading.deed)
+            .filter_map(|(hand, words)| Some((links.body(hand)?, Deed::read(words))));
+        for (body, deed) in deeds {
+            // A theft (D-170): another's thing taken; seen by the others
+            // living within sight on its level, a crime to try.
+            let victim = owned(deed.item.slot)
+                .filter(|&victim| victim != body && minds.contains_key(&victim));
+            if let Some(victim) = victim.filter(|_| deed.done && deed.act == TAKE) {
+                polity.thefts = polity.thefts.saturating_add(1);
+                let at = standing(body);
+                let seen = grown
+                    .iter()
+                    .filter(|&&other| other != body)
+                    .filter_map(|&other| standing(other))
+                    .filter(|there| {
+                        at.is_some_and(|at| {
+                            at.z == there.z
+                                && at.x.abs_diff(there.x).max(at.y.abs_diff(there.y)) <= sight
+                        })
+                    })
+                    .count();
+                let worth = catalogue
+                    .kind(deed.item.slot)
+                    .and_then(|kind| of_kind(reading.worth, kind))
+                    .map_or(0, |words| Worth::read(&words).coins);
+                if seen > 0 {
+                    let crime = Crime {
+                        thief: entity(generations, body),
+                        victim: entity(generations, victim),
+                        thing: deed.item,
+                        worth,
+                        seen: u32::try_from(seen).unwrap_or(u32::MAX),
+                    };
+                    commands.push(PluginCommand::Spawn(vec![(
+                        SocietyWrites::crime,
+                        crime.to_words(),
+                    )]));
+                }
+            }
+            if deed.done && deed.act == PUT && owned(deed.item.slot) == Some(body) {
+                let to = owner_of(&links, &owned, deed.into.slot)
+                    .or_else(|| links.body(deed.into.slot))
+                    .filter(|&to| to != body && minds.contains_key(&to));
+                passes.extend(to.map(|to| (deed.item.slot, to)));
+            }
+            if !(deed.done && deed.act == PUT && deed.kind == COIN && deed.count > 0) {
+                continue;
+            }
+            let task = minds.get(&body).map_or(u32::MAX, |mind| mind.task);
+            let count = i64::from(deed.count);
+            if Some(deed.into.slot) == coffer {
+                if task == SETTLE {
+                    move_by(body, count);
+                }
+                continue;
+            }
+            // The treasurer pays itself, as any; no other pays itself.
+            let payee = owner_of(&links, &owned, deed.into.slot)
+                .filter(|&payee| minds.contains_key(&payee) && (task == PAY || payee != body));
+            if let Some(payee) = payee {
+                let owes = if task == PAY {
+                    deed.count
+                } else {
+                    let took = takings.entry(payee).or_insert(0);
+                    *took = took.saturating_add(u64::from(deed.count));
+                    polity.traded = polity.traded.saturating_add(deed.count);
+                    treasury::share(deed.count, polity.tax)
+                };
+                move_by(payee, i64::from(owes).saturating_neg());
+            }
+        }
+        // A thief tried (D-170): the judge beside it, each crime it was
+        // seen at it pays for: the victim what its thing was worth, and
+        // the colony the fine; and the thing is its own.
+        let judging = minds
+            .get(&polity.judge.slot)
+            .filter(|judge| judge.task == TRY && judge.working && alive(generations, polity.judge))
+            .map(|judge| judge.aid.slot);
+        for (slot, words) in crimes.entries() {
+            let crime = Crime::read(words);
+            if Some(crime.thief.slot) != judging || crime.seen == 0 {
+                continue;
+            }
+            let fine = treasury::share(crime.worth, polity.fine);
+            move_by(
+                crime.thief.slot,
+                i64::from(crime.worth.saturating_add(fine)).saturating_neg(),
+            );
+            move_by(crime.victim.slot, i64::from(crime.worth));
+            passes.extend(
+                alive(generations, crime.thing).then_some((crime.thing.slot, crime.thief.slot)),
+            );
+            polity.convictions = polity.convictions.saturating_add(1);
+            commands.push(PluginCommand::Despawn(entity(generations, slot)));
+        }
+        // A chest bought of the colony (D-167): one nobody owns that a
+        // dwarf came to put its things in, at its worth; the first's, of
+        // two at once.
+        let holds_of = |item: u32| {
+            catalogue
+                .kind(item)
+                .and_then(|kind| of_kind(reading.holds, kind))
+                .map(|words| Holds::read(&words))
+        };
+        let mut bought: BTreeMap<u32, u32> = BTreeMap::new();
+        for (&slot, mind) in &minds {
+            let chest = mind.aid.slot;
+            let buys = mind.task == STORE
+                && mind.working
+                && living.lives(slot)
+                && alive(generations, mind.aid)
+                && owned(chest).is_none()
+                && holds_of(chest).is_some()
+                && Some(chest) != coffer;
+            if buys && !bought.contains_key(&chest) {
+                bought.insert(chest, slot);
+                let worth = catalogue
+                    .kind(chest)
+                    .and_then(|kind| of_kind(reading.worth, kind))
+                    .map_or(0, |words| Worth::read(&words).coins);
+                move_by(slot, i64::from(worth).saturating_neg());
+            }
+        }
+        for (&chest, &by) in &bought {
+            commands.push(PluginCommand::Insert {
+                entity: entity(generations, chest),
+                write: SocietyWrites::owner,
+                value: Owner {
+                    by: entity(generations, by),
+                }
+                .to_words(),
+            });
+        }
+        // What it made for itself, done last tick, paid for.
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        for (slot, words) in entries(reading.crafting) {
+            let done = Crafting::read(words).done == now && now > 0;
+            let mind = minds.get(&slot).filter(|mind| done && own(mind));
+            if let Some(recipe) = mind.and_then(|mind| recipes.get(&mind.make)) {
+                move_by(slot, i64::from(makings_worth(recipe)).saturating_neg());
+            }
+        }
+        // Work for the colony, a tick at a time, toward a wage: not for
+        // itself, nor dead.
+        let at_work = |slot: u32, mind: &Mind| {
+            mind.working
+                && words::tasks::WORK.contains(&mind.task)
+                && !own(mind)
+                && living.lives(slot)
+        };
+        let paying = tick > 0 && tick.is_multiple_of(payday);
+        let mut books: Vec<(u32, Account)> = accounts
+            .entries()
+            .map(|(slot, words)| (slot, Account::read(words)))
+            .collect();
+        for (slot, account) in &mut books {
+            account.balance =
+                treasury::moved(account.balance, moves.get(slot).copied().unwrap_or(0));
+            let took = u32::try_from(takings.get(slot).copied().unwrap_or(0)).unwrap_or(u32::MAX);
+            account.takings = account.takings.saturating_add(took);
+            if minds.get(slot).is_some_and(|mind| at_work(*slot, mind)) {
+                account.worked = account.worked.saturating_add(1);
+            }
+        }
+        if paying {
+            let promised = books
+                .iter()
+                .map(|(_, account)| account.balance.max(0).unsigned_abs())
+                .fold(0, u32::saturating_add);
+            let held = coffer.map_or(0, coins_in);
+            let pool = treasury::wages_pool(held, promised, polity.reserve);
+            let worked: Vec<u32> = books.iter().map(|(_, account)| account.worked).collect();
+            for ((_, account), wage) in books.iter_mut().zip(treasury::wages(pool, &worked)) {
+                account.balance = treasury::moved(account.balance, i64::from(wage));
+                account.wages = account.wages.saturating_add(wage);
+                polity.wages = polity.wages.saturating_add(wage);
+                (account.earned, account.worked) = (wage, 0);
+            }
+            // The housing market (D-169), on what each has: the coins in
+            // its purse and what the colony owes it, less what it owes.
+            // In any purse, pack or chest of its own (D-174).
+            let mut purses: BTreeMap<u32, u32> = BTreeMap::new();
+            for (&thing, &by) in owned_by
+                .iter()
+                .filter(|&(&thing, _)| reading.container.get(thing).is_some())
+            {
+                let held = purses.entry(by).or_insert(0);
+                *held = held.saturating_add(coins_in(thing));
+            }
+            let leases: BTreeMap<u32, Lease> = lease_column
+                .entries()
+                .map(|(door, words)| (door, Lease::read(words)))
+                .collect();
+            let mut homes: Vec<housing::Home> = room_column
+                .entries()
+                .map(|(_, words)| Room::read(words))
+                .map(|room| {
+                    let door = room.door.slot;
+                    let lease = leases.get(&door);
+                    housing::Home {
+                        door,
+                        worth: room.worth,
+                        owner: owned(door),
+                        tenant: lease.map(|lease| lease.tenant.slot),
+                        rent: lease.map_or(0, |lease| lease.rent),
+                    }
+                })
+                .collect();
+            let means: Vec<housing::Means> = books
+                .iter()
+                .filter(|(slot, _)| grown.contains(slot))
+                .map(|&(slot, account)| housing::Means {
+                    dwarf: slot,
+                    wealth: i64::from(purses.get(&slot).copied().unwrap_or(0))
+                        .saturating_add(i64::from(account.balance)),
+                    earned: account.earned,
+                })
+                .collect();
+            let before = homes.clone();
+            let settled = housing::settle(&mut homes, &means, polity.rent, polity.tax);
+            for (slot, account) in &mut books {
+                if let Some(settled) = settled.get(slot) {
+                    account.balance = treasury::moved(account.balance, settled.moves);
+                    account.rents = account.rents.saturating_add(settled.rents);
+                    account.lets = account.lets.saturating_add(settled.lets);
+                }
+            }
+            for (was, home) in before.iter().zip(&homes) {
+                if let Some(owner) = home.owner.filter(|_| home.owner != was.owner) {
+                    passes.insert(home.door, owner);
+                }
+                if (home.tenant, home.rent) != (was.tenant, was.rent) {
+                    leased.insert(
+                        home.door,
+                        home.tenant.map(|tenant| Lease {
+                            tenant: entity(generations, tenant),
+                            rent: home.rent,
+                        }),
+                    );
+                }
+            }
+        }
+        // The colony votes (D-165): on its rates each term, from the
+        // start; and fills its offices then, or whenever one is empty.
+        let holds = |office: Entity| alive(generations, office) && grown.contains(&office.slot);
+        let voting = tick.is_multiple_of(term);
+        if (voting || !holds(polity.treasurer) || !holds(polity.judge)) && !grown.is_empty() {
+            let book_of: BTreeMap<u32, Account> = books.iter().copied().collect();
+            let bounds = nature::natures_of(reading.natures)
+                .map(|natures| (natures.thrift_least, natures.thrift_most));
+            if voting {
+                let wants = |want: &dyn Fn(&Account, Temper) -> u32| {
+                    vote::middle(
+                        grown
+                            .iter()
+                            .map(|slot| {
+                                let account = book_of.get(slot).copied().unwrap_or_default();
+                                let temper = reading
+                                    .temper
+                                    .get(*slot)
+                                    .map(Temper::read)
+                                    .unwrap_or_default();
+                                want(&account, temper)
+                            })
+                            .collect(),
+                    )
+                };
+                // Each would have the more taxed, and rent the dearer,
+                // the more it lives on what they pay for, but never more
+                // than half: what it would keep of its own earnings.
+                let half = |share: u32| share / 2;
+                polity.tax =
+                    wants(&|account, _| half(vote::share_of(account.wages, account.takings)))
+                        .unwrap_or(polity.tax);
+                polity.rent =
+                    wants(&|account, _| half(vote::share_of(account.lets, account.rents)))
+                        .unwrap_or(polity.rent);
+                polity.reserve = wants(&|_, temper| {
+                    vote::thrifty(
+                        temper.thrift,
+                        bounds.unwrap_or((temper.thrift, temper.thrift)),
+                    )
+                })
+                .unwrap_or(polity.reserve);
+                // The fine for a theft, of what was stolen: the more the
+                // more it cares for others (D-170).
+                let cares = nature::natures_of(reading.natures)
+                    .map(|natures| (natures.care_least, natures.care_most));
+                polity.fine = wants(&|_, temper| {
+                    vote::thrifty(temper.care, cares.unwrap_or((temper.care, temper.care)))
+                })
+                .unwrap_or(polity.fine);
+                for (_, account) in &mut books {
+                    (account.wages, account.takings, account.lets, account.rents) = (0, 0, 0, 0);
+                }
+            }
+            let warm = |who: u32, whom: u32| warmth.get(&(who, whom)).copied();
+            let ballot = |candidates: &[u32]| -> Vec<u32> {
+                grown
+                    .iter()
+                    .filter_map(|&voter| vote::choice(voter, candidates, &warm))
+                    .collect()
+            };
+            let incumbent = |office: Entity| holds(office).then_some(office.slot);
+            let treasurer = vote::elect(&ballot(&grown), incumbent(polity.treasurer), &grown);
+            let others: Vec<u32> = grown
+                .iter()
+                .copied()
+                .filter(|&slot| Some(slot) != treasurer)
+                .collect();
+            let judge = vote::elect(&ballot(&others), incumbent(polity.judge), &others);
+            let chosen =
+                |slot: Option<u32>| slot.map_or(Entity::NONE, |slot| entity(generations, slot));
+            // A new treasurer: the coffer's lock changed, its old key
+            // handed in and cut again for it, into the new treasurer's
+            // pack (D-194).
+            let pack = treasurer.and_then(packs_of);
+            let rekey = coffer
+                .zip(pack)
+                .filter(|_| chosen(treasurer) != polity.treasurer);
+            if let Some((coffer, pack)) = rekey {
+                let old = opens
+                    .entries()
+                    .filter(|(_, words)| Opens::read(words).lock.slot == coffer)
+                    .map(|(key, _)| PluginCommand::Despawn(entity(generations, key)));
+                commands.extend(old.collect::<Vec<_>>());
+                commands.push(key_for(generations, coffer, pack, None));
+            }
+            (polity.treasurer, polity.judge) = (chosen(treasurer), chosen(judge));
+        }
+        // Each chest that locks, a key cut for its owner, if it carries
+        // none, its lock fitted first if it has none (D-167).
+        let keys: Vec<(u32, u32)> = opens
+            .entries()
+            .map(|(key, words)| (key, Opens::read(words).lock.slot))
+            .collect();
+        let locked: BTreeSet<u32> = locks.slots.iter().copied().collect();
+        for (&chest, &owner) in &owned_by {
+            let locks_it = holds_of(chest).is_some_and(|holds| holds.locks);
+            let pack = packs_of(owner).filter(|_| locks_it && living.lives(owner));
+            let carries = keys
+                .iter()
+                .any(|&(key, lock)| lock == chest && links.root(key).0 == owner);
+            let Some(pack) = pack.filter(|_| !carries) else {
+                continue;
+            };
+            // Its old key handed in and cut again for its owner (D-194).
+            for &(key, _) in keys.iter().filter(|&&(_, lock)| lock == chest) {
+                commands.push(PluginCommand::Despawn(entity(generations, key)));
+            }
+            commands.extend((!locked.contains(&chest)).then(|| PluginCommand::Insert {
+                entity: entity(generations, chest),
+                write: SocietyWrites::lock,
+                value: Lock::default().to_words(),
+            }));
+            commands.push(key_for(generations, chest, pack, Some(owner)));
+        }
+        // Each lock opens to the key last cut for it.
+        let cut: BTreeMap<u32, u32> = opens
+            .entries()
+            .map(|(key, words)| (Opens::read(words).lock.slot, key))
+            .collect();
+        for (lock, words) in locks.entries() {
+            if let Some(&key) = cut.get(&lock) {
+                let mut kept = Lock::read(words);
+                kept.key = entity(generations, key);
+                kept.write(words);
+            }
+        }
+        for (_, words) in polities.entries() {
+            polity.write(words);
+        }
+        // The rooms as found: each kept by its door, changed as it is
+        // now; those gone, despawned; the new, spawned.
+        if looking {
+            let by_door: BTreeMap<u32, &(u32, Vec<Spot>, u32)> =
+                found.iter().map(|room| (room.0, room)).collect();
+            let mut kept: BTreeSet<u32> = BTreeSet::new();
+            for (slot, words) in room_column.entries() {
+                let door = Room::read(words).door.slot;
+                match by_door.get(&door).filter(|_| !kept.contains(&door)) {
+                    Some(&(door, tiles, worth)) => {
+                        kept.insert(*door);
+                        room_of(generations, *door, tiles, *worth).write(words);
+                    }
+                    None => commands.push(PluginCommand::Despawn(entity(generations, slot))),
+                }
+            }
+            for (door, tiles, worth) in found.iter().filter(|(door, ..)| !kept.contains(door)) {
+                let room = room_of(generations, *door, tiles, *worth);
+                commands.push(PluginCommand::Spawn(vec![(
+                    SocietyWrites::room,
+                    room.to_words(),
+                )]));
+            }
+        }
+        // What the dead leave (D-171), now and then: their things to
+        // their heirs in turn, or the colony's with none; what the
+        // colony owed them shared among their heirs, what they owed it
+        // gone.
+        if looking {
+            let kin: Vec<(u32, u32)> = entries(reading.kin)
+                .map(|(_, words)| Kin::read(words))
+                .map(|kin| (kin.parent.slot, kin.child.slot))
+                .collect();
+            let lives = |slot: u32| minds.contains_key(&slot) && living.lives(slot);
+            let dead = |by: Entity| !alive(generations, by) || !living.lives(by.slot);
+            let mut left: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+            for (&thing, &by) in owned_whole.iter().filter(|&(_, &by)| dead(by)) {
+                left.entry(by.slot).or_default().push(thing);
+            }
+            let gone: BTreeSet<u32> = books
+                .iter()
+                .filter(|(slot, account)| account.balance != 0 && !living.lives(*slot))
+                .map(|&(slot, _)| slot)
+                .collect();
+            for &the_dead in left.keys().chain(&gone).collect::<BTreeSet<&u32>>() {
+                let heirs = heirs::heirs(the_dead, &kin, &lives);
+                for (thing, heir) in
+                    heirs::shares(&left.get(&the_dead).cloned().unwrap_or_default(), &heirs)
+                {
+                    match heir {
+                        Some(heir) => {
+                            passes.insert(thing, heir);
+                        }
+                        None => commands.push(PluginCommand::Remove {
+                            entity: entity(generations, thing),
+                            write: SocietyWrites::owner,
+                        }),
+                    }
+                }
+                let owed = books
+                    .iter()
+                    .find(|(slot, _)| *slot == the_dead)
+                    .map_or(0, |(_, account)| account.balance);
+                let shared: BTreeMap<u32, i32> =
+                    heirs::owed_shares(owed, &heirs).into_iter().collect();
+                for (slot, account) in &mut books {
+                    if *slot == the_dead {
+                        account.balance = 0;
+                    } else if let Some(&share) = shared.get(slot) {
+                        account.balance = treasury::moved(account.balance, i64::from(share));
+                    }
+                }
+            }
+        }
+        for (slot, words) in owners.entries() {
+            if let Some(&to) = passes.get(&slot) {
+                Owner {
+                    by: entity(generations, to),
+                }
+                .write(words);
+            }
+        }
+        // Things owned anew: a room's door bought (D-169).
+        for (&thing, &to) in passes
+            .iter()
+            .filter(|&(thing, _)| !owned_by.contains_key(thing))
+        {
+            commands.push(PluginCommand::Insert {
+                entity: entity(generations, thing),
+                write: SocietyWrites::owner,
+                value: Owner {
+                    by: entity(generations, to),
+                }
+                .to_words(),
+            });
+        }
+        // Leases changed: made anew, or ended.
+        for (&door, lease) in &leased {
+            commands.push(match lease {
+                Some(lease) => PluginCommand::Insert {
+                    entity: entity(generations, door),
+                    write: SocietyWrites::lease,
+                    value: lease.to_words(),
+                },
+                None => PluginCommand::Remove {
+                    entity: entity(generations, door),
+                    write: SocietyWrites::lease,
+                },
+            });
+        }
+        // The books are read from and written to the same column, in
+        // its order.
+        for ((_, words), (_, account)) in accounts.entries().zip(&books) {
+            account.write(words);
+        }
+        commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thing_is_its_owners_or_whoever_owns_the_container_it_lies_in() {
+        // Purse 1 is dwarf 9's; coin 2 lies in it, in pouch 3 in it the
+        // coin 4; coin 5 lies loose, coin 6 in a hand.
+        let mut links = Links::default();
+        let link = |to: u32, how: u32| Attached {
+            to: Entity::new(to, 0),
+            how,
+        };
+        links.set(2, link(1, INSIDE));
+        links.set(3, link(1, INSIDE));
+        links.set(4, link(3, INSIDE));
+        links.set(5, Attached::default());
+        links.set(6, link(7, common_components::hold::HELD));
+        let owned = |slot: u32| (slot == 1).then_some(9);
+        let whose = |slot| owner_of(&links, &owned, slot);
+        assert_eq!((whose(1), whose(2), whose(4)), (Some(9), Some(9), Some(9)));
+        assert_eq!((whose(5), whose(6)), (None, None));
+    }
+}

@@ -1,0 +1,11 @@
+// A dwarf nearly dry and nearly spent with tiredness, its waterskin
+// empty, between the pool and a bed.
+(
+    about: "A dwarf nearly dry and nearly spent with tiredness, its waterskin empty, between the pool and a bed.",
+    map: [
+        "#####",
+        "#wdb#",
+        "#####",
+    ],
+    dwarves: [(needs: (2200, 0, 2700), skin: 0)],
+)

@@ -1,0 +1,13 @@
+// A dwarf in a hall, and below it a room three by three walled in rock,
+// its door in its doorway (D-168).
+(
+    about: "A dwarf in a hall, and below it a room three by three walled in rock, its door in its doorway.",
+    map: [
+        "......",
+        "..d...",
+        "##D###",
+        "#...##",
+        "#...##",
+        "#...##",
+    ],
+)

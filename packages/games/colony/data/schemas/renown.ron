@@ -1,0 +1,11 @@
+// What is said of the colony beyond it (D-153), on an entity of its own:
+// how it `stands` at its last look, by its dwarves' mood, whether they
+// are fed, have beds and food in store, and how many have died since;
+// its `renown`, which word carries a quarter of the way toward how it
+// stands at each look; the dwarves `dead` at that look; and how many
+// `looks` there have been. Migrants come the likelier the higher its
+// renown.
+(name: "Renown", version: 1, fields: [
+    (name: "stands", kind: I32), (name: "renown", kind: I32), (name: "dead", kind: U32),
+    (name: "looks", kind: U32),
+])

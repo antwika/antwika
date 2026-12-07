@@ -1,0 +1,14 @@
+// A miner and a smith in a hall over a level of rock, with the colony's
+// whole catalogue: a deal between them when one is on the other level
+// (D-179).
+(
+    about: "A miner and a smith in a hall over a level of rock, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "d....d",
+        "......",
+    ],
+    dwarves: [(role: "miner"), (role: "smith")],
+    catalogue: "all",
+    below: 1,
+)

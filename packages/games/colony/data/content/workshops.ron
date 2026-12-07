@@ -1,0 +1,59 @@
+// The colony's workshops (D-115, D-120, D-121, D-125, D-127, D-137), each
+// numbered by its place here: the role whose work it suits (D-124), how
+// it is drawn, and, for those the colony builds where its plan says, the
+// stone blocks it takes, in the order the plan sites them. Its tools are
+// in the catalogue, each kind of tool naming the workshop it serves.
+(
+    workshops: [
+        (name: "forge", role: "smith"),
+        (name: "anvil", role: "smith"),
+        (name: "mason-bench", role: "mason"),
+        (name: "hearth", role: "cook", blocks: 3),
+        (name: "still", role: "brewer", blocks: 3),
+        (name: "jeweller-bench", role: "jeweller", blocks: 3),
+        (name: "drafting-table", role: "architect"),
+        // Ore and fuel into bars, and bars into alloys.
+        (name: "smelter", role: "smith", blocks: 4, look: ("furnace", (120, 100, 90), (240, 140, 50))),
+        // Fires clay, burns lime and charcoal.
+        (name: "kiln", role: "potter", blocks: 4, look: ("furnace", (170, 110, 80), (250, 190, 90))),
+        // Throws clay into the shapes the kiln fires.
+        (name: "potters-wheel", role: "potter", blocks: 3, look: ("wheel", (150, 100, 70), (190, 140, 100))),
+        // Sand, ash and fire into glass, and glass into vessels.
+        (name: "glass-furnace", role: "glazier", blocks: 4, look: ("furnace", (110, 120, 130), (120, 220, 240))),
+        // Where blocks of fine stone become statues.
+        (name: "sculptors-block", role: "sculptor", blocks: 3, look: ("workbench", (200, 195, 185), (130, 125, 120))),
+        // Stalk wood into planks, handles and furniture.
+        (name: "carpenters-bench", role: "carpenter", blocks: 3, look: ("workbench", (150, 110, 70), (200, 170, 120))),
+        // Moss fibre into thread and rope.
+        (name: "spinning-wheel", role: "weaver", blocks: 2, look: ("wheel", (140, 110, 80), (220, 210, 180))),
+        // Thread into cloth.
+        (name: "loom", role: "weaver", blocks: 3, look: ("loom", (140, 105, 70), (220, 200, 160))),
+        // Cloth and dye into coloured cloth, and dyes mixed.
+        (name: "dye-vat", role: "weaver", blocks: 3, look: ("vat", (120, 90, 60), (150, 60, 160))),
+        // Cloth and leather into what is worn and laid down.
+        (name: "tailors-table", role: "tailor", blocks: 3, look: ("workbench", (160, 120, 90), (200, 70, 70))),
+        // Dishes of many makings, beyond the hearth's roasts.
+        (name: "kitchen", role: "cook", blocks: 4, look: ("stove", (110, 100, 95), (240, 120, 40))),
+        // Beer, wine and cider in vats.
+        (name: "brewery", role: "brewer", blocks: 4, look: ("vat", (130, 90, 50), (210, 170, 70))),
+        // Grain into flour, and rock into powders.
+        (name: "millstone", role: "miller", blocks: 3, look: ("millstone", (150, 145, 140), (110, 105, 100))),
+        // Herbs into tonics, salves and inks.
+        (name: "apothecary", role: "herbalist", blocks: 3, look: ("workbench", (120, 140, 100), (90, 170, 120))),
+        // Bars into the tools of every trade.
+        (name: "toolmakers-bench", role: "smith", blocks: 3, look: ("workbench", (110, 110, 120), (180, 185, 200))),
+        // Precious metal and cut gems into jewelry.
+        (name: "goldsmiths-bench", role: "jeweller", blocks: 3, look: ("workbench", (130, 100, 60), (240, 200, 70))),
+        // Hide fungus and salt into leather, and leather into goods.
+        (name: "tannery", role: "tanner", blocks: 3, look: ("vat", (110, 80, 50), (170, 120, 70))),
+        // Stalk pulp into paper.
+        (name: "paper-press", role: "scribe", blocks: 3, look: ("press", (140, 110, 80), (235, 230, 210))),
+        // Paper and ink into books, maps and scrolls.
+        (name: "scriptorium", role: "scribe", blocks: 3, look: ("workbench", (100, 80, 60), (40, 40, 70))),
+        // Bars into coins, for the colony's coffer (D-172).
+        (name: "mint", role: "smith", blocks: 3, look: ("press", (120, 110, 100), (220, 160, 80))),
+        // No workshop but the trees themselves, felled where they stand
+        // (D-153): what an axe is the tool for. Nothing builds it.
+        (name: "felling", role: "woodcutter"),
+    ],
+)

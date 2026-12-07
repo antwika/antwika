@@ -1,0 +1,5 @@
+// What a key opens (D-165): the `lock`, a thing with a Lock, it was cut
+// for. A lock opens only to the key last cut for it: when a coffer or a
+// chest passes to another, its lock is changed, and a new key cut for
+// its new keeper.
+(name: "Opens", version: 1, fields: [(name: "lock", kind: Entity)])

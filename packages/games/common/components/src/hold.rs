@@ -8,7 +8,7 @@
 //! from a forearm, and works only while every part between it and the
 //! body is whole (D-90).
 
-use crate::{Attached, Health};
+use crate::{Attached, Brawn, Energy, Health, Rest};
 use antwika_abi::kernel::Shared;
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
@@ -20,6 +20,8 @@ pub const LOOSE: u32 = 0;
 pub const PART: u32 = 1;
 pub const HELD: u32 = 2;
 pub const INSIDE: u32 = 3;
+/// Worn by the body it is attached to, on no hand: a backpack (D-111).
+pub const WORN: u32 = 4;
 
 /// What a hand is asked to do.
 pub const TAKE: u32 = 1;
@@ -31,13 +33,157 @@ const DEPTH: usize = 8;
 /// The links of the frame being run, worked out once (D-99).
 static LINKS: Shared<Links> = Shared::new();
 
-/// Every thing's attachment, by slot, and the same read the other way.
+/// Every thing's attachment, by slot, and the same read the other way:
+/// what each slot is attached to, and what each hand holds, in arrays by
+/// slot; what is in, part of or worn by each, in slot order (D-135).
 #[derive(Clone, Debug, Default)]
 pub struct Links {
-    of: BTreeMap<u32, Attached>,
-    held: BTreeMap<u32, u32>,
-    inside: BTreeMap<u32, Vec<u32>>,
-    parts: BTreeMap<u32, Vec<u32>>,
+    of: Vec<Option<Attached>>,
+    held: Vec<u32>,
+    inside: Lists,
+    parts: Lists,
+    worn: Lists,
+    /// Every part of each body, however deep, worked out with the rest
+    /// and kept while nothing is attached anew (D-136); not of a part,
+    /// asked for seldom.
+    body_parts: Option<Lists>,
+}
+
+/// Lists of slots, each in slot order, by the slot they belong to: all
+/// in one array, as they were read at once (D-136), and apart, those
+/// changed since.
+#[derive(Clone, Debug, Default)]
+struct Lists {
+    /// Where the list of each slot starts in `flat`, and the end of the
+    /// last.
+    start: Vec<u32>,
+    flat: Vec<u32>,
+    changed: BTreeMap<u32, Vec<u32>>,
+}
+
+impl Lists {
+    /// The lists of the pairs `(key, slot)`, in any order.
+    fn new(pairs: &[(u32, u32)]) -> Self {
+        let keys = pairs
+            .iter()
+            .map(|&(key, _)| index(key).saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        // How many each has, then where each starts: a pass each, with no
+        // sorting but within a list.
+        let mut start = vec![0_u32; keys.saturating_add(1)];
+        for &(key, _) in pairs {
+            let after = &mut start[index(key).saturating_add(1)];
+            *after = after.saturating_add(1);
+        }
+        for at in 1..start.len() {
+            start[at] = start[at].saturating_add(start[at.saturating_sub(1)]);
+        }
+        let mut fill = start.clone();
+        let mut flat = vec![0; pairs.len()];
+        for &(key, slot) in pairs {
+            let next = &mut fill[index(key)];
+            flat[index(*next)] = slot;
+            *next = next.saturating_add(1);
+        }
+        for ends in start.windows(2) {
+            flat[index(ends[0])..index(ends[1])].sort_unstable();
+        }
+        Self {
+            start,
+            flat,
+            changed: BTreeMap::new(),
+        }
+    }
+
+    /// The lists of `lists`, given in key order.
+    fn of(lists: Vec<(u32, Vec<u32>)>) -> Self {
+        let keys = lists
+            .last()
+            .map_or(0, |&(key, _)| index(key).saturating_add(1));
+        let mut start = Vec::with_capacity(keys.saturating_add(1));
+        let mut flat = Vec::new();
+        for (key, list) in lists {
+            let at = u32::try_from(flat.len()).unwrap_or(u32::MAX);
+            start.resize(index(key).saturating_add(1), at);
+            flat.extend(list);
+        }
+        start.push(u32::try_from(flat.len()).unwrap_or(u32::MAX));
+        Self {
+            start,
+            flat,
+            changed: BTreeMap::new(),
+        }
+    }
+
+    /// The list of `key`.
+    fn get(&self, key: u32) -> &[u32] {
+        if let Some(list) = self.changed.get(&key) {
+            return list;
+        }
+        let at = index(key);
+        match (self.start.get(at), self.start.get(at.saturating_add(1))) {
+            (Some(&from), Some(&to)) => &self.flat[index(from)..index(to)],
+            _ => &[],
+        }
+    }
+
+    /// The keys with a list, in order.
+    fn keys(&self) -> Vec<u32> {
+        let read = self
+            .start
+            .windows(2)
+            .enumerate()
+            .filter(|(_, ends)| ends[0] < ends[1])
+            .filter_map(|(at, _)| u32::try_from(at).ok());
+        let changed = self.changed.keys().copied();
+        let mut keys: Vec<u32> = read.chain(changed).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+
+    /// Puts `slot` in the list of `key`, in slot order.
+    fn insert(&mut self, key: u32, slot: u32) {
+        let mut list = self.get(key).to_vec();
+        let at = list.partition_point(|&other| other < slot);
+        list.insert(at, slot);
+        self.changed.insert(key, list);
+    }
+
+    /// Takes `slot` out of the list of `key`.
+    fn remove(&mut self, key: u32, slot: u32) {
+        let list = self
+            .get(key)
+            .iter()
+            .copied()
+            .filter(|&other| other != slot)
+            .collect();
+        self.changed.insert(key, list);
+    }
+}
+
+/// A slot as an index; a slot, 32 bits, always fits.
+fn index(slot: u32) -> usize {
+    usize::try_from(slot).unwrap_or_default()
+}
+
+/// No slot: a hand holding nothing.
+const NOTHING: u32 = u32::MAX;
+
+/// The entry of `slot` in an array by slot, grown to hold it.
+fn at_slot<T: Clone>(array: &mut Vec<T>, slot: u32, empty: T) -> &mut T {
+    // A slot, 32 bits, always fits.
+    let at = usize::try_from(slot).unwrap_or_default();
+    if array.len() <= at {
+        array.resize(at.saturating_add(1), empty);
+    }
+    &mut array[at]
+}
+
+/// The entry of `slot` in an array by slot, if it has one.
+fn get_slot<T>(array: &[T], slot: u32) -> Option<&T> {
+    array.get(usize::try_from(slot).ok()?)
 }
 
 impl Links {
@@ -47,6 +193,13 @@ impl Links {
     #[must_use]
     pub fn new(slots: &[u32], values: &[u32], generations: &[u32]) -> Self {
         let mut links = Self::default();
+        let size = slots
+            .iter()
+            .map(|&slot| index(slot).saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        links.of = vec![None; size];
+        let mut lists: [Vec<(u32, u32)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
         for (&slot, words) in slots.iter().zip(values.chunks(Attached::WORDS)) {
             let mut attached = Attached::read(words);
             if attached.how != LOOSE && !alive(generations, attached.to) {
@@ -55,8 +208,29 @@ impl Links {
                     how: LOOSE,
                 };
             }
-            links.set(slot, attached);
+            *at_slot(&mut links.of, slot, None) = Some(attached);
+            let to = attached.to.slot;
+            match attached.how {
+                HELD => {
+                    *at_slot(&mut links.held, to, NOTHING) = slot;
+                }
+                INSIDE => lists[0].push((to, slot)),
+                PART => lists[1].push((to, slot)),
+                WORN => lists[2].push((to, slot)),
+                _ => {}
+            }
         }
+        // Each list built at once, rather than a slot at a time.
+        let [inside, parts, worn] = lists.map(|pairs| Lists::new(&pairs));
+        links.inside = inside;
+        links.parts = parts;
+        links.worn = worn;
+        // Every part of each body, side by side (D-136).
+        let mut with_parts = links.parts.keys();
+        with_parts.retain(|&slot| links.parent(slot).is_none());
+        let found =
+            antwika_domain::cores::side_by_side(&with_parts, 256, |&slot| links.find_parts(slot));
+        links.body_parts = Some(Lists::of(with_parts.into_iter().zip(found).collect()));
         links
     }
 
@@ -73,59 +247,95 @@ impl Links {
     /// How `slot` is attached, if it can be.
     #[must_use]
     pub fn of(&self, slot: u32) -> Option<Attached> {
-        self.of.get(&slot).copied()
+        get_slot(&self.of, slot).copied().flatten()
     }
 
     /// Attaches `slot` anew.
     pub fn set(&mut self, slot: u32, attached: Attached) {
-        if let Some(old) = self.of.insert(slot, attached) {
+        // What is kept of the bodies' parts may change.
+        self.body_parts = None;
+        let old = at_slot(&mut self.of, slot, None).replace(attached);
+        if let Some(old) = old {
             let to = old.to.slot;
             match old.how {
                 HELD => {
-                    self.held.remove(&to);
+                    *at_slot(&mut self.held, to, NOTHING) = NOTHING;
                 }
-                INSIDE => remove(&mut self.inside, to, slot),
-                PART => remove(&mut self.parts, to, slot),
+                INSIDE => self.inside.remove(to, slot),
+                PART => self.parts.remove(to, slot),
+                WORN => self.worn.remove(to, slot),
                 _ => {}
             }
         }
         let to = attached.to.slot;
         match attached.how {
             HELD => {
-                self.held.insert(to, slot);
+                *at_slot(&mut self.held, to, NOTHING) = slot;
             }
-            INSIDE => self.inside.entry(to).or_default().push(slot),
-            PART => self.parts.entry(to).or_default().push(slot),
+            INSIDE => self.inside.insert(to, slot),
+            PART => self.parts.insert(to, slot),
+            WORN => self.worn.insert(to, slot),
             _ => {}
         }
+    }
+
+    /// What the body in `slot` wears, in slot order (D-111).
+    #[must_use]
+    pub fn worn(&self, body: u32) -> Vec<u32> {
+        self.worn.get(body).to_vec()
     }
 
     /// What the hand in `slot` holds.
     #[must_use]
     pub fn held_by(&self, hand: u32) -> Option<u32> {
-        self.held.get(&hand).copied()
+        get_slot(&self.held, hand)
+            .copied()
+            .filter(|&held| held != NOTHING)
     }
 
     /// What is inside the container in `slot`, in slot order.
     #[must_use]
     pub fn inside(&self, container: u32) -> Vec<u32> {
-        let mut inside = self.inside.get(&container).cloned().unwrap_or_default();
-        inside.sort_unstable();
-        inside
+        self.inside.get(container).to_vec()
+    }
+
+    /// What is inside the container in `slot`, in slot order, without a
+    /// copy.
+    #[must_use]
+    pub fn inside_of(&self, container: u32) -> &[u32] {
+        self.inside.get(container)
     }
 
     /// The parts of the body in `slot`, and theirs in turn, a hand on a
     /// forearm on an arm on a chest (D-90), in slot order.
     #[must_use]
     pub fn parts(&self, body: u32) -> Vec<u32> {
-        let mut parts = Vec::new();
-        let mut next = vec![body];
-        for _ in 0..DEPTH {
-            next = next
-                .iter()
-                .flat_map(|at| self.parts.get(at).into_iter().flatten().copied())
-                .collect();
-            parts.extend(&next);
+        self.parts_of(body).into_owned()
+    }
+
+    /// The parts of the body in `slot`, as [`Self::parts`] has them,
+    /// without a copy when they are kept.
+    #[must_use]
+    pub fn parts_of(&self, body: u32) -> std::borrow::Cow<'_, [u32]> {
+        match &self.body_parts {
+            Some(kept) if self.parent(body).is_none() => std::borrow::Cow::Borrowed(kept.get(body)),
+            _ => std::borrow::Cow::Owned(self.find_parts(body)),
+        }
+    }
+
+    fn find_parts(&self, body: u32) -> Vec<u32> {
+        let mut parts: Vec<u32> = self.parts.get(body).to_vec();
+        // Each level of parts in turn, while there is one.
+        let mut from = 0;
+        for _ in 1..DEPTH {
+            let level = parts.len();
+            for at in from..level {
+                parts.extend_from_slice(self.parts.get(parts[at]));
+            }
+            if parts.len() == level {
+                break;
+            }
+            from = level;
         }
         parts.sort_unstable();
         parts
@@ -188,6 +398,76 @@ impl Links {
         (at, hidden)
     }
 
+    /// What a thing attached as `link` would hang from: the hand or mouth
+    /// holding it, or holding what it is inside, however deep, and the
+    /// body that bears it, whose part that is or who wears it (D-107,
+    /// D-111). Neither, for a thing lying loose or in what lies loose.
+    #[must_use]
+    pub fn carried_by(&self, link: Attached) -> (Option<u32>, Option<u32>) {
+        let mut link = link;
+        for _ in 0..DEPTH {
+            match link.how {
+                HELD => return (Some(link.to.slot), self.body(link.to.slot)),
+                WORN => return (None, Some(link.to.slot)),
+                INSIDE => match self.of(link.to.slot) {
+                    Some(up) => link = up,
+                    None => break,
+                },
+                _ => break,
+            }
+        }
+        (None, None)
+    }
+
+    /// What `slot` hangs from, as [`Self::carried_by`] has it.
+    #[must_use]
+    pub fn carrier(&self, slot: u32) -> (Option<u32>, Option<u32>) {
+        self.of(slot)
+            .map_or((None, None), |link| self.carried_by(link))
+    }
+
+    /// The part that bears `slot`: the hand or mouth holding it, or
+    /// holding what it is inside, however deep (D-107).
+    #[must_use]
+    pub fn bearer(&self, slot: u32) -> Option<u32> {
+        self.carrier(slot).0
+    }
+
+    /// What `slot` weighs with everything inside it, however deep, each
+    /// thing weighing what `weight` says (D-107).
+    #[must_use]
+    pub fn load(&self, slot: u32, weight: &impl Fn(u32) -> u64) -> u64 {
+        let mut total = weight(slot);
+        let mut next = vec![slot];
+        for _ in 0..DEPTH {
+            if next.is_empty() {
+                break;
+            }
+            next = next
+                .iter()
+                .flat_map(|&at| self.inside_of(at).iter().copied())
+                .collect();
+            total = next
+                .iter()
+                .map(|&at| weight(at))
+                .fold(total, u64::saturating_add);
+        }
+        total
+    }
+
+    /// What the body `body` bears: all its parts hold and all it wears,
+    /// with everything inside them (D-107, D-111).
+    #[must_use]
+    pub fn borne(&self, body: u32, weight: &impl Fn(u32) -> u64) -> u64 {
+        self.parts_of(body)
+            .iter()
+            .copied()
+            .filter_map(|part| self.held_by(part))
+            .chain(self.worn(body))
+            .map(|item| self.load(item, weight))
+            .fold(0, u64::saturating_add)
+    }
+
     /// Whether `slot` hangs, at any depth, from `from`.
     #[must_use]
     pub fn within(&self, slot: u32, from: u32) -> bool {
@@ -228,6 +508,51 @@ fn whole(healths: ColumnRef<'_>) -> impl Fn(u32) -> bool + '_ {
     }
 }
 
+/// Whether each body with vital parts lives, as the frozen world of a
+/// frame has it, worked out once and shared (D-133).
+static LIVING: Shared<Living> = Shared::new();
+
+/// Which bodies live, of those with vital parts; any other lives.
+#[derive(Debug, Default)]
+pub struct Living {
+    bodies: BTreeMap<u32, bool>,
+}
+
+impl Living {
+    /// Whether the body `body` lives, as [`lives`] says.
+    #[must_use]
+    pub fn lives(&self, body: u32) -> bool {
+        self.bodies.get(&body).copied().unwrap_or(true)
+    }
+
+    /// Which bodies live, worked out once a frame for every system of the
+    /// plugin that asks, from the frozen `healths` and `vitals`.
+    #[must_use]
+    pub fn shared(
+        frame: u64,
+        links: &Links,
+        healths: ColumnRef<'_>,
+        vitals: ColumnRef<'_>,
+    ) -> Arc<Self> {
+        LIVING.get(frame, || {
+            // Each body once, however many vital parts it has.
+            let mut of: Vec<u32> = vitals
+                .slots
+                .iter()
+                .map(|&part| body_of(links, part))
+                .collect();
+            of.sort_unstable();
+            of.dedup();
+            // Side by side, as every system waits on it (D-135).
+            let lived = antwika_domain::cores::side_by_side(&of, 64, |&body| {
+                lives(links, healths, vitals, body)
+            });
+            let bodies = of.into_iter().zip(lived).collect();
+            Self { bodies }
+        })
+    }
+}
+
 /// Whether the body `body` lives (D-95): every vital part of it works.
 /// A body with no vital parts at all lives.
 #[must_use]
@@ -244,10 +569,78 @@ pub fn lives_with(
     body: u32,
 ) -> bool {
     links
-        .parts(body)
-        .into_iter()
+        .parts_of(body)
+        .iter()
+        .copied()
         .filter(|&part| vitals.get(part).is_some())
         .all(|part| works_with(links, whole, part))
+}
+
+/// What a body's strength to carry comes from (D-107, D-108): each
+/// part's Brawn, whether it is whole, how fed it is, and how rested the
+/// body is.
+#[derive(Clone, Copy)]
+pub struct Strength<'a> {
+    pub healths: ColumnRef<'a>,
+    pub brawns: ColumnRef<'a>,
+    pub energies: ColumnRef<'a>,
+    pub rests: ColumnRef<'a>,
+}
+
+/// The most the body `body` can bear (D-107): the Brawn of its parts
+/// that work, or no limit if none of its parts has any. Hunger and
+/// tiredness weaken it (D-108), each by a quarter at most: a part lends
+/// its brawn times two and how full of energy it is and how rested its
+/// body is, together, in quarters, so a part empty in a body with no
+/// rest left lends half. A part without Energy, a body without Rest, is
+/// as strong as can be.
+#[must_use]
+pub fn carry(links: &Links, strength: &Strength<'_>, body: u32) -> Option<u64> {
+    let strong: Vec<(u32, u32)> = links
+        .parts_of(body)
+        .iter()
+        .copied()
+        .filter_map(|part| Some((part, Brawn::read(strength.brawns.get(part)?).amount)))
+        .collect();
+    // How full of something a thing is, from its amount and most: all of
+    // it if it holds none.
+    let full = |words: Option<&[u32]>, read: fn(&[u32]) -> (u32, u32)| {
+        words
+            .map(read)
+            .filter(|&(_, most)| most > 0)
+            .map_or((1, 1), |(amount, most)| {
+                (u64::from(amount.min(most)), u64::from(most))
+            })
+    };
+    let energy = |words: &[u32]| {
+        let energy = Energy::read(words);
+        (energy.amount, energy.most)
+    };
+    let rest = |words: &[u32]| {
+        let rest = Rest::read(words);
+        (rest.amount, rest.most)
+    };
+    let (rested, rest_most) = full(strength.rests.get(body), rest);
+    (!strong.is_empty()).then(|| {
+        strong
+            .into_iter()
+            .filter(|&(part, _)| works(links, strength.healths, part))
+            .map(|(part, amount)| {
+                let (fed, fed_most) = full(strength.energies.get(part), energy);
+                // (2 + fed / fed_most + rested / rest_most) / 4, in whole
+                // numbers.
+                let both = fed_most.saturating_mul(rest_most);
+                let quarters = both
+                    .saturating_mul(2)
+                    .saturating_add(fed.saturating_mul(rest_most))
+                    .saturating_add(rested.saturating_mul(fed_most));
+                u64::from(amount)
+                    .saturating_mul(quarters)
+                    .checked_div(both.saturating_mul(4))
+                    .unwrap_or(0)
+            })
+            .fold(0, u64::saturating_add)
+    })
 }
 
 /// The body a part is of, or the thing itself if it is no part.
@@ -287,13 +680,6 @@ pub fn near(a: (i32, i32), b: (i32, i32)) -> bool {
     a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1
 }
 
-fn remove(lists: &mut BTreeMap<u32, Vec<u32>>, key: u32, slot: u32) {
-    lists
-        .get_mut(&key)
-        .into_iter()
-        .for_each(|list| list.retain(|&other| other != slot));
-}
-
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects)]
 mod tests {
@@ -305,6 +691,26 @@ mod tests {
             how,
         }
         .to_words()
+    }
+
+    #[test]
+    fn the_living_shared_say_as_lives_does() {
+        // Body 0 with a broken vital part 1; body 2 with a whole one, 3;
+        // body 4 with none.
+        let links = Links::new(&[1, 3], &[0, 0, PART, 2, 0, PART], &[0; 5]);
+        let health = |amount| Health { amount, most: 9 }.to_words();
+        let healths = antwika_domain::storage::SparseSet::from_parts(
+            u32::try_from(Health::WORDS).unwrap(),
+            vec![1, 3],
+            [health(0), health(9)].concat(),
+        )
+        .unwrap();
+        let vitals = antwika_domain::storage::SparseSet::from_parts(0, vec![1, 3], vec![]).unwrap();
+        let living = Living::shared(0, &links, healths.view(), vitals.view());
+        assert_eq!(
+            (living.lives(0), living.lives(2), living.lives(4)),
+            (false, true, true)
+        );
     }
 
     #[test]
@@ -339,6 +745,9 @@ mod tests {
         assert!(links.inside(3).is_empty());
         links.set(1, Attached::read(&link(7, LOOSE)));
         assert_eq!(links.parts(0), vec![2]);
+        // The chest grows back, and the body's parts are asked anew.
+        links.set(1, Attached::read(&link(0, PART)));
+        assert_eq!(links.parts_of(0).as_ref(), [1, 2]);
         assert!(near((1, 1), (2, 0)) && !near((1, 1), (3, 1)));
         assert!(!alive(&[0], Entity::NONE));
     }
@@ -373,5 +782,114 @@ mod tests {
             |slot| antwika_domain::storage::SparseSet::from_parts(0, vec![slot], vec![]).unwrap();
         assert!(!lives(&links, healths.view(), vital(2).view(), 0));
         assert!(lives(&links, healths.view(), vital(4).view(), 0));
+    }
+
+    #[test]
+    fn a_hand_bears_what_it_holds_with_all_inside_and_a_body_its_brawn() {
+        // Body 0: chest 1, arm 2, hand 3 on the arm, hand 4 on the chest.
+        // Hand 3 holds purse 5, with pouch 6 in it and coins 7 in that;
+        // hand 4 holds pick 8; coin 9 lies loose. Each weighs its slot.
+        let values: Vec<u32> = [
+            link(0, PART),
+            link(1, PART),
+            link(2, PART),
+            link(1, PART),
+            link(3, HELD),
+            link(5, INSIDE),
+            link(6, INSIDE),
+            link(4, HELD),
+            link(0, LOOSE),
+        ]
+        .concat();
+        let links = Links::new(&[1, 2, 3, 4, 5, 6, 7, 8, 9], &values, &[0; 10]);
+        let weight = |slot: u32| u64::from(slot);
+        assert_eq!(links.bearer(7), Some(3));
+        assert_eq!((links.bearer(8), links.bearer(9)), (Some(4), None));
+        assert_eq!(links.bearer(1), None, "a part is borne by none");
+        assert_eq!(links.load(5, &weight), 5 + 6 + 7);
+        assert_eq!(links.borne(0, &weight), 5 + 6 + 7 + 8);
+        // Chest and arm lend brawn; the arm is broken. A body with no
+        // brawn at all carries anything.
+        let set = |slots: Vec<u32>, values: Vec<Vec<u32>>, words| {
+            antwika_domain::storage::SparseSet::from_parts(words, slots, values.concat()).unwrap()
+        };
+        let brawns = set(
+            vec![1, 2],
+            vec![
+                Brawn { amount: 900 }.to_words(),
+                Brawn { amount: 40 }.to_words(),
+            ],
+            1,
+        );
+        let healths = set(vec![2], vec![Health { amount: 0, most: 9 }.to_words()], 2);
+        let empty = set(vec![], vec![], 2);
+        let strength = Strength {
+            healths: healths.view(),
+            brawns: brawns.view(),
+            energies: empty.view(),
+            rests: empty.view(),
+        };
+        assert_eq!(carry(&links, &strength, 0), Some(900));
+        let none = set(vec![], vec![], 1);
+        let weak = Strength {
+            brawns: none.view(),
+            ..strength
+        };
+        assert_eq!(carry(&links, &weak, 0), None);
+        // Hunger and tiredness (D-108): the chest, empty of energy, in a
+        // body rested by half, lends (2 + 0 + 1/2) / 4 of its brawn.
+        let energies = set(
+            vec![1],
+            vec![
+                Energy {
+                    amount: 0,
+                    most: 60,
+                }
+                .to_words(),
+            ],
+            2,
+        );
+        let rests = set(
+            vec![0],
+            vec![
+                Rest {
+                    amount: 50,
+                    most: 100,
+                    asleep: false,
+                }
+                .to_words(),
+            ],
+            3,
+        );
+        let tired = Strength {
+            energies: energies.view(),
+            rests: rests.view(),
+            ..strength
+        };
+        assert_eq!(carry(&links, &tired, 0), Some(900 * 5 / 8));
+        // A store of nothing, at most nothing, counts as full.
+        let nothing = set(vec![1], vec![Energy { amount: 5, most: 0 }.to_words()], 2);
+        let odd = Strength {
+            energies: nothing.view(),
+            ..strength
+        };
+        assert_eq!(carry(&links, &odd, 0), Some(900));
+        // Body 0 wears pack 10, with coin 9 put in it: it bears both, on
+        // no hand; then takes it off.
+        let mut links = links;
+        links.set(10, Attached::read(&link(0, WORN)));
+        links.set(9, Attached::read(&link(10, INSIDE)));
+        assert_eq!(links.worn(0), vec![10]);
+        assert_eq!(links.carrier(9), (None, Some(0)));
+        assert_eq!(links.borne(0, &weight), 5 + 6 + 7 + 8 + 10 + 9);
+        links.set(10, Attached::read(&link(0, LOOSE)));
+        assert!(links.worn(0).is_empty());
+        assert_eq!(links.carrier(9), (None, None));
+        // Deeper than it follows, nothing more is borne.
+        let deep: Vec<u32> = (1..=12)
+            .flat_map(|slot| link(slot - 1, if slot == 1 { HELD } else { INSIDE }))
+            .collect();
+        let chain = Links::new(&(1..=12).collect::<Vec<_>>(), &deep, &[0; 13]);
+        assert_eq!(chain.bearer(12), None);
     }
 }

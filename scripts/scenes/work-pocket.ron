@@ -1,0 +1,12 @@
+// Two miners by the workshops, over a level of solid rock: the first is
+// the opener; the second is put in the pocket at a stair's foot below
+// (D-206).
+(
+    about: "Two miners by the workshops, the mason's bench last, over a level of solid rock.",
+    map: [
+        "Wd",
+        "Wd",
+        "W.",
+    ],
+    below: 1,
+)

@@ -1,6 +1,7 @@
 //! Hands taking and putting things, as bodies can (D-76, D-77).
 //!
-//! A hand takes a thing lying within reach of its body, or one inside a
+//! A hand takes a thing lying within reach of its body, on its level
+//! (D-116), or one inside a
 //! container it can get into: a container within reach, wherever it is
 //! (on the ground, in its own body's other hand, in someone else's), that
 //! the hand is not itself holding, and that is not locked against it. A
@@ -8,25 +9,77 @@
 //! anyone put things in. A hand puts what it holds on the ground under
 //! its body, into a container it can get into, or into any empty part
 //! that holds things, a hand or a mouth, of a body within reach: its
-//! own, or another's.
+//! own, or another's. A hand puts what it holds on its own body to wear
+//! it, and takes off what its body wears (D-166): what may be worn, and
+//! where, is the game's to say.
+//!
+//! Of a Stack a hand moves as many things as it is asked, all at 0
+//! (D-106). Moving part of a stack splits it: the part moved is a new
+//! stack, and the one it came from, which others may know, stays where
+//! it was. Then stacks of a kind in the same place, in the same
+//! container, hand or mouth or lying on the same tile, are merged into
+//! the one in the lowest slot, those this tick split off and those other
+//! systems spawned among them, so that a place holds one stack of each
+//! kind, and no thing is made or lost on the way.
+//!
+//! Things weigh what their kind does (D-107, D-109), and only kinds
+//! that stack are split and merged. A hand grips a thing, with all inside it, of at
+//! most its grip; a body bears at most what the brawn of its whole parts
+//! carries, of all its hands and mouths hold. A thing goes only where no
+//! hand would then grip, nor body bear, more than it can; of a stack, as
+//! many go as can, and the rest stays.
 
-use antwika_abi::kernel::{CpuKernel, Kernel};
+use antwika_abi::command_words::PluginCommand;
+use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
-use common_components::hold::{HELD, INSIDE, LOOSE, Links, PART, PUT, TAKE, alive, near, works};
+use common_components::hold::{
+    HELD, INSIDE, LOOSE, Links, PART, PUT, Strength, TAKE, WORN, alive, carry, near, works,
+};
+use common_components::kinds::Kinds;
 use common_components::rules::{entity, value_mut};
-use common_components::{Attached, Container, Deed, Grip, Lock, Tile, Walker};
+use common_components::terrain::Spot;
+use common_components::{
+    Attached, Container, Deed, Grip, Hand, Lock, Position, Stack, Tile, Walker,
+};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The grasp kernel.
 pub struct Grasp;
 
 /// A thing a hand moved: how it is attached now, and the tile it was
 /// put down on, if it was.
-type Move = (u32, Attached, Option<(i32, i32)>);
+type Move = (u32, Attached, Option<Spot>);
+
+/// Part of a stack a hand moved this tick, to be merged or spawned where
+/// it went: the stack, how it is attached and on which tile.
+#[derive(Clone, Copy)]
+struct Part {
+    stack: Stack,
+    link: Attached,
+    tile: Tile,
+}
+
+/// Where a stack is, to merge it with others of its kind there: how it
+/// is attached, to what, on which tile if loose, its kind, and, for a
+/// kind that does not stack, the thing itself, so that it merges with
+/// none.
+type Place = (u32, Entity, (i32, i32, i32), u32, u32);
 
 /// What the kernel knows of the world, to judge one hand's grip.
 struct Scene<'a> {
     links: Links,
+    /// Every stack, by slot, as hands have left it so far this tick.
+    stacks: BTreeMap<u32, Stack>,
+    /// Hands and mouths given part of a stack this tick, now full.
+    filled: BTreeSet<u32>,
+    /// Containers given parts of stacks this tick, and how many.
+    added: BTreeMap<u32, usize>,
+    /// What parts of stacks put in a container or a hand this tick weigh,
+    /// by where they went.
+    heavier: BTreeMap<u32, u64>,
+    kinds: Kinds,
+    strength: Strength<'a>,
     hands: ColumnRef<'a>,
     mouths: ColumnRef<'a>,
     containers: ColumnRef<'a>,
@@ -37,14 +90,82 @@ struct Scene<'a> {
 }
 
 impl Scene<'_> {
-    /// The tile a thing is on: where what it hangs from walks or lies.
-    fn spot(&self, slot: u32, tiles: &[(u32, (i32, i32))]) -> Option<(i32, i32)> {
+    /// What one of a thing weighs, as its kind does.
+    fn each(&self, slot: u32) -> u64 {
+        self.stacks
+            .get(&slot)
+            .map_or(0, |stack| self.kinds.each(stack.kind))
+    }
+
+    /// Whether a thing is of a kind that stacks.
+    fn stacking(&self, slot: u32) -> bool {
+        self.stacks
+            .get(&slot)
+            .is_some_and(|stack| self.kinds.stacks(stack.kind))
+    }
+
+    /// What a thing weighs, without what is inside it: a stack as many
+    /// as it has, with the parts put into it this tick.
+    fn weight(&self, slot: u32) -> u64 {
+        let count = self.stacks.get(&slot).map_or(1, |stack| stack.count);
+        self.each(slot)
+            .saturating_mul(u64::from(count))
+            .saturating_add(self.heavier.get(&slot).copied().unwrap_or(0))
+    }
+
+    /// How many of `item` can go where `link` puts it, of `all` (D-107):
+    /// as many as the hand that would bear it can grip, and the body it
+    /// would weigh on carry, besides what each bears already.
+    fn fits(&self, item: u32, link: Attached, all: u32) -> u32 {
+        let weigh = |slot| self.weight(slot);
+        // The hand that would grip it and the body that would bear it, and
+        // those that do now: moving it within one changes it nothing.
+        let (to_part, to_body) = self.links.carried_by(link);
+        let (from_part, from_body) = self.links.carrier(item);
+        let grips = to_part.filter(|&part| Some(part) != from_part);
+        let bears = to_body.filter(|&body| Some(body) != from_body);
+        // One of a stack, or a thing with all inside it.
+        let one = if self.stacking(item) {
+            self.each(item)
+        } else {
+            self.links.load(item, &weigh)
+        };
+        let mut room = u64::MAX;
+        let grip = grips
+            .and_then(|part| self.hands.get(part))
+            .map_or(0, |words| Hand::read(words).grip);
+        if let Some(part) = grips.filter(|_| grip > 0) {
+            let gripped = self
+                .links
+                .held_by(part)
+                .map_or(0, |held| self.links.load(held, &weigh))
+                .saturating_add(weigh(part));
+            room = u64::from(grip).saturating_sub(gripped);
+        }
+        let most = bears.and_then(|body| Some((body, carry(&self.links, &self.strength, body)?)));
+        if let Some((body, most)) = most {
+            let borne = self
+                .links
+                .parts_of(body)
+                .iter()
+                .copied()
+                .map(weigh)
+                .fold(self.links.borne(body, &weigh), u64::saturating_add);
+            room = room.min(most.saturating_sub(borne));
+        }
+        room.checked_div(one)
+            .map_or(all, |fit| u32::try_from(fit).unwrap_or(u32::MAX).min(all))
+    }
+
+    /// The tile a thing is on, and its level (D-116): where what it
+    /// hangs from walks or lies.
+    fn spot(&self, slot: u32, tiles: &[(u32, Spot)]) -> Option<Spot> {
         let (root, _) = self.links.root(slot);
         self.walkers
             .get(root)
             .map(|words| {
                 let walker = Walker::read(words);
-                (walker.x, walker.y)
+                (walker.x, walker.y, walker.z)
             })
             .or_else(|| {
                 tiles
@@ -54,10 +175,10 @@ impl Scene<'_> {
             })
     }
 
-    fn reaches(&self, body: u32, slot: u32, tiles: &[(u32, (i32, i32))]) -> bool {
+    fn reaches(&self, body: u32, slot: u32, tiles: &[(u32, Spot)]) -> bool {
         self.spot(body, tiles)
             .zip(self.spot(slot, tiles))
-            .is_some_and(|(a, b)| near(a, b))
+            .is_some_and(|(a, b)| a.2 == b.2 && near((a.0, a.1), (b.0, b.1)))
     }
 
     /// Whether `body` carries `key`: holds it, or has it in something it
@@ -75,7 +196,7 @@ impl Scene<'_> {
         body: u32,
         container: u32,
         taking: bool,
-        tiles: &[(u32, (i32, i32))],
+        tiles: &[(u32, Spot)],
     ) -> bool {
         let busy = self.links.held_by(hand) == Some(container);
         let unlocked = self
@@ -105,7 +226,7 @@ impl Scene<'_> {
 
     /// Carries out one hand's grip, if the body can; returns the new
     /// attachment of what moved, and where it was dropped.
-    fn grip(&self, hand: u32, grip: &Grip, tiles: &[(u32, (i32, i32))]) -> Option<Move> {
+    fn grip(&self, hand: u32, grip: &Grip, tiles: &[(u32, Spot)]) -> Option<Move> {
         let body = self
             .links
             .body(hand)
@@ -120,6 +241,7 @@ impl Scene<'_> {
                 let can = match link.how {
                     LOOSE => self.reaches(body, item, tiles),
                     INSIDE => self.opens(hand, body, link.to.slot, true, tiles),
+                    WORN => link.to.slot == body,
                     _ => false,
                 };
                 can.then_some((item, attach(entity(self.generations, hand), HELD), None))
@@ -134,9 +256,24 @@ impl Scene<'_> {
                     return None;
                 }
                 let target = into.slot;
+                if target == body {
+                    return Some((item, attach(into, WORN), None));
+                }
                 if let Some(words) = self.containers.get(target) {
-                    let room = self.links.inside(target).len()
-                        < usize::try_from(Container::read(words).capacity).unwrap_or(0);
+                    // Room for one more thing, or a stack of its kind to
+                    // join.
+                    let inside = self.links.inside(target);
+                    let things = inside
+                        .len()
+                        .saturating_add(self.added.get(&target).copied().unwrap_or(0));
+                    let kind = self.stacks.get(&item).map(|stack| stack.kind);
+                    let joins = kind.is_some_and(|kind| {
+                        inside
+                            .iter()
+                            .any(|other| self.stacks.get(other).is_some_and(|it| it.kind == kind))
+                    });
+                    let room = joins
+                        || things < usize::try_from(Container::read(words).capacity).unwrap_or(0);
                     return (room && self.opens(hand, body, target, false, tiles)).then_some((
                         item,
                         attach(into, INSIDE),
@@ -147,8 +284,9 @@ impl Scene<'_> {
                 let holds = (self.hands.get(target).is_some() || self.mouths.get(target).is_some())
                     && works(&self.links, self.healths, target);
                 let other = self.links.body(target).filter(|_| holds)?;
-                let handed =
-                    self.links.held_by(target).is_none() && self.reaches(body, other, tiles);
+                let handed = self.links.held_by(target).is_none()
+                    && !self.filled.contains(&target)
+                    && self.reaches(body, other, tiles);
                 handed.then_some((item, attach(into, HELD), None))
             }
             _ => None,
@@ -166,15 +304,23 @@ antwika_abi::reads! {
         mouth: crate::Mouth,
         lock: crate::Lock,
         health: crate::Health,
+        kind: crate::Kind,
+        brawn: crate::Brawn,
+        energy: crate::Energy,
+        rest: crate::Rest,
     }
 }
 
 antwika_abi::writes! {
-    /// The components `grasp` writes.
+    /// The components `grasp` writes, and those it spawns with.
     pub struct GraspWrites {
         attached: crate::Attached,
         tile: crate::Tile,
         deed: crate::Deed,
+        stack: crate::Stack,
+    }
+    spawns {
+        position: crate::Position,
     }
 }
 
@@ -196,13 +342,32 @@ impl CpuKernel for Grasp {
             attached,
             tile: tiles,
             deed: deeds,
+            stack: stacks,
             ..
         }) = GraspWrites::of(kernel)
         else {
             return Err(1);
         };
+        let mut placed: BTreeMap<u32, Tile> = tiles
+            .entries()
+            .map(|(slot, words)| (slot, Tile::read(words)))
+            .collect();
         let mut scene = Scene {
             links: Links::new(attached.slots, attached.values, generations),
+            stacks: stacks
+                .entries()
+                .map(|(slot, words)| (slot, Stack::read(words)))
+                .collect(),
+            filled: BTreeSet::new(),
+            added: BTreeMap::new(),
+            heavier: BTreeMap::new(),
+            kinds: Kinds::new(reading.kind),
+            strength: Strength {
+                healths,
+                brawns: reading.brawn,
+                energies: reading.energy,
+                rests: reading.rest,
+            },
             hands,
             mouths,
             containers,
@@ -211,32 +376,92 @@ impl CpuKernel for Grasp {
             healths,
             generations,
         };
-        let mut lying: Vec<(u32, (i32, i32))> = tiles
+        let mut lying: Vec<(u32, Spot)> = tiles
             .entries()
             .map(|(slot, words)| {
                 let tile = Tile::read(words);
-                (slot, (tile.x, tile.y))
+                (slot, (tile.x, tile.y, tile.z))
             })
             .collect();
         let mut moved = Vec::new();
+        let mut parts: Vec<Part> = Vec::new();
         // Hands in slot order, each seeing what those before it did.
         for (&hand, words) in grips.slots.iter().zip(grips.values.chunks(Grip::WORDS)) {
             let grip = Grip::read(words);
-            let done = scene.grip(hand, &grip, &lying);
-            if let Some((item, link, ground)) = done {
-                scene.links.set(item, link);
-                // Later hands this tick find it where it was put down.
-                ground
-                    .zip(lying.binary_search_by_key(&item, |&(slot, _)| slot).ok())
-                    .into_iter()
-                    .for_each(|(at, index)| lying[index].1 = at);
-                moved.push((item, link, ground));
+            let asked = scene.grip(hand, &grip, &lying);
+            let (mut count, mut kind, mut done) = (0, 0, false);
+            if let Some((item, link, ground)) = asked {
+                // Of a stack, as many as asked, all at 0, and as can be
+                // borne.
+                let stack = scene.stacks.get(&item).copied();
+                let all = stack.map_or(1, |stack| stack.count);
+                let wanted = if grip.count == 0 {
+                    all
+                } else {
+                    grip.count.min(all)
+                };
+                let moving = wanted.min(scene.fits(item, link, all));
+                done = moving > 0;
+                if let Some(stack) = stack.filter(|_| done) {
+                    (count, kind) = (moving, stack.kind);
+                }
+                match stack.filter(|_| moving < all) {
+                    _ if !done => {}
+                    // Part of it: split off where it goes; the rest stays.
+                    Some(stack) => {
+                        scene.stacks.insert(
+                            item,
+                            Stack {
+                                count: all.saturating_sub(moving),
+                                ..stack
+                            },
+                        );
+                        let tile = ground.map_or(
+                            placed.get(&item).copied().unwrap_or_default(),
+                            |(x, y, z)| Tile { x, y, z },
+                        );
+                        if link.how == INSIDE {
+                            let added = scene.added.entry(link.to.slot).or_default();
+                            *added = added.saturating_add(1);
+                        } else if link.how == HELD {
+                            scene.filled.insert(link.to.slot);
+                        }
+                        if link.how != LOOSE {
+                            let weight = scene.each(item).saturating_mul(u64::from(moving));
+                            let heavier = scene.heavier.entry(link.to.slot).or_default();
+                            *heavier = heavier.saturating_add(weight);
+                        }
+                        parts.push(Part {
+                            stack: Stack {
+                                count: moving,
+                                ..stack
+                            },
+                            link,
+                            tile,
+                        });
+                    }
+                    None => {
+                        scene.links.set(item, link);
+                        // Later hands this tick find it where it was put
+                        // down.
+                        ground
+                            .zip(lying.binary_search_by_key(&item, |&(slot, _)| slot).ok())
+                            .into_iter()
+                            .for_each(|(at, index)| lying[index].1 = at);
+                        if let Some((x, y, z)) = ground {
+                            placed.insert(item, Tile { x, y, z });
+                        }
+                        moved.push((item, link, ground));
+                    }
+                }
             }
             let deed = Deed {
                 act: grip.act,
                 item: grip.item,
                 into: grip.into,
-                done: done.is_some(),
+                done,
+                count,
+                kind,
             };
             value_mut(deeds, hand)
                 .into_iter()
@@ -247,12 +472,102 @@ impl CpuKernel for Grasp {
                 .into_iter()
                 .for_each(|words| link.write(words));
             ground
-                .and_then(|(x, y)| Some((value_mut(tiles, item)?, Tile::at(x, y))))
+                .and_then(|(x, y, z)| Some((value_mut(tiles, item)?, Tile { x, y, z })))
                 .into_iter()
                 .for_each(|(words, tile)| tile.write(words));
         }
+        let commands = settle(&scene, &placed, &parts, stacks, |slot| {
+            entity(generations, slot)
+        });
+        commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// Merges the stacks of a kind in the same place, with the parts split
+/// off this tick, into the one in the lowest slot, writing its count and
+/// forgetting the others; parts that went where no stack of their kind
+/// is become one new stack there. Writes the counts of stacks split.
+fn settle(
+    scene: &Scene<'_>,
+    placed: &BTreeMap<u32, Tile>,
+    parts: &[Part],
+    stacks: &mut WriteColumn<'_>,
+    thing: impl Fn(u32) -> Entity,
+) -> Vec<PluginCommand> {
+    let place = |link: Attached, tile: Tile, kind: u32, alone: u32| -> Place {
+        if link.how == LOOSE {
+            (LOOSE, Entity::NONE, (tile.x, tile.y, tile.z), kind, alone)
+        } else {
+            (link.how, link.to, (0, 0, 0), kind, alone)
+        }
+    };
+    // Each place: the stacks there, the count of parts that went, and
+    // the tile of the last part, for a stack made of parts alone.
+    let mut places: BTreeMap<Place, (Vec<u32>, u32, Tile)> = BTreeMap::new();
+    for (&slot, stack) in &scene.stacks {
+        let Some(link) = scene.links.of(slot) else {
+            continue;
+        };
+        let tile = placed.get(&slot).copied().unwrap_or_default();
+        let alone = if scene.kinds.stacks(stack.kind) {
+            u32::MAX
+        } else {
+            slot
+        };
+        places
+            .entry(place(link, tile, stack.kind, alone))
+            .or_default()
+            .0
+            .push(slot);
+    }
+    for part in parts {
+        let (_, count, tile) = places
+            .entry(place(part.link, part.tile, part.stack.kind, u32::MAX))
+            .or_default();
+        *count = count.saturating_add(part.stack.count);
+        *tile = part.tile;
+    }
+    let mut commands = Vec::new();
+    let mut counts: BTreeMap<u32, u32> = scene
+        .stacks
+        .iter()
+        .map(|(&slot, stack)| (slot, stack.count))
+        .collect();
+    for ((how, to, _, kind, _), (slots, more, tile)) in places {
+        let Some((&first, others)) = slots.split_first() else {
+            // Only parts: one new stack of them all.
+            let link = Attached { to, how };
+            commands.push(PluginCommand::Spawn(vec![
+                (GraspWrites::attached, link.to_words()),
+                (GraspWrites::tile, tile.to_words()),
+                (GraspWrites::stack, Stack { kind, count: more }.to_words()),
+                (
+                    GraspWrites::position,
+                    Position::at(tile.x, tile.y).to_words(),
+                ),
+            ]));
+            continue;
+        };
+        let total = others
+            .iter()
+            .map(|other| counts.get(other).copied().unwrap_or(0))
+            .fold(more, u32::saturating_add);
+        let kept = counts.entry(first).or_default();
+        *kept = kept.saturating_add(total);
+        for &other in others {
+            counts.remove(&other);
+            commands.push(PluginCommand::Despawn(thing(other)));
+        }
+    }
+    for (slot, words) in stacks.entries() {
+        if let Some(&count) = counts.get(&slot) {
+            let mut stack = Stack::read(words);
+            stack.count = count;
+            stack.write(words);
+        }
+    }
+    commands
 }
 
 #[cfg(test)]
@@ -260,11 +575,13 @@ impl CpuKernel for Grasp {
 mod tests {
     use super::*;
     use crate::testing::system;
+    use antwika_domain::command::Command;
+    use antwika_domain::storage::SparseSet;
     use antwika_test_kit::{column, run_system};
-    use common_components::Health;
+    use common_components::{Brawn, Health, Kind};
     use std::collections::BTreeMap;
 
-    const SLOTS: u32 = 16;
+    const SLOTS: u32 = 24;
 
     /// Body 0 at (5, 5) has hands 1 and 2 and mouth 13; body 3 at (6, 5)
     /// hand 4; body 9, far off at (20, 20), hand 10. Hand 1 holds purse
@@ -288,6 +605,60 @@ mod tests {
         grips: &[(u32, Grip)],
         broken: &[u32],
     ) -> (Vec<Attached>, Vec<Tile>, Vec<bool>) {
+        let (writes, _) = world(more, locks, grips, broken, &[]);
+        let attached = (0..SLOTS)
+            .map(|slot| {
+                writes[0]
+                    .get(slot)
+                    .map_or(Attached::default(), Attached::read)
+            })
+            .collect();
+        let tiles = (0..SLOTS)
+            .map(|slot| writes[1].get(slot).map_or(Tile::default(), Tile::read))
+            .collect();
+        let done = (0..SLOTS)
+            .map(|slot| {
+                writes[2]
+                    .get(slot)
+                    .is_some_and(|words| Deed::read(words).done)
+            })
+            .collect();
+        (attached, tiles, done)
+    }
+
+    /// As [`tick_broken`], with the Stacks `stacks`: the columns written,
+    /// attached, tile, deed and stack, and the commands sent.
+    fn world(
+        more: &[(u32, Attached)],
+        locks: &[(u32, Lock)],
+        grips: &[(u32, Grip)],
+        broken: &[u32],
+        stacks: &[(u32, Stack)],
+    ) -> ([SparseSet; 4], Vec<Command>) {
+        weighed(more, locks, grips, broken, stacks, &Heft::default())
+    }
+
+    /// What things weigh, hands grip and parts lend to carry (D-107).
+    #[derive(Default)]
+    struct Heft {
+        /// Kinds, by number, what one weighs and whether they stack: the
+        /// catalogue's entities in slots 16 on (D-109).
+        kinds: Vec<(u32, u32, bool)>,
+        grips: Vec<(u32, u32)>,
+        brawns: Vec<(u32, u32)>,
+        /// Things lying on the level below, not the bodies' own.
+        below: Vec<u32>,
+    }
+
+    /// As [`world`], things weighing and bodies bearing as `heft` has it.
+    fn weighed(
+        more: &[(u32, Attached)],
+        locks: &[(u32, Lock)],
+        grips: &[(u32, Grip)],
+        broken: &[u32],
+        stacks: &[(u32, Stack)],
+        heft: &Heft,
+    ) -> ([SparseSet; 4], Vec<Command>) {
         let to = |slot, how| Attached {
             to: Entity::new(slot, 0),
             how,
@@ -332,7 +703,6 @@ mod tests {
             }
             .to_words()
         };
-        let tile = |x, y| Tile::at(x, y).to_words();
         let marks = |slots: &[u32]| slots.iter().map(|&slot| (slot, Vec::new())).collect();
         let reads = [
             words(
@@ -342,12 +712,25 @@ mod tests {
                     .collect(),
                 Grip::WORDS as u32,
             ),
-            words(marks(&[1, 2, 4, 10]), 0),
+            words(
+                [1, 2, 4, 10]
+                    .map(|slot| {
+                        let grip = heft
+                            .grips
+                            .iter()
+                            .find(|(hand, _)| *hand == slot)
+                            .map_or(0, |(_, grip)| *grip);
+                        (slot, Hand { grip }.to_words())
+                    })
+                    .to_vec(),
+                Hand::WORDS as u32,
+            ),
             words(
                 vec![
                     (5, Container { capacity: 1 }.to_words()),
                     (6, Container { capacity: 9 }.to_words()),
                     (11, Container { capacity: 9 }.to_words()),
+                    (15, Container { capacity: 9 }.to_words()),
                 ],
                 Container::WORDS as u32,
             ),
@@ -370,6 +753,31 @@ mod tests {
                     .collect(),
                 Health::WORDS as u32,
             ),
+            words(
+                heft.kinds
+                    .iter()
+                    .zip(16..)
+                    .map(|(&(number, weight, stacks), slot)| {
+                        (
+                            slot,
+                            Kind {
+                                number,
+                                weight,
+                                stacks,
+                            }
+                            .to_words(),
+                        )
+                    })
+                    .collect(),
+                Kind::WORDS as u32,
+            ),
+            words(
+                heft.brawns
+                    .iter()
+                    .map(|&(slot, amount)| (slot, Brawn { amount }.to_words()))
+                    .collect(),
+                Brawn::WORDS as u32,
+            ),
         ];
         let mut writes = [
             words(
@@ -380,13 +788,19 @@ mod tests {
                 Attached::WORDS as u32,
             ),
             words(
-                vec![
-                    (5, tile(5, 4)),
-                    (7, tile(5, 6)),
-                    (8, tile(30, 30)),
-                    (11, tile(6, 6)),
-                    (14, tile(30, 30)),
-                ],
+                [
+                    (5, (5, 4)),
+                    (7, (5, 6)),
+                    (8, (30, 30)),
+                    (11, (6, 6)),
+                    (14, (30, 30)),
+                ]
+                .into_iter()
+                .map(|(slot, (x, y))| {
+                    let z = i32::from(heft.below.contains(&slot));
+                    (slot, Tile { x, y, z }.to_words())
+                })
+                .collect(),
                 Tile::WORDS as u32,
             ),
             words(
@@ -395,8 +809,15 @@ mod tests {
                     .to_vec(),
                 Deed::WORDS as u32,
             ),
+            words(
+                stacks
+                    .iter()
+                    .map(|(slot, stack)| (*slot, stack.to_words()))
+                    .collect(),
+                Stack::WORDS as u32,
+            ),
         ];
-        run_system(
+        let commands = run_system(
             system("grasp").as_ref(),
             &reads,
             &mut writes,
@@ -404,24 +825,7 @@ mod tests {
             &BTreeMap::new(),
         )
         .unwrap();
-        let attached = (0..SLOTS)
-            .map(|slot| {
-                writes[0]
-                    .get(slot)
-                    .map_or(Attached::default(), Attached::read)
-            })
-            .collect();
-        let tiles = (0..SLOTS)
-            .map(|slot| writes[1].get(slot).map_or(Tile::default(), Tile::read))
-            .collect();
-        let done = (0..SLOTS)
-            .map(|slot| {
-                writes[2]
-                    .get(slot)
-                    .is_some_and(|words| Deed::read(words).done)
-            })
-            .collect();
-        (attached, tiles, done)
+        (writes, commands)
     }
 
     fn item(slot: u32) -> Entity {
@@ -433,6 +837,7 @@ mod tests {
             act: TAKE,
             item: item(slot),
             into: Entity::NONE,
+            count: 0,
         }
     }
 
@@ -441,7 +846,44 @@ mod tests {
             act: PUT,
             item: item(slot),
             into,
+            count: 0,
         }
+    }
+
+    /// `count` of what a grip moves.
+    fn of(count: u32, grip: Grip) -> Grip {
+        Grip { count, ..grip }
+    }
+
+    fn coins(count: u32) -> Stack {
+        Stack { kind: 0, count }
+    }
+
+    /// The stacks written, and how many each hand's deed moved.
+    fn counts(writes: &[SparseSet; 4]) -> (BTreeMap<u32, u32>, BTreeMap<u32, u32>) {
+        let stacks = (0..SLOTS)
+            .filter_map(|slot| Some((slot, Stack::read(writes[3].get(slot)?).count)))
+            .collect();
+        let moved = (0..SLOTS)
+            .filter_map(|slot| Some((slot, Deed::read(writes[2].get(slot)?).count)))
+            .collect();
+        (stacks, moved)
+    }
+
+    /// A new stack spawned: its kind and count, how it is attached, and
+    /// its tile.
+    fn new_stack(count: u32, link: Attached, at: (i32, i32)) -> Command {
+        Command::Spawn(stack_parts(count, link, at))
+    }
+
+    /// The components a new stack of coins is spawned with.
+    fn stack_parts(count: u32, link: Attached, (x, y): (i32, i32)) -> Vec<(u32, Vec<u32>)> {
+        vec![
+            (0, link.to_words()),
+            (1, Tile::at(x, y).to_words()),
+            (3, coins(count).to_words()),
+            (4, Position::at(x, y).to_words()),
+        ]
     }
 
     fn held(slot: u32) -> Attached {
@@ -490,6 +932,34 @@ mod tests {
         assert!(!does(&[], 2, Grip { act: 9, ..take(7) }));
         // A grip on what is not a hand does nothing.
         assert!(!does(&[(3, Attached::default())], 3, take(7)));
+    }
+
+    #[test]
+    fn a_hand_takes_nothing_lying_on_another_level_however_near() {
+        // Coin 7 lies by body 0, but on the level below.
+        let below = Heft {
+            below: vec![7],
+            ..Heft::default()
+        };
+        let (writes, _) = weighed(&[], &[], &[(2, take(7))], &[], &[], &below);
+        assert!(!writes[2].get(2).is_some_and(|words| Deed::read(words).done));
+        // On its own level, it takes it.
+        assert!(does(&[], 2, take(7)));
+    }
+
+    #[test]
+    fn a_hand_puts_on_its_own_body_what_it_wears_and_takes_it_off_again() {
+        // Hand 2 of body 0 holds coin 7, and puts it on its body.
+        let (attached, _, done) = tick(&[(7, held(2))], &[], &[(2, put(7, item(0)))]);
+        assert!(done[2]);
+        let worn = Attached {
+            to: item(0),
+            how: WORN,
+        };
+        assert_eq!(attached[7], worn);
+        // Its own hand takes it off; another's, beside it, cannot.
+        assert!(does(&[(7, worn)], 2, take(7)));
+        assert!(!does(&[(7, worn)], 4, take(7)));
     }
 
     #[test]
@@ -562,5 +1032,315 @@ mod tests {
         assert_eq!(attached[7], held(13));
         assert!(does(&[(7, held(4))], 4, put(7, item(13))));
         assert!(!does(&[(7, held(4)), (8, held(13))], 4, put(7, item(13))));
+    }
+
+    #[test]
+    fn a_hand_takes_part_of_a_stack_as_a_new_one_and_the_rest_stays() {
+        // Hand 2 takes three of the ten coins lying at (5, 6): a stack of
+        // three in its hand, seven left lying. Body 3's hand cannot put
+        // coin 8 into that hand this tick: it is full now.
+        let (writes, commands) = world(
+            &[(8, held(4))],
+            &[],
+            &[(2, of(3, take(7))), (4, put(8, item(2)))],
+            &[],
+            &[(7, coins(10))],
+        );
+        let (stacks, moved) = counts(&writes);
+        assert_eq!((stacks[&7], moved[&2], moved[&4]), (7, 3, 0));
+        assert_eq!(
+            Attached::read(writes[0].get(7).unwrap()),
+            Attached::default()
+        );
+        assert_eq!(commands, vec![new_stack(3, held(2), (5, 6))]);
+        // At 0, or more than there are, it takes them all, the stack
+        // itself; a thing that is no stack is one.
+        for count in [0, 99] {
+            let (writes, commands) =
+                world(&[], &[], &[(2, of(count, take(7)))], &[], &[(7, coins(10))]);
+            let (stacks, moved) = counts(&writes);
+            assert_eq!((stacks[&7], moved[&2]), (10, 10));
+            assert_eq!(Attached::read(writes[0].get(7).unwrap()), held(2));
+            assert!(commands.is_empty());
+        }
+        // What is no stack moves no count.
+        let (writes, _) = world(&[], &[], &[(2, of(5, take(7)))], &[], &[]);
+        let deed = Deed::read(writes[2].get(2).unwrap());
+        assert_eq!((deed.done, deed.count), (true, 0));
+        // The deed keeps the kind of what moved, though it is merged away.
+        let (writes, _) = world(
+            &[(7, held(2))],
+            &[],
+            &[(2, put(7, item(5)))],
+            &[],
+            &[(6, coins(2)), (7, Stack { kind: 4, count: 1 })],
+        );
+        let deed = Deed::read(writes[2].get(2).unwrap());
+        assert_eq!((deed.done, deed.count, deed.kind), (false, 0, 0));
+        let (writes, commands) = world(
+            &[(7, held(2))],
+            &[],
+            &[(2, put(7, item(5)))],
+            &[],
+            &[
+                (6, Stack { kind: 4, count: 2 }),
+                (7, Stack { kind: 4, count: 1 }),
+            ],
+        );
+        let deed = Deed::read(writes[2].get(2).unwrap());
+        assert_eq!((deed.done, deed.count, deed.kind), (true, 1, 4));
+        assert_eq!(commands, vec![Command::Despawn(item(7))]);
+    }
+
+    #[test]
+    fn stacks_of_a_kind_put_in_one_place_merge_and_no_coin_is_made_or_lost() {
+        // Four of the ten in hand 2 go into the till, onto its five.
+        let (writes, commands) = world(
+            &[(7, held(2))],
+            &[],
+            &[(2, of(4, put(7, item(11))))],
+            &[],
+            &[(7, coins(10)), (15, coins(5))],
+        );
+        let (stacks, _) = counts(&writes);
+        assert_eq!((stacks[&7], stacks[&15]), (6, 9));
+        assert!(commands.is_empty());
+        // The full purse takes coins to join the pouch, a stack of their
+        // kind; the two become the pouch, the one in the lower slot.
+        let (writes, commands) = world(
+            &[(7, held(2))],
+            &[],
+            &[(2, put(7, item(5)))],
+            &[],
+            &[(6, coins(2)), (7, coins(10))],
+        );
+        assert_eq!(counts(&writes).0[&6], 12);
+        assert_eq!(commands, vec![Command::Despawn(item(7))]);
+        // Not a stack of another kind.
+        let (writes, _) = world(
+            &[(7, held(2))],
+            &[],
+            &[(2, put(7, item(5)))],
+            &[],
+            &[(6, coins(2)), (7, Stack { kind: 1, count: 10 })],
+        );
+        assert!(!Deed::read(writes[2].get(2).unwrap()).done);
+    }
+
+    #[test]
+    fn parts_put_down_together_become_one_stack_and_piles_of_a_kind_merge() {
+        // Both hands of body 0 put two coins down under it, where none
+        // lie: one new stack of four, never two the same.
+        let (writes, commands) = world(
+            &[(5, Attached::default()), (7, held(2)), (8, held(1))],
+            &[],
+            &[
+                (1, of(2, put(8, Entity::NONE))),
+                (2, of(2, put(7, Entity::NONE))),
+            ],
+            &[],
+            &[(7, coins(10)), (8, coins(10))],
+        );
+        let (stacks, _) = counts(&writes);
+        assert_eq!((stacks[&7], stacks[&8]), (8, 8));
+        let ground = Attached {
+            to: Entity::NONE,
+            how: LOOSE,
+        };
+        assert_eq!(commands, vec![new_stack(4, ground, (5, 5))]);
+        // Coins 8 and key 14 lie together far off: as coins they merge,
+        // into 8; as a coin and a key they do not. Body 9 is not a thing.
+        let (writes, commands) = world(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[(8, coins(3)), (9, coins(1)), (14, coins(4))],
+        );
+        assert_eq!(counts(&writes).0[&8], 7);
+        assert_eq!(commands, vec![Command::Despawn(item(14))]);
+        let (_, commands) = world(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[(8, coins(3)), (14, Stack { kind: 1, count: 1 })],
+        );
+        assert!(commands.is_empty());
+    }
+
+    #[test]
+    fn a_hand_grips_no_more_than_its_grip_with_all_inside() {
+        // Coins of 10 each: hand 2, gripping 35, takes three of the ten
+        // lying, though asked for all; asked for two, two.
+        let heft = |grip| Heft {
+            kinds: vec![(0, 10, true), (1, 50, false)],
+            grips: vec![(2, grip)],
+            ..Heft::default()
+        };
+        let (writes, commands) =
+            weighed(&[], &[], &[(2, take(7))], &[], &[(7, coins(10))], &heft(35));
+        let (stacks, moved) = counts(&writes);
+        assert_eq!((stacks[&7], moved[&2]), (7, 3));
+        assert_eq!(commands, vec![new_stack(3, held(2), (5, 6))]);
+        let (writes, _) = weighed(
+            &[],
+            &[],
+            &[(2, of(2, take(7)))],
+            &[],
+            &[(7, coins(10))],
+            &heft(35),
+        );
+        assert_eq!(counts(&writes).1[&2], 2);
+        // A thing of a kind that does not stack, too heavy, stays where
+        // it is.
+        let alone = Stack { kind: 1, count: 1 };
+        let (writes, _) = weighed(&[], &[], &[(2, take(7))], &[], &[(7, alone)], &heft(40));
+        let deed = Deed::read(writes[2].get(2).unwrap());
+        assert_eq!((deed.done, deed.count), (false, 0));
+        // Hand 1 grips purse 5, of 100, with pouch 6 in it: of the ten
+        // coins hand 2 puts in the pouch, five go before hand 1 would
+        // grip more than 150. The other five stay in hand 2.
+        let (writes, commands) = weighed(
+            &[(7, held(2))],
+            &[],
+            &[(2, put(7, item(6)))],
+            &[],
+            &[(5, Stack { kind: 2, count: 1 }), (7, coins(10))],
+            &Heft {
+                kinds: vec![(0, 10, true), (1, 50, false), (2, 100, false)],
+                grips: vec![(1, 150)],
+                ..Heft::default()
+            },
+        );
+        assert_eq!(counts(&writes).0[&7], 5);
+        assert_eq!(
+            commands,
+            vec![new_stack(
+                5,
+                Attached {
+                    to: item(6),
+                    how: INSIDE
+                },
+                (5, 6)
+            )]
+        );
+    }
+
+    #[test]
+    fn a_body_bears_no_more_than_the_brawn_of_its_whole_parts() {
+        // Body 3, whose hand 4 lends 50, is handed coins of 10 by body
+        // 0: five of the ten.
+        let (writes, commands) = weighed(
+            &[(7, held(2))],
+            &[],
+            &[(2, put(7, item(4)))],
+            &[],
+            &[(7, coins(10))],
+            &Heft {
+                kinds: vec![(0, 10, true)],
+                brawns: vec![(4, 50)],
+                ..Heft::default()
+            },
+        );
+        assert_eq!(
+            counts(&writes),
+            ([(7, 5)].into(), [(1, 0), (2, 5), (4, 0), (10, 0)].into())
+        );
+        assert_eq!(commands, vec![new_stack(5, held(4), (5, 6))]);
+        // Body 0 bears 100, its purse put down: hand 1 takes six of the
+        // ten, then hand 2 the four left, all it can bear besides.
+        let (writes, commands) = weighed(
+            &[(5, Attached::default())],
+            &[],
+            &[(1, of(6, take(7))), (2, take(7))],
+            &[],
+            &[(7, coins(10))],
+            &Heft {
+                kinds: vec![(0, 10, true)],
+                brawns: vec![(13, 100)],
+                ..Heft::default()
+            },
+        );
+        assert_eq!(counts(&writes).1, [(1, 6), (2, 4), (4, 0), (10, 0)].into());
+        assert_eq!(Attached::read(writes[0].get(7).unwrap()), held(2));
+        assert_eq!(commands, vec![new_stack(6, held(1), (5, 6))]);
+        // With its mouth broken, the body bears nothing.
+        let (writes, _) = weighed(
+            &[(5, Attached::default())],
+            &[],
+            &[(1, take(7))],
+            &[13],
+            &[(7, coins(10))],
+            &Heft {
+                kinds: vec![(0, 10, true)],
+                brawns: vec![(13, 100)],
+                ..Heft::default()
+            },
+        );
+        assert!(!Deed::read(writes[2].get(1).unwrap()).done);
+    }
+
+    #[test]
+    fn things_of_a_kind_that_does_not_stack_never_merge() {
+        // Coin 8 and key 14 lie together far off, both purses: they stay
+        // two.
+        let purse = Stack { kind: 2, count: 1 };
+        let (_, commands) = weighed(
+            &[],
+            &[],
+            &[],
+            &[],
+            &[(8, purse), (14, purse)],
+            &Heft {
+                kinds: vec![(2, 100, false)],
+                ..Heft::default()
+            },
+        );
+        assert!(commands.is_empty());
+    }
+
+    #[test]
+    fn what_a_body_wears_weighs_on_it_and_no_hand() {
+        // Body 0 wears pack 15 (D-111); body 3's hand 4, gripping 20, puts
+        // coins of 10 in it: five of ten go, as body 0, lending 50, can
+        // bear, and no hand of either grips them.
+        let worn = Attached {
+            to: item(0),
+            how: WORN,
+        };
+        let (writes, commands) = weighed(
+            &[(7, held(4)), (15, worn)],
+            &[],
+            &[(4, put(7, item(15)))],
+            &[],
+            &[(7, coins(10))],
+            &Heft {
+                kinds: vec![(0, 10, true)],
+                grips: vec![(4, 20)],
+                brawns: vec![(13, 50)],
+                ..Heft::default()
+            },
+        );
+        assert_eq!(counts(&writes).0[&7], 5);
+        let into = Attached {
+            to: item(15),
+            how: INSIDE,
+        };
+        assert_eq!(commands, vec![new_stack(5, into, (5, 6))]);
+        // Its own hand puts them in all, weighing on it no more.
+        let (writes, _) = weighed(
+            &[(7, held(2)), (15, worn)],
+            &[],
+            &[(2, put(7, item(15)))],
+            &[],
+            &[(7, coins(10))],
+            &Heft {
+                kinds: vec![(0, 10, true)],
+                brawns: vec![(13, 50)],
+                ..Heft::default()
+            },
+        );
+        assert_eq!(Attached::read(writes[0].get(7).unwrap()), into);
     }
 }

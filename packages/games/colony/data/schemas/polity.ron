@@ -1,0 +1,16 @@
+// How the colony governs itself (D-164, D-165), on the colony's entity:
+// what its dwarves voted for, in thousandths, each the middle of what
+// they would each have: the `tax` on what one dwarf pays another, the
+// share of its free gold the treasury keeps in `reserve` at each
+// payday, the `rent` a day of its rooms, of what each is worth, and the
+// `fine` for a theft, of what was stolen; the dwarves it chose to its
+// offices, its `treasurer` and its `judge`; and the `thefts` it knows of
+// and the `convictions` its judge passed; and, for the scorecard, the
+// coins its treasury has paid out in `wages` and those one dwarf has
+// paid another, `traded` (D-186).
+(name: "Polity", version: 2, fields: [
+    (name: "tax", kind: U32), (name: "reserve", kind: U32), (name: "rent", kind: U32),
+    (name: "fine", kind: U32), (name: "treasurer", kind: Entity), (name: "judge", kind: Entity),
+    (name: "thefts", kind: U32), (name: "convictions", kind: U32),
+    (name: "wages", kind: U32), (name: "traded", kind: U32),
+])

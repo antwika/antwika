@@ -1,0 +1,1612 @@
+//! Looking at the colony as it runs, as a player would: a session that
+//! holds the colony's world and answers commands read a line at a time,
+//! each answer ended by a line `»`.
+//!
+//! go N            play N ticks (30 a second), and say what changed, slips
+//!                 too (D-217)
+//! time            the tick and the time of play
+//! dwarves         each dwarf: where, at what, how it fares
+//! dwarf NAME      one dwarf up close: body, hands, packs, what it wears and
+//!                 owns, its home, its account, its roles and thoughts, its
+//!                 feet, wet or dry, its slips and its hurt parts (D-217)
+//! map [Z [X Y W H]]  the ground of level Z, or part of it, puddles too
+//! tile X Y [Z]    everything at a tile, the water lying there too
+//! rooms           the rooms, whose they are, who lives in them
+//! colony          the treasury, the votes, the offices, the justice
+//! crimes          the thefts seen, yet to be tried
+//! score           the colony's scorecard (docs/colony-scorecard.md)
+//! find KIND       where things of a kind are
+//! marks           the plan's marks, by kind and level
+//! save FILE       the world as a snapshot, and the session's own counts
+//!                 beside it in FILE.look
+//! load FILE       play on from a snapshot saved with `save`, under the code
+//!                 as it is now
+//! quit
+
+use antwika_composition::compose;
+use antwika_domain::snapshot::{decode, encode};
+use antwika_domain::world::World;
+use antwika_test_kit::MemoryData;
+use antwika_use_cases::tick::run_ticks;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games")
+}
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(root().join(path)).unwrap_or_default()
+}
+
+/// The quoted names of a `key: [ ... ]` list in `text`.
+fn list(text: &str, key: &str) -> Vec<String> {
+    let pattern = format!("{key}: [");
+    let from = text.match_indices(&pattern).map(|(at, _)| at).find(|&at| {
+        text[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !c.is_alphanumeric() && c != '_')
+    });
+    let Some(from) = from else {
+        return Vec::new();
+    };
+    let body = &text[from + pattern.len()..];
+    let body = &body[..body.find(']').unwrap_or(body.len())];
+    body.split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
+}
+
+/// Names of a file's `(name: "...", ...)` lines, in order, and the
+/// `field` of each, if asked.
+fn entries(text: &str, field: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let name = line
+                .trim_start()
+                .strip_prefix("(name: \"")?
+                .split('"')
+                .next()?;
+            let value = line
+                .find(&format!("{field}: \""))
+                .map(|at| {
+                    line[at + field.len() + 3..]
+                        .split('"')
+                        .next()
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .unwrap_or_default();
+            Some((name.to_string(), value))
+        })
+        .collect()
+}
+
+struct Words {
+    kinds: Vec<String>,
+    doing: Vec<String>,
+    roles: Vec<String>,
+    names: Vec<String>,
+    workshops: Vec<String>,
+}
+
+impl Words {
+    fn load() -> Self {
+        let vocabulary = read("colony/data/minds/vocabulary.ron");
+        Self {
+            kinds: entries(&read("colony/data/content/kinds.ron"), "")
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect(),
+            doing: entries(&read("colony/data/minds/tasks.ron"), "doing")
+                .into_iter()
+                .map(|(_, doing)| doing)
+                .collect(),
+            roles: list(&vocabulary, "roles"),
+            names: {
+                let text = read("colony/data/appearance.ron");
+                let at = text.find("(component: \"Name\"").unwrap_or(0);
+                list(&text[at..], "values")
+            },
+            workshops: entries(&read("colony/data/content/workshops.ron"), "")
+                .into_iter()
+                .map(|(name, _)| name)
+                .collect(),
+        }
+    }
+
+    fn of(list: &[String], at: u32) -> String {
+        list.get(at as usize)
+            .cloned()
+            .unwrap_or_else(|| format!("#{at}"))
+    }
+}
+
+/// A room as seen: its door, level, box, tiles, worth, owner, tenant and
+/// rent.
+type RoomSeen = (u32, i32, (i32, i32, i32, i32), u32, u32, u32, u32, u32);
+
+/// The world, read a component at a time.
+struct Look<'w> {
+    world: &'w World,
+    words: &'w Words,
+}
+
+const NONE: u32 = u32::MAX;
+const LOOSE: u32 = 0;
+const HELD: u32 = 2;
+const INSIDE: u32 = 3;
+const WORN: u32 = 4;
+
+impl Look<'_> {
+    fn column(&self, name: &str) -> Vec<(u32, Vec<u32>)> {
+        let Some(id) = self.world.component_id(name) else {
+            return Vec::new();
+        };
+        let Some(set) = self.world.set(id) else {
+            return Vec::new();
+        };
+        let words = set.words() as usize;
+        if words == 0 {
+            return set.slots().iter().map(|&slot| (slot, Vec::new())).collect();
+        }
+        set.slots()
+            .iter()
+            .copied()
+            .zip(set.values().chunks(words).map(<[u32]>::to_vec))
+            .collect()
+    }
+
+    fn get(&self, name: &str, slot: u32) -> Option<Vec<u32>> {
+        let set = self.world.set(self.world.component_id(name)?)?;
+        set.get(slot).map(<[u32]>::to_vec)
+    }
+
+    fn dwarves(&self) -> Vec<u32> {
+        self.column("Mind")
+            .into_iter()
+            .map(|(slot, _)| slot)
+            .filter(|&slot| self.get("Species", slot).is_none_or(|s| s[0] == 0))
+            .collect()
+    }
+
+    fn name(&self, slot: u32) -> String {
+        if slot == NONE {
+            return "nobody".into();
+        }
+        match self.get("Name", slot) {
+            Some(name) => Words::of(&self.words.names, name[0]),
+            None => format!("#{slot}"),
+        }
+    }
+
+    fn kind(&self, slot: u32) -> Option<(String, u32)> {
+        let stack = self.get("Stack", slot)?;
+        Some((Words::of(&self.words.kinds, stack[0]), stack[1]))
+    }
+
+    fn thing(&self, slot: u32) -> String {
+        match self.kind(slot) {
+            Some((kind, 1)) => kind,
+            Some((kind, count)) => format!("{count} {kind}"),
+            None => format!("#{slot}"),
+        }
+    }
+
+    /// What a thing hangs from, and how.
+    fn link(&self, slot: u32) -> (u32, u32) {
+        self.get("Attached", slot)
+            .map_or((NONE, LOOSE), |a| (a[0], a[2]))
+    }
+
+    fn inside(&self, container: u32) -> Vec<u32> {
+        self.column("Attached")
+            .into_iter()
+            .filter(|(_, a)| a[0] == container && (a[2] == INSIDE || a[2] == HELD || a[2] == WORN))
+            .map(|(slot, _)| slot)
+            .collect()
+    }
+
+    fn parts(&self, body: u32) -> Vec<u32> {
+        let attached = self.column("Attached");
+        let mut parts = vec![body];
+        let mut at = 0;
+        while at < parts.len() {
+            let of = parts[at];
+            parts.extend(
+                attached
+                    .iter()
+                    .filter(|(_, a)| a[0] == of && a[2] == 1)
+                    .map(|&(slot, _)| slot),
+            );
+            at += 1;
+        }
+        parts
+    }
+
+    fn alive(&self, body: u32) -> bool {
+        self.parts(body).iter().all(|&part| {
+            self.get("Vital", part).is_none() || self.get("Health", part).is_none_or(|h| h[0] > 0)
+        })
+    }
+
+    fn walker(&self, slot: u32) -> (i32, i32, i32) {
+        self.get("Walker", slot)
+            .map_or((0, 0, 0), |w| (w[0] as i32, w[1] as i32, w[6] as i32))
+    }
+
+    fn tile(&self, slot: u32) -> Option<(i32, i32, i32)> {
+        let tile = self.get("Tile", slot)?;
+        Some((tile[0] as i32, tile[1] as i32, tile[2] as i32))
+    }
+
+    /// Where a thing is, following what it hangs from to a body or tile.
+    fn whereabouts(&self, slot: u32) -> Option<(i32, i32, i32)> {
+        let mut at = slot;
+        for _ in 0..16 {
+            if self.get("Walker", at).is_some() {
+                return Some(self.walker(at));
+            }
+            let (to, how) = self.link(at);
+            if how == LOOSE {
+                return self.tile(at);
+            }
+            at = to;
+        }
+        None
+    }
+
+    fn holder(&self, slot: u32) -> String {
+        let (to, how) = self.link(slot);
+        match how {
+            LOOSE => self.tile(slot).map_or("somewhere".into(), |(x, y, z)| {
+                format!("lying at {x},{y} level {z}")
+            }),
+            _ => {
+                let what = if self.get("Mind", to).is_some() {
+                    self.name(to)
+                } else {
+                    let owner = self.get("Owner", to).map(|o| self.name(o[0]));
+                    match owner {
+                        Some(owner) => format!("{owner}'s {}", self.thing(to)),
+                        None => self.thing(to),
+                    }
+                };
+                let how = match how {
+                    HELD => "held by",
+                    INSIDE => "in",
+                    WORN => "worn by",
+                    _ => "part of",
+                };
+                format!("{how} {what}")
+            }
+        }
+    }
+
+    fn coins_in(&self, container: u32) -> u32 {
+        self.inside(container)
+            .into_iter()
+            .filter_map(|slot| self.kind(slot))
+            .filter(|(kind, _)| kind == "coin")
+            .map(|(_, count)| count)
+            .sum()
+    }
+
+    /// The coins a dwarf carries, in its purse and packs (D-174).
+    fn carried_coins(&self, dwarf: u32) -> u32 {
+        self.column("Stack")
+            .into_iter()
+            .filter(|(_, s)| Words::of(&self.words.kinds, s[0]) == "coin")
+            .filter(|(slot, _)| self.root(*slot) == dwarf)
+            .map(|(_, s)| s[1])
+            .sum()
+    }
+
+    /// What a thing finally hangs from.
+    fn root(&self, slot: u32) -> u32 {
+        let mut at = slot;
+        for _ in 0..16 {
+            let (to, how) = self.link(at);
+            if how == LOOSE || to == NONE {
+                return at;
+            }
+            at = to;
+        }
+        at
+    }
+
+    fn roles(&self, dwarf: u32) -> String {
+        let held = self.get("Role", dwarf).map_or(0, |r| r[0]);
+        let names: Vec<String> = (0..32)
+            .filter(|bit| held >> bit & 1 == 1)
+            .map(|bit| Words::of(&self.words.roles, bit))
+            .collect();
+        if names.is_empty() {
+            "-".into()
+        } else {
+            names.join("+")
+        }
+    }
+
+    fn polity(&self) -> Vec<u32> {
+        self.column("Polity")
+            .into_iter()
+            .next()
+            .map(|(_, p)| p)
+            .unwrap_or_default()
+    }
+
+    /// Each room: door, level, box, tiles, worth, owner, tenant, rent.
+    fn rooms(&self) -> Vec<RoomSeen> {
+        self.column("Room")
+            .into_iter()
+            .map(|(_, r)| {
+                let door = r[0];
+                let owner = self.get("Owner", door).map_or(NONE, |o| o[0]);
+                let (tenant, rent) = self.get("Lease", door).map_or((NONE, 0), |l| (l[0], l[2]));
+                (
+                    door,
+                    r[2] as i32,
+                    (r[3] as i32, r[4] as i32, r[5] as i32, r[6] as i32),
+                    r[7],
+                    r[8],
+                    owner,
+                    tenant,
+                    rent,
+                )
+            })
+            .collect()
+    }
+
+    fn home(&self, dwarf: u32) -> String {
+        for (_, z, (x0, y0, x1, y1), _, _, owner, tenant, rent) in self.rooms() {
+            if tenant == dwarf {
+                return format!("rents the room {x0},{y0}-{x1},{y1} L{z} for {rent} a payday");
+            }
+            if owner == dwarf && tenant == NONE {
+                return format!("owns and lives in the room {x0},{y0}-{x1},{y1} L{z}");
+            }
+        }
+        "no home".into()
+    }
+
+    fn coffer(&self) -> Option<u32> {
+        self.column("Coffer")
+            .into_iter()
+            .next()
+            .map(|(slot, _)| slot)
+    }
+}
+
+/// What the colony looked like, to say what changed.
+#[derive(Default)]
+struct Glance {
+    living: BTreeSet<u32>,
+    owners: BTreeMap<u32, u32>,
+    worn: BTreeSet<u32>,
+    rooms: BTreeMap<u32, (u32, u32)>,
+    polity: Vec<u32>,
+    crimes: usize,
+    coffer: u32,
+    workshops: usize,
+    mined: u32,
+}
+
+fn glance(look: &Look) -> Glance {
+    let dwarves = look.dwarves();
+    Glance {
+        living: dwarves.iter().copied().filter(|&d| look.alive(d)).collect(),
+        owners: look
+            .column("Owner")
+            .into_iter()
+            .map(|(slot, o)| (slot, o[0]))
+            .collect(),
+        worn: look
+            .column("Attached")
+            .into_iter()
+            .filter(|(_, a)| a[2] == WORN && dwarves.contains(&a[0]))
+            .filter(|(slot, _)| {
+                look.kind(*slot)
+                    .is_some_and(|(k, _)| !k.contains("backpack") && !k.contains("belt"))
+            })
+            .map(|(slot, _)| slot)
+            .collect(),
+        rooms: look
+            .rooms()
+            .into_iter()
+            .map(|(door, _, _, _, _, owner, tenant, _)| (door, (owner, tenant)))
+            .collect(),
+        polity: look.polity(),
+        crimes: look.column("Crime").len(),
+        coffer: look.coffer().map_or(0, |c| look.coins_in(c)),
+        workshops: look.column("Workshop").len(),
+        mined: look.column("Colony").first().map_or(0, |(_, c)| c[0]),
+    }
+}
+
+fn changes(before: &Glance, look: &Look, out: &mut String) {
+    let now = glance(look);
+    let w = |s: &mut String, line: String| {
+        s.push_str("  ");
+        s.push_str(&line);
+        s.push('\n');
+    };
+    for d in now.living.difference(&before.living) {
+        w(out, format!("+ {} is here (new)", look.name(*d)));
+    }
+    for d in before.living.difference(&now.living) {
+        w(out, format!("✝ {} died", look.name(*d)));
+    }
+    for (&thing, &by) in &now.owners {
+        let was = before.owners.get(&thing).copied();
+        if was == Some(by) {
+            continue;
+        }
+        let what = look.thing(thing);
+        if what.contains("door") {
+            continue;
+        }
+        match was {
+            None => w(
+                out,
+                format!(
+                    "{} now owns a {} ({})",
+                    look.name(by),
+                    what,
+                    look.holder(thing)
+                ),
+            ),
+            Some(old) => w(
+                out,
+                format!(
+                    "a {} passed from {} to {}",
+                    what,
+                    look.name(old),
+                    look.name(by)
+                ),
+            ),
+        }
+    }
+    for thing in now.worn.difference(&before.worn) {
+        let (to, _) = look.link(*thing);
+        w(
+            out,
+            format!("{} put on a {}", look.name(to), look.thing(*thing)),
+        );
+    }
+    for (door, &(owner, tenant)) in &now.rooms {
+        match before.rooms.get(door) {
+            None => w(out, format!("a new room (door #{door})")),
+            Some(&(o, t)) => {
+                if o != owner {
+                    w(
+                        out,
+                        format!("{} bought the room of door #{door}", look.name(owner)),
+                    );
+                }
+                if t != tenant {
+                    if tenant == NONE {
+                        w(
+                            out,
+                            format!("{} moved out of the room of door #{door}", look.name(t)),
+                        );
+                    } else {
+                        w(
+                            out,
+                            format!("{} now rents the room of door #{door}", look.name(tenant)),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    let p = &now.polity;
+    let q = &before.polity;
+    if p.len() > 9 && q.len() > 9 {
+        if p[..4] != q[..4] {
+            w(
+                out,
+                format!(
+                    "the colony voted: tax {}‰, reserve {}‰, rent {}‰, fine {}‰",
+                    p[0], p[1], p[2], p[3]
+                ),
+            );
+        }
+        if p[4] != q[4] {
+            w(out, format!("{} is the new treasurer", look.name(p[4])));
+        }
+        if p[6] != q[6] {
+            w(out, format!("{} is the new judge", look.name(p[6])));
+        }
+        if p[8] != q[8] {
+            w(
+                out,
+                format!("{} more theft(s) ({} in all)", p[8] - q[8], p[8]),
+            );
+        }
+        if p[9] != q[9] {
+            w(
+                out,
+                format!("{} thief(s) convicted ({} in all)", p[9] - q[9], p[9]),
+            );
+        }
+    }
+    if now.crimes > before.crimes {
+        w(out, format!("{} theft(s) seen, awaiting trial", now.crimes));
+    }
+    if now.workshops > before.workshops {
+        w(
+            out,
+            format!("{} new workshop(s) built", now.workshops - before.workshops),
+        );
+    }
+    w(
+        out,
+        format!(
+            "coffer {} → {} coins; {} tiles mined (+{})",
+            before.coffer,
+            now.coffer,
+            now.mined,
+            now.mined.saturating_sub(before.mined)
+        ),
+    );
+}
+
+fn dwarves(look: &Look) -> String {
+    let mut out = String::new();
+    for d in look.dwarves() {
+        let mind = look.get("Mind", d).unwrap_or_default();
+        let (x, y, z) = look.walker(d);
+        let pct = |name: &str| look.get(name, d).map_or(0, |v| v[0] * 100 / v[1].max(1));
+        let coins = look.carried_coins(d);
+        let balance = look.get("Account", d).map_or(0, |a| a[0] as i32);
+        let mood = look.get("Mood", d).map_or(0, |m| m[0] as i32);
+        let state = if look.alive(d) {
+            format!(
+                "{}{}",
+                Words::of(&look.words.doing, mind[0]),
+                if mind.get(1) == Some(&1) {
+                    ""
+                } else {
+                    " (on the way)"
+                }
+            )
+        } else {
+            "dead".into()
+        };
+        out.push_str(&format!(
+            "{:<10} {:<14} at {:>2},{:>2} L{} | {:<22} | mood {:>5} rest {:>3}% leisure {:>3}% | coins {:>3} acct {:>4} | {}\n",
+            look.name(d),
+            look.roles(d),
+            x,
+            y,
+            z,
+            state,
+            mood,
+            pct("Rest"),
+            pct("Leisure"),
+            coins,
+            balance,
+            look.home(d)
+        ));
+    }
+    out
+}
+
+fn dwarf(look: &Look, who: &str, slips: &Slips) -> String {
+    let Some(d) = look
+        .dwarves()
+        .into_iter()
+        .find(|&d| look.name(d).eq_ignore_ascii_case(who) || d.to_string() == who)
+    else {
+        return format!("no dwarf called {who}\n");
+    };
+    let mut out = String::new();
+    let mind = look.get("Mind", d).unwrap_or_default();
+    let (x, y, z) = look.walker(d);
+    out.push_str(&format!(
+        "{} (#{d}), {}, at {x},{y} level {z}, {}\n",
+        look.name(d),
+        look.roles(d),
+        if look.alive(d) {
+            Words::of(&look.words.doing, mind[0])
+        } else {
+            "dead".into()
+        }
+    ));
+    if let Some(t) = look.get("Temper", d) {
+        out.push_str(&format!(
+            "  temper: work {} care {} thrift {} sloth {}\n",
+            t[0], t[1], t[2], t[3]
+        ));
+    }
+    let pct = |name: &str| look.get(name, d).map_or(0, |v| v[0] * 100 / v[1].max(1));
+    out.push_str(&format!(
+        "  body: fed {}% water {}% rest {}% leisure {}% company {}%  mood {}\n",
+        pct("Energy"),
+        pct("Water"),
+        pct("Rest"),
+        pct("Leisure"),
+        pct("Chatter"),
+        look.get("Mood", d).map_or(0, |m| m[0] as i32)
+    ));
+    if let Some(a) = look.get("Account", d) {
+        out.push_str(&format!(
+            "  account: balance {} (worked {} ticks, last wage {}); this term wages {} takings {} rent got {} paid {}\n",
+            a[0] as i32, a[1], a[2], a[3], a[4], a[5], a[6]
+        ));
+    }
+    out.push_str(&format!("  home: {}\n", look.home(d)));
+    // Its feet, wet or dry, its slips, and its parts hurt (D-217, D-218).
+    let (wet, booted) = feet(look, d);
+    let hurt: Vec<String> = look
+        .parts(d)
+        .into_iter()
+        .filter_map(|part| {
+            let h = look.get("Health", part)?;
+            (h[0] < h[1]).then(|| format!("{} {}/{}", look.thing(part), h[0], h[1]))
+        })
+        .collect();
+    out.push_str(&format!(
+        "  feet: {} {}; slipped {} times this session; hurt: {}\n",
+        if booted { "in boots" } else { "bare" },
+        if wet > 0 {
+            format!("wet, {wet} water")
+        } else {
+            "dry".into()
+        },
+        slips.by.get(&d).copied().unwrap_or(0),
+        if hurt.is_empty() {
+            "nothing".into()
+        } else {
+            hurt.join(", ")
+        }
+    ));
+    // Hands, worn things and what is inside them.
+    for part in look.parts(d) {
+        for held in look
+            .column("Attached")
+            .into_iter()
+            .filter(|(_, a)| a[0] == part && (a[2] == HELD || a[2] == WORN))
+            .map(|(slot, a)| (slot, a[2]))
+        {
+            let (slot, how) = held;
+            let contents: Vec<String> = look
+                .inside(slot)
+                .into_iter()
+                .map(|t| look.thing(t))
+                .collect();
+            out.push_str(&format!(
+                "  {} {}{}\n",
+                if how == HELD { "holds" } else { "wears" },
+                look.thing(slot),
+                if contents.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", contents.join(", "))
+                }
+            ));
+        }
+    }
+    let owned: Vec<String> = look
+        .column("Owner")
+        .into_iter()
+        .filter(|(_, o)| o[0] == d)
+        .map(|(slot, _)| format!("{} ({})", look.thing(slot), look.holder(slot)))
+        .collect();
+    out.push_str(&format!("  owns: {}\n", owned.join("; ")));
+    // What it remembers as its own (who 0, what 2, mine 10, gone 11),
+    // and those it found gone, by what their slot holds now.
+    let remembered: Vec<String> = look
+        .column("Recall")
+        .into_iter()
+        .filter(|(_, r)| r[0] == d && r[10] == 1)
+        .map(|(_, r)| {
+            let now = look.thing(r[2]);
+            if r[11] == 1 {
+                format!("gone #{} (slot now {now})", r[2])
+            } else {
+                now
+            }
+        })
+        .collect();
+    out.push_str(&format!("  remembers its own: {}\n", remembered.join("; ")));
+    if let Some(t) = look.get("Intent", d) {
+        out.push_str(&format!(
+            "  chose rule {} scoring {}; next rule {} ({})\n",
+            t[8], t[9] as i32, t[10], t[11] as i32
+        ));
+    }
+    if let Some(b) = look.get("Barter", d) {
+        let offer = if b[0] == NONE {
+            "nothing".into()
+        } else {
+            look.thing(b[0])
+        };
+        let want = if b[3] == 0 {
+            "nothing".into()
+        } else {
+            Words::of(&look.words.kinds, b[3])
+        };
+        out.push_str(&format!(
+            "  says: offers {offer} for {}, wants {want} for {}\n",
+            b[2], b[4]
+        ));
+    }
+    let mut warm: Vec<(i32, u32)> = look
+        .column("Regard")
+        .into_iter()
+        .filter(|(_, r)| r[0] == d)
+        .map(|(_, r)| (r[4] as i32, r[2]))
+        .collect();
+    warm.sort_by(|a, b| b.cmp(a));
+    let warm: Vec<String> = warm
+        .iter()
+        .take(4)
+        .map(|(w, who)| format!("{} {w}", look.name(*who)))
+        .collect();
+    out.push_str(&format!("  thinks of: {}\n", warm.join(", ")));
+    out
+}
+
+fn map(look: &Look, args: &[&str]) -> String {
+    let n = |at: usize, default: i32| args.get(at).and_then(|v| v.parse().ok()).unwrap_or(default);
+    let z = n(0, 0);
+    let (x0, y0, w, h) = (n(1, 0), n(2, 0), n(3, 40), n(4, 30));
+    let mut grid: BTreeMap<(i32, i32), char> = BTreeMap::new();
+    for (_, c) in look.column("Chunk") {
+        if c[2] as i32 != z {
+            continue;
+        }
+        let (cx, cy) = (c[0] as i32, c[1] as i32);
+        for row in 0..16 {
+            let bits = c.get(4 + row).copied().unwrap_or(0);
+            for bit in 0..16 {
+                if bits >> bit & 1 == 1 {
+                    grid.insert((cx * 16 + bit, cy * 16 + row as i32), '#');
+                }
+            }
+        }
+    }
+    for (_, c) in look.column("Lode") {
+        if c[2] as i32 != z {
+            continue;
+        }
+        let (cx, cy) = (c[0] as i32, c[1] as i32);
+        for row in 0..16 {
+            let bits = c.get(3 + row).copied().unwrap_or(0);
+            for bit in 0..16 {
+                if bits >> bit & 1 == 1 {
+                    grid.insert((cx * 16 + bit, cy * 16 + row as i32), '$');
+                }
+            }
+        }
+    }
+    let mut put = |slot: u32, ch: char| {
+        if let Some((x, y, _)) = look.tile(slot).filter(|&(_, _, tz)| tz == z) {
+            grid.insert((x, y), ch);
+        }
+    };
+    for (slot, _) in look.column("Stack") {
+        if look.link(slot).1 == LOOSE {
+            put(slot, '*');
+        }
+    }
+    for (slot, _) in look.column("Mark") {
+        put(slot, '+');
+    }
+    for (slot, _) in look.column("Tree") {
+        put(slot, 'T');
+    }
+    for (slot, _) in look.column("Bed") {
+        put(slot, 'b');
+    }
+    for (slot, _) in look.column("Pool") {
+        put(slot, '~');
+    }
+    for (slot, _) in look.column("Puddle") {
+        put(slot, ',');
+    }
+    for (slot, _) in look.column("Stair") {
+        put(slot, '=');
+    }
+    for (slot, _) in look.column("Workshop") {
+        put(slot, 'W');
+    }
+    for (slot, _) in look.column("Wall") {
+        put(slot, '%');
+    }
+    for (slot, _) in look.column("Door") {
+        put(slot, 'D');
+    }
+    for (slot, _) in look.column("Coffer") {
+        put(slot, 'C');
+    }
+    let mut legend = Vec::new();
+    for d in look.dwarves() {
+        let (x, y, dz) = look.walker(d);
+        if dz == z {
+            let name = look.name(d);
+            let ch = if look.alive(d) {
+                name.chars().next().unwrap_or('d').to_ascii_lowercase()
+            } else {
+                'x'
+            };
+            grid.insert((x, y), ch);
+            legend.push(format!("{ch}={name}"));
+        }
+    }
+    let mut out = format!("level {z}, x {x0}..{} y {y0}..{}\n", x0 + w - 1, y0 + h - 1);
+    out.push_str("    ");
+    for x in x0..x0 + w {
+        out.push(char::from_digit((x.rem_euclid(10)) as u32, 10).unwrap_or(' '));
+    }
+    out.push('\n');
+    for y in y0..y0 + h {
+        out.push_str(&format!("{y:>3} "));
+        for x in x0..x0 + w {
+            out.push(*grid.get(&(x, y)).unwrap_or(&'.'));
+        }
+        out.push('\n');
+    }
+    out.push_str("# rock $ ore . floor * thing + plan mark T tree b bed ~ pool , puddle = stair W workshop % wall D door C coffer\n");
+    out.push_str(&legend.join(" "));
+    out.push('\n');
+    out
+}
+
+fn tile(look: &Look, args: &[&str]) -> String {
+    let n = |at: usize| {
+        args.get(at)
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(0)
+    };
+    let at = (n(0), n(1), n(2));
+    let mut out = String::new();
+    for d in look.dwarves() {
+        if look.walker(d) == at {
+            out.push_str(&format!("  dwarf {}\n", look.name(d)));
+        }
+    }
+    for (slot, _) in look.column("Tile") {
+        if look.tile(slot) == Some(at) && look.link(slot).1 == LOOSE {
+            let mut what = if look.get("Workshop", slot).is_some() {
+                let number = look.get("Workshop", slot).unwrap()[0];
+                format!("workshop {}", Words::of(&look.words.workshops, number))
+            } else if look.get("Stack", slot).is_some() {
+                look.thing(slot)
+            } else if look.get("Bed", slot).is_some() {
+                "bed".into()
+            } else if look.get("Mark", slot).is_some() {
+                format!("plan mark {:?}", look.get("Mark", slot).unwrap())
+            } else {
+                continue;
+            };
+            if let Some(o) = look.get("Owner", slot) {
+                what.push_str(&format!(", {}'s", look.name(o[0])));
+            }
+            let contents: Vec<String> = look
+                .inside(slot)
+                .into_iter()
+                .map(|t| look.thing(t))
+                .collect();
+            if !contents.is_empty() {
+                what.push_str(&format!(" holding {}", contents.join(", ")));
+            }
+            out.push_str(&format!("  {what}\n"));
+        }
+    }
+    for (_, water) in puddles(look).into_iter().filter(|&(tile, _)| tile == at) {
+        out.push_str(&format!("  a puddle, {water} water\n"));
+    }
+    if out.is_empty() {
+        out.push_str("  nothing\n");
+    }
+    out
+}
+
+fn rooms(look: &Look) -> String {
+    let mut out = String::new();
+    for (door, z, (x0, y0, x1, y1), tiles, worth, owner, tenant, rent) in look.rooms() {
+        let beds = look
+            .column("Bed")
+            .into_iter()
+            .filter(|(slot, _)| {
+                look.tile(*slot).is_some_and(|(x, y, tz)| {
+                    tz == z && (x0..=x1).contains(&x) && (y0..=y1).contains(&y)
+                })
+            })
+            .count();
+        out.push_str(&format!(
+            "  door #{door}: {x0},{y0}-{x1},{y1} L{z}, {tiles} tiles, worth {worth}, {beds} bed(s); owner {}; {}\n",
+            if owner == NONE { "the colony".into() } else { look.name(owner) },
+            if tenant == NONE { "nobody rents it".into() } else { format!("{} rents it at {rent}", look.name(tenant)) }
+        ));
+    }
+    if out.is_empty() {
+        out.push_str("  no rooms yet\n");
+    }
+    out
+}
+
+fn colony(look: &Look) -> String {
+    let p = look.polity();
+    let mut out = String::new();
+    if p.len() > 9 {
+        out.push_str(&format!(
+            "  votes: tax {}‰ reserve {}‰ rent {}‰ fine {}‰\n  treasurer {}, judge {}\n  thefts known {}, convictions {}\n",
+            p[0], p[1], p[2], p[3], look.name(p[4]), look.name(p[6]), p[8], p[9]
+        ));
+    }
+    if let Some(c) = look.coffer() {
+        out.push_str(&format!("  coffer: {} coins\n", look.coins_in(c)));
+    }
+    let owed: i32 = look
+        .column("Account")
+        .iter()
+        .map(|(_, a)| (a[0] as i32).max(0))
+        .sum();
+    let due: i32 = look
+        .column("Account")
+        .iter()
+        .map(|(_, a)| (a[0] as i32).min(0))
+        .sum();
+    out.push_str(&format!(
+        "  the colony owes its dwarves {owed}; they owe it {}\n",
+        -due
+    ));
+    let purses: u32 = look.dwarves().iter().map(|&d| look.carried_coins(d)).sum();
+    out.push_str(&format!("  coins carried: {purses}\n"));
+    out.push_str(&format!(
+        "  workshops: {}\n",
+        look.column("Workshop")
+            .iter()
+            .map(|(_, w)| Words::of(&look.words.workshops, w[0]))
+            .collect::<Vec<_>>()
+            .join(", ")
+    ));
+    out.push_str(&format!(
+        "  rooms: {}, doors: {}\n",
+        look.column("Room").len(),
+        look.column("Door").len()
+    ));
+    out
+}
+
+/// The colony's scorecard (`docs/colony-scorecard.md`): each metric as
+/// the scorecard defines it.
+/// How many ticks the viewer runs between looks at the jobs done, fewer
+/// than the shortest mending takes, so that none is missed.
+const MEND_LOOK: u64 = 10;
+
+/// Picks sharpened on a stone (D-203) and things mended with a bar
+/// (D-142), each counted as a dwarf finishes a job at a recipe that
+/// mends (D-201): its `Crafting`'s `done` moves on while its `Mind`
+/// makes that recipe.
+#[derive(Default)]
+struct Mends {
+    /// Each dwarf's `done` when last looked at.
+    done: BTreeMap<u32, u32>,
+    sharpened: u32,
+    mended: u32,
+}
+
+impl Mends {
+    fn note(&mut self, look: &Look) {
+        let recipes = look.column("Recipe");
+        for d in look.dwarves() {
+            let Some(done) = look.get("Crafting", d).map(|c| c[2]) else {
+                continue;
+            };
+            let last = self.done.insert(d, done).unwrap_or(0);
+            if done == last {
+                continue;
+            }
+            let make = look.get("Mind", d).map_or(u32::MAX, |m| m[6]);
+            let mending = recipes
+                .iter()
+                .find(|(_, r)| r[0] == make && r[14] == 1)
+                .map(|(_, r)| r[4]);
+            match mending {
+                // Ground on a stone (D-203): sharpened; with anything
+                // else, a bar, a spring or leather, mended (D-209).
+                Some(with) if Words::of(&look.words.kinds, with) == "stone" => self.sharpened += 1,
+                Some(_) => self.mended += 1,
+                None => {}
+            }
+        }
+    }
+}
+
+/// The slips on wet floor seen this session (D-217), counted from the
+/// notes of them as they come: in all, the harm they did, by dwarf, and
+/// the last tick counted.
+#[derive(Default)]
+struct Slips {
+    count: u32,
+    harm: u32,
+    last: u32,
+    by: BTreeMap<u32, u32>,
+}
+
+/// A slip's note, of the chronicle's kinds (D-217).
+const SLIPPED: u32 = 15;
+
+impl Slips {
+    fn note(&mut self, look: &Look) {
+        let mut last = self.last;
+        for (_, n) in look.column("Note") {
+            // Who 0, what 2, when 5, amount 6.
+            if n[2] == SLIPPED && n[5] > self.last {
+                self.count += 1;
+                self.harm += n[6];
+                *self.by.entry(n[0]).or_default() += 1;
+                last = last.max(n[5]);
+            }
+        }
+        self.last = last;
+    }
+}
+
+/// The water lying on the floor (D-216): each puddle's tile and water.
+fn puddles(look: &Look) -> Vec<((i32, i32, i32), u32)> {
+    look.column("Puddle")
+        .into_iter()
+        .filter_map(|(slot, _)| Some((look.tile(slot)?, look.get("Water", slot)?[0])))
+        .collect()
+}
+
+/// The water on a dwarf's feet (D-218): in the boots it wears, or on its
+/// bare feet; and whether in boots.
+fn feet(look: &Look, d: u32) -> (u32, bool) {
+    let worn: Vec<u32> = look
+        .column("Attached")
+        .into_iter()
+        .filter(|(_, a)| a[0] == d && a[2] == WORN)
+        .map(|(slot, _)| slot)
+        .collect();
+    let water = |slot: u32| look.get("Water", slot).map_or(0, |w| w[0]);
+    let boots = worn.iter().find(|&&slot| look.get("Sole", slot).is_some());
+    let film = look
+        .column("Film")
+        .into_iter()
+        .find(|(_, f)| f[0] == d)
+        .map(|(slot, _)| slot);
+    (
+        boots.map_or(0, |&b| water(b)) + film.map_or(0, water),
+        boots.is_some(),
+    )
+}
+
+fn score(look: &Look, deepest: i32, founders: usize, mends: &Mends, slips: &Slips) -> String {
+    let dwarves = look.dwarves();
+    let alive: Vec<u32> = dwarves.iter().copied().filter(|&d| look.alive(d)).collect();
+    let moods: Vec<i32> = alive
+        .iter()
+        .filter_map(|&d| look.get("Mood", d).map(|m| m[0] as i32))
+        .collect();
+    // The living whose company has run down below a tenth: lonely past
+    // hardship (D-196).
+    let lonely = alive
+        .iter()
+        .filter(|&&d| look.get("Chatter", d).is_some_and(|c| c[0] * 10 < c[1]))
+        .count();
+    let mean = |values: &[i32]| {
+        if values.is_empty() {
+            0
+        } else {
+            values.iter().sum::<i32>() / values.len() as i32
+        }
+    };
+    let coins: u32 = look
+        .column("Stack")
+        .iter()
+        .filter(|(_, s)| Words::of(&look.words.kinds, s[0]) == "coin")
+        .map(|(_, s)| s[1])
+        .sum();
+    let mined = look.column("Colony").first().map_or(0, |(_, c)| c[0]);
+    let homes = look
+        .rooms()
+        .iter()
+        .filter(|room| room.6 != NONE || room.5 != NONE)
+        .count();
+    // The kinds made by some recipe that there are now.
+    let recipes = look.column("Recipe");
+    let made: BTreeSet<u32> = recipes.iter().map(|(_, r)| r[8]).collect();
+    let present: BTreeSet<u32> = look.column("Stack").iter().map(|(_, s)| s[0]).collect();
+    let kinds_made = made.intersection(&present).count();
+    let decor = look
+        .column("Stack")
+        .iter()
+        .filter(|(slot, s)| {
+            look.link(*slot).1 == LOOSE
+                && look
+                    .column("Kind")
+                    .iter()
+                    .find(|(_, k)| k[0] == s[0])
+                    .is_some_and(|(kind, _)| look.get("Decor", *kind).is_some())
+        })
+        .count();
+    let worn = look
+        .column("Attached")
+        .iter()
+        .filter(|(slot, a)| {
+            a[2] == WORN
+                && alive.contains(&a[0])
+                && look
+                    .kind(*slot)
+                    .is_some_and(|(k, _)| !k.contains("backpack") && !k.contains("belt"))
+        })
+        .count();
+    // Stone blocks in workshops' stores, and in dwarves' packs (D-175).
+    let (mut stored, mut carried) = (0, 0);
+    // Plain stone lying loose, that a stone pick or a block is made of
+    // (D-193).
+    let mut loose_stone = 0;
+    // The most of one kind a dwarf carries, and what (D-175).
+    let mut piles: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+    for (slot, stack) in look.column("Stack") {
+        let root = look.root(slot);
+        let by_dwarf = alive.contains(&root);
+        if Words::of(&look.words.kinds, stack[0]) == "stone-block" {
+            if by_dwarf {
+                carried += stack[1];
+            } else if look.get("Workshop", root).is_some() {
+                stored += stack[1];
+            }
+        }
+        if Words::of(&look.words.kinds, stack[0]) == "stone" && look.link(slot).1 == LOOSE {
+            loose_stone += stack[1];
+        }
+        if by_dwarf && Words::of(&look.words.kinds, stack[0]) != "coin" {
+            *piles.entry((root, stack[0])).or_insert(0) += stack[1];
+        }
+    }
+    // The most of one kind a dwarf keeps in its own chests (D-189), and
+    // the keys there are, and those that open nothing.
+    let mut kept: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+    let (mut keys, mut idle_keys, mut blanks) = (0, 0, 0);
+    for (slot, stack) in look.column("Stack") {
+        let (container, how) = look.link(slot);
+        let chest = how == INSIDE
+            && container != NONE
+            && look.link(container).1 == LOOSE
+            && look.get("Container", container).is_some();
+        if let Some(owner) = look.get("Owner", container).filter(|_| chest) {
+            *kept.entry((owner[0], stack[0])).or_insert(0) += stack[1];
+        }
+        if Words::of(&look.words.kinds, stack[0]).ends_with("key") {
+            keys += stack[1];
+            if look.get("Opens", slot).is_none() {
+                idle_keys += stack[1];
+                // Brass keys made at the anvil, never cut for a lock.
+                if Words::of(&look.words.kinds, stack[0]) == "brass-key" {
+                    blanks += stack[1];
+                }
+            }
+        }
+    }
+    let kept_pile = kept
+        .iter()
+        .max_by_key(|&(_, count)| *count)
+        .map_or("none".to_string(), |(&(_, kind), count)| {
+            format!("{count} {}", Words::of(&look.words.kinds, kind))
+        });
+    let pile = piles
+        .iter()
+        .max_by_key(|&(_, count)| *count)
+        .map_or("none".to_string(), |(&(_, kind), count)| {
+            format!("{count} {}", Words::of(&look.words.kinds, kind))
+        });
+    // The living that carry a pick, of any kind that digs, worn or not.
+    let digs = |kind: u32| {
+        look.column("Kind")
+            .iter()
+            .find(|(_, k)| k[0] == kind)
+            .is_some_and(|(slot, _)| look.get("Digs", *slot).is_some())
+    };
+    let with_pick: BTreeSet<u32> = look
+        .column("Stack")
+        .iter()
+        .filter(|(_, s)| digs(s[0]))
+        .map(|(slot, _)| look.root(*slot))
+        .filter(|root| alive.contains(root))
+        .collect();
+    // The living that carry a waterskin, which is how a dwarf below
+    // drinks away from a pool (D-214).
+    let with_skin: BTreeSet<u32> = look
+        .column("Stack")
+        .iter()
+        .filter(|(_, s)| Words::of(&look.words.kinds, s[0]) == "waterskin")
+        .map(|(slot, _)| look.root(*slot))
+        .filter(|root| alive.contains(root))
+        .collect();
+    // Who came or was born after the founders, and the children among
+    // the living.
+    let newcomers = dwarves.len().saturating_sub(founders);
+    let children = alive
+        .iter()
+        .filter(|&&d| look.get("Youth", d).is_some())
+        .count();
+    let p = look.polity();
+    let (thefts, convictions) = (
+        p.get(8).copied().unwrap_or(0),
+        p.get(9).copied().unwrap_or(0),
+    );
+    // Coins paid out in wages, and paid by one dwarf to another (D-186).
+    let (wages, traded) = (
+        p.get(10).copied().unwrap_or(0),
+        p.get(11).copied().unwrap_or(0),
+    );
+    // Water on the floor and on feet (D-216 to D-218).
+    let lying = puddles(look);
+    let wet_feet = alive.iter().filter(|&&d| feet(look, d).0 > 0).count();
+    let spills = format!(
+        "  spills: {} puddles lying, {} water in them; {} of the living with wet feet; {} slips, {} harm\n",
+        lying.len(),
+        lying.iter().map(|&(_, w)| w).sum::<u32>(),
+        wet_feet,
+        slips.count,
+        slips.harm
+    );
+    spills
+        + &format!(
+            "  population: {} alive, {} dead; {} newcomers, {} children\n  tools: {} of the living carry a pick, {} a waterskin; {} picks sharpened, {} things mended\n  wellbeing: mean mood {}, lowest {}; {} lonely\n  economy: {} coins in the world, {} in the coffer; {} paid in wages, {} traded\n  growth: {} tiles mined, deepest level {}, {} workshops, {} rooms, {} homes; {} doors, {} walls built\n  flow: {} blocks stored, {} carried; {} plain stone lying; largest carried pile {}; largest kept in a chest {}; {} keys, {} opening nothing, {} of them brass blanks\n  technology: {} kinds made by recipes present\n  beauty: {} decor lying, {} things worn\n  order: {} thefts, {} convictions\n",
+            alive.len(),
+            dwarves.len() - alive.len(),
+            newcomers,
+            children,
+            with_pick.len(),
+            with_skin.len(),
+            mends.sharpened,
+            mends.mended,
+            mean(&moods),
+            moods.iter().min().copied().unwrap_or(0),
+            lonely,
+            coins,
+            look.coffer().map_or(0, |c| look.coins_in(c)),
+            wages,
+            traded,
+            mined,
+            deepest,
+            look.column("Workshop").len(),
+            look.column("Room").len(),
+            homes,
+            look.column("Door").len(),
+            look.column("Wall").len(),
+            stored,
+            carried,
+            loose_stone,
+            pile,
+            kept_pile,
+            keys,
+            idle_keys,
+            blanks,
+            kinds_made,
+            decor,
+            worn,
+            thefts,
+            convictions
+        )
+}
+
+/// `raw COMPONENT SLOT`: a component's words on a slot, by its schema's
+/// field order, to look closer than the other commands show.
+fn raw(look: &Look, args: &[&str]) -> String {
+    let (Some(component), Some(slot)) = (args.first(), args.get(1).and_then(|s| s.parse().ok()))
+    else {
+        return "raw COMPONENT SLOT\n".to_string();
+    };
+    match look.get(component, slot) {
+        Some(words) => format!("  {component} #{slot}: {words:?}\n"),
+        None => format!("  #{slot} has no {component}\n"),
+    }
+}
+
+fn crimes(look: &Look) -> String {
+    let mut out = String::new();
+    for (_, c) in look.column("Crime") {
+        out.push_str(&format!(
+            "  {} took {}'s {} (worth {}), seen by {}\n",
+            look.name(c[0]),
+            look.name(c[2]),
+            look.thing(c[4]),
+            c[6],
+            c[7]
+        ));
+    }
+    if out.is_empty() {
+        out.push_str("  none\n");
+    }
+    out
+}
+
+/// The plan's marks (D-125, D-168, D-172), counted by kind and level.
+fn marks(look: &Look) -> String {
+    const KINDS: [&str; 7] = ["dig", "bed", "site", "pile", "well", "door", "wall"];
+    let mut counts: BTreeMap<(u32, i32), u32> = BTreeMap::new();
+    for (slot, m) in look.column("Mark") {
+        let z = look.tile(slot).map_or(0, |(_, _, z)| z);
+        *counts.entry((m[0], z)).or_default() += 1;
+    }
+    let mut out = String::new();
+    for ((kind, z), n) in counts {
+        let name = KINDS.get(kind as usize).copied().unwrap_or("?");
+        out.push_str(&format!("  {n} {name} on level {z}\n"));
+    }
+    if out.is_empty() {
+        out.push_str("  none\n");
+    }
+    out
+}
+
+/// The kinds some recipe makes: those there are now, with how many, and
+/// how many recipes' kinds there are none of; what `score`'s kinds made
+/// counts, by name.
+fn made(look: &Look) -> String {
+    let made: BTreeSet<u32> = look.column("Recipe").iter().map(|(_, r)| r[8]).collect();
+    let mut counts: BTreeMap<u32, u32> = BTreeMap::new();
+    for (_, s) in look.column("Stack") {
+        if made.contains(&s[0]) {
+            *counts.entry(s[0]).or_default() += s[1];
+        }
+    }
+    let mut out = format!(
+        "  {} of {} kinds that recipes make are there now\n",
+        counts.len(),
+        made.len()
+    );
+    for (kind, n) in counts {
+        out.push_str(&format!("  {n} {}\n", Words::of(&look.words.kinds, kind)));
+    }
+    out
+}
+
+fn find(look: &Look, kind: &str) -> String {
+    let mut out = String::new();
+    for (slot, s) in look.column("Stack") {
+        if Words::of(&look.words.kinds, s[0]).contains(kind) {
+            let owner = look
+                .get("Owner", slot)
+                .map_or(String::new(), |o| format!(" [{}'s]", look.name(o[0])));
+            let at = look
+                .whereabouts(slot)
+                .map_or(String::new(), |(x, y, z)| format!(" @{x},{y} L{z}"));
+            // Its slot, for `raw`, and the water it holds, if any.
+            let water = look
+                .get("Water", slot)
+                .map_or(String::new(), |w| format!(" water {}/{}", w[0], w[1]));
+            out.push_str(&format!(
+                "  #{slot} {}{owner}: {}{at}{water}\n",
+                look.thing(slot),
+                look.holder(slot)
+            ));
+        }
+    }
+    if out.is_empty() {
+        out.push_str("  none\n");
+    }
+    out
+}
+
+/// The session's counts saved beside a snapshot: the deepest level seen,
+/// the founders, the mends and the slips.
+type Counts = (i32, usize, Mends, Slips);
+
+/// A snapshot saved with `save`, and the session's counts beside it.
+fn load(file: &str) -> Result<(World, Counts), String> {
+    let bytes = std::fs::read(file).map_err(|error| format!("{file}: {error}"))?;
+    let world = decode(&bytes).map_err(|error| format!("{file}: {error:?}"))?;
+    let counts = std::fs::read_to_string(format!("{file}.look"))
+        .map_err(|error| format!("{file}.look: {error}"))?;
+    let mut lines = counts.lines();
+    let head: Vec<u64> = lines
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    // The slips came later (D-217): a snapshot saved before has none.
+    let (deepest, founders, sharpened, mended, slipped, harm, last) = match *head.as_slice() {
+        [deepest, founders, sharpened, mended] => (deepest, founders, sharpened, mended, 0, 0, 0),
+        [deepest, founders, sharpened, mended, slipped, harm, last] => {
+            (deepest, founders, sharpened, mended, slipped, harm, last)
+        }
+        _ => return Err(format!("{file}.look: not the session's counts")),
+    };
+    let done = lines
+        .next()
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|pair| {
+            let (d, done) = pair.split_once(':')?;
+            Some((d.parse().ok()?, done.parse().ok()?))
+        })
+        .collect();
+    let mends = Mends {
+        done,
+        sharpened: u32::try_from(sharpened).unwrap_or(u32::MAX),
+        mended: u32::try_from(mended).unwrap_or(u32::MAX),
+    };
+    let slips = Slips {
+        count: u32::try_from(slipped).unwrap_or(u32::MAX),
+        harm: u32::try_from(harm).unwrap_or(u32::MAX),
+        last: u32::try_from(last).unwrap_or(u32::MAX),
+        by: BTreeMap::new(),
+    };
+    Ok((
+        world,
+        (
+            i32::try_from(deepest).unwrap_or(i32::MAX),
+            usize::try_from(founders).unwrap_or(usize::MAX),
+            mends,
+            slips,
+        ),
+    ))
+}
+
+fn main() {
+    let games = root();
+    let data = MemoryData::new().with_dir(&games, "games");
+    let instance = compose(
+        "games/colony/compositions/colony.ron",
+        &data,
+        &mut antwika_cli::host(),
+    )
+    .expect("the colony composes");
+    let schedule = instance.schedule;
+    let mut world = instance.world;
+    let words = Words::load();
+    let mut tick: u64 = 0;
+    // The deepest level any dwarf has stood on, looked at after each step.
+    let mut deepest: i32 = 0;
+    let mut mends = Mends::default();
+    let mut slips = Slips::default();
+    // The dwarves the colony began with; the rest came or were born.
+    let mut founders = Look {
+        world: &world,
+        words: &words,
+    }
+    .dwarves()
+    .len();
+    let stdin = std::io::stdin();
+    let mut stdout = std::io::stdout();
+    println!("the colony is ready; tick 0\n»");
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let Some(&command) = parts.first() else {
+            continue;
+        };
+        let args = &parts[1..];
+        let out = match command {
+            "go" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(300);
+                let before = glance(&Look {
+                    world: &world,
+                    words: &words,
+                });
+                let slipped_before = slips.count;
+                // In short runs, so that each job done at a mending
+                // recipe is seen (D-201).
+                let mut left = ticks;
+                while left > 0 {
+                    let run = left.min(MEND_LOOK);
+                    world = run_ticks(world, &schedule, None, run).expect("the colony runs");
+                    left -= run;
+                    let look = Look {
+                        world: &world,
+                        words: &words,
+                    };
+                    mends.note(&look);
+                    slips.note(&look);
+                }
+                tick += ticks;
+                let look = Look {
+                    world: &world,
+                    words: &words,
+                };
+                deepest = look
+                    .dwarves()
+                    .into_iter()
+                    .map(|d| look.walker(d).2)
+                    .fold(deepest, i32::max);
+                let mut out = format!(
+                    "tick {tick} ({}m{:02}s of play)\n",
+                    tick / 1800,
+                    tick / 30 % 60
+                );
+                if slips.count > slipped_before {
+                    out.push_str(&format!(
+                        "  {} slip(s) on wet floor ({} in all, {} harm)\n",
+                        slips.count - slipped_before,
+                        slips.count,
+                        slips.harm
+                    ));
+                }
+                changes(
+                    &before,
+                    &Look {
+                        world: &world,
+                        words: &words,
+                    },
+                    &mut out,
+                );
+                out
+            }
+            "time" => format!(
+                "tick {tick} ({}m{:02}s of play)\n",
+                tick / 1800,
+                tick / 30 % 60
+            ),
+            "save" => match args.first() {
+                Some(file) => {
+                    let counts = format!(
+                        "{deepest} {founders} {} {} {} {} {}\n{}\n",
+                        mends.sharpened,
+                        mends.mended,
+                        slips.count,
+                        slips.harm,
+                        slips.last,
+                        mends
+                            .done
+                            .iter()
+                            .map(|(d, done)| format!("{d}:{done}"))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    );
+                    match std::fs::write(file, encode(&world))
+                        .and_then(|()| std::fs::write(format!("{file}.look"), counts))
+                    {
+                        Ok(()) => format!("saved tick {tick} to {file}\n"),
+                        Err(error) => format!("{file}: {error}\n"),
+                    }
+                }
+                None => "save FILE\n".to_string(),
+            },
+            "load" => match args.first() {
+                Some(file) => match load(file) {
+                    Ok((loaded, (seen, born, counts, slipped))) => {
+                        world = loaded;
+                        tick = world.tick();
+                        deepest = seen;
+                        founders = born;
+                        mends = counts;
+                        slips = slipped;
+                        format!("loaded tick {tick} from {file}\n")
+                    }
+                    Err(error) => format!("{error}\n"),
+                },
+                None => "load FILE\n".to_string(),
+            },
+            "quit" => break,
+            _ => {
+                let look = Look {
+                    world: &world,
+                    words: &words,
+                };
+                match command {
+                    "dwarves" => dwarves(&look),
+                    "dwarf" => dwarf(&look, &args.join(" "), &slips),
+                    "map" => map(&look, args),
+                    "tile" => tile(&look, args),
+                    "rooms" => rooms(&look),
+                    "colony" => colony(&look),
+                    "crimes" => crimes(&look),
+                    "score" => score(&look, deepest, founders, &mends, &slips),
+                    "raw" => raw(&look, args),
+                    "find" => find(&look, &args.join(" ")),
+                    "marks" => marks(&look),
+                    "made" => made(&look),
+                    other => format!("unknown command {other}\n"),
+                }
+            }
+        };
+        let _ = write!(stdout, "> {line}\n{out}»\n");
+        let _ = stdout.flush();
+    }
+}

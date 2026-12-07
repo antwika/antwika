@@ -1,0 +1,10 @@
+// The colony's trader at its stall, and a miner by it, in rock (D-138).
+(
+    about: "The colony's trader at its stall, and a miner by it, in rock.",
+    map: [
+        "dM.d",
+    ],
+    dwarves: [(role: "trader"), (role: "miner")],
+    takings: 60,
+    catalogue: "all",
+)

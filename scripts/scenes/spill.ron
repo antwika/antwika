@@ -1,0 +1,12 @@
+// A tanner beside a tannery, with the colony's whole catalogue (D-216).
+(
+    about: "A tanner beside a tannery, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "Wd....",
+        "......",
+    ],
+    dwarves: [(role: "tanner")],
+    workshops: [23],
+    catalogue: "all",
+)

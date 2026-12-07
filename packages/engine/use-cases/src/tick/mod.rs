@@ -3,7 +3,7 @@
 mod run_tick;
 mod tick_error;
 
-pub use run_tick::{run_ticks, tick};
+pub use run_tick::{Timings, run_ticks, tick, tick_timed};
 pub use tick_error::TickError;
 
 #[cfg(test)]

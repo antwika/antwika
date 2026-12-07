@@ -1,0 +1,17 @@
+// The colony's coffer and two dwarves with empty purses in a hall, the
+// first the treasurer, and below it a room with a bed in it (D-169).
+(
+    about: "The colony's coffer and two dwarves with empty purses in a hall, the first the treasurer, and below it a room with a bed in it.",
+    map: [
+        "C.....",
+        "d....d",
+        "##D###",
+        "#...##",
+        "#.b.##",
+        "#...##",
+    ],
+    dwarves: [(coins: 0), (coins: 0)],
+    treasurer: 0,
+    gold: 5,
+    catalogue: "all",
+)

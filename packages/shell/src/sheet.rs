@@ -1,11 +1,13 @@
 //! Character sheets (D-93): what an entity is, read from the world as a
-//! game's appearance says to show it, and drawn over the world.
+//! game's appearance says to show it, and drawn over the world. Any
+//! thing a sheet selects can be looked at, every name in one leads to
+//! what it names, and boards list the world (D-146).
 
 use antwika_domain::entity::Entity;
 use antwika_domain::schema::FieldKind;
 use antwika_domain::world::World;
-use antwika_gui::{Item, Paint, Panel};
-use antwika_render_wgpu::appearance::{Field, Inspect, Rows};
+use antwika_gui::{Item, Paint, Panel, Side};
+use antwika_render_wgpu::appearance::{Board, Field, Inspect, Order, Row, Rows, Section, Stat};
 use antwika_render_wgpu::overlay::Overlay;
 use std::collections::BTreeMap;
 
@@ -16,21 +18,30 @@ pub struct Line {
     pub text: String,
     /// Whether it heads a section, or the sheet.
     pub heading: bool,
+    /// What it leads to, if anything (D-146).
+    pub link: Option<Entity>,
 }
 
 impl Line {
-    fn heading(text: impl Into<String>) -> Self {
+    pub(crate) fn heading(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
             heading: true,
+            link: None,
         }
     }
 
-    fn text(text: impl Into<String>) -> Self {
+    pub(crate) fn text(text: impl Into<String>) -> Self {
         Self {
             text: text.into().trim_end().to_string(),
             heading: false,
+            link: None,
         }
+    }
+
+    fn to(mut self, link: Option<Entity>) -> Self {
+        self.link = link;
+        self
     }
 }
 
@@ -38,9 +49,39 @@ impl Line {
 struct Reader<'a> {
     world: &'a World,
     inspect: &'a Inspect,
+    /// What hangs from each thing, and how, in slot order.
+    children: BTreeMap<(u32, u32), Vec<u32>>,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn new(world: &'a World, inspect: &'a Inspect) -> Self {
+        let mut reader = Self {
+            world,
+            inspect,
+            children: BTreeMap::new(),
+        };
+        let links = &inspect.links;
+        let slots: Vec<u32> = world
+            .component_id(&links.component)
+            .and_then(|id| world.set(id))
+            .map(|set| set.slots().to_vec())
+            .unwrap_or_default();
+        let hung: Vec<((u32, u32), u32)> = slots
+            .into_iter()
+            .filter_map(|thing| {
+                let to = reader.word(&links.component, thing, &links.to)?;
+                Some((
+                    (to, reader.word(&links.component, thing, &links.how)?),
+                    thing,
+                ))
+            })
+            .collect();
+        for (from, thing) in hung {
+            reader.children.entry(from).or_default().push(thing);
+        }
+        reader
+    }
+
     /// The words of `component` on `slot`, and the component's schema.
     fn value(&self, component: &str, slot: u32) -> Option<(&[u32], usize)> {
         let id = self.world.component_id(component)?;
@@ -57,33 +98,118 @@ impl Reader<'_> {
         Some((words.get(start..start.checked_add(length)?)?.to_vec(), kind))
     }
 
-    /// A field as the sheet shows it, then what follows it.
-    fn show(&self, component: &str, slot: u32, field: &Field) -> Option<String> {
+    /// The first word of a field, if there is one.
+    fn word(&self, component: &str, slot: u32, field: &str) -> Option<u32> {
+        self.raw(component, slot, field)?.0.first().copied()
+    }
+
+    /// How many things `slot` stands for, if it is counted (D-106).
+    fn counted(&self, slot: u32) -> Option<u32> {
+        let counting = self.inspect.count.as_ref()?;
+        self.word(&counting.component, slot, &counting.field)
+    }
+
+    /// A field as the sheet shows it, then what follows it; and the
+    /// entity it names, if it names one.
+    fn show(&self, component: &str, slot: u32, field: &Field) -> Option<(String, Option<Entity>)> {
         let (words, kind) = self.raw(component, slot, &field.field)?;
         let word = *words.first()?;
         let pick = |index: usize| field.values.get(index).or(field.values.last()).cloned();
+        let banded = |value: i64| {
+            field
+                .bands
+                .iter()
+                .find(|(least, _)| value >= i64::from(*least))
+                .map(|(_, band)| format!("{band} ({value})"))
+        };
+        let mut link = None;
         let text = match kind {
-            FieldKind::Entity => self.name(Entity::from_words([word, *words.get(1)?])),
-            FieldKind::I32 => word.cast_signed().to_string(),
+            // A field naming nothing shows nothing (D-146).
+            FieldKind::Entity => {
+                let named = Entity::from_words([word, *words.get(1)?]);
+                link = self.world.entities().is_alive(named).then_some(named);
+                if named == Entity::NONE {
+                    String::new()
+                } else {
+                    self.name(named)
+                }
+            }
+            FieldKind::I32 => {
+                let value = word.cast_signed();
+                banded(i64::from(value)).unwrap_or_else(|| value.to_string())
+            }
             FieldKind::Fx => (word.cast_signed() >> 16).to_string(),
+            // Each bit set, by its word (D-152).
+            FieldKind::U32 if field.flags => {
+                let set: Vec<&str> = (0..u32::BITS)
+                    .filter(|&bit| word & 1_u32.checked_shl(bit).unwrap_or(0) != 0)
+                    .map(|bit| {
+                        usize::try_from(bit)
+                            .ok()
+                            .and_then(|at| field.values.get(at))
+                            .map_or("?", String::as_str)
+                    })
+                    .collect();
+                set.join(", ")
+            }
+            FieldKind::U32 if field.clock > 0 => {
+                let seconds = word / field.clock;
+                format!("{}:{:02}", seconds / 60, seconds % 60)
+            }
             FieldKind::Bool | FieldKind::U32 => usize::try_from(word)
                 .ok()
                 .and_then(pick)
+                .or_else(|| banded(i64::from(word)))
                 .unwrap_or_else(|| word.to_string()),
         };
-        Some(format!("{text}{}", field.then))
+        Some((format!("{text}{}", field.then), link))
     }
 
-    /// The fields of `component` on `slot` in a row; none if it has not
-    /// the component.
-    fn fields(&self, component: &str, slot: u32, fields: &[Field]) -> Option<String> {
+    /// The fields of `component` on `slot` in a row, and the first entity
+    /// they name; none if it has not the component.
+    fn fields(
+        &self,
+        component: &str,
+        slot: u32,
+        fields: &[Field],
+    ) -> Option<(String, Option<Entity>)> {
         self.value(component, slot)?;
-        Some(
-            fields
-                .iter()
-                .filter_map(|field| self.show(component, slot, field))
-                .collect(),
-        )
+        let mut link = None;
+        let text = fields
+            .iter()
+            .filter_map(|field| self.show(component, slot, field))
+            .map(|(text, named)| {
+                link = link.or(named);
+                text
+            })
+            .collect();
+        Some((text, link))
+    }
+
+    /// The kind entity of the thing in `slot`, if it has one (D-146).
+    fn kind_of(&self, slot: u32) -> Option<u32> {
+        let kinds = self.inspect.kinds.as_ref()?;
+        let number = self.word(&kinds.component, slot, &kinds.field)?;
+        let id = self.world.component_id(&kinds.kind)?;
+        self.world
+            .set(id)?
+            .slots()
+            .iter()
+            .copied()
+            .find(|&kind| self.word(&kinds.kind, kind, &kinds.number) == Some(number))
+    }
+
+    /// A row's fields on `slot`, or on its kind; none if it has not the
+    /// component.
+    fn row(&self, row: &Row, slot: u32) -> Option<(String, Option<Entity>)> {
+        let on = if row.kind { self.kind_of(slot)? } else { slot };
+        let (shown, link) = self.fields(&row.component, on, &row.fields)?;
+        let text = if row.label.is_empty() {
+            shown
+        } else {
+            format!("{}: {shown}", row.label)
+        };
+        Some((text, link))
     }
 
     /// What an entity is called.
@@ -106,9 +232,9 @@ impl Reader<'_> {
                     let field = Field {
                         field: naming.field.clone(),
                         values: naming.values.clone(),
-                        then: String::new(),
+                        ..Field::default()
                     };
-                    self.show(&naming.component, slot, &field)?
+                    self.show(&naming.component, slot, &field)?.0
                 };
                 Some(named)
             })
@@ -117,24 +243,7 @@ impl Reader<'_> {
 
     /// Every entity hanging from `slot` by `how`, in slot order.
     fn hanging(&self, slot: u32, how: u32) -> Vec<u32> {
-        let links = &self.inspect.links;
-        let Some(set) = self
-            .world
-            .component_id(&links.component)
-            .and_then(|id| self.world.set(id))
-        else {
-            return Vec::new();
-        };
-        set.slots()
-            .iter()
-            .copied()
-            .filter(|&thing| {
-                let to = self.raw(&links.component, thing, &links.to);
-                let manner = self.raw(&links.component, thing, &links.how);
-                to.is_some_and(|(words, _)| words.first() == Some(&slot))
-                    && manner.is_some_and(|(words, _)| words.first() == Some(&how))
-            })
-            .collect()
+        self.children.get(&(slot, how)).cloned().unwrap_or_default()
     }
 
     /// The parts of `slot`, and theirs, in slot order.
@@ -152,6 +261,15 @@ impl Reader<'_> {
         }
         parts.sort_unstable();
         parts
+    }
+
+    /// The parts of `slot` as a tree, each with how deep it is: parts
+    /// hang from one body, so it ends.
+    fn tree(&self, slot: u32, depth: usize, into: &mut Vec<(u32, usize)>) {
+        for part in self.hanging(slot, self.inspect.links.part) {
+            into.push((part, depth));
+            self.tree(part, depth + 1, into);
+        }
     }
 
     /// Every entity with `component` whose field `by` names `entity`.
@@ -174,15 +292,27 @@ impl Reader<'_> {
             .collect()
     }
 
+    /// A thing as a line: its count, if it is not one, and its name.
+    fn thing(&self, prefix: &str, item: u32) -> Line {
+        let name = self.name(self.entity(item));
+        let text = match self.counted(item).filter(|&count| count != 1) {
+            Some(count) => format!("{prefix}{count} {name}"),
+            None => format!("{prefix}{name}"),
+        };
+        Line::text(text).to(Some(self.entity(item)))
+    }
+
     /// One section's lines.
+    #[allow(clippy::too_many_lines)]
     fn section(&self, rows: &Rows, entity: Entity) -> Vec<Line> {
         let slot = entity.slot;
+        let links = &self.inspect.links;
         match rows {
             Rows::Fields(rows) => rows
                 .iter()
                 .filter_map(|row| {
-                    let shown = self.fields(&row.component, slot, &row.fields)?;
-                    Some(Line::text(format!("{}: {shown}", row.label)))
+                    let (text, link) = self.row(row, slot)?;
+                    Some(Line::text(text).to(link))
                 })
                 .collect(),
             Rows::Parts {
@@ -194,41 +324,102 @@ impl Reader<'_> {
                 .into_iter()
                 .filter(|&part| {
                     less.as_ref().is_none_or(|(low, high)| {
-                        let value = |field: &str| {
-                            self.raw(component, part, field)
-                                .and_then(|(words, _)| words.first().copied())
-                        };
-                        value(low) < value(high)
+                        self.word(component, part, low) < self.word(component, part, high)
                     })
                 })
                 .filter_map(|part| {
-                    let shown = self.fields(component, part, fields)?;
-                    Some(Line::text(format!(
-                        "{}: {shown}",
-                        self.name(self.entity(part))
-                    )))
+                    let (shown, _) = self.fields(component, part, fields)?;
+                    let name = self.name(self.entity(part));
+                    Some(Line::text(format!("{name}: {shown}")).to(Some(self.entity(part))))
                 })
                 .collect(),
+            Rows::Body(columns) => {
+                let mut parts = Vec::new();
+                self.tree(slot, 0, &mut parts);
+                // Only what has any of the columns: no face or mark.
+                parts
+                    .into_iter()
+                    .filter_map(|(part, depth)| {
+                        let shown: Vec<String> = columns
+                            .iter()
+                            .filter_map(|row| Some(self.row(row, part)?.0))
+                            .collect();
+                        let name = self.name(self.entity(part));
+                        let text = format!("{}{name}: {}", "  ".repeat(depth), shown.join(", "));
+                        (!shown.is_empty()).then(|| Line::text(text).to(Some(self.entity(part))))
+                    })
+                    .collect()
+            }
             Rows::Held => {
-                let links = &self.inspect.links;
                 let mut lines = Vec::new();
-                for part in self.parts(slot) {
-                    for item in self.hanging(part, links.held) {
-                        let holder = self.name(self.entity(part));
-                        lines.push(Line::text(format!(
-                            "{holder}: {}",
-                            self.name(self.entity(item))
-                        )));
-                        let mut inside: BTreeMap<String, usize> = BTreeMap::new();
-                        for thing in self.hanging(item, links.inside) {
-                            *inside.entry(self.name(self.entity(thing))).or_default() += 1;
-                        }
-                        lines.extend(
-                            inside
-                                .into_iter()
-                                .map(|(name, count)| Line::text(format!("  {count} {name}"))),
-                        );
+                // What each part holds, then what the body wears (D-111).
+                let held = self.parts(slot).into_iter().flat_map(|part| {
+                    let holder = self.name(self.entity(part));
+                    self.hanging(part, links.held)
+                        .into_iter()
+                        .map(move |item| (holder.clone(), item))
+                });
+                let worn = self
+                    .hanging(slot, links.worn)
+                    .into_iter()
+                    .map(|item| ("worn".to_string(), item));
+                for (holder, item) in held.chain(worn) {
+                    // A thing alone is no count.
+                    lines.push(self.thing(&format!("{holder}: "), item));
+                    // Things inside by name, a stack as many.
+                    let mut inside: BTreeMap<String, (u64, u32)> = BTreeMap::new();
+                    for thing in self.hanging(item, links.inside) {
+                        let entry = inside
+                            .entry(self.name(self.entity(thing)))
+                            .or_insert((0, thing));
+                        entry.0 += u64::from(self.counted(thing).unwrap_or(1));
                     }
+                    lines.extend(inside.into_iter().map(|(name, (count, thing))| {
+                        Line::text(format!("  {count} {name}")).to(Some(self.entity(thing)))
+                    }));
+                }
+                lines
+            }
+            Rows::Inside => [
+                (links.held, "held: "),
+                (links.worn, "worn: "),
+                (links.inside, ""),
+            ]
+            .into_iter()
+            .flat_map(|(how, prefix)| {
+                self.hanging(slot, how)
+                    .into_iter()
+                    .map(move |item| self.thing(prefix, item))
+            })
+            .collect(),
+            Rows::Holder => {
+                let mut lines = Vec::new();
+                let mut at = slot;
+                while lines.len() < 16 {
+                    let to = self.raw(&links.component, at, &links.to);
+                    let how = self.word(&links.component, at, &links.how);
+                    let Some((to, Some(how))) = to.map(|(words, _)| (words, how)) else {
+                        break;
+                    };
+                    let holder = Entity::from_words([
+                        to.first().copied().unwrap_or(u32::MAX),
+                        to.get(1).copied().unwrap_or(0),
+                    ]);
+                    if holder == Entity::NONE || !self.world.entities().is_alive(holder) {
+                        break;
+                    }
+                    let word = match how {
+                        h if h == links.part => "part of",
+                        h if h == links.held => "held by",
+                        h if h == links.worn => "worn by",
+                        _ => "in",
+                    };
+                    lines
+                        .push(Line::text(format!("{word} {}", self.name(holder))).to(Some(holder)));
+                    at = holder.slot;
+                }
+                if lines.is_empty() {
+                    lines.push(Line::text("lying loose"));
                 }
                 lines
             }
@@ -238,25 +429,33 @@ impl Reader<'_> {
                 fields,
                 newest,
                 last,
+                own,
             } => {
                 let mut found: Vec<(u32, u32)> = self
                     .referring(component, by, entity)
                     .into_iter()
-                    .map(|slot| {
-                        let order = self
-                            .raw(component, slot, newest)
-                            .and_then(|(words, _)| words.first().copied())
-                            .unwrap_or(0);
-                        (order, slot)
-                    })
+                    .map(|slot| (self.word(component, slot, newest).unwrap_or(0), slot))
                     .collect();
                 found.sort_unstable_by(|a, b| b.cmp(a));
                 let most = if *last == 0 { found.len() } else { *last };
                 found
                     .into_iter()
                     .take(most)
-                    .filter_map(|(_, slot)| self.fields(component, slot, fields))
-                    .map(Line::text)
+                    .filter_map(|(_, slot)| {
+                        let (shown, link) = self.fields(component, slot, fields)?;
+                        if *own {
+                            let who = self.entity(slot);
+                            let name = self.name(who);
+                            let text = if shown.is_empty() {
+                                name
+                            } else {
+                                format!("{name}: {shown}")
+                            };
+                            Some(Line::text(text).to(Some(who)))
+                        } else {
+                            Some(Line::text(shown).to(link))
+                        }
+                    })
                     .collect()
             }
         }
@@ -269,18 +468,52 @@ impl Reader<'_> {
             .entity_at(slot)
             .unwrap_or(Entity::NONE)
     }
+
+    /// Whether `slot` has any of `components`.
+    fn has_any(&self, slot: u32, components: &[String]) -> bool {
+        components
+            .iter()
+            .any(|component| self.value(component, slot).is_some())
+    }
+
+    /// The sheet `slot` has, its sections and what a glance shows: the
+    /// first's, or else the first of the others that selects it.
+    fn sheet_of(&self, slot: u32) -> Option<(&'a [Section], &'a [Row])> {
+        let inspect = self.inspect;
+        if self.has_any(slot, &inspect.select) {
+            return Some((&inspect.sections, &inspect.brief));
+        }
+        inspect
+            .sheets
+            .iter()
+            .find(|sheet| self.has_any(slot, &sheet.select))
+            .map(|sheet| (&sheet.sections[..], &sheet.brief[..]))
+    }
+
+    /// Which sheet selects `slot`: the first 0, the others in turn.
+    fn sheet_rank(&self, slot: u32) -> Option<usize> {
+        if self.has_any(slot, &self.inspect.select) {
+            return Some(0);
+        }
+        self.inspect
+            .sheets
+            .iter()
+            .position(|sheet| self.has_any(slot, &sheet.select))
+            .map(|at| at + 1)
+    }
 }
 
 /// The sheet of `entity`: its name, then each section, with a word for
-/// one that lists nothing; none if it is gone.
+/// one that lists nothing; none if it is gone or has no sheet.
 #[must_use]
 pub fn sheet(world: &World, inspect: &Inspect, entity: Entity) -> Option<Vec<Line>> {
     if !world.entities().is_alive(entity) {
         return None;
     }
-    let reader = Reader { world, inspect };
+    let reader = Reader::new(world, inspect);
+    let (sections, _) = reader.sheet_of(entity.slot)?;
     let mut lines = vec![Line::heading(reader.name(entity))];
-    for section in &inspect.sections {
+    for section in sections {
         lines.push(Line::heading(section.title.clone()));
         let found = reader.section(&section.rows, entity);
         if found.is_empty() {
@@ -291,8 +524,59 @@ pub fn sheet(world: &World, inspect: &Inspect, entity: Entity) -> Option<Vec<Lin
     Some(lines)
 }
 
+/// What a glance at `entity` shows: its name, then each row of its
+/// sheet's brief that it has (D-146).
+#[must_use]
+pub fn brief(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> {
+    if !world.entities().is_alive(entity) {
+        return Vec::new();
+    }
+    let reader = Reader::new(world, inspect);
+    let rows = reader
+        .sheet_of(entity.slot)
+        .map_or(&[][..], |(_, brief)| brief);
+    let mut lines = vec![reader.name(entity)];
+    lines.extend(
+        rows.iter()
+            .filter_map(|row| Some(reader.row(row, entity.slot)?.0)),
+    );
+    lines
+}
+
+/// Everything on the tile `tile` of level `level`, by its `position`,
+/// that a sheet can show: what the first sheet selects first, then the
+/// others' in turn, each in slot order (D-146).
+#[must_use]
+pub fn pick_all(
+    world: &World,
+    inspect: &Inspect,
+    position: &str,
+    tile: (i32, i32),
+    level: i32,
+) -> Vec<Entity> {
+    let reader = Reader::new(world, inspect);
+    let Some(set) = world.component_id(position).and_then(|id| world.set(id)) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(usize, u32)> = set
+        .slots()
+        .iter()
+        .copied()
+        .filter_map(|slot| {
+            let at = |field| reader.word(position, slot, field).map(u32::cast_signed);
+            let here = (at("x")?, at("y")?) == tile && at("z").unwrap_or(0) == level;
+            here.then(|| Some((reader.sheet_rank(slot)?, slot)))?
+        })
+        .collect();
+    found.sort_unstable();
+    found
+        .into_iter()
+        .map(|(_, slot)| reader.entity(slot))
+        .collect()
+}
+
 /// What a click on the tile `tile` of level `level` picks: the first
-/// entity there, by its `position`, that the sheet can show.
+/// entity there, by its `position`, that a sheet can show.
 #[must_use]
 pub fn pick(
     world: &World,
@@ -301,21 +585,9 @@ pub fn pick(
     tile: (i32, i32),
     level: i32,
 ) -> Option<Entity> {
-    let reader = Reader { world, inspect };
-    let id = world.component_id(position)?;
-    world.set(id)?.slots().iter().copied().find_map(|slot| {
-        let at = |field| {
-            reader
-                .raw(position, slot, field)
-                .and_then(|(words, _)| words.first().map(|word| word.cast_signed()))
-        };
-        let here = (at("x")?, at("y")?) == tile && at("z").unwrap_or(0) == level;
-        let shown = inspect
-            .select
-            .iter()
-            .any(|component| reader.value(component, slot).is_some());
-        (here && shown).then(|| reader.entity(slot))
-    })
+    pick_all(world, inspect, position, tile, level)
+        .first()
+        .copied()
 }
 
 /// Where `entity` is by its `position`: its tile, nudged by `dx` and
@@ -327,11 +599,11 @@ pub fn place(
     position: &str,
     entity: Entity,
 ) -> Option<((f32, f32), i32)> {
-    let reader = Reader { world, inspect };
+    let reader = Reader::new(world, inspect);
     let at = |field| {
         reader
-            .raw(position, entity.slot, field)
-            .and_then(|(words, _)| words.first().map(|word| word.cast_signed()))
+            .word(position, entity.slot, field)
+            .map(u32::cast_signed)
     };
     // Nudges are fixed point, sixteen bits of fraction.
     let nudge = |field| at(field).map_or(0.0, |bits| bits as f32 / 65536.0);
@@ -341,37 +613,200 @@ pub fn place(
     ))
 }
 
+/// Where `entity` is, or, if it has no place of its own, where what it
+/// hangs from is, up to what holds it all (D-146).
+#[must_use]
+pub fn whereabouts(
+    world: &World,
+    inspect: &Inspect,
+    position: &str,
+    entity: Entity,
+) -> Option<((f32, f32), i32)> {
+    let reader = Reader::new(world, inspect);
+    let links = &inspect.links;
+    let mut at = entity;
+    // Things hang from one another as a tree, so this ends.
+    loop {
+        let found = place(world, inspect, position, at).filter(|((_, y), _)| *y > -1000.0);
+        if found.is_some() {
+            return found;
+        }
+        let to = reader.raw(&links.component, at.slot, &links.to)?.0;
+        at = Entity::from_words([*to.first()?, *to.get(1)?]);
+    }
+}
+
+/// The lines of `board`: each entity it lists, by name if it says,
+/// then its columns, each leading where the board says (D-146).
+#[must_use]
+pub fn board(world: &World, inspect: &Inspect, board: &Board) -> Vec<Line> {
+    let reader = Reader::new(world, inspect);
+    let Some(set) = world
+        .component_id(&board.select)
+        .and_then(|id| world.set(id))
+    else {
+        return Vec::new();
+    };
+    let skipped = |slot: u32| {
+        board.skip.iter().any(|skip| {
+            reader
+                .word(&skip.component, slot, &skip.field)
+                .is_some_and(|value| skip.values.contains(&value))
+        })
+    };
+    let mut found: Vec<(i64, u32)> = set
+        .slots()
+        .iter()
+        .copied()
+        .filter(|&slot| !skipped(slot))
+        .map(|slot| {
+            let key = match &board.order {
+                None => 0,
+                Some(Order::Newest(component, field)) => {
+                    -i64::from(reader.word(component, slot, field).unwrap_or(0))
+                }
+                Some(Order::Strongest(component, field)) => -reader
+                    .word(component, slot, field)
+                    .map_or(0, |word| i64::from(word.cast_signed()).abs()),
+            };
+            (key, slot)
+        })
+        .collect();
+    found.sort_unstable();
+    let most = if board.last == 0 {
+        found.len()
+    } else {
+        board.last
+    };
+    found
+        .into_iter()
+        .take(most)
+        .map(|(_, slot)| {
+            let entity = reader.entity(slot);
+            let mut link = board.own.then_some(entity);
+            let mut shown: Vec<String> =
+                board.own.then(|| reader.name(entity)).into_iter().collect();
+            for row in &board.columns {
+                if let Some((text, named)) = reader.row(row, slot) {
+                    link = link.or(named);
+                    shown.push(text);
+                }
+            }
+            Line::text(shown.join("  ")).to(link)
+        })
+        .collect()
+}
+
+/// What the bar along the top counts, each `label value` (D-146).
+#[must_use]
+pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
+    let reader = Reader::new(world, inspect);
+    let slots = |component: &str| -> Vec<u32> {
+        world
+            .component_id(component)
+            .and_then(|id| world.set(id))
+            .map(|set| set.slots().to_vec())
+            .unwrap_or_default()
+    };
+    inspect
+        .status
+        .iter()
+        .map(|stat| match stat {
+            Stat::Count {
+                label,
+                with,
+                without,
+            } => {
+                let count = with.first().map_or(0, |first| {
+                    slots(first)
+                        .into_iter()
+                        .filter(|&slot| with.iter().all(|c| reader.value(c, slot).is_some()))
+                        .filter(|&slot| without.iter().all(|c| reader.value(c, slot).is_none()))
+                        .count()
+                });
+                format!("{label} {count}")
+            }
+            Stat::Sum {
+                label,
+                component,
+                field,
+                only,
+            } => {
+                let sum: u64 = slots(component)
+                    .into_iter()
+                    .filter(|&slot| {
+                        only.as_ref().is_none_or(|(field, value)| {
+                            reader.word(component, slot, field) == Some(*value)
+                        })
+                    })
+                    .filter_map(|slot| reader.word(component, slot, field))
+                    .map(u64::from)
+                    .sum();
+                format!("{label} {sum}")
+            }
+            Stat::Mean {
+                label,
+                component,
+                field,
+            } => {
+                let values: Vec<i64> = slots(component)
+                    .into_iter()
+                    .filter_map(|slot| reader.word(component, slot, field))
+                    .map(|word| i64::from(word.cast_signed()))
+                    .collect();
+                let count = i64::try_from(values.len()).unwrap_or(i64::MAX).max(1);
+                format!("{label} {}", values.iter().sum::<i64>() / count)
+            }
+        })
+        .collect()
+}
+
 /// A frame round the tile at `corner`, `size` pixels a side, in
+/// `overlay`, of `color`.
+pub fn frame_in(overlay: &mut Overlay, corner: (f32, f32), size: f32, color: [u8; 4]) {
+    let line = (size / 16.0).max(1.0);
+    let (x, y) = corner;
+    overlay.fill((x, y), (size, line), color);
+    overlay.fill((x, y + size - line), (size, line), color);
+    overlay.fill((x, y), (line, size), color);
+    overlay.fill((x + size - line, y), (line, size), color);
+}
+
+/// A gold frame round the tile at `corner`, `size` pixels a side, in
 /// `overlay`.
 pub fn frame(overlay: &mut Overlay, corner: (f32, f32), size: f32) {
-    let line = (size / 16.0).max(1.0);
-    let gold = [240, 200, 90, 255];
-    let (x, y) = corner;
-    overlay.fill((x, y), (size, line), gold);
-    overlay.fill((x, y + size - line), (size, line), gold);
-    overlay.fill((x, y), (line, size), gold);
-    overlay.fill((x + size - line, y), (line, size), gold);
+    frame_in(overlay, corner, size, [240, 200, 90, 255]);
 }
 
 /// The sheet's lines as a panel: the first its title, the rest its
-/// headings and text (D-94).
+/// headings and text, a line that leads somewhere a link to its place in
+/// the list returned (D-94, D-146).
 #[must_use]
-pub fn panel(lines: &[Line]) -> Panel {
+pub fn panel(lines: &[Line]) -> (Panel, Vec<Entity>) {
     let mut lines = lines.iter();
     let title = lines
         .next()
         .map(|line| line.text.clone())
         .unwrap_or_default();
+    let mut targets = Vec::new();
     let items = lines
-        .map(|line| {
-            if line.heading {
-                Item::Heading(line.text.clone())
-            } else {
-                Item::Text(line.text.clone())
+        .map(|line| match (line.heading, line.link) {
+            (true, _) => Item::Heading(line.text.clone()),
+            (false, Some(entity)) => {
+                targets.push(entity);
+                Item::Link(line.text.clone(), targets.len() - 1)
             }
+            (false, None) => Item::Text(line.text.clone()),
         })
         .collect();
-    Panel { title, items }
+    (
+        Panel {
+            title,
+            items,
+            side: Side::Right,
+        },
+        targets,
+    )
 }
 
 /// What a laid panel paints, drawn into `overlay`.
@@ -397,7 +832,7 @@ mod tests {
     use super::*;
     use antwika_domain::command::Command;
     use antwika_domain::schema::{ComponentSchema, FieldSchema};
-    use antwika_render_wgpu::appearance::{Links, Naming, Row, Section};
+    use antwika_render_wgpu::appearance::{Counting, Links, Naming, Row, Section};
 
     fn schema(name: &str, fields: &[(&str, FieldKind)]) -> ComponentSchema {
         ComponentSchema {
@@ -420,12 +855,14 @@ mod tests {
             field: name.into(),
             values: values.iter().map(|value| (*value).into()).collect(),
             then: then.into(),
+            ..Field::default()
         }
     }
 
-    /// Dorna, 0, with a hand, 2, hurt, holding purse 4 with two coins in
-    /// it, and a whole arm, 3; Brakk, 1; three things Dorna said; a thing
-    /// with no name, 10, gone.
+    /// Dorna, 0, with a hand, 2, hurt, holding purse 4 with two coins
+    /// and a stack of five in it, and a whole arm, 3, holding a stack of
+    /// four; Brakk, 1; three things Dorna said; a thing with no name,
+    /// gone.
     fn world() -> (World, Vec<Entity>) {
         use FieldKind::{Bool, Entity as Ref, Fx, I32, U32};
         let mut world = World::new(
@@ -450,6 +887,7 @@ mod tests {
                 schema("Hand", &[]),
                 schema("Position", &[("x", I32), ("y", I32), ("z", I32)]),
                 schema("Dwarf", &[]),
+                schema("Stack", &[("kind", U32), ("count", U32)]),
             ],
             0,
         )
@@ -469,6 +907,7 @@ mod tests {
             id("Position"),
             id("Dwarf"),
         );
+        let stack = id("Stack");
         let link = |to: Entity, how: u32| [to.to_words().to_vec(), vec![how]].concat();
         let mut spawned = Vec::new();
         let mut spawn = |world: &mut World, parts: Vec<(u32, Vec<u32>)>| {
@@ -489,13 +928,29 @@ mod tests {
                 (health, vec![3, 9]),
             ],
         );
-        let _arm = spawn(
+        let arm = spawn(
             &mut world,
             vec![(attached, link(dorna, 1)), (health, vec![9, 9])],
         );
         let bag = spawn(&mut world, vec![(attached, link(hurt, 2)), (purse, vec![])]);
         for _ in 0..2 {
             spawn(&mut world, vec![(attached, link(bag, 3)), (coin, vec![])]);
+        }
+        // And a pouch it wears, with a coin in it (D-111).
+        let pouch = spawn(
+            &mut world,
+            vec![(attached, link(dorna, 4)), (purse, vec![])],
+        );
+        spawn(&mut world, vec![(attached, link(pouch, 3)), (coin, vec![])]);
+        for (to, how, count) in [(bag, 3, 5), (arm, 2, 4)] {
+            spawn(
+                &mut world,
+                vec![
+                    (attached, link(to, how)),
+                    (coin, vec![]),
+                    (stack, vec![0, count]),
+                ],
+            );
         }
         for (said, topic) in [(1, 0), (3, 1), (2, 2)] {
             spawn(
@@ -547,6 +1002,7 @@ mod tests {
                         Row {
                             label: "Stat".into(),
                             component: "Stat".into(),
+                            kind: false,
                             fields: vec![
                                 field("amount", &[], "/"),
                                 field("most", &[], " "),
@@ -560,6 +1016,7 @@ mod tests {
                         Row {
                             label: "Missing".into(),
                             component: "Water".into(),
+                            kind: false,
                             fields: vec![field("amount", &[], "")],
                         },
                     ]),
@@ -592,6 +1049,7 @@ mod tests {
                         fields: vec![field("topic", &["hello", "news"], "")],
                         newest: "said".into(),
                         last: 2,
+                        own: false,
                     },
                 },
                 Section {
@@ -602,6 +1060,7 @@ mod tests {
                         fields: vec![field("said", &[], "")],
                         newest: String::new(),
                         last: 0,
+                        own: false,
                     },
                 },
                 Section {
@@ -612,10 +1071,16 @@ mod tests {
                         fields: Vec::new(),
                         newest: String::new(),
                         last: 0,
+                        own: false,
                     },
                 },
             ],
             links: Links::default(),
+            count: Some(Counting {
+                component: "Stack".into(),
+                field: "count".into(),
+            }),
+            ..Inspect::default()
         }
     }
 
@@ -646,7 +1111,10 @@ mod tests {
                 "#3: 9",
                 "# Carrying",
                 "hand: purse",
-                "  2 coin",
+                "  7 coin",
+                "#3: 4 coin",
+                "worn: purse",
+                "  1 coin",
                 "# Said",
                 "news",
                 "news",
@@ -659,25 +1127,38 @@ mod tests {
                 "-",
             ]
         );
+        // Counting nothing, a stack is one thing like any other.
+        let uncounted = Inspect {
+            count: None,
+            ..inspect()
+        };
+        let lines: Vec<String> = sheet(&world, &uncounted, entities[0])
+            .unwrap()
+            .into_iter()
+            .map(|line| line.text)
+            .collect();
+        assert!(lines.contains(&"  3 coin".to_string()), "{lines:?}");
+        assert!(lines.contains(&"#3: coin".to_string()), "{lines:?}");
         // Brakk's name is past the end of the names: the last one; its
         // friend is gone.
-        let brakk = sheet(&world, &inspect(), entities[1]).unwrap();
+        // Brakk is no dwarf: only a sheet that selects what it has shows it.
+        assert_eq!(sheet(&world, &inspect(), entities[1]), None);
+        let named = Inspect {
+            select: vec!["Name".into()],
+            ..inspect()
+        };
+        let brakk = sheet(&world, &named, entities[1]).unwrap();
         assert_eq!(brakk[0].text, "Brakk");
         assert!(brakk[2].text.ends_with("gone"), "{:?}", brakk[2]);
         let ghost = *entities.last().unwrap();
         assert_eq!(sheet(&world, &inspect(), ghost), None);
-        let reader = Reader {
-            world: &world,
-            inspect: &inspect(),
-        };
+        let inspected = inspect();
+        let reader = Reader::new(&world, &inspected);
         assert_eq!(reader.name(Entity::NONE), "nobody");
         // Without links, nothing hangs from anything.
         let mut unlinked = inspect();
         unlinked.links.component = "Nowhere".into();
-        let reader = Reader {
-            world: &world,
-            inspect: &unlinked,
-        };
+        let reader = Reader::new(&world, &unlinked);
         assert!(reader.parts(entities[0].slot).is_empty());
     }
 
@@ -740,7 +1221,7 @@ mod tests {
             Line::heading("Vitals"),
             Line::text("Energy: 5"),
         ];
-        let panel = panel(&lines);
+        let (panel, _) = panel(&lines);
         assert_eq!(panel.title, "Dorna");
         assert_eq!(
             panel.items,
@@ -749,12 +1230,255 @@ mod tests {
                 Item::Text("Energy: 5".into())
             ]
         );
-        assert_eq!(super::panel(&[]).title, "");
+        assert_eq!(super::panel(&[]).0.title, "");
         let laid = antwika_gui::lay(&panel, (1000.0, 600.0), &mut antwika_gui::Scroll::default());
         let mut overlay = Overlay::default();
         paint(&mut overlay, &laid.paints);
         assert!(overlay.quads().len() > 10);
         // The gui lays text out in the overlay's own font.
         assert_eq!(antwika_gui::CELL, antwika_render_wgpu::overlay::CELL);
+    }
+
+    #[test]
+    #[allow(clippy::similar_names)]
+    fn where_a_thing_is_what_names_it_boards_and_the_bar() {
+        use antwika_render_wgpu::appearance::{Board, Order, Skip, Stat};
+        let (mut world, entities) = world();
+        let attached = world.component_id("Attached").unwrap();
+        let coin = world.component_id("Coin").unwrap();
+        let nothing = [Entity::NONE.to_words().to_vec(), vec![0]].concat();
+        let loose = world
+            .spawn(vec![(attached, nothing), (coin, vec![])])
+            .unwrap();
+        let section = |rows: Rows| Section {
+            title: "S".into(),
+            rows,
+        };
+        let talk = |fields: Vec<Field>| Rows::Refers {
+            component: "Talk".into(),
+            by: "by".into(),
+            fields,
+            newest: String::new(),
+            last: 1,
+            own: true,
+        };
+        let looked = Inspect {
+            select: vec!["Dwarf".into(), "Coin".into(), "Purse".into()],
+            sections: vec![
+                section(Rows::Holder),
+                section(talk(vec![field("said", &[], "")])),
+                section(talk(Vec::new())),
+                section(Rows::Inside),
+            ],
+            brief: vec![
+                Row {
+                    label: "is".into(),
+                    component: "Stat".into(),
+                    fields: vec![field("amount", &[], "")],
+                    kind: false,
+                },
+                // As bits: 5 is the first and third (D-152).
+                Row {
+                    label: "of".into(),
+                    component: "Stat".into(),
+                    fields: vec![Field {
+                        flags: true,
+                        ..field("amount", &["one", "two", "three"], "")
+                    }],
+                    kind: false,
+                },
+            ],
+            ..inspect()
+        };
+        let texts = |entity: Entity| -> Vec<String> {
+            sheet(&world, &looked, entity)
+                .unwrap()
+                .into_iter()
+                .filter(|line| !line.heading)
+                .map(|line| line.text)
+                .collect()
+        };
+        // A coin in the purse in Dorna's hand, one in the pouch it wears,
+        // and one lying loose.
+        assert_eq!(
+            texts(entities[5])[..3],
+            ["in purse", "held by hand", "part of Dorna"]
+        );
+        assert_eq!(texts(entities[8])[..2], ["in purse", "worn by Dorna"]);
+        assert_eq!(texts(loose)[0], "lying loose");
+        // What a purse holds, as its own sheet has it.
+        assert!(
+            texts(entities[4]).iter().any(|text| text.contains("coin")),
+            "{:?}",
+            texts(entities[4])
+        );
+        // Dorna lies nowhere; what it said last, by what names it.
+        let dorna = texts(entities[0]);
+        assert_eq!(dorna[0], "lying loose");
+        assert!(
+            dorna[1].starts_with('#') && dorna[1].ends_with(": 2"),
+            "{dorna:?}"
+        );
+        assert!(!dorna[2].contains(':'), "{dorna:?}");
+        // A glance; none at what is gone.
+        assert_eq!(
+            brief(&world, &looked, entities[0]),
+            vec!["Dorna", "is: 5", "of: one, three"]
+        );
+        assert!(brief(&world, &looked, *entities.last().unwrap()).is_empty());
+        // Where a thing is: where what holds it is; loose with no place,
+        // nowhere.
+        assert_eq!(
+            whereabouts(&world, &looked, "Position", entities[5]),
+            Some(((2.0, 3.0), 0))
+        );
+        assert_eq!(whereabouts(&world, &looked, "Position", loose), None);
+        assert!(pick_all(&world, &looked, "Nowhere", (2, 3), 0).is_empty());
+        // Boards: what was said, newest first, the greetings left out, as a
+        // clock; how each feels, strongest first, in words.
+        let said = Board {
+            title: "Said".into(),
+            key: "s".into(),
+            select: "Talk".into(),
+            columns: vec![Row {
+                label: String::new(),
+                component: "Talk".into(),
+                fields: vec![Field {
+                    clock: 1,
+                    ..field("said", &[], "")
+                }],
+                kind: false,
+            }],
+            own: false,
+            order: Some(Order::Newest("Talk".into(), "said".into())),
+            skip: vec![Skip {
+                component: "Talk".into(),
+                field: "topic".into(),
+                values: vec![0],
+            }],
+            last: 0,
+        };
+        let lines: Vec<String> = board(&world, &looked, &said)
+            .into_iter()
+            .map(|line| line.text)
+            .collect();
+        assert_eq!(lines, vec!["0:03", "0:02"]);
+        let felt = Board {
+            select: "Stat".into(),
+            columns: vec![Row {
+                label: String::new(),
+                component: "Stat".into(),
+                fields: vec![Field {
+                    bands: vec![(0, "high".into()), (-10, "low".into())],
+                    ..field("level", &[], "")
+                }],
+                kind: false,
+            }],
+            own: true,
+            order: Some(Order::Strongest("Stat".into(), "level".into())),
+            skip: Vec::new(),
+            last: 1,
+            ..said.clone()
+        };
+        let lines = board(&world, &looked, &felt);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "Dorna  low (-3)");
+        assert_eq!(lines[0].link, Some(entities[0]));
+        let unordered = Board {
+            order: None,
+            last: 0,
+            ..felt.clone()
+        };
+        assert_eq!(board(&world, &looked, &unordered).len(), 2);
+        let nowhere = Board {
+            select: "Nowhere".into(),
+            ..said
+        };
+        assert!(board(&world, &looked, &nowhere).is_empty());
+        // The bar: counts, a sum and a mean.
+        let stats = Inspect {
+            status: vec![
+                Stat::Count {
+                    label: "dwarves".into(),
+                    with: vec!["Dwarf".into()],
+                    without: Vec::new(),
+                },
+                Stat::Count {
+                    label: "nothing".into(),
+                    with: Vec::new(),
+                    without: Vec::new(),
+                },
+                Stat::Count {
+                    label: "loose coins".into(),
+                    with: vec!["Coin".into()],
+                    without: vec!["Stack".into()],
+                },
+                Stat::Sum {
+                    label: "coins".into(),
+                    component: "Stack".into(),
+                    field: "count".into(),
+                    only: Some(("kind".into(), 0)),
+                },
+                Stat::Sum {
+                    label: "all".into(),
+                    component: "Stack".into(),
+                    field: "count".into(),
+                    only: None,
+                },
+                Stat::Mean {
+                    label: "level".into(),
+                    component: "Stat".into(),
+                    field: "level".into(),
+                },
+            ],
+            ..looked.clone()
+        };
+        assert_eq!(
+            status(&world, &stats),
+            vec![
+                "dwarves 1",
+                "nothing 0",
+                "loose coins 4",
+                "coins 9",
+                "all 9",
+                "level -3"
+            ]
+        );
+        // What a player looks at: gone, nothing.
+        let camera = antwika_render_wgpu::camera::Camera {
+            center: (0.0, 0.0),
+            zoom: 16.0,
+        };
+        let mut ui = crate::ui::Ui::default();
+        ui.go(*entities.last().unwrap());
+        ui.overlay(
+            &world,
+            Some(&looked),
+            "Position",
+            &camera,
+            (200, 100),
+            0,
+            "",
+        );
+        assert_eq!(ui.picked(), None);
+        // A board with nothing to list says so.
+        let listing = Inspect {
+            boards: vec![Board {
+                select: "Nowhere".into(),
+                ..felt
+            }],
+            ..looked.clone()
+        };
+        ui.toggle(crate::ui::Open::Board(0));
+        ui.overlay(
+            &world,
+            Some(&listing),
+            "Position",
+            &camera,
+            (400, 300),
+            0,
+            "",
+        );
+        assert_eq!(ui.board_laid().map(|laid| laid.rows), Some(1));
     }
 }

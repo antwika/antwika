@@ -1,0 +1,4 @@
+// Who rents a room (D-169), on its door: the `tenant`, and the `rent` it
+// pays each payday, to the room's owner, the dwarf its door's Owner
+// names, or the colony.
+(name: "Lease", version: 1, fields: [(name: "tenant", kind: Entity), (name: "rent", kind: U32)])

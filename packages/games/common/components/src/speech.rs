@@ -9,3 +9,9 @@ pub const HELP: u32 = 2;
 pub const CHAT: u32 = 3;
 /// What the speaker feels about another body, `about`: its feeling.
 pub const GOSSIP: u32 = 4;
+/// A thing the speaker would sell, `about`, for so many coins, its
+/// feeling (D-139).
+pub const OFFER: u32 = 5;
+/// A kind the speaker would buy, `about` the kind's entity, for so many
+/// coins, its feeling (D-139).
+pub const WANT: u32 = 6;

@@ -86,6 +86,77 @@ pub struct Terrain {
     air_values: Vec<u32>,
     /// The least and greatest chunk coordinates, each axis on its own.
     extent: Option<(Spot, Spot)>,
+    /// All of it again, in an array of chunks, when there are chunks,
+    /// for what is asked of a tile most (D-136).
+    cells: Option<Cells>,
+}
+
+/// The most chunks [`Cells`] holds; ground farther flung is asked of
+/// the maps.
+const MOST_CELLS: i64 = 1 << 16;
+
+/// A chunk's rock, the solid things standing in it, its air and its
+/// stairs, a row of bits each, by row.
+#[derive(Clone, Copy, Debug, Default)]
+struct Cell {
+    chunk: bool,
+    rock: [u32; 16],
+    things: [u32; 16],
+    air: [u32; 16],
+    stairs: [u32; 16],
+}
+
+/// The box of chunks with anything in them, in an array: chunk by chunk
+/// along a row, row by row down a level, then level by level.
+#[derive(Clone, Debug, Default)]
+struct Cells {
+    low: Spot,
+    span: Spot,
+    cells: Vec<Cell>,
+}
+
+impl Cells {
+    /// Where the chunk `chunk` is in the array, if it is in the box.
+    fn index(&self, (cx, cy, z): Spot) -> Option<usize> {
+        let (x, y, z) = (
+            cx.checked_sub(self.low.0)?,
+            cy.checked_sub(self.low.1)?,
+            z.checked_sub(self.low.2)?,
+        );
+        let within = |at: i32, span: i32| (0..span).contains(&at);
+        if !(within(x, self.span.0) && within(y, self.span.1) && within(z, self.span.2)) {
+            return None;
+        }
+        let at = z
+            .checked_mul(self.span.1)?
+            .checked_add(y)?
+            .checked_mul(self.span.0)?
+            .checked_add(x)?;
+        usize::try_from(at).ok()
+    }
+
+    /// The cell of the chunk the tile `at` is in, if it is in the box.
+    fn of(&self, at: Spot) -> Option<&Cell> {
+        self.cells.get(self.index(chunk_of(at))?)
+    }
+
+    /// The cell of the chunk `chunk`, which is in the box.
+    fn cell(&mut self, chunk: Spot) -> &mut Cell {
+        let at = self.index(chunk).unwrap_or(usize::MAX);
+        &mut self.cells[at]
+    }
+}
+
+/// Whether the bit of `at` is set in `rows`.
+fn bit(rows: &[u32; 16], at: Spot) -> bool {
+    let (row, column) = inside(at);
+    rows[row] >> column & 1 == 1
+}
+
+/// Sets the bit of `at` in `rows`.
+fn set_bit(rows: &mut [u32; 16], at: Spot) {
+    let (row, column) = inside(at);
+    rows[row] |= 1 << column;
 }
 
 /// Where the ground ends.
@@ -227,7 +298,81 @@ impl Terrain {
         let moved = |chunk: &&Spot| self.by_chunk.get(chunk) != by_chunk.get(chunk);
         dirty.extend(self.by_chunk.keys().chain(by_chunk.keys()).filter(moved));
         (self.things, self.stairs, self.by_chunk) = (things, stairs, by_chunk);
+        self.index();
         dirty
+    }
+
+    /// Puts all of it in [`Cells`] anew, when there are chunks and the
+    /// box of them is not too big.
+    fn index(&mut self) {
+        let things = self
+            .things
+            .iter()
+            .chain(&self.stairs)
+            .map(|&at| chunk_of(at));
+        let spots = self
+            .chunks
+            .keys()
+            .chain(self.air.keys())
+            .copied()
+            .chain(things);
+        let extent = spots.fold(None, |extent: Option<(Spot, Spot)>, (x, y, z)| {
+            let ((lx, ly, lz), (hx, hy, hz)) = extent.unwrap_or(((x, y, z), (x, y, z)));
+            Some((
+                (lx.min(x), ly.min(y), lz.min(z)),
+                (hx.max(x), hy.max(y), hz.max(z)),
+            ))
+        });
+        let span = |low: i32, high: i32| {
+            i64::from(high)
+                .saturating_sub(i64::from(low))
+                .saturating_add(1)
+        };
+        let boxed = extent
+            .filter(|_| matches!(self.edge, Edge::Chunks))
+            .and_then(|(low, high)| {
+                let spans = [
+                    span(low.0, high.0),
+                    span(low.1, high.1),
+                    span(low.2, high.2),
+                ];
+                let count = spans
+                    .iter()
+                    .fold(1_i64, |count, &span| count.saturating_mul(span));
+                let [x, y, z] = spans.map(|span| i32::try_from(span).unwrap_or(i32::MAX));
+                let count = usize::try_from(count)
+                    .ok()
+                    .filter(|_| count <= MOST_CELLS)?;
+                Some(Cells {
+                    low,
+                    span: (x, y, z),
+                    cells: vec![Cell::default(); count],
+                })
+            });
+        self.cells = boxed.map(|mut cells| {
+            for (&chunk, &(rows, _)) in &self.chunks {
+                let cell = cells.cell(chunk);
+                (cell.chunk, cell.rock) = (true, rows);
+            }
+            for (&chunk, &rows) in &self.air {
+                cells.cell(chunk).air = rows;
+            }
+            for &at in &self.things {
+                set_bit(&mut cells.cell(chunk_of(at)).things, at);
+            }
+            for &at in &self.stairs {
+                set_bit(&mut cells.cell(chunk_of(at)).stairs, at);
+            }
+            cells
+        });
+    }
+
+    /// Whether `at` is a stair's tile.
+    fn stair(&self, at: Spot) -> bool {
+        match &self.cells {
+            Some(cells) => cells.of(at).is_some_and(|cell| bit(&cell.stairs, at)),
+            None => self.stairs.contains(&at),
+        }
     }
 
     /// Whether there are chunks at all.
@@ -254,6 +399,11 @@ impl Terrain {
     /// all; without chunks, outside the bounds, if there are any.
     #[must_use]
     pub fn rock(&self, at: Spot) -> bool {
+        if let Some(cells) = &self.cells {
+            return cells
+                .of(at)
+                .is_none_or(|cell| !cell.chunk || bit(&cell.rock, at));
+        }
         match self.edge {
             Edge::Endless => false,
             Edge::Bounds(w, h) => !((0..w).contains(&at.0) && (0..h).contains(&at.1)),
@@ -269,7 +419,12 @@ impl Terrain {
     /// Whether a body can be on `at`: no rock, and no solid thing.
     #[must_use]
     pub fn open(&self, at: Spot) -> bool {
-        !self.rock(at) && !self.things.contains(&at)
+        match &self.cells {
+            Some(cells) => cells
+                .of(at)
+                .is_some_and(|cell| cell.chunk && !bit(&cell.rock, at) && !bit(&cell.things, at)),
+            None => !self.rock(at) && !self.things.contains(&at),
+        }
     }
 
     /// Brings the air kept from an earlier tick up to the Air column
@@ -303,6 +458,7 @@ impl Terrain {
         }
         self.air_values.clear();
         self.air_values.extend_from_slice(air.values);
+        self.index();
         dirty
     }
 
@@ -310,10 +466,12 @@ impl Terrain {
     /// it to the level below (D-88).
     #[must_use]
     pub fn air(&self, at: Spot) -> bool {
-        let (row, column) = inside(at);
+        if let Some(cells) = &self.cells {
+            return cells.of(at).is_some_and(|cell| bit(&cell.air, at));
+        }
         self.air
             .get(&chunk_of(at))
-            .is_some_and(|rows| rows[row] >> column & 1 == 1)
+            .is_some_and(|rows| bit(rows, at))
     }
 
     /// Whether a body moving by `gait` can stop on `at`: on foot, an
@@ -373,11 +531,11 @@ impl Terrain {
         let below = (x, y, z.saturating_add(1));
         let above = (x, y, z.saturating_sub(1));
         let wings = gait == FLY;
-        let down = self.stairs.contains(&at) || (wings && self.air(at));
+        let down = self.stair(at) || (wings && self.air(at));
         if down && self.passable(below, gait) {
             steps.push((below, STRAIGHT));
         }
-        let up = self.stairs.contains(&above) || (wings && self.air(above));
+        let up = self.stair(above) || (wings && self.air(above));
         if up && self.passable(above, gait) {
             steps.push((above, STRAIGHT));
         }
@@ -547,6 +705,37 @@ mod tests {
             None,
         );
         assert!(endless.open((-40, 900, 3)));
+    }
+
+    #[test]
+    fn ground_flung_too_far_for_one_array_is_asked_of_the_maps() {
+        // Rock at (5, 3) in a chunk at (0, 0), and another chunk far off.
+        let chunk = |cx, cy| {
+            let mut words = Chunk {
+                cx,
+                cy,
+                ..Chunk::default()
+            }
+            .to_words();
+            words[ROWS + 3] = 1 << 5;
+            words
+        };
+        let chunks = column(
+            Chunk::WORDS as u32,
+            &[(0, chunk(0, 0)), (1, chunk(300, 300))],
+        );
+        let empty = SparseSet::new(1);
+        let ground = Terrain::new(chunks.view(), &[], empty.view(), empty.view(), &[], None);
+        assert!(ground.cells.is_none());
+        assert!(ground.rock((5, 3, 0)) && !ground.rock((4, 3, 0)) && ground.rock((20, 0, 0)));
+        assert!(ground.open((4, 3, 0)) && !ground.air((4, 3, 0)));
+        // Air at (4, 3).
+        let mut ground = ground;
+        let mut air = Air::default().to_words();
+        air[AIR_ROWS + 3] = 1 << 4;
+        ground.refresh_air(column(Air::WORDS as u32, &[(2, air)]).view());
+        assert!(ground.cells.is_none());
+        assert!(ground.air((4, 3, 0)) && !ground.air((5, 3, 0)));
     }
 
     #[test]

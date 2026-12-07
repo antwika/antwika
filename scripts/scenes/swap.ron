@@ -1,0 +1,15 @@
+// A mason by its bench and a smith in a hall, with the colony's whole
+// catalogue (D-140, D-141).
+(
+    about: "A mason by its bench and a smith in a hall, with the colony's whole catalogue.",
+    map: [
+        "W.....",
+        "......",
+        "......",
+        "d....d",
+        "......",
+    ],
+    dwarves: [(role: "mason"), (role: "smith")],
+    workshops: [2],
+    catalogue: "all",
+)

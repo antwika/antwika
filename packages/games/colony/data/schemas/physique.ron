@@ -1,0 +1,19 @@
+// What a creature's body holds (D-158), as `data/creatures` say, on an
+// entity of its own beside its Anatomy, for the colony to make newcomers
+// by: each amount as a newcomer fills to from the earth, and the most.
+// The body itself, its `energy` and `water` and its `rest`, and the
+// ticks between a point of water it `sweat`s; each part's `health`, its
+// `part_energy` and `part_water`, and the ticks between a point of
+// energy it burns, `burn`, and of water it sweats, `part_sweat`; the
+// most a `stomach` holds of what it eats; and the energy its `fat`
+// stores.
+(name: "Physique", version: 1, fields: [
+    (name: "energy", kind: U32), (name: "most_energy", kind: U32),
+    (name: "water", kind: U32), (name: "most_water", kind: U32),
+    (name: "rest", kind: U32), (name: "most_rest", kind: U32), (name: "sweat", kind: U32),
+    (name: "health", kind: U32),
+    (name: "part_energy", kind: U32), (name: "part_most_energy", kind: U32),
+    (name: "part_water", kind: U32), (name: "part_most_water", kind: U32),
+    (name: "burn", kind: U32), (name: "part_sweat", kind: U32),
+    (name: "stomach", kind: U32), (name: "fat", kind: U32), (name: "most_fat", kind: U32),
+])

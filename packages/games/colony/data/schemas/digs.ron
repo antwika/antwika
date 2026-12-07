@@ -1,0 +1,4 @@
+// A kind of thing a dwarf mines with (D-109): a pick, digging `speed`
+// hundredths of a tile's worth a tick of what a plain pick does
+// (D-114), on the kind's entity in the colony's catalogue.
+(name: "Digs", version: 1, fields: [(name: "speed", kind: U32)])

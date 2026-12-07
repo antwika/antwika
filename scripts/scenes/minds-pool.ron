@@ -1,0 +1,9 @@
+// Two dwarves side by side, digging, a pool two tiles off.
+(
+    about: "Two dwarves side by side, digging, a pool two tiles off.",
+    map: [
+        "######",
+        "#w.dd#",
+        "######",
+    ],
+)

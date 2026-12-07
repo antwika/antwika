@@ -1,0 +1,40 @@
+// A cave goat's body (D-157), as a dwarf's is in `dwarf.ron`: four legs
+// on a broad torso, a head with jaws that take what it grazes, as a
+// hand would, and a mouth; it carries nothing.
+(
+    pieces: [
+        (name: "torso", on: "body", limb: "chest", brawn: 6000),
+        (name: "neck", on: "torso", limb: "neck"),
+        (name: "heart", on: "torso", organ: "heart"),
+        (name: "belly", on: "torso", limb: "belly"),
+        (name: "leg-0", on: "torso", limb: "thigh", brawn: 1500),
+        (name: "leg-1", on: "torso", limb: "thigh", brawn: 1500),
+        (name: "leg-2", on: "belly", limb: "thigh", brawn: 1500),
+        (name: "leg-3", on: "belly", limb: "thigh", brawn: 1500),
+        (name: "head", on: "neck", limb: "head", organ: "head"),
+        (name: "stomach", on: "belly", organ: "stomach"),
+        (name: "belly-fat", on: "belly", is: "fat"),
+        (name: "foot-0", on: "leg-0", organ: "foot"),
+        (name: "foot-1", on: "leg-1", organ: "foot"),
+        (name: "foot-2", on: "leg-2", organ: "foot"),
+        (name: "foot-3", on: "leg-3", organ: "foot"),
+        (name: "mouth", on: "head", organ: "mouth"),
+        (name: "jaws", on: "head", organ: "hand"),
+        (name: "eye", on: "head", organ: "eye"),
+        (name: "eye-1", on: "head", organ: "eye"),
+        (name: "ear", on: "head", organ: "ear"),
+        (name: "ear-1", on: "head", organ: "ear"),
+    ],
+    // What its body holds (D-158), each amount as (fed, most): fed, as
+    // a newcomer fills to from the earth, and the most it holds. The body
+    // itself, its energy, water and rest, and the ticks between a point
+    // of water it sweats; each part, its health, energy and water, and
+    // the ticks between a point of the one it burns and of the other it
+    // sweats; the most its stomach holds of what it eats; and its fat.
+    holds: (
+        body: (energy: (2400, 3000), water: (2000, 2400), rest: (2600, 3000), sweat: 1),
+        part: (health: 50, energy: (50, 60), water: (40, 50), burn: 42, sweat: 60),
+        stomach: 3000,
+        fat: (300, 1000),
+    ),
+)

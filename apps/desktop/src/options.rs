@@ -24,6 +24,14 @@ pub struct Options {
     pub center: Option<(f32, f32)>,
     /// Close the window after this many frames, for smoke tests.
     pub frames: Option<u64>,
+    /// The level the screenshot shows.
+    pub level: i32,
+    /// The tile whose first thing the screenshot shows the sheet of.
+    pub pick: Option<(i32, i32)>,
+    /// The key of the board, or help, the screenshot shows open.
+    pub open: Option<String>,
+    /// Where the screenshot's pointer is, a glance at what is under it.
+    pub hover: Option<(f32, f32)>,
 }
 
 impl Options {
@@ -44,6 +52,10 @@ impl Options {
             zoom: None,
             center: None,
             frames: None,
+            level: 0,
+            pick: None,
+            open: None,
+            hover: None,
         };
         let mut args = args.iter();
         while let Some(flag) = args.next() {
@@ -63,6 +75,13 @@ impl Options {
                 "--frames" => options.frames = Some(value.parse().map_err(|_| bad())?),
                 "--zoom" => options.zoom = Some(value.parse().map_err(|_| bad())?),
                 "--center" => options.center = Some(pair(',')?),
+                "--level" => options.level = value.parse().map_err(|_| bad())?,
+                "--pick" => {
+                    let (x, y) = pair(',')?;
+                    options.pick = Some((x as i32, y as i32));
+                }
+                "--open" => options.open = Some(value.clone()),
+                "--hover" => options.hover = Some(pair(',')?),
                 "--size" => {
                     let (width, height) = value.split_once('x').ok_or_else(bad)?;
                     options.size = (
@@ -108,8 +127,19 @@ mod tests {
             "1,-2",
             "--frames",
             "3",
+            "--level",
+            "1",
+            "--pick",
+            "4,5",
+            "--open",
+            "r",
+            "--hover",
+            "10,20",
         ])
         .unwrap();
+        assert_eq!((options.level, options.pick), (1, Some((4, 5))));
+        assert_eq!(options.open.as_deref(), Some("r"));
+        assert_eq!(options.hover, Some((10.0, 20.0)));
         assert_eq!(options.composition.as_deref(), Some("c"));
         assert_eq!(options.plugins.as_deref(), Some("p"));
         assert_eq!(options.engine.as_deref(), Some("e"));

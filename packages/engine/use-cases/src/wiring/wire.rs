@@ -1,6 +1,6 @@
 //! Checks the wiring rules and builds a schedule.
 
-use super::schedule::DEFAULT_MIN_CHUNK;
+use super::schedule::{DEFAULT_MIN_CHUNK, DEFAULT_PARALLEL_FROM};
 use super::{Schedule, ScheduledSystem, WiringError};
 use antwika_domain::schema::ComponentSchema;
 use antwika_domain::system_config::Placement;
@@ -80,5 +80,6 @@ pub fn wire(world: &World, loaded: &[Arc<dyn System>]) -> Result<Schedule, Wirin
         systems,
         schemas: world.schemas().to_vec(),
         min_chunk: DEFAULT_MIN_CHUNK,
+        parallel_from: DEFAULT_PARALLEL_FROM,
     })
 }

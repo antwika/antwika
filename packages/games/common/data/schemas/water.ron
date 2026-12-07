@@ -1,4 +1,7 @@
 // Water a thing holds: `amount` of at most `most` (D-80). Water is
 // conserved like energy (D-79): bodies, pools and the earth's
-// groundwater pass it between them, and only the water system moves it.
+// groundwater pass it between them, and puddles on the floor, wet feet
+// and the mops that soak it up (D-216 to D-219); only the water system
+// moves it. A puddle's `most` is nothing: water poured onto the floor is
+// never short of room.
 (name: "Water", version: 1, fields: [(name: "amount", kind: U32, conserved: true), (name: "most", kind: U32)])

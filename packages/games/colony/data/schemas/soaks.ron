@@ -1,0 +1,6 @@
+// What a kind of thing soaks up (D-218, D-219), on the kind's entity in
+// the colony's catalogue: the most `water` one holds; worn on the feet,
+// how much better than bare feet it `grip`s, in thousandths, a Sole;
+// and whether it `mops` a floor, a mop, sent to drink up a puddle and
+// to pour itself out where it is wrung.
+(name: "Soaks", version: 1, fields: [(name: "water", kind: U32), (name: "grip", kind: U32), (name: "mops", kind: Bool)])

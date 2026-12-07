@@ -1,0 +1,11 @@
+// A dwarf with no energy left, a ripe mushroom by it, and another dwarf
+// a few tiles off.
+(
+    about: "A dwarf with no energy left, a ripe mushroom by it, and another dwarf a few tiles off.",
+    map: [
+        "#######",
+        "#dm..d#",
+        "#######",
+    ],
+    dwarves: [(needs: (0, 3000, 0)), (needs: (0, 0, 0))],
+)

@@ -1,0 +1,5 @@
+// A thing that draws water from the earth once, at most `rate` a tick,
+// until it is full, and then never again, `done` (D-153): a brewed drink
+// as it is made, a fruit as it ripens. Drunk or eaten, it is not filled
+// again, as a pool that Seeps is.
+(name: "Fill", version: 1, fields: [(name: "rate", kind: U32), (name: "done", kind: Bool)])

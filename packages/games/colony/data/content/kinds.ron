@@ -1,0 +1,665 @@
+// The colony's kinds of things (D-109, D-127, D-137), each numbered by its
+// place here: what one weighs, in grams, whether they stack, and what the
+// kind does, each a component on the kind's entity in the world: `digs`,
+// how fast a pick of it digs (D-114); `edible`, the energy food of it
+// holds and how fast it grows (D-79); `rots`, the ticks between points
+// it rots once picked (D-113); `worth`, the coins the trader pays
+// (D-121); `cheer`, how it lifts the mood of whoever eats it (D-120);
+// `bed`, whether one lying loose is a bed (D-122); `tool`, the workshop
+// it serves and the pace it works at there, in hundredths of bare hands';
+// `decor`, how much one lying where a dwarf sees it lifts its mood;
+// `sprouts`, the odds it sprouts on open floor, as a crop (D-137); and,
+// for a pick or a tool, the ticks of work it `lasts`, the `scrap` it
+// leaves worn through, if any, and what it is mended with, if it can be
+// (D-142), and, for a pick, what it is ground on at the forge to be
+// sharpened as new, adding no metal, a plain stone worn away by it
+// (`sharpen`, D-195, D-203), or, for a
+// part, the life it wears by being taken out of a thing (D-163), each part's 1,000, a part's never stacking, so that
+// each is worn alone; and, to pass the time with, how, `alone`, `together` or
+// `played`, and the joy it gives (D-143); to wear, `garb`, where on
+// its body, of the minds' vocabulary's `worn_on`, and how much wearing
+// it lifts its wearer's mood a tick, its finery (D-166); to keep things
+// in, `holds`, how many, and whether it locks, made with a lock
+// (D-167); and, for what soaks water up, `soaks`: the most it holds,
+// worn on the feet how much better than bare feet it grips, in
+// thousandths, and whether it mops a floor (D-218, D-219). `tile`
+// is how it is drawn, or `look`, the shape and colours its tile is drawn
+// in, and `label` what a sheet calls it, if not its name.
+//
+// The first twenty are the colony's first catalogue, which its code
+// names by number; the rest come after, by what they are made of and
+// for, every one made by a recipe, dug, or grown.
+(
+    kinds: [
+        (name: "coin", weight: 10, stacks: true, label: "coins"),
+        // Made, and kept to carry coins in, rather than one's pack (D-174).
+        (name: "purse", weight: 100, holds: (1000, false), worth: 2),
+        (name: "pick", weight: 2500, digs: 100, lasts: 1200, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], sharpen: [("stone", 1)], tile: "mining-pick"),
+        // A mushroom rots once picked; a meal keeps (D-113).
+        (name: "mushroom", weight: 150, edible: (energy: 800, grow: 4), rots: 10, sprouts: 40),
+        (name: "meal", weight: 500, edible: (energy: 1200, grow: 6)),
+        (name: "key", weight: 20),
+        (name: "stone", weight: 2000, stacks: true, tile: "stone-lump"),
+        (name: "ore", weight: 2500, stacks: true, tile: "ore-lump", label: "gold ore"),
+        (name: "waterskin", weight: 200),
+        (name: "steel-pick", weight: 2000, digs: 150, lasts: 2400, scrap: ("steel-scrap", 2), mend: [("steel-bar", 1)], sharpen: [("stone", 1)], label: "steel pick"),
+        (name: "backpack", weight: 800),
+        (name: "steel-bar", weight: 1000, stacks: true, label: "steel bars"),
+        (name: "stone-block", weight: 1800, stacks: true, label: "stone blocks"),
+        (name: "stool", weight: 3000),
+        // Now and then a gem in the rock, which the jeweller cuts and the
+        // trader buys (D-121).
+        (name: "rough-gem", weight: 60, stacks: true, label: "rough quartz"),
+        (name: "cut-gem", weight: 40, stacks: true, worth: 8, label: "cut quartz"),
+        // A roast and an ale keep the energy of the mushroom they are made
+        // of and grow to their own; neither rots, and ale cheers (D-120).
+        (name: "roast", weight: 400, edible: (energy: 1200, grow: 6), cheer: 60),
+        (name: "ale", weight: 500, edible: (energy: 800, grow: 4), drink: 600, cheer: 300),
+        // A stone bed a dwarf sets down is a bed where it lies (D-122).
+        (name: "stone-bed", weight: 3000, bed: true, offers: "beds", label: "stone bed"),
+        // A belt worn to hang a hand tool from, so that the hand is free
+        // without the tool put down (D-151).
+        (name: "leather-belt", weight: 300, worth: 2, look: ("belt", (150, 100, 60), (210, 180, 90))),
+
+        // ---- The rock of the three levels (D-137) ----
+        // Stones a mined tile leaves, by the stratum it lies in: the upper
+        // level's soft sediments, the cave's hard rock, and the deep
+        // level's dark and fine stone.
+        (name: "limestone", weight: 2100, stacks: true, look: ("lump", (200, 195, 170), (170, 165, 140))),
+        (name: "sandstone", weight: 1900, stacks: true, look: ("lump", (205, 170, 120), (180, 140, 95))),
+        (name: "chalk", weight: 1500, stacks: true, look: ("lump", (240, 240, 230), (210, 210, 200))),
+        (name: "clay", weight: 1800, stacks: true, look: ("lump", (170, 110, 80), (140, 85, 60))),
+        (name: "rock-salt", weight: 1600, stacks: true, look: ("gem-rough", (235, 220, 220), (200, 170, 175))),
+        (name: "shale", weight: 2000, stacks: true, look: ("slab", (110, 100, 90), (85, 78, 70))),
+        (name: "granite", weight: 2300, stacks: true, look: ("lump", (165, 150, 150), (110, 95, 100))),
+        (name: "slate", weight: 2100, stacks: true, look: ("slab", (85, 95, 105), (65, 72, 82))),
+        (name: "soapstone", weight: 1900, stacks: true, look: ("lump", (150, 165, 150), (125, 140, 125))),
+        (name: "gneiss", weight: 2300, stacks: true, look: ("lump", (140, 130, 125), (175, 170, 165))),
+        (name: "basalt", weight: 2500, stacks: true, look: ("lump", (60, 60, 65), (40, 40, 45))),
+        (name: "marble", weight: 2400, stacks: true, look: ("lump", (230, 228, 220), (180, 180, 190))),
+        (name: "obsidian", weight: 1700, stacks: true, look: ("gem-rough", (35, 25, 45), (90, 70, 120))),
+        (name: "brimstone", weight: 1500, stacks: true, look: ("lump", (220, 200, 60), (180, 160, 40))),
+
+        // Ore lumps a tile of a lode leaves besides its gold, by the
+        // stratum, and the coal the forges burn.
+        (name: "copper-ore", weight: 2500, stacks: true, look: ("lump", (120, 108, 96), (60, 170, 120))),
+        (name: "tin-ore", weight: 2500, stacks: true, look: ("lump", (120, 108, 96), (200, 205, 210))),
+        (name: "iron-ore", weight: 2700, stacks: true, look: ("lump", (120, 90, 80), (170, 70, 50))),
+        (name: "lead-ore", weight: 3000, stacks: true, look: ("lump", (110, 110, 118), (150, 150, 165))),
+        (name: "zinc-ore", weight: 2400, stacks: true, look: ("lump", (120, 108, 96), (175, 185, 190))),
+        (name: "silver-ore", weight: 2600, stacks: true, look: ("lump", (100, 95, 95), (230, 235, 245))),
+        (name: "nickel-ore", weight: 2600, stacks: true, look: ("lump", (110, 115, 100), (185, 190, 170))),
+        (name: "deepsilver-ore", weight: 2200, stacks: true, look: ("lump", (60, 70, 90), (150, 210, 245))),
+        (name: "azurite", weight: 2000, stacks: true, look: ("gem-rough", (40, 80, 180), (90, 140, 230))),
+        (name: "coal", weight: 1200, stacks: true, look: ("lump", (35, 35, 38), (70, 70, 75))),
+
+        // Rough gems now and then in the rock, by the stratum.
+        (name: "rough-garnet", weight: 60, stacks: true, look: ("gem-rough", (150, 30, 40), (100, 20, 30))),
+        (name: "rough-amethyst", weight: 60, stacks: true, look: ("gem-rough", (150, 90, 190), (110, 60, 140))),
+        (name: "rough-topaz", weight: 60, stacks: true, look: ("gem-rough", (240, 180, 60), (190, 130, 40))),
+        (name: "rough-moonstone", weight: 60, stacks: true, look: ("gem-rough", (200, 210, 230), (160, 170, 200))),
+        (name: "rough-emerald", weight: 60, stacks: true, look: ("gem-rough", (40, 170, 90), (25, 120, 60))),
+        (name: "rough-ruby", weight: 60, stacks: true, look: ("gem-rough", (210, 30, 50), (150, 20, 35))),
+        (name: "rough-sapphire", weight: 60, stacks: true, look: ("gem-rough", (40, 80, 200), (25, 50, 150))),
+        (name: "rough-diamond", weight: 50, stacks: true, look: ("gem-rough", (225, 240, 250), (170, 190, 210))),
+        (name: "rough-opal", weight: 60, stacks: true, look: ("gem-rough", (210, 220, 230), (200, 120, 200))),
+        (name: "rough-onyx", weight: 70, stacks: true, look: ("gem-rough", (40, 38, 45), (120, 115, 125))),
+        (name: "rough-jade", weight: 80, stacks: true, look: ("gem-rough", (90, 170, 120), (60, 130, 90))),
+        (name: "amber-lump", weight: 40, stacks: true, look: ("gem-rough", (220, 140, 40), (170, 90, 20))),
+        (name: "jet-lump", weight: 40, stacks: true, look: ("gem-rough", (25, 25, 30), (70, 70, 85))),
+
+        // ---- The crops of the cave (D-137) ----
+        // Food that sprouts on open floor.
+        (name: "bluecap", weight: 140, edible: (energy: 600, grow: 4), rots: 12, cheer: 40, sprouts: 8, look: ("cap", (60, 90, 200), (220, 220, 230))),
+        (name: "puffball", weight: 300, edible: (energy: 900, grow: 5), rots: 8, sprouts: 6, look: ("cap", (235, 230, 215), (200, 195, 180))),
+        (name: "rootbulb", weight: 400, edible: (energy: 1000, grow: 5), sprouts: 6, look: ("root", (170, 130, 90), (110, 150, 70))),
+        (name: "dusk-barley", weight: 100, edible: (energy: 300, grow: 2), sprouts: 8, look: ("grain", (200, 180, 110), (150, 130, 70))),
+        (name: "sweetcap", weight: 150, edible: (energy: 500, grow: 4), rots: 10, cheer: 80, sprouts: 5, look: ("cap", (230, 150, 170), (250, 220, 230))),
+        (name: "inkcap", weight: 120, edible: (energy: 300, grow: 3), rots: 6, sprouts: 5, look: ("cap", (50, 45, 55), (200, 200, 205))),
+        (name: "lampnut", weight: 80, edible: (energy: 400, grow: 3), sprouts: 4, look: ("root", (150, 110, 60), (230, 210, 120))),
+        (name: "bitterleaf", weight: 30, edible: (energy: 100, grow: 1), rots: 20, sprouts: 5, look: ("leaf", (70, 120, 60), (40, 80, 40))),
+        (name: "emberroot", weight: 60, edible: (energy: 200, grow: 2), sprouts: 4, look: ("root", (200, 70, 40), (240, 140, 60))),
+        // Crops that are not food: wood, fibre, hide, light and dye.
+        (name: "fungus-stalk", weight: 6000, sprouts: 8, label: "stalk", look: ("log", (200, 190, 160), (150, 140, 110))),
+        (name: "spinner-moss", weight: 200, stacks: true, sprouts: 8, look: ("tuft", (170, 190, 140), (230, 235, 210))),
+        (name: "hide-fungus", weight: 800, sprouts: 5, look: ("cap", (150, 110, 70), (110, 80, 50))),
+        (name: "glowmoss", weight: 100, stacks: true, sprouts: 4, look: ("tuft", (90, 220, 170), (200, 255, 230))),
+        (name: "gold-lichen", weight: 80, stacks: true, sprouts: 5, look: ("tuft", (220, 190, 50), (160, 140, 30))),
+
+        // ---- Stone worked (D-137) ----
+        // Dressed blocks of the fine stones, for furniture and sculpture;
+        // the mason squares them, the sculptor carves them.
+        (name: "granite-block", weight: 2000, stacks: true, look: ("block", (165, 150, 150), (120, 105, 110))),
+        (name: "limestone-block", weight: 1800, stacks: true, look: ("block", (200, 195, 170), (160, 155, 130))),
+        (name: "sandstone-block", weight: 1700, stacks: true, look: ("block", (205, 170, 120), (170, 135, 90))),
+        (name: "marble-block", weight: 2100, stacks: true, look: ("block", (230, 228, 220), (190, 190, 200))),
+        (name: "basalt-block", weight: 2200, stacks: true, look: ("block", (70, 70, 75), (45, 45, 50))),
+        (name: "soapstone-block", weight: 1700, stacks: true, look: ("block", (150, 165, 150), (115, 130, 115))),
+        (name: "gneiss-block", weight: 2000, stacks: true, look: ("block", (140, 130, 125), (180, 175, 170))),
+        (name: "obsidian-block", weight: 1500, stacks: true, look: ("block", (35, 25, 45), (100, 80, 130))),
+        (name: "slate-tile", weight: 600, stacks: true, look: ("slab", (85, 95, 105), (120, 130, 140))),
+        (name: "marble-slab", weight: 1500, stacks: true, look: ("slab", (230, 228, 220), (200, 200, 210))),
+        (name: "obsidian-blade", weight: 150, stacks: true, look: ("knife", (35, 25, 45), (110, 90, 140))),
+        // Powders the millstone grinds, and what is burnt of them.
+        (name: "sand", weight: 1000, stacks: true, look: ("powder", (220, 195, 140), (190, 165, 110))),
+        (name: "salt", weight: 200, stacks: true, look: ("powder", (245, 245, 245), (210, 210, 215))),
+        (name: "whiting", weight: 400, stacks: true, look: ("powder", (250, 250, 245), (220, 220, 215))),
+        (name: "sulfur", weight: 300, stacks: true, look: ("powder", (230, 210, 60), (190, 170, 40))),
+        (name: "quicklime", weight: 900, stacks: true, look: ("powder", (235, 235, 225), (200, 200, 190))),
+        (name: "mortar", weight: 1200, stacks: true, look: ("powder", (180, 175, 165), (140, 135, 125))),
+        (name: "ash", weight: 300, stacks: true, look: ("powder", (150, 150, 150), (110, 110, 110))),
+        (name: "charcoal", weight: 500, stacks: true, look: ("lump", (30, 30, 30), (90, 80, 70))),
+        // Pigments, for glazes, paint, ink and glass.
+        (name: "red-ochre", weight: 300, stacks: true, look: ("powder", (180, 60, 40), (140, 40, 30))),
+        (name: "blue-pigment", weight: 300, stacks: true, look: ("powder", (40, 80, 200), (25, 55, 150))),
+        (name: "green-pigment", weight: 300, stacks: true, look: ("powder", (60, 170, 110), (35, 120, 75))),
+        (name: "black-pigment", weight: 300, stacks: true, look: ("powder", (30, 30, 35), (70, 70, 80))),
+        (name: "yellow-pigment", weight: 300, stacks: true, look: ("powder", (235, 200, 50), (190, 150, 30))),
+        (name: "gem-dust", weight: 50, stacks: true, look: ("powder", (220, 200, 230), (170, 150, 200))),
+
+        // ---- Metal (D-137) ----
+        // Bars the smelter makes from ore and fuel, and alloys of them.
+        (name: "copper-bar", weight: 1000, stacks: true, worth: 1, look: ("bar", (200, 120, 70), (235, 170, 120))),
+        (name: "tin-bar", weight: 900, stacks: true, worth: 1, look: ("bar", (190, 195, 200), (225, 230, 235))),
+        (name: "bronze-bar", weight: 1000, stacks: true, worth: 2, look: ("bar", (190, 140, 70), (225, 185, 110))),
+        (name: "iron-bar", weight: 1100, stacks: true, worth: 1, look: ("bar", (120, 120, 125), (165, 165, 170))),
+        (name: "lead-bar", weight: 1500, stacks: true, look: ("bar", (100, 105, 115), (140, 145, 155))),
+        (name: "zinc-bar", weight: 900, stacks: true, look: ("bar", (170, 180, 185), (205, 212, 215))),
+        (name: "brass-bar", weight: 1000, stacks: true, worth: 2, look: ("bar", (210, 180, 90), (240, 215, 130))),
+        (name: "nickel-bar", weight: 1100, stacks: true, worth: 2, look: ("bar", (180, 185, 175), (215, 220, 210))),
+        (name: "pewter-bar", weight: 1200, stacks: true, worth: 1, look: ("bar", (150, 155, 160), (190, 195, 200))),
+        (name: "silver-bar", weight: 1200, stacks: true, worth: 5, look: ("bar", (220, 225, 235), (250, 250, 255))),
+        (name: "gold-bar", weight: 1500, stacks: true, worth: 12, look: ("bar", (235, 195, 70), (255, 230, 140))),
+        (name: "electrum-bar", weight: 1300, stacks: true, worth: 9, look: ("bar", (225, 215, 150), (250, 240, 190))),
+        (name: "bright-steel-bar", weight: 1000, stacks: true, worth: 4, look: ("bar", (200, 215, 230), (240, 248, 255))),
+        (name: "deepsilver-bar", weight: 700, stacks: true, worth: 15, look: ("bar", (150, 200, 235), (210, 240, 255))),
+        // Metal drawn, beaten and cast into parts.
+        (name: "copper-wire", weight: 200, stacks: true, look: ("wire", (200, 120, 70), (235, 170, 120))),
+        (name: "silver-wire", weight: 200, stacks: true, look: ("wire", (220, 225, 235), (250, 250, 255))),
+        (name: "gold-wire", weight: 200, stacks: true, look: ("wire", (235, 195, 70), (255, 230, 140))),
+        (name: "brass-wire", weight: 200, stacks: true, look: ("wire", (210, 180, 90), (240, 215, 130))),
+        (name: "copper-sheet", weight: 800, stacks: true, look: ("sheet", (200, 120, 70), (235, 170, 120))),
+        (name: "tin-sheet", weight: 700, stacks: true, look: ("sheet", (190, 195, 200), (225, 230, 235))),
+        (name: "silver-sheet", weight: 900, stacks: true, look: ("sheet", (220, 225, 235), (250, 250, 255))),
+        (name: "gold-leaf", weight: 20, stacks: true, worth: 2, look: ("sheet", (235, 195, 70), (255, 230, 140))),
+        (name: "iron-nails", weight: 100, stacks: true, look: ("nails", (120, 120, 125), (165, 165, 170))),
+        (name: "iron-chain", weight: 1200, stacks: true, look: ("chain", (120, 120, 125), (165, 165, 170))),
+        (name: "gold-chain", weight: 300, stacks: true, worth: 6, look: ("chain", (235, 195, 70), (255, 230, 140))),
+        (name: "silver-chain", weight: 300, stacks: true, worth: 3, look: ("chain", (220, 225, 235), (250, 250, 255))),
+        (name: "iron-hinge", weight: 300, lasts: 1000, look: ("hinge", (120, 120, 125), (165, 165, 170))),
+        (name: "iron-band", weight: 600, stacks: true, look: ("ring", (120, 120, 125), (90, 90, 95))),
+        (name: "lead-came", weight: 400, stacks: true, look: ("wire", (100, 105, 115), (140, 145, 155))),
+        (name: "copper-pipe", weight: 900, stacks: true, look: ("pipe", (200, 120, 70), (235, 170, 120))),
+        (name: "bronze-gear", weight: 300, lasts: 1000, look: ("gear", (190, 140, 70), (225, 185, 110))),
+        (name: "brass-spring", weight: 50, lasts: 1000, look: ("wire", (210, 180, 90), (150, 120, 60))),
+        (name: "iron-lock", weight: 700, lasts: 1000, worth: 2, look: ("lock", (120, 120, 125), (210, 180, 90))),
+        (name: "brass-key", weight: 30, lasts: 1000, worth: 1, look: ("key", (210, 180, 90), (240, 215, 130))),
+
+        // ---- Tools (D-137) ----
+        // Picks of every metal, each digging faster than the last.
+        (name: "copper-pick", weight: 2600, digs: 110, worth: 2, lasts: 900, scrap: ("copper-scrap", 2), mend: [("copper-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (200, 120, 70), (140, 100, 60))),
+        (name: "bronze-pick", weight: 2500, digs: 125, worth: 3, lasts: 1500, scrap: ("bronze-scrap", 2), mend: [("bronze-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (190, 140, 70), (140, 100, 60))),
+        (name: "iron-pick", weight: 2600, digs: 135, worth: 3, lasts: 1800, scrap: ("iron-scrap", 2), mend: [("iron-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (120, 120, 125), (140, 100, 60))),
+        (name: "bright-steel-pick", weight: 1900, digs: 170, worth: 6, lasts: 3000, scrap: ("steel-scrap", 2), mend: [("bright-steel-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (200, 215, 230), (90, 60, 40))),
+        (name: "deepsilver-pick", weight: 1500, digs: 210, worth: 20, lasts: 5400, scrap: ("deepsilver-scrap", 1), mend: [("deepsilver-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (150, 200, 235), (60, 50, 70))),
+        // The smith's: tongs at the smelter, hammers at the anvil, bellows
+        // at the forge, and the toolmaker's file and vise.
+        (name: "bronze-tongs", weight: 900, tool: ("smelter", 130), lasts: 2400, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("tongs", (190, 140, 70), (150, 105, 50))),
+        (name: "iron-tongs", weight: 1000, tool: ("smelter", 150), lasts: 3000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("tongs", (120, 120, 125), (90, 90, 95))),
+        (name: "steel-tongs", weight: 900, tool: ("smelter", 170), lasts: 4000, scrap: ("steel-scrap", 1), mend: [("steel-bar", 1)], look: ("tongs", (170, 190, 210), (120, 135, 150))),
+        (name: "bronze-hammer", weight: 1200, tool: ("anvil", 130), worth: 1, lasts: 2400, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("hammer", (190, 140, 70), (140, 100, 60))),
+        (name: "iron-hammer", weight: 1300, tool: ("anvil", 150), worth: 1, lasts: 3000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("hammer", (120, 120, 125), (140, 100, 60))),
+        (name: "steel-hammer", weight: 1200, tool: ("anvil", 175), worth: 2, lasts: 4000, scrap: ("steel-scrap", 1), mend: [("steel-bar", 1)], look: ("hammer", (170, 190, 210), (140, 100, 60))),
+        (name: "deepsilver-hammer", weight: 900, tool: ("anvil", 220), worth: 12, lasts: 8000, scrap: ("deepsilver-scrap", 1), mend: [("deepsilver-bar", 1)], look: ("hammer", (150, 200, 235), (60, 50, 70))),
+        (name: "forge-bellows", weight: 2500, tool: ("forge", 150), lasts: 2400, mend: [("leather", 1)], look: ("bellows", (140, 95, 55), (170, 130, 90))),
+        (name: "steel-file", weight: 300, tool: ("toolmakers-bench", 150), lasts: 3000, scrap: ("steel-scrap", 1), look: ("file", (170, 190, 210), (140, 100, 60))),
+        (name: "bench-vise", weight: 4000, tool: ("toolmakers-bench", 140), lasts: 6000, scrap: ("iron-scrap", 2), mend: [("bronze-gear", 1)], look: ("vise", (120, 120, 125), (90, 90, 95))),
+        // The mason's chisels, and the sculptor's mallet and points.
+        (name: "bronze-chisel", weight: 400, tool: ("mason-bench", 130), lasts: 2000, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("chisel", (190, 140, 70), (140, 100, 60))),
+        (name: "iron-chisel", weight: 450, tool: ("mason-bench", 150), lasts: 2600, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("chisel", (120, 120, 125), (140, 100, 60))),
+        (name: "steel-chisel", weight: 400, tool: ("mason-bench", 170), worth: 1, lasts: 3400, scrap: ("steel-scrap", 1), mend: [("steel-bar", 1)], look: ("chisel", (170, 190, 210), (140, 100, 60))),
+        (name: "stalk-mallet", weight: 800, tool: ("sculptors-block", 120), lasts: 1500, look: ("mallet", (200, 190, 160), (150, 140, 110))),
+        (name: "point-chisel", weight: 350, tool: ("sculptors-block", 160), worth: 1, lasts: 3400, scrap: ("steel-scrap", 1), mend: [("bright-steel-bar", 1)], look: ("chisel", (200, 215, 230), (90, 60, 40))),
+        (name: "deepsilver-chisel", weight: 300, tool: ("sculptors-block", 210), worth: 10, lasts: 7000, scrap: ("deepsilver-scrap", 1), mend: [("deepsilver-bar", 1)], look: ("chisel", (150, 200, 235), (60, 50, 70))),
+        // The carpenter's.
+        (name: "bronze-saw", weight: 900, tool: ("carpenters-bench", 130), lasts: 2400, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("saw", (190, 140, 70), (140, 100, 60))),
+        (name: "steel-saw", weight: 800, tool: ("carpenters-bench", 165), worth: 2, lasts: 4000, scrap: ("steel-scrap", 1), mend: [("steel-bar", 1)], look: ("saw", (170, 190, 210), (140, 100, 60))),
+        (name: "iron-plane", weight: 1100, tool: ("carpenters-bench", 145), lasts: 3000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("plane", (120, 120, 125), (180, 150, 100))),
+        // The potter's, and the kiln's.
+        (name: "potters-rib", weight: 100, tool: ("potters-wheel", 125), lasts: 1500, look: ("scraper", (200, 190, 160), (150, 140, 110))),
+        (name: "cutting-wire", weight: 50, tool: ("potters-wheel", 140), lasts: 1200, mend: [("copper-wire", 1)], look: ("wire", (200, 120, 70), (200, 190, 160))),
+        (name: "kiln-rake", weight: 1500, tool: ("kiln", 140), lasts: 3000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("rake", (120, 120, 125), (140, 100, 60))),
+        // The glazier's.
+        (name: "bronze-blowpipe", weight: 1200, tool: ("glass-furnace", 130), lasts: 2400, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("pipe", (190, 140, 70), (140, 100, 60))),
+        (name: "iron-blowpipe", weight: 1300, tool: ("glass-furnace", 150), lasts: 3000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("pipe", (120, 120, 125), (140, 100, 60))),
+        (name: "marble-marver", weight: 3000, tool: ("glass-furnace", 140), lasts: 6000, look: ("slab", (230, 228, 220), (120, 220, 240))),
+        // The weaver's, at the wheel, the loom and the vat.
+        (name: "drop-spindle", weight: 150, tool: ("spinning-wheel", 125), lasts: 1500, look: ("spindle", (200, 190, 160), (150, 140, 110))),
+        (name: "soapstone-whorl", weight: 200, tool: ("spinning-wheel", 140), lasts: 3000, look: ("spindle", (150, 165, 150), (200, 190, 160))),
+        (name: "stalk-shuttle", weight: 200, tool: ("loom", 125), lasts: 1500, look: ("shuttle", (200, 190, 160), (150, 140, 110))),
+        (name: "brass-shuttle", weight: 300, tool: ("loom", 150), lasts: 3000, scrap: ("brass-scrap", 1), mend: [("brass-wire", 1)], look: ("shuttle", (210, 180, 90), (240, 215, 130))),
+        (name: "dye-paddle", weight: 600, tool: ("dye-vat", 120), lasts: 1500, look: ("paddle", (200, 190, 160), (150, 60, 160))),
+        (name: "copper-dye-pot", weight: 2000, tool: ("dye-vat", 145), lasts: 3000, scrap: ("copper-scrap", 2), mend: [("copper-sheet", 1)], look: ("pot", (200, 120, 70), (150, 60, 160))),
+        // The tailor's.
+        (name: "bronze-needle", weight: 10, tool: ("tailors-table", 125), lasts: 1500, look: ("needle", (190, 140, 70), (225, 185, 110))),
+        (name: "steel-needle", weight: 10, tool: ("tailors-table", 145), lasts: 2000, look: ("needle", (170, 190, 210), (220, 230, 240))),
+        (name: "silver-needle", weight: 10, tool: ("tailors-table", 165), worth: 1, lasts: 2500, look: ("needle", (220, 225, 235), (250, 250, 255))),
+        (name: "iron-shears", weight: 500, tool: ("tailors-table", 140), lasts: 3000, scrap: ("iron-scrap", 1), mend: [("brass-spring", 1)], look: ("shears", (120, 120, 125), (165, 165, 170))),
+        // The cook's, at the kitchen and the hearth.
+        (name: "obsidian-knife", weight: 200, tool: ("kitchen", 140), lasts: 1500, look: ("knife", (35, 25, 45), (200, 190, 160))),
+        (name: "steel-knife", weight: 250, tool: ("kitchen", 160), worth: 1, lasts: 3000, scrap: ("steel-scrap", 1), mend: [("steel-bar", 1)], look: ("knife", (170, 190, 210), (140, 100, 60))),
+        (name: "iron-skillet", weight: 1500, tool: ("hearth", 140), lasts: 4000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("pan", (80, 80, 85), (140, 100, 60))),
+        (name: "copper-pan", weight: 1200, tool: ("hearth", 130), worth: 1, lasts: 2500, scrap: ("copper-scrap", 1), mend: [("copper-sheet", 1)], look: ("pan", (200, 120, 70), (140, 100, 60))),
+        // The brewer's, at the brewery and the still.
+        (name: "stalk-paddle", weight: 500, tool: ("brewery", 115), lasts: 1500, look: ("paddle", (200, 190, 160), (150, 140, 110))),
+        (name: "copper-ladle", weight: 500, tool: ("brewery", 135), lasts: 2500, scrap: ("copper-scrap", 1), mend: [("copper-sheet", 1)], look: ("ladle", (200, 120, 70), (235, 170, 120))),
+        (name: "copper-alembic", weight: 3000, tool: ("still", 160), worth: 3, lasts: 4000, scrap: ("copper-scrap", 2), mend: [("copper-pipe", 1)], look: ("kettle", (200, 120, 70), (235, 170, 120))),
+        // The miller's, the herbalist's, the tanner's.
+        (name: "mill-pick", weight: 1200, tool: ("millstone", 140), lasts: 3000, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], look: ("hammer", (120, 120, 125), (150, 145, 140))),
+        (name: "granite-mortar", weight: 2500, tool: ("apothecary", 125), lasts: 6000, look: ("mortar", (165, 150, 150), (120, 105, 110))),
+        (name: "marble-mortar", weight: 2500, tool: ("apothecary", 145), worth: 1, lasts: 6000, look: ("mortar", (230, 228, 220), (190, 190, 200))),
+        (name: "glass-retort", weight: 600, tool: ("apothecary", 165), worth: 2, lasts: 2000, look: ("vial", (190, 230, 240), (90, 170, 120))),
+        (name: "bronze-scraper", weight: 400, tool: ("tannery", 130), lasts: 2400, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("scraper", (190, 140, 70), (140, 100, 60))),
+        (name: "steel-scraper", weight: 400, tool: ("tannery", 155), lasts: 4000, scrap: ("steel-scrap", 1), mend: [("steel-bar", 1)], look: ("scraper", (170, 190, 210), (140, 100, 60))),
+        // The jeweller's, at the cutting bench and the goldsmith's.
+        (name: "brass-loupe", weight: 80, tool: ("jeweller-bench", 160), worth: 2, lasts: 4000, scrap: ("brass-scrap", 1), mend: [("glass-lens", 1)], look: ("loupe", (210, 180, 90), (190, 230, 240))),
+        (name: "lapidary-wheel", weight: 3500, tool: ("jeweller-bench", 140), lasts: 5000, mend: [("sandstone-block", 1)], look: ("wheel", (205, 170, 120), (190, 140, 70))),
+        (name: "jewellers-file", weight: 100, tool: ("goldsmiths-bench", 150), lasts: 3000, scrap: ("steel-scrap", 1), look: ("file", (200, 215, 230), (140, 100, 60))),
+        (name: "gold-tweezers", weight: 30, tool: ("goldsmiths-bench", 170), worth: 3, lasts: 3000, scrap: ("gold-scrap", 1), mend: [("gold-wire", 1)], look: ("tongs", (235, 195, 70), (255, 230, 140))),
+        // The scribe's, at the press and the desk.
+        (name: "paper-mould", weight: 900, tool: ("paper-press", 140), lasts: 2000, mend: [("brass-wire", 1)], look: ("frame", (200, 190, 160), (210, 180, 90))),
+        (name: "copper-pen", weight: 20, tool: ("scriptorium", 125), lasts: 2000, look: ("pen", (200, 120, 70), (40, 40, 70))),
+        (name: "silver-pen", weight: 20, tool: ("scriptorium", 150), worth: 1, lasts: 2500, look: ("pen", (220, 225, 235), (40, 40, 70))),
+        (name: "gold-pen", weight: 25, tool: ("scriptorium", 170), worth: 4, lasts: 3000, look: ("pen", (235, 195, 70), (40, 40, 70))),
+
+        // ---- Stalk wood (D-137) ----
+        // The giant fungus stalk, cut to planks and handles, and to pulp
+        // for paper.
+        (name: "stalk-plank", weight: 1500, stacks: true, look: ("plank", (200, 190, 160), (160, 150, 120))),
+        (name: "tool-handle", weight: 200, lasts: 1000, look: ("handle", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-pulp", weight: 500, stacks: true, look: ("powder", (225, 220, 200), (195, 190, 170))),
+        // Furniture: what a dwarf sees about the hall lifts it a little;
+        // the trader buys the rest.
+        (name: "stalk-chair", weight: 4000, decor: 1, worth: 2, look: ("chair", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-table", weight: 9000, decor: 1, worth: 3, look: ("table", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-bench", weight: 7000, decor: 1, worth: 2, look: ("bench", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-cabinet", weight: 12000, decor: 2, worth: 4, look: ("cabinet", (200, 190, 160), (120, 120, 125)), holds: (16, false)),
+        (name: "stalk-chest", weight: 6000, decor: 1, worth: 3, look: ("chest", (200, 190, 160), (120, 120, 125)), holds: (10, true)),
+        (name: "bookshelf", weight: 11000, decor: 2, worth: 4, look: ("cabinet", (180, 165, 130), (160, 60, 50))),
+        (name: "carved-panel", weight: 3000, decor: 3, worth: 4, look: ("frame", (200, 190, 160), (120, 100, 70))),
+        (name: "stalk-totem", weight: 8000, decor: 3, worth: 3, look: ("pillar", (200, 190, 160), (200, 70, 50))),
+        (name: "cradle", weight: 5000, decor: 2, worth: 3, look: ("bed", (200, 190, 160), (230, 210, 220))),
+        (name: "barrel", weight: 5000, worth: 2, look: ("barrel", (170, 130, 80), (120, 120, 125))),
+        (name: "bucket", weight: 1500, worth: 1, look: ("bucket", (180, 140, 90), (120, 120, 125))),
+        (name: "stalk-crate", weight: 4000, worth: 1, look: ("chest", (190, 160, 110), (150, 120, 80))),
+        (name: "stalk-bowl", weight: 300, worth: 1, look: ("bowl", (200, 190, 160), (160, 150, 120))),
+        (name: "stalk-spoon", weight: 50, tool: ("kitchen", 115), lasts: 1200, look: ("spoon", (200, 190, 160), (160, 150, 120))),
+        // Beds of wood and cloth (D-122).
+        (name: "stalk-bed", weight: 15000, bed: true, offers: "beds", worth: 3, look: ("bed", (200, 190, 160), (220, 215, 200))),
+        (name: "canopy-bed", weight: 22000, bed: true, offers: "beds", decor: 3, worth: 9, look: ("bed", (170, 140, 100), (130, 50, 140))),
+        (name: "bedroll", weight: 2500, bed: true, offers: "beds", worth: 2, look: ("bedroll", (190, 180, 150), (150, 60, 50))),
+        // Toys and music, for the trader and for the hall.
+        (name: "wooden-top", weight: 100, worth: 1, look: ("toy", (200, 70, 50), (200, 190, 160))),
+        (name: "toy-cart", weight: 600, worth: 2, pastime: ("alone", 2), look: ("cart", (200, 190, 160), (200, 70, 50))),
+        (name: "puzzle-box", weight: 400, worth: 4, pastime: ("alone", 5), look: ("chest", (170, 140, 100), (210, 180, 90))),
+        (name: "stalk-flute", weight: 150, worth: 3, decor: 1, pastime: ("played", 3), look: ("flute", (200, 190, 160), (120, 100, 70))),
+        (name: "hand-drum", weight: 1200, worth: 4, decor: 1, pastime: ("played", 3), look: ("drum", (170, 130, 80), (200, 170, 130))),
+        (name: "stalk-lute", weight: 1500, worth: 7, decor: 2, pastime: ("played", 5), look: ("lute", (180, 140, 90), (220, 215, 200))),
+        (name: "silver-harp", weight: 6000, worth: 18, decor: 4, pastime: ("played", 7), look: ("harp", (180, 140, 90), (220, 225, 235))),
+        (name: "brass-horn", weight: 1500, worth: 9, decor: 2, pastime: ("played", 4), look: ("horn", (210, 180, 90), (240, 215, 130))),
+        (name: "music-box", weight: 900, worth: 14, decor: 3, look: ("chest", (170, 140, 100), (190, 140, 70))),
+
+        // ---- Cloth (D-137) ----
+        // Moss fibre spun to thread and rope, woven to cloth, dyed.
+        (name: "moss-thread", weight: 50, stacks: true, look: ("spool", (210, 215, 190), (150, 140, 110))),
+        (name: "gold-thread", weight: 60, stacks: true, worth: 2, look: ("spool", (235, 195, 70), (150, 140, 110))),
+        (name: "rope", weight: 600, stacks: true, worth: 1, look: ("rope", (190, 175, 130), (150, 135, 95))),
+        (name: "cloth", weight: 700, stacks: true, worth: 1, look: ("bolt", (215, 210, 185), (180, 175, 150))),
+        (name: "black-dye", weight: 300, stacks: true, look: ("jar", (30, 30, 35), (150, 110, 80))),
+        (name: "red-dye", weight: 300, stacks: true, look: ("jar", (190, 40, 40), (150, 110, 80))),
+        (name: "blue-dye", weight: 300, stacks: true, look: ("jar", (40, 70, 190), (150, 110, 80))),
+        (name: "yellow-dye", weight: 300, stacks: true, look: ("jar", (230, 190, 40), (150, 110, 80))),
+        (name: "green-dye", weight: 300, stacks: true, look: ("jar", (50, 150, 70), (150, 110, 80))),
+        (name: "purple-dye", weight: 300, stacks: true, look: ("jar", (120, 40, 140), (150, 110, 80))),
+        (name: "white-cloth", weight: 700, stacks: true, worth: 2, look: ("bolt", (245, 245, 240), (215, 215, 210))),
+        (name: "black-cloth", weight: 700, stacks: true, worth: 2, look: ("bolt", (40, 40, 45), (80, 80, 90))),
+        (name: "red-cloth", weight: 700, stacks: true, worth: 2, look: ("bolt", (180, 40, 40), (130, 25, 25))),
+        (name: "blue-cloth", weight: 700, stacks: true, worth: 2, look: ("bolt", (40, 70, 180), (25, 45, 130))),
+        (name: "yellow-cloth", weight: 700, stacks: true, worth: 2, look: ("bolt", (225, 185, 40), (180, 140, 25))),
+        (name: "green-cloth", weight: 700, stacks: true, worth: 2, look: ("bolt", (50, 140, 70), (30, 100, 45))),
+        (name: "purple-cloth", weight: 700, stacks: true, worth: 4, look: ("bolt", (120, 40, 140), (85, 25, 100))),
+        // What the tailor makes of it: to wear, to sell, to sleep on and to
+        // hang in the hall.
+        (name: "work-tunic", weight: 900, worth: 3, look: ("tunic", (215, 210, 185), (150, 140, 110)), garb: ("torso", 1)),
+        (name: "miners-hood", weight: 400, worth: 2, look: ("hood", (40, 40, 45), (240, 200, 80)), garb: ("head", 1)),
+        (name: "red-sash", weight: 200, worth: 3, look: ("sash", (180, 40, 40), (225, 185, 40)), garb: ("waist", 2)),
+        (name: "green-cloak", weight: 1500, worth: 6, look: ("cloak", (50, 140, 70), (210, 180, 90)), garb: ("shoulders", 2)),
+        (name: "blue-cloak", weight: 1500, worth: 6, look: ("cloak", (40, 70, 180), (220, 225, 235)), garb: ("shoulders", 2)),
+        (name: "nobles-tunic", weight: 1000, worth: 14, look: ("tunic", (120, 40, 140), (235, 195, 70)), garb: ("torso", 3)),
+        (name: "festival-robe", weight: 1800, worth: 18, look: ("cloak", (245, 245, 240), (40, 70, 180)), garb: ("torso", 4)),
+        (name: "sack", weight: 400, worth: 1, look: ("sack", (190, 175, 130), (150, 135, 95))),
+        (name: "cloth-bag", weight: 500, worth: 2, look: ("bag", (215, 210, 185), (150, 135, 95))),
+        (name: "pillow", weight: 600, worth: 2, look: ("pillow", (245, 245, 240), (215, 215, 210))),
+        (name: "blanket", weight: 1500, worth: 3, look: ("bolt", (180, 40, 40), (225, 185, 40))),
+        (name: "cloth-doll", weight: 300, worth: 3, pastime: ("alone", 2), look: ("doll", (215, 210, 185), (180, 40, 40))),
+        (name: "red-rug", weight: 3000, decor: 2, worth: 5, look: ("rug", (180, 40, 40), (225, 185, 40))),
+        (name: "blue-rug", weight: 3000, decor: 2, worth: 5, look: ("rug", (40, 70, 180), (245, 245, 240))),
+        (name: "great-rug", weight: 6000, decor: 4, worth: 16, look: ("rug", (120, 40, 140), (235, 195, 70))),
+        (name: "red-banner", weight: 2000, decor: 2, worth: 4, look: ("banner", (180, 40, 40), (225, 185, 40))),
+        (name: "green-banner", weight: 2000, decor: 2, worth: 4, look: ("banner", (50, 140, 70), (245, 245, 240))),
+        (name: "tapestry", weight: 5000, decor: 5, worth: 22, look: ("tapestry", (245, 245, 240), (120, 40, 140))),
+        (name: "curtain", weight: 1500, decor: 1, worth: 2, look: ("banner", (40, 70, 180), (40, 70, 180))),
+
+        // ---- Leather (D-137) ----
+        // Hide fungus cured with salt, and what is made of it.
+        (name: "leather", weight: 800, stacks: true, worth: 1, look: ("hide", (150, 100, 60), (115, 75, 40))),
+        (name: "leather-strap", weight: 100, stacks: true, look: ("strap", (150, 100, 60), (115, 75, 40))),
+        (name: "leather-pouch", weight: 200, worth: 2, look: ("pouch", (150, 100, 60), (115, 75, 40))),
+        (name: "work-gloves", weight: 300, worth: 2, look: ("gloves", (150, 100, 60), (115, 75, 40)), garb: ("hands", 1)),
+        // Boots soak up what their wearer steps in, in place of its feet, and
+        // grip the floor better than bare feet (D-218).
+        (name: "miners-boots", weight: 1400, worth: 4, look: ("boots", (110, 75, 45), (80, 55, 30)), garb: ("feet", 1), soaks: (300, 600, false)),
+        (name: "leather-apron", weight: 1000, worth: 3, look: ("apron", (150, 100, 60), (115, 75, 40)), garb: ("front", 1)),
+        (name: "satchel", weight: 900, worth: 4, look: ("bag", (150, 100, 60), (210, 180, 90))),
+        (name: "tooled-panel", weight: 1200, decor: 2, worth: 6, look: ("frame", (150, 100, 60), (235, 195, 70))),
+        (name: "soap", weight: 200, stacks: true, worth: 1, look: ("block", (235, 225, 190), (200, 190, 150))),
+
+        // ---- Pottery (D-137) ----
+        // Thrown on the wheel, unfired, then fired in the kiln, then glazed.
+        (name: "unfired-bowl", weight: 500, stacks: true, look: ("bowl", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-cup", weight: 300, stacks: true, look: ("cup", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-plate", weight: 500, stacks: true, look: ("plate", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-jug", weight: 900, stacks: true, look: ("jug", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-crock", weight: 1200, stacks: true, look: ("crock", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-urn", weight: 2000, look: ("urn", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-vase", weight: 900, look: ("vase", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-lamp", weight: 300, stacks: true, look: ("lamp", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-figurine", weight: 400, look: ("figurine", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-brick", weight: 1500, stacks: true, look: ("brick", (180, 130, 100), (150, 105, 80))),
+        (name: "unfired-tile", weight: 400, stacks: true, look: ("slab", (180, 130, 100), (150, 105, 80))),
+        (name: "earthen-bowl", weight: 450, stacks: true, worth: 1, look: ("bowl", (190, 110, 70), (150, 80, 50))),
+        (name: "earthen-cup", weight: 280, stacks: true, worth: 1, look: ("cup", (190, 110, 70), (150, 80, 50))),
+        (name: "earthen-plate", weight: 450, stacks: true, worth: 1, look: ("plate", (190, 110, 70), (150, 80, 50))),
+        (name: "earthen-jug", weight: 800, stacks: true, worth: 1, look: ("jug", (190, 110, 70), (150, 80, 50))),
+        (name: "crock", weight: 1100, stacks: true, worth: 1, look: ("crock", (190, 110, 70), (150, 80, 50))),
+        (name: "clay-urn", weight: 1800, decor: 1, worth: 2, look: ("urn", (190, 110, 70), (150, 80, 50))),
+        (name: "clay-vase", weight: 800, decor: 1, worth: 2, look: ("vase", (190, 110, 70), (150, 80, 50))),
+        (name: "oil-lamp", weight: 280, stacks: true, worth: 1, look: ("lamp", (190, 110, 70), (150, 80, 50))),
+        (name: "lit-lamp", weight: 350, decor: 2, worth: 2, look: ("lamp", (190, 110, 70), (250, 210, 90))),
+        (name: "clay-figurine", weight: 350, decor: 1, worth: 2, look: ("figurine", (190, 110, 70), (150, 80, 50))),
+        (name: "fired-brick", weight: 1400, stacks: true, look: ("brick", (180, 80, 55), (140, 60, 40))),
+        (name: "floor-tile", weight: 380, stacks: true, worth: 1, look: ("slab", (190, 110, 70), (230, 200, 160))),
+        (name: "blue-glazed-vase", weight: 850, decor: 3, worth: 6, look: ("vase", (40, 80, 200), (230, 230, 240))),
+        (name: "green-glazed-jug", weight: 850, decor: 1, worth: 4, look: ("jug", (60, 170, 110), (35, 120, 75))),
+        (name: "red-glazed-urn", weight: 1900, decor: 3, worth: 6, look: ("urn", (180, 60, 40), (230, 200, 160))),
+        (name: "yellow-glazed-bowl", weight: 480, worth: 3, look: ("bowl", (235, 200, 50), (190, 150, 30))),
+        (name: "black-glazed-plate", weight: 480, worth: 3, look: ("plate", (35, 35, 40), (235, 200, 50))),
+        (name: "tile-mosaic", weight: 4000, decor: 4, worth: 9, look: ("mosaic", (40, 80, 200), (235, 200, 50))),
+        (name: "brick-hearthstone", weight: 9000, decor: 2, worth: 4, look: ("stove", (180, 80, 55), (240, 140, 50))),
+
+        // ---- Glass (D-137) ----
+        // Gobs of glass, clear and coloured, and what is blown of them.
+        (name: "clear-glass", weight: 600, stacks: true, look: ("gob", (200, 230, 240), (150, 200, 220))),
+        (name: "green-glass", weight: 600, stacks: true, look: ("gob", (90, 200, 130), (50, 150, 90))),
+        (name: "blue-glass", weight: 600, stacks: true, look: ("gob", (70, 110, 220), (40, 70, 170))),
+        (name: "red-glass", weight: 600, stacks: true, look: ("gob", (220, 60, 70), (160, 30, 40))),
+        (name: "smoky-glass", weight: 600, stacks: true, look: ("gob", (90, 85, 95), (60, 55, 65))),
+        (name: "glass-pane", weight: 700, stacks: true, worth: 1, look: ("pane", (200, 230, 240), (150, 200, 220))),
+        (name: "glass-bottle", weight: 400, stacks: true, worth: 1, look: ("bottle", (200, 230, 240), (150, 200, 220))),
+        (name: "glass-vial", weight: 100, stacks: true, look: ("vial", (200, 230, 240), (150, 200, 220))),
+        (name: "glass-lens", weight: 60, lasts: 1000, worth: 1, look: ("lens", (200, 230, 240), (150, 200, 220))),
+        (name: "glass-beads", weight: 50, stacks: true, worth: 1, look: ("beads", (70, 110, 220), (220, 60, 70))),
+        (name: "glass-goblet", weight: 300, worth: 3, look: ("goblet", (200, 230, 240), (150, 200, 220))),
+        (name: "green-goblet", weight: 300, worth: 4, look: ("goblet", (90, 200, 130), (50, 150, 90))),
+        (name: "smoky-vase", weight: 700, decor: 2, worth: 4, look: ("vase", (90, 85, 95), (150, 145, 160))),
+        (name: "glass-float", weight: 500, decor: 2, worth: 4, look: ("orb", (70, 110, 220), (200, 230, 240))),
+        (name: "crystal-orb", weight: 800, decor: 3, worth: 9, look: ("orb", (225, 240, 250), (150, 120, 200))),
+        (name: "glow-lamp", weight: 450, decor: 3, worth: 4, look: ("bottle", (90, 220, 170), (200, 255, 230))),
+        (name: "lantern", weight: 1500, decor: 2, worth: 5, look: ("lantern", (120, 120, 125), (250, 210, 90))),
+        (name: "stained-glass", weight: 5000, decor: 6, worth: 24, look: ("window", (220, 60, 70), (70, 110, 220))),
+        (name: "mirror", weight: 2500, decor: 3, worth: 11, look: ("mirror", (220, 225, 235), (200, 230, 240))),
+        (name: "hourglass", weight: 900, decor: 2, worth: 7, look: ("hourglass", (210, 180, 90), (220, 195, 140))),
+        (name: "spectacles", weight: 50, worth: 6, look: ("spectacles", (210, 180, 90), (200, 230, 240))),
+
+        // ---- The pantry (D-137) ----
+        // What the millstone, the kitchen and the brewery make of crops
+        // before they are dishes.
+        (name: "flour", weight: 300, edible: (energy: 300, grow: 2), look: ("sack", (235, 230, 215), (200, 190, 160))),
+        (name: "cap-sugar", weight: 200, edible: (energy: 400, grow: 3), cheer: 30, look: ("powder", (250, 240, 245), (230, 200, 215))),
+        (name: "spice", weight: 50, edible: (energy: 100, grow: 1), look: ("powder", (200, 80, 40), (150, 50, 25))),
+        (name: "nut-oil", weight: 300, edible: (energy: 500, grow: 3), look: ("jar", (230, 200, 90), (150, 110, 80))),
+        (name: "syrup", weight: 300, edible: (energy: 600, grow: 4), cheer: 50, look: ("jar", (190, 110, 50), (150, 110, 80))),
+        (name: "dough", weight: 500, edible: (energy: 700, grow: 4), look: ("loaf", (235, 225, 195), (210, 200, 170))),
+        (name: "malt", weight: 300, edible: (energy: 900, grow: 5), look: ("grain", (170, 120, 60), (130, 90, 40))),
+        // Dishes, eaten from the stores; the richer, the more they cheer.
+        (name: "roasted-roots", weight: 400, edible: (energy: 1100, grow: 6), cheer: 40, look: ("dish", (190, 110, 70), (170, 130, 90))),
+        (name: "toasted-puffball", weight: 300, edible: (energy: 1000, grow: 6), cheer: 30, look: ("dish", (190, 110, 70), (235, 210, 160))),
+        (name: "dried-caps", weight: 100, edible: (energy: 800, grow: 4), look: ("cap", (150, 110, 80), (120, 85, 60))),
+        (name: "flatbread", weight: 300, edible: (energy: 800, grow: 5), cheer: 20, look: ("loaf", (220, 190, 130), (190, 150, 90))),
+        (name: "bread", weight: 500, edible: (energy: 900, grow: 5), cheer: 40, look: ("loaf", (200, 150, 80), (240, 210, 150))),
+        (name: "hardtack", weight: 200, edible: (energy: 400, grow: 3), look: ("brick", (220, 200, 150), (190, 170, 120))),
+        (name: "cap-soup", weight: 600, edible: (energy: 1200, grow: 6), cheer: 70, look: ("stew", (190, 110, 70), (150, 110, 80))),
+        (name: "cap-stew", weight: 800, edible: (energy: 2200, grow: 8), cheer: 120, look: ("stew", (190, 110, 70), (120, 80, 50))),
+        (name: "barley-porridge", weight: 700, edible: (energy: 1300, grow: 6), cheer: 50, look: ("stew", (190, 110, 70), (230, 220, 180))),
+        (name: "root-mash", weight: 800, edible: (energy: 2000, grow: 8), cheer: 60, look: ("dish", (190, 110, 70), (220, 200, 150))),
+        (name: "fried-caps", weight: 400, edible: (energy: 2100, grow: 8), cheer: 140, look: ("dish", (190, 110, 70), (180, 120, 60))),
+        (name: "bluecap-salad", weight: 300, edible: (energy: 1200, grow: 6), cheer: 110, look: ("dish", (190, 110, 70), (60, 90, 200))),
+        (name: "glazed-roots", weight: 500, edible: (energy: 1600, grow: 7), cheer: 130, look: ("dish", (190, 110, 70), (200, 120, 50))),
+        (name: "ember-curry", weight: 700, edible: (energy: 1700, grow: 7), cheer: 180, look: ("stew", (190, 110, 70), (210, 80, 40))),
+        (name: "stuffed-puffball", weight: 800, edible: (energy: 2000, grow: 8), cheer: 160, look: ("dish", (190, 110, 70), (235, 230, 215))),
+        (name: "cap-pie", weight: 900, edible: (energy: 2100, grow: 8), cheer: 200, look: ("pie", (200, 150, 80), (60, 90, 200))),
+        (name: "sweet-dumplings", weight: 600, edible: (energy: 1300, grow: 6), cheer: 170, look: ("dish", (190, 110, 70), (250, 240, 245))),
+        (name: "sweet-cake", weight: 600, edible: (energy: 1200, grow: 6), cheer: 240, look: ("cake", (240, 220, 180), (230, 150, 170))),
+        (name: "spice-cake", weight: 600, edible: (energy: 1000, grow: 6), cheer: 260, look: ("cake", (200, 140, 80), (200, 80, 40))),
+        (name: "salted-caps", weight: 1500, edible: (energy: 2400, grow: 8), cheer: 30, look: ("crock", (190, 110, 70), (245, 245, 245))),
+        (name: "pickled-roots", weight: 1600, edible: (energy: 2000, grow: 8), cheer: 40, look: ("crock", (190, 110, 70), (170, 130, 90))),
+        (name: "festival-feast", weight: 2500, edible: (energy: 5000, grow: 12), cheer: 900, look: ("feast", (200, 150, 80), (240, 200, 70))),
+        // Drink, brewed and stilled; it cheers more than it feeds.
+        (name: "barley-beer", weight: 900, edible: (energy: 1100, grow: 6), drink: 700, cheer: 250, look: ("jug", (190, 110, 70), (230, 180, 60))),
+        (name: "dark-bitter", weight: 900, edible: (energy: 1000, grow: 6), drink: 700, cheer: 280, look: ("jug", (190, 110, 70), (90, 60, 40))),
+        (name: "root-cider", weight: 900, edible: (energy: 1500, grow: 7), drink: 700, cheer: 220, look: ("jug", (190, 110, 70), (200, 170, 80))),
+        (name: "syrup-mead", weight: 900, edible: (energy: 1300, grow: 6), drink: 600, cheer: 320, look: ("jug", (190, 110, 70), (230, 150, 50))),
+        (name: "sweetcap-wine", weight: 700, edible: (energy: 1500, grow: 7), drink: 500, cheer: 350, look: ("bottle", (160, 40, 80), (230, 150, 170))),
+        (name: "spiced-wine", weight: 700, edible: (energy: 1600, grow: 7), drink: 500, cheer: 420, look: ("bottle", (140, 30, 50), (210, 80, 40))),
+        (name: "cap-brandy", weight: 600, edible: (energy: 2000, grow: 8), drink: 200, cheer: 500, look: ("bottle", (200, 120, 50), (240, 200, 120))),
+        (name: "ember-spirit", weight: 500, edible: (energy: 700, grow: 5), drink: 150, cheer: 450, look: ("bottle", (220, 90, 40), (250, 200, 120))),
+        (name: "glow-liqueur", weight: 500, edible: (energy: 800, grow: 5), cheer: 600, look: ("bottle", (90, 220, 170), (200, 255, 230))),
+        (name: "bitterleaf-tea", weight: 300, edible: (energy: 400, grow: 3), cheer: 90, look: ("cup", (190, 110, 70), (90, 140, 70))),
+        // The apothecary's: tonics to drink, and salves and inks to sell.
+        (name: "bitter-tonic", weight: 120, edible: (energy: 300, grow: 3), cheer: 200, worth: 2, look: ("vial", (200, 230, 240), (70, 120, 60))),
+        (name: "sleep-draught", weight: 120, edible: (energy: 900, grow: 5), cheer: 150, worth: 2, look: ("vial", (200, 230, 240), (150, 120, 200))),
+        (name: "soothing-salve", weight: 300, worth: 3, look: ("tin", (190, 110, 70), (60, 90, 200))),
+        (name: "sulfur-salve", weight: 300, worth: 3, look: ("tin", (190, 110, 70), (230, 210, 60))),
+        (name: "ember-balm", weight: 250, worth: 4, look: ("tin", (190, 195, 200), (210, 80, 40))),
+        (name: "smelling-salts", weight: 120, worth: 2, look: ("vial", (200, 230, 240), (245, 245, 245))),
+        (name: "incense", weight: 50, stacks: true, worth: 2, look: ("stick", (150, 100, 60), (220, 140, 40))),
+        (name: "ink", weight: 150, stacks: true, look: ("vial", (200, 230, 240), (30, 30, 35))),
+        (name: "glowing-ink", weight: 150, stacks: true, worth: 2, look: ("vial", (200, 230, 240), (90, 220, 170))),
+
+        // ---- Gems cut and polished (D-137) ----
+        (name: "cut-garnet", weight: 40, stacks: true, worth: 10, look: ("gem-cut", (150, 30, 40), (220, 90, 100))),
+        (name: "cut-amethyst", weight: 40, stacks: true, worth: 10, look: ("gem-cut", (150, 90, 190), (210, 170, 240))),
+        (name: "cut-topaz", weight: 40, stacks: true, worth: 12, look: ("gem-cut", (240, 180, 60), (255, 230, 150))),
+        (name: "cut-moonstone", weight: 40, stacks: true, worth: 12, look: ("gem-cut", (200, 210, 230), (245, 250, 255))),
+        (name: "cut-emerald", weight: 40, stacks: true, worth: 20, look: ("gem-cut", (40, 170, 90), (140, 240, 170))),
+        (name: "cut-ruby", weight: 40, stacks: true, worth: 22, look: ("gem-cut", (210, 30, 50), (255, 120, 130))),
+        (name: "cut-sapphire", weight: 40, stacks: true, worth: 22, look: ("gem-cut", (40, 80, 200), (130, 170, 255))),
+        (name: "cut-diamond", weight: 30, stacks: true, worth: 35, look: ("gem-cut", (225, 240, 250), (255, 255, 255))),
+        (name: "cut-opal", weight: 40, stacks: true, worth: 18, look: ("gem-cut", (210, 220, 230), (200, 120, 200))),
+        (name: "polished-onyx", weight: 60, stacks: true, worth: 9, look: ("gem-cut", (40, 38, 45), (130, 125, 135))),
+        (name: "polished-jade", weight: 70, stacks: true, worth: 14, look: ("gem-cut", (90, 170, 120), (170, 230, 190))),
+        (name: "polished-amber", weight: 35, stacks: true, worth: 10, look: ("gem-cut", (220, 140, 40), (255, 210, 120))),
+        (name: "polished-jet", weight: 35, stacks: true, worth: 9, look: ("gem-cut", (25, 25, 30), (110, 110, 130))),
+
+        // ---- Jewelry (D-137) ----
+        // The goldsmith's pieces, each of its own metal and stones.
+        (name: "copper-ring", weight: 15, worth: 3, look: ("ring", (200, 120, 70), (235, 170, 120)), garb: ("fingers", 1)),
+        (name: "copper-bracelet", weight: 60, worth: 4, look: ("bracelet", (200, 120, 70), (60, 170, 120)), garb: ("wrists", 1)),
+        (name: "bronze-torc", weight: 200, worth: 6, look: ("torc", (190, 140, 70), (225, 185, 110)), garb: ("neck", 2)),
+        (name: "silver-ring", weight: 15, worth: 6, look: ("ring", (220, 225, 235), (250, 250, 255)), garb: ("fingers", 2)),
+        (name: "silver-bracelet", weight: 60, worth: 8, look: ("bracelet", (220, 225, 235), (250, 250, 255)), garb: ("wrists", 2)),
+        (name: "gold-ring", weight: 20, worth: 14, look: ("ring", (235, 195, 70), (255, 230, 140)), garb: ("fingers", 3)),
+        (name: "gold-bracelet", weight: 80, worth: 18, look: ("bracelet", (235, 195, 70), (255, 230, 140)), garb: ("wrists", 3)),
+        (name: "quartz-pendant", weight: 40, worth: 12, look: ("amulet", (220, 225, 235), (225, 230, 240)), garb: ("neck", 2)),
+        (name: "garnet-ring", weight: 20, worth: 16, look: ("ring", (220, 225, 235), (150, 30, 40)), garb: ("fingers", 4)),
+        (name: "moonstone-ring", weight: 20, worth: 18, look: ("ring", (220, 225, 235), (200, 210, 230)), garb: ("fingers", 4)),
+        (name: "ruby-ring", weight: 25, worth: 38, look: ("ring", (235, 195, 70), (210, 30, 50)), garb: ("fingers", 5)),
+        (name: "emerald-ring", weight: 25, worth: 36, look: ("ring", (235, 195, 70), (40, 170, 90)), garb: ("fingers", 5)),
+        (name: "sapphire-ring", weight: 25, worth: 35, look: ("ring", (225, 215, 150), (40, 80, 200)), garb: ("fingers", 5)),
+        (name: "diamond-ring", weight: 25, worth: 55, look: ("ring", (235, 195, 70), (225, 240, 250)), garb: ("fingers", 6)),
+        (name: "signet-ring", weight: 30, worth: 25, look: ("ring", (235, 195, 70), (40, 38, 45)), garb: ("fingers", 4)),
+        (name: "bead-necklace", weight: 60, worth: 3, look: ("necklace", (215, 210, 185), (70, 110, 220)), garb: ("neck", 1)),
+        (name: "amber-necklace", weight: 120, worth: 30, look: ("necklace", (235, 195, 70), (220, 140, 40)), garb: ("neck", 3)),
+        (name: "jade-pendant", weight: 90, worth: 20, look: ("amulet", (220, 225, 235), (90, 170, 120)), garb: ("neck", 3)),
+        (name: "amethyst-pendant", weight: 60, worth: 20, look: ("amulet", (220, 225, 235), (150, 90, 190)), garb: ("neck", 3)),
+        (name: "sapphire-amulet", weight: 80, worth: 40, look: ("amulet", (235, 195, 70), (40, 80, 200)), garb: ("neck", 4)),
+        (name: "garnet-brooch", weight: 50, worth: 30, look: ("brooch", (235, 195, 70), (150, 30, 40)), garb: ("breast", 3)),
+        (name: "onyx-cameo", weight: 50, worth: 18, look: ("brooch", (220, 225, 235), (40, 38, 45)), garb: ("breast", 3)),
+        (name: "jet-brooch", weight: 40, worth: 14, look: ("brooch", (220, 225, 235), (25, 25, 30)), garb: ("breast", 2)),
+        (name: "topaz-earrings", weight: 30, worth: 30, look: ("earrings", (235, 195, 70), (240, 180, 60)), garb: ("ears", 3)),
+        (name: "opal-circlet", weight: 150, worth: 45, look: ("crown", (220, 225, 235), (210, 220, 230)), garb: ("head", 4)),
+        (name: "deepsilver-circlet", weight: 120, worth: 60, look: ("crown", (150, 200, 235), (200, 210, 230)), garb: ("head", 5)),
+        (name: "emerald-diadem", weight: 250, worth: 70, look: ("crown", (225, 215, 150), (40, 170, 90)), garb: ("head", 5)),
+        (name: "jewelled-goblet", weight: 600, decor: 4, worth: 70, look: ("goblet", (235, 195, 70), (210, 30, 50))),
+        (name: "jewelled-sceptre", weight: 1600, decor: 5, worth: 100, look: ("sceptre", (235, 195, 70), (40, 80, 200))),
+        (name: "ruby-crown", weight: 2200, decor: 6, worth: 120, look: ("crown", (235, 195, 70), (210, 30, 50)), garb: ("head", 6)),
+
+        // ---- Sculpture and stone furniture (D-137) ----
+        // The sculptor's: the finer the stone, the more beautiful.
+        (name: "soapstone-figurine", weight: 900, decor: 2, worth: 5, look: ("figurine", (150, 165, 150), (115, 130, 115))),
+        (name: "limestone-relief", weight: 6000, decor: 3, worth: 7, look: ("relief", (200, 195, 170), (160, 155, 130))),
+        (name: "sandstone-obelisk", weight: 9000, decor: 3, worth: 8, look: ("obelisk", (205, 170, 120), (170, 135, 90))),
+        (name: "gneiss-pillar", weight: 9000, decor: 2, worth: 5, look: ("pillar", (140, 130, 125), (180, 175, 170))),
+        (name: "marble-pillar", weight: 10000, decor: 3, worth: 9, look: ("pillar", (230, 228, 220), (190, 190, 200))),
+        (name: "granite-statue", weight: 12000, decor: 4, worth: 10, look: ("statue", (165, 150, 150), (120, 105, 110))),
+        (name: "basalt-gargoyle", weight: 9000, decor: 4, worth: 9, look: ("gargoyle", (70, 70, 75), (45, 45, 50))),
+        (name: "obsidian-idol", weight: 4000, decor: 5, worth: 14, look: ("statue", (35, 25, 45), (110, 90, 140))),
+        (name: "marble-bust", weight: 7000, decor: 5, worth: 16, look: ("bust", (230, 228, 220), (190, 190, 200))),
+        (name: "marble-statue", weight: 14000, decor: 6, worth: 18, look: ("statue", (230, 228, 220), (190, 190, 200))),
+        (name: "marble-fountain", weight: 20000, decor: 7, worth: 30, look: ("fountain", (230, 228, 220), (90, 160, 230))),
+        (name: "jade-carving", weight: 500, decor: 3, worth: 22, look: ("figurine", (90, 170, 120), (170, 230, 190))),
+        (name: "amber-figurine", weight: 200, decor: 2, worth: 14, look: ("figurine", (220, 140, 40), (255, 210, 120))),
+        (name: "stone-chess-set", weight: 3000, decor: 1, worth: 16, pastime: ("together", 6), look: ("chess", (230, 228, 220), (40, 38, 45))),
+        // The mason's furniture.
+        (name: "granite-table", weight: 20000, decor: 2, worth: 4, look: ("table", (165, 150, 150), (120, 105, 110))),
+        (name: "granite-chair", weight: 9000, decor: 1, worth: 3, look: ("chair", (165, 150, 150), (120, 105, 110))),
+        (name: "granite-throne", weight: 18000, decor: 4, worth: 14, look: ("throne", (165, 150, 150), (180, 40, 40))),
+        (name: "marble-table", weight: 20000, decor: 3, worth: 7, look: ("table", (230, 228, 220), (190, 190, 200))),
+        (name: "marble-bench", weight: 15000, decor: 2, worth: 5, look: ("bench", (230, 228, 220), (190, 190, 200))),
+        (name: "stone-coffer", weight: 8000, decor: 1, worth: 3, look: ("chest", (200, 195, 170), (160, 155, 130)), holds: (8, false)),
+        (name: "soapstone-bowl", weight: 900, worth: 2, look: ("bowl", (150, 165, 150), (115, 130, 115))),
+        (name: "basalt-urn", weight: 7000, decor: 2, worth: 5, look: ("urn", (70, 70, 75), (45, 45, 50))),
+
+        // ---- Metal goods (D-137) ----
+        (name: "tin-cup", weight: 200, worth: 1, look: ("cup", (190, 195, 200), (225, 230, 235))),
+        (name: "pewter-mug", weight: 500, worth: 3, look: ("mug", (150, 155, 160), (190, 195, 200))),
+        (name: "pewter-plate", weight: 600, worth: 3, look: ("plate", (150, 155, 160), (190, 195, 200))),
+        (name: "copper-pot", weight: 1500, worth: 3, look: ("pot", (200, 120, 70), (235, 170, 120))),
+        (name: "copper-kettle", weight: 1600, worth: 4, look: ("kettle", (200, 120, 70), (235, 170, 120))),
+        (name: "iron-cauldron", weight: 6000, worth: 5, look: ("cauldron", (80, 80, 85), (120, 120, 125))),
+        (name: "silver-goblet", weight: 500, worth: 12, look: ("goblet", (220, 225, 235), (250, 250, 255))),
+        (name: "gold-goblet", weight: 600, worth: 30, look: ("goblet", (235, 195, 70), (255, 230, 140))),
+        (name: "brass-candlestick", weight: 800, decor: 2, worth: 5, look: ("candlestick", (210, 180, 90), (250, 230, 160))),
+        (name: "iron-brazier", weight: 5000, decor: 2, worth: 4, look: ("brazier", (80, 80, 85), (240, 140, 50))),
+        (name: "bronze-bell", weight: 4000, decor: 3, worth: 9, look: ("bell", (190, 140, 70), (225, 185, 110))),
+        (name: "bronze-gong", weight: 5000, decor: 3, worth: 10, look: ("gong", (190, 140, 70), (140, 100, 60))),
+        (name: "bronze-statuette", weight: 2000, decor: 3, worth: 12, look: ("statue", (190, 140, 70), (225, 185, 110))),
+        (name: "steel-shield", weight: 6000, decor: 2, worth: 10, look: ("shield", (170, 190, 210), (180, 40, 40))),
+        (name: "ceremonial-axe", weight: 3000, decor: 3, worth: 20, look: ("axe", (200, 215, 230), (235, 195, 70))),
+        (name: "suit-of-armour", weight: 25000, decor: 4, worth: 30, look: ("armour", (200, 215, 230), (150, 100, 60))),
+
+        // ---- Paper and books (D-137) ----
+        (name: "paper", weight: 20, stacks: true, look: ("paper", (240, 235, 220), (210, 205, 190))),
+        (name: "scroll", weight: 60, worth: 3, pastime: ("alone", 2), look: ("scroll", (240, 235, 220), (150, 100, 60))),
+        (name: "blank-book", weight: 800, look: ("book", (150, 100, 60), (240, 235, 220))),
+        (name: "ledger", weight: 900, worth: 6, look: ("book", (110, 75, 45), (240, 235, 220))),
+        (name: "songbook", weight: 900, worth: 9, pastime: ("played", 4), look: ("book", (120, 40, 140), (235, 195, 70))),
+        (name: "deep-map", weight: 60, decor: 2, worth: 10, look: ("map", (240, 235, 220), (40, 80, 200))),
+        (name: "almanac", weight: 1000, worth: 12, pastime: ("alone", 4), look: ("book", (40, 70, 180), (240, 235, 220))),
+        (name: "illuminated-codex", weight: 1200, decor: 3, worth: 40, pastime: ("alone", 7), look: ("book", (180, 40, 40), (235, 195, 70))),
+        (name: "playing-cards", weight: 80, worth: 4, pastime: ("together", 5), look: ("cards", (240, 235, 220), (180, 40, 40))),
+        (name: "paper-lantern", weight: 300, decor: 2, worth: 3, look: ("lantern", (240, 235, 220), (90, 220, 170))),
+        (name: "paper-screen", weight: 3000, decor: 2, worth: 5, look: ("screen", (240, 235, 220), (50, 140, 70))),
+        (name: "painted-panel", weight: 2000, decor: 3, worth: 8, look: ("frame", (200, 190, 160), (60, 170, 110))),
+        (name: "portrait", weight: 600, decor: 4, worth: 12, look: ("frame", (210, 180, 90), (180, 60, 40))),
+
+        // ---- Scrap: what a worn-through metal tool or pick leaves (D-142),
+        // smelted back into bars ----
+        (name: "copper-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (200, 120, 70), (235, 170, 120))),
+        (name: "bronze-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (190, 140, 70), (225, 185, 110))),
+        (name: "iron-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (120, 120, 125), (150, 95, 70))),
+        (name: "steel-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (170, 190, 210), (120, 135, 150))),
+        (name: "brass-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (210, 180, 90), (240, 215, 130))),
+        (name: "silver-scrap", weight: 400, stacks: true, worth: 2, look: ("scrap", (220, 225, 235), (160, 165, 180))),
+        (name: "gold-scrap", weight: 400, stacks: true, worth: 3, look: ("scrap", (235, 195, 70), (255, 230, 140))),
+        (name: "deepsilver-scrap", weight: 300, stacks: true, worth: 6, look: ("scrap", (150, 200, 235), (60, 50, 70))),
+
+        // ---- What food made into what is no food leaves: mash, rotting a
+        // point a tick back into the earth (D-145) ----
+        (name: "mash", weight: 100, rots: 1, look: ("powder", (120, 100, 70), (90, 75, 50))),
+
+        // ---- Timber (D-153): the wood of the trees on the surface, felled
+        // and worked with no metal, pegged rather than nailed, to tide the
+        // colony over until it strikes ore ----
+        // A short length of trunk, its bark dark, its cut end pale: light
+        // enough to carry a felled tree's three at once.
+        (name: "log", weight: 2500, stacks: true, look: ("log", (115, 80, 50), (215, 175, 120))),
+        (name: "timber-plank", weight: 600, stacks: true, label: "plank", look: ("plank", (190, 140, 90), (150, 105, 65))),
+        // Pegs for joints, where the stalk's furniture takes nails.
+        (name: "wooden-peg", weight: 20, stacks: true, label: "pegs", look: ("peg", (205, 160, 105), (150, 105, 65))),
+        (name: "wooden-haft", weight: 300, lasts: 1000, label: "haft", look: ("handle", (185, 135, 85), (140, 95, 60))),
+        // A stone head lashed to a haft: an axe for felling, and a pick
+        // for one whose pick wore through, slower than iron's.
+        (name: "stone-axe", weight: 1800, tool: ("felling", 160), lasts: 900, look: ("axe", (150, 145, 135), (160, 115, 70))),
+        (name: "stone-pick", weight: 2200, digs: 70, lasts: 700, look: ("pick", (150, 145, 135), (160, 115, 70))),
+        (name: "joiners-mallet", weight: 700, tool: ("carpenters-bench", 125), lasts: 1500, look: ("mallet", (185, 135, 85), (215, 175, 120))),
+        (name: "timber-chair", weight: 3500, decor: 1, worth: 2, label: "wooden chair", look: ("chair", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-table", weight: 8000, decor: 1, worth: 3, label: "wooden table", look: ("table", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-bench", weight: 6000, decor: 1, worth: 2, label: "wooden bench", look: ("bench", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-chest", weight: 5000, decor: 1, worth: 2, label: "wooden chest", look: ("chest", (185, 135, 85), (110, 80, 50)), holds: (8, false)),
+        // A frame of pegged planks over a straw pallet (D-122).
+        (name: "timber-bed", weight: 12000, bed: true, offers: "beds", worth: 3, label: "wooden bed", look: ("bed", (185, 135, 85), (215, 190, 120))),
+        (name: "wooden-bowl", weight: 250, worth: 1, look: ("bowl", (195, 150, 100), (150, 105, 65))),
+        (name: "wooden-cup", weight: 150, worth: 1, look: ("cup", (195, 150, 100), (150, 105, 65))),
+
+        // ---- Fruit (D-153): of the fruit trees on the surface, ripening
+        // with water as well as food, both drawn from the earth; eaten, it
+        // quenches thirst as it feeds, and pressed, it makes juice that
+        // keeps its water ----
+        (name: "plum", weight: 90, edible: (energy: 300, grow: 3), drink: 250, look: ("fruit", (120, 40, 110), (80, 140, 50))),
+        (name: "plum-juice", weight: 800, edible: (energy: 900, grow: 6), cheer: 60, look: ("jug", (190, 110, 70), (150, 50, 120))),
+        // ---- Trees (D-158), never a thing, the kinds of the surface's
+        // trees: the `timber` one is felled for, as the kind of log, how
+        // many and the ticks of work at bare hands' pace; and the fruit it
+        // `bears`, if any.
+        (name: "tree", weight: 500000, timber: ("log", 3, 300), tile: "tree"),
+        (name: "plum-tree", weight: 500000, timber: ("log", 3, 300), bears: "plum", tile: "tree"),
+
+        // ---- Leftovers (D-163): what is left of the stuff a thing was
+        // shaped of, once it is taken apart, to be smelted, melted, ground
+        // or pulped back into stuff; the metals' besides those worn
+        // through leave (D-142) ----
+        (name: "tin-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (200, 200, 195), (235, 235, 230))),
+        (name: "lead-scrap", weight: 500, stacks: true, look: ("scrap", (110, 115, 125), (150, 155, 165))),
+        (name: "pewter-scrap", weight: 400, stacks: true, worth: 1, look: ("scrap", (170, 175, 175), (205, 210, 210))),
+        (name: "electrum-scrap", weight: 400, stacks: true, worth: 4, look: ("scrap", (225, 210, 140), (245, 235, 180))),
+        (name: "bright-steel-scrap", weight: 400, stacks: true, worth: 2, look: ("scrap", (200, 210, 225), (235, 240, 250))),
+        // Sawn ends and splinters of planks, for charcoal.
+        (name: "offcuts", weight: 400, stacks: true, look: ("plank", (200, 175, 130), (150, 120, 80))),
+        // Broken glass, melted again.
+        (name: "cullet", weight: 400, stacks: true, worth: 1, look: ("gob", (170, 190, 190), (120, 140, 140))),
+        // Broken fired clay, crushed into bricks as grog.
+        (name: "sherds", weight: 400, stacks: true, look: ("brick", (190, 110, 70), (150, 80, 50))),
+        // Cloth torn to rags, for rag paper.
+        (name: "rags", weight: 300, stacks: true, worth: 1, look: ("sack", (190, 185, 165), (150, 145, 125))),
+        // Leather cut away, cut again into thongs.
+        (name: "leather-scraps", weight: 300, stacks: true, worth: 1, look: ("hide", (150, 100, 60), (110, 70, 40))),
+        // A door, built of stone blocks in a room's doorway (D-168).
+        (name: "stone-door", weight: 20000, look: ("door", (180, 175, 165), (90, 90, 95)), label: "stone door"),
+        // A wall, built of a stone block, of a room on open ground (D-172).
+        (name: "stone-wall", weight: 40000, look: ("block", (150, 145, 140), (90, 90, 95)), label: "stone wall"),
+        // A mop, a head of cloth on a handle, that soaks up a puddle and is
+        // wrung out into a pool, or into the earth on the surface (D-219).
+        (name: "mop", weight: 900, worth: 2, look: ("mop", (150, 140, 110), (215, 210, 185)), soaks: (600, 0, true)),
+    ],
+)

@@ -1,0 +1,20 @@
+// A mind's work, a dwarf's or any creature's that thinks (D-160),
+// once a dwarf's alone: its task (0 mining, 1 drinking, 2 eating, 3 sleeping,
+// 4 feeding another, 5 talking with a friend, D-92, 6 crafting, D-115)
+// and whether it is doing it, which `dig`, `feel` and `craft` act on
+// (D-100); at the stall, the price agreed and the coins put in the till
+// so far; the dwarf it is feeding or talking with, if any (D-80);
+// crafting, the number of the recipe it makes; its `tool`, the pick it
+// owns and mines with, which a better one it carries takes the place of
+// (D-115); and, mining, its `act` (0 digging rock, 1 channelling a
+// floor, 2 channelling a roof, 3 building a stair) and the tile it works,
+// `wx`, `wy` on level `wz` (D-116). Where it is and where it
+// heads are its Walker and Destination; what its body needs is in its
+// Energy, Water and Rest; what it owns and where it is, it remembers
+// (D-78).
+(name: "Mind", version: 1, fields: [
+    (name: "task", kind: U32), (name: "working", kind: Bool),
+    (name: "paid", kind: U32), (name: "price", kind: U32), (name: "aid", kind: Entity),
+    (name: "make", kind: U32), (name: "tool", kind: Entity),
+    (name: "act", kind: U32), (name: "wx", kind: I32), (name: "wy", kind: I32), (name: "wz", kind: I32),
+])

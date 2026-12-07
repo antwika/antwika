@@ -1,0 +1,8 @@
+// A dwarf by the hearth, a ripe mushroom three tiles off, in rock.
+(
+    about: "A dwarf by the hearth, a ripe mushroom three tiles off, in rock.",
+    map: [
+        "Wd..m",
+    ],
+    workshops: [3],
+)

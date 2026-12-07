@@ -1,0 +1,10 @@
+// Two dwarves in a hall, with the colony's whole catalogue (D-137).
+(
+    about: "Two dwarves in a hall, with the colony's whole catalogue.",
+    map: [
+        "........",
+        "d......d",
+        "........",
+    ],
+    catalogue: "all",
+)

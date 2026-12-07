@@ -1,19 +1,31 @@
 //! The dwarf colony: dwarves that grow thirsty, hungry and tired, and see
 //! to the worst need past its limit by walking to water, a meal or a
-//! free bed; otherwise they mine, gold ore first if they can reach some.
-//! Mined rock opens the cave and now and then turns up a mushroom; mined
-//! ore drops gold coins (D-75).
+//! free bed; otherwise they mine. Mined rock opens the cave and now and
+//! then turns up a mushroom; mined ore leaves a lump of ore, and coins are
+//! minted of bars at the mint, for the colony's coffer (D-75, D-172).
 //!
 //! Dwarves and the trader are bodies with hands, and everything they
-//! carry is a thing held in a hand or put in a container (D-76). A dwarf
-//! holds its purse in one hand and its pick in the other. It mines only
-//! with the pick in hand. To gather coins it puts the pick down, takes a
-//! coin and puts it in the purse its other hand holds. To buy a meal it
-//! takes coins from the purse one by one and puts them in the trader's
-//! till; the trader takes a meal from its larder and hands it over, and
-//! the dwarf eats it from its hand. A dwarf that cannot pay picks up a
-//! mushroom if there is one. With fewer than two hands, a dwarf cannot
-//! hold its purse and use it; with none, it cannot hold anything.
+//! carry is a thing held in a hand or put in a container (D-76). Its
+//! hands are each as able as another: the one that holds something works
+//! with it (D-174). It keeps its coins in a purse of its own, if it has
+//! one made, or else in its pack. It mines only
+//! with the pick in hand, a steel one faster (D-114). Every thing is of a
+//! kind in the world's catalogue, which says what it weighs and does
+//! (D-109). Coins lie in stacks, one to a place, that hands split and
+//! grasp merges (D-106). Mining leaves stones and lumps of ore (D-110).
+//! Each dwarf wears a backpack with a waterskin it fills at the pool and
+//! sips from anywhere (D-111, D-112); picked mushrooms rot (D-113).
+//! It gathers ore and stone into its pack while it mines, and crafts at
+//! the forge, the anvil and the mason's bench by the recipes in the
+//! world: steel bars, steel picks, stone blocks (D-115). Its cave has
+//! levels above and below: a dwarf with nothing to mine takes a stair to
+//! rock, or opens the way, channelling a floor, or a roof from a stool,
+//! and building a stair of stone blocks (D-116). To buy a meal it takes
+//! what it owes from its purse or pack at once and puts it in the
+//! trader's till; the trader takes a meal from its larder and hands it
+//! over, and the dwarf eats it from its hand. A dwarf that cannot pay
+//! picks up a mushroom if there is one. With no hand, it cannot hold
+//! anything.
 //!
 //! A dwarf's needs are its body's: hungry when low on energy, which it
 //! burns living, walking and digging and gets back only by eating
@@ -32,9 +44,17 @@
 //!   pick, turns up coins and mushrooms, and keeps the colony's counts.
 //! - `feel` moves each dwarf's mood and what it feels for the others by
 //!   what it saw, heard, was given and did, and has the miserable shove.
+//! - `heed` weighs how vividly each remembers each thing, food the more
+//!   the hungrier, anything by what was felt seeing it, for the shared
+//!   `perceive` to forget the least vivid first (D-105).
+//! - `craft` works a crafting dwarf's recipe at its workshop, taking
+//!   the makings from its pack and putting what it makes in its pack or
+//!   the workshop's store (D-115).
 //! - `talk` and `faces` speak and show feelings (D-92, D-83).
 //! - `market` brings meals into the trader's larder now and then, and
 //!   sets the price by how many the larder has.
+//! - `slip` rolls, for each step onto wet floor or with wet feet, whether
+//!   the dwarf slips and falls, and hurts the part it lands on (D-217).
 //! - `sprout` starts a mushroom growing on open floor each time it
 //!   runs, which the composition has be now and then (D-97); it grows
 //!   from the earth, where the heat of the dwarves' work went (D-79).
@@ -53,26 +73,102 @@
     clippy::arithmetic_side_effects
 )]
 
+/// Taking things apart (D-163).
+mod apart;
+/// Newcomers: migrants and children (D-145).
+mod arrive;
+/// The colony's catalogue of things (D-109).
+mod catalogue;
+/// Crafting at workshops (D-115).
+mod craft;
 mod dig;
 mod faces;
 mod feel;
+/// Trees on the surface, growing and sowing (D-153).
+mod grove;
+mod heed;
 mod market;
 /// A dwarf's inner life: its temper and mood (D-82).
 mod mind;
+mod nature;
+/// The colony's plan, drafted by its architect (D-125).
+mod plan;
+mod policy;
+mod prices;
+/// What dwarves own, the treasury, and how the colony governs itself
+/// (D-164 to D-171).
+mod slip;
+mod society;
 mod sprout;
 mod talk;
 mod tasks;
+/// The roles dwarves take up and drop as the colony needs (D-124, D-152).
+mod trades;
+/// Leisure, and the pastimes that build it up (D-143).
+mod unwind;
+/// Picks and tools that wear with work (D-142).
+mod wear;
 
+use arrive::{Arrive, ArriveReads, ArriveWrites};
+use craft::{Craft, CraftReads, CraftWrites, makings, supply};
 use dig::{Dig, DigReads, DigWrites};
 use faces::{Faces, FacesReads, FacesWrites};
 use feel::{Feel, FeelReads, FeelWrites};
+use grove::{Grove, GroveReads, GroveWrites};
+use heed::{Heed, HeedReads, HeedWrites};
 use market::{Trade, TradeReads, TradeWrites};
+use plan::{PlanReads, PlanWrites, Planner};
+use society::{Society, SocietyReads, SocietyWrites};
 use sprout::{Sprout, SproutReads, SproutWrites};
 use tasks::*;
+use trades::{Roles, RolesReads, RolesWrites};
+use unwind::{Unwind, UnwindReads, UnwindWrites};
+use wear::{WearReads, WearWrites, Wearing, Worn};
 
 /// The game's own component types, generated from `data/schemas`.
 pub mod components {
     include!(concat!(env!("OUT_DIR"), "/components.rs"));
+}
+
+/// The map's size where a system is not told it (D-156).
+const WIDTH: i64 = 40;
+const HEIGHT: i64 = 30;
+/// How far, every way, a body hears another speak (D-92).
+pub(crate) const EARSHOT: u32 = 5;
+/// How many jobs a core takes at a time, working side by side (D-135).
+pub(crate) const SIDE_BY_SIDE: usize = 16;
+
+/// Whether the word numbered `number` of the list `all` is among `some`,
+/// a list of the vocabulary's naming words of another by name (D-156).
+pub(crate) fn listed(some: &[&str], all: &[&str], number: u32) -> bool {
+    usize::try_from(number)
+        .ok()
+        .and_then(|at| all.get(at))
+        .is_some_and(|name| some.contains(name))
+}
+
+/// What may be done at a thing, as its Offer's words: be one of the
+/// minds' set of places `set` (D-161).
+pub(crate) fn offer(set: u32) -> Vec<u32> {
+    Offer { set }.to_words()
+}
+
+/// Whether what holds `energy`, food on the ground, is ripe: grown to
+/// half of what it holds full (D-120, D-153).
+pub(crate) fn ripe(energy: Energy) -> bool {
+    energy.amount.saturating_mul(2) >= energy.most
+}
+
+/// The catalogue's kinds and the workshops, by name, generated from
+/// `data/content` (D-156).
+pub(crate) mod content {
+    include!(concat!(env!("OUT_DIR"), "/content.rs"));
+}
+
+/// The words the colony's minds are written in, generated from
+/// `data/minds/vocabulary.ron` (D-117).
+pub(crate) mod words {
+    include!(concat!(env!("OUT_DIR"), "/words.rs"));
 }
 
 use antwika_abi::command_words::PluginCommand;
@@ -82,50 +178,172 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use antwika_domain::entity::Entity;
 use antwika_domain::rng::random_u32;
 use antwika_domain::storage::ColumnRef;
+use catalogue::*;
 use common_components::chronicle::{self, known, note};
-use common_components::grid::{Grid, beside, in_sight, reached};
-use common_components::hold::{INSIDE, LOOSE, Links, PUT, TAKE, alive, lives, near, works};
+use common_components::grid::{Grid, Regions, beside, in_sight, reached};
+use common_components::hold::{
+    INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, alive, carry, near, works,
+};
+use common_components::places::Places;
 use common_components::rules::{entity, split, value_mut};
-use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP};
-use common_components::terrain::{SIDE, Terrain, set_rock};
+use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP, OFFER, WANT};
+use common_components::terrain::{SIDE, Spot, Terrain, chunk_of, set_rock};
 use common_components::{
-    Attached, Chunk, Deed, Destination, Drink, Ear, Energy, Exertion, Food, Grip, Grow, Hand, Harm,
-    Health, Heard, Hide, Lie, Mouth, Note, Number, Position, Recall, Rest, Shove, Size, Solid,
-    Stomach, Tile, Utterance, Vital, Walker, Water,
+    Air, Attached, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy, Exertion,
+    Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Hide, Kind, Lie,
+    Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Recall, Rest, Rots, Seep, Shove, Size,
+    Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Vital, Vivid, Walker, Wall,
+    Wary, Water,
 };
 use components::{
-    Bed, Chatter, Coin, Colony, Dwarf, Face, Fond, Key, Lode, Market, Meal, Mood, Pick, Pool,
-    Purse, Regard, Temper, Toil, Trader,
+    Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
+    Coffer, Colony, Crafting, Crime, Decor, Digs, Door, Draught, Edible, Errand, Face, Fond, Garb,
+    Habit, Holds, Hollow, Intent, Kin, Lease, Leisure, Lode, Mark, Market, Mind, Mood, Name,
+    Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe,
+    Regard, Renown, Role, Room, Rule, Sense, Soaks, Species, Sprouts, Stratum, Temper, Thought,
+    Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop, Worth, Youth,
 };
+use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
+use words::{acts, holdings, objects, parts, place_sensors, places, roles, sensors, sources};
 
 /// Tasks.
-const MINE: u32 = 0;
-const DRINK: u32 = 1;
-const EAT: u32 = 2;
-const SLEEP: u32 = 3;
-const FEED: u32 = 4;
-const CHAT: u32 = 5;
+const MINE: u32 = words::tasks::MINE;
+const DRINK: u32 = words::tasks::DRINK;
+const EAT: u32 = words::tasks::EAT;
+const SLEEP: u32 = words::tasks::SLEEP;
+const FEED: u32 = words::tasks::FEED;
+const CHAT: u32 = words::tasks::CHAT;
+const CRAFT: u32 = words::tasks::CRAFT;
+const SELL: u32 = words::tasks::SELL;
+const BUILD: u32 = words::tasks::BUILD;
+const DRAFT: u32 = words::tasks::DRAFT;
+const HAUL: u32 = words::tasks::HAUL;
+const TEND: u32 = words::tasks::TEND;
+const BUY: u32 = words::tasks::BUY;
+const DEAL: u32 = words::tasks::DEAL;
+const UNWIND: u32 = words::tasks::UNWIND;
+const DIRECT: u32 = words::tasks::DIRECT;
+const CHOP: u32 = words::tasks::CHOP;
+const SETTLE: u32 = words::tasks::SETTLE;
+const PAY: u32 = words::tasks::PAY;
+const STORE: u32 = words::tasks::STORE;
+const STEAL: u32 = words::tasks::STEAL;
+const TRY: u32 = words::tasks::TRY;
+/// What an axe is the tool for: felling, as if a workshop (D-153).
+const FELLING: u32 = content::workshops::FELLING;
+/// The logs the colony keeps ahead before it fells another tree
+/// (D-153): what a tree of the catalogue's is felled for, as a rule
+/// (D-158).
+const LOGS_AHEAD: u32 = 3;
+/// How long a dwarf acts on an offer or a want it heard (D-139).
+const DEAL_HEARD: u32 = 600;
+/// How much more a dwarf would haul than idle, less than it keeps on
+/// mining for (D-128); and the steps of an errand.
+const HAUL_EAGER: i32 = 50;
+const FETCH: u32 = 1;
+const DELIVER: u32 = 2;
+/// How much more work that suits a dwarf's role weighs with it (D-124).
+const ROLE_BONUS: i32 = 100;
+/// The workshops by number (D-115, D-125): the mason's bench, whose store
+/// holds stone blocks, and the drafting table, where the architect draws
+/// the plan.
+const MASON: u32 = content::workshops::MASON_BENCH;
+const DRAFTING_TABLE: u32 = content::workshops::DRAFTING_TABLE;
+/// Where coins are minted (D-172).
+const MINT: u32 = content::workshops::MINT;
+/// The ticks of work building takes (D-125).
+const BUILD_WORK: u32 = 200;
+/// How much a dwarf cares before it wants a mop while water lies on the
+/// floor, unless the settings say (D-219).
+const TIDY: u32 = 500;
+
+/// What the colony builds where its plan says (D-127, D-157), by the
+/// kind of mark it is built at and the workshop's number, 0 for the
+/// rest.
+pub(crate) type Prints = BTreeMap<(u32, u32), Blueprint>;
+
+/// The colony's blueprints, of the Blueprint column.
+pub(crate) fn blueprints(column: ColumnRef<'_>) -> Prints {
+    tasks::entries(column)
+        .map(|(_, words)| Blueprint::read(words))
+        .map(|print| ((print.mark, print.number), print))
+        .collect()
+}
+
+/// The stone blocks building what `mark` marks takes, as its blueprint
+/// says; with none, more than there are. A site's `what` is the workshop
+/// its blueprint is of; any other mark's blueprint is its kind's alone,
+/// as a door's `what` is the way into its room (D-191).
+pub(crate) fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
+    let number = if mark.kind == SITE_MARK { mark.what } else { 0 };
+    prints
+        .get(&(mark.kind, number))
+        .map_or(u32::MAX, |print| print.blocks)
+}
+
+/// Whether a mark of `kind` is a place to build at: a bed's, a
+/// workshop's site, a well's (D-153), or a door's (D-168).
+pub(crate) fn to_build_at(kind: u32) -> bool {
+    kind == SITE_MARK
+        || kind == BED_MARK
+        || kind == WELL_MARK
+        || kind == DOOR_MARK
+        || kind == WALL_MARK
+}
+/// The kinds of the plan's marks: rock to dig, a bed's place, a
+/// workshop's site; the ticks of drafting a step of the plan takes; and
+/// how few marks of rock to dig left it drafts more.
+const DIG_MARK: u32 = 0;
+const BED_MARK: u32 = 1;
+const SITE_MARK: u32 = 2;
+const PILE_MARK: u32 = 3;
+/// A well's place (D-153): a pool dug and walled with stone blocks.
+const WELL_MARK: u32 = 4;
+/// A door's place, in a room's doorway (D-168).
+const DOOR_MARK: u32 = 5;
+/// A wall's place, of a room built on open ground (D-172).
+const WALL_MARK: u32 = 6;
+/// How fast a drink or a fruit fills from the earth, a tick (D-153).
+const FILL_RATE: u32 = 10;
+const DRAFT_WORK: u32 = 60;
+const DIG_LOW: usize = 12;
+/// What a mining dwarf does (D-116): digs rock, channels a floor or a
+/// roof, or builds a stair.
+const ROCK: u32 = 0;
+const FLOOR: u32 = 1;
+const ROOF: u32 = 2;
+const STAIRS: u32 = 3;
+/// The ticks a stair takes to build, and the stone blocks it takes.
+const STAIR_WORK: u32 = 90;
+const STAIR_BLOCKS: u32 = 2;
+/// How much more a dwarf would craft than mine (D-115): more than it
+/// keeps on with mining for (D-120).
+const CRAFT_EAGER: i32 = 150;
+/// The room, in grams, a dwarf keeps for its pick or food, should it
+/// weaken: it gathers no more past it, and unloads what it gathered when
+/// it has less (D-115).
+const UNLOAD_ROOM: u64 = 3000;
 /// How long a cry for help is heeded after it is heard (D-92).
 const CALLED: u32 = 300;
 /// How far a dwarf sees another lying spent.
 const SIGHT: u32 = 6;
 
-/// Ticks to mine a tile.
+/// Ticks to mine a tile with a plain pick, which digs a hundred
+/// hundredths of a tick's worth a tick (D-114).
 const DIG: u32 = 45;
-/// The energy a tick of digging takes, and that a meal and a mushroom
-/// hold when grown, and draw from the earth a tick while they grow.
+const PLAIN_PICK: u32 = 100;
+/// What a dwarf digs a tick with its bare hands, its pick worn through
+/// (D-142): slowly, but it digs.
+const BARE_HANDS: u32 = 30;
+/// The energy a tick of digging takes.
 const DIG_WORK: u32 = 1;
-const MEAL_ENERGY: u32 = 1200;
-const MUSHROOM_ENERGY: u32 = 800;
-const MEAL_GROWTH: u32 = 6;
-const MUSHROOM_GROWTH: u32 = 4;
-/// One mined tile in this many turns up a mushroom.
+/// One mined tile in this many turns up a mushroom (D-110), and one of
+/// rock in so many leaves a stone: every one (D-193).
 const MUSHROOM_ODDS: u32 = 12;
-/// The most mushrooms the cave holds.
-const MOST_MUSHROOMS: usize = 12;
-/// Coins a mined tile of ore drops.
-const ORE_GOLD: u32 = 6;
+const STONE_ODDS: u32 = 1;
+/// One tile of rock in so many leaves a rough gem (D-121).
+const GEM_ODDS: u32 = 40;
 /// The most meals the larder holds, and ticks between two the trader
 /// brings in.
 const MAX_STOCK: u32 = 6;
@@ -134,6 +352,13 @@ const RESTOCK: u32 = 600;
 /// short of full makes it.
 const BASE_PRICE: u32 = 3;
 const SCARCITY: u32 = 2;
+
+/// How many of a kind the trader holds that halves what it pays for
+/// one, unless the settings say (D-138).
+const GLUT: u32 = 4;
+/// The coins at which the trader pays a kind its worth, unless the
+/// settings say: richer, it pays more, poorer, less (D-138).
+const TRADER_PURSE: u32 = 60;
 
 /// What a meal costs with `stock` meals left.
 fn price(stock: u32) -> u32 {
@@ -155,15 +380,35 @@ const CUT: u32 = 12;
 /// How often a miserable dwarf may lash out at one beside it.
 const LASH_EVERY: u64 = 120;
 /// The components `market` spawns meals with.
-const TRADE_MEAL: u32 = TradeWrites::meal;
+const TRADE_MEAL: u32 = TradeWrites::stack;
 const TRADE_ATTACHED: u32 = TradeWrites::attached;
 const TRADE_TILE: u32 = TradeWrites::tile;
 const TRADE_POSITION: u32 = TradeWrites::position;
 const TRADE_ENERGY: u32 = TradeWrites::energy;
 const TRADE_GROW: u32 = TradeWrites::grow;
 
-static SCHEMAS: [SchemaEntry; 47] = [
+static SCHEMAS: [SchemaEntry; 85] = [
+    Soaks::SCHEMA,
+    Puddle::SCHEMA,
+    Film::SCHEMA,
+    Sole::SCHEMA,
+    Pour::SCHEMA,
+    Wary::SCHEMA,
+    Earth::SCHEMA,
     Toil::SCHEMA,
+    Wall::SCHEMA,
+    Crime::SCHEMA,
+    Lease::SCHEMA,
+    Room::SCHEMA,
+    Door::SCHEMA,
+    Holds::SCHEMA,
+    Garb::SCHEMA,
+    Lock::SCHEMA,
+    Opens::SCHEMA,
+    Owner::SCHEMA,
+    Account::SCHEMA,
+    Coffer::SCHEMA,
+    Polity::SCHEMA,
     Vital::SCHEMA,
     Chatter::SCHEMA,
     Ear::SCHEMA,
@@ -171,7 +416,7 @@ static SCHEMAS: [SchemaEntry; 47] = [
     Utterance::SCHEMA,
     Health::SCHEMA,
     Stomach::SCHEMA,
-    Dwarf::SCHEMA,
+    Mind::SCHEMA,
     Water::SCHEMA,
     Rest::SCHEMA,
     Drink::SCHEMA,
@@ -190,31 +435,49 @@ static SCHEMAS: [SchemaEntry; 47] = [
     Solid::SCHEMA,
     Tile::SCHEMA,
     Chunk::SCHEMA,
-    Food::SCHEMA,
+    Kind::SCHEMA,
+    Air::SCHEMA,
+    Stair::SCHEMA,
+    Recipe::SCHEMA,
+    Workshop::SCHEMA,
+    Crafting::SCHEMA,
+    Container::SCHEMA,
+    Edible::SCHEMA,
+    Digs::SCHEMA,
     Number::SCHEMA,
     Position::SCHEMA,
     Lode::SCHEMA,
+    Hollow::SCHEMA,
+    Calling::SCHEMA,
+    Tree::SCHEMA,
+    Renown::SCHEMA,
+    Draught::SCHEMA,
+    Timber::SCHEMA,
+    Bears::SCHEMA,
+    Physique::SCHEMA,
+    Offer::SCHEMA,
+    Nature::SCHEMA,
+    Natures::SCHEMA,
+    Anatomy::SCHEMA,
+    Species::SCHEMA,
     Market::SCHEMA,
     Attached::SCHEMA,
     Deed::SCHEMA,
     Hand::SCHEMA,
     Grip::SCHEMA,
-    Coin::SCHEMA,
-    Meal::SCHEMA,
+    Stack::SCHEMA,
     Trader::SCHEMA,
-    Pick::SCHEMA,
-    Purse::SCHEMA,
     Mouth::SCHEMA,
-    Key::SCHEMA,
     Recall::SCHEMA,
+    Vivid::SCHEMA,
     Energy::SCHEMA,
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 7] = [
+static SYSTEMS: [SystemEntry; 18] = [
     SystemEntry {
         name: FfiStr::new("tasks"),
-        reads: FfiSlice::new(&TasksReads::NAMES),
+        reads: FfiSlice::new(&ActReads::NAMES),
         writes: FfiSlice::new(&TasksWrites::NAMES),
         spawns: FfiSlice::new(&TasksWrites::SPAWNS),
         wgsl: FfiStr::EMPTY,
@@ -275,6 +538,105 @@ static SYSTEMS: [SystemEntry; 7] = [
         split: false,
         cpu: run_kernel::<Feel>,
     },
+    SystemEntry {
+        name: FfiStr::new("heed"),
+        reads: FfiSlice::new(&HeedReads::NAMES),
+        writes: FfiSlice::new(&HeedWrites::NAMES),
+        spawns: FfiSlice::new(&HeedWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Heed>,
+    },
+    SystemEntry {
+        name: FfiStr::new("craft"),
+        reads: FfiSlice::new(&CraftReads::NAMES),
+        writes: FfiSlice::new(&CraftWrites::NAMES),
+        spawns: FfiSlice::new(&CraftWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Craft>,
+    },
+    SystemEntry {
+        name: FfiStr::new("roles"),
+        reads: FfiSlice::new(&RolesReads::NAMES),
+        writes: FfiSlice::new(&RolesWrites::NAMES),
+        spawns: FfiSlice::new(&RolesWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Roles>,
+    },
+    SystemEntry {
+        name: FfiStr::new("plan"),
+        reads: FfiSlice::new(&PlanReads::NAMES),
+        writes: FfiSlice::new(&PlanWrites::NAMES),
+        spawns: FfiSlice::new(&PlanWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Planner>,
+    },
+    SystemEntry {
+        name: FfiStr::new("think"),
+        reads: FfiSlice::new(&ThinkReads::NAMES),
+        writes: FfiSlice::new(&ThinkWrites::NAMES),
+        spawns: FfiSlice::new(&ThinkWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: true,
+        cpu: run_kernel::<Think>,
+    },
+    SystemEntry {
+        name: FfiStr::new("slip"),
+        reads: FfiSlice::new(&slip::SlipReads::NAMES),
+        writes: FfiSlice::new(&slip::SlipWrites::NAMES),
+        spawns: FfiSlice::new(&slip::SlipWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<slip::Slip>,
+    },
+    SystemEntry {
+        name: FfiStr::new("wear"),
+        reads: FfiSlice::new(&WearReads::NAMES),
+        writes: FfiSlice::new(&WearWrites::NAMES),
+        spawns: FfiSlice::new(&WearWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Wearing>,
+    },
+    SystemEntry {
+        name: FfiStr::new("unwind"),
+        reads: FfiSlice::new(&UnwindReads::NAMES),
+        writes: FfiSlice::new(&UnwindWrites::NAMES),
+        spawns: FfiSlice::new(&UnwindWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Unwind>,
+    },
+    SystemEntry {
+        name: FfiStr::new("arrive"),
+        reads: FfiSlice::new(&ArriveReads::NAMES),
+        writes: FfiSlice::new(&ArriveWrites::NAMES),
+        spawns: FfiSlice::new(&ArriveWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Arrive>,
+    },
+    SystemEntry {
+        name: FfiStr::new("grove"),
+        reads: FfiSlice::new(&GroveReads::NAMES),
+        writes: FfiSlice::new(&GroveWrites::NAMES),
+        spawns: FfiSlice::new(&GroveWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Grove>,
+    },
+    SystemEntry {
+        name: FfiStr::new("society"),
+        reads: FfiSlice::new(&SocietyReads::NAMES),
+        writes: FfiSlice::new(&SocietyWrites::NAMES),
+        spawns: FfiSlice::new(&SocietyWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Society>,
+    },
 ];
 
 export_plugin!(PluginDescriptor {
@@ -286,279 +648,626 @@ export_plugin!(PluginDescriptor {
 });
 
 #[cfg(test)]
-#[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
+#[allow(clippy::as_conversions)]
 mod tests {
     use super::*;
+    use antwika_domain::command::Command;
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
-    use antwika_test_kit::{column, despawned, empty, run_system, spawned};
+    use antwika_test_kit::{Run, run_system, spawned};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    fn system(index: usize) -> Arc<dyn System> {
-        load_alone(descriptor).unwrap().systems.remove(index)
+    /// The colony's system named `name` (D-156).
+    fn system(name: &str) -> Arc<dyn System> {
+        load_alone(descriptor)
+            .unwrap()
+            .systems
+            .into_iter()
+            .find(|system| system.descriptor().name == name)
+            .unwrap()
+    }
+
+    /// `rows` of a component, each a slot and its words.
+    fn rows<const N: usize>(rows: [(u32, Vec<u32>); N]) -> Vec<(u32, Vec<u32>)> {
+        rows.to_vec()
     }
 
     #[test]
-    fn fail_without_their_written_columns_and_dig_waits_for_a_colony() {
+    fn every_system_but_sprout_fails_without_its_written_columns() {
         // Sprout writes nothing, so it has nothing to miss.
-        for index in [0, 1, 3, 4, 5, 6] {
-            assert!(run_system(system(index).as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
+        let all = load_alone(descriptor).unwrap().systems;
+        for each in all.iter().filter(|each| each.descriptor().name != "sprout") {
+            assert!(run_system(each.as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
         }
-        let mut writes = empty(&[
-            Toil::WORDS,
-            Chunk::WORDS,
-            Lode::WORDS,
-            Colony::WORDS,
-            Number::WORDS,
-            Exertion::WORDS,
-            Harm::WORDS,
-        ]);
-        let reads: Vec<_> = (0..10).map(|_| column(0, &[])).collect();
-        run_system(system(5).as_ref(), &reads, &mut writes, 0, &BTreeMap::new()).unwrap();
     }
 
     #[test]
-    fn urges_come_from_settings_or_default_to_the_constants() {
-        let even = Urges::of(|_, default| default);
-        assert_eq!(
-            even,
-            Urges {
-                thirst: THIRST,
-                hunger: HUNGER,
-                social: mind::SOCIAL,
-            }
-        );
+    fn without_a_colony_dig_does_nothing() {
+        let dig = system("dig");
+        let ran = Run::of(dig.as_ref()).run(0, &BTreeMap::new()).unwrap();
+        assert_eq!(ran.commands, vec![]);
+    }
+
+    #[test]
+    fn urges_default_to_the_constants() {
+        let urges = Urges {
+            thirst: THIRST,
+            hunger: HUNGER,
+            social: mind::SOCIAL,
+        };
+        assert_eq!(Urges::of(|_, default| default), urges);
+    }
+
+    #[test]
+    fn an_urge_comes_from_the_setting_of_its_name() {
         let parched = Urges::of(|key, default| if key == "thirst" { 3000 } else { default });
         assert_eq!(parched.thirst, 3000);
+    }
+
+    #[test]
+    fn an_urge_out_of_range_leaves_the_constant() {
+        assert_eq!(Urges::of(|_, _| i64::MIN), Urges::of(|_, default| default));
+    }
+
+    #[test]
+    fn a_need_grows_with_the_square_of_how_empty_the_body_is_of_it() {
         assert_eq!(
-            Urges::of(|_, _| i64::MIN),
-            even,
-            "out of range, the constant"
+            [2, 1, 0].map(|amount| urgency(amount, 2, 1000)),
+            [0, 250, 1000]
         );
     }
 
     #[test]
-    fn a_dwarf_weighs_what_it_could_do_by_need_care_and_distance() {
-        let weighing = Weighing {
-            here: (0, 0),
-            work: 150,
-            distance: DISTANCE,
-            thirsty: 300,
-            starving: 400,
-            weary: 50,
-            lonely: 80,
-            pools: vec![(2, 0)],
-            meal: Some(((5, 0), 3, 18)),
-            mushrooms: vec![(1, 1)],
-            beds: vec![(10, 0)],
-            patients: vec![(7, (3, 3), 500)],
-            friend: Some((8, (4, 0))),
-        };
-        let scored: Vec<(u32, i32)> = weighing
-            .choices()
-            .iter()
-            .map(|choice| (choice.task, choice.score))
-            .collect();
-        assert_eq!(
-            scored,
-            vec![
-                (MINE, 150),
-                (DRINK, 292),
-                (EAT, 362),
-                (EAT, 396),
-                (SLEEP, 10),
-                (FEED, 488),
-                (CHAT, 64)
-            ]
-        );
-        // The trader hands a meal over, fetches one, or waits.
-        let thing = |slot| Entity::new(slot, 0);
-        assert_eq!(serving(Some((4, true)), Some(9), None, thing).act, PUT);
-        assert_eq!(serving(None, Some(9), Some(4), thing).act, TAKE);
-        assert_eq!(serving(None, Some(9), None, thing), IDLE);
-        assert_eq!(
-            serving(Some((4, false)), Some(9), Some(5), thing),
-            IDLE,
-            "not a meal"
-        );
-        assert_eq!(serving(None, None, Some(4), thing), IDLE, "nobody to serve");
-        // A thing of its own, lying or lost.
-        let memory = |gone| Recall {
-            gone,
-            mine: true,
-            x: 3,
-            y: 4,
-            ..Recall::default()
-        };
-        assert_eq!(
-            (lying(Some(memory(false))), lost_at(Some(memory(false)))),
-            (Some((3, 4)), None)
-        );
-        assert_eq!(
-            (lying(Some(memory(true))), lost_at(Some(memory(true)))),
-            (None, Some((3, 4)))
-        );
+    fn a_need_is_weighed() {
+        assert_eq!(urgency(0, 2, 700), 700);
     }
 
     #[test]
-    fn needs_grow_urgent_as_the_body_empties_and_dwarves_keep_on_unless_outscored() {
-        assert_eq!(urgency(3000, 3000, 1000), 0);
-        assert_eq!(urgency(1500, 3000, 1000), 250);
-        assert_eq!(urgency(0, 3000, 700), 700);
-        assert_eq!(urgency(5, 0, 1000), 0, "nothing to hold");
-        let drink = Choice {
-            task: DRINK,
-            at: Some((1, 1)),
-            score: 200,
+    fn a_body_that_holds_none_of_a_thing_needs_none() {
+        assert_eq!(urgency(5, 0, 1000), 0);
+    }
+
+    /// Something scoring `score`, at `at`.
+    fn scoring(task: u32, at: (i32, i32), score: i32) -> Choice {
+        Choice {
+            task,
+            at: Some(at),
+            score,
             ..Choice::WORK
-        };
-        let other_pool = Choice {
-            at: Some((2, 1)),
-            score: 260,
-            ..drink
-        };
-        // Mining, it goes to drink once thirst outscores work and its
-        // inertia; drinking, it keeps to its pool though another scores a
-        // little more.
+        }
+    }
+
+    #[test]
+    fn a_dwarf_turns_from_what_it_does_only_to_what_outscores_it_by_more_than_its_inertia() {
+        let drink = |score| scoring(DRINK, (1, 1), score);
+        let doing = |drink| choose(&[Choice::WORK, drink], &Choice::WORK, 10);
         assert_eq!(
-            choose(&[Choice::WORK, drink], &Choice::WORK, INERTIA),
-            Choice::WORK
+            (doing(drink(160)), doing(drink(161))),
+            (Choice::WORK, drink(161))
         );
-        assert_eq!(
-            choose(&[Choice::WORK, other_pool], &Choice::WORK, INERTIA),
-            other_pool
-        );
-        assert_eq!(
-            choose(&[Choice::WORK, drink, other_pool], &drink, INERTIA),
-            drink
-        );
-        assert_eq!(choose(&[], &drink, INERTIA), Choice::WORK);
+    }
+
+    #[test]
+    fn with_nothing_to_choose_a_dwarf_works() {
+        assert_eq!(choose(&[], &scoring(DRINK, (1, 1), 0), 10), Choice::WORK);
+    }
+
+    #[test]
+    fn a_dwarf_is_at_the_same_task_only_at_the_same_place() {
+        let drink = scoring(DRINK, (1, 1), 0);
+        assert!(drink.same(&scoring(DRINK, (1, 1), 5)));
+        assert!(!drink.same(&scoring(DRINK, (2, 1), 0)));
+    }
+
+    #[test]
+    fn a_dwarf_is_at_the_same_feeding_only_of_the_same_patient() {
         let feed = |aid| Choice {
             task: FEED,
             aid,
             ..Choice::WORK
         };
-        assert!(feed(3).same(&feed(3)) && !feed(3).same(&feed(4)));
+        assert!(feed(3).same(&feed(3)));
+        assert!(!feed(3).same(&feed(4)));
+    }
+
+    /// The colony's settings.
+    const SETTINGS: Settings = [
+        INERTIA,
+        200,
+        CRAFT_EAGER,
+        3000,
+        ROLE_BONUS,
+        HAUL_EAGER,
+        THIRST,
+        HUNGER,
+        mind::SOCIAL,
+    ];
+
+    /// What the colony's own rules (D-117) offer a dwarf sensing `given`
+    /// at one place.
+    fn choices(given: &[(u32, i32)], place: Place) -> Vec<Choice> {
+        let policy = policy::colony();
+        let mut senses = policy.senses();
+        for &(sensor, value) in given {
+            sense(&mut senses, sensor, value);
+        }
+        policy.make_sense(&mut senses, &SETTINGS);
+        let weighing = Weighing {
+            senses,
+            places: vec![place],
+        };
+        weighing.choices(&policy, &SETTINGS)
+    }
+
+    /// What [`choices`] offers, by task and score.
+    fn offered(given: &[(u32, i32)], place: Place) -> Vec<(u32, i32)> {
+        choices(given, place)
+            .iter()
+            .map(|choice| (choice.task, choice.score))
+            .collect()
+    }
+
+    /// A place of the set `set` sensed so.
+    fn place(set: u32, sensed: &[(u32, i32)]) -> Place {
+        let mut place = Place {
+            set,
+            at: Some((0, 0)),
+            ..Place::NOWHERE
+        };
+        for &(sensor, value) in sensed {
+            sense(&mut place.senses, sensor, value);
+        }
+        place
+    }
+
+    #[test]
+    fn a_dwarf_would_work_nowhere_in_particular_as_much_as_it_is_driven_to() {
+        assert_eq!(
+            offered(
+                &[(sensors::WORK_DRIVE, 150), (sensors::CAN_MINE, 1)],
+                Place::NOWHERE
+            ),
+            vec![(MINE, 150)]
+        );
+        // With no rock to mine, none (D-128).
+        assert_eq!(
+            offered(&[(sensors::WORK_DRIVE, 150)], Place::NOWHERE),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn a_dwarf_would_drink_at_a_pool_wet_enough_by_its_thirst_less_the_way() {
+        let drink = |water| {
+            let pool = place(
+                places::POOLS,
+                &[(place_sensors::WATER, water), (place_sensors::AWAY, 1)],
+            );
+            offered(
+                &[
+                    (sensors::HAS_MOUTH, 1),
+                    (sensors::WATER_HELD, 945),
+                    (sensors::WATER_HELD_MOST, 1000),
+                ],
+                pool,
+            )
+        };
+        assert_eq!((drink(199), drink(200)), (vec![], vec![(DRINK, 2)]));
+    }
+
+    #[test]
+    fn a_need_weighs_the_square_of_how_empty_the_body_is_of_it() {
+        // Thirst, with the colony's weight of 1,000: half empty, a quarter
+        // of the weight; empty, all of it; the water in a skin counts.
+        let thirst = |held, most| {
+            let pool = place(places::POOLS, &[(place_sensors::WATER, 200)]);
+            offered(
+                &[
+                    (sensors::HAS_MOUTH, 1),
+                    (sensors::WATER_HELD, held),
+                    (sensors::WATER_HELD_MOST, most),
+                ],
+                pool,
+            )
+        };
+        assert_eq!(thirst(500, 1000), vec![(DRINK, 250)]);
+        assert_eq!(thirst(0, 1000), vec![(DRINK, 1000)]);
+    }
+
+    #[test]
+    fn a_dwarf_would_buy_a_meal_by_its_hunger_less_the_price_by_its_thrift_and_the_way() {
+        let stall = place(
+            places::STALL,
+            &[(place_sensors::PRICE, 3), (place_sensors::AWAY, 1)],
+        );
+        let eats = [
+            (sensors::HAS_MOUTH, 1),
+            (sensors::HAS_WORKER, 1),
+            (sensors::FED, 858),
+            (sensors::FED_MOST, 1000),
+            (sensors::THRIFT, 2),
+        ];
+        assert_eq!(offered(&eats, stall), vec![(EAT, 13)]);
+    }
+
+    #[test]
+    fn a_dwarf_eats_only_with_a_mouth_and_a_hand() {
+        let stall = place(places::STALL, &[]);
+        let eats = |hand| {
+            offered(
+                &[(sensors::HAS_MOUTH, 1), (sensors::HAS_WORKER, hand)],
+                stall,
+            )
+        };
+        assert_eq!((eats(0), eats(1)), (vec![], vec![(EAT, 0)]));
+    }
+
+    #[test]
+    fn a_meal_costs_its_price() {
+        let eats = [(sensors::HAS_MOUTH, 1), (sensors::HAS_WORKER, 1)];
+        let stall = place(places::STALL, &[(place_sensors::PRICE, 3)]);
+        let prices: Vec<u32> = choices(&eats, stall)
+            .iter()
+            .map(|meal| meal.price)
+            .collect();
+        assert_eq!(prices, vec![3]);
+    }
+
+    #[test]
+    fn a_dwarf_would_eat_a_ripe_free_mushroom_by_its_hunger_less_the_way() {
+        let eats = [
+            (sensors::HAS_MOUTH, 1),
+            (sensors::HAS_WORKER, 1),
+            (sensors::FED, 936),
+            (sensors::FED_MOST, 1000),
+        ];
+        let mushroom = |ripe| {
+            let sensed = [
+                (place_sensors::RIPE, ripe),
+                (place_sensors::FREE, 1),
+                (place_sensors::AWAY, 1),
+            ];
+            offered(&eats, place(places::MUSHROOMS, &sensed))
+        };
+        assert_eq!((mushroom(0), mushroom(1)), (vec![], vec![(EAT, 3)]));
+    }
+
+    #[test]
+    fn a_dwarf_would_sleep_in_a_free_bed_by_its_weariness_less_the_way() {
+        let bed = |free| {
+            let sensed = [(place_sensors::FREE, free), (place_sensors::AWAY, 1)];
+            let weary = [
+                (sensors::RESTED, 929),
+                (sensors::RESTED_MOST, 1000),
+                (sensors::SLOTH, 1000),
+            ];
+            offered(&weary, place(places::BEDS, &sensed))
+        };
+        assert_eq!((bed(0), bed(1)), (vec![], vec![(SLEEP, 4)]));
+    }
+
+    #[test]
+    fn a_dwarf_would_feed_one_fallen_it_noticed_by_its_care_and_half_its_warmth_less_the_way() {
+        let feeds = [
+            (sensors::HAS_WORKER, 1),
+            (sensors::MUSHROOMS_KNOWN, 1),
+            (sensors::CARE_DRIVE, 5),
+        ];
+        let fallen = |noticed| {
+            let sensed = [
+                (place_sensors::SAME_LEVEL, 1),
+                (place_sensors::NOT_ME, 1),
+                (place_sensors::UNAIDED, 1),
+                (place_sensors::NOTICED, noticed),
+                (place_sensors::WARMTH, 4),
+                (place_sensors::AWAY, 1),
+            ];
+            offered(&feeds, place(places::FALLEN, &sensed))
+        };
+        assert_eq!((fallen(0), fallen(1)), (vec![], vec![(FEED, 6)]));
+    }
+
+    #[test]
+    fn a_dwarf_would_seek_a_friend_by_its_loneliness_less_the_way_and_the_climb() {
+        // On another level, a friend is a climb away, and sought still
+        // (D-196); before, only one on its own level was.
+        let friend = |climb| {
+            let sensed = [
+                (place_sensors::SAME_LEVEL, i32::from(climb == 0)),
+                (place_sensors::AWAY, 1),
+                (place_sensors::CLIMB, climb),
+            ];
+            offered(
+                &[
+                    (sensors::HAS_MOUTH, 1),
+                    (sensors::COMPANY, 900),
+                    (sensors::COMPANY_MOST, 1000),
+                ],
+                place(places::FRIEND, &sensed),
+            )
+        };
+        assert_eq!((friend(0), friend(10)), (vec![(CHAT, 4)], vec![(CHAT, -6)]));
+    }
+
+    #[test]
+    fn a_dwarf_would_rather_craft_than_mine() {
+        let recipe = place(places::RECIPES, &[(place_sensors::AWAY, 1)]);
+        assert_eq!(
+            offered(&[(sensors::WORK_DRIVE, 150)], recipe),
+            vec![(CRAFT, 150 + CRAFT_EAGER - 1)]
+        );
+    }
+
+    /// A choice the rule `rule` offers, scoring `score`.
+    fn offering(rule: u32, score: i32) -> Choice {
+        Choice {
+            rule,
+            score,
+            ..Choice::WORK
+        }
+    }
+
+    #[test]
+    fn a_dwarf_thinks_of_the_rule_it_chose_then_the_two_others_that_offer_most() {
+        let chosen = offering(0, 1);
+        let choices = [chosen, offering(1, 2), offering(2, 4), offering(3, 3)];
+        assert_eq!(
+            thinking(&choices, &chosen),
+            Thought {
+                habit: u32::MAX,
+                first: 0,
+                first_score: 1,
+                second: 2,
+                second_score: 4,
+                third: 3,
+                third_score: 3,
+            }
+        );
+    }
+
+    #[test]
+    fn a_dwarf_thinks_of_a_rule_by_the_best_it_offers() {
+        let chosen = offering(0, 1);
+        let choices = [chosen, offering(1, 2), offering(1, 5)];
+        let thought = thinking(&choices, &chosen);
+        assert_eq!((thought.second, thought.second_score), (1, 5));
+        assert_eq!((thought.third, thought.third_score), (u32::MAX, 0), "none");
+    }
+
+    fn thing(slot: u32) -> Entity {
+        Entity::new(slot, 0)
+    }
+
+    /// The stall with buyer 9 and seller 8, owed 5, if each, a meal 4 in
+    /// the larder if `stocked`, and a stack of coins 6 in the till 7 if
+    /// `coins`.
+    fn counter(buyer: bool, seller: bool, stocked: bool, coins: bool) -> Counter {
+        Counter {
+            buyer: buyer.then_some((9, None)),
+            seller: seller.then_some((8, 5)),
+            stocked: stocked.then_some(4),
+            till: thing(7),
+            coins: coins.then_some(6),
+        }
+    }
+
+    fn grip(act: u32, item: u32, into: Entity, count: u32) -> Grip {
+        Grip {
+            act,
+            item: thing(item),
+            into,
+            count,
+        }
+    }
+
+    #[test]
+    fn the_trader_hands_a_meal_it_holds_to_its_buyer() {
+        let stall = counter(true, false, false, false);
+        let put = grip(PUT, 4, thing(9), 0);
+        assert_eq!(serving(Some((4, MEAL)), stall, thing), put);
+        // A stone nobody waits for goes back into the till.
+        assert_eq!(
+            serving(Some((4, STONE)), stall, thing),
+            grip(PUT, 4, thing(7), 0)
+        );
+    }
+
+    #[test]
+    fn the_trader_takes_a_ware_its_buyer_paid_for_from_the_till_and_hands_it_over() {
+        // Buyer 9 paid for ware 3, a stone, in the till.
+        let stall = Counter {
+            buyer: Some((9, Some(3))),
+            ..counter(false, false, true, false)
+        };
+        assert_eq!(serving(None, stall, thing), grip(TAKE, 3, Entity::NONE, 0));
+        assert_eq!(
+            serving(Some((3, STONE)), stall, thing),
+            grip(PUT, 3, thing(9), 0)
+        );
+        // Another ware in hand goes back first.
+        assert_eq!(
+            serving(Some((2, STONE)), stall, thing),
+            grip(PUT, 2, thing(7), 0)
+        );
+    }
+
+    #[test]
+    fn the_trader_with_nothing_in_hand_takes_a_meal_from_its_larder_for_its_buyer() {
+        let take = grip(TAKE, 4, Entity::NONE, 0);
+        let stall = |stocked| counter(true, false, stocked, false);
+        assert_eq!(serving(None, stall(true), thing), take);
+        assert_eq!(
+            serving(None, stall(false), thing),
+            IDLE,
+            "none in the larder"
+        );
+    }
+
+    #[test]
+    fn the_trader_with_nobody_to_serve_waits() {
+        assert_eq!(
+            serving(None, counter(false, false, true, true), thing),
+            IDLE
+        );
+    }
+
+    #[test]
+    fn the_trader_takes_what_a_seller_is_owed_from_its_till_before_serving_a_buyer() {
+        // A seller and a buyer, with coins in the till and without.
+        let take = grip(TAKE, 6, Entity::NONE, 5);
+        let meal = grip(TAKE, 4, Entity::NONE, 0);
+        assert_eq!(serving(None, counter(true, true, true, true), thing), take);
+        assert_eq!(serving(None, counter(true, true, true, false), thing), meal);
+    }
+
+    #[test]
+    fn the_trader_hands_coins_it_holds_to_the_seller_or_puts_them_back_in_the_till() {
+        let paid = grip(PUT, 6, thing(8), 0);
+        let back = grip(PUT, 6, thing(7), 0);
+        assert_eq!(
+            serving(Some((6, COIN)), counter(false, true, false, false), thing),
+            paid
+        );
+        assert_eq!(
+            serving(Some((6, COIN)), counter(false, false, false, false), thing),
+            back
+        );
+    }
+
+    /// A memory of a thing of its own seen at (3, 4), found gone since if
+    /// `gone`.
+    fn own(gone: bool) -> Option<Recall> {
+        Some(Recall {
+            gone,
+            mine: true,
+            x: 3,
+            y: 4,
+            ..Recall::default()
+        })
+    }
+
+    #[test]
+    fn a_thing_of_its_own_lies_where_it_saw_it_unless_gone() {
+        assert_eq!((lying(own(false)), lying(own(true))), (Some((3, 4)), None));
+    }
+
+    #[test]
+    fn a_thing_of_its_own_gone_is_lost_where_it_last_saw_it() {
+        assert_eq!(
+            (lost_at(own(false)), lost_at(own(true))),
+            (None, Some((3, 4)))
+        );
     }
 
     #[test]
     fn dwarves_without_a_walker_or_destination_are_left_alone() {
-        let dwarf = Dwarf::default().to_words();
-        let reads: Vec<_> = (0..30).map(|_| column(0, &[])).collect();
-        let mut writes = [
-            column(Dwarf::WORDS as u32, &[(0, &dwarf)]),
-            column(Destination::WORDS as u32, &[]),
-            column(Grip::WORDS as u32, &[]),
-            column(Drink::WORDS as u32, &[]),
-            column(Lie::WORDS as u32, &[]),
-        ];
-        run_system(system(0).as_ref(), &reads, &mut writes, 2, &BTreeMap::new()).unwrap();
-        assert_eq!(writes[0].get(0).unwrap(), &dwarf[..]);
+        let dwarf = Mind::default().to_words();
+        let tasks = system("tasks");
+        let ran = Run::of(tasks.as_ref())
+            .with(Mind::NAME, Mind::WORDS, &rows([(0, dwarf.clone())]))
+            .run(2, &BTreeMap::new())
+            .unwrap();
+        assert_eq!(ran.value(Mind::NAME, 0).unwrap(), &dwarf[..]);
     }
 
-    #[test]
-    fn talk_heard_warms_and_cheers_and_gossip_is_believed_of_a_friend_only() {
-        // Dwarf 0 heard dwarf 1 talk and gossip about dwarf 2; it thinks
-        // ill of dwarf 1, so believes it not. It heard dwarf 3 gossip
-        // about dwarf 2 too, and believes that.
-        let mut reads: Vec<_> = (0..24).map(|_| column(0, &[])).collect();
-        reads[0] = column(Dwarf::WORDS as u32, &[(0, &Dwarf::default().to_words())]);
-        reads[1] = column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]);
-        let heard = |speaker, topic, feeling| {
-            Heard {
-                who: Entity::new(0, 0),
-                speaker: Entity::new(speaker, 0),
-                topic,
-                about: Entity::new(2, 0),
-                feeling,
-                said: u32::MAX - 1,
-                ..Heard::default()
-            }
-            .to_words()
-        };
-        reads[16] = column(
-            Heard::WORDS as u32,
-            &[
-                (50, &heard(1, CHAT_TALK, 0)),
-                (51, &heard(1, GOSSIP, 500)),
-                (52, &heard(3, GOSSIP, 500)),
-            ],
-        );
-        let ill = Regard {
-            who: Entity::new(0, 0),
-            whom: Entity::new(1, 0),
-            warmth: -50,
-        }
-        .to_words();
-        let mut writes = [
-            column(Mood::WORDS as u32, &[(0, &Mood::default().to_words())]),
-            column(Regard::WORDS as u32, &[(40, &ill)]),
-            column(Shove::WORDS as u32, &[]),
-        ];
-        let commands = run_system(
-            system(6).as_ref(),
-            &reads,
-            &mut writes,
-            60,
-            &BTreeMap::new(),
-        )
-        .unwrap();
-        assert_eq!(
-            Regard::read(writes[1].get(40).unwrap()).warmth,
-            -45,
-            "warmed by talk"
-        );
-        let spawned: Vec<Regard> = spawned(&commands)
+    /// Runs `feel` for dwarf 0, which heard `heard` last tick and feels
+    /// as `regards` say: its Mood and the Regards after, and what it
+    /// spawned.
+    fn feel(heard: &[Heard], regards: &[(u32, Regard)]) -> (Mood, Option<Regard>, Vec<Regard>) {
+        let feel = system("feel");
+        let heard: Vec<(u32, Vec<u32>)> = (50..).zip(heard.iter().map(Heard::to_words)).collect();
+        let regards: Vec<(u32, Vec<u32>)> = regards
+            .iter()
+            .map(|(slot, regard)| (*slot, regard.to_words()))
+            .collect();
+        let ran = Run::of(feel.as_ref())
+            .with(
+                Mind::NAME,
+                Mind::WORDS,
+                &rows([(0, Mind::default().to_words())]),
+            )
+            .with(
+                Walker::NAME,
+                Walker::WORDS,
+                &rows([(0, Walker::default().to_words())]),
+            )
+            .with(Heard::NAME, Heard::WORDS, &heard)
+            .with(
+                Mood::NAME,
+                Mood::WORDS,
+                &rows([(0, Mood::default().to_words())]),
+            )
+            .with(Regard::NAME, Regard::WORDS, &regards)
+            .run(60, &BTreeMap::new())
+            .unwrap();
+        let spawned = spawned(&ran.commands)
             .iter()
             .map(|(_, words)| Regard::read(words))
             .collect();
-        assert_eq!(spawned.len(), 1);
-        assert_eq!((spawned[0].whom.slot, spawned[0].warmth), (2, 50));
-        assert!(Mood::read(writes[0].get(0).unwrap()).level > 0, "cheered");
+        let regard = ran.value(Regard::NAME, 40).map(Regard::read);
+        (
+            Mood::read(ran.value(Mood::NAME, 0).unwrap()),
+            regard,
+            spawned,
+        )
     }
 
-    #[test]
-    fn regards_fade_and_a_dwarf_forgets_the_weakest_past_its_most() {
-        // Dwarf 0 feels 1 for dwarf 1, -30 for dwarf 2 and 40 for dwarf 3.
-        // Fading this tick, the first comes to nothing and is forgotten;
-        // holding one at most, it forgets the weaker of the others.
-        let mut reads: Vec<_> = (0..24).map(|_| column(0, &[])).collect();
-        reads[0] = column(Dwarf::WORDS as u32, &[(0, &Dwarf::default().to_words())]);
-        reads[1] = column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]);
-        let regard = |whom, warmth| {
+    /// What dwarf 0 heard dwarf 1 say last tick, of `topic`, about dwarf 2
+    /// with `feeling`.
+    fn said(topic: u32, feeling: i32) -> Heard {
+        Heard {
+            who: Entity::new(0, 0),
+            speaker: Entity::new(1, 0),
+            topic,
+            about: Entity::new(2, 0),
+            feeling,
+            said: u32::MAX - 1,
+            ..Heard::default()
+        }
+    }
+
+    /// What dwarf 0 feels for dwarf 1.
+    fn feels(warmth: i32) -> (u32, Regard) {
+        (
+            40,
             Regard {
                 who: Entity::new(0, 0),
-                whom: Entity::new(whom, 0),
+                whom: Entity::new(1, 0),
                 warmth,
-            }
-            .to_words()
-        };
-        let mut writes = [
-            column(Mood::WORDS as u32, &[(0, &Mood::default().to_words())]),
-            column(
-                Regard::WORDS as u32,
-                &[
-                    (40, &regard(1, 1)),
-                    (41, &regard(2, -30)),
-                    (42, &regard(3, 40)),
-                ],
-            ),
-            column(Shove::WORDS as u32, &[]),
-        ];
-        let config = BTreeMap::from([("fade".to_string(), 10), ("regards".to_string(), 1)]);
-        let commands = run_system(system(6).as_ref(), &reads, &mut writes, 60, &config).unwrap();
-        let forgotten = despawned(&commands);
-        assert_eq!(forgotten, vec![40, 41]);
-        let warmth = |slot| Regard::read(writes[1].get(slot).unwrap()).warmth;
-        assert_eq!((warmth(41), warmth(42)), (-29, 39));
+            },
+        )
     }
 
     #[test]
-    fn a_dwarf_with_food_goes_to_feed_one_it_heard_cry_out_but_cannot_see() {
-        // Dwarf 0 at (1, 1) holds mushroom 6 in hand 5; dwarf 1 lies spent
-        // at (30, 1), far out of sight, and cried for help.
-        let mut reads: Vec<_> = (0..30).map(|_| column(0, &[])).collect();
+    fn talk_heard_warms_a_dwarf_to_the_speaker() {
+        let (_, regard, _) = feel(&[said(CHAT_TALK, 0)], &[feels(0)]);
+        assert_eq!(regard.unwrap().warmth, mind::WARM_CHAT);
+    }
+
+    #[test]
+    fn talk_heard_cheers_a_dwarf() {
+        let (mood, _, _) = feel(&[said(CHAT_TALK, 0)], &[]);
+        assert_eq!(mood.level, mind::CHATTED);
+    }
+
+    #[test]
+    fn gossip_moves_a_dwarf_a_tenth_of_the_way_the_speaker_feels_unless_it_thinks_ill_of_it() {
+        let (_, _, believed) = feel(&[said(GOSSIP, 500)], &[feels(0)]);
+        let (_, _, doubted) = feel(&[said(GOSSIP, 500)], &[feels(-1)]);
+        let about = |regards: Vec<Regard>| {
+            regards
+                .iter()
+                .map(|regard| (regard.whom.slot, regard.warmth))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!((about(believed), about(doubted)), (vec![(2, 50)], vec![]));
+    }
+
+    /// Dwarf 0 at (1, 1) holds mushroom 6 in hand 5; dwarf 1 lies spent
+    /// at (30, 1), far out of sight, and cried for help if `cried`. What
+    /// dwarf 0 sets out to do, and for whom.
+    fn hearing(cried: bool) -> (u32, u32) {
         let walker = |x| {
             Walker {
                 x,
@@ -567,8 +1276,15 @@ mod tests {
             }
             .to_words()
         };
-        reads[1] = column(Walker::WORDS as u32, &[(0, &walker(1)), (1, &walker(30))]);
-        reads[6] = column(0, &[(6, &[])]);
+        // The catalogue: mushrooms, at 60, are food; 6 is one, in hand 5.
+        let mushroom = Kind {
+            number: MUSHROOM,
+            ..Kind::default()
+        };
+        let one = Stack {
+            kind: MUSHROOM,
+            count: 1,
+        };
         let link = |to, how| {
             Attached {
                 to: Entity::new(to, 0),
@@ -576,15 +1292,6 @@ mod tests {
             }
             .to_words()
         };
-        reads[8] = column(
-            Attached::WORDS as u32,
-            &[(5, &link(0, 1)), (6, &link(5, 2))],
-        );
-        reads[10] = column(0, &[(5, &[])]);
-        reads[18] = column(
-            Energy::WORDS as u32,
-            &[(1, &Energy { amount: 0, most: 9 }.to_words())],
-        );
         let cry = Heard {
             who: Entity::new(0, 0),
             speaker: Entity::new(1, 0),
@@ -594,68 +1301,256 @@ mod tests {
             ..Heard::default()
         }
         .to_words();
-        reads[24] = column(Heard::WORDS as u32, &[(50, &cry)]);
-        let dwarf = Dwarf::default().to_words();
+        let dwarf = Mind::default().to_words();
         let to = Destination::default().to_words();
-        let mut writes = [
-            column(Dwarf::WORDS as u32, &[(0, &dwarf), (1, &dwarf)]),
-            column(Destination::WORDS as u32, &[(0, &to), (1, &to)]),
-            column(Grip::WORDS as u32, &[(5, &IDLE.to_words())]),
-            column(Drink::WORDS as u32, &[]),
-            column(Lie::WORDS as u32, &[]),
+        let mut columns: Vec<Column> = vec![
+            (
+                Walker::NAME,
+                Walker::WORDS,
+                rows([(0, walker(1)), (1, walker(30))]),
+            ),
+            (Kind::NAME, Kind::WORDS, rows([(60, mushroom.to_words())])),
+            (Stack::NAME, Stack::WORDS, rows([(6, one.to_words())])),
+            (
+                Edible::NAME,
+                Edible::WORDS,
+                rows([(60, Edible::default().to_words())]),
+            ),
+            (
+                Attached::NAME,
+                Attached::WORDS,
+                rows([(5, link(0, 1)), (6, link(5, 2))]),
+            ),
+            ("Hand", 0, rows([(5, Vec::new())])),
+            (
+                Energy::NAME,
+                Energy::WORDS,
+                rows([(1, Energy { amount: 0, most: 9 }.to_words())]),
+            ),
+            (
+                Heard::NAME,
+                Heard::WORDS,
+                if cried {
+                    rows([(50, cry)]).to_vec()
+                } else {
+                    Vec::new()
+                },
+            ),
+            (
+                Mind::NAME,
+                Mind::WORDS,
+                rows([(0, dwarf.clone()), (1, dwarf)]),
+            ),
+            (
+                Destination::NAME,
+                Destination::WORDS,
+                rows([(0, to.clone()), (1, to)]),
+            ),
+            (Grip::NAME, Grip::WORDS, rows([(5, IDLE.to_words())])),
+            (
+                Thought::NAME,
+                Thought::WORDS,
+                rows([(0, Thought::default().to_words())]),
+            ),
         ];
-        run_system(
-            system(0).as_ref(),
-            &reads,
-            &mut writes,
-            60,
-            &BTreeMap::new(),
-        )
-        .unwrap();
-        let dwarf = Dwarf::read(writes[0].get(0).unwrap());
-        assert_eq!((dwarf.task, dwarf.aid.slot), (FEED, 1));
+        columns.extend(minds());
+        let dwarves = think_then_act(&columns, &[0, 1], 60);
+        let dwarf = Mind::read(&dwarves[0].1);
+        (dwarf.task, dwarf.aid.slot)
+    }
+
+    /// A component's column for a [`Run`]: its name, words a value, rows.
+    type Column = (&'static str, usize, Vec<(u32, Vec<u32>)>);
+
+    /// The colony's own minds (D-117): rules, steps, habits, branches
+    /// and senses, from slot 1000 on.
+    fn minds() -> Vec<Column> {
+        let (senses, rules, habits, branches, steps) = policy::colony_parts();
+        let from = |words: Vec<Vec<u32>>| -> Vec<(u32, Vec<u32>)> { (1000..).zip(words).collect() };
+        vec![
+            (
+                Rule::NAME,
+                Rule::WORDS,
+                from(rules.iter().map(Rule::to_words).collect()),
+            ),
+            (
+                Op::NAME,
+                Op::WORDS,
+                from(steps.iter().map(Op::to_words).collect()),
+            ),
+            (
+                Habit::NAME,
+                Habit::WORDS,
+                from(habits.iter().map(Habit::to_words).collect()),
+            ),
+            (
+                Branch::NAME,
+                Branch::WORDS,
+                from(branches.iter().map(Branch::to_words).collect()),
+            ),
+            (
+                Sense::NAME,
+                Sense::WORDS,
+                from(senses.iter().map(Sense::to_words).collect()),
+            ),
+        ]
+    }
+
+    /// `think` over `columns`, then `tasks`, with the intents of
+    /// `dwarves` that it chose (D-131): the Mind column `tasks` leaves.
+    fn think_then_act(columns: &[Column], dwarves: &[u32], slots: u32) -> Vec<(u32, Vec<u32>)> {
+        fn given<'a>(run: Run<'a>, columns: &[Column]) -> Run<'a> {
+            columns
+                .iter()
+                .fold(run, |run, (name, words, rows)| run.with(name, *words, rows))
+        }
+        let none = Intent::default().to_words();
+        let chose: Vec<(u32, Vec<u32>)> =
+            dwarves.iter().map(|&dwarf| (dwarf, none.clone())).collect();
+        let think = system("think");
+        let thought = given(Run::of(think.as_ref()), columns)
+            .with(Intent::NAME, Intent::WORDS, &chose)
+            .run(slots, &BTreeMap::new())
+            .unwrap();
+        let intents: Vec<(u32, Vec<u32>)> = dwarves
+            .iter()
+            .filter_map(|&dwarf| Some((dwarf, thought.value(Intent::NAME, dwarf)?.to_vec())))
+            .collect();
+        let tasks = system("tasks");
+        let acted = given(Run::of(tasks.as_ref()), columns)
+            .with(Intent::NAME, Intent::WORDS, &intents)
+            .run(slots, &BTreeMap::new())
+            .unwrap();
+        dwarves
+            .iter()
+            .filter_map(|&dwarf| Some((dwarf, acted.value(Mind::NAME, dwarf)?.to_vec())))
+            .collect()
     }
 
     #[test]
-    fn the_trader_brings_meals_into_its_larder_and_prices_by_them() {
-        let market = |restock, larder| {
-            Market {
-                price: 0,
-                restock,
-                larder: Entity::new(larder, 0),
-                till: Entity::NONE,
-            }
-            .to_words()
-        };
+    fn jobs_worked_out_side_by_side_come_back_in_order() {
+        // Enough jobs for threads of their own, and too few.
+        let many: Vec<u32> = (0..1000).collect();
+        let squared = side_by_side(&many, |&job| job * job);
+        assert_eq!(
+            squared,
+            many.iter().map(|&job| job * job).collect::<Vec<_>>()
+        );
+        assert_eq!(side_by_side(&[3_u32], |&job| job + 1), vec![4]);
+    }
+
+    #[test]
+    fn a_dwarf_thinks_again_only_on_its_turn() {
+        // Thinking every other tick, at tick 0, dwarf 1, which has chosen
+        // already, keeps what it chose; dwarf 2 thinks.
+        let dwarf = Mind::default().to_words();
+        let chose = Intent {
+            ready: true,
+            task: SLEEP,
+            ..Intent::default()
+        }
+        .to_words();
+        let every = BTreeMap::from([("think_every".to_string(), 2)]);
+        let think = system("think");
+        let ran = Run::of(think.as_ref())
+            .with(
+                Mind::NAME,
+                Mind::WORDS,
+                &rows([(1, dwarf.clone()), (2, dwarf)]),
+            )
+            .with(
+                Intent::NAME,
+                Intent::WORDS,
+                &rows([(1, chose.clone()), (2, chose.clone())]),
+            )
+            .run(4, &every)
+            .unwrap();
+        assert_eq!(ran.value(Intent::NAME, 1).unwrap(), chose.as_slice());
+    }
+
+    #[test]
+    fn a_dwarf_with_food_goes_to_feed_one_it_heard_cry_out_but_cannot_see() {
+        assert_ne!(hearing(false).0, FEED);
+        assert_eq!(hearing(true), (FEED, 1));
+    }
+
+    #[test]
+    fn a_meal_costs_more_the_fewer_the_larder_holds() {
+        assert_eq!(
+            (price(MAX_STOCK), price(MAX_STOCK - 1)),
+            (BASE_PRICE, BASE_PRICE + SCARCITY)
+        );
+    }
+
+    /// Runs `market` for market 0, its larder `larder` holding `meals`
+    /// meals, so many ticks before it restocks: its Market after, and
+    /// how many meals it brought.
+    fn trade(restock: u32, larder: u32, meals: u32) -> (Market, usize) {
+        let market = Market {
+            price: 0,
+            restock,
+            larder: Entity::new(larder, 0),
+            till: Entity::NONE,
+        }
+        .to_words();
         let inside = Attached {
-            to: Entity::new(9, 0),
+            to: Entity::new(larder, 0),
             how: INSIDE,
         }
         .to_words();
-        // Market 0's larder 9 has two meals and gets a third; market 1's
-        // larder is gone, so nothing comes.
-        let reads = [column(
-            Attached::WORDS as u32,
-            &[(3, &inside), (4, &inside)],
-        )];
-        let mut writes = [column(
-            Market::WORDS as u32,
-            &[(0, &market(1, 9)), (1, &market(1, 99))],
-        )];
-        let commands = run_system(
-            system(1).as_ref(),
-            &reads,
-            &mut writes,
-            10,
-            &BTreeMap::new(),
-        )
-        .unwrap();
-        assert_eq!(commands.len(), 1);
-        let read = |slot| Market::read(writes[0].get(slot).unwrap());
-        assert_eq!(
-            (read(0).price, read(0).restock),
-            (BASE_PRICE + 3 * SCARCITY, RESTOCK)
-        );
-        assert_eq!(read(1).price, BASE_PRICE + MAX_STOCK * SCARCITY);
+        let held: Vec<(u32, &[u32])> = (1..=meals).map(|slot| (slot, inside.as_slice())).collect();
+        // The catalogue: meals, at 60, are food.
+        let meal = Kind {
+            number: MEAL,
+            ..Kind::default()
+        };
+        let held: Vec<(u32, Vec<u32>)> = held
+            .iter()
+            .map(|(slot, words)| (*slot, words.to_vec()))
+            .collect();
+        let market_system = system("market");
+        let ran = Run::of(market_system.as_ref())
+            .with(Attached::NAME, Attached::WORDS, &held)
+            .with(Kind::NAME, Kind::WORDS, &rows([(60, meal.to_words())]))
+            .with(
+                Edible::NAME,
+                Edible::WORDS,
+                &rows([(60, Edible::default().to_words())]),
+            )
+            .with(Market::NAME, Market::WORDS, &rows([(0, market.to_vec())]))
+            .run(10, &BTreeMap::new())
+            .unwrap();
+        let brought = ran
+            .commands
+            .iter()
+            .filter(|command| matches!(command, Command::Spawn(_)))
+            .count();
+        (Market::read(ran.value(Market::NAME, 0).unwrap()), brought)
+    }
+
+    #[test]
+    fn the_trader_brings_a_meal_into_its_larder_when_it_is_time_to() {
+        let (waiting, none) = trade(2, 9, 0);
+        let (restocked, one) = trade(1, 9, 0);
+        assert_eq!((waiting.restock, none), (1, 0));
+        assert_eq!((restocked.restock, one), (RESTOCK, 1));
+    }
+
+    #[test]
+    fn the_trader_prices_a_meal_by_how_many_its_larder_holds() {
+        let (market, _) = trade(2, 9, 2);
+        assert_eq!(market.price, price(2));
+    }
+
+    #[test]
+    fn the_trader_counts_a_meal_it_brings_in_the_price() {
+        let (market, _) = trade(1, 9, 2);
+        assert_eq!(market.price, price(3));
+    }
+
+    #[test]
+    fn a_larder_that_is_gone_gets_no_meals() {
+        let (market, brought) = trade(1, 99, 0);
+        assert_eq!((market.price, brought), (price(0), 0));
     }
 }

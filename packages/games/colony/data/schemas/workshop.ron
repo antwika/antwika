@@ -1,0 +1,4 @@
+// A place where dwarves craft (D-115): `number` 0 a forge, 1 an anvil,
+// 2 a mason's bench. What it makes that the crafter does not keep goes
+// into its Container, its store.
+(name: "Workshop", version: 1, fields: [(name: "number", kind: U32)])

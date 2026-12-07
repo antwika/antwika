@@ -1,0 +1,4 @@
+// What part of an arriving dwarf, `of`, a thing is (D-145): the
+// `index` of its place in the body's plan, so that what is made the
+// next tick can be put on it.
+(name: "Piece", version: 1, fields: [(name: "index", kind: U32), (name: "of", kind: Entity)])

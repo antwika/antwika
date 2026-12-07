@@ -1,0 +1,12 @@
+// What a dwarf does best (D-124): the roles of the vocabulary's it
+// `held`s, a bit each, by number (D-152); the work that suits any of
+// them weighs more with it. It takes up a role the colony wants more
+// hands for, and drops one it has more than enough of, looking about it
+// now and then, or told to by the manager; `since`, the tick it last
+// did. A role held only by the dead passes to the first living miner.
+// A manager's `order`: the role, plus one, it means to tell `whom` to
+// take up, or, below nothing, to drop; nothing, none.
+(name: "Role", version: 2, fields: [
+    (name: "held", kind: U32), (name: "since", kind: U32),
+    (name: "whom", kind: Entity), (name: "order", kind: I32),
+])

@@ -1,0 +1,159 @@
+//! Chests of their own (D-167): a dwarf puts away what it carries of
+//! its own and has no use for now in a chest of its own, buying one of
+//! the colony first, at its worth; a chest that locks has a key cut for
+//! whoever owns it.
+
+use super::*;
+
+impl Scene {
+    /// The scene with a thing of the catalogue's `kind`, `id`, owned by
+    /// `owner`, in `container`.
+    fn chest_owned(self, id: &str, kind: &str, container: &str, owner: &str) -> Self {
+        self.work_add(&format!(
+            r#"(id: "{id}", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Owner": {{"by": Signal(Entity("{owner}"))}}, "Attached": {{"to": Signal(Entity("{container}")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        ))
+    }
+
+    /// The scene with a chest of the catalogue's `kind`, `id`, lying at
+    /// `at`, owned by `owner`, if anyone, with room for ten.
+    fn chest_lying(self, id: &str, kind: &str, (x, y): (i32, i32), owner: Option<&str>) -> Self {
+        let owned = owner.map_or(String::new(), |owner| {
+            format!(r#", "Owner": {{"by": Signal(Entity("{owner}"))}}"#)
+        });
+        self.work_add(&format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Container": {{"capacity": Int(10)}}{owned}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        ))
+    }
+}
+
+/// What `id` hangs from in `world`.
+fn in_what(world: &World, scene: &Scene, id: &str) -> u32 {
+    value(world, "Attached", scene.slot(id)).unwrap()[0]
+}
+
+#[test]
+fn a_dwarf_buys_a_chest_of_the_colony_and_puts_its_things_away_in_it() {
+    // The miner with a gold goblet of its own, a chest of the colony's
+    // lying in the hall, worth three.
+    let scene = Scene::new("barter")
+        .chest_owned("goblet", "gold-goblet", "backpack-0", "dwarf-0")
+        .chest_lying("chest", "stalk-chest", (17, 11), None);
+    let world = scene.play(300);
+    assert_eq!(in_what(&world, &scene, "goblet"), scene.slot("chest"));
+    let owner = value(&world, "Owner", scene.slot("chest")).unwrap()[0];
+    assert_eq!(owner, scene.slot("dwarf-0"), "its own");
+    let balance = value(&world, "Account", scene.slot("dwarf-0")).unwrap()[0] as i32;
+    assert_eq!(balance, -3, "at its worth");
+    // It locks: a key cut for it in the miner's pack opens it.
+    let key = value(&world, "Lock", scene.slot("chest")).unwrap()[0];
+    assert_eq!(
+        value(&world, "Attached", key).unwrap()[0],
+        scene.slot("backpack-0")
+    );
+}
+
+#[test]
+fn a_dwarf_puts_its_things_in_its_own_chest_for_nothing() {
+    let scene = Scene::new("barter")
+        .chest_owned("goblet", "gold-goblet", "backpack-0", "dwarf-0")
+        .chest_lying("chest", "timber-chest", (17, 11), Some("dwarf-0"))
+        .chest_lying("other", "stalk-chest", (19, 13), None);
+    let world = scene.play(300);
+    assert_eq!(in_what(&world, &scene, "goblet"), scene.slot("chest"));
+    assert!(
+        value(&world, "Owner", scene.slot("other")).is_none(),
+        "not bought"
+    );
+    let balance = value(&world, "Account", scene.slot("dwarf-0")).unwrap()[0] as i32;
+    assert_eq!(balance, 0);
+}
+
+#[test]
+fn a_chest_passed_to_another_has_its_lock_changed_and_a_key_cut_for_it() {
+    // The smith's chest, locked to a key the miner carries.
+    let scene = Scene::new("barter")
+        .chest_lying("chest", "stalk-chest", (17, 11), Some("dwarf-1"))
+        .with("chest", "Container", "capacity", "Int(10)");
+    let line = scene.line("chest").to_string();
+    let locked = line.replacen(
+        r#""Container": {"capacity": Int(10)}"#,
+        r#""Container": {"capacity": Int(10)}, "Lock": {"key": Signal(Entity("old-key")), "slot": Bool(false)}"#,
+        1,
+    );
+    let scene = Scene(scene.0.replacen(&line, &locked, 1)).work_add(&format!(
+        r#"(id: "old-key", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Opens": {{"lock": Signal(Entity("chest"))}}, "Attached": {{"to": Signal(Entity("backpack-0")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("brass-key")
+    ));
+    let world = scene.play_with(2, &["society"]);
+    let key = value(&world, "Lock", scene.slot("chest")).unwrap()[0];
+    assert_eq!(
+        value(&world, "Attached", key).unwrap()[0],
+        scene.slot("backpack-1")
+    );
+    // The old key handed in, not left in the miner's pack to open
+    // nothing (D-194).
+    assert_eq!(chest_count(&world, "brass-key"), 0, "the old key");
+}
+
+/// How many of `kind` there are in `world`, in all its stacks.
+fn chest_count(world: &World, kind: &str) -> u32 {
+    let kind = kind_number(kind);
+    values(world, "Stack")
+        .into_iter()
+        .filter(|(_, stack)| stack[0] == kind)
+        .map(|(_, stack)| stack[1])
+        .sum()
+}
+
+/// The scene `pick-want` with its second miner of the role `role`.
+fn chest_as(role: &str) -> Scene {
+    Scene::new("pick-want").with(
+        "dwarf-1",
+        "Role",
+        "held",
+        &format!("Int({})", 1 << word("roles", role)),
+    )
+}
+
+#[test]
+fn a_pickless_dwarf_keeps_the_haft_it_would_make_a_pick_of_out_of_its_chest() {
+    // The second dwarf of `pick-want`, a smith, carries a wooden haft of
+    // its own, with its chest lying by. With its pick it has no use for
+    // the haft and puts it away (D-167). With its pick worn through, the
+    // haft is what it would make a stone pick of (D-137): it keeps it
+    // (D-189). Before, it put it away and made two more, again
+    // and again.
+    let scene = chest_as("smith")
+        .chest_owned("haft", "wooden-haft", "backpack-1", "dwarf-1")
+        .chest_lying("chest", "timber-chest", (17, 13), Some("dwarf-1"));
+    let with_pick = scene.play(300);
+    assert_eq!(in_what(&with_pick, &scene, "haft"), scene.slot("chest"));
+    let pickless = scene.wear_worn("pick-1", 1199);
+    let world = pickless.play(300);
+    assert_ne!(in_what(&world, &pickless, "haft"), pickless.slot("chest"));
+}
+
+#[test]
+fn what_a_dwarf_put_away_in_its_chest_counts_as_made() {
+    // The second dwarf of `pick-want`, a carpenter, its pick worn
+    // through, carries two planks, of which it would make hafts for a
+    // stone pick (D-183). With two hafts of its own put away in its chest,
+    // it has made enough and makes no more (D-189); with the chest empty,
+    // it makes some.
+    let scene = chest_as("carpenter")
+        .wear_worn("pick-1", 1199)
+        .work_stack("planks", "timber-plank", 2, "backpack-1")
+        .chest_lying("chest", "timber-chest", (17, 13), Some("dwarf-1"));
+    let empty = scene.clone().play(600);
+    // Made: the hafts there are, and those in the stone picks made of
+    // them and the stone the other digs (D-193).
+    let made = chest_count(&empty, "wooden-haft") + chest_count(&empty, "stone-pick");
+    assert!(made >= 2, "made");
+    let stocked = scene
+        .chest_owned("hafts", "wooden-haft", "chest", "dwarf-1")
+        .with("hafts", "Stack", "count", "Int(2)");
+    let world = stocked.play(600);
+    assert_eq!(chest_count(&world, "wooden-haft"), 2, "none made");
+}

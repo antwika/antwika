@@ -1,0 +1,10 @@
+// What the colony builds where its plan says (D-125, D-127, D-157), on
+// an entity of its own: for a `mark` of the plan's kind (1 a bed's
+// place, 2 a workshop's site, 4 a well's place), the workshop's
+// `number`, 0 for the rest, and the stone blocks it takes; a well, the
+// `water` it holds and how fast the earth `seep`s into it. The plan
+// sites workshops in the order of their numbers.
+(name: "Blueprint", version: 2, fields: [
+    (name: "mark", kind: U32), (name: "number", kind: U32), (name: "blocks", kind: U32),
+    (name: "water", kind: U32), (name: "seep", kind: U32),
+])

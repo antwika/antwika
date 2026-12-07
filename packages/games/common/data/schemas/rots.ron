@@ -1,0 +1,5 @@
+// A kind of food that rots (D-113), on the kind's entity in a game's
+// catalogue (D-109): a thing of it, once picked, gives a point of its
+// energy back to the earth every `every` ticks, and is gone when it has
+// none left. Lying where it grew, it does not rot.
+(name: "Rots", version: 1, fields: [(name: "every", kind: U32)])

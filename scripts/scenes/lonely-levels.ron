@@ -1,0 +1,10 @@
+// Two dwarves in a cave over a level of rock (D-196).
+(
+    about: "Two dwarves in a cave over a level of rock.",
+    map: [
+        "d...",
+        "....",
+        "...d",
+    ],
+    below: 1,
+)

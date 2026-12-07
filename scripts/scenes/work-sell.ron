@@ -1,0 +1,9 @@
+// A dwarf by the stall, in rock.
+(
+    about: "A dwarf by the stall, in rock.",
+    map: [
+        "#####",
+        "#Md.#",
+        "#####",
+    ],
+)

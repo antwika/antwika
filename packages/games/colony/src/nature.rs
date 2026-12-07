@@ -1,0 +1,294 @@
+//! What makes each dwarf itself (D-162): a temper drawn within its
+//! species' bounds, a knack and a fumble among the roles, a food it
+//! relishes and one it loathes, a pastime it loves best, and its
+//! strength. A child takes after one parent or the other in each, but
+//! its knack and fumble are its own.
+
+use crate::components::{Nature, Natures, Temper};
+use antwika_domain::storage::ColumnRef;
+
+/// Hundredths: a pace or a strength as its species' plain one.
+pub(crate) const PLAIN: u32 = 100;
+/// The pace, in hundredths, a dwarf works at at its knack and at its
+/// fumble, each its setting's default, `knack` and `fumble`, in the
+/// systems that pace work.
+pub(crate) const KNACK: u32 = 150;
+pub(crate) const FUMBLE: u32 = 70;
+
+/// The bounds natures are drawn within, the first the world holds; none
+/// if it holds none.
+pub(crate) fn natures_of(column: ColumnRef<'_>) -> Option<Natures> {
+    crate::tasks::entries(column)
+        .map(|(_, words)| Natures::read(words))
+        .next()
+}
+
+/// What a nature is drawn from: the roles a knack or fumble may be for,
+/// the kinds of food a dwarf may relish or loathe, and the pastimes it
+/// may love.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Choices {
+    pub(crate) roles: Vec<u32>,
+    pub(crate) foods: Vec<u32>,
+    pub(crate) pastimes: Vec<u32>,
+}
+
+/// One of `from`, by `roll`; none if there are none.
+fn one_of(from: &[u32], roll: u32) -> Option<u32> {
+    let at = usize::try_from(roll).ok()?.checked_rem(from.len())?;
+    from.get(at).copied()
+}
+
+/// One of `from` besides `not`, by `roll`; none if there is no other.
+fn other_than(from: &[u32], not: Option<u32>, roll: u32) -> Option<u32> {
+    let rest: Vec<u32> = from
+        .iter()
+        .copied()
+        .filter(|&one| Some(one) != not)
+        .collect();
+    one_of(&rest, roll)
+}
+
+/// A number from `least` to `most`, each as likely, by `roll`.
+fn within(least: u32, most: u32, roll: u32) -> u32 {
+    let span = most.saturating_sub(least).saturating_add(1);
+    least.saturating_add(roll.checked_rem(span).unwrap_or(0))
+}
+
+/// A newcomer's temper and nature, within `bounds`, of `choices`, each
+/// trait by `roll` of its own number: its fumble never the role it
+/// `comes` for.
+pub(crate) fn draw(
+    bounds: &Natures,
+    choices: &Choices,
+    comes: u32,
+    roll: &dyn Fn(u32) -> u32,
+) -> (Temper, Nature) {
+    let temper = Temper {
+        work: within(bounds.work_least, bounds.work_most, roll(0)),
+        care: within(bounds.care_least, bounds.care_most, roll(1)),
+        thrift: within(bounds.thrift_least, bounds.thrift_most, roll(2)),
+        sloth: within(bounds.sloth_least, bounds.sloth_most, roll(3)),
+    };
+    let (knack, fumble) = talents(choices, comes, &|salt| roll(salt.saturating_add(4)));
+    let fare = one_of(&choices.foods, roll(6));
+    let nature = Nature {
+        knack,
+        fumble,
+        fare: fare.unwrap_or(u32::MAX),
+        loathes: other_than(&choices.foods, fare, roll(7)).unwrap_or(u32::MAX),
+        pastime: one_of(&choices.pastimes, roll(8)).unwrap_or(u32::MAX),
+        strength: within(bounds.strength_least, bounds.strength_most, roll(9)),
+    };
+    (temper, nature)
+}
+
+/// A knack and a fumble of `choices`' roles, by `roll`: two roles apart,
+/// the fumble never `comes`; none, `u32::MAX`, where there are too few.
+fn talents(choices: &Choices, comes: u32, roll: &dyn Fn(u32) -> u32) -> (u32, u32) {
+    let knack = one_of(&choices.roles, roll(0)).unwrap_or(u32::MAX);
+    let open: Vec<u32> = choices
+        .roles
+        .iter()
+        .copied()
+        .filter(|&role| role != knack && role != comes)
+        .collect();
+    (knack, one_of(&open, roll(1)).unwrap_or(u32::MAX))
+}
+
+/// A child's temper and nature, of its parents' `mother` and `father`:
+/// its temper whole from one, its tastes in food from one, its pastime
+/// and its strength each from one, by `roll`; its knack and fumble its
+/// own, of `choices`.
+pub(crate) fn inherit(
+    (mother, father): ((Temper, Nature), (Temper, Nature)),
+    choices: &Choices,
+    roll: &dyn Fn(u32) -> u32,
+) -> (Temper, Nature) {
+    let from = |salt: u32| {
+        if roll(salt).is_multiple_of(2) {
+            mother
+        } else {
+            father
+        }
+    };
+    let (temper, _) = from(0);
+    let (_, tastes) = from(1);
+    let (_, pastime) = from(2);
+    let (_, strength) = from(3);
+    let (knack, fumble) = talents(choices, u32::MAX, &|salt| roll(salt.saturating_add(4)));
+    let nature = Nature {
+        knack,
+        fumble,
+        fare: tastes.fare,
+        loathes: tastes.loathes,
+        pastime: pastime.pastime,
+        strength: strength.strength,
+    };
+    (temper, nature)
+}
+
+/// The pace, in hundredths of its plain one, at which a dwarf of
+/// `nature` works at the trade of `role`: `knack` at its knack, `fumble`
+/// at its fumble, plain else, or without a nature.
+pub(crate) fn pace(nature: Option<Nature>, role: u32, (knack, fumble): (u32, u32)) -> u32 {
+    match nature {
+        Some(nature) if nature.knack == role => knack,
+        Some(nature) if nature.fumble == role => fumble,
+        _ => PLAIN,
+    }
+}
+
+/// `amount` at `pace` hundredths.
+pub(crate) fn paced(amount: u32, pace: u32) -> u32 {
+    amount.saturating_mul(pace) / PLAIN
+}
+
+/// What a dwarf of `nature` makes of a thing of `kind`: 1 if it
+/// relishes it or loves it best to pass the time with, -1 if it loathes
+/// it, 0 else.
+pub(crate) fn liking(nature: Option<Nature>, kind: u32) -> i32 {
+    match nature {
+        Some(nature) if nature.fare == kind || nature.pastime == kind => 1,
+        Some(nature) if nature.loathes == kind => -1,
+        _ => 0,
+    }
+}
+
+/// What a dwarf of `nature` makes of the work of `role`: 1 at its knack,
+/// -1 at its fumble, 0 else.
+pub(crate) fn taste_for(nature: Option<Nature>, role: u32) -> i32 {
+    match nature {
+        Some(nature) if nature.knack == role => 1,
+        Some(nature) if nature.fumble == role => -1,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bounds() -> Natures {
+        Natures {
+            work_least: 100,
+            work_most: 220,
+            care_least: 250,
+            care_most: 700,
+            thrift_least: 6,
+            thrift_most: 12,
+            sloth_least: 600,
+            sloth_most: 1000,
+            strength_least: 80,
+            strength_most: 125,
+        }
+    }
+
+    fn choices() -> Choices {
+        Choices {
+            roles: vec![0, 2, 3],
+            foods: vec![20, 21],
+            pastimes: vec![30],
+        }
+    }
+
+    #[test]
+    fn a_nature_is_drawn_within_its_species_bounds_each_trait_by_its_own_roll() {
+        let (temper, nature) = draw(&bounds(), &choices(), 0, &|salt| salt);
+        assert_eq!(
+            (temper.work, temper.care, temper.thrift, temper.sloth),
+            (100, 251, 8, 603)
+        );
+        assert_eq!(nature.strength, 89);
+        let (temper, nature) = draw(&bounds(), &choices(), 0, &|_| u32::MAX);
+        assert!((100..=220).contains(&temper.work) && (80..=125).contains(&nature.strength));
+    }
+
+    #[test]
+    fn a_dwarf_never_fumbles_its_knack_nor_the_role_it_comes_for() {
+        for roll in 0..12 {
+            let (_, nature) = draw(&bounds(), &choices(), 2, &|_| roll);
+            assert_ne!(nature.knack, nature.fumble);
+            assert_ne!(nature.fumble, 2);
+        }
+    }
+
+    #[test]
+    fn a_dwarf_loathes_another_food_than_it_relishes_if_there_is_another() {
+        let (_, nature) = draw(&bounds(), &choices(), 0, &|_| 0);
+        assert_eq!((nature.fare, nature.loathes, nature.pastime), (20, 21, 30));
+        let one = Choices {
+            foods: vec![20],
+            ..choices()
+        };
+        let (_, nature) = draw(&bounds(), &one, 0, &|_| 0);
+        assert_eq!(
+            (nature.fare, nature.loathes),
+            (20, u32::MAX),
+            "none to loathe"
+        );
+        let (_, nature) = draw(&bounds(), &Choices::default(), 0, &|_| 0);
+        assert_eq!(
+            (nature.knack, nature.fare, nature.pastime),
+            (u32::MAX, u32::MAX, u32::MAX)
+        );
+    }
+
+    #[test]
+    fn a_child_takes_after_one_parent_or_the_other_in_each_but_its_talents() {
+        let parent = |work, fare, pastime, strength| {
+            (
+                Temper {
+                    work,
+                    ..Temper::default()
+                },
+                Nature {
+                    knack: 9,
+                    fumble: 9,
+                    fare,
+                    loathes: fare.saturating_add(1),
+                    pastime,
+                    strength,
+                },
+            )
+        };
+        let (mother, father) = (parent(100, 20, 30, 90), parent(200, 40, 50, 110));
+        // Even rolls take after the mother, odd the father.
+        let (temper, nature) = inherit((mother, father), &choices(), &|salt| salt);
+        assert_eq!((temper.work, nature.fare, nature.loathes), (100, 40, 41));
+        assert_eq!((nature.pastime, nature.strength), (30, 110));
+        assert!(choices().roles.contains(&nature.knack) && nature.knack != 9);
+    }
+
+    #[test]
+    fn a_dwarf_works_faster_at_its_knack_and_slower_at_its_fumble() {
+        let nature = Nature {
+            knack: 2,
+            fumble: 3,
+            ..Nature::default()
+        };
+        let paces = (150, 70);
+        assert_eq!(pace(Some(nature), 2, paces), 150);
+        assert_eq!(pace(Some(nature), 3, paces), 70);
+        assert_eq!(pace(Some(nature), 0, paces), PLAIN);
+        assert_eq!(pace(None, 2, paces), PLAIN, "without a nature, plain");
+        assert_eq!(paced(100, 150), 150);
+        assert_eq!(
+            (taste_for(Some(nature), 2), taste_for(Some(nature), 3)),
+            (1, -1)
+        );
+    }
+
+    #[test]
+    fn a_dwarf_likes_its_fare_and_pastime_and_not_what_it_loathes() {
+        let nature = Nature {
+            fare: 20,
+            loathes: 21,
+            pastime: 30,
+            ..Nature::default()
+        };
+        let likes = |kind| liking(Some(nature), kind);
+        assert_eq!((likes(20), likes(30), likes(21), likes(22)), (1, 1, -1, 0));
+        assert_eq!(liking(None, 20), 0);
+    }
+}

@@ -1,0 +1,8 @@
+// What a dwarf last made of its choices (D-117): the habit its working
+// hand follows, the rule it chose and the next two it weighed, by number,
+// and what each scored; u32::MAX none.
+(name: "Thought", version: 1, fields: [
+    (name: "habit", kind: U32), (name: "first", kind: U32), (name: "first_score", kind: I32),
+    (name: "second", kind: U32), (name: "second_score", kind: I32), (name: "third", kind: U32),
+    (name: "third_score", kind: I32),
+])

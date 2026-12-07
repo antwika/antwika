@@ -46,6 +46,18 @@ pub const WORKED_BESIDE: i32 = 1;
 pub const FED_ME: i32 = 400;
 /// How regard falls toward one that shoved it (D-95).
 pub const WRONGED: i32 = -150;
+/// How a tick of unwinding lifts a mood, and of music heard; and how a
+/// game warms the players to each other (D-143).
+pub const UNWINDING: i32 = 2;
+pub const MUSIC: i32 = 1;
+pub const PLAYED_WITH: i32 = 2;
+/// How the food a dwarf relishes lifts its mood, and the food it
+/// loathes sinks it, besides what any food does (D-162).
+pub const RELISHED: i32 = 150;
+pub const LOATHED: i32 = -150;
+/// How a mood falls each tick its feet are wet, in boots or bare
+/// (D-218).
+pub const WET_FEET: i32 = -1;
 
 /// How much each event moves a mood or a regard, and how far gone a
 /// need is before it is hardship, as a system's settings have it
@@ -70,6 +82,12 @@ pub struct Feelings {
     pub worked_beside: i32,
     pub fed_me: i32,
     pub wronged: i32,
+    pub unwinding: i32,
+    pub music: i32,
+    pub played_with: i32,
+    pub relished: i32,
+    pub loathed: i32,
+    pub wet_feet: i32,
 }
 
 impl Feelings {
@@ -97,22 +115,14 @@ impl Feelings {
             worked_beside: get("worked_beside", WORKED_BESIDE),
             fed_me: get("fed_me", FED_ME),
             wronged: get("wronged", WRONGED),
+            unwinding: get("unwinding", UNWINDING),
+            music: get("music", MUSIC),
+            played_with: get("played_with", PLAYED_WITH),
+            relished: get("relished", RELISHED),
+            loathed: get("loathed", LOATHED),
+            wet_feet: get("wet_feet", WET_FEET),
         }
     }
-}
-
-/// A drive bent by mood: half again at its most content, half at its
-/// most miserable.
-pub fn bent(drive: u32, mood: i32) -> i32 {
-    let scale = i64::from(mood.clamp(-MOOD, MOOD))
-        .checked_div(2)
-        .unwrap_or(0)
-        .saturating_add(1000);
-    let bent = i64::from(drive)
-        .saturating_mul(scale)
-        .checked_div(1000)
-        .unwrap_or(0);
-    i32::try_from(bent).unwrap_or(i32::MAX)
 }
 
 /// A mood a tick on: drifted back toward nothing, by a five-hundredth of
@@ -156,29 +166,59 @@ mod tests {
     use super::*;
 
     #[test]
-    fn feelings_come_from_settings_or_default_to_the_constants() {
+    fn feelings_default_to_the_constants() {
         let even = Feelings::of(|_, default| default);
         assert_eq!(
             (even.ate_meal, even.grief, even.wronged),
             (ATE_MEAL, GRIEF, WRONGED)
         );
-        let bitter = Feelings::of(|key, default| if key == "grief" { -9 } else { default });
-        assert_eq!(bitter, Feelings { grief: -9, ..even });
-        let wild = Feelings::of(|_, _| i64::MAX);
-        assert_eq!(wild, even, "out of range, the constant");
     }
 
     #[test]
-    fn mood_bends_drives_drifts_home_and_stays_in_bounds() {
-        assert_eq!(bent(150, 0), 150);
-        assert_eq!(bent(150, 1000), 225, "content: half again");
-        assert_eq!(bent(150, -5000), 75, "miserable: half");
-        assert_eq!(moved(1000, 0, 1), 998, "drifts back");
-        assert_eq!(moved(1000, 0, 8), 997);
-        assert_eq!(moved(100, 0, 8), 99, "a slight one fades too");
-        assert_eq!(moved(-999, -50, 1), -1000);
-        assert_eq!(moved(0, ATE_MEAL, 8), 150);
-        assert_eq!(warmed(990, FED_ME), 1000);
-        assert_eq!([-900, -300, 0, 300, 900].map(look), [0, 1, 2, 3, 4]);
+    fn a_feeling_comes_from_the_setting_of_its_name() {
+        let even = Feelings::of(|_, default| default);
+        let bitter = Feelings::of(|key, default| if key == "grief" { -9 } else { default });
+        assert_eq!(bitter, Feelings { grief: -9, ..even });
+    }
+
+    #[test]
+    fn a_setting_out_of_range_leaves_the_constant() {
+        let even = Feelings::of(|_, default| default);
+        assert_eq!(Feelings::of(|_, _| i64::MAX), even);
+    }
+
+    #[test]
+    fn a_mood_drifts_back_by_a_five_hundredth_of_itself() {
+        assert_eq!(moved(1000, 0, 1), 998);
+    }
+
+    #[test]
+    fn every_eighth_tick_a_mood_drifts_back_one_more_so_a_slight_one_fades_too() {
+        assert_eq!((moved(100, 0, 7), moved(100, 0, 8)), (100, 99));
+        assert_eq!((moved(-100, 0, 7), moved(-100, 0, 8)), (-100, -99));
+    }
+
+    #[test]
+    fn a_mood_moves_by_what_happened() {
+        assert_eq!(moved(0, 5, 1), 5);
+    }
+
+    #[test]
+    fn a_mood_stays_within_its_bounds() {
+        assert_eq!((moved(0, -999, 1), moved(0, -1001, 1)), (-999, -1000));
+        assert_eq!((moved(0, 999, 1), moved(0, 1001, 1)), (999, 1000));
+    }
+
+    #[test]
+    fn a_regard_warms_within_the_bounds_of_a_mood() {
+        assert_eq!((warmed(990, 5), warmed(990, 20)), (995, 1000));
+    }
+
+    #[test]
+    fn a_mood_shows_the_face_of_its_band() {
+        assert_eq!(
+            [-501, -500, -101, -100, 100, 101, 500, 501].map(look),
+            [0, 1, 1, 2, 2, 3, 3, 4]
+        );
     }
 }

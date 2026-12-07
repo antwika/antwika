@@ -1,0 +1,398 @@
+//! What a player looks at over the world (D-146): the bar along the top,
+//! the sheet of what is picked, at the right, with the way back to what
+//! was picked before, a board of the world at the left, a glance at what
+//! is under the pointer, and help. Every name in a sheet or a board leads
+//! to what it names; the camera may follow what is picked.
+
+use crate::controls::Input;
+use crate::sheet::{
+    Line, board, brief, frame, frame_in, paint, panel, pick_all, sheet, status, whereabouts,
+};
+use antwika_domain::entity::Entity;
+use antwika_domain::world::World;
+use antwika_gui::{Event, Laid, Panel, Rect, Response, Scroll, Side, bar, lay_in, respond, tip};
+use antwika_render_wgpu::appearance::Inspect;
+use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::overlay::Overlay;
+
+/// The controls, as help lists them.
+pub const HELP: &[&str] = &[
+    "click: look at what is there; again: the next thing there",
+    "names in a sheet or board: look at what they name",
+    "b: back to what you looked at before",
+    "f: follow what you look at",
+    "drag or arrows: pan; wheel or +/-: zoom; Home: fit",
+    "< and >: the level above or below",
+    "Space: pause; .: a tick; [ and ]: slower, faster",
+    "h or ?: this help; Esc: close, then quit",
+    "F5 save, F9 load, F10 replay",
+];
+
+/// A panel on screen: where it was laid, how far it is scrolled, and
+/// where its links lead.
+#[derive(Default)]
+struct Pane {
+    laid: Option<Laid>,
+    scroll: Scroll,
+    targets: Vec<Entity>,
+}
+
+impl Pane {
+    /// What it makes of `event`: where a link leads, whether it closed,
+    /// whether it took it.
+    fn offer(&mut self, event: Event) -> Response {
+        self.laid.as_ref().map_or(Response::Ignored, |laid| {
+            respond(laid, &mut self.scroll, event)
+        })
+    }
+
+    fn lay(&mut self, panel: &Panel, targets: Vec<Entity>, area: Rect, screen: (f32, f32)) {
+        self.laid = Some(lay_in(panel, area, screen, &mut self.scroll));
+        self.targets = targets;
+    }
+}
+
+/// Which board is open: one the appearance lists, or help.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Open {
+    /// The board at this place in the appearance's list.
+    Board(usize),
+    /// The controls.
+    Help,
+}
+
+/// What a player looks at, and how.
+#[derive(Default)]
+pub struct Ui {
+    picked: Option<Entity>,
+    history: Vec<Entity>,
+    /// Whether the camera follows what is picked.
+    pub follow: bool,
+    /// Whether the camera goes once to what is picked, at the next frame.
+    pub jump: bool,
+    open: Option<Open>,
+    hover: Option<(f32, f32)>,
+    sheet: Pane,
+    board: Pane,
+}
+
+impl Ui {
+    /// What is picked.
+    #[must_use]
+    pub fn picked(&self) -> Option<Entity> {
+        self.picked
+    }
+
+    /// The sheet's panel as last laid out, if one is open.
+    #[must_use]
+    pub fn sheet_laid(&self) -> Option<&Laid> {
+        self.sheet.laid.as_ref()
+    }
+
+    /// The board's panel as last laid out, if one is open.
+    #[must_use]
+    pub fn board_laid(&self) -> Option<&Laid> {
+        self.board.laid.as_ref()
+    }
+
+    /// Looks at `entity`, keeping what was looked at before to go back to.
+    pub fn go(&mut self, entity: Entity) {
+        if let Some(before) = self.picked.filter(|&before| before != entity) {
+            self.history.push(before);
+        }
+        self.picked = Some(entity);
+        self.sheet.scroll = Scroll::default();
+    }
+
+    /// Looks at what a link leads to, if anything, the camera going there
+    /// too if `jump`.
+    fn lead(&mut self, to: Option<Entity>, jump: bool) {
+        if let Some(entity) = to {
+            self.go(entity);
+            self.jump = jump;
+        }
+    }
+
+    /// Goes back to what was looked at before, if anything was.
+    pub fn back(&mut self) {
+        if let Some(before) = self.history.pop() {
+            self.picked = Some(before);
+            self.sheet.scroll = Scroll::default();
+            self.jump = true;
+        }
+    }
+
+    /// Looks at nothing, and forgets the way back.
+    pub fn unpick(&mut self) {
+        self.picked = None;
+        self.history.clear();
+        self.follow = false;
+        self.sheet = Pane::default();
+    }
+
+    /// Picks among `here`, what a click on a tile finds: the one after
+    /// what is picked, if that is among them, else the first.
+    pub fn click(&mut self, here: &[Entity]) {
+        let next = self
+            .picked
+            .and_then(|picked| here.iter().position(|&found| found == picked))
+            .map_or(0, |at| (at + 1) % here.len().max(1));
+        match here.get(next) {
+            Some(&entity) => self.go(entity),
+            None => self.unpick(),
+        }
+    }
+
+    /// Opens `open`, or, open, closes it.
+    pub fn toggle(&mut self, open: Open) {
+        self.open = (self.open != Some(open)).then_some(open);
+        self.board = Pane::default();
+    }
+
+    /// Closes what is open: a board first, then the sheet; whether
+    /// anything was.
+    pub fn close(&mut self) -> bool {
+        if self.open.take().is_some() {
+            self.board = Pane::default();
+            return true;
+        }
+        let picked = self.picked.is_some();
+        self.unpick();
+        picked
+    }
+
+    /// Offers `input` to the panels on screen: whether they took it. A
+    /// link leads to what it names; a board's, and the camera goes there.
+    pub fn offer(&mut self, input: &Input) -> bool {
+        let event = match *input {
+            Input::Wheel { lines, at } => Event::Wheel { lines, at },
+            Input::Click(at) => Event::Click(at),
+            Input::Drag { by, at } => Event::Drag { by, at },
+            Input::Hover(at) => {
+                self.hover = Some(at);
+                return false;
+            }
+            Input::Key(_) | Input::KeyUp(_) => return false,
+        };
+        let board = self.board.offer(event);
+        match board {
+            Response::Link(at) => {
+                self.lead(self.board.targets.get(at).copied(), true);
+                return true;
+            }
+            Response::Close => {
+                self.toggle(self.open.unwrap_or(Open::Help));
+                return true;
+            }
+            Response::Used => return true,
+            Response::Ignored => {}
+        }
+        match self.sheet.offer(event) {
+            Response::Link(at) => {
+                self.lead(self.sheet.targets.get(at).copied(), false);
+                true
+            }
+            Response::Close => {
+                self.unpick();
+                true
+            }
+            Response::Used => true,
+            Response::Ignored => false,
+        }
+    }
+
+    /// Where the camera should look, following what is picked or going
+    /// to it once: its tile and level.
+    #[must_use]
+    pub fn target(
+        &mut self,
+        world: &World,
+        inspect: Option<&Inspect>,
+        position: &str,
+    ) -> Option<((f32, f32), i32)> {
+        if !(self.follow || self.jump) {
+            return None;
+        }
+        self.jump = false;
+        let (inspect, picked) = inspect.zip(self.picked)?;
+        whereabouts(world, inspect, position, picked)
+    }
+
+    /// The overlay over `world` as `camera` shows it on a screen of
+    /// `screen` pixels at level `level`: the bar, with `session`'s words
+    /// first, frames round what is picked and what is under the pointer,
+    /// the sheet, the board and a glance.
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+    pub fn overlay(
+        &mut self,
+        world: &World,
+        inspect: Option<&Inspect>,
+        position: &str,
+        camera: &Camera,
+        screen: (u32, u32),
+        level: i32,
+        session: &str,
+    ) -> Overlay {
+        let size = (screen.0 as f32, screen.1 as f32);
+        let mut overlay = Overlay::default();
+        let corner = |(x, y): (f32, f32)| {
+            (
+                (x - camera.center.0) * camera.zoom + size.0 / 2.0,
+                (y - camera.center.1) * camera.zoom + size.1 / 2.0,
+            )
+        };
+        let tile_at = |pixel: (f32, f32)| {
+            let at = camera.world_at(pixel, size);
+            (at.0.floor() as i32, at.1.floor() as i32)
+        };
+        // What is under the pointer, if it is not over a panel.
+        let over_panel = |at: (f32, f32)| {
+            [&self.sheet, &self.board].iter().any(|pane| {
+                pane.laid
+                    .as_ref()
+                    .is_some_and(|laid| laid.frame.contains(at))
+            })
+        };
+        let hovered = self
+            .hover
+            .filter(|&at| !over_panel(at))
+            .zip(inspect)
+            .map(|(at, inspect)| (at, pick_all(world, inspect, position, tile_at(at), level)))
+            .filter(|(_, here)| !here.is_empty());
+        if let Some((at, _)) = &hovered {
+            let (x, y) = tile_at(*at);
+            frame_in(
+                &mut overlay,
+                corner((x as f32, y as f32)),
+                camera.zoom,
+                [200, 200, 220, 160],
+            );
+        }
+        // A frame round what is picked, where it is, if on this level.
+        let placed = inspect
+            .zip(self.picked)
+            .and_then(|(inspect, picked)| whereabouts(world, inspect, position, picked))
+            .filter(|&(_, at)| at == level);
+        if let Some((at, _)) = placed {
+            frame(&mut overlay, corner(at), camera.zoom);
+        }
+        // The bar along the top.
+        let mut items = vec![session.to_string(), format!("level {level}")];
+        if self.follow {
+            items.push("following".into());
+        }
+        items.extend(
+            inspect
+                .map(|inspect| status(world, inspect))
+                .unwrap_or_default(),
+        );
+        items.push("h: help".into());
+        let (paints, height) = bar(&items, size);
+        paint(&mut overlay, &paints);
+        let area = Rect {
+            x: 0.0,
+            y: height,
+            w: size.0,
+            h: (size.1 - height).max(0.0),
+        };
+        // The sheet at the right; gone, nothing picked.
+        let lines = inspect
+            .zip(self.picked)
+            .and_then(|(inspect, picked)| sheet(world, inspect, picked));
+        match lines {
+            Some(mut lines) => {
+                if let Some(&before) = self.history.last()
+                    && let Some(inspect) = inspect
+                {
+                    let name = brief(world, inspect, before).into_iter().next();
+                    let back = format!("< back to {}", name.unwrap_or_else(|| "before".into()));
+                    lines.insert(1, Line::text(back).leading_to(before));
+                }
+                let (panel, targets) = panel(&lines);
+                self.sheet.lay(&panel, targets, area, size);
+            }
+            None => {
+                if self.picked.is_some() {
+                    self.unpick();
+                }
+                self.sheet = Pane::default();
+            }
+        }
+        // The board at the left.
+        let opened = self.open.and_then(|open| match open {
+            Open::Help => Some(help(inspect)),
+            Open::Board(at) => {
+                let inspect = inspect?;
+                let listed = inspect.boards.get(at)?;
+                let mut lines = vec![Line::heading(listed.title.clone())];
+                lines.extend(board(world, inspect, listed));
+                if lines.len() == 1 {
+                    lines.push(Line::text("-"));
+                }
+                Some(lines)
+            }
+        });
+        match opened {
+            Some(lines) => {
+                let (mut panel, targets) = panel(&lines);
+                panel.side = Side::Left;
+                self.board.lay(&panel, targets, area, size);
+            }
+            None => self.board = Pane::default(),
+        }
+        for pane in [&self.board, &self.sheet] {
+            if let Some(laid) = &pane.laid {
+                paint(&mut overlay, &laid.paints);
+            }
+        }
+        // A glance at what is under the pointer.
+        if let Some(((at, here), inspect)) = hovered.zip(inspect) {
+            let mut lines = brief(world, inspect, here[0]);
+            if here.len() > 1 {
+                lines.push(format!("and {} more: click again", here.len() - 1));
+            }
+            paint(&mut overlay, &tip(&lines, at, size));
+        }
+        overlay
+    }
+}
+
+/// The help board: the controls, and the boards the appearance lists.
+fn help(inspect: Option<&Inspect>) -> Vec<Line> {
+    let mut lines = vec![Line::heading("Help"), Line::heading("Controls")];
+    lines.extend(HELP.iter().map(|line| Line::text(*line)));
+    let boards = inspect.map_or(&[][..], |inspect| &inspect.boards[..]);
+    if !boards.is_empty() {
+        lines.push(Line::heading("Boards"));
+        lines.extend(
+            boards
+                .iter()
+                .map(|board| Line::text(format!("{}: {}", board.key, board.title))),
+        );
+    }
+    lines
+}
+
+impl Line {
+    fn leading_to(mut self, entity: Entity) -> Self {
+        self.link = Some(entity);
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn going_nowhere_back_from_nothing_and_closing_nothing_change_nothing() {
+        let mut ui = Ui::default();
+        ui.lead(None, true);
+        ui.back();
+        assert!(!ui.close());
+        assert_eq!((ui.picked(), ui.jump), (None, false));
+        // Help without a game's boards lists only the controls.
+        let lines = help(None);
+        assert_eq!(lines.len(), HELP.len() + 2);
+    }
+}

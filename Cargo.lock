@@ -98,6 +98,7 @@ dependencies = [
  "antwika-storage-fs",
  "antwika-test-kit",
  "antwika-use-cases",
+ "common-components",
  "common-input",
  "common-systems",
  "game-ants",

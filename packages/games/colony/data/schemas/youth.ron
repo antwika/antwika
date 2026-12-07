@@ -1,0 +1,3 @@
+// A child of the colony's (D-145): it plays and is fed but does not work
+// until tick `until`, when it grows up.
+(name: "Youth", version: 1, fields: [(name: "until", kind: U32)])

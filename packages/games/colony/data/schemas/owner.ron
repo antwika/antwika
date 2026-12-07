@@ -1,0 +1,6 @@
+// Whose a thing is (D-164): the dwarf `by` that owns it, seen by all;
+// a thing with no Owner is the colony's. What lies inside an owned
+// container, a purse or a chest, is its owner's too. A thing passes to
+// another when its owner puts it into the other's hand, pack or purse,
+// and to its heir when its owner dies.
+(name: "Owner", version: 1, fields: [(name: "by", kind: Entity)])

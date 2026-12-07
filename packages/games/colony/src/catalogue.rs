@@ -1,0 +1,226 @@
+//! The colony's catalogue of things (D-109): every kind of thing is an
+//! entity in the world with a Kind, and what the kind does, an Edible or
+//! a Digs, on the same entity; every thing is a Stack of its kind. The
+//! colony names the kinds its minds must tell apart by number; for the
+//! rest it asks what a kind does.
+
+use super::*;
+use common_components::kinds::Kinds;
+
+/// A belt to hang a hand tool from (D-151).
+pub(crate) use crate::content::kinds::LEATHER_BELT as BELT;
+/// The kinds the colony's code names, by their names in
+/// `data/content/kinds.ron`, numbered as its world's catalogue numbers
+/// them (D-156).
+pub(crate) use crate::content::kinds::{
+    COIN, KEY, LOG, MASH, MEAL, MUSHROOM, ORE, PURSE, ROUGH_GEM, STONE, STONE_BLOCK, STOOL,
+    WATERSKIN,
+};
+
+/// The catalogue as a system reads it, and the things' stacks.
+pub(crate) struct Catalogue<'a> {
+    kinds: Kinds,
+    stacks: ColumnRef<'a>,
+    edibles: ColumnRef<'a>,
+    digs: ColumnRef<'a>,
+}
+
+impl<'a> Catalogue<'a> {
+    /// Reads the catalogue: the Kind column, the things' Stacks, and the
+    /// Edible and Digs of the kinds' entities.
+    pub(crate) fn new(
+        kinds: ColumnRef<'a>,
+        stacks: ColumnRef<'a>,
+        edibles: ColumnRef<'a>,
+        digs: ColumnRef<'a>,
+    ) -> Self {
+        Self {
+            kinds: Kinds::new(kinds),
+            stacks,
+            edibles,
+            digs,
+        }
+    }
+
+    /// The kind of the thing in `item`, if it is a Stack.
+    pub(crate) fn kind(&self, item: u32) -> Option<u32> {
+        Kinds::of(self.stacks, item)
+    }
+
+    /// Whether the thing in `item` is of the kind numbered `kind`.
+    pub(crate) fn is(&self, item: u32, kind: u32) -> bool {
+        self.kind(item) == Some(kind)
+    }
+
+    /// How many things the stack in `item` holds, if it is of `kind`.
+    pub(crate) fn count(&self, item: u32, kind: u32) -> Option<u32> {
+        self.stacks
+            .get(item)
+            .map(Stack::read)
+            .filter(|stack| stack.kind == kind)
+            .map(|stack| stack.count)
+    }
+
+    /// What the kind numbered `kind` is as food, if it is food.
+    pub(crate) fn food(&self, kind: u32) -> Option<Edible> {
+        let (slot, _) = self.kinds.get(kind)?;
+        self.edibles.get(slot).map(Edible::read)
+    }
+
+    /// Whether the thing in `item` is food.
+    pub(crate) fn edible(&self, item: u32) -> bool {
+        self.kind(item).and_then(|kind| self.food(kind)).is_some()
+    }
+
+    /// How fast the thing in `item` digs, if it is a pick.
+    pub(crate) fn digs(&self, item: u32) -> Option<u32> {
+        self.pick(self.kind(item)?)
+    }
+
+    /// How fast a pick of the kind numbered `kind` digs, if it is one.
+    pub(crate) fn pick(&self, kind: u32) -> Option<u32> {
+        let (slot, _) = self.kinds.get(kind)?;
+        self.digs.get(slot).map(|words| Digs::read(words).speed)
+    }
+
+    /// The slot of the entity of the kind numbered `kind`, which carries
+    /// what the kind does: a Worth, a Cheer, a Bed (D-120 to D-122).
+    pub(crate) fn entity(&self, kind: u32) -> Option<u32> {
+        self.kinds.get(kind).map(|(slot, _)| slot)
+    }
+
+    /// Whether things of the kind numbered `kind` stack.
+    pub(crate) fn stacks(&self, kind: u32) -> bool {
+        self.kinds.stacks(kind)
+    }
+
+    /// What one thing of the kind numbered `kind` weighs.
+    pub(crate) fn each(&self, kind: u32) -> u64 {
+        self.kinds.each(kind)
+    }
+
+    /// What the thing in `slot` weighs, without what is inside it.
+    pub(crate) fn weight(&self, slot: u32) -> u64 {
+        self.kinds.weight(self.stacks, slot)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::as_conversions)]
+mod tests {
+    use super::*;
+    use antwika_domain::storage::SparseSet;
+    use antwika_test_kit::column;
+
+    /// The columns a catalogue reads: kinds, things' stacks, and the
+    /// kinds' Edible and Digs, each by slot.
+    fn columns(
+        kinds: &[(u32, Kind)],
+        stacks: &[(u32, Stack)],
+        edibles: &[(u32, Edible)],
+        digs: &[(u32, Digs)],
+    ) -> [SparseSet; 4] {
+        fn set<T>(words: usize, entries: &[(u32, T)], to_words: fn(&T) -> Vec<u32>) -> SparseSet {
+            let values: Vec<(u32, Vec<u32>)> = entries
+                .iter()
+                .map(|(slot, value)| (*slot, to_words(value)))
+                .collect();
+            let pairs: Vec<(u32, &[u32])> = values
+                .iter()
+                .map(|(slot, words)| (*slot, words.as_slice()))
+                .collect();
+            column(words as u32, &pairs)
+        }
+        [
+            set(Kind::WORDS, kinds, Kind::to_words),
+            set(Stack::WORDS, stacks, Stack::to_words),
+            set(Edible::WORDS, edibles, Edible::to_words),
+            set(Digs::WORDS, digs, Digs::to_words),
+        ]
+    }
+
+    fn read(columns: &[SparseSet; 4]) -> Catalogue<'_> {
+        let [kinds, stacks, edibles, digs] = columns;
+        Catalogue::new(kinds.view(), stacks.view(), edibles.view(), digs.view())
+    }
+
+    fn kind(number: u32, weight: u32) -> Kind {
+        Kind {
+            number,
+            weight,
+            stacks: true,
+        }
+    }
+
+    fn one(kind: u32) -> Stack {
+        Stack { kind, count: 1 }
+    }
+
+    #[test]
+    fn a_thing_is_of_the_kind_its_stack_names() {
+        let columns = columns(&[], &[(1, one(COIN))], &[], &[]);
+        let catalogue = read(&columns);
+        assert!(catalogue.is(1, COIN));
+        assert!(!catalogue.is(2, COIN), "no thing");
+    }
+
+    #[test]
+    fn a_stack_is_counted_only_as_its_own_kind() {
+        let five = Stack {
+            kind: COIN,
+            count: 5,
+        };
+        let columns = columns(&[], &[(1, five)], &[], &[]);
+        let catalogue = read(&columns);
+        assert_eq!(catalogue.count(1, COIN), Some(5));
+        assert_eq!(catalogue.count(1, MEAL), None);
+    }
+
+    #[test]
+    fn a_kind_in_the_catalogue_with_an_edible_is_food() {
+        let food = Edible { energy: 1, grow: 0 };
+        let columns = columns(&[(20, kind(MUSHROOM, 0))], &[], &[(20, food)], &[]);
+        let catalogue = read(&columns);
+        assert_eq!(catalogue.food(MUSHROOM), Some(food));
+        assert_eq!(catalogue.food(MEAL), None, "not in the catalogue");
+    }
+
+    #[test]
+    fn a_thing_is_edible_if_its_kind_is_food() {
+        let columns = columns(
+            &[(20, kind(MUSHROOM, 0)), (21, kind(COIN, 0))],
+            &[(1, one(MUSHROOM)), (2, one(COIN))],
+            &[(20, Edible::default())],
+            &[],
+        );
+        let catalogue = read(&columns);
+        assert!(catalogue.edible(1));
+        assert!(!catalogue.edible(2), "not food");
+        assert!(!catalogue.edible(3), "no thing");
+    }
+
+    #[test]
+    fn a_thing_digs_as_fast_as_its_kind_if_that_is_a_pick() {
+        let columns = columns(
+            &[(20, kind(2, 0)), (21, kind(COIN, 0))],
+            &[(1, one(2)), (2, one(COIN))],
+            &[],
+            &[(20, Digs { speed: 100 })],
+        );
+        let catalogue = read(&columns);
+        assert_eq!(catalogue.digs(1), Some(100));
+        assert_eq!(catalogue.digs(2), None, "no pick");
+        assert_eq!(catalogue.digs(3), None, "no thing");
+    }
+
+    #[test]
+    fn a_stack_weighs_one_of_its_kind_times_its_count() {
+        let five = Stack {
+            kind: COIN,
+            count: 5,
+        };
+        let columns = columns(&[(20, kind(COIN, 10))], &[(1, five)], &[], &[]);
+        let catalogue = read(&columns);
+        assert_eq!((catalogue.each(COIN), catalogue.weight(1)), (10, 50));
+    }
+}

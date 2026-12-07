@@ -1,0 +1,13 @@
+// Two miners by an anvil and a carpenter's bench: one works with a steel
+// pick, the other with a plain one (D-180).
+(
+    about: "Two miners by an anvil and a carpenter's bench: one works with a steel pick, the other with a plain one.",
+    map: [
+        "......",
+        "dWd.W.",
+        "......",
+    ],
+    dwarves: [(role: "miner", pick: "steel-pick"), (role: "miner")],
+    workshops: [1, 12],
+    catalogue: "all",
+)

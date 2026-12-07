@@ -1,0 +1,12 @@
+// A miner and a smith in a hall, with the colony's whole catalogue
+// (D-139).
+(
+    about: "A miner and a smith in a hall, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "d....d",
+        "......",
+    ],
+    dwarves: [(role: "miner"), (role: "smith")],
+    catalogue: "all",
+)

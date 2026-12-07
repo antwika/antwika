@@ -1,0 +1,6 @@
+// What a kind of tree is felled for (D-158), on the kind's entity in the
+// colony's catalogue: `logs` things of the kind `log`, once `work` ticks
+// of felling at bare hands' pace are done.
+(name: "Timber", version: 1, fields: [
+    (name: "log", kind: U32), (name: "logs", kind: U32), (name: "work", kind: U32),
+])

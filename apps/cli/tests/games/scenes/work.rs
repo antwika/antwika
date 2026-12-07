@@ -1,0 +1,1013 @@
+//! The dwarves' work: mining, carrying, crafting, levels (D-100).
+
+use super::*;
+
+impl Scene {
+    /// The scene with the entity `line` added.
+    pub(super) fn work_add(self, line: &str) -> Self {
+        let colony = format!("{}\n", self.line("colony"));
+        Self(
+            self.0
+                .replacen(&colony, &format!("{colony}        {line}\n"), 1),
+        )
+    }
+
+    /// The scene with a stack of `count` of the catalogue's `kind`, `id`,
+    /// in `container`.
+    pub(super) fn work_stack(self, id: &str, kind: &str, count: u32, container: &str) -> Self {
+        let kind = kind_number(kind);
+        self.work_add(&format!(
+            r#"(id: "{id}", components: {{"Stack": {{"kind": Int({kind}), "count": Int({count})}}, "Attached": {{"to": Signal(Entity("{container}")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ))
+    }
+
+    /// The scene with `dwarf` wearing a belt, `id`, to hang two tools
+    /// from (D-151).
+    pub(super) fn work_belt(self, id: &str, dwarf: &str) -> Self {
+        self.work_add(&format!(
+            r#"(id: "{id}", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Container": {{"capacity": Int(2)}}, "Attached": {{"to": Signal(Entity("{dwarf}")), "how": Int({WORN})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("leather-belt")
+        ))
+    }
+
+    /// The scene with a thing of the catalogue's `kind` that is food,
+    /// `id`, holding `energy`, in `container`.
+    pub(super) fn work_food(self, id: &str, kind: &str, energy: u32, container: &str) -> Self {
+        let kind = kind_number(kind);
+        self.work_add(&format!(
+            r#"(id: "{id}", components: {{"Stack": {{"kind": Int({kind}), "count": Int(1)}}, "Energy": {{"amount": Int({energy}), "most": Int({energy})}}, "Attached": {{"to": Signal(Entity("{container}")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ))
+    }
+
+    /// The scene with a stair down from the cave at `(x, y)`.
+    fn work_stair(self, (x, y): (i32, i32)) -> Self {
+        self.work_add(&format!(
+            r#"(id: "stair", at: ({x}, {y}), components: {{"Stair": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ))
+    }
+
+    /// The scene with the dwarf `id` on level `z`.
+    pub(super) fn work_on_level(self, id: &str, z: i32) -> Self {
+        let line = self.line(id).to_string();
+        let walker = r#""period": Int(4)}"#;
+        let on = line.replacen(walker, &format!(r#""period": Int(4), "z": Int({z})}}"#), 1);
+        Self(self.0.replacen(&line, &on, 1))
+    }
+
+    /// The scene with each line of a chunk's rock, ore or air on level
+    /// `z` changed by `change`, given the chunk's place and the line.
+    fn work_layers(self, z: i32, change: impl Fn((i32, i32), &str) -> Vec<String>) -> Self {
+        let number = |line: &str, key: &str| -> Option<i32> {
+            let rest = &line[line.find(&format!("\"{key}\": Int("))? + key.len() + 8..];
+            rest[..rest.find(')')?].parse().ok()
+        };
+        let layer = |line: &str| {
+            ["Chunk", "Lode", "Air"]
+                .iter()
+                .any(|name| line.contains(&format!("\"{name}\": {{\"cx\"")))
+        };
+        let lines: Vec<String> = self
+            .0
+            .lines()
+            .flat_map(
+                |line| match (number(line, "cx"), number(line, "cy"), number(line, "z")) {
+                    (Some(cx), Some(cy), Some(at)) if at == z && layer(line) => {
+                        change((cx, cy), line)
+                    }
+                    _ => vec![line.to_string()],
+                },
+            )
+            .collect();
+        Self(lines.join("\n") + "\n")
+    }
+
+    /// The scene with the rock and ore of level `z` dug out where `dug`
+    /// says, but for the border.
+    fn work_dig(self, z: i32, dug: impl Fn((i32, i32)) -> bool) -> Self {
+        self.work_layers(z, |(cx, cy), line| {
+            if line.contains("\"Air\"") {
+                return vec![line.to_string()];
+            }
+            let mut line = line.to_string();
+            for row in 0..16 {
+                let key = format!("\"row{row}\": Int(");
+                let at = line.find(&key).unwrap() + key.len();
+                let end = at + line[at..].find(')').unwrap();
+                let bits: u32 = line[at..end].parse().unwrap();
+                let y = cy * 16 + row;
+                let kept = (0..16).fold(bits, |bits, bit| {
+                    let x = cx * 16 + bit;
+                    let border = x == 0 || y == 0 || x == 39 || y == 29;
+                    if dug((x, y)) && !border {
+                        bits & !(1 << bit)
+                    } else {
+                        bits
+                    }
+                });
+                line = format!("{}{kept}{}", &line[..at], &line[end..]);
+            }
+            vec![line]
+        })
+    }
+
+    /// The scene with level `from` at `to` instead, or at both if `copy`.
+    fn work_level(self, from: i32, to: i32, copy: bool) -> Self {
+        self.work_layers(from, |_, line| {
+            let moved = line
+                .replacen(
+                    &format!("\"z\": Int({from})"),
+                    &format!("\"z\": Int({to})"),
+                    1,
+                )
+                .replacen("\", components", &format!("-at{to}\", components"), 1);
+            if copy {
+                vec![line.to_string(), moved]
+            } else {
+                vec![moved]
+            }
+        })
+    }
+}
+
+/// How many of the catalogue's `kind` there are, and of them how many
+/// lie loose.
+pub(super) fn work_count(world: &World, kind: &str) -> (u32, u32) {
+    let kind = kind_number(kind);
+    values(world, "Stack")
+        .into_iter()
+        .filter(|(_, stack)| stack[0] == kind)
+        .fold((0, 0), |(all, loose), (slot, stack)| {
+            let lying = value(world, "Attached", slot).is_some_and(|link| link[2] == 0);
+            (all + stack[1], loose + if lying { stack[1] } else { 0 })
+        })
+}
+
+/// The levels the dwarves are on, those of the stairs, and the stools
+/// there are.
+fn work_levels(world: &World) -> (Vec<i32>, Vec<i32>, usize) {
+    let dwarves: Vec<u32> = values(world, "Mind")
+        .iter()
+        .map(|(slot, _)| *slot)
+        .collect();
+    let levels = values(world, "Walker")
+        .into_iter()
+        .filter(|(slot, _)| dwarves.contains(slot))
+        .map(|(_, walker)| walker[6].cast_signed())
+        .collect();
+    let stairs = values(world, "Stair")
+        .iter()
+        .map(|(slot, _)| value(world, "Tile", *slot).unwrap()[2].cast_signed())
+        .collect();
+    let stools = values(world, "Stack")
+        .iter()
+        .filter(|(_, stack)| stack[0] == kind_number("stool"))
+        .count();
+    (levels, stairs, stools)
+}
+
+#[test]
+fn mined_ore_leaves_a_lump_and_rock_a_stone_but_never_coins() {
+    // A dwarf mines the four tiles at its feet.
+    let scene = Scene::new("work-ore");
+    let left = |scene: &Scene| {
+        let world = scene.play(230);
+        (
+            values(&world, "Colony")[0].1[0],
+            work_count(&world, "ore").0,
+            work_count(&world, "coin").0,
+            work_count(&world, "stone").0,
+        )
+    };
+    // A: ore: a lump of ore from each, no stone; coins are minted, not
+    // dug (D-172): only its own ten.
+    assert_eq!(left(&scene), (4, 4, 10, 0));
+    // B: the same tiles plain rock: no ore, a stone from each (D-193).
+    assert_eq!(
+        left(&scene.clone().with("lode-1-0", "Lode", "row11", "Int(0)")),
+        (4, 0, 10, 4)
+    );
+}
+
+#[test]
+fn a_steel_pick_digs_half_again_as_fast_as_a_plain_one() {
+    // A dwarf nine ticks into digging a tile of ore.
+    let scene = Scene::new("work-ore");
+    let dug = |scene: &Scene| value(&scene.play(10), "Toil", scene.slot("dwarf-0")).unwrap()[0];
+    // A: a plain pick: a hundred hundredths a tick.
+    assert_eq!(dug(&scene), 900);
+    // B: a steel one: 150.
+    assert_eq!(
+        dug(&scene.clone().with("pick-0", "Stack", "kind", &steel_pick())),
+        1350
+    );
+}
+
+#[test]
+fn a_dwarf_with_a_plain_pick_makes_steel_bars_into_a_steel_one() {
+    // A dwarf by the forge and anvil, two steel bars in its pack; steel
+    // is smelted from iron, not forged of gold ore (D-149).
+    let scene = Scene::new("work-forge").work_stack("bars-0", "steel-bar", 2, "backpack-0");
+    let made = |scene: &Scene| {
+        let world = scene.play(1500);
+        let tool = value(&world, "Mind", scene.slot("dwarf-0")).unwrap()[7];
+        (
+            tool == scene.slot("pick-0"),
+            value(&world, "Stack", tool).unwrap()[0],
+            work_count(&world, "steel-bar").0,
+        )
+    };
+    // A: a plain pick: it makes a steel pick of the bars at the anvil,
+    // and digs with that.
+    assert_eq!(made(&scene), (false, kind_number("steel-pick"), 0));
+    // B: a steel pick: nothing it could make is better, so the bars are
+    // kept.
+    let steel = scene.clone().with("pick-0", "Stack", "kind", &steel_pick());
+    assert_eq!(made(&steel), (true, kind_number("steel-pick"), 2));
+}
+
+#[test]
+fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
+    // A dwarf by the workshops mines rock, each tile of which leaves a
+    // stone (D-193).
+    let scene = Scene::new("work-mason");
+    let dressed = |scene: &Scene| {
+        let world = scene.play(2400);
+        let bench = scene.slot("workshop-2");
+        let stored = values(&world, "Stack")
+            .into_iter()
+            .filter(|(slot, stack)| {
+                stack[0] == kind_number("stone-block")
+                    && value(&world, "Attached", *slot).unwrap()[0] == bench
+            })
+            .map(|(_, stack)| stack[1])
+            .sum::<u32>();
+        let (stones, loose) = work_count(&world, "stone");
+        (stored, stones - loose)
+    };
+    // A: an empty store: it gathers stones and dresses them into blocks;
+    // its plain pick wears through as it digs, and it digs on with its
+    // hands, more slowly (D-142).
+    assert_eq!(dressed(&scene), (15, 0));
+    // B: twenty blocks stored, as many as it keeps: it dresses no more,
+    // and the stones it digs are hauled into the store (D-128): 16 of
+    // them by now, since a need past hardship breaks a haul (D-204) and
+    // it drinks sooner, where before it hauled 15.
+    assert_eq!(
+        dressed(
+            &scene
+                .clone()
+                .work_stack("blocks", "stone-block", 20, "workshop-2")
+        ),
+        (20, 16)
+    );
+}
+
+#[test]
+fn a_dwarf_carrying_more_than_leaves_it_room_for_its_pick_unloads_its_pack() {
+    // A dwarf with stones in its pack, of two kilograms each.
+    let scene = Scene::new("work-ore");
+    let packed = |stones: u32| {
+        let world = scene
+            .clone()
+            .work_stack("stones", "stone", stones, "backpack-0")
+            .play(60);
+        let (stones, loose) = work_count(&world, "stone");
+        (stones - loose, loose)
+    };
+    // A: two: it keeps them.
+    assert_eq!(packed(2), (2, 0));
+    // B: six, twelve kilograms: with its coins, pick, pack and skin it
+    // has less room left than a pick weighs, so it puts two down.
+    assert_eq!(packed(6), (4, 2));
+}
+
+#[test]
+fn with_its_cave_mined_out_the_colony_opens_a_stair_down_to_rock_below_else_up_to_rock_above() {
+    // The cave mined out, ten blocks in the mason's store.
+    let scene = Scene::new("work-levels").work_dig(0, |_| true).work_stack(
+        "blocks",
+        "stone-block",
+        10,
+        "workshop-2",
+    );
+    let on = |level: i32| move |world: &World| work_levels(world).0 == vec![level];
+    // A: rock below: the dwarf channels a floor, builds a stair down on
+    // it, and goes down.
+    let (below, went) = scene.play_until(2400, on(1));
+    assert!(went, "it went down");
+    assert_eq!(work_levels(&below), (vec![1], vec![0], 0));
+    // B: the rock above instead: it has a stool made, channels the roof
+    // standing on it, builds a stair up, and goes up.
+    let (above, went) = scene
+        .clone()
+        .work_level(1, -1, false)
+        .play_until(3600, on(-1));
+    assert!(went, "it went up");
+    assert_eq!(work_levels(&above), (vec![-1], vec![-1], 1));
+}
+
+#[test]
+fn with_its_cave_mined_out_the_colony_opens_a_stair_only_with_blocks_to_build_it() {
+    // The cave mined out, rock below.
+    let scene = Scene::new("work-levels").work_dig(0, |_| true);
+    let stairs = |scene: &Scene| work_levels(&scene.play(1200)).1;
+    // A: ten blocks in the mason's store: it fetches two and builds a
+    // stair down.
+    assert_eq!(
+        stairs(
+            &scene
+                .clone()
+                .work_stack("blocks", "stone-block", 10, "workshop-2")
+        ),
+        vec![0]
+    );
+    // B: none, and no stone left to dress: it opens no way.
+    assert_eq!(stairs(&scene), Vec::<i32>::new());
+}
+
+#[test]
+fn a_dwarf_with_nothing_to_mine_below_climbs_to_the_cave_to_open_the_way_up() {
+    // The cave mined out, rock above it and below, a stair down, the
+    // dwarf below, ten blocks in the mason's store.
+    let (dwarf, stair) = ((16, 11), (16, 13));
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, -1, true)
+        .work_dig(1, |at| at == dwarf || at == stair)
+        .work_stair(stair)
+        .work_on_level("dwarf-0", 1)
+        .work_stack("blocks", "stone-block", 10, "workshop-2");
+    // A: the level below mined out too: it climbs to the cave, builds a
+    // stair up from there, and goes up, within the same 1200 ticks; it
+    // comes down now and then, to eat (D-151) or, with a stone from
+    // each tile dug (D-193), to work, so it is looked for as it goes up,
+    // not where it is at the end.
+    let (above, went) = scene
+        .clone()
+        .work_dig(1, |_| true)
+        .play_until(1200, |world| work_levels(world).0 == vec![-1]);
+    assert!(went, "it went up");
+    assert_eq!(work_levels(&above), (vec![-1], vec![0, -1], 1));
+    // B: rock left below: it stays and mines it.
+    assert_eq!(work_levels(&scene.play(2400)), (vec![1], vec![0], 0));
+}
+
+#[test]
+fn a_stair_takes_two_blocks_from_the_pack_and_the_rest_go_back_to_the_masons_store() {
+    // The cave mined out, rock below, the blocks for a stair already in
+    // the dwarf's pack.
+    let scene = Scene::new("work-levels").work_dig(0, |_| true);
+    let built = |blocks| {
+        let scene = scene
+            .clone()
+            .work_stack("blocks", "stone-block", blocks, "backpack-0");
+        let world = scene.play(1200);
+        let (pack, store) = (scene.slot("backpack-0"), scene.slot("workshop-2"));
+        (
+            work_levels(&world).1,
+            work_in(&world, "stone-block", pack),
+            work_in(&world, "stone-block", store),
+        )
+    };
+    // A: two blocks: the stair takes them both; the store holds what it
+    // dressed of the stones it dug.
+    let (stairs, packed, stored) = built(2);
+    assert_eq!((stairs, packed), (vec![0], 0));
+    // B: three: the one left it puts back in the mason's store, one more
+    // there than in A (D-175).
+    assert_eq!(built(3), (vec![0], 0, stored + 1));
+}
+
+/// How many of the catalogue's `kind` are in `container`.
+fn work_in(world: &World, kind: &str, container: u32) -> u32 {
+    let kind = kind_number(kind);
+    values(world, "Stack")
+        .into_iter()
+        .filter(|(slot, stack)| {
+            stack[0] == kind
+                && value(world, "Attached", *slot).is_some_and(|link| link[0] == container)
+        })
+        .map(|(_, stack)| stack[1])
+        .sum()
+}
+
+#[test]
+fn a_dwarf_roasts_a_mushroom_it_carries_at_the_hearth_while_its_store_has_room() {
+    // A dwarf by the hearth with a ripe mushroom in its pack.
+    let scene = Scene::new("work-hearth").work_food("picked", "mushroom", 800, "backpack-0");
+    let roasted = |scene: &Scene| {
+        let world = scene.play(600);
+        let store = scene.slot("workshop-3");
+        (
+            work_in(&world, "roast", store),
+            work_count(&world, "mushroom").0,
+        )
+    };
+    // A: an empty store: it roasts the mushroom, which keeps.
+    assert_eq!(roasted(&scene), (2, 0));
+    // B: six roasts stored, the most the hearth keeps: the mushroom stays
+    // in its pack.
+    let full = (0..6).fold(scene.clone(), |scene, i| {
+        scene.work_food(&format!("roast-{i}"), "roast", 1200, "workshop-3")
+    });
+    assert_eq!(roasted(&full), (6, 1));
+}
+
+#[test]
+fn a_dwarf_forages_a_ripe_mushroom_for_the_hearth_while_its_store_has_room() {
+    // A dwarf by the hearth, a ripe mushroom three tiles off.
+    let scene = Scene::new("work-forage");
+    let foraged = |scene: &Scene| {
+        let world = scene.play(400);
+        (
+            work_in(&world, "roast", scene.slot("workshop-3")),
+            work_count(&world, "mushroom").1,
+        )
+    };
+    // A: an empty store: it picks the mushroom and roasts it.
+    assert_eq!(foraged(&scene), (1, 0));
+    // B: six roasts stored: the mushroom stays where it grew.
+    let full = (0..6).fold(scene.clone(), |scene, i| {
+        scene.work_food(&format!("roast-{i}"), "roast", 1200, "workshop-3")
+    });
+    assert_eq!(foraged(&full), (6, 1));
+}
+
+#[test]
+fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
+    // A dwarf mining rock, which now and then leaves a rough gem, by the
+    // jeweller's bench.
+    let scene = Scene::new("work-jeweller");
+    let cut = |scene: &Scene| {
+        let world = scene.play(3000);
+        (
+            work_count(&world, "rough-gem"),
+            work_count(&world, "cut-gem").0,
+        )
+    };
+    // A: it gathers the gems it digs and cuts them, digging the more
+    // slowly once its pick wears through (D-142).
+    assert_eq!(cut(&scene), ((0, 0), 1));
+    // B: the bench a forge: the gems lie where they turned up.
+    let forge = scene
+        .clone()
+        .with("workshop-5", "Workshop", "number", "Int(0)");
+    assert_eq!(cut(&forge), ((1, 1), 0));
+}
+
+#[test]
+fn a_dwarf_sells_a_cut_gem_to_the_trader_for_coins_from_its_till() {
+    // A dwarf by the stall with a cut gem, worth eight coins, in its pack.
+    let scene = Scene::new("work-sell").work_stack("gem", "cut-gem", 1, "backpack-0");
+    let sold = |scene: &Scene| {
+        let world = scene.play(200);
+        (
+            value(&world, "Stack", scene.slot("coin-0")).unwrap()[1],
+            till(&world, scene),
+            work_in(&world, "cut-gem", scene.slot("till")),
+        )
+    };
+    // A: twenty coins in the till: it sells the gem, for less than its
+    // eight, as a trader short of its purse of sixty pays (D-138): five.
+    let paying = scene.clone().work_stack("takings", "coin", 20, "till");
+    assert_eq!(sold(&paying), (15, 15, 1));
+    // B: an empty till: it keeps its gem.
+    assert_eq!(sold(&scene), (10, 0, 0));
+}
+
+#[test]
+fn with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down() {
+    // Two dwarves and a bed by the mason's bench, one with three stones
+    // in its pack.
+    let scene = Scene::new("work-bed").work_stack("stones", "stone", 3, "backpack-0");
+    let beds = |scene: &Scene| {
+        let world = scene.play(600);
+        (
+            work_count(&world, "stone-bed"),
+            work_count(&world, "stone-block").0,
+        )
+    };
+    // A: one bed for two: it makes a stone bed and sets it down.
+    assert_eq!(beds(&scene), ((1, 1), 7));
+    // B: a bed each: it dresses its stones into blocks instead.
+    let second = format!(
+        r#"(id: "bed-1", at: (17, 12), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        offer("beds")
+    );
+    assert_eq!(beds(&scene.clone().work_add(&second)), ((0, 0), 10));
+}
+
+#[test]
+fn decor_a_dwarf_sees_lifts_its_mood_whatever_tools_it_carries() {
+    // Two dwarves in a hall with the colony's whole catalogue (D-137); a
+    // bronze hammer in the first's pack.
+    let scene = Scene::new("decor").work_stack("hammer", "bronze-hammer", 1, "backpack-0");
+    let mood = |scene: &Scene| {
+        let world = scene.play(600);
+        value(&world, "Mood", scene.slot("dwarf-0")).unwrap()[0].cast_signed()
+    };
+    // A marble statue lying by it lifts its mood above what it is with none.
+    let statue = format!(
+        r#"(id: "statue", at: (16, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("marble-statue")
+    );
+    assert!(mood(&scene.clone().work_add(&statue)) > mood(&scene));
+}
+
+#[test]
+fn below_the_surface_a_hungry_dwarf_eats_what_it_carries() {
+    // A dwarf on the level below the cave, a stair up beside it, a
+    // mushroom in its pack (D-151).
+    let (dwarf, stair) = ((16, 11), (16, 13));
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, -1, true)
+        .work_dig(1, |at| at == dwarf || at == stair)
+        .work_stair(stair)
+        .work_on_level("dwarf-0", 1)
+        .work_food("food", "mushroom", 800, "backpack-0");
+    let pack = scene.slot("backpack-0");
+    // The mushroom in its pack, if the slot still holds one: once it is
+    // eaten, a stone it digs may take its slot (D-193).
+    let carried = |scene: &Scene| {
+        let world = scene.play(240);
+        let food = scene.slot("food");
+        value(&world, "Attached", food).is_some_and(|link| link[0] == pack)
+            && value(&world, "Stack", food).is_some_and(|stack| stack[0] == kind_number("mushroom"))
+    };
+    // A: hungry: it takes the mushroom out of its pack and eats it there,
+    // rather than climb to the stores.
+    let hungry = scene
+        .clone()
+        .with("dwarf-0", "Energy", "amount", "Int(600)");
+    assert!(!carried(&hungry), "eaten");
+    // B: fed: it keeps it.
+    assert!(carried(&scene), "kept");
+}
+
+/// Whether a grown tree stands, a sapling the wind sowed being none, and
+/// the logs and timber planks there are (D-153).
+fn work_timber(world: &World) -> (bool, u32, u32) {
+    let catalogue = kind_number;
+    let total = |kind: u32| {
+        values(world, "Stack")
+            .iter()
+            .filter(|(_, stack)| stack[0] == kind)
+            .map(|(_, stack)| stack[1])
+            .sum::<u32>()
+    };
+    (
+        values(world, "Tree").iter().any(|(_, tree)| tree[0] == 2),
+        total(catalogue("log")),
+        total(catalogue("timber-plank")),
+    )
+}
+
+#[test]
+fn a_woodcutter_fells_a_grown_tree_for_logs_the_sooner_with_an_axe() {
+    // The carpenter's work wants planks, of logs: the woodcutter walks to
+    // the tree and fells it.
+    let scene = Scene::new("work-fell");
+    let early = scene.play(250);
+    assert!(work_timber(&early).0, "still standing");
+    let (standing, logs, planks) = work_timber(&scene.play(400));
+    assert!(!standing, "felled");
+    assert!(logs + planks > 0, "{logs} logs, {planks} planks");
+    // With a stone axe in its pack, it is down sooner.
+
+    let with_axe = scene.work_stack("axe", "stone-axe", 1, "backpack-0");
+    assert!(!work_timber(&with_axe.play(250)).0, "felled sooner");
+}
+
+#[test]
+fn a_grown_fruit_tree_drops_plums_that_ripen_with_water_from_the_earth() {
+    // A plum tree in a meadow (D-153): plums beside it, filling with
+    // water; a tree of a kind that bears none drops none (D-158).
+    let scene = Scene::new("grove-fruit");
+    let plums = |world: &World| -> Vec<u32> {
+        values(world, "Stack")
+            .iter()
+            .filter(|(_, stack)| stack[0] == kind_number("plum"))
+            .map(|(slot, _)| *slot)
+            .collect()
+    };
+    // Only what grows the fruit and fills it (D-156).
+    let growing = ["grove", "energy", "water"];
+    let world = scene.play_with(3000, &growing);
+    let dropped = plums(&world);
+    assert!(!dropped.is_empty());
+    assert!(
+        dropped
+            .iter()
+            .any(|&plum| value(&world, "Water", plum).is_some_and(|water| water[0] > 0))
+    );
+    let plain = format!("Int({})", kind_number("tree"));
+    let barren = scene.with("tree-0", "Tree", "kind", &plain);
+    assert!(plums(&barren.play_with(3000, &growing)).is_empty());
+}
+
+/// A steel pick's kind, as the world file writes it.
+fn steel_pick() -> String {
+    format!("Int({})", kind_number("steel-pick"))
+}
+
+#[test]
+fn a_stone_dug_below_is_hauled_up_the_stair_to_the_mason_that_takes_it() {
+    // An architect and a mason in a hall, the same hall below it and a
+    // stair between, housed (D-192) and nothing marked to dig, and a
+    // stone lying below, at the end of a corridor: it is fetched up to
+    // the mason's store and dressed (D-172).
+    let stone = format!(
+        r#"(id: "stone-below", at: (29, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#,
+        kind_number("stone")
+    );
+    // A corridor below, out under the rock of the hall's level, so that
+    // none can reach the stone from above.
+    let apart = Scene::new("plan-pair")
+        .housed(2)
+        .work_level(0, 1, true)
+        .work_dig(1, |(x, y)| y == 13 && (18..=29).contains(&x))
+        .work_add(&stone);
+    let scene = apart.clone().work_stair((18, 13));
+    // In the store, or dressed there into a block already.
+    let up = |scene: &Scene| {
+        let (store, stone) = (scene.slot("workshop-2"), scene.slot("stone-below"));
+        let (_, hauled) = scene.play_until(3000, |world| {
+            value(world, "Stack", stone).is_none_or(|stack| stack[0] != kind_number("stone"))
+                || value(world, "Attached", stone).is_some_and(|link| link[0] == store)
+        });
+        hauled
+    };
+    assert!(up(&scene));
+    // With no stair between, it stays where it lies.
+    assert!(!up(&apart));
+}
+
+#[test]
+fn a_dwarf_never_drops_its_coins_to_lighten_its_pack() {
+    // A dwarf with ten coins and six stones in its pack, the coins the
+    // first it would reach for: too heavy to bear its pick, it puts
+    // stones down, never its coins (D-175).
+    let scene = Scene::new("work-ore")
+        .without("coin-0")
+        .work_stack("stones", "stone", 6, "backpack-0")
+        .work_stack("coins", "coin", 10, "backpack-0");
+    let world = scene.play(60);
+    assert_eq!(work_count(&world, "coin"), (10, 0), "its coins in its pack");
+    assert_eq!(work_count(&world, "stone").1, 2, "two stones put down");
+}
+
+#[test]
+fn a_dwarf_puts_blocks_it_builds_nothing_with_back_in_the_masons_store() {
+    // A dwarf by the workshops with three stone blocks in its pack and
+    // nothing to build (D-175).
+    let scene = Scene::new("work-mason").work_stack("carried", "stone-block", 3, "backpack-0");
+    let blocks_in = |scene: &Scene| {
+        let world = scene.play(300);
+        (
+            work_in(&world, "stone-block", scene.slot("backpack-0")),
+            work_in(&world, "stone-block", scene.slot("workshop-2")),
+        )
+    };
+    // A: it takes them to the mason's store.
+    let (packed, stored) = blocks_in(&scene);
+    assert_eq!(packed, 0, "none left in its pack");
+    assert!(stored >= 3, "{stored} in the store");
+    // B: no mason's bench, so no store for them: it keeps them.
+    let no_mason = scene.with("workshop-2", "Workshop", "number", "Int(0)");
+    assert_eq!(blocks_in(&no_mason).0, 3);
+}
+
+#[test]
+fn a_dwarf_with_a_full_pack_takes_a_load_out_of_it_to_the_store_that_takes_it() {
+    // The second miner's pack has its coins and waterskin and four more
+    // things, among them a stone, which the carpenter's bench takes (it
+    // makes stone picks): no place is left. It takes a load out, the
+    // stone, to the bench's store (D-188). With a place left in its pack,
+    // it keeps it.
+    let scene = Scene::new("pick-want")
+        .work_stack("pegs", "wooden-peg", 5, "backpack-1")
+        .work_stack("ore", "zinc-ore", 1, "backpack-1")
+        .work_stack("scrap", "iron-scrap", 1, "backpack-1")
+        .work_stack("stone", "stone", 1, "backpack-1");
+    let stored = |scene: &Scene| {
+        let world = scene.play(300);
+        value(&world, "Attached", scene.slot("stone")).unwrap()[0] == scene.slot("workshop-12")
+    };
+    assert!(stored(&scene));
+    assert!(!stored(&scene.clone().with(
+        "backpack-1",
+        "Container",
+        "capacity",
+        "Int(7)"
+    )));
+}
+
+#[test]
+fn a_lonely_dwarf_below_climbs_to_company_above() {
+    // One dwarf on the level below, in a tile dug beside a stair up, the
+    // other in the cave above. Lonely, it climbs to the other to talk
+    // (D-196); with company enough, it stays below. Before, a dwarf
+    // sought company only on its own level, and one alone below grew
+    // lonely until its mood sank to -500.
+    let (dwarf, stair) = ((15, 11), (16, 11));
+    let scene = Scene::new("lonely-levels")
+        .work_dig(1, |at| at == dwarf || at == stair)
+        .work_stair(stair)
+        .work_on_level("dwarf-0", 1);
+    let below = scene.slot("dwarf-0");
+    let went_up = |scene: &Scene| {
+        scene
+            .play_until(900, |world| {
+                value(world, "Walker", below).unwrap()[6].cast_signed() == 0
+            })
+            .1
+    };
+    assert!(went_up(
+        &scene
+            .clone()
+            .with("dwarf-0", "Chatter", "company", "Int(0)")
+    ));
+    assert!(!went_up(&scene));
+}
+
+#[test]
+fn a_smith_makes_no_brass_keys_while_another_smith_holds_them() {
+    // Two smiths by the anvil, the trader's till full enough that an
+    // iron lock is worth making, so the two brass keys it takes are too.
+    // The other has an iron bar and a brass spring for the lock. The first has two coils of brass wire, which make two keys. With
+    // the other holding two keys already, the first leaves its wire be:
+    // what the colony's work takes is counted of all who would work it
+    // (D-200). Without them, it makes the keys. Before, each smith made
+    // its own pair, and twelve brass keys lay in packs opening nothing.
+    let scene = Scene::new("keys")
+        .work_stack("wire", "brass-wire", 2, "backpack-0")
+        .work_stack("bar", "iron-bar", 1, "backpack-1")
+        .work_stack("spring", "brass-spring", 1, "backpack-1");
+    let wire_left =
+        |scene: &Scene| work_in(&scene.play(1200), "brass-wire", scene.slot("backpack-0"));
+    let held = scene
+        .clone()
+        .work_stack("keys", "brass-key", 2, "backpack-1");
+    assert_eq!(wire_left(&held), 2, "the other's keys will do");
+    assert_eq!(wire_left(&scene), 0, "made into keys");
+}
+
+#[test]
+fn a_smith_makes_no_brass_keys_while_the_anvils_store_holds_them() {
+    // As above, but the two keys lie in the anvil's store, where a dwarf
+    // with a full pack puts what it keeps for the work there (D-188).
+    // What the workshops' stores hold counts with what dwarves keep
+    // (D-205): the smith leaves its wire be. Before, a thing put in a
+    // store was counted no more and made again: in iteration 8's run 21
+    // limestone blocks lay in the mason's store, squared of limestone
+    // that would have made the stone blocks the rooms waited for.
+    let scene = Scene::new("keys")
+        .work_stack("wire", "brass-wire", 2, "backpack-0")
+        .work_stack("bar", "iron-bar", 1, "backpack-1")
+        .work_stack("spring", "brass-spring", 1, "backpack-1")
+        .work_stack("keys", "brass-key", 2, "workshop-1");
+    let wire_left = work_in(&scene.play(1200), "brass-wire", scene.slot("backpack-0"));
+    assert_eq!(wire_left, 2, "the stored keys will do");
+}
+
+#[test]
+fn a_miner_deep_below_climbs_to_a_mushroom_on_the_surface_only_hungry() {
+    // A miner four levels below the cave, in rock, remembering a mushroom
+    // lying in the cave. A mushroom on the surface is a climb away, as a
+    // store is (D-198): seven tenths fed, it digs on below; a fifth fed,
+    // it heads up to eat. Before, the climb was left out of a mushroom's
+    // score, so the reserve that makes a dwarf below turn back in time
+    // (D-151) drew it up from deep levels well fed: at the end of
+    // iteration 6's run, miners on levels 4 to 6 climbed to eat at seven
+    // tenths fed, and mining crawled.
+    let (dwarf, food) = ((16, 11), (14, 11));
+    let mushroom = kind_number("mushroom");
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, 4, false)
+        .work_dig(4, |at| at == dwarf)
+        .work_on_level("dwarf-0", 4)
+        .work_add(&format!(
+            r#"(id: "far-food", at: ({}, {}), components: {{"Stack": {{"kind": Int({mushroom}), "count": Int(1)}}, "Energy": {{"amount": Int(800), "most": Int(800)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            food.0, food.1
+        ))
+        .work_add(&format!(
+            r#"(id: "knows-far-food", at: ({}, {}), components: {{"Recall": {{"who": Signal(Entity("dwarf-0")), "what": Signal(Entity("far-food")), "by": Signal(None), "told": Signal(None), "x": X(0), "y": Y(0), "how": Int({LOOSE})}}}}),"#,
+            food.0, food.1
+        ));
+    let below = scene.slot("dwarf-0");
+    // Whether, its mind made up, it heads for the mushroom above.
+    let heads_up = |amount: u32| {
+        let world = scene
+            .clone()
+            .with("dwarf-0", "Energy", "amount", &format!("Int({amount})"))
+            .play(30);
+        let to = value(&world, "Destination", below).unwrap();
+        (
+            to[0].cast_signed(),
+            to[1].cast_signed(),
+            to[3].cast_signed(),
+        ) == (food.0, food.1, 0)
+    };
+    // Of its 3,000.
+    assert!(!heads_up(2100), "digs on below");
+    assert!(heads_up(600), "climbs to eat");
+}
+
+#[test]
+fn a_miner_deep_below_by_a_pool_on_its_level_drinks_there_only_thirsty() {
+    // A miner on level 13, in a passage it dug, a pool on its own level
+    // three tiles off. Nine tenths watered, it leaves the pool be; under
+    // half, it drinks (D-211). Before, the reserve that makes a dwarf
+    // below turn back in time (D-151) was added to a pool on its own
+    // level, which no climb sets against: on level 13 it was worth 520
+    // however full the dwarf, more than mining, and in iteration 9's run
+    // four miners went back and forth between a pool and the rock marked
+    // to dig 20 tiles off, mining some five tiles in five minutes.
+    let pool = (13, 11);
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, 13, false)
+        .work_dig(13, |(x, y)| y == 11 && (12..=20).contains(&x))
+        .work_on_level("dwarf-0", 13)
+        .work_add(&format!(
+            r#"(id: "deep-pool", at: ({}, {}), components: {{"Pool": {{}}, {}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Solid": {{}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(13)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            pool.0,
+            pool.1,
+            offer("pools")
+        ));
+    let below = scene.slot("dwarf-0");
+    // What it does once its mind is made up, at (16, 11).
+    let drinks = |amount: u32| {
+        let world = scene
+            .clone()
+            .with("dwarf-0", "Water", "amount", &format!("Int({amount})"))
+            .play(2);
+        value(&world, "Mind", below).unwrap()[0] == word("tasks", "drink")
+    };
+    // Of the 2,400 its body holds; its waterskin holds 1,200 more, full.
+    assert!(!drinks(2160), "nine tenths watered, it leaves the pool be");
+    assert!(drinks(400), "under half, it drinks");
+}
+
+#[test]
+fn a_builder_goes_down_a_stair_to_build_a_door_the_plan_marks_below() {
+    // A dwarf by the workshops with the two blocks a door takes, a stair
+    // down beside it, and a door of the plan marked on the level below,
+    // by the stair's foot, in a doorway dug out. It goes down and builds
+    // it there (D-199). Before, a builder went to a site's place on the
+    // first level whatever its level, and a door marked below was never
+    // built.
+    let (foot, door) = ((16, 13), (17, 13));
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_dig(1, |at| at == foot || at == door)
+        .work_stair(foot)
+        .work_add(&format!(
+            r#"(id: "door-mark", at: ({}, {}), components: {{"Mark": {{"kind": Int(5), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#,
+            door.0, door.1
+        ));
+    // The plan in force, as with an architect at its table.
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let doors_below = |scene: &Scene| {
+        let world = scene.play_with(1200, &["tasks", "think", "craft", "walk", "place", "grasp"]);
+        values(&world, "Door")
+            .into_iter()
+            .filter(|&(slot, _)| value(&world, "Tile", slot).is_some_and(|tile| tile[2] == 1))
+            .count()
+    };
+    let blocks = scene
+        .clone()
+        .work_stack("blocks", "stone-block", 2, "backpack-0");
+    assert_eq!(doors_below(&blocks), 1, "built below");
+    assert_eq!(doors_below(&scene), 0, "no blocks, no door");
+}
+
+#[test]
+fn the_opener_in_the_pocket_at_a_stairs_foot_digs_room_beside_it_to_open_the_way_on() {
+    // The cave mined out; the level below solid but for the foot of a
+    // stair down from the cave, where the opener stands with a stair's
+    // two blocks, the plan wanting a way opened to the level below that.
+    let foot = (16, 13);
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, 2, true)
+        .work_dig(1, |at| at == foot)
+        .work_stair(foot)
+        .work_on_level("dwarf-0", 1)
+        .work_stack("blocks", "stone-block", 2, "backpack-0");
+    let scene = Scene(scene.0.replacen(
+        r#""Plan": {}"#,
+        r#""Plan": {"active": Bool(true), "open": Bool(true), "toward": Int(2)}"#,
+        1,
+    ));
+    let world = scene.play_with(2400, &["tasks", "think", "dig", "walk", "place", "grasp"]);
+    // Every tile of the pocket is the foot of the stair from above, where
+    // a way down would cut that stair off (D-151), so it digs a tile of
+    // rock beside it, and opens the way down from there. Before, it stood
+    // in the pocket with no destination for good.
+    let mut stairs = work_levels(&world).1;
+    stairs.sort_unstable();
+    assert_eq!(stairs, vec![0, 1], "a stair down from the level below");
+}
+
+#[test]
+fn a_miner_in_a_pocket_with_no_rock_it_may_dig_on_any_level_reached_does_not_mine() {
+    // The second miner, not the opener, in the pocket at the foot of a
+    // stair down from the cave, the plan in force and the rock marked to
+    // dig only on the level below, which no stair reaches yet. A stair
+    // leads to rock elsewhere only if a level reached has rock it may dig
+    // (D-206): it has no mining to choose. With one tile left in the cave
+    // marked to dig, it climbs to it and mines. Before, a stair on its
+    // level was enough: in iteration 8's run two miners stood "mining (on
+    // the way)" with no destination in such a pocket on level 11 for the
+    // last twenty minutes, one at 2% rest and −403 mood.
+    let (foot, cave_rock) = ((16, 12), (20, 11));
+    let mark = |(x, y): (i32, i32), z: i32| {
+        format!(
+            r#"(id: "dig-{x}-{y}-{z}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}}}),"#
+        )
+    };
+    let scene = |rock_in_cave: bool| {
+        let scene = Scene::new("work-pocket")
+            .work_dig(0, |at| !rock_in_cave || at != cave_rock)
+            .work_level(1, 2, true)
+            .work_dig(1, |at| at == foot)
+            .work_stair(foot)
+            .work_on_level("dwarf-1", 1)
+            .work_add(&mark((16, 13), 2));
+        let scene = if rock_in_cave {
+            scene.work_add(&mark(cave_rock, 0))
+        } else {
+            scene
+        };
+        Scene(
+            scene
+                .0
+                .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+        )
+    };
+    let mining = |scene: &Scene| {
+        let world = scene.play_with(300, &["tasks", "think", "walk", "place", "grasp"]);
+        value(&world, "Mind", scene.slot("dwarf-1")).unwrap()[0] == 0
+    };
+    assert!(!mining(&scene(false)), "nothing to mine");
+    assert!(mining(&scene(true)), "the cave's rock");
+}
+
+#[test]
+fn a_miner_whose_pack_is_full_of_its_own_things_still_mines_first() {
+    // The second miner, on the surface by the workshops, the plan in force
+    // and a tile of the cave marked to dig. Its pack of six holds its
+    // coins, its waterskin and things it owns, none of which a store takes.
+    // Full of them, mining comes first for it as with a place to spare
+    // (D-213); full with a stone the mason's store takes, it does not, and
+    // empties its pack first (D-188). Before, any full pack held mining
+    // back: in this iteration's first run Helvi, a miner, hauled on the
+    // surface for half an hour, her pack full with her pick, coins, skin,
+    // flute, mallet and key, while rock lay marked below.
+    let cave_rock = (20, 11);
+    let scene = |owned: u32, stone: bool| {
+        let mut scene = Scene::new("work-pocket").work_dig(0, |at| at != cave_rock).work_add(
+            &format!(
+                r#"(id: "dig-rock", at: ({}, {}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#,
+                cave_rock.0, cave_rock.1
+            ),
+        );
+        for n in 0..owned {
+            scene = scene.work_add(&format!(
+                r#"(id: "flute-{n}", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(Entity("backpack-1")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                kind_number("stalk-flute")
+            ));
+        }
+        if stone {
+            scene = scene.work_stack("a-stone", "stone", 1, "backpack-1");
+        }
+        Scene(
+            scene
+                .0
+                .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+        )
+    };
+    // What mining scores for it, once its mind is made up.
+    let mining = |scene: &Scene| {
+        let world = scene.play_with(2, &["tasks", "think"]);
+        let intent = value(&world, "Intent", scene.slot("dwarf-1")).unwrap();
+        (intent[8] == 0).then(|| intent[9].cast_signed())
+    };
+    let room = mining(&scene(3, false)).expect("it mines with a place to spare");
+    assert_eq!(
+        mining(&scene(4, false)),
+        Some(room),
+        "full of its own things"
+    );
+    assert!(
+        mining(&scene(3, true)).is_none_or(|score| score < room),
+        "full with a stone to take to the store"
+    );
+}

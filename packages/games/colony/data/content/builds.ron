@@ -1,0 +1,14 @@
+// What the colony builds where its plan says besides workshops
+// (D-122, D-153, D-157, D-168): each the kind of mark it is built at, the stone
+// blocks it takes, and, holding water, what it holds and how fast the
+// earth seeps into it.
+(
+    builds: [
+        (name: "bed", mark: "bed", blocks: 2),
+        (name: "well", mark: "well", blocks: 4, water: 2000, seep: 3),
+        // A door in a room's doorway, which makes it a room (D-168).
+        (name: "door", mark: "door", blocks: 2),
+        // A wall of a room built on open ground (D-172).
+        (name: "wall", mark: "wall", blocks: 1),
+    ],
+)

@@ -1,0 +1,4 @@
+// A sense a dwarf makes of what it senses (D-117): the sensor numbered
+// `sensor`, after the vocabulary's own, is the value of the expression
+// `expr`.
+(name: "Sense", version: 2, fields: [(name: "sensor", kind: U32), (name: "expr", kind: U32), (name: "species", kind: U32)])

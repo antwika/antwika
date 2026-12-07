@@ -35,6 +35,8 @@ const TITLE: [u8; 4] = [40, 36, 56, 255];
 const HEADING: [u8; 4] = [240, 200, 90, 255];
 const TEXT: [u8; 4] = [230, 230, 225, 255];
 const BAR: [u8; 4] = [90, 90, 110, 255];
+const LINK: [u8; 4] = [130, 200, 250, 255];
+const STATUS: [u8; 4] = [18, 18, 26, 215];
 
 /// A box on screen, in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -87,15 +89,31 @@ pub enum Item {
     Heading(String),
     /// Text, wrapped to the panel's width.
     Text(String),
+    /// Text that leads somewhere when clicked: to what the number says
+    /// (D-146).
+    Link(String, usize),
 }
 
-/// A panel: its title, and its lines.
+/// Which side of the screen a panel keeps to, on a screen wider than
+/// tall; on one taller than wide, the bottom or the top (D-146).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Side {
+    /// The right, or the bottom.
+    #[default]
+    Right,
+    /// The left, or the top.
+    Left,
+}
+
+/// A panel: its title, its lines, and where it keeps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Panel {
     /// What it is about.
     pub title: String,
     /// Its lines.
     pub items: Vec<Item>,
+    /// Where it keeps.
+    pub side: Side,
 }
 
 /// How far a panel is scrolled: the first row shown, and what a drag has
@@ -123,6 +141,8 @@ pub struct Laid {
     pub shown: usize,
     /// A row's height, in pixels.
     pub row: f32,
+    /// Where each row leads, if anywhere, every row in turn (D-146).
+    pub links: Vec<Option<usize>>,
     /// What to draw.
     pub paints: Vec<Paint>,
 }
@@ -174,22 +194,30 @@ pub fn wrap(text: &str, columns: usize) -> Vec<String> {
     lines
 }
 
-/// One row of a panel's body: its text, whether it heads a part, and
-/// whether it is only space.
-fn rows(items: &[Item], columns: usize) -> Vec<(String, bool)> {
+/// How a row is drawn: heading a part, text, or a link to somewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Style {
+    Heading,
+    Text,
+    Link(usize),
+}
+
+/// One row of a panel's body: its text and how it is drawn; a blank row
+/// sets a heading apart.
+fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
     let mut rows = Vec::new();
     for item in items {
-        match item {
+        let (text, style) = match item {
             Item::Heading(text) => {
                 if !rows.is_empty() {
-                    rows.push((String::new(), false));
+                    rows.push((String::new(), Style::Text));
                 }
-                rows.extend(wrap(text, columns).into_iter().map(|line| (line, true)));
+                (text, Style::Heading)
             }
-            Item::Text(text) => {
-                rows.extend(wrap(text, columns).into_iter().map(|line| (line, false)));
-            }
-        }
+            Item::Text(text) => (text, Style::Text),
+            Item::Link(text, to) => (text, Style::Link(*to)),
+        };
+        rows.extend(wrap(text, columns).into_iter().map(|line| (line, style)));
     }
     rows
 }
@@ -198,7 +226,23 @@ fn rows(items: &[Item], columns: usize) -> Vec<(String, bool)> {
 /// `scroll` says, which is kept within what there is to scroll.
 #[must_use]
 pub fn lay(panel: &Panel, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
+    let area = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: screen.0,
+        h: screen.1,
+    };
+    lay_in(panel, area, screen, scroll)
+}
+
+/// `panel` laid out within `area` of a screen of `screen` pixels, as
+/// [`lay`] lays it on the whole screen (D-146).
+#[must_use]
+pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
     let scale = scale(screen);
+    let left = panel.side == Side::Left;
+    let origin = (area.x, area.y);
+    let screen = (area.w, area.h);
     let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
     let margin = 4.0 * scale;
     let wide = screen.0 >= screen.1;
@@ -226,16 +270,22 @@ pub fn lay(panel: &Panel, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
     .max(0.0);
     let height = wanted.min(most);
     let frame = Rect {
-        x: screen.0 - width - margin,
-        y: if wide {
-            margin
-        } else {
-            screen.1 - height - margin
-        },
+        x: origin.0
+            + if wide && left {
+                margin
+            } else {
+                screen.0 - width - margin
+            },
+        y: origin.1
+            + if wide || left {
+                margin
+            } else {
+                screen.1 - height - margin
+            },
         w: width,
         h: height,
     }
-    .clamped(screen);
+    .clamped(origin, screen);
     let body = Rect {
         x: frame.x + margin,
         y: frame.y + title_height + margin,
@@ -278,11 +328,15 @@ pub fn lay(panel: &Panel, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
             text: "x".into(),
         });
     }
-    for (index, (text, heading)) in body_rows.iter().skip(scroll.row).take(shown).enumerate() {
+    for (index, (text, style)) in body_rows.iter().skip(scroll.row).take(shown).enumerate() {
         paints.push(Paint::Text {
             at: (body.x, body.y + row * index as f32),
             scale,
-            color: if *heading { HEADING } else { TEXT },
+            color: match style {
+                Style::Heading => HEADING,
+                Style::Text => TEXT,
+                Style::Link(_) => LINK,
+            },
             text: text.clone(),
         });
     }
@@ -305,6 +359,13 @@ pub fn lay(panel: &Panel, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
     }
     // Empty text draws nothing, wherever it would be.
     paints.retain(|paint| !matches!(paint, Paint::Text { text, .. } if text.is_empty()));
+    let links = body_rows
+        .iter()
+        .map(|(_, style)| match style {
+            Style::Link(to) => Some(*to),
+            _ => None,
+        })
+        .collect();
     Laid {
         frame,
         close,
@@ -312,22 +373,108 @@ pub fn lay(panel: &Panel, screen: (f32, f32), scroll: &mut Scroll) -> Laid {
         rows: body_rows.len(),
         shown,
         row,
+        links,
         paints,
     }
 }
 
 impl Rect {
-    /// The part of it on a screen of `screen` pixels.
-    fn clamped(self, screen: (f32, f32)) -> Self {
-        let x = self.x.clamp(0.0, screen.0);
-        let y = self.y.clamp(0.0, screen.1);
+    /// The part of it within the area from `origin` of `size` pixels.
+    fn clamped(self, origin: (f32, f32), size: (f32, f32)) -> Self {
+        let (right, bottom) = (origin.0 + size.0, origin.1 + size.1);
+        let x = self.x.clamp(origin.0, right);
+        let y = self.y.clamp(origin.1, bottom);
         Self {
             x,
             y,
-            w: self.w.min(screen.0 - x),
-            h: self.h.min(screen.1 - y),
+            w: self.w.min(right - x),
+            h: self.h.min(bottom - y),
         }
     }
+}
+
+/// A bar along the top of a screen of `screen` pixels, of `items` set
+/// apart, cut to fit; and how tall it is (D-146).
+#[must_use]
+pub fn bar(items: &[String], screen: (f32, f32)) -> (Vec<Paint>, f32) {
+    let scale = scale(screen);
+    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
+    let margin = 4.0 * scale;
+    let height = (row + margin).min(screen.1);
+    let columns = ((screen.0 - margin * 2.0) / cell).floor().max(0.0) as usize;
+    let text = shortened(&items.join("   "), columns);
+    let mut paints = vec![Paint::Fill {
+        rect: Rect {
+            x: 0.0,
+            y: 0.0,
+            w: screen.0,
+            h: height,
+        },
+        color: STATUS,
+    }];
+    if !text.is_empty() {
+        paints.push(Paint::Text {
+            at: (margin, margin / 2.0),
+            scale,
+            color: TEXT,
+            text,
+        });
+    }
+    (paints, height)
+}
+
+/// A small box of `lines` beside the pointer at `at`, kept on a screen
+/// of `screen` pixels: the first line a heading (D-146).
+#[must_use]
+pub fn tip(lines: &[String], at: (f32, f32), screen: (f32, f32)) -> Vec<Paint> {
+    let scale = scale(screen);
+    let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
+    let margin = 3.0 * scale;
+    let longest = lines
+        .iter()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0);
+    let columns = (((screen.0 - margin * 2.0) / cell).floor().max(0.0) as usize).min(longest);
+    if columns == 0 {
+        return Vec::new();
+    }
+    let size = (
+        columns as f32 * cell + margin * 2.0,
+        lines.len() as f32 * row + margin * 2.0,
+    );
+    // Below and right of the pointer, or above and left where there is no
+    // room.
+    let offset = 4.0 * scale;
+    let x = if at.0 + offset + size.0 <= screen.0 {
+        at.0 + offset
+    } else {
+        at.0 - offset - size.0
+    };
+    let y = if at.1 + offset + size.1 <= screen.1 {
+        at.1 + offset
+    } else {
+        at.1 - offset - size.1
+    };
+    let rect = Rect {
+        x: x.max(0.0),
+        y: y.max(0.0),
+        w: size.0,
+        h: size.1,
+    };
+    let mut paints = vec![Paint::Fill {
+        rect,
+        color: BACKGROUND,
+    }];
+    for (index, line) in lines.iter().enumerate() {
+        paints.push(Paint::Text {
+            at: (rect.x + margin, rect.y + margin + row * index as f32),
+            scale,
+            color: if index == 0 { HEADING } else { TEXT },
+            text: shortened(line, columns),
+        });
+    }
+    paints
 }
 
 /// `text` cut to `columns` characters, with an ellipsis where it was
@@ -373,6 +520,8 @@ pub enum Response {
     Used,
     /// Its close box was clicked.
     Close,
+    /// A row leading somewhere was clicked: where (D-146).
+    Link(usize),
 }
 
 /// What the panel `laid` makes of `event`, scrolling `scroll` if it is
@@ -390,7 +539,18 @@ pub fn respond(laid: &Laid, scroll: &mut Scroll, event: Event) -> Response {
             Response::Ignored
         }
         Event::Click(at) if laid.close.contains(at) => Response::Close,
-        Event::Click(_) => Response::Used,
+        Event::Click(at) => {
+            let row = if laid.body.contains(at) && laid.row > 0.0 {
+                ((at.1 - laid.body.y) / laid.row).floor() as usize + scroll.row
+            } else {
+                usize::MAX
+            };
+            laid.links
+                .get(row)
+                .copied()
+                .flatten()
+                .map_or(Response::Used, Response::Link)
+        }
         Event::Wheel { lines, .. } => {
             by_rows(scroll, -lines * WHEEL);
             Response::Used
@@ -417,6 +577,7 @@ mod tests {
         Panel {
             title: "Dorna the very long-named miner of the deep".into(),
             items,
+            ..Panel::default()
         }
     }
 
@@ -607,5 +768,84 @@ mod tests {
             }
             .contains((1.0, 1.0))
         );
+    }
+
+    #[test]
+    fn a_click_on_a_link_says_where_it_leads_and_on_other_text_only_that_it_was_taken() {
+        let screen = (1280.0, 800.0);
+        let panel = Panel {
+            title: "Torgun".into(),
+            items: vec![
+                Item::Heading("Feelings".into()),
+                Item::Link("Dorna: friend".into(), 7),
+                Item::Text("plain".into()),
+            ],
+            ..Panel::default()
+        };
+        let mut scroll = Scroll::default();
+        let laid = lay(&panel, screen, &mut scroll);
+        assert_eq!(laid.links, vec![None, Some(7), None]);
+        let row = |index: f32| (laid.body.x + 1.0, laid.body.y + laid.row * index + 1.0);
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(row(1.0))),
+            Response::Link(7)
+        );
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(row(2.0))),
+            Response::Used
+        );
+        let title = (laid.frame.x + 2.0, laid.frame.y + 2.0);
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(title)),
+            Response::Used,
+            "its title"
+        );
+        let linked = laid
+            .paints
+            .iter()
+            .any(|paint| matches!(paint, Paint::Text { color, text, .. } if *color == LINK && text == "Dorna: friend"));
+        assert!(linked, "drawn as a link");
+    }
+
+    #[test]
+    fn a_panel_on_the_left_keeps_left_or_to_the_top_and_within_its_area() {
+        let panel = |side| Panel {
+            title: "Dwarves".into(),
+            items: vec![Item::Text("Dorna".into())],
+            side,
+        };
+        let mut scroll = Scroll::default();
+        let wide = lay(&panel(Side::Left), (1280.0, 800.0), &mut scroll).frame;
+        assert!(wide.x < 640.0, "{wide:?}");
+        let tall = lay(&panel(Side::Left), (400.0, 800.0), &mut scroll).frame;
+        assert!(tall.y < 400.0, "{tall:?}");
+        let below = Rect {
+            x: 0.0,
+            y: 40.0,
+            w: 1280.0,
+            h: 760.0,
+        };
+        let inside = lay_in(&panel(Side::Right), below, (1280.0, 800.0), &mut scroll).frame;
+        assert!(inside.y >= 40.0, "{inside:?}");
+    }
+
+    #[test]
+    fn the_bar_spans_the_top_and_a_tip_stays_on_screen_beside_the_pointer() {
+        let screen = (800.0, 600.0);
+        let (paints, height) = bar(&["Dwarves 5".into(), "Coins 50".into()], screen);
+        assert!(height > 0.0);
+        assert!(matches!(&paints[1], Paint::Text { text, .. } if text == "Dwarves 5   Coins 50"));
+        let (_, none) = bar(&[], (800.0, 0.0));
+        assert_eq!(none, 0.0);
+        for at in [(10.0, 10.0), (790.0, 590.0)] {
+            let paints = tip(&["Torgun".into(), "mining".into()], at, screen);
+            for paint in &paints {
+                if let Paint::Fill { rect, .. } = paint {
+                    assert!(rect.x >= 0.0 && rect.x + rect.w <= screen.0, "{rect:?}");
+                    assert!(rect.y >= 0.0 && rect.y + rect.h <= screen.1, "{rect:?}");
+                }
+            }
+        }
+        assert!(tip(&[], (0.0, 0.0), screen).is_empty());
     }
 }

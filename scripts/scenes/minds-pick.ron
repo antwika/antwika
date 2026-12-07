@@ -1,0 +1,10 @@
+// A dwarf in a cave of two tiles, and out of its sight beyond the rock,
+// the trader's stall, whose larder its pick may be put away in.
+(
+    about: "A dwarf in a cave of two tiles, and out of its sight beyond the rock, the trader's stall, whose larder its pick may be put away in.",
+    map: [
+        "#######",
+        "#M##.d#",
+        "#######",
+    ],
+)

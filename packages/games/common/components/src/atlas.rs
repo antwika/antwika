@@ -151,6 +151,15 @@ fn area<K: Ord + Copy>(
     }
 }
 
+/// What a plan needs of the ground round a walker and its ends: what
+/// the walker reaches within its chunk, and the cost; and, unless it
+/// reaches an end, what each end reaches within its own.
+#[derive(Clone, Debug, Default)]
+pub struct Near {
+    here: BTreeMap<Spot, u32>,
+    theirs: Vec<Vec<Spot>>,
+}
+
 /// The ground charted in tiers for one gait, as plans have needed it.
 #[derive(Clone, Debug, Default)]
 pub struct Atlas {
@@ -464,13 +473,43 @@ impl Atlas {
     /// of the next few gates of its way that it can walk straight to;
     /// none when no end can be reached.
     pub fn plan(&mut self, terrain: &Terrain, from: Spot, ends: &[Spot]) -> Option<Spot> {
+        let near = self.near(terrain, from, ends);
+        self.plan_near(terrain, from, ends, &near)
+    }
+
+    /// What a plan from `from` to `ends` needs of the ground round each:
+    /// the ground alone, so it is worked out for many walkers at once,
+    /// side by side, before they plan in turn (D-136).
+    #[must_use]
+    pub fn near(&self, terrain: &Terrain, from: Spot, ends: &[Spot]) -> Near {
         let inside = |chunk: Spot| move |at: Spot| chunk_of(at) == chunk;
         let here = reach(terrain, from, self.gait, inside(chunk_of(from)));
-        let near = ends
+        // Theirs only when no end is near.
+        let theirs = if ends.iter().any(|end| here.contains_key(end)) {
+            Vec::new()
+        } else {
+            ends.iter()
+                .map(|&end| reach(terrain, end, self.gait, inside(chunk_of(end))))
+                .map(|reached| reached.into_keys().collect())
+                .collect()
+        };
+        Near { here, theirs }
+    }
+
+    /// [`Self::plan`], with what [`Self::near`] worked out for it.
+    pub fn plan_near(
+        &mut self,
+        terrain: &Terrain,
+        from: Spot,
+        ends: &[Spot],
+        near: &Near,
+    ) -> Option<Spot> {
+        let here = &near.here;
+        let nearest = ends
             .iter()
             .filter_map(|end| Some((*here.get(end)?, *end)))
             .min();
-        if let Some((_, end)) = near {
+        if let Some((_, end)) = nearest {
             return Some(end);
         }
         // A gate the walker reaches, and those its goals reach.
@@ -482,11 +521,9 @@ impl Atlas {
         }
         let start = start?;
         let mut goals: Vec<Spot> = Vec::new();
-        for &end in ends {
-            for gate in reach(terrain, end, self.gait, inside(chunk_of(end))).into_keys() {
-                if self.region_of(terrain, 1, gate).is_some() {
-                    goals.push(gate);
-                }
+        for &gate in near.theirs.iter().flatten() {
+            if self.region_of(terrain, 1, gate).is_some() {
+                goals.push(gate);
             }
         }
         let regions = |atlas: &mut Self, tier: u8| -> Vec<Region> {
@@ -525,7 +562,7 @@ impl Atlas {
             let mine = self.region_of(terrain, tier, start)?;
             way = self.search(terrain, tier, mine, &goal, &within, &aims)?;
         }
-        let gates = self.gates_toward(terrain, from, &here, *way.first()?, *way.get(1)?)?;
+        let gates = self.gates_toward(terrain, from, here, *way.first()?, *way.get(1)?)?;
         gates
             .iter()
             .take(AHEAD)

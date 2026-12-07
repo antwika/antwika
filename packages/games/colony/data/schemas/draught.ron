@@ -1,0 +1,4 @@
+// What a thing of a kind holds to drink, on the kind's entity (D-153):
+// the `water` one holds when full. Made, or grown, it fills that from
+// the earth once (Fill); a mouth sips it as it eats.
+(name: "Draught", version: 1, fields: [(name: "water", kind: U32)])

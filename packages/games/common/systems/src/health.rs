@@ -10,9 +10,10 @@
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
+use antwika_domain::cores;
 use antwika_domain::entity::Entity;
 use common_components::chronicle::{DIED, HURT, note};
-use common_components::hold::{Links, STARVE_EVERY, body_of, lives_with, mends};
+use common_components::hold::{Links, MEND_EVERY, STARVE_EVERY, body_of, lives_with, mends};
 use common_components::rules::entity;
 use common_components::{Energy, Harm, Health, Water};
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,26 +66,52 @@ impl CpuKernel for Mend {
         let whole = |part: u32| !broken.contains(&part);
         // What each body was hurt by this tick.
         let mut hurt: BTreeMap<u32, u32> = BTreeMap::new();
-        for (slot, words) in healths.entries() {
-            let health = Health::read(words);
+        // Whether each body with vital parts lives, worked out once a run
+        // and only on a tick parts mend (D-133, D-135); one without lives.
+        let mut of_vital: Vec<u32> = vitals
+            .slots
+            .iter()
+            .map(|&part| body_of(&links, part))
+            .collect();
+        of_vital.sort_unstable();
+        of_vital.dedup();
+        let lived: BTreeMap<u32, bool> = if tick.is_multiple_of(MEND_EVERY) {
+            let lives = cores::side_by_side(&of_vital, 64, |&body| {
+                lives_with(&links, &whole, vitals, body)
+            });
+            of_vital.into_iter().zip(lives).collect()
+        } else {
+            BTreeMap::new()
+        };
+        // Each part worked out side by side, and written back in order.
+        let parts: Vec<(u32, Health)> = healths
+            .entries()
+            .map(|(slot, words)| (slot, Health::read(words)))
+            .collect();
+        let mended = cores::side_by_side(&parts, 256, |&(slot, health)| {
             let harm = harms.get(slot).map_or(0, |words| Harm::read(words).amount);
-            if harm > 0 {
-                let taken = hurt.entry(body_of(&links, slot)).or_default();
-                *taken = taken.saturating_add(harm);
-            }
             let energy = energies.get(slot).map(|words| Energy::read(words).amount);
             let water = waters.get(slot).map(|words| Water::read(words).amount);
             let dry = energy == Some(0) || water == Some(0);
             let starving = dry && tick.is_multiple_of(STARVE_EVERY);
-            let living = lives_with(&links, &whole, vitals, body_of(&links, slot));
-            let mending = energy.is_some_and(|energy| mends(health, energy, tick, living));
+            let living = || lived.get(&body_of(&links, slot)).copied().unwrap_or(true);
+            // Whether it lives asked last, only of what would mend.
+            let mending =
+                energy.is_some_and(|energy| mends(health, energy, tick, true) && living());
             let amount = health
                 .amount
                 .saturating_sub(harm)
                 .saturating_sub(u32::from(starving))
                 .saturating_add(u32::from(mending))
                 .min(health.most);
-            Health { amount, ..health }.write(words);
+            (Health { amount, ..health }, harm)
+        });
+        for ((slot, words), (health, harm)) in healths.entries().zip(mended) {
+            if harm > 0 {
+                let taken = hurt.entry(body_of(&links, slot)).or_default();
+                *taken = taken.saturating_add(harm);
+            }
+            health.write(words);
         }
         // Bodies whose vital part broke this tick.
         let broken_now: BTreeSet<u32> = healths
@@ -93,9 +120,9 @@ impl CpuKernel for Mend {
             .map(|(slot, _)| slot)
             .collect();
         let whole_now = |part: u32| !broken_now.contains(&part);
-        let bodies: BTreeSet<u32> = vitals
-            .slots
-            .iter()
+        // Only a body a part of which broke this tick can have died.
+        let bodies: BTreeSet<u32> = broken_now
+            .difference(&broken)
             .map(|&part| body_of(&links, part))
             .collect();
         let died = bodies.into_iter().filter(|&body| {

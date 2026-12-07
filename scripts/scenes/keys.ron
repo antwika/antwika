@@ -1,0 +1,14 @@
+// Two smiths by the anvil, and the stall with coins in its till, so
+// that an iron lock is worth making for the trader, with the colony's
+// whole catalogue (D-200).
+(
+    about: "Two smiths by the anvil, and the stall with coins in its till, with the colony's whole catalogue.",
+    map: [
+        "Wd.d",
+        "..M.",
+    ],
+    dwarves: [(role: "smith"), (role: "smith")],
+    workshops: [1],
+    takings: 40,
+    catalogue: "all",
+)

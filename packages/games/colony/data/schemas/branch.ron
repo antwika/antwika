@@ -1,0 +1,8 @@
+// The `index`th branch of the habit `habit`: when the hand's holding is
+// `holding` and `when` holds, the hand does `act` to `object`, `count` of
+// a stack if that is an expression.
+(name: "Branch", version: 1, fields: [
+    (name: "habit", kind: U32), (name: "index", kind: U32), (name: "holding", kind: U32),
+    (name: "when", kind: U32), (name: "act", kind: U32), (name: "object", kind: U32),
+    (name: "count", kind: U32),
+])

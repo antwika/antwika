@@ -1,0 +1,5 @@
+// A dwarf at the end of a vein of four tiles of ore.
+(
+    about: "A dwarf at the end of a vein of four tiles of ore.",
+    map: ["d$$$$"],
+)
