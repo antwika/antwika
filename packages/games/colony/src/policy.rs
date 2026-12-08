@@ -408,7 +408,7 @@ mod tests {
         for &(sensor, value) in given {
             crate::tasks::sense(&mut senses, sensor, value);
         }
-        policy.make_sense(&mut senses, &[0, 0, 0, 3000, 0, 0, 0, 0, 0]);
+        policy.make_sense(&mut senses, &[0, 0, 0, 3000, 0, 0, 0, 0, 0, 0]);
         senses[sensors::NAMES.len() + index]
     }
 

@@ -18,6 +18,7 @@ mod plan;
 mod polity;
 mod room;
 mod spill;
+mod supply;
 mod theft;
 mod trade;
 mod treasury;

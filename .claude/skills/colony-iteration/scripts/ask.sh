@@ -12,6 +12,7 @@ if [ "$1" = quit ]; then
   pkill -f "tail -n \+1 -f $DIR/look.in" 2>/dev/null
   exit 0
 fi
+waited=0
 for _ in $(seq 1 12000); do
   [ "$(grep -c '^»$' "$DIR/look.out")" -gt "$before" ] && break
   # A viewer that panicked answers nothing more: say so and stop, rather
@@ -19,6 +20,14 @@ for _ in $(seq 1 12000); do
   # conservation check).
   if grep -q "panicked at" "$DIR/look.out"; then
     grep -A2 "panicked at" "$DIR/look.out" >&2
+    exit 1
+  fi
+  # Nor does one that was quit, by another ask or a stopped run: its
+  # session.sh is gone (it lives through the build, and the viewer's
+  # pipe). Before, a run whose viewer had been quit waited twenty
+  # minutes on each question (iteration 11).
+  if [ $(( ++waited % 50 )) = 0 ] && ! pgrep -f "session.sh $DIR\$" > /dev/null; then
+    echo "the session in $DIR has stopped" >&2
     exit 1
   fi
   sleep 0.1

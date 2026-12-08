@@ -126,11 +126,12 @@ fn place_sets(text: &str) -> String {
             field(line, "suits").map_or("u32::MAX".to_string(), |role| constant("roles", role));
         writeln!(
             code,
-            "    crate::tasks::Gathered {{ set: {}, source: {}, nearest: {}, aims: {}, senses: &[{}], suits: {suits} }},",
+            "    crate::tasks::Gathered {{ set: {}, source: {}, nearest: {}, aims: {}, climbs: {}, senses: &[{}], suits: {suits} }},",
             constant("places", word("set")),
             constant("sources", word("source")),
             field(line, "nearest").unwrap_or("0"),
             field(line, "aims").unwrap_or("false"),
+            field(line, "climbs").unwrap_or("false"),
             senses.join(", "),
         )
         .unwrap();

@@ -212,6 +212,8 @@ const MINE: u32 = words::tasks::MINE;
 const DRINK: u32 = words::tasks::DRINK;
 const EAT: u32 = words::tasks::EAT;
 const SLEEP: u32 = words::tasks::SLEEP;
+const ROUGH: u32 = words::tasks::ROUGH;
+const STOCK: u32 = words::tasks::STOCK;
 const FEED: u32 = words::tasks::FEED;
 const CHAT: u32 = words::tasks::CHAT;
 const CRAFT: u32 = words::tasks::CRAFT;
@@ -243,6 +245,9 @@ const DEAL_HEARD: u32 = 600;
 const HAUL_EAGER: i32 = 50;
 const FETCH: u32 = 1;
 const DELIVER: u32 = 2;
+/// A cask carried down to a supply, on its way to a pool to be filled,
+/// or at it (D-235).
+const FILL: u32 = 3;
 /// How much more work that suits a dwarf's role weighs with it (D-124).
 const ROLE_BONUS: i32 = 100;
 /// The workshops by number (D-115, D-125): the mason's bench, whose store
@@ -304,6 +309,9 @@ const WELL_MARK: u32 = 4;
 const DOOR_MARK: u32 = 5;
 /// A wall's place, of a room built on open ground (D-172).
 const WALL_MARK: u32 = 6;
+/// A supply's place (D-235): food, drink and casks of water stocked by
+/// the miners at work below, so that they need not climb for them.
+const SUPPLY_MARK: u32 = 7;
 /// How fast a drink or a fruit fills from the earth, a tick (D-153).
 const FILL_RATE: u32 = 10;
 const DRAFT_WORK: u32 = 60;
@@ -782,6 +790,7 @@ mod tests {
         THIRST,
         HUNGER,
         mind::SOCIAL,
+        COMFORT,
     ];
 
     /// What the colony's own rules (D-117) offer a dwarf sensing `given`

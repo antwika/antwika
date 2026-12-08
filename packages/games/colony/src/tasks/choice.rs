@@ -3,6 +3,7 @@
 //! jobs worked out side by side.
 
 use super::*;
+use antwika_domain::cores::cores;
 
 /// How much a dwarf wants each thing (D-81): the drive to work of one
 /// with no temper of its own, the bonus for keeping on with what it does,
@@ -11,6 +12,13 @@ use super::*;
 pub(crate) const WORK: i32 = 150;
 pub(crate) const INERTIA: i32 = 100;
 pub(crate) const DISTANCE: i32 = 4;
+/// The tiles of walk each later turn of the plan's sites weighs as to a
+/// builder choosing among them (D-228), unless the settings say.
+pub(crate) const TURN: i32 = 10;
+/// What a bed is worth over the floor to a dwarf whose tiredness weighs
+/// its most, in the walk it would make for one (D-230), unless the
+/// settings say: some seven levels' climb.
+pub(crate) const COMFORT: i32 = 300;
 /// The least water a pool tile must hold to be worth drinking from.
 pub(crate) const WET: u32 = 200;
 /// How much thirst and hunger weigh, in thousandths.
@@ -92,7 +100,11 @@ impl Choice {
             && match self.task {
                 MINE => true,
                 FEED | CHAT | DEAL | PAY | STEAL | TRY => self.aid == doing.aid,
-                CRAFT => self.aid == doing.aid && self.at == doing.at && self.level == doing.level,
+                // Building, the same site: fetching for two, the store is
+                // the same place (D-228).
+                CRAFT | BUILD => {
+                    self.aid == doing.aid && self.at == doing.at && self.level == doing.level
+                }
                 _ => self.at == doing.at && self.level == doing.level,
             }
     }
@@ -122,9 +134,18 @@ pub(crate) const IDLE: Grip = Grip {
 };
 
 /// `f` of each of `jobs`, in order, worked out on the machine's spare
-/// cores, a run of jobs at a time (D-133, D-135).
+/// cores, a run of jobs at a time (D-133, D-135): a run as long as shares
+/// the jobs out over every core, up to `SIDE_BY_SIDE`, so that a few
+/// dear jobs, a small colony's minds, each go to a core of their own
+/// (D-239).
 pub(crate) fn side_by_side<J: Sync, R: Send>(jobs: &[J], f: impl Fn(&J) -> R + Sync) -> Vec<R> {
-    antwika_domain::cores::side_by_side(jobs, SIDE_BY_SIDE, f)
+    antwika_domain::cores::side_by_side(jobs, run_of(jobs.len(), cores()), f)
+}
+
+/// How many of `jobs` a core takes at a time, with `cores` to share
+/// them: enough for each core a run, at most `SIDE_BY_SIDE` (D-239).
+pub(crate) fn run_of(jobs: usize, cores: usize) -> usize {
+    jobs.div_ceil(cores.max(1)).clamp(1, SIDE_BY_SIDE)
 }
 
 /// The places a dwarf weighs, gathered only while it thinks (D-131):
@@ -146,13 +167,15 @@ impl Weighed {
 /// A simple set of places, as `data/minds/places.ron` declares it
 /// (D-159): the `set` it fills, the `source` it is found from, only the
 /// `nearest` so many if not 0, whether the found thing is what the mind
-/// `aims` at, the place sensors it fills, and the role whose holder it
-/// `suits`.
+/// `aims` at, whether it `climbs`, found on every level the colony's
+/// stairs join, not only on the first and the mind's own (D-224), the
+/// place sensors it fills, and the role whose holder it `suits`.
 pub(crate) struct Gathered {
     pub(crate) set: u32,
     pub(crate) source: u32,
     pub(crate) nearest: usize,
     pub(crate) aims: bool,
+    pub(crate) climbs: bool,
     pub(crate) senses: &'static [u32],
     pub(crate) suits: u32,
 }
@@ -347,6 +370,23 @@ pub(crate) fn load_order(wanted: bool, levels: u32, away: i32, item: u32) -> (bo
     (!wanted, levels, away, item)
 }
 
+/// The `few` first of `items` by `key`, in its order, as sorting them
+/// all and taking the first would give, for keys that differ: without
+/// sorting the rest, of thousands of loads (D-239).
+pub(crate) fn first_few<T: Copy, K: Ord>(
+    items: Vec<T>,
+    few: usize,
+    key: impl Fn(T) -> K,
+) -> Vec<T> {
+    let mut keyed: Vec<(K, T)> = items.into_iter().map(|item| (key(item), item)).collect();
+    if let Some(last) = few.checked_sub(1).filter(|_| keyed.len() > few) {
+        keyed.select_nth_unstable_by(last, |a, b| a.0.cmp(&b.0));
+    }
+    keyed.truncate(few);
+    keyed.sort_by(|a, b| a.0.cmp(&b.0));
+    keyed.into_iter().map(|(_, item)| item).collect()
+}
+
 /// The hand a dwarf works with (D-174): the one that holds something,
 /// or else the last; eating, the one that holds food, if one does, so
 /// that food in one hand reaches its mouth whatever the other holds
@@ -382,6 +422,26 @@ pub(crate) fn handing_hand(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_few_are_those_sorting_would_put_first() {
+        let items: Vec<u32> = vec![9, 3, 7, 1, 8, 2, 6];
+        let mut sorted = items.clone();
+        sorted.sort_by_key(|&item| item % 5 * 10 + item);
+        for few in 0..9 {
+            let first = first_few(items.clone(), few, |item| item % 5 * 10 + item);
+            assert_eq!(first, sorted.iter().copied().take(few).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn jobs_are_shared_out_over_every_core_a_run_at_most_so_long() {
+        assert_eq!(run_of(9, 24), 1, "a small colony's minds, each its own");
+        assert_eq!(run_of(48, 24), 2);
+        assert_eq!(run_of(2000, 24), SIDE_BY_SIDE);
+        assert_eq!(run_of(0, 24), 1);
+        assert_eq!(run_of(5, 0), SIDE_BY_SIDE.min(5));
+    }
 
     #[test]
     fn crafting_another_recipe_at_the_same_bench_is_not_what_it_does() {

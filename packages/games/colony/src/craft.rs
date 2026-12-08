@@ -35,7 +35,8 @@
 //! A thing of a kind that soaks is made dry, holding at most what its
 //! kind soaks up: boots, worn on the feet, a Sole that grips as its kind
 //! says (D-218); a mop, sent to drink up a puddle and to pour out where it
-//! is wrung (D-219).
+//! is wrung (D-219); a cask, sent to drink at the pool it is filled at
+//! (D-235).
 //!
 //! A dwarf the tasks set to building, beside a workshop's site of the
 //! plan, builds there likewise (D-125): when it has worked long enough,
@@ -228,15 +229,50 @@ pub(crate) fn stock(
 pub(crate) const PACE: u32 = 100;
 
 /// What a recipe takes: each kind and how many, of those it names.
-pub(crate) fn makings(recipe: &Recipe) -> Vec<(u32, u32)> {
-    [
+pub(crate) fn makings(recipe: &Recipe) -> Makings {
+    let mut makings = Makings {
+        each: [(0, 0); 3],
+        len: 0,
+    };
+    let named = [
         (recipe.takes, recipe.count),
         (recipe.takes2, recipe.count2),
         (recipe.takes3, recipe.count3),
-    ]
-    .into_iter()
-    .filter(|&(_, count)| count > 0)
-    .collect()
+    ];
+    for (place, making) in makings
+        .each
+        .iter_mut()
+        .zip(named.into_iter().filter(|&(_, count)| count > 0))
+    {
+        *place = making;
+        makings.len = makings.len.saturating_add(1);
+    }
+    makings
+}
+
+/// A recipe's makings, in place, not in a list of their own: the minds
+/// ask for them thousands of times a tick (D-239).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Makings {
+    each: [(u32, u32); 3],
+    len: usize,
+}
+
+impl std::ops::Deref for Makings {
+    type Target = [(u32, u32)];
+
+    fn deref(&self) -> &Self::Target {
+        &self.each[..self.len]
+    }
+}
+
+impl IntoIterator for Makings {
+    type Item = (u32, u32);
+    type IntoIter = std::iter::Take<std::array::IntoIter<(u32, u32), 3>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.each.into_iter().take(self.len)
+    }
 }
 
 /// What `body` holds in its hands, then what is in the packs it wears.
@@ -361,6 +397,16 @@ pub(crate) fn to_take_apart(
                 )
             })
             .map(|(thing, _)| thing)
+    });
+    // And the waterskin it drinks from, the first in what it wears, as
+    // `tasks` finds it (D-227): a dwarf without one drinks only at pools.
+    let best = best.or_else(|| {
+        (kind == WATERSKIN).then_some(())?;
+        links
+            .worn(body)
+            .into_iter()
+            .flat_map(|pack| links.inside(pack))
+            .find(|&thing| catalogue.is(thing, WATERSKIN))
     });
     packs
         .iter()
@@ -507,8 +553,13 @@ impl CpuKernel for Craft {
             if soaks.grip > 0 {
                 parts.push((CraftWrites::sole, Sole { grip: soaks.grip }.to_words()));
             }
-            if soaks.mops {
+            // A mop, or a vessel neither worn nor mopping with, a cask, is
+            // asked to drink: a mop a puddle, a cask the pool it is filled
+            // at (D-235).
+            if soaks.mops || soaks.grip == 0 {
                 parts.push((CraftWrites::drink, Drink { from: Entity::NONE }.to_words()));
+            }
+            if soaks.mops {
                 parts.push((
                     CraftWrites::pour,
                     Pour {

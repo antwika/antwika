@@ -11,7 +11,10 @@
 //! colony lacks, it sites the one whose work its dwarves ask for most
 //! (D-144); while it has fewer rooms than grown dwarves, only one they
 //! ask for aloud, a bedroom for each coming before the rest (D-192), dug
-//! on a level below once the first has no place for one (D-199).
+//! where the miners work below, by those at work now (D-229), before one
+//! is walled on open ground (D-222), or on a level below once the first
+//! has no place for one (D-199). The blocks a room's marks take are kept
+//! from the workshops (D-223).
 
 use super::*;
 use std::collections::VecDeque;
@@ -57,6 +60,8 @@ antwika_abi::reads! {
         youth: crate::Youth,
         wall: crate::Wall,
         coffer: crate::Coffer,
+        walker: crate::Walker,
+        destination: crate::Destination,
     }
 }
 
@@ -159,6 +164,103 @@ pub(crate) fn wanted_aloud(
         .map(|(_, number, _)| number)
 }
 
+/// The blocks a room's marks not yet built take, its doors, beds and
+/// walls, each `count` of a kind of mark and what its blueprint takes,
+/// `blocks` (D-223): kept for them from a workshop, which would
+/// otherwise take the blocks a room marked waits for.
+pub(crate) fn promised(marks: &[(usize, u32)]) -> u32 {
+    marks
+        .iter()
+        .map(|&(count, blocks)| {
+            u32::try_from(count)
+                .unwrap_or(u32::MAX)
+                .saturating_mul(blocks)
+        })
+        .fold(0, u32::saturating_add)
+}
+
+/// The marks below the first level the miners have left behind, to
+/// withdraw (D-233, D-235), of the marks not yet done with, `marks`, each
+/// its slot, what it is and where; where the miners at work below are,
+/// `miners`; the marks a dwarf is on its errand for, `held`; and how many
+/// levels' climb a bed is worth to a dwarf at most, `reach` (D-230).
+///
+/// - **A bedroom dug** below (D-222, D-229), nothing of it built yet, its
+///   door, its bed's place and the rock of it still to dig, once every
+///   miner at work is farther from it than a bed is worth the climb: none
+///   would sleep there rather than on the floor. A room walled on open
+///   ground, or one with its bed built, stays.
+/// - **A supply** (D-235), once it is no miner's nearest: another is as
+///   near each of them.
+///
+/// None while no miner is at work below, nor any a dwarf is on its errand
+/// for.
+pub(crate) fn left_behind(
+    marks: &[(u32, Mark, Spot)],
+    miners: &[Spot],
+    held: &BTreeSet<u32>,
+    reach: u32,
+) -> BTreeSet<u32> {
+    let below: Vec<i32> = miners
+        .iter()
+        .map(|&(_, _, z)| z)
+        .filter(|&z| z != 0)
+        .collect();
+    let mut left = BTreeSet::new();
+    if below.is_empty() {
+        return left;
+    }
+    let supplies: Vec<i32> = marks
+        .iter()
+        .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK)
+        .map(|&(_, _, (_, _, z))| z)
+        .collect();
+    for &(slot, mark, at) in marks.iter().filter(|(slot, ..)| !held.contains(slot)) {
+        let z = at.2;
+        if z == 0 {
+            continue;
+        }
+        if mark.kind == SUPPLY_MARK {
+            let nearest = |miner: i32| {
+                supplies
+                    .iter()
+                    .all(|&other| miner.abs_diff(z) <= miner.abs_diff(other))
+            };
+            if !below.iter().any(|&miner| nearest(miner)) {
+                left.insert(slot);
+            }
+            continue;
+        }
+        if mark.kind != DOOR_MARK || below.iter().any(|&miner| miner.abs_diff(z) <= reach) {
+            continue;
+        }
+        let into = INTO
+            .get(usize::try_from(mark.what).unwrap_or(0))
+            .copied()
+            .unwrap_or_default();
+        let middle = room_middle(at, into);
+        let inside: BTreeSet<Spot> = square(middle, 1).chain(std::iter::once(at)).collect();
+        let room: Vec<&(u32, Mark, Spot)> = marks
+            .iter()
+            .filter(|&&(_, other, (x, y, oz))| {
+                oz == z
+                    && x.abs_diff(middle.0) <= 2
+                    && y.abs_diff(middle.1) <= 2
+                    && (other.kind != DIG_MARK || inside.contains(&(x, y, oz)))
+            })
+            .collect();
+        let dug = !room.iter().any(|(_, other, _)| other.kind == WALL_MARK);
+        let unbuilt = room
+            .iter()
+            .any(|&&(_, other, spot)| other.kind == BED_MARK && spot == middle);
+        let free = !room.iter().any(|(other, ..)| held.contains(other));
+        if dug && unbuilt && free {
+            left.extend(room.iter().map(|&&(other, ..)| other));
+        }
+    }
+    left
+}
+
 /// What dwarves with no work at hand ask for (D-178): each dwarf, by the
 /// roles it holds, `held`, whose every recipe is worked at a workshop
 /// still `missing`, asks for the first thing its trade makes there, at a
@@ -204,6 +306,11 @@ pub(crate) struct Survey {
     pub(crate) sites: BTreeSet<Spot>,
     /// The rock marked to dig.
     pub(crate) to_dig: usize,
+    /// Where it lies (D-222).
+    pub(crate) digging: BTreeSet<Spot>,
+    /// Where each miner at work below the first level stands now, at
+    /// its rock (D-229).
+    pub(crate) miners: Vec<Spot>,
     /// The beds, those the colony was built with first.
     pub(crate) beds: Vec<Spot>,
     /// Whether the colony has fewer beds, and beds marked, than dwarves.
@@ -239,6 +346,8 @@ pub(crate) struct Survey {
     /// Whether the colony has fewer rooms, and rooms marked, than grown
     /// dwarves; a door built counts as its room, whole or not (D-191).
     pub(crate) short_of_rooms: bool,
+    /// The supplies marked (D-235).
+    pub(crate) supplies: BTreeSet<Spot>,
 }
 
 /// The way from a doorway into its room, by its door's mark's `what`
@@ -463,6 +572,65 @@ impl Survey {
             .collect();
         feet.sort_by_key(|&(x, y, z)| (z, y, x));
         feet.into_iter().find_map(|foot| self.bedroom(foot))
+    }
+
+    /// A bedroom dug where the miners work below (D-222): by the miners
+    /// at work now, on the level below the first where most of them are,
+    /// the nearer the first of two alike, by the first of them there
+    /// (D-229); with none at work, on the level below the first with the
+    /// most rock marked to dig, by the foot of a stair down to it, or
+    /// else by the rock marked there. A dug bedroom takes only the blocks
+    /// of its door and its bed, and a miner's sleep there is no climb.
+    fn bedroom_at_face(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        if let Some(miner) = self.face() {
+            return self.bedroom(miner);
+        }
+        let mut levels: BTreeMap<i32, usize> = BTreeMap::new();
+        for &(_, _, z) in self.digging.iter().filter(|&&(_, _, z)| z != 0) {
+            let marked = levels.entry(z).or_default();
+            *marked = marked.saturating_add(1);
+        }
+        let (&z, _) = levels
+            .iter()
+            .max_by_key(|&(&z, &marked)| (marked, std::cmp::Reverse(z.saturating_abs())))?;
+        let foot = self
+            .stairs
+            .iter()
+            .map(|&(x, y, top)| (x, y, top.saturating_add(1)))
+            .find(|&(_, _, foot)| foot == z);
+        let anchor = foot.or_else(|| self.digging.iter().copied().find(|&(_, _, at)| at == z))?;
+        self.bedroom(anchor)
+    }
+
+    /// Where the miners work below now (D-229): of the miners at work
+    /// below the first level, the first on the level where most of them
+    /// are, the nearer the surface of two alike.
+    fn face(&self) -> Option<Spot> {
+        let mut at_work: BTreeMap<i32, usize> = BTreeMap::new();
+        for &(_, _, z) in self.miners.iter().filter(|&&(_, _, z)| z != 0) {
+            let miners = at_work.entry(z).or_default();
+            *miners = miners.saturating_add(1);
+        }
+        at_work
+            .iter()
+            .max_by_key(|&(&z, &miners)| (miners, std::cmp::Reverse(z.saturating_abs())))
+            .and_then(|(&z, _)| self.miners.iter().copied().find(|&(_, _, at)| at == z))
+    }
+
+    /// A supply by the miners at work below (D-235), where none is marked
+    /// on their level yet: the free floor the colony reaches nearest the
+    /// first of them, for food, drink and casks of water to be stocked
+    /// at, so that they need not climb for them.
+    fn supply_at_face(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        let miner = self.face()?;
+        if self.supplies.iter().any(|&(_, _, z)| z == miner.2) {
+            return None;
+        }
+        let reached = self.reached(miner.2);
+        self.nearest(miner)
+            .into_iter()
+            .find(|&at| reached.contains(&at) && self.free(at))
+            .map(|at| vec![(SUPPLY_MARK, 0, at)])
     }
 
     /// A bedroom built on open ground by `anchor` (D-172), where no rock
@@ -709,6 +877,12 @@ impl Survey {
         if let Some(marks) = self.short_of_beds.then(bed).flatten() {
             return Step::Marks(marks);
         }
+        // A supply where the miners work below and none is marked yet: it
+        // takes no blocks, and spares each of them a climb for every drink
+        // and meal (D-235).
+        if let Some(marks) = self.supply_at_face() {
+            return Step::Marks(marks);
+        }
         // Ore first (D-151): a corridor to the nearest, along a level the
         // colony reaches, while little is marked to dig.
         if let Some(marks) = (self.to_dig < DIG_LOW).then(|| self.corridor()).flatten() {
@@ -740,12 +914,16 @@ impl Survey {
             return Step::Marks(marks);
         }
         // A bedroom, while there are fewer rooms than grown dwarves, on
-        // the first level (D-168), or else dug on a level below (D-199).
+        // the first level (D-168), or else dug on a level below (D-199):
+        // dug into rock on the first, or where the miners work below
+        // before one walled on open ground, whose walls take four times
+        // the blocks (D-222).
         let first = (anchor.0, anchor.1, 0);
         if let Some(marks) = self
             .short_of_rooms
             .then(|| {
                 self.bedroom(first)
+                    .or_else(|| self.bedroom_at_face())
                     .or_else(|| self.built_bedroom(first))
                     .or_else(|| {
                         // Only with no place left for one on the first:
@@ -786,6 +964,15 @@ impl CpuKernel for Planner {
         let reading = PlanReads::of(kernel);
         let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
         let (width, height) = (setting("width", WIDTH), setting("height", HEIGHT));
+        // How many levels' climb a bed is worth to a dwarf at most, its
+        // `comfort` in the walk of `distance` a tile and the climb a level
+        // (D-230, D-233).
+        let reach = u32::try_from(
+            setting("comfort", i64::from(COMFORT))
+                .checked_div(CLIMB.saturating_mul(setting("distance", i64::from(DISTANCE))))
+                .unwrap_or(0),
+        )
+        .unwrap_or(0);
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -934,12 +1121,45 @@ impl CpuKernel for Planner {
                 WALL_MARK => walls.contains(&at),
                 _ => false,
             };
+            // Where the miners at work below are, and those on their way to
+            // their rock, where they head (D-229, D-233).
+            let miners: Vec<Spot> = living
+                .iter()
+                .filter_map(|&slot| {
+                    let dwarf = Mind::read(reading.dwarf.get(slot)?);
+                    if dwarf.task != MINE {
+                        return None;
+                    }
+                    if dwarf.working {
+                        let walker = Walker::read(reading.walker.get(slot)?);
+                        return Some((walker.x, walker.y, walker.z));
+                    }
+                    let to = Destination::read(reading.destination.get(slot)?);
+                    to.set.then_some((to.x, to.y, to.z))
+                })
+                .collect();
+            // The marks a dwarf is on its errand for: a builder's site, a
+            // stocker's supply (D-228, D-235).
+            let held: BTreeSet<u32> = living
+                .iter()
+                .filter_map(|&slot| reading.dwarf.get(slot).map(Mind::read))
+                .filter(|dwarf| dwarf.task == BUILD || dwarf.task == STOCK)
+                .map(|dwarf| dwarf.aid.slot)
+                .collect();
+            // And those the miners have left behind, withdrawn (D-233,
+            // D-235).
+            let unfinished: Vec<(u32, Mark, Spot)> =
+                marks.iter().copied().filter(|mark| !done(mark)).collect();
+            let left = left_behind(&unfinished, &miners, &held, reach);
             let commands: Vec<PluginCommand> = marks
                 .iter()
-                .filter(|mark| done(mark))
+                .filter(|mark| done(mark) || left.contains(&mark.0))
                 .map(|&(slot, ..)| PluginCommand::Despawn(entity(generations, slot)))
                 .collect();
-            let kept: Vec<&(u32, Mark, Spot)> = marks.iter().filter(|mark| !done(mark)).collect();
+            let kept: Vec<&(u32, Mark, Spot)> = marks
+                .iter()
+                .filter(|mark| !done(mark) && !left.contains(&mark.0))
+                .collect();
             let count = |kind: u32| kept.iter().filter(|(_, mark, _)| mark.kind == kind).count();
             // The blocks in the mason's store and lying about, and the
             // workshop to build next.
@@ -1008,6 +1228,13 @@ impl CpuKernel for Planner {
             } else {
                 blocks
             };
+            // And those a room's marks take are kept for it (D-223).
+            let takes = |mark: u32| prints.get(&(mark, 0)).map_or(0, |print| print.blocks);
+            let spare = spare.saturating_sub(promised(&[
+                (count(DOOR_MARK), takes(DOOR_MARK)),
+                (count(BED_MARK), takes(BED_MARK)),
+                (count(WALL_MARK), takes(WALL_MARK)),
+            ]));
             // With an empty coffer, the mint first, that wages may be
             // paid (D-172), and what makes what it mints of.
             let broke = reading.coffer.slots.first().is_some_and(|&coffer| {
@@ -1092,6 +1319,11 @@ impl CpuKernel for Planner {
                 doors: doors.clone(),
                 kept: kept_rock,
                 short_of_rooms,
+                supplies: kept
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK)
+                    .map(|&&(_, _, at)| at)
+                    .collect(),
                 marked: kept.iter().map(|&&(_, _, at)| at).collect(),
                 sites: kept
                     .iter()
@@ -1099,6 +1331,12 @@ impl CpuKernel for Planner {
                     .map(|&&(_, _, at)| at)
                     .collect(),
                 to_dig: count(DIG_MARK),
+                digging: kept
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == DIG_MARK)
+                    .map(|&&(_, _, at)| at)
+                    .collect(),
+                miners,
                 short_of_beds: all_beds.saturating_add(count(BED_MARK)) < living.len(),
                 table: table.unwrap_or((0, 0, 0)),
                 to_build,
@@ -1302,6 +1540,8 @@ mod tests {
             marked: BTreeSet::new(),
             sites: BTreeSet::new(),
             to_dig: 0,
+            digging: BTreeSet::new(),
+            miners: Vec::new(),
             beds: Vec::new(),
             short_of_beds: false,
             table: (1, 1, 0),
@@ -1316,6 +1556,7 @@ mod tests {
             doors: BTreeSet::new(),
             kept: BTreeSet::new(),
             short_of_rooms: false,
+            supplies: BTreeSet::new(),
         }
     }
 
@@ -1480,6 +1721,198 @@ mod tests {
             .filter(|&(x, y, _)| x % 3 == 0 && y % 3 == 0)
             .collect();
         assert!(door_below(&plan));
+    }
+
+    #[test]
+    fn short_of_rooms_the_plan_digs_a_bedroom_where_the_miners_work_below() {
+        // As above: open ground with room to wall a bedroom in, too few
+        // blocks to, and a stair down at (4, 3) to a level of rock, its
+        // foot dug out.
+        let mut plan = survey(&HALL, &[]);
+        (plan.width, plan.height) = (11, 9);
+        plan.rock = (0..9)
+            .flat_map(|y| (0..11).map(move |x| (x, y, 1)))
+            .filter(|&at| at != (4, 3, 1))
+            .collect();
+        plan.stairs.insert((4, 3, 0));
+        plan.short_of_rooms = true;
+        plan.to_dig = DIG_LOW;
+        let door_below = |plan: &Survey| {
+            matches!(plan.next(), Step::Marks(marks)
+                if marks.iter().any(|&(of, _, (_, _, z))| of == DOOR_MARK && z == 1))
+        };
+        // A: nothing marked to dig below: it waits for the blocks to
+        // wall one in on the surface (D-191).
+        assert!(!door_below(&plan));
+        // B: rock marked to dig below, where the miners work: the bedroom
+        // is dug there, its door and bed four blocks where a walled one
+        // takes seventeen (D-222). Before, the plan waited on the surface
+        // for blocks the stairs and workshops took, and in iteration 10's
+        // and the spills' runs the colony had two rooms for eight dwarves,
+        // the miners climbing thirteen levels to their beds.
+        plan.digging = BTreeSet::from([(4, 4, 1), (4, 5, 1)]);
+        plan.marked.clone_from(&plan.digging);
+        assert!(door_below(&plan));
+    }
+
+    #[test]
+    fn short_of_rooms_the_plan_digs_a_bedroom_by_the_miners_at_work_now() {
+        // Open ground with no rock to dig a bedroom into; a stair down at
+        // (4, 3) to level 1, dug from its foot to a stair down at (6, 3),
+        // and on level 2 the foot of that and a tile beside it, where a
+        // miner is at work. Rock is still marked to dig on level 1, by the
+        // first stair's foot, where digging was marked first.
+        let mut plan = survey(&HALL, &[]);
+        (plan.width, plan.height) = (13, 11);
+        let dug = [(4, 3, 1), (5, 3, 1), (6, 3, 1), (6, 3, 2), (7, 3, 2)];
+        plan.rock = [1, 2]
+            .into_iter()
+            .flat_map(|z| (0..11).flat_map(move |y| (0..13).map(move |x| (x, y, z))))
+            .filter(|at| !dug.contains(at))
+            .collect();
+        plan.stairs.extend([(4, 3, 0), (6, 3, 1)]);
+        plan.short_of_rooms = true;
+        plan.to_dig = DIG_LOW;
+        plan.digging = BTreeSet::from([(4, 4, 1), (4, 5, 1), (4, 6, 1)]);
+        plan.marked.clone_from(&plan.digging);
+        plan.miners = vec![(7, 3, 2)];
+        // Its supply marked there already, which comes first (D-235).
+        plan.supplies.insert((7, 4, 2));
+        // The bedroom is dug where the miner is at work, on level 2
+        // (D-229). Before, it went by the rock marked, on level 1: in
+        // iteration 11's run the bedrooms were dug on levels 4 and 5 while
+        // the miners worked on 24 to 29.
+        let door_on = |plan: &Survey, level: i32| {
+            matches!(plan.next(), Step::Marks(marks)
+                if marks.iter().any(|&(of, _, (_, _, z))| of == DOOR_MARK && z == level))
+        };
+        assert!(door_on(&plan, 2) && !door_on(&plan, 1));
+        // With no miner at work, by the rock marked, as before (D-222).
+        plan.miners.clear();
+        assert!(door_on(&plan, 1) && !door_on(&plan, 2));
+    }
+
+    /// A bedroom dug on level `z`, its door at (4, 3) opening down into
+    /// it, its bed's place at (4, 5), and its rock to dig, each mark
+    /// numbered from `first`: the door, the bed, then the rock.
+    fn bedroom_marks(first: u32, z: i32) -> Vec<(u32, Mark, Spot)> {
+        let mark = |kind, what| Mark { kind, what };
+        [
+            (mark(DOOR_MARK, 3), (4, 3, z)),
+            (mark(BED_MARK, 0), (4, 5, z)),
+        ]
+        .into_iter()
+        .chain(
+            square((4, 5, z), 1)
+                .chain(std::iter::once((4, 3, z)))
+                .map(|at| (mark(DIG_MARK, 0), at)),
+        )
+        .zip(first..)
+        .map(|((mark, at), slot)| (slot, mark, at))
+        .collect()
+    }
+
+    #[test]
+    fn a_bedroom_marked_below_is_withdrawn_once_every_miner_is_farther_than_a_bed_is_worth() {
+        // A bedroom marked on level 5, nothing of it built: its door, its
+        // bed's place and ten tiles of rock. A bed is worth seven levels'
+        // climb at most (D-230).
+        let marks = bedroom_marks(10, 5);
+        let all: BTreeSet<u32> = marks.iter().map(|&(slot, ..)| slot).collect();
+        let none = BTreeSet::new();
+        // The miners at work twenty levels down: withdrawn, every mark of
+        // it (D-233). Before, five doors marked on level 5 held the
+        // colony's blocks and its count of rooms for an hour while the
+        // miners dug on levels 24 to 41.
+        assert_eq!(left_behind(&marks, &[(7, 3, 25)], &none, 7), all);
+        // A miner at work four levels below it: kept.
+        assert!(left_behind(&marks, &[(7, 3, 25), (7, 3, 9)], &none, 7).is_empty());
+        // No miner at work below: kept, nothing is known of where they go.
+        assert!(left_behind(&marks, &[(7, 3, 0)], &none, 7).is_empty());
+        // A builder on its errand for its bed: kept.
+        assert!(left_behind(&marks, &[(7, 3, 25)], &BTreeSet::from([11]), 7).is_empty());
+        // Its bed built: kept.
+        let bedless: Vec<_> = marks
+            .iter()
+            .copied()
+            .filter(|&(slot, ..)| slot != 11)
+            .collect();
+        assert!(left_behind(&bedless, &[(7, 3, 25)], &none, 7).is_empty());
+        // Walled round, a room on open ground: kept.
+        let mut walled = marks.clone();
+        walled.push((
+            40,
+            Mark {
+                kind: WALL_MARK,
+                what: 0,
+            },
+            (2, 7, 5),
+        ));
+        assert!(left_behind(&walled, &[(7, 3, 25)], &none, 7).is_empty());
+    }
+
+    #[test]
+    fn a_supply_is_withdrawn_once_another_is_as_near_every_miner() {
+        let supply = |slot, z| {
+            (
+                slot,
+                Mark {
+                    kind: SUPPLY_MARK,
+                    what: 0,
+                },
+                (3, 3, z),
+            )
+        };
+        let marks = [supply(1, 3), supply(2, 8), supply(3, 0)];
+        let none = BTreeSet::new();
+        // The miners on level 8: the supply on 3 is withdrawn (D-235);
+        // the one on the surface is never.
+        assert_eq!(
+            left_behind(&marks, &[(5, 5, 8), (6, 5, 8)], &none, 7),
+            BTreeSet::from([1])
+        );
+        // A miner on each: both kept.
+        assert!(left_behind(&marks, &[(5, 5, 8), (5, 5, 3)], &none, 7).is_empty());
+        // One carrying a thing down to it: kept.
+        assert!(left_behind(&marks, &[(5, 5, 8)], &BTreeSet::from([1]), 7).is_empty());
+    }
+
+    #[test]
+    fn the_plan_marks_a_supply_by_the_miners_at_work_below_where_none_is() {
+        // A stair down at (4, 3) to level 1, dug from its foot along to
+        // (8, 3), where a miner is at work.
+        let mut plan = survey(&HALL, &[]);
+        (plan.width, plan.height) = (13, 11);
+        let dug = [(4, 3, 1), (5, 3, 1), (6, 3, 1), (7, 3, 1), (8, 3, 1)];
+        plan.rock = (0..11)
+            .flat_map(|y| (0..13).map(move |x| (x, y, 1)))
+            .filter(|at| !dug.contains(at))
+            .collect();
+        plan.stairs.insert((4, 3, 0));
+        plan.to_dig = DIG_LOW;
+        plan.miners = vec![(8, 3, 1)];
+        // A supply on the floor nearest the miner, where it stands (D-235).
+        let supply = |plan: &Survey| {
+            matches!(plan.next(), Step::Marks(marks)
+                if marks.iter().any(|&(of, ..)| of == SUPPLY_MARK))
+        };
+        let supply_at = |plan: &Survey, at: Spot| matches!(plan.next(), Step::Marks(marks) if marks.contains(&(SUPPLY_MARK, 0, at)));
+        assert!(supply_at(&plan, (8, 3, 1)));
+        // With one there already, none more.
+        plan.supplies.insert((5, 3, 1));
+        assert!(!supply(&plan));
+        // With no miner at work below, none.
+        plan.supplies.clear();
+        plan.miners.clear();
+        assert!(!supply(&plan));
+    }
+
+    #[test]
+    fn the_blocks_a_rooms_marks_take_are_kept_from_a_workshop() {
+        // Two doors marked, two blocks each, a bed, two, and three walls,
+        // one each: nine kept (D-223).
+        assert_eq!(promised(&[(2, 2), (1, 2), (3, 1)]), 9);
+        assert_eq!(promised(&[]), 0);
     }
 
     fn digs(tiles: &[(i32, i32)]) -> Step {

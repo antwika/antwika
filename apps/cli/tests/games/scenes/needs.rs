@@ -403,3 +403,26 @@ fn a_cave_goat_drinks_at_the_pool_and_grazes_with_its_jaws_by_its_own_mind() {
     let (_, grazed) = hungry.play_until(900, |world| value(world, "Stack", mushroom).is_none());
     assert!(grazed, "it ate the mushroom");
 }
+
+#[test]
+fn a_dwarf_too_laden_to_take_its_food_puts_down_its_blocks() {
+    // A hungry dwarf beside a mushroom, its pack laden with stone blocks
+    // it fetched to build with, so heavy that its body could bear no
+    // mushroom more. Going to eat, it puts the blocks down and eats
+    // (D-226). Before, blocks were never ballast (D-125), so a laden
+    // dwarf reached for its food every tick and starved: in iteration
+    // 11's first run a mason with five blocks died of thirst on a plum.
+    let scene = Scene::new("laden-meal");
+    // Whether, after two seconds, the mushroom is no longer lying.
+    let eaten = |blocks: u32| {
+        let scene = scene
+            .clone()
+            .work_stack("blocks", "stone-block", blocks, "backpack-0");
+        let world = scene.play(120);
+        value(&world, "Attached", scene.slot("mushroom-0")).unwrap()[0] != u32::MAX
+    };
+    // A: six blocks: it bears the mushroom besides, and eats.
+    assert!(eaten(6));
+    // B: eight: the blocks go down, and it eats.
+    assert!(eaten(8));
+}

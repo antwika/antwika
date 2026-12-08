@@ -89,8 +89,9 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
 
 #[test]
 fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() {
-    // The architect's hall.
-    let scene = Scene::new("plan-hall");
+    // The architect's hall, the architect housed, so that no bedroom's
+    // marks keep blocks from the workshops (D-223).
+    let scene = Scene::new("plan-hall").housed(1);
     // A: eight blocks in the mason's store: the hearth and the still are
     // built where the plan says.
     let stocked = scene
@@ -157,9 +158,35 @@ fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
 }
 
 #[test]
+fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
+    // As above, housed, the three blocks lying in the hall, a workshop's
+    // worth. A: a door marked besides, in rock not yet dug: the two
+    // blocks it takes are kept for it, and the one left builds nothing
+    // (D-223). B: without it, the workshop is built. Before, a door
+    // marked counted as a room begun, and a workshop nobody asked for
+    // took the blocks it waited for (D-199's trial of bedrooms below).
+    let blocks = format!(
+        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-block")
+    );
+    let scene = Scene::new("plan-pair")
+        .with("workshop-2", "Workshop", "number", "Int(0)")
+        .work_add(&blocks)
+        .housed(2);
+    let marked = scene.clone().work_add(
+        r#"(id: "door-mark", at: (30, 20), components: {"Mark": {"kind": Int(5), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#,
+    );
+    let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
+    let before = plan_built(&scene.play(0)).0.len();
+    assert_eq!(shops(&marked), before, "kept for the door");
+    assert_eq!(shops(&scene), before + 1, "built");
+}
+
+#[test]
 fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
-    // An architect and a mason by the mason's bench.
-    let scene = Scene::new("plan-pair");
+    // An architect and a mason by the mason's bench, housed, so that no
+    // bedroom's marks keep blocks from the workshops (D-223).
+    let scene = Scene::new("plan-pair").housed(2);
     let built = |blocks: u32| {
         let scene = scene
             .clone()

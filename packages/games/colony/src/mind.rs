@@ -58,6 +58,9 @@ pub const LOATHED: i32 = -150;
 /// How a mood falls each tick its feet are wet, in boots or bare
 /// (D-218).
 pub const WET_FEET: i32 = -1;
+/// How a mood falls when it wakes on the floor where it chose to lie
+/// down, away from a bed (D-230): the floor's hard as a bed is soft.
+pub const SLEPT_ROUGH: i32 = -100;
 
 /// How much each event moves a mood or a regard, and how far gone a
 /// need is before it is hardship, as a system's settings have it
@@ -88,6 +91,7 @@ pub struct Feelings {
     pub relished: i32,
     pub loathed: i32,
     pub wet_feet: i32,
+    pub slept_rough: i32,
 }
 
 impl Feelings {
@@ -121,6 +125,7 @@ impl Feelings {
             relished: get("relished", RELISHED),
             loathed: get("loathed", LOATHED),
             wet_feet: get("wet_feet", WET_FEET),
+            slept_rough: get("slept_rough", SLEPT_ROUGH),
         }
     }
 }

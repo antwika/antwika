@@ -43,5 +43,11 @@
         (name: "mop", doing: "mopping", look: "dwarf-mine", work: true),
         (name: "wring", doing: "wringing a mop", look: "dwarf-mine", work: true),
         (name: "wipe", doing: "wiping its feet", look: "dwarf-chat", work: false),
+        // Lying down on the floor where it is, away from a bed (D-230).
+        (name: "rough", doing: "sleeping rough", look: "dwarf-sleep", work: false),
+        // Food, drink or a cask of water carried down to a supply by the
+        // miners at work below, the cask filled at a pool on the way
+        // (D-235).
+        (name: "stock", doing: "stocking a supply", look: "dwarf-mine", work: true),
     ],
 )

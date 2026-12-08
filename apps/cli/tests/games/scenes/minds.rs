@@ -334,6 +334,47 @@ fn a_dwarf_that_cannot_find_its_pick_searches_where_it_last_held_it() {
 }
 
 #[test]
+fn a_dwarf_that_lost_its_pick_takes_up_another_of_its_own_it_sees() {
+    // Its pick put away in the larder, out of its sight, known gone; at
+    // its feet another pick lies loose, one it owns but has never held,
+    // as a pick sharpened anew is a new thing in the old one's place. A
+    // thing it owns that it sees is its own (D-232): it takes it up and
+    // digs off. Not its own, it looks round for the lost one, as before.
+    // Before, a miner whose pick was sharpened remembered only the old
+    // one, gone, and in iteration 12's second run three miners searched
+    // for an hour beside their picks.
+    let scene = Scene::new("minds-pick")
+        .minds_attach("pick-0", Some("larder"), 3)
+        .with(
+            "coin-0",
+            "Stack",
+            "kind",
+            &format!("Int({})", kind_number("pick")),
+        )
+        .with("coin-0", "Stack", "count", "Int(1)")
+        .minds_attach("coin-0", None, 0);
+    let dwarf = scene.slot("dwarf-0");
+    let start = standing(&scene.play(0), dwarf);
+    let strays = |scene: &Scene| {
+        let mut strayed = false;
+        scene.minds_watch(300, |world| {
+            let (x, y) = standing(world, dwarf);
+            strayed |= (x - start.0).abs() > 1 || (y - start.1).abs() > 1;
+        });
+        strayed
+    };
+    let line = scene.line("coin-0").to_string();
+    let owned = line.replacen(
+        r#""Stack": {"#,
+        r#""Owner": {"by": Signal(Entity("dwarf-0"))}, "Stack": {"#,
+        1,
+    );
+    let owned = Scene(scene.0.replacen(&line, &owned, 1));
+    assert!(!strays(&scene), "another's: it looks round for its own");
+    assert!(strays(&owned), "its own: taken up, and dug off with");
+}
+
+#[test]
 fn a_dwarf_that_lost_its_pick_but_carries_another_digs_with_that_one() {
     // As above, its pick put away in the larder, out of its sight, and a
     // second pick in its pack. A pick it knows gone ranks below one it

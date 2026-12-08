@@ -1,4 +1,7 @@
 // A mark of the colony's plan (D-125), where its Tile is: `kind` 0 rock
 // to dig, 1 a bed's place, 2 a workshop's site, for the workshop
-// numbered `what`, 3 a tile of a stockpile (D-128).
+// numbered `what`, 3 a tile of a stockpile (D-128), 4 a well's place
+// (D-153), 5 a door's, `what` the way into its room (D-168), 6 a
+// wall's (D-172), 7 a supply's, stocked with food, drink and water by
+// the miners at work below (D-235).
 (name: "Mark", version: 1, fields: [(name: "kind", kind: U32), (name: "what", kind: U32)])

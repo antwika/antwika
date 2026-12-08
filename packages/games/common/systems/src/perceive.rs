@@ -439,9 +439,13 @@ impl CpuKernel for Perceive {
             let Some(&sense) = senses.get(&memory.who.slot) else {
                 continue;
             };
-            match seen
-                .remove(&key)
-                .filter(|_| alive(generations, memory.what))
+            // A sighting is of the thing remembered only while it lives:
+            // a new thing in a dead one's slot, a pick sharpened, say, is
+            // left to be remembered as itself, where before the dead
+            // memory took the sighting and the new thing was never seen.
+            match alive(generations, memory.what)
+                .then(|| seen.remove(&key))
+                .flatten()
             {
                 Some(now) => {
                     memory = Recall {
@@ -888,6 +892,47 @@ mod tests {
             1,
             "it knew better"
         );
+    }
+
+    #[test]
+    fn a_new_thing_in_the_slot_of_one_remembered_gone_is_seen_as_itself() {
+        // Body 0 at (0, 0), with an eye, remembers its own pick, an old
+        // thing of slot 6 (generation 1) that is no more; a new thing of
+        // slot 6 (generation 0 here), a pick sharpened anew, say, lies at
+        // (0, 2), in sight. It is remembered as itself. Before, the dead
+        // memory took the sighting, the new thing was never remembered,
+        // and in iteration 12's second run three miners searched for
+        // their picks for an hour while the picks lay before them.
+        let reads = [
+            column(0, &[(2, &[])]),
+            column(Walker::WORDS as u32, &[(0, &Walker::default().to_words())]),
+            column(Tile::WORDS as u32, &[(6, &Tile::at(0, 2).to_words())]),
+            column(
+                Attached::WORDS as u32,
+                &[(2, &link(0, PART)), (6, &link(0, LOOSE))],
+            ),
+            column(0, &[]),
+            column(2, &[]),
+            column(Lock::WORDS as u32, &[]),
+        ];
+        let mut writes = [column(
+            Recall::WORDS as u32,
+            &[(20, &memory(0, Entity::new(6, 1), (0, 2), LOOSE, 0))],
+        )];
+        let config = Map::from([("sight".to_string(), 6)]);
+        let commands = run_system(
+            system("perceive").as_ref(),
+            &reads,
+            &mut writes,
+            30,
+            &config,
+        )
+        .unwrap();
+        let seen: Vec<Entity> = spawned(&commands)
+            .iter()
+            .map(|(_, words)| Recall::read(words).what)
+            .collect();
+        assert_eq!(seen, vec![Entity::new(6, 0)]);
     }
 
     #[test]

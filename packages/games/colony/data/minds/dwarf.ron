@@ -49,10 +49,17 @@
         // only once the dwarf is down to half of it, the line below which
         // mining no longer comes first: above it, a pool, a mushroom or a
         // bed on its own level draws it no more than on the surface
-        // (D-211).
-        (name: "thirst_reserve", is: "reserve * (water_held * 2 < water_held_most)"),
-        (name: "hunger_reserve", is: "reserve * (fed * 2 < fed_most)"),
+        // (D-211). Nor while water it can walk to on its own level, a
+        // pool or a supply's cask, holds what it would drink, nor while it
+        // knows of food lying there: it need not climb for them, and
+        // trusts what is stocked by its work (D-236).
+        (name: "thirst_reserve", is: "reserve * (water_held * 2 < water_held_most) * (water_near < water_held_most - water_held)"),
+        (name: "hunger_reserve", is: "reserve * (fed * 2 < fed_most) * (food_near == 0)"),
         (name: "weary_reserve", is: "reserve * (rested * 2 < rested_most)"),
+        // What a bed is worth to it over the floor, in the walk it would
+        // make for one: its `comfort`, the more the more its tiredness
+        // weighs with it, its sloth (D-230).
+        (name: "bed_worth", is: "comfort * sloth / 1000"),
         // A drive bent by mood: up to half as strong again in the best,
         // down to half in the worst (D-82).
         (name: "mood_scale", is: "min(max(mood, -1000), 1000) / 2 + 1000"),
@@ -108,6 +115,12 @@
         (name: "eat a mushroom", task: "eat", places: "mushrooms",
             when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / 3 - away - climb"),
         (name: "sleep", task: "sleep", places: "beds", when: "free", score: "weariness + weary_reserve - away - climb"),
+        // Or, tired, below half its rest, on the floor where it is, when
+        // the walk and the climb to a bed outweigh what a bed is worth to
+        // it (D-230); the climb back weighs on it alike, so that of the
+        // two only the way to the bed and the bed's worth differ.
+        (name: "sleep rough", task: "rough", places: "nowhere", when: "rested * 2 < rested_most",
+            score: "weariness + weary_reserve - bed_worth"),
         (name: "feed the fallen", task: "feed", places: "fallen",
             when: "feeds && same_level && not_me && unaided && noticed",
             score: "care + warmth / 2 - away"),
@@ -117,8 +130,11 @@
         // Crafting is work it would rather do than mine.
         // What it makes to sell, the more it fetches now (D-138); the work
         // it has a knack for sooner, and what it fumbles later (D-162).
+        // A cask for a supply below that lacks one, by one that cares for
+        // the miners there, the sooner the more it would spare them
+        // (D-235).
         (name: "craft", task: "craft", places: "recipes",
-            score: "work + eager + suits * role_bonus + liking * role_bonus / 2 + worth - away - climb"),
+            score: "work + eager + suits * role_bonus + liking * role_bonus / 2 + worth + want * care / 1000 - away - climb"),
         // Food from a workshop's store is free (D-120); ale, the gloomier
         // it is, the more it wants.
         (name: "eat from a store", task: "eat", places: "stores",
@@ -135,15 +151,25 @@
             score: "work + eager + suits * role_bonus - away"),
         // A bed or a workshop built at a site of the plan, of blocks from
         // the mason's store, a mason sooner; and the plan drafted, by the
-        // architect alone, while it would change (D-125).
+        // architect alone, while it would change (D-125). Of the sites,
+        // the earlier in the plan's turn and the nearer, the walk and climb
+        // of fetching its blocks too (D-228).
         (name: "build", task: "build", places: "sites",
-            score: "work + eager + suits * role_bonus - away - climb"),
+            score: "work + eager + suits * role_bonus - away - climb - turn"),
         (name: "draft", task: "draft", places: "drafting", when: "suits",
             score: "work + eager - away - climb"),
         // Loose materials carried to the workshop that takes them, or to a
         // stockpile; less than keeping on mining (D-128).
         // A load on another level a climb away (D-172).
         (name: "haul", task: "haul", places: "loads", when: "free", score: "work + keen - away - climb"),
+        // Food, drink or a cask of water carried down to a supply by the
+        // miners at work below (D-235), by one that cares for them: the
+        // more the more of them work there, the shorter the supply is of
+        // it and the farther each would climb for it otherwise; less the
+        // walk and the climb of the whole errand, to the thing, to a pool
+        // to fill a cask at, and down to the supply.
+        (name: "stock a supply", task: "stock", places: "provisions", when: "free && has_worker",
+            score: "work + keen + want * care / 1000 - away - climb"),
         // The trader keeps the stall: its work, while nothing presses more;
         // and a dwarf buys from the stall what it wants, the dearer the
         // less (D-138).
@@ -271,6 +297,17 @@
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "mushroom_target"),
+        ]),
+        // Stocking a supply (D-235), before eating, lest it eat the food
+        // it carries down: the thing taken up where it lies or from the
+        // store it is in; a cask held while it fills at a pool; at the
+        // supply, set down.
+        (name: "stocking", when: "task == stock", branches: [
+            (holding: "load", when: "arrived && delivering", act: "down"),
+            (holding: "load", act: "idle"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", when: "arrived", act: "down"),
+            (holding: "empty", when: "arrived && !delivering && !filling", act: "take", object: "load"),
         ]),
         // Into the mouth, once it is empty.
         (name: "eating", when: "food_in_hand", branches: [
@@ -477,8 +514,16 @@
         (name: "filling the skin", part: "skin", when: "task == drink && arrived", branches: [
             (holding: "always", act: "drink", object: "pool_target"),
         ]),
+        // At the pool, the cask it carries to a supply fills (D-235).
+        (name: "filling a cask", part: "vessel", when: "task == stock && filling && arrived", branches: [
+            (holding: "always", act: "drink", object: "pool_target"),
+        ]),
         // In bed it lies down to sleep.
         (name: "sleeping", part: "body", when: "task == sleep && arrived", branches: [
+            (holding: "always", act: "lie"),
+        ]),
+        // Sleeping rough, it lies down where it is (D-230).
+        (name: "sleeping rough", part: "body", when: "task == rough", branches: [
             (holding: "always", act: "lie"),
         ]),
         // Awake, it steps round floor wetter than its nerve (D-220).

@@ -11,7 +11,7 @@
     grown_places: [
         "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
         "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
-        "puddles",
+        "puddles", "provisions",
     ],
     places: [
         "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
@@ -21,6 +21,10 @@
         "unload",
         // Water lying on the floor, to mop up (D-219).
         "puddles",
+        // What a supply by the miners at work below lacks, to carry down
+        // to it: food and drink from the workshops' stores, a cask of
+        // water (D-235).
+        "provisions",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -61,6 +65,12 @@
         // where the earth takes water poured on it; and the grams it
         // carries, which a slip falls the harder for (D-217, D-220).
         "mop_water", "mop_room", "feet_wet", "outside", "load",
+        // Stocking a supply, whether it is on its way to fill the cask it
+        // carries at a pool, or at it (D-235); the most water a cask or a
+        // pool on its own level it can walk to holds, and the food it
+        // knows of lying there, so near that it need not keep back the
+        // climb for them.
+        "filling", "water_near", "food_near",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -75,6 +85,15 @@
         "blunt",
         // The room left in a pool, to wring a mop into (D-219).
         "room",
+        // How late in the plan's turn a site comes, in the walk it weighs
+        // as (D-228): 0 for the first turn, then `turn` tiles more for
+        // each later turn.
+        "turn",
+        // What carrying a thing down to a supply spares the miners at work
+        // there (D-235): how many they are, by how short the supply is of
+        // it, in thousandths, by the climb each would make for it
+        // otherwise.
+        "want",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -84,6 +103,9 @@
     settings: [
         "inertia", "wet", "craft_eager", "unload_room", "role_bonus", "haul_eager", "thirst_urge",
         "hunger_urge", "social_urge",
+        // What a bed is worth over the floor to a dwarf whose tiredness
+        // weighs its most, in the walk it would make for one (D-230).
+        "comfort",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the
@@ -109,7 +131,8 @@
     // (D-174), the mouth, the waterskin, or the whole body; the mop it
     // carries (D-219), and the water on its feet, its boots' or its bare
     // feet's (D-218).
-    parts: ["worker", "mouth", "skin", "body", "mop", "feet"],
+    // And the cask it carries to a supply, filled at a pool (D-235).
+    parts: ["worker", "mouth", "skin", "body", "mop", "feet", "vessel"],
     holdings: [
         "always", "empty", "any", "coin", "edible", "pick", "gathered", "block", "ware",
         "bed", "load", "bought", "goods", "tool", "garb", "keepsake", "loot",

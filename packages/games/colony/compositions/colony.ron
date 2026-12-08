@@ -23,6 +23,13 @@
             "width": 40, "height": 30,
             "inertia": 100, "distance": 4, "wet": 200,
             "thirst": 1000, "hunger": 1000, "social": 500,
+            // The tiles of walk each later turn of the plan's sites weighs
+            // as to a builder choosing among them (D-228).
+            "turn": 10,
+            // What a bed is worth over the floor to a dwarf whose
+            // tiredness weighs its most, in the walk it would make for one
+            // (D-230): some seven levels' climb.
+            "comfort": 300,
             // A need past `hard`, as `feel` has it, breaks an errand (D-204).
             "hard": 400,
             // The care past which a dwarf wants a mop while water lies on
@@ -41,6 +48,7 @@
             "inertia": 100, "distance": 4, "wet": 200,
             "thirst": 1000, "hunger": 1000, "social": 500, "hard": 400,
             "think_every": 1, "think_crowd": 500, "glut": 4, "purse": 60, "tidy": 500,
+            "turn": 10, "comfort": 300,
         }),
         // Every tile of rock dug leaves a stone (`stone_odds` 1, D-193),
         // as the strata promise blocks to build with never run short.
@@ -64,6 +72,8 @@
             "relished": 150, "loathed": -150,
             // Wet feet, in boots or bare, a tick (D-218).
             "wet_feet": -1,
+            // Waking on the floor where it chose to sleep rough (D-230).
+            "slept_rough": -100,
         }),
         (name: "heed", config: {
             "every": 4, "food": 600, "hunger": 1000, "stirred": 500, "fade": 10,
@@ -101,7 +111,10 @@
         // What each dwarf does best, and the plan its architect draws
         // (D-124, D-125).
         (name: "roles"),
-        (name: "plan", config: {"width": 40, "height": 30}),
+        // A bedroom marked below that every miner at work is farther from
+        // than a bed is worth the climb, `comfort` in the walk of
+        // `distance` a tile, is withdrawn (D-233).
+        (name: "plan", config: {"width": 40, "height": 30, "comfort": 300, "distance": 4}),
         (name: "market", config: {"glut": 4}),
         (name: "talk"),
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600, "keep": 6}),

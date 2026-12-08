@@ -87,23 +87,46 @@ fn spill_at(world: &World, slot: u32) -> (i32, i32) {
 
 #[test]
 fn a_tanner_taking_apart_a_full_waterskin_spills_its_water_where_it_works() {
-    // A tanner at its tannery, set to take apart a waterskin, its own
-    // full one in its pack; only crafting and water run. The skin is
-    // taken apart and its 1,200 water lies where the tanner stands, less
-    // the little that dried since. Before (D-214), the skin was never
-    // taken apart; taken apart without the spill, its water left the
-    // world, and the tick stopped on the broken count of water.
-    let scene = Scene::new("spill");
+    // A tanner at its tannery, set to take apart a waterskin, a full one
+    // in its pack besides the empty one it drinks from, which it keeps
+    // (D-227); only crafting and water run. The full skin is taken apart
+    // and its 1,200 water lies where the tanner stands, less the little
+    // that dried since. Before (D-214), the skin was never taken apart;
+    // taken apart without the spill, its water left the world, and the
+    // tick stopped on the broken count of water.
+    let scene = Scene::new("spill").spill_spare_skin();
     let number = spill_recipe(&scene.play(0), "waterskin", true);
     let scene = scene.spill_crafting("dwarf-0", number);
     let world = scene.play_with(300, &["craft", "water"]);
-    assert_eq!(spill_thing(&world, "waterskin"), None, "taken apart");
+    assert!(
+        !spill_is(&world, scene.slot("waterskin-0"), "waterskin"),
+        "taken apart"
+    );
     let here = spill_at(&world, scene.slot("dwarf-0"));
     let lying = spill_puddles(&world);
     assert!(
         matches!(lying[..], [(at, water)] if at == here && (1170..=1200).contains(&water)),
         "{lying:?}"
     );
+}
+
+#[test]
+fn a_tanner_keeps_the_waterskin_it_drinks_from() {
+    // The tanner as above, set to take apart a waterskin, its own the only
+    // one: it keeps the skin it drinks from, as a miner its pick (D-227).
+    // With a spare skin, the other is taken apart. Before, the only skin
+    // was taken apart: in iteration 11's first run, seven of nine skins
+    // went for leather scraps in the last hour, and one of the living was
+    // left with a skin to drink from below.
+    let scene = Scene::new("spill");
+    let number = spill_recipe(&scene.play(0), "waterskin", true);
+    let kept = |scene: Scene| {
+        let scene = scene.spill_crafting("dwarf-0", number);
+        let world = scene.play_with(300, &["craft", "water"]);
+        spill_is(&world, scene.slot("waterskin-0"), "waterskin")
+    };
+    assert!(kept(scene.clone()), "its only skin");
+    assert!(!kept(scene.spill_spare_skin()), "a spare to drink from");
 }
 
 #[test]
@@ -297,6 +320,15 @@ fn a_dwarf_wipes_its_wet_boots_and_the_water_is_left_on_the_floor() {
 }
 
 impl Scene {
+    /// The scene with an empty waterskin besides in the tanner's pack,
+    /// the one it drinks from, found before its own (D-227).
+    fn spill_spare_skin(self) -> Self {
+        self.work_add(&format!(
+            r#"(id: "spare-skin", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Water": {{"amount": Int(0), "most": Int(1200)}}, "Attached": {{"to": Signal(Entity("backpack-0")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("waterskin")
+        ))
+    }
+
     /// The scene with the dwarf `id` set to work the recipe numbered
     /// `number`, as if it had chosen to.
     fn spill_crafting(self, id: &str, number: u32) -> Self {
@@ -324,6 +356,12 @@ fn spill_recipe(world: &World, kind: &str, apart: bool) -> u32 {
         })
         .map(|(_, recipe)| recipe[0])
         .unwrap()
+}
+
+/// Whether the thing in `slot` is of `kind`: a slot freed is taken by
+/// the next thing spawned.
+fn spill_is(world: &World, slot: u32, kind: &str) -> bool {
+    value(world, "Stack", slot).is_some_and(|stack| stack[0] == kind_number(kind))
 }
 
 /// The first thing of `kind`.

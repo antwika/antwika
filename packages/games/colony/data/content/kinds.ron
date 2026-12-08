@@ -290,6 +290,13 @@
         (name: "stalk-totem", weight: 8000, decor: 3, worth: 3, look: ("pillar", (200, 190, 160), (200, 70, 50))),
         (name: "cradle", weight: 5000, decor: 2, worth: 3, look: ("bed", (200, 190, 160), (230, 210, 220))),
         (name: "barrel", weight: 5000, worth: 2, look: ("barrel", (170, 130, 80), (120, 120, 125))),
+        // A jar hollowed from stone, that holds water for a supply below as
+        // a cask does (D-235).
+        (name: "stone-jar", weight: 5000, offers: "pools", soaks: (6000, 0, false), label: "stone jar", look: ("jug", (170, 165, 150), (90, 140, 200))),
+        // A cask of stalk staves, that holds water for a supply below
+        // (D-235): carried to a pool and filled, then down to the supply,
+        // where a dwarf drinks from it as from a pool.
+        (name: "water-cask", weight: 4000, offers: "pools", soaks: (6000, 0, false), label: "water cask", look: ("barrel", (150, 115, 75), (90, 140, 200))),
         (name: "bucket", weight: 1500, worth: 1, look: ("bucket", (180, 140, 90), (120, 120, 125))),
         (name: "stalk-crate", weight: 4000, worth: 1, look: ("chest", (190, 160, 110), (150, 120, 80))),
         (name: "stalk-bowl", weight: 300, worth: 1, look: ("bowl", (200, 190, 160), (160, 150, 120))),

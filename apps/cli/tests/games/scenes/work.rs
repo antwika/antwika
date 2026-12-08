@@ -40,7 +40,7 @@ impl Scene {
     }
 
     /// The scene with a stair down from the cave at `(x, y)`.
-    fn work_stair(self, (x, y): (i32, i32)) -> Self {
+    pub(super) fn work_stair(self, (x, y): (i32, i32)) -> Self {
         self.work_add(&format!(
             r#"(id: "stair", at: ({x}, {y}), components: {{"Stair": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
         ))
@@ -83,7 +83,7 @@ impl Scene {
 
     /// The scene with the rock and ore of level `z` dug out where `dug`
     /// says, but for the border.
-    fn work_dig(self, z: i32, dug: impl Fn((i32, i32)) -> bool) -> Self {
+    pub(super) fn work_dig(self, z: i32, dug: impl Fn((i32, i32)) -> bool) -> Self {
         self.work_layers(z, |(cx, cy), line| {
             if line.contains("\"Air\"") {
                 return vec![line.to_string()];
@@ -111,7 +111,7 @@ impl Scene {
     }
 
     /// The scene with level `from` at `to` instead, or at both if `copy`.
-    fn work_level(self, from: i32, to: i32, copy: bool) -> Self {
+    pub(super) fn work_level(self, from: i32, to: i32, copy: bool) -> Self {
         self.work_layers(from, |_, line| {
             let moved = line
                 .replacen(
@@ -732,6 +732,39 @@ fn a_lonely_dwarf_below_climbs_to_company_above() {
 }
 
 #[test]
+fn a_tired_dwarf_sleeps_in_a_bed_a_level_below_nearer_than_the_one_above() {
+    // A tired dwarf by a stair down, a bed at the far end of the cave,
+    // 23 tiles away, and a bed a level below, beside the stair's foot.
+    // A bed on another level is a climb away, by how many levels, as a
+    // load there is (D-224): it goes down to the near one. Without the
+    // bed below it walks to the far one. Before, a dwarf weighed beds
+    // only on the surface and its own level: in the spills' run the
+    // miners on level 13 walked up to the surface to sleep, and a
+    // quarter of the colony's time went on the way to bed.
+    // The vocabulary's `beds`, the set a bed offers to be of.
+    const BEDS: u32 = 4;
+    let (stair, below) = ((16, 11), (17, 11));
+    let scene = Scene::new("bed-levels")
+        .work_dig(1, |at| at == stair || at == below)
+        .work_stair(stair);
+    let near = scene.clone().work_add(&format!(
+        r#"(id: "bed-below", at: ({}, {}), components: {{"Bed": {{}}, "Offer": {{"set": Int({BEDS})}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        below.0,
+        below.1,
+    ));
+    let went_down = |scene: &Scene| {
+        let dwarf = scene.slot("dwarf-0");
+        scene
+            .play_until(600, |world| {
+                value(world, "Walker", dwarf).unwrap()[6].cast_signed() == 1
+            })
+            .1
+    };
+    assert!(went_down(&near), "to the bed below");
+    assert!(!went_down(&scene), "to the bed above");
+}
+
+#[test]
 fn a_smith_makes_no_brass_keys_while_another_smith_holds_them() {
     // Two smiths by the anvil, the trader's till full enough that an
     // iron lock is worth making, so the two brass keys it takes are too.
@@ -886,6 +919,202 @@ fn a_builder_goes_down_a_stair_to_build_a_door_the_plan_marks_below() {
         .work_stack("blocks", "stone-block", 2, "backpack-0");
     assert_eq!(doors_below(&blocks), 1, "built below");
     assert_eq!(doors_below(&scene), 0, "no blocks, no door");
+}
+
+/// The `work-levels` scene with the surface all dug, a stair down at
+/// `foot` and the level below dug there and at `dug`, the plan in force,
+/// as with an architect at its table, and a door of the plan marked at
+/// each of `doors`, `(x, y, z)`, in that order, each facing up: each
+/// added goes before those added already, so they are added last first.
+fn doors_marked(foot: (i32, i32), dug: &[(i32, i32)], doors: &[(i32, i32, i32)]) -> Scene {
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_dig(1, |at| at == foot || dug.contains(&at))
+        .work_stair(foot);
+    let scene = doors.iter().enumerate().rev().fold(scene, |scene, (at, &(x, y, z))| {
+        scene.work_add(&format!(
+            r#"(id: "door-mark-{at}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(5), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}}}),"#
+        ))
+    });
+    Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    )
+}
+
+/// The levels of the doors built in `scene` after `ticks`, with only the
+/// systems a builder needs.
+fn doors_built_on(scene: &Scene, ticks: u64) -> Vec<u32> {
+    let world = scene.play_with(
+        ticks,
+        &["tasks", "think", "craft", "walk", "place", "grasp"],
+    );
+    values(&world, "Door")
+        .into_iter()
+        .filter_map(|(slot, _)| value(&world, "Tile", slot).map(|tile| tile[2]))
+        .collect()
+}
+
+#[test]
+fn a_builder_below_with_its_blocks_builds_the_door_beside_it_before_one_on_the_surface() {
+    // A builder at the foot of a stair, a level down, with the two blocks
+    // a door takes; a door of the plan marked on the surface first, and
+    // one beside it below. Each site is its own choice, weighed by its
+    // turn and by the walk and the climb to it (D-228): it builds the one
+    // beside it. Before, every builder was given the first site in the
+    // plan's turn that no other held, the one on the surface, a climb
+    // away, and in iteration 11's run six doors marked below stood unbuilt
+    // while every dwarf carried two blocks.
+    let (foot, below) = ((16, 11), (17, 11));
+    let scene = doors_marked(foot, &[below], &[(20, 13, 0), (below.0, below.1, 1)])
+        .work_on_level("dwarf-0", 1)
+        .work_stack("blocks", "stone-block", 2, "backpack-0");
+    assert_eq!(doors_built_on(&scene, 1200), vec![1], "the door beside it");
+}
+
+#[test]
+fn a_builder_fetches_no_blocks_for_a_site_it_would_not_climb_down_to() {
+    // A builder on the surface by the mason's store, which holds the two
+    // blocks a door takes, a little tired, a bed four tiles off; the only
+    // site a door of the plan six levels down, at the foot of a stair
+    // from each level to the next. The fetch is weighed as the whole
+    // errand, to the store and on down to the site with its climb
+    // (D-228): a climb of six levels outweighs the build, and it goes to
+    // bed, the blocks left in the store. Weighed by the walk to the store
+    // alone, it fetched them, and then, the climb before it, went to bed
+    // with them: in iteration 11's run every dwarf carried two blocks
+    // while six doors marked below stood unbuilt.
+    let (foot, door) = ((16, 13), (17, 13));
+    let deep = 6;
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_dig(1, |at| at == foot || at == door);
+    let scene = (2..=deep).fold(scene, |scene, z| scene.work_level(1, z, true));
+    let scene = (0..deep).fold(scene, |scene, z| {
+        scene.work_add(&format!(
+            r#"(id: "stair-{z}", at: ({}, {}), components: {{"Stair": {{}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            foot.0, foot.1
+        ))
+    });
+    let scene = scene
+        .work_add(&format!(
+            r#"(id: "door-mark", at: ({}, {}), components: {{"Mark": {{"kind": Int(5), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({deep})}}}}),"#,
+            door.0, door.1
+        ))
+        .work_add(&format!(
+            r#"(id: "bed", at: (20, 11), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            offer("beds")
+        ))
+        .work_stack("blocks", "stone-block", 2, "workshop-2")
+        .with("dwarf-0", "Rest", "amount", "Int(1500)");
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let world = scene.play_with(250, &["tasks", "think", "rest", "walk", "place", "grasp"]);
+    assert_eq!(
+        work_in(&world, "stone-block", scene.slot("workshop-2")),
+        2,
+        "the blocks left in the store"
+    );
+}
+
+#[test]
+fn a_builder_leaves_a_stairs_blocks_in_the_store_while_rock_lies_below() {
+    // A builder on the surface, a door of the plan marked beside it, and
+    // a level of rock below that no stair reaches yet. With the two
+    // blocks the door takes in the mason's store, they are kept there for
+    // the stair the way down takes, as the plan keeps them from the
+    // workshops it sites (D-150, D-228); with four, it builds the door
+    // with the two beyond them. Before, with each builder choosing its
+    // own site, the workshops took every block as it was squared, and
+    // the plan, waiting for a stair's blocks, opened no way down after
+    // level 7.
+    let scene = doors_marked((16, 13), &[], &[(17, 11, 0)]).without("stair");
+    let with_blocks = |count: u32| {
+        scene
+            .clone()
+            .work_stack("blocks", "stone-block", count, "workshop-2")
+    };
+    assert_eq!(
+        doors_built_on(&with_blocks(2), 1200),
+        vec![],
+        "kept for the stair"
+    );
+    assert_eq!(
+        doors_built_on(&with_blocks(4), 1200),
+        vec![0],
+        "built of the two beyond"
+    );
+}
+
+#[test]
+fn a_tired_dwarf_far_from_a_bed_sleeps_rough_by_its_temper_and_a_near_bed_wins() {
+    // A tired dwarf a level down, at a stair's foot, with no will to
+    // work, and a bed on the surface 23 tiles off, a walk and a climb of
+    // 132. A bed is worth to it, over the floor, its comfort, 300, by
+    // its sloth (D-230): lazy, 1000, it goes up to the bed; easy, 200, a
+    // bed is worth 60 to it and it lies down where it is, on the floor.
+    // With a bed beside it, near enough, it sleeps there. Before, a
+    // dwarf walked to the nearest bed however far, or fell where it stood
+    // with no rest left.
+    let (stair, here) = ((16, 11), (15, 11));
+    let scene = Scene::new("bed-levels")
+        .work_dig(1, |at| at == stair || at == here)
+        .work_stair(stair)
+        .work_on_level("dwarf-0", 1)
+        .with("dwarf-0", "Temper", "work", "Int(0)");
+    // Where it is once asleep, and what it was doing.
+    let slept = |scene: &Scene| {
+        let dwarf = scene.slot("dwarf-0");
+        let (world, asleep) = scene.play_until(900, |world| {
+            value(world, "Rest", dwarf).is_some_and(|rest| rest[2] == 1)
+        });
+        assert!(asleep);
+        let walker = value(&world, "Walker", dwarf).unwrap();
+        (walker[6], value(&world, "Mind", dwarf).unwrap()[0])
+    };
+    let rough = word("tasks", "rough");
+    let sleep = word("tasks", "sleep");
+    let easy = scene.clone().with("dwarf-0", "Temper", "sloth", "Int(200)");
+    assert_eq!(slept(&easy), (1, rough), "on the floor where it is");
+    let lazy = scene.with("dwarf-0", "Temper", "sloth", "Int(1000)");
+    assert_eq!(slept(&lazy), (0, sleep), "in the bed above");
+    let near = easy.work_add(&format!(
+        r#"(id: "bed-here", at: (14, 11), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        offer("beds")
+    ));
+    let near = near.work_dig(1, |at| at == (14, 11));
+    assert_eq!(slept(&near), (1, sleep), "in the bed beside it");
+}
+
+#[test]
+fn a_dwarf_waking_on_the_floor_where_it_chose_to_sleep_rough_is_the_gloomier() {
+    // A dwarf asleep and all but rested: woken in the task of sleep it is
+    // glad (`woke_rested`); woken where it chose to sleep rough, on the
+    // floor, it is stiff and sore (`slept_rough`, D-230).
+    let scene = Scene::new("bed-levels").with(
+        "dwarf-0",
+        "Rest",
+        "amount",
+        "Int(2999), \"asleep\": Bool(true)",
+    );
+    let dwarf = scene.slot("dwarf-0");
+    let mood = |task: &str| {
+        let line = scene.line("dwarf-0").to_string();
+        let at = line.replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", task)),
+            1,
+        );
+        let scene = Scene(scene.0.replacen(&line, &at, 1));
+        let world = scene.play_with(3, &["rest", "feel"]);
+        value(&world, "Mood", dwarf).unwrap()[0].cast_signed()
+    };
+    assert!(mood("sleep") > 0, "woken rested in the task of sleep");
+    assert!(mood("rough") < 0, "woken on the floor");
 }
 
 #[test]

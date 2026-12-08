@@ -40,7 +40,9 @@ Each is computed by `score` exactly as stated.
   - tiles mined (the colony's count);
   - the deepest level any dwarf stood on after a `go` step;
   - workshops built;
-  - rooms (floor walled in with a door, D-168);
+  - rooms (floor walled in with a door, D-168), and of them those on a
+    level below the first (added in iteration 11, D-222: bedrooms dug
+    by the miners' work);
   - homes (rooms with a tenant or an owner);
   - doors and walls built (added in iteration 4, D-191: a room begun
     shows here before it is whole).
@@ -68,6 +70,16 @@ Each is computed by `score` exactly as stated.
   of a `go`, and the harm they did, all told. `score` prints this line
   first.
 
+- **supplies** (added in iteration 13, D-235, D-237): the supplies
+  marked and their levels; the water in the casks lying at them and the
+  dishes there; the casks set down at one this session, the water they
+  brought, and the dishes; the water drunk from casks lying at one and
+  the dishes taken from one, each counted as the viewer sees every ten
+  ticks of a `go`; and of the living below the first level, how many
+  levels on average each is from water worth drinking (a pool or a cask
+  holding 200 or more) and from food (the surface, or a supply's
+  dishes). `score` prints this line second.
+
 What is missing: time spent in hardship. Add it when a run shows it
 matters.
 
@@ -86,6 +98,10 @@ matters.
 | Iteration 8, after | 2026-12-07 | to D-204 | 7 / 0 | 621 / −403 | 71 / 2 | 343 / 11 | 21 / 0 / 0 | 0 / 0; 6 brass-spring | 48 | 16 / 0 | 0 / 0 |
 | Iteration 9, after | 2026-12-07 | to D-210 | 8 / 0 | 360 / 78 | 95 / 0 | 478 / 25 | 16 / 3 / 3 | 0 / 0; 3 limestone | 41 | 16 / 0 | 0 / 0 |
 | Iteration 10, after | 2026-12-07 | to D-215 | 8 / 0 | 734 / −66 | 68 / 3 | 301 / 14 | 22 / 0 / 0 | 2 / 0; 4 soapstone-whorl | 42 | 12 / 0 | 4 / 3 |
+| Spills feature (baseline) | 2026-12-07 | to D-221 | 8 / 0 | 493 / 155 | 89 / 2 | 422 / 24 | 22 / 2 / 2 | 0 / 0; 19 iron-nails | 56 | 16 / 0 | 3 / 3 |
+| Iteration 11, after | 2026-12-07 | to D-227 | 9 / 0 | 451 / −71 | 56 / 7 | 684 / 29 | 27 / 2 / 2 | 7 / 14; 4 soapstone-whorl | 61 | 20 / 0 | 5 / 4 |
+| Iteration 12, after | 2026-12-07 | to D-232 | 8 / 0 | 488 / −500 | 50 / 1 | 483 / 41 | 21 / 1 / 1 | 0 / 4; 4 mushroom | 57 | 17 / 0 | 1 / 1 |
+| Iteration 13, after | 2026-12-08 | to D-237 | 8 / 0 | 315 / 106 | 50 / 2 | 580 / 12 | 20 / 0 / 0 | 0 / 0; 6 wooden-haft | 55 | 14 / 0 | 13 / 13 |
 
 Iteration 1, compared:
 
@@ -661,4 +677,251 @@ meaningless.
    would cut the trips.
 5. Still open: the key handed in at a vote is a teleport (D-194); a
    dwarf on the surface does not weigh a bed below (D-199).
+
+Iteration 11 began from the spills feature's final run (D-216 to D-221),
+whose snapshots were loaded rather than replayed. That run is the
+baseline row above: it played the code iteration 10 left, with spills
+added; no water was ever spilled in it. A tally from its 162000th tick
+showed where the colony's time went: of 630 looks at the dwarves, 160
+"sleeping (on the way)" and 15 "sleeping", 170 "mining (on the way)" and
+20 "mining". Six of the seven grown dwarves held the miner's role then,
+so iteration 10's Next #1 (too few miners) did not show in this
+baseline; the miners dug on level 13 and slept on the surface. Rooms
+were stuck at 2 for eight dwarves: the surface had no outcrop five by
+five to dig a bedroom into, and the plan waited for the seventeen
+blocks a walled one takes.
+
+Runs, all from tick 0, with notes and snapshots in
+`<scratchpad>/iterations/iter11/`: `run2`, the first full run (D-222 to
+D-224); `run4`, the second (D-222 to D-227), the one scored; `run5`, a
+trial of a further change, reverted (below). `run1` and `run3` were
+stopped early when a fix came in.
+
+- **The first run** (`run2`) had a death: Masa, a mason, laden with
+  five stone blocks, stood on a plum she had chosen to eat for its
+  juice and reached for it every tick, her body able to bear no more,
+  and died of thirst at the 25th minute (D-226). Her water fell 3% a
+  second while she stood. The skins carried fell from nine to two in
+  the last hour, taken apart for leather scraps (D-227, iteration 10's
+  Next #3). Bedrooms were dug on levels 4 and 5 by the miners' work
+  (D-222), and dwarves slept in them (D-224): 3 rooms, all below.
+- **The scored run** (`run4`), against the baseline: tiles 422 to 684,
+  the most of any run, deepest 24 to 29, workshops 22 to 27, kinds made
+  56 to 71 in the first run and 61 here, picks sharpened 3 to 13, skins
+  carried 7 to 9, nobody dead. Mean mood 493 to 451, lowest 155 to −71;
+  wages 60 to 18. Rooms 2 to 2, but both now below the surface. In a
+  tally from its 162000th tick, "mining (on the way)" against "mining"
+  was 94 to 51 (170 to 20 in the baseline), but "sleeping (on the way)"
+  against "sleeping" was still 147 to 10.
+- **Why rooms are still few.** At the end six doors of bedrooms dug
+  below were marked and unbuilt, while every one of the nine dwarves
+  carried two stone blocks it had fetched to build with, and 58 plain
+  stones lay about. A dwarf on the surface weighs fetching blocks as a
+  walk to the store, and the door five or thirteen levels down, once
+  it holds them, as the climb it is, and chooses other work. A trial
+  that weighed the whole errand's climb when fetching (`run5`) built
+  nothing at all after the fifth minute (5 workshops, 1 room): the
+  plan's next site for every builder is the first in its turn order,
+  beds first, and a bed below then stood in front of every site on the
+  surface. It was reverted.
+- **Against iteration 7** (592 tiles, 6 rooms, 183 wages, 21 workshops,
+  45 kinds, mood 587 / 3) and **iteration 10** (301 tiles, 0 rooms, 20
+  wages, 22 workshops, 42 kinds, mood 734 / −66): ahead of both on
+  tiles, depth, workshops and kinds; behind iteration 7 on rooms and
+  wages, and iteration 10 on mean mood.
+
+**Time.** The iteration took about 95 minutes of wall time:
+
+| Part | Minutes |
+|---|---|
+| Reading, and the baseline's snapshots tallied | 12 |
+| D-222 to D-224, with tests | 15 |
+| A replay restarted when a test showed a fix wrong | 5 |
+| The death traced from a snapshot (a temporary print in `tasks`) | 12 |
+| A stair-region fix tried and reverted (its test never failed) | 8 |
+| D-226 and D-227, with tests | 10 |
+| Three full replays (run2, run4, run5), 14 to 18 each, mostly overlapped | 20 |
+| The fetch-climb trial and its revert | 6 |
+| The full check | 11 |
+
+The slowest parts were the replays and a death that had to be traced
+by hand: the viewer shows a dwarf's habit only as a number in `raw
+Thought`, not why its hand's act fails.
+
+**Tooling changes:**
+
+- `ab.sh` ends with a verdict, `AB OK`, `AB BAD` or `AB VOID`: a swap
+  that does not compile (a function left unused) read like a test
+  failing. It no longer warns that `places.ron` needs `--scene`.
+- `ask.sh` gives up once the session's `session.sh` is gone, so a
+  replay whose viewer was quit stops at once instead of waiting twenty
+  minutes per question.
+- The viewer: `marks Z` lists each mark on a level and where; `score`
+  counts the rooms below the surface.
+- The skill: read the A/B verdict, toggle a call so that it compiles,
+  stop a replay with `ask.sh quit`, and run the colony's tests before a
+  replay, not beside it.
+
+**Spills.** None in any run. A natural way water would reach the floor,
+proposed rather than built: a skin, a mug or a bucket carried by a
+dwarf that falls (a slip, a faint at a need past hardship, D-204) or is
+struck spills some of its water where it falls; and a well or pool that
+seeps past its brim overflows onto the floor beside it.
+
+**Next** (for iteration 12):
+
+1. Doors of bedrooms below stand unbuilt while every dwarf carries two
+   blocks (14 in packs, 58 plain stones lying): make the plan's next
+   site a builder's own choice among the sites, weighed by the climb to
+   each, rather than the first in turn order for all; then weigh the
+   fetch with the climb to the site it is for (this iteration's trial
+   failed only for want of the first). Check who squares the stone.
+2. Sleeping on the way still takes a quarter of the colony's time:
+   once beds below are built, check that the miners sleep in them
+   (D-224), and whether the face bedroom (D-222) should move with the
+   face (bedrooms on level 5 while the miners dig on 24 to 29).
+3. A miner stood "mining (on the way)" with no destination on the
+   surface for half an hour in the first run, the rock marked in a cave
+   of level 4 that no stair joined; a fix counting only regions a
+   stair reaches was tried, but its scene never reproduced the stall.
+   Reproduce it from `run2/t108000.snap` (Brakk, slot 74).
+4. A laden dwarf lost nearly 2% of its water a second (Masa, before
+   D-226): check that sweat by load is meant to be that steep.
+5. Still open: the key teleport (D-194); brass blanks still made (4).
+
+Iteration 12 (owner's A, B, C) began from iteration 11's code and its
+scored run, `run4`, as the baseline. Runs, all from tick 0, with
+snapshots, in `<scratchpad>/iterations/iter12/`: `run1` (A, B, C as first
+built, stopped at 117000), `run2` (with a stair's blocks kept from
+builders, stopped when mining froze), `run3`, the one scored, with every
+fix in (D-228 to D-232). Tallies of the last half hour (from the
+162000th tick, 150 looks a dwarf) are in `tally-run4.txt` and
+`tally-run3.txt`.
+
+- **The baseline's sleep tally was misread.** A body asleep is never
+  `working`, so every sleeper read "sleeping (on the way)" (D-231).
+  Read anew, run4's last half hour had 203 looks asleep in a bed, 79
+  walking to one, 5 at one before sleep, 4 asleep on the floor; its
+  "mining (on the way)" against "mining" was 207 to 52.
+- **run1** built 18 workshops by the 45th minute (5 by the 72nd in
+  run4) and mined 188 tiles by the 40th (345): each builder took the
+  workshop site its way favoured, every block went into them, and the
+  plan never had a stair's two blocks to open a way. Kept for the stair
+  since (D-228).
+- **run2** froze at the 20th minute: three miners walked round the
+  workshops for an hour and a half looking for picks lying a tile away,
+  each pick sharpened into a new thing their memories missed (D-232).
+- **run3 against run4:** deepest level 41 against 29; tiles 483 against
+  684; workshops 21 against 27, built only from the 80th minute; rooms
+  1 (on level 40, by the miners, built) against 2; doors marked against
+  built 6 to 1 (five on level 5, sited by the miners at work there at
+  the 15th minute, never built: no builder will carry blocks five
+  levels down, and D-223 kept their blocks from the workshops until
+  the colony grew past them) against 8 to 2; blocks carried 4 against
+  14; plain stone lying 43 against 58; mean mood 488 against 451,
+  lowest −500 against −71; wages 14 against 18; 8 alive against 9
+  (one newcomer fewer); no deaths in either. Tally: 70 asleep in a bed,
+  95 asleep on the floor by choice, 1 fallen asleep spent, 17 walking to
+  a bed; "mining (on the way)" against "mining" 285 to 13, and
+  "drinking (on the way)" 223, the miners on levels 24 to 41 climbing to
+  water.
+- **On balance worse.** The builders' own choice and the whole-errand
+  fetch do what they should (no blocks carried to nowhere, the door by
+  the face built), but bedrooms marked where the miners were and left
+  behind hold the colony's blocks and its count of rooms, and the
+  deeper colony spends its time climbing to water.
+
+**Time.** About three hours of wall time: reading 15 minutes, A, B and
+C with tests 45, three replays of 18 each and their diagnosis 60, the
+two unplanned fixes 30, two full checks 25.
+
+**Tooling changes:** `dwarves` says "asleep in a bed" or "asleep, floor
+(TASK)"; `dwarf` lists what it remembers of the things it owns, with
+each memory's generation, mine and gone, which found D-232 in a minute.
+
+**Next** (for iteration 13):
+
+1. A door marked and unbuilt holds its blocks (D-223) and counts as a
+   room (D-191) however far the miners have gone: five doors on level
+   5 held the colony's blocks for an hour. Let the plan withdraw a mark
+   no builder will reach, or bring the blocks down with the miners.
+2. Miners far below spend their time on the way to water and back
+   (223 looks): a well or a carried supply by the face, as D-224 left
+   open for pools.
+3. Mood: one dwarf at −500 at the end; sleeping rough costs 100 a
+   night; weigh `slept_rough` and `comfort` against the run.
+4. Stone lies on the levels below (43): hauling ranks below crafting
+   and below surface loads (D-228's note).
+5. Still open: iteration 11's Next #3 to #5.
+
+Iteration 13 (stockpiles near the work) began from iteration 12's code
+and its scored run, `run3`, as the baseline. Runs, all from tick 0, with
+snapshots, in `<scratchpad>/iterations/iter13/`: `run1` (B reworked,
+supplies of water, drink and food, the reserve trusting water near:
+D-233, D-235, D-236, with the cask of staves only), `run2`, the one
+scored, with every change in (the stone jar and the `want` on crafting
+added, D-235). The tally of `run2`'s last half hour (from the 162000th
+tick, 150 looks a dwarf) is in `tally-run2.txt`.
+
+- **run1** scored 648 tiles to deepest level 24, 26 workshops, 7 rooms,
+  all below and built, of 8 doors marked; mean mood 704, lowest 176;
+  wages 44. Dishes went down: 27 set down at supplies, 26 eaten. No cask
+  was made: 47 fungus stalks lay unhauled, so no plank either, which
+  is why the stone jar came.
+- **run2 against run3 and run4:** tiles 580 against 483 and 684;
+  deepest level 12 against 41 and 29; workshops 20 against 21 and 27;
+  doors marked against built 7 to 0 against 6 to 1 and 8 to 2; mean
+  mood 315 against 488 and 451, lowest 106 against −500 and −71; wages
+  6 against 14 and 18; 8 alive, no deaths, in all three. Supplies: 29
+  dishes set down, 28 eaten, no cask carried down; at the end the
+  living below were on average 1.9 levels from water and 2.0 from
+  food.
+- **Tally, last half hour, run2 against run3 (and run4):** drinking on
+  the way against there 71 to 40 (223 to 119; 103 to 75); eating 23 to
+  27 (13 to 17; 16 to 39); mining 103 to 60 (285 to 13; 207 to 52);
+  asleep in a bed against on the floor by choice 145 to 33, and 7
+  fallen asleep spent (70 to 95; 203 to 4, before sleeping rough);
+  walking to a bed 21 (17; 79). Hauling, on the way and at it, took 299
+  looks.
+- **On balance:** the climbs are much shorter, and sleeping rough is
+  rare again (D-234). The withdrawal of bedrooms left behind did its
+  part in run1, where every room marked by the miners was built; but
+  run2 had none: five doors marked on level 5, within the seven levels
+  a bed is worth to the miners digging on levels 1 to 12, were never
+  built, and 44 plain stones lay unhauled while the mason's store held
+  no block. The two runs part early, and the jar's only change to the
+  world is one jar in the mason's store; run1 and run2 differ by the
+  colony's chaos more than by the change.
+
+**Time.** About five hours of wall time: reading 30 minutes, B, the
+supplies and the trust with tests two hours, two replays of 19 and 16
+minutes and their diagnosis an hour, the jar and its want 30 minutes,
+the tally and write-up 40, three full checks 45 (the first two found
+lines no test ran: a branch of the stocking errand, two of the supply's
+weighing, a test's own branch, and a line of `roles` the changed scenes
+no longer reached).
+
+**Tooling changes:** `score` prints a `supplies` line (D-237), `map`
+draws a supply as `S`, `marks` names it, and `tile` shows a thing's
+water.
+
+**Next** (for iteration 14):
+
+1. Hauling: stone and stalks lie unhauled while workshops and builders
+   wait (44 plain stones and no block in run2; 47 stalks and no plank in
+   run1). The hauler's rule ranks below crafting and the loads it
+   weighs are the nearest three (iteration 12's Next #4).
+2. A door marked within reach of the miners but never built still
+   holds its blocks and its count of rooms (run2's five on level 5).
+   Weigh withdrawing a mark no builder has chosen for long, or the
+   owner's other way, keeping blocks only for a site a builder is on.
+3. Supplies of water: no cask went down in either run, the miners being
+   near pools. A run that goes deep (run3 went to 41) is where they
+   should show; check the casks' errand there, and that a carried cask's
+   water weighs nothing (an open question).
+4. Supplies move with the face every few minutes (run1: levels 5, 16,
+   1, 16, 14, 13, 21, 24, then 2 to 5); what lies at an old one is
+   carried on, but the dishes are eaten first. Weigh keeping one while
+   the miners are within a few levels.
+5. Still open: iteration 11's Next #3 to #5.
 

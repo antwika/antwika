@@ -1,0 +1,10 @@
+// A hungry dwarf beside a mushroom (D-226).
+(
+    about: "A hungry dwarf beside a mushroom.",
+    map: [
+        "#####",
+        "#dm.#",
+        "#####",
+    ],
+    dwarves: [(needs: (0, 2400, 0), temper: (150, 400, 0, 700))],
+)

@@ -5034,6 +5034,549 @@ simulated.
 - **Consequence:** The scorecard defines the `spills` metrics. A
   snapshot saved before keeps loading, with no slips counted.
 
+### D-222 A bedroom is dug where the miners work below
+
+- **Decision:** While the colony is short of rooms (D-191), and the first
+  level has no rock to dig a bedroom into, the plan digs one on the
+  level below the first with the most rock marked to dig, the nearer
+  the surface of two alike, by the foot of a stair down to it, or else
+  by the rock marked there (`Survey::bedroom_at_face`); before it walls
+  one in on open ground. It comes after a bedroom dug on the first
+  level, as before. The survey keeps where the rock marked to dig lies
+  (`digging`).
+- **Why:** In iteration 10's run and the spills feature's run the
+  colony had two rooms for eight dwarves for the last hour and more.
+  The surface had open ground to wall a bedroom on but no outcrop five
+  by five to dig one into, so the plan waited for the seventeen blocks
+  a walled bedroom takes (D-191), while the stairs and the workshops
+  asked for aloud took every block; D-199's bedroom below came only
+  with no place at all on the surface. Meanwhile the miners dug on
+  level 13 and slept on the surface: in a tally from the spills run's
+  162000th tick, 160 of 630 looks at the dwarves were "sleeping (on the
+  way)", 15 "sleeping". A dug bedroom takes the four blocks of its door
+  and bed, and gives ten stones; by the miners' work, their sleep is no
+  climb.
+- **Consequence:**
+  `plan::tests::short_of_rooms_the_plan_digs_a_bedroom_where_the_miners_work_below`
+  (A: nothing marked below, it waits on the surface; B: rock marked
+  below, its door is marked there). D-199's test keeps its expectations:
+  with nothing marked below, open ground still waits for blocks. In the
+  iteration's runs the rooms were all below (3 and 2 of them), but most
+  doors marked below stood unbuilt: builders fetch blocks on the surface
+  and then weigh the climb down (the scorecard's Next #1).
+
+### D-223 The blocks a room's marks take are kept from the workshops
+
+- **Decision:** The blocks the plan may spend on a workshop are those
+  in the mason's store and lying on the surface, less a stair's while
+  there is rock below (D-150), and now less those the room's marks not
+  yet built take: each door, bed and wall marked, by its blueprint
+  (`promised`).
+- **Why:** A door marked counts as a room begun (D-191), so once the
+  bedrooms were marked the colony was no longer short of rooms, and a
+  workshop nobody asked for took the blocks the doors waited for: that
+  is how D-199's trial of bedrooms below marked five doors and built
+  none. With D-222 marking bedrooms below sooner, it would again.
+- **Consequence:**
+  `scenes::plan::the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for`,
+  and `plan::tests::the_blocks_a_rooms_marks_take_are_kept_from_a_workshop`.
+  **An expectation changed:** in
+  `the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks`
+  and `two_builders_never_hold_one_site_and_share_the_blocks_in_store`
+  the architect marks a bedroom of its own, and its door and bed now
+  keep four of the blocks from the hearth and the still. Both tests are
+  about building workshops, so their dwarves are now housed (`housed`),
+  as the other workshop scenes' are, and they assert what they did.
+
+### D-224 A bed on any level the stairs join is weighed
+
+- **Decision:** A simple set of places (`places.ron`) may say it
+  `climbs`: what offers to be of it is found on every level the
+  colony's stairs join (as loads are, D-172), not only on the surface
+  and the mind's own level, each a climb away by how many levels lie
+  between. `beds` climbs.
+- **Why:** A dwarf weighed only the beds on the surface, a climb away
+  from wherever it was, and those on its own level. A bed in a bedroom
+  dug on level 12 was nothing to a miner on level 13, nor to a dwarf on
+  the surface (D-199's consequence, open since iteration 6). With D-222
+  digging bedrooms below, the nearest bed is often on another level.
+- **Consequence:**
+  `scenes::work::a_tired_dwarf_sleeps_in_a_bed_a_level_below_nearer_than_the_one_above`,
+  on a new scene, `bed-levels`. In the scored run the miners'
+  "mining (on the way)" against "mining" went from 170 against 20 to 94 against
+  51 in a tally, while "sleeping (on the way)" stayed high, the beds
+  below being few. Pools and food do not climb: a dwarf
+  below carries a waterskin and remembers food (D-198), and a pool on
+  another level would want its own test of the climb's reserve
+  (D-211).
+
+### D-225 The A/B script says what it found, and a quit session is not waited on
+
+- **Decision:** `ab.sh` ends with a verdict: `AB OK` (fails without the
+  change, passes with it), `AB BAD` (passes without it, or fails with
+  it), or `AB VOID` (did not compile without it). It no longer warns
+  that `places.ron` needs `--scene`, as `build.rs` compiles it with the
+  code. `ask.sh` gives up when the session's `session.sh` is gone,
+  rather than waiting twenty minutes for an answer. The viewer's
+  `marks Z` lists each mark on level `Z` and where it is, and `score`
+  counts the rooms below the surface.
+- **Why:** In this iteration a toggle that took a call away left the
+  function unused, a warning the build denies, and the "failure" was a
+  compile error that read like the test failing. A replay stopped
+  midway (its viewer quit) would have left `play.sh` waiting twenty
+  minutes per question.
+- **Consequence:** The skill's notes on A/B say to read the verdict.
+
+### D-226 A dwarf too laden to take its food puts its blocks down
+
+- **Decision:** While a dwarf would eat, the stone blocks in its pack
+  are ballast like anything else it gathered: too laden to bear its
+  food (`burdened`), it puts them down, a stack at a time, and eats.
+  Otherwise it keeps the blocks it fetched to build with (D-125).
+- **Why:** In this iteration's first run Masa, a mason, fetched five
+  stone blocks, nine kilograms, which with her pick, coins and skin
+  was all her body could bear. Thirsty, she chose to eat a plum for its
+  juice, stood on it, and reached for it every tick: the grasp refused
+  even ninety grams more, and blocks were never ballast, so she never
+  unloaded. She died of thirst on the surface at the 25th minute, beside
+  a pool's worth of plums.
+- **Consequence:**
+  `scenes::needs::a_dwarf_too_laden_to_take_its_food_puts_down_its_blocks`,
+  on a new scene, `laden-meal` (six blocks: it eats; eight: it eats
+  once the blocks are down, where before it starved). The blocks lie
+  where it ate, for a builder to fetch again.
+
+### D-227 The waterskin a dwarf drinks from is kept
+
+- **Decision:** Of the things a dwarf may take apart, it keeps the
+  waterskin it drinks from, the first in what it wears, as `tasks` finds
+  it, as it keeps its best tool and its pick (D-203). A spare skin may
+  still be taken apart, and spills its water (D-216).
+- **Why:** Iteration 10's Next #3. Since D-216 a skin holding water may
+  be taken apart, and a tanner wanting leather scraps took apart its own
+  and others' they had sold or left: in this iteration's first run the
+  skins carried fell from nine at the 90th minute to two at the end, and
+  the living without one drink only at pools, a climb away below.
+- **Consequence:**
+  `scenes::spill::a_tanner_keeps_the_waterskin_it_drinks_from`. **An
+  expectation changed:**
+  `a_tanner_taking_apart_a_full_waterskin_spills_its_water_where_it_works`
+  took apart the tanner's only skin; it now gives the tanner an empty
+  spare to drink from, and the full one is taken apart and spills as
+  before, with the same assertions.
+
+### D-228 Each builder chooses its own site, and weighs the whole errand
+
+- **Decision:**
+  - **Its own site.** A builder weighs every site of the plan open to it,
+    not only the next: on its own level or one the stairs join, open on
+    its level's ground, and not held by another (D-125's rule, kept: one
+    it held first, or of two that took it at once, the first). Each is a
+    place of the `sites` set, sensed by its `turn` in the plan, beds
+    first, then workshops by number, then walls and doors (D-168),
+    weighed as `turn` tiles of walk (a setting, 10) for each later turn;
+    and by the walk and the climb to it. The `build` rule takes `turn`
+    off its score as it takes `away` and `climb`.
+  - **The whole errand.** Without the blocks, the place is the mason's
+    store, weighed by the walk and climb to the store and on from it to
+    the site, with the site's climb. With them, a tile beside the site,
+    weighed by the walk and climb from where it stands.
+  - **A room is closed before the next is begun (D-177)**, kept for
+    rooms walled on open ground: their walls, and each door with a wall
+    still marked within two of its room's middle, are built one at a
+    time in the plan's order, the first another does not hold, as
+    before. A door with no wall marked round its room, a bedroom dug
+    (D-222), is a room closed in one build, so any of them may be chosen.
+  - **The blocks' reservations stay** (D-223, and the store keeping for
+    other builders what they still lack, D-127), and with a plan and
+    rock below the deepest level reached the store keeps a stair's
+    blocks from every builder too, as the plan keeps them from the
+    workshops it sites (D-150).
+  - **Building, the same choice** is the same site, not only the same
+    place: two sites fetched for at one store are two choices, and
+    inertia holds the one it chose.
+- **Why:** Iteration 11's Next #1. At the end of its scored run six
+  doors of bedrooms dug below were marked and unbuilt while every one of
+  the nine dwarves carried two blocks it had fetched, and 58 plain stones
+  lay about. Every builder was given the same next site, the first in
+  the plan's turn no other held; it fetched for it weighing the walk to
+  the store alone, and then, holding the blocks, weighed the climb to a
+  door five or thirteen levels down and chose other work. A trial that
+  weighed the climb when fetching built nothing after the fifth minute,
+  as the one site every builder saw was a bed below. Each choosing among
+  all sites, by turn and by way, and weighing the fetch as the errand it
+  is, gives each builder the site its own way favours, and leaves blocks
+  in the store for a site it would not go on to.
+- **Consequence:**
+  `scenes::work::a_builder_below_with_its_blocks_builds_the_door_beside_it_before_one_on_the_surface`
+  (A/B: given only the first site, it builds the one on the surface)
+  and
+  `scenes::work::a_builder_fetches_no_blocks_for_a_site_it_would_not_climb_down_to`
+  (A/B: weighed by the walk to the store alone, it fetches the blocks
+  and goes to bed with them), and
+  `a_builder_leaves_a_stairs_blocks_in_the_store_while_rock_lies_below`
+  (two blocks kept, four: the door built of the two beyond; A/B: the
+  door is built of the stair's). The first run without that keeping
+  built 18 workshops by the 45th minute, where iteration 11's built 5
+  by the 72nd, as each builder now took the workshop site its way
+  favoured; every block went into them as it was squared, the plan
+  never had a stair's two blocks to open a way, and the miners stayed
+  on level 7, with 188 tiles mined at the 40th minute against 345.
+  Iteration 11's colony had kept its blocks only because every builder
+  was given a bed or a door below first and went nowhere. D-177's scene
+  test keeps its expectation.
+  `choice::TURN`, the `turn` setting of `tasks` and `think`, and the
+  `turn` place sensor.
+  **On the stone lying unused:** stone is squared into blocks only by a
+  mason, at the mason's bench, of stone in the bench's store or its own
+  pack, while the store holds fewer than the recipe's twenty; the plan's
+  marks add nothing to that, and need not: in iteration 11's scored run
+  the store held under three blocks from the 81000th tick on, so
+  squaring and the stone it takes were wanted, and hauls of stone came
+  first among loads on other levels (D-182). No stone lay on the
+  surface. It lay on levels 1 to 29, a climb away, and hauling, keen
+  50, is weighed below crafting, eager 150, and below the fungus stalks
+  on the surface the carpenter's bench takes; the miners, who gather
+  what work wants as they dig, carried two fetched blocks each, the
+  weight they would have gathered stone with. It is no fault of demand,
+  and is left as it is (the scorecard's Next).
+
+### D-229 A new bedroom is dug by the miners at work now
+
+- **Decision:** The plan's bedroom where the miners work below (D-222)
+  is sited by where the miners are now: of the living dwarves at work
+  mining, below the first level, on the level where most of them are,
+  the nearer the surface of two alike, by the first of them there
+  (`Survey::miners`). With none at work, it goes by the rock marked to
+  dig, as before. The plan reads each dwarf's `Walker`. Bedrooms built
+  stay where they are; their owners own them (D-167).
+- **Why:** Iteration 11's Next #2. Its bedrooms were dug on levels 4
+  and 5 while the miners dug on 24 to 29: the bedroom went by the level
+  with the most rock marked when it was sited, the foot of a stair down
+  to it, early, and the miners moved on.
+- **Consequence:**
+  `plan::tests::short_of_rooms_the_plan_digs_a_bedroom_by_the_miners_at_work_now`
+  (a miner at work on level 2, rock marked on level 1: the door on 2;
+  without the miner, on 1, as D-222's test still shows).
+
+### D-230 A tired dwarf may sleep rough where it is
+
+- **Decision:** A new task, `rough`, "sleeping rough": the dwarf lies
+  down on the floor where it is. A rule offers it once the dwarf is
+  below half its rest, scored as a bed's sleep is, its weariness and
+  the climb back (`weary_reserve`), less what a bed is worth to it,
+  `bed_worth`, a sense: the mind setting `comfort` (300, some seven
+  levels' climb) by its sloth, in thousandths, as its tiredness weighs
+  with it. A bed wins while the walk and climb to it are less than that;
+  further, the floor. Asleep there it rests as it would in a bed (the
+  body's `rest` knows no beds, D-80); woken rested in the task, it feels
+  `slept_rough` (a setting of `feel`, −100), where in a bed it feels
+  `woke_rested` (+100). Falling asleep spent, with no rest left, is as
+  it was (D-80).
+- **Why:** The owner asked for it. Miners dug on levels 24 to 29 and
+  slept on 4 and 5 or the surface: a climb of twenty levels and more to
+  bed and back.
+- **Consequence:**
+  `scenes::work::a_tired_dwarf_far_from_a_bed_sleeps_rough_by_its_temper_and_a_near_bed_wins`
+  (on `bed-levels`: of sloth 200, a bed a climb and 23 tiles off, it
+  sleeps on the floor; of sloth 1000 it goes up to the bed; with a bed
+  beside it, there; A/B: without the rule it walks to the bed) and
+  `a_dwarf_waking_on_the_floor_where_it_chose_to_sleep_rough_is_the_gloomier`.
+  `mind::SLEPT_ROUGH`, `choice::COMFORT`.
+
+### D-231 The viewer tells a sleeper in a bed from one on the floor
+
+- **Decision:** The look viewer's `dwarves` says of a dwarf asleep
+  "asleep in a bed", on a bed's tile, or else "asleep, floor (TASK)",
+  with the task it was at: sleeping rough by choice (D-230), or fallen
+  asleep spent on its way to bed or at its work.
+- **Why:** A body asleep does nothing, and `tasks` leaves it not
+  `working`, so every sleeper read "sleeping (on the way)". Iteration
+  11's tally of 147 "sleeping (on the way)" against 10 "sleeping" was
+  mostly dwarves asleep in their beds: a tally from the same snapshot,
+  read anew, saw 203 asleep in a bed, 79 on the way to one, 5 at it
+  before sleep and 4 asleep on the floor, of 1350 looks.
+- **Consequence:** The skill's note on the tally says so.
+
+### D-232 A new thing in an old one's slot is seen, and a dwarf's own seen thing is its own
+
+- **Decision:**
+  - **Seeing.** A body's memory of a thing takes a sighting of its slot
+    only while the thing it remembers lives. A new thing in a dead
+    one's slot (a pick sharpened at the forge is made anew, D-203) is
+    remembered as itself.
+  - **Its own.** Of the picks a dwarf weighs as its own, besides those
+    it remembers as its own or digs with, is any it owns (`Owner`, D-164)
+    that it remembers seeing, not gone.
+- **Why:** In this iteration's second run mining stopped at the 20th
+  minute and never began again: three miners walked round the
+  workshops "mining (on the way)" for an hour and a half, each looking
+  for its own pick. Each pick had been sharpened, so the thing each
+  remembered as its own was dead; the new pick in the same slot lay a
+  tile away, but perceive gave its sighting to the dead memory, which
+  took nothing from it, and the new pick was never remembered. Had it
+  been, it was not the dwarf's own to the mind, and a pick known gone
+  is searched for before one lying loose (D-210). Iteration 11's run
+  may show it too: at its end four dwarves remembered a pick of their
+  own gone, and four of nine carried one.
+- **Consequence:**
+  `perceive::tests::a_new_thing_in_the_slot_of_one_remembered_gone_is_seen_as_itself`
+  and
+  `scenes::minds::a_dwarf_that_lost_its_pick_takes_up_another_of_its_own_it_sees`,
+  each failing without its half. The dead memory of its own stays, as
+  any gone memory of its own does (D-78), ranked below the one seen.
+
+### D-233 A bedroom marked below that the miners have left behind is withdrawn
+
+- **Decision:** D-229 reworked, as the owner asked. The plan withdraws
+  the marks of a bedroom dug below the first level, nothing of it built
+  yet (its door, its bed's place and its rock still to dig), once every
+  miner at work below is farther from it, in levels, than the climb a
+  bed is worth to a dwarf at most: `comfort` (D-230) in the walk of
+  `distance` a tile and the climb a level, seven levels (`plan`'s
+  settings `comfort` and `distance`, as `tasks` has them). It keeps one
+  a builder is on its errand for, one walled on open ground, and one
+  whose bed is built. With no miner at work below, nothing is known of
+  where they go, and it keeps them all. Withdrawn, the room no longer
+  counts as begun (D-191) nor keeps its blocks from the workshops
+  (D-223), so a colony short of rooms marks a new bedroom by the miners
+  where they are now (D-229). The miners at work are now also those on
+  their way to their rock, where they head (their Destination): at any
+  moment few are at the rock itself (13 looks of 1,200 in run3's last
+  half hour), so the miners at work alone came and went with every
+  drink.
+- **Why:** Iteration 12's Next #1. In its scored run five bedrooms were
+  marked on level 5, where the miners were at the 15th minute, and
+  never built: no builder would carry blocks five levels down and then
+  twenty. Their door marks held the colony's blocks (D-223) and its
+  count of rooms begun (D-191) for an hour, so the workshops waited
+  until the 80th minute and no bedroom was marked where the miners went.
+  Of the two ways the owner offered, keeping a mark's blocks only once
+  a builder is on its errand for it would have freed the blocks but
+  left the five doors counting as rooms, so no bedroom would be marked
+  by the miners either; and it would undo D-223, whose reason (a
+  workshop nobody asks for taking a door's blocks) still holds for a
+  room the builders will reach. Withdrawing a room the miners have left
+  frees both, and follows from the dwarves: none would walk to a bed
+  that far rather than sleep on the floor (D-230).
+- **Consequence:**
+  `plan::tests::a_bedroom_marked_below_is_withdrawn_once_every_miner_is_farther_than_a_bed_is_worth`
+  (A/B: with the withdrawal toggled off it keeps every mark). Bedrooms
+  withdrawn may have been partly dug; their rock dug stays floor. D-229's
+  test keeps its assertions; a supply marked on the miners' level is
+  added to its setup, as the plan now marks one first (D-235).
+
+### D-234 Sleeping rough is left to its settings: beds and supplies near the work make it rarer
+
+- **Decision:** Sleeping rough (D-230) keeps its rule and its settings
+  (`comfort` 300, `slept_rough` −100). The owner asked that a reachable
+  bed win far more often than in iteration 12's scored run, and that it
+  be tuned through its settings or weighing if it did not fall once
+  beds and supplies came nearer the work. Measured in this iteration's
+  scored run, it fell without tuning.
+- **Why:** In iteration 12's last half hour (from the 162000th tick, 150
+  looks a dwarf) the dwarves were seen asleep on the floor by choice 95
+  times against 70 in a bed: the bedrooms marked for the miners lay
+  five to thirty-five levels above them, unbuilt. In this iteration's
+  scored run, over the same half hour, 145 asleep in a bed against 33
+  asleep on the floor by choice (and 7 fallen asleep spent), with 21
+  looks walking to a bed against 17. A bed within the climb it is worth
+  wins, as D-230 meant; raising `comfort` would have sent the easy-going
+  up twenty levels to bed again.
+- **Consequence:** None in code. D-230's test keeps its expectations.
+
+### D-235 Supplies of water, drink and food by the miners at work below
+
+- **Decision:** As the owner asked:
+  - **The place.** The plan marks a supply (a mark of kind 7) where
+    the miners work below, on the level where most of them are at work
+    now, as D-229 finds it, on the free floor nearest the first of
+    them, while none is marked on that level. It takes no blocks, so it
+    comes before the ore and the workshops, after the beds. A supply
+    that is no miner's nearest, another being as near each of them, is
+    withdrawn, unless a dwarf is carrying something down to it (D-233's
+    `left_behind`); what lies there stays, for the next to take down.
+  - **The cask.** Two new kinds that hold water for a supply: a
+    `stone-jar`, hollowed of two stones at the mason's bench, and a
+    `water-cask`, of four stalk planks at the carpenter's bench, each
+    kept in its bench's store one at a time (`most: 1`). Each holds 6,000
+    water (`soaks`, as a mop's water is held, D-219), and lying loose
+    offers to be drunk from (`offers: "pools"`, D-161). A dwarf weighs
+    making one by what a new cask would spare the miners at a supply
+    with fewer casks than workers, while none lies spare (`want` on the
+    `craft` rule, `+ want * care / 1000`, as on the stocking rule): so a
+    mason that cares hollows a jar before it squares a block, the
+    bench's first recipe, and only while one is wanted.
+    Made, a cask is asked to drink, as a mop is: so it fills at a pool
+    by the shared `water` system's Drink, a sip a tick, and a dwarf
+    drinks from it, or fills its skin, by the same Drink. Water is
+    conserved: it only moves.
+  - **Stocking, a dwarf's choice.** A new task, `stock`, "stocking a
+    supply", and a rule, `stock a supply`, at the places `provisions`:
+    `work + keen + want * care / 1000 - away - climb`. Its `want`, a
+    place sensor, is what the thing would spare the dwarves at work on
+    the supply's level: how many they are, by how short the supply is of
+    it in thousandths, by the climb each would make otherwise, to the
+    nearest pool for water and to the surface for food. A supply wants a
+    cask's worth of water and a dish for each of them, less what lies
+    there and what is being carried down to it. So the carriers are
+    those who care for others, the more the deeper the supply and the
+    more who work there, weighed against the whole errand's walk and
+    climb, as a builder weighs its blocks' (D-228): to the thing, to the
+    nearest pool for a cask not full, and down to the supply. The things:
+    a cask from the store or lying where no supply is, while the supply
+    has fewer casks than workers; an empty cask at the supply, to go up
+    and be filled; and a dish or a drink a recipe made, in a workshop's
+    store. Each thing goes to the supply where it is wanted most for its
+    way there. With the thing in hand the dwarf is busy at it, as a
+    hauler with its load (D-128); a cask not full it takes to the pool
+    nearest, the fewest levels away, where the cask fills (a new part of
+    the body's habits, `vessel`); then down, and sets it at the supply.
+  - **Ownership.** What is stocked is the colony's: the casks are made
+    for the bench's store, not kept, and the food comes from the
+    workshops' stores, where food is free to any dwarf (D-120). Food
+    that costs coins, the stall's meals, is the trader's (D-138), and is
+    never stocked. A cook or a brewer is paid wages for its work from the
+    colony's coffer (D-164), so a dish at a supply is paid for by the
+    colony, as one in the hearth's store is.
+- **Why:** The owner asked for stockpiles of basic needs near remote
+  work. In iteration 12's last half hour the miners on levels 24 to 41
+  were seen 223 times "drinking (on the way)" and 119 drinking, and 285
+  "mining (on the way)" against 13 mining: a drink at the pool on the
+  surface or on level 24 was a climb of up to forty levels each way.
+- **Consequence:** `tasks::supply`, with
+  `a_supply_wants_a_cask_and_a_dish_a_worker_by_the_climb_each_spares`
+,
+  `a_supply_takes_a_cask_from_elsewhere_only_while_it_has_fewer_than_its_workers`
+,
+  `a_new_cask_is_wanted_while_a_supply_lacks_one_and_none_lies_spare`
+  and `a_thing_goes_to_the_supply_it_spares_most_for_its_way_and_a_cask_only_by_a_pool`;
+  `plan::tests::the_plan_marks_a_supply_by_the_miners_at_work_below_where_none_is`
+  and `a_supply_is_withdrawn_once_another_is_as_near_every_miner`; and,
+  on a new scene, `supply`, `scenes::supply::a_dwarf_fills_a_cask_from_the_store_at_a_pool_and_sets_it_down_at_the_supply_below`
+  (A/B: without the cask asked to drink it never fills, and never goes
+  down), `a_miner_below_drinks_from_a_cask_at_its_supply_rather_than_climb`
+  (A/B: a cask is no pool to drink from, and it stays thirsty) and
+  `a_dish_in_a_store_is_carried_down_to_the_supply` (A/B: no dish
+  offered, none goes down) and
+  `a_mason_that_cares_hollows_a_jar_for_a_supply_that_lacks_one_before_blocks`
+  (A/B: without the want it squares blocks) and
+  `a_dwarf_stocking_a_supply_no_longer_marked_gives_its_errand_up`
+  (A/B: it stays at the errand). For the check's coverage,
+  `trades::tests::the_roles_system_leaves_a_dwarf_on_its_turn_as_it_is_with_nothing_to_change`:
+  the changed scenes no longer had a dwarf look about and keep its
+  roles. The stone jar came after
+  the iteration's first run: no cask of staves was ever made there, as
+  47 fungus stalks lay unhauled on the surface for want of a hauler
+  (iteration 12's Next #4), and no plank was made. The water a carried cask holds weighs
+  nothing, as a waterskin's never did: the catalogue weighs a thing by
+  its kind (an open question). In the iteration's two runs only dishes
+  went down (27 and 29 set down, 26 and 28 eaten): the miners worked
+  within two levels of a pool for most of each run, where a cask spares
+  nothing, and no cask was ever carried down.
+
+### D-236 A dwarf trusts water and food near it and keeps back no climb for them
+
+- **Decision:** A dwarf below half its water no longer adds the climb
+  back (`reserve`, D-151, D-211) to its thirst while water it can walk
+  to on its own level, a pool or a cask, holds what it would drink; nor
+  to its hunger while it knows of food lying on its own level. Two new
+  sensors, `water_near` (the most water such a pool or cask holds) and
+  `food_near` (the ripe food it remembers lying there).
+- **Why:** The owner asked that a dwarf trust a supply it knows is
+  stocked. The reserve makes a need below half weigh the climb to the
+  surface, so that a dwarf far below turns back in time; with water
+  three tiles off there is nothing to turn back for, and the reserve
+  sent a miner at 45% to drink at once, a break for each few tiles.
+  Without it, a miner by a stocked supply mines on until its thirst
+  alone outweighs its work, and drinks its fill then: longer work,
+  fewer breaks.
+- **Consequence:**
+  `scenes::supply::a_miner_deep_below_by_a_cask_that_holds_what_it_would_drink_mines_on`
+  (A/B: with the reserve kept, it drinks at once). A pool on its own
+  level is water near as a cask is; D-211's test keeps its assertions.
+
+### D-237 The viewer shows the supplies and how far the living below are from water and food
+
+- **Decision:** The look viewer's `map` draws a supply as `S`; `tile`
+  says a supply's mark, and the water any thing there holds of its most;
+  and `score` prints a line `supplies`: the supplies marked and their
+  levels, the water in the casks there and the dishes, what was set down
+  and taken this session, and the mean levels the living below are
+  from water and from food. The counts are kept beside a snapshot, after
+  the slips; a snapshot saved before has none.
+- **Why:** The owner asked for the stockpiles in the viewer and the
+  scorecard, how stocked they are and the walk to drink and eat.
+- **Consequence:** The scorecard's metrics gain `supplies`.
+
+### D-238 The check runs each test once
+
+- **Date:** 2026-12-08
+- **Decision:** `cargo xtask check` no longer runs the workspace's tests
+  plainly and then again under coverage. Coverage (`cargo llvm-cov`)
+  runs every test but the ignored ones, and fails the check on any that
+  fails; then `cargo test --workspace -- --ignored` runs only the ignored
+  ones, plainly, as before. The look viewer gains `profile N`: it plays N
+  ticks timing each system (`tick_timed`) and lists where the time went.
+- **Why:** The owner wants a colony iteration to take twenty to thirty
+  minutes at most, and the check took ten to eleven, run once or more an
+  iteration; the games suite alone, 166 seconds of it plainly, ran twice.
+  The ignored tests stay out of coverage, as D-119 left them: the
+  seeds' test adds nothing to it and would run slower instrumented.
+- **Consequence:** Every test still runs once and a failing one still
+  fails the check; the ignored ones now run after coverage instead of
+  before it. A profile of the colony at the 162,000th tick: about 5.7 ms
+  a tick, of which `think` takes 4.9 and `tasks` 3.6 on its critical
+  path; every other system runs beside them.
+
+### D-239 A small colony's minds, each on a core
+
+- **Date:** 2026-12-08
+- **Decision:**
+  - **Runs as long as share the jobs out.** Work split side by side in
+    the colony (`think`, `tasks`, `feel`) goes to each core in runs as
+    long as share it over every core, at most `SIDE_BY_SIDE` (16): a
+    colony of nine dwarves thought on one thread, nine minds of 200 to
+    400 µs each in a row, as nine is fewer than a run of 16.
+  - **The ground unchanged, not sorted to compare.** The minds kept each
+    level's ground while what it is made of is the same (D-133), but
+    sorted every chunk, lode and air by level every tick to see so. The
+    columns they are made of are now kept whole beside the levels last
+    worked out, and while they are the same, to the word, so is every
+    level; only when they differ are they sorted by level as before.
+  - **The view's pieces in turn.** The six pieces of the view `think` and
+    `tasks` share are worked out on one thread: starting five threads
+    took longer than the pieces.
+  - **What every builder asks, once.** The tiles of the plan's sites and
+    beds, and which walls and doors are walled, are worked out once a
+    run, not by each builder for each site against every mark; where a
+    builder fetches blocks, once for each number of blocks it lacks.
+  - **The nearest loads without sorting every load.** A hauler weighs
+    the three first loads on its level and on others; they are picked
+    out (`first_few`) rather than every loose load sorted. Their keys
+    end in the load's slot, so they are never equal and the three are
+    those sorting gave.
+  - **A recipe's makings in place** (`Makings`), not a list of their own.
+- **Why:** The owner wants a colony iteration to take twenty to thirty
+  minutes, and a two-hour replay took sixteen to nineteen. Measured with
+  `profile` and timers round the phases of a mind: `think` was the tick's
+  critical path, 3.9 ms a tick at the 162,000th, half of it working out
+  what every dwarf shares (the ground 0.3 ms, the view 0.3, the recipes
+  worth working 0.5) and half the nine minds in a row (2 ms), of which a
+  third was the haul (every loose load sorted for each dwarf).
+- **Consequence:** The world is the same to the byte: snapshots played
+  9,000 ticks from the 162,000th and 18,000 from the start match those
+  before every change. At the 162,000th tick the colony plays 344 ticks
+  a second, from 213; at the 54,000th, 416, from 273. `think` takes 2.0
+  ms a tick, from 3.9, and `tasks` 2.0, from 3.0. Tried and dropped:
+  building the viewer with fat LTO and one codegen unit (no gain), and a
+  pool of threads for `cores::side_by_side` (rayon), which was slower.
+  What is left: `think` and `tasks` each work out the same shared setup,
+  about 1.3 ms, apart and on one thread (the recipes worth working, the
+  chests and rooms, the hauls), each piece 0.05 to 0.13 ms; the minds'
+  crafting choice, about 60 µs a dwarf; and starting threads, which on
+  this machine costs 20 to 30 µs each, for every system's split work.
+
 ## Open questions
 
 - **The license** (D-33).
@@ -5057,3 +5600,7 @@ simulated.
   with what it takes for meals, but with free food from the stores the
   dwarves seldom buy, so its till runs dry; what else would bring coins
   back to it, so that money goes round.
+- **Water's weight** (D-235): the catalogue weighs a thing by its kind,
+  so a cask or a waterskin weighs the same full or empty. A cask of
+  6,000 water carried down weighs what an empty one does; weighing the
+  water held would limit how much a dwarf carries down at once.

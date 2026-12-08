@@ -1,0 +1,18 @@
+// A carpenter that cares for others by its bench, the mason's bench and
+// a pool, four miners beside it, over a level of rock, with the colony's
+// whole catalogue (D-235).
+(
+    about: "A carpenter that cares for others by its bench, the mason's bench and a pool, four miners beside it, over a level of rock, with the colony's whole catalogue.",
+    map: [
+        "w.....",
+        "Wddddd",
+        "W.....",
+    ],
+    dwarves: [
+        (role: "carpenter", temper: (150, 1000, 6, 700)),
+        (role: "miner"), (role: "miner"), (role: "miner"), (role: "miner"),
+    ],
+    workshops: [12, 2],
+    below: 1,
+    catalogue: "all",
+)

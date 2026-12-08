@@ -5,7 +5,10 @@
 // mind's memory of food below or on the surface, or the puddles lying on
 // the floor (D-219); only the `nearest` so
 // many, if said, and whether the place's thing is what the mind `aims`
-// at, as a tree it fells; and the place sensors it fills, of those
+// at, as a tree it fells; whether it `climbs`: found too on every level
+// the colony's stairs join, each a climb away by how many levels, where
+// otherwise only the surface's and the mind's own level's are (D-224);
+// and the place sensors it fills, of those
 // `tasks` can sense of a found thing: `water`, what a pool or a puddle
 // holds, and `room`, what more a pool would (D-219);
 // `ripe` and `juice`, of food; `free`, that no other has claimed it;
@@ -17,7 +20,9 @@
         (set: "pools", source: "offered", senses: ["water", "room"]),
         (set: "mushrooms", source: "cave_food", senses: ["ripe", "juice", "free", "liking"]),
         (set: "mushrooms", source: "surface_food", senses: ["ripe", "juice", "free", "liking"]),
-        (set: "beds", source: "offered", senses: ["free"]),
+        // A bed on any level, that a miner below sleeps near its work
+        // (D-224).
+        (set: "beds", source: "offered", climbs: true, senses: ["free"]),
         // The colony's coffer, to pay dues into (D-164).
         (set: "coffer", source: "offered", senses: []),
         (set: "trees", source: "offered", nearest: 3, aims: true, senses: ["free", "suits"], suits: "woodcutter"),

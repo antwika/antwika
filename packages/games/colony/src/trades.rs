@@ -603,6 +603,17 @@ mod tests {
         assert_eq!(after, vec![bit(roles::MINER)]);
     }
 
+    #[test]
+    fn the_roles_system_leaves_a_dwarf_on_its_turn_as_it_is_with_nothing_to_change() {
+        // At slot 3600, its turn at tick 0, a miner only, and the colony
+        // asks for one miner: it keeps its role.
+        let after = run_roles(
+            &[(3600, bit(roles::MINER), 0, true)],
+            &[(roles::MINER, 1, 0)],
+        );
+        assert_eq!(after, vec![bit(roles::MINER)]);
+    }
+
     const W: Weights = Weights {
         keep: 100,
         most: 3,

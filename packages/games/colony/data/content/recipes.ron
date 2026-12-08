@@ -135,6 +135,10 @@
         (at: "toolmakers-bench", takes: [("copper-sheet", 4), ("tool-handle", 1)], makes: "copper-dye-pot", work: 150, keeps: true, role: "weaver"),
 
         // ---- The mason: stone dressed, blocks and furniture ----
+        // A jar of stone for a supply below, kept in the bench's store for
+        // whoever carries water down, one at a time, of the stone that lies
+        // everywhere; made sooner the more a supply lacks one (D-235).
+        (at: "mason-bench", takes: [("stone", 2)], makes: "stone-jar", work: 120, most: 1, role: "mason"),
         (at: "mason-bench", takes: [("granite", 1)], makes: "granite-block", work: 70, keeps: true, role: "mason"),
         (at: "mason-bench", takes: [("limestone", 1)], makes: "limestone-block", work: 50, keeps: true, role: "mason"),
         (at: "mason-bench", takes: [("sandstone", 1)], makes: "sandstone-block", work: 50, keeps: true, role: "mason"),
@@ -199,6 +203,9 @@
         (at: "carpenters-bench", takes: [("fungus-stalk", 1), ("red-ochre", 1), ("black-pigment", 1)], makes: "stalk-totem", work: 300, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 3), ("pillow", 1)], makes: "cradle", work: 180, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 4), ("iron-band", 2)], makes: "barrel", work: 160, keeps: true, role: "carpenter"),
+        // A cask for a supply below, of staves bound with stalk withies,
+        // kept in the bench's store for whoever carries water down (D-235).
+        (at: "carpenters-bench", takes: [("stalk-plank", 4)], makes: "water-cask", work: 120, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 1), ("iron-band", 1), ("rope", 1)], makes: "bucket", work: 90, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 3), ("iron-nails", 6)], makes: "stalk-crate", work: 100, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 1)], makes: "stalk-bowl", yields: 2, work: 70, keeps: true, role: "carpenter"),

@@ -1,6 +1,8 @@
 // A job a dwarf carries out in steps (D-128): hauling, `step` 1 fetching
 // the `item`, 2 carrying it to the store `into`, or, if none, to the tile
-// at `x`, `y` on level `z`; 0, none.
+// at `x`, `y` on level `z`; 0, none. Stocking a supply (D-235), the same,
+// `into` none and the supply where it goes; and 3, a cask on its way to
+// a pool, and at it, to be filled.
 (name: "Errand", version: 1, fields: [
     (name: "step", kind: U32), (name: "item", kind: Entity), (name: "into", kind: Entity),
     (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),

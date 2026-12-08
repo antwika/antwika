@@ -299,6 +299,46 @@ pub(crate) struct KeptLevel {
 #[derive(Default)]
 pub(crate) struct Grounds {
     pub(crate) levels: BTreeMap<i32, KeptLevel>,
+    /// The levels last worked out, with all they were made of, whole
+    /// (D-239).
+    pub(crate) last: Option<LastGround>,
+}
+
+/// Every level as last worked out, with the columns of chunks, lodes and
+/// air and the solid things it was made of: while they are the same,
+/// to the word, so is every level, with no need to sort them by level
+/// to compare (D-239).
+pub(crate) struct LastGround {
+    columns: Vec<(Vec<u32>, Vec<u32>)>,
+    solid_at: Vec<Spot>,
+    pub(crate) levels: Levels,
+}
+
+impl LastGround {
+    /// The levels made of `columns` and `solid_at`.
+    pub(crate) fn of(columns: &[ColumnRef<'_>], solid_at: Vec<Spot>, levels: Levels) -> Self {
+        Self {
+            columns: columns
+                .iter()
+                .map(|column| (column.slots.to_vec(), column.values.to_vec()))
+                .collect(),
+            solid_at,
+            levels,
+        }
+    }
+
+    /// Whether `columns` and `solid_at` are what these levels were made of.
+    pub(crate) fn same(&self, columns: &[ColumnRef<'_>], solid_at: &[Spot]) -> bool {
+        self.solid_at == solid_at
+            && self.columns.len() == columns.len()
+            && self
+                .columns
+                .iter()
+                .zip(columns)
+                .all(|((slots, values), column)| {
+                    slots.as_slice() == column.slots && values.as_slice() == column.values
+                })
+    }
 }
 
 /// The surface's regions a stair down from it is in or beside, where

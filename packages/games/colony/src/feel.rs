@@ -17,7 +17,8 @@ const NOTED_AGAIN: u32 = 3600;
 /// a dwarf holds, each unlimited at 0 (D-101); `beauty`, the most decor
 /// a dwarf sees lifts its mood in a tick (D-137). What a dwarf wears
 /// lifts it by its finery, a tick (D-166); wet feet, in boots or bare,
-/// sink it by `wet_feet` a tick (D-218).
+/// sink it by `wet_feet` a tick (D-218); waking on the floor where it
+/// chose to sleep rough sinks it by `slept_rough` (D-230).
 pub struct Feel;
 
 /// How many of the decor a dwarf sees it takes in, the most beautiful
@@ -518,6 +519,11 @@ impl CpuKernel for Feel {
             if dwarf.task == SLEEP && rest.amount >= rest.most {
                 feeling = feeling.saturating_add(felt.woke_rested);
             }
+            // Woken on the floor where it chose to lie down, it is stiff
+            // and sore (D-230).
+            if dwarf.task == ROUGH && rest.amount >= rest.most {
+                feeling = feeling.saturating_add(felt.slept_rough);
+            }
             // Missing its pick, it feels the loss.
             let missing = my_pick.filter(|memory| {
                 lost_at(Some(*memory)).is_some() && in_hand != Some(memory.what.slot)
@@ -562,7 +568,7 @@ impl CpuKernel for Feel {
                 shove,
             }
         };
-        let felts = antwika_domain::cores::side_by_side(&others, SIDE_BY_SIDE, felt_by);
+        let felts = crate::tasks::side_by_side(&others, felt_by);
         for (&(slot, ..), felt) in others.iter().zip(felts) {
             for (key, change) in felt.warms {
                 warm(&mut warming, key, change);

@@ -1,0 +1,10 @@
+// A tired dwarf by a stair down, a bed at the cave's far end, over a
+// level of rock (D-224).
+(
+    about: "A tired dwarf by a stair down, a bed at the cave's far end, over a level of rock.",
+    map: [
+        "d......................b",
+    ],
+    below: 1,
+    dwarves: [(needs: (0, 0, 2000))],
+)

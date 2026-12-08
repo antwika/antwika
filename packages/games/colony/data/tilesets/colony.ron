@@ -266,6 +266,8 @@
         (name: "stalk-totem", color: (15, 15, 13, 30)),
         (name: "cradle", color: (18, 17, 16, 30)),
         (name: "barrel", color: (17, 14, 10, 36)),
+        (name: "stone-jar", color: (16, 15, 14, 33)),
+        (name: "water-cask", color: (15, 13, 11, 36)),
         (name: "bucket", color: (13, 11, 9, 31)),
         (name: "stalk-crate", color: (21, 18, 13, 40)),
         (name: "stalk-bowl", color: (15, 15, 13, 28)),

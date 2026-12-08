@@ -27,7 +27,7 @@ use antwika_composition::compose;
 use antwika_domain::snapshot::{decode, encode};
 use antwika_domain::world::World;
 use antwika_test_kit::MemoryData;
-use antwika_use_cases::tick::run_ticks;
+use antwika_use_cases::tick::{Timings, run_ticks, tick_timed};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -565,7 +565,25 @@ fn dwarves(look: &Look) -> String {
         let coins = look.carried_coins(d);
         let balance = look.get("Account", d).map_or(0, |a| a[0] as i32);
         let mood = look.get("Mood", d).map_or(0, |m| m[0] as i32);
-        let state = if look.alive(d) {
+        // Asleep, a body does nothing and is never `working`, so that
+        // every sleeper read "(on the way)" (iteration 12): say instead
+        // whether it sleeps in a bed or on the floor.
+        let asleep = look
+            .get("Rest", d)
+            .is_some_and(|rest| rest.get(2) == Some(&1));
+        let in_bed = look
+            .column("Bed")
+            .into_iter()
+            .any(|(bed, _)| look.tile(bed) == Some((x, y, z)));
+        let state = if look.alive(d) && asleep {
+            if in_bed {
+                "asleep in a bed".into()
+            } else {
+                // What it was doing: sleeping rough by choice, or else
+                // fallen asleep spent, on its way to a bed or at work.
+                format!("asleep, floor ({})", Words::of(&look.words.doing, mind[0]))
+            }
+        } else if look.alive(d) {
             format!(
                 "{}{}",
                 Words::of(&look.words.doing, mind[0]),
@@ -715,6 +733,30 @@ fn dwarf(look: &Look, who: &str, slips: &Slips) -> String {
         })
         .collect();
     out.push_str(&format!("  remembers its own: {}\n", remembered.join("; ")));
+    // And what it remembers of the things it owns, as it saw them
+    // (iteration 12): a pick sharpened is a new thing in the old one's
+    // slot.
+    let of_owned: Vec<String> = look
+        .column("Recall")
+        .into_iter()
+        .filter(|(_, r)| r[0] == d && look.get("Owner", r[2]).is_some_and(|o| o[0] == d))
+        .map(|(_, r)| {
+            format!(
+                "{} #{}.{} at {},{}{}{}",
+                look.thing(r[2]),
+                r[2],
+                r[3],
+                r[6],
+                r[7],
+                if r[10] == 1 { " mine" } else { "" },
+                if r[11] == 1 { " gone" } else { "" }
+            )
+        })
+        .collect();
+    out.push_str(&format!(
+        "  remembers what it owns: {}\n",
+        of_owned.join("; ")
+    ));
     if let Some(t) = look.get("Intent", d) {
         out.push_str(&format!(
             "  chose rule {} scoring {}; next rule {} ({})\n",
@@ -796,8 +838,8 @@ fn map(look: &Look, args: &[&str]) -> String {
             put(slot, '*');
         }
     }
-    for (slot, _) in look.column("Mark") {
-        put(slot, '+');
+    for (slot, mark) in look.column("Mark") {
+        put(slot, if mark[0] == SUPPLY_MARK { 'S' } else { '+' });
     }
     for (slot, _) in look.column("Tree") {
         put(slot, 'T');
@@ -853,7 +895,7 @@ fn map(look: &Look, args: &[&str]) -> String {
         }
         out.push('\n');
     }
-    out.push_str("# rock $ ore . floor * thing + plan mark T tree b bed ~ pool , puddle = stair W workshop % wall D door C coffer\n");
+    out.push_str("# rock $ ore . floor * thing + plan mark S supply T tree b bed ~ pool , puddle = stair W workshop % wall D door C coffer\n");
     out.push_str(&legend.join(" "));
     out.push('\n');
     out
@@ -881,11 +923,16 @@ fn tile(look: &Look, args: &[&str]) -> String {
                 look.thing(slot)
             } else if look.get("Bed", slot).is_some() {
                 "bed".into()
+            } else if look.get("Mark", slot).is_some_and(|m| m[0] == SUPPLY_MARK) {
+                "a supply of the plan (D-235)".into()
             } else if look.get("Mark", slot).is_some() {
                 format!("plan mark {:?}", look.get("Mark", slot).unwrap())
             } else {
                 continue;
             };
+            if let Some(water) = look.get("Water", slot) {
+                what.push_str(&format!(", {} of {} water", water[0], water[1]));
+            }
             if let Some(o) = look.get("Owner", slot) {
                 what.push_str(&format!(", {}'s", look.name(o[0])));
             }
@@ -1052,6 +1099,85 @@ impl Slips {
     }
 }
 
+/// A supply's mark (D-235).
+const SUPPLY_MARK: u32 = 7;
+
+/// What the supplies by the miners at work below were stocked with and
+/// gave this session (D-235), as seen every few ticks of a `go`: the
+/// casks and dishes set down at one, the water those casks brought, the
+/// water drunk from casks lying at one, and the dishes taken from one;
+/// and what lay at each when last seen, each thing's slot, whether it is
+/// a cask, and its water.
+#[derive(Default)]
+struct Stocks {
+    casks: u32,
+    dishes: u32,
+    brought: u32,
+    drunk: u32,
+    taken: u32,
+    seen: BTreeMap<u32, (bool, u32)>,
+}
+
+impl Look<'_> {
+    /// The supplies marked, each where it is (D-235).
+    fn supplies(&self) -> Vec<(i32, i32, i32)> {
+        self.column("Mark")
+            .into_iter()
+            .filter(|(_, mark)| mark[0] == SUPPLY_MARK)
+            .filter_map(|(slot, _)| self.tile(slot))
+            .collect()
+    }
+
+    /// Whether things of the catalogue's `kind` are food.
+    fn edible(&self, kind: u32) -> bool {
+        self.column("Kind")
+            .iter()
+            .find(|(_, k)| k[0] == kind)
+            .is_some_and(|(slot, _)| self.get("Edible", *slot).is_some())
+    }
+
+    /// What lies loose at the supplies: each thing, whether it is a cask
+    /// (a thing holding water that is no food), and its water.
+    fn stocked(&self) -> BTreeMap<u32, (bool, u32)> {
+        let supplies = self.supplies();
+        self.column("Stack")
+            .into_iter()
+            .filter(|&(slot, _)| self.link(slot).1 == LOOSE)
+            .filter(|&(slot, _)| self.tile(slot).is_some_and(|at| supplies.contains(&at)))
+            .filter_map(|(slot, stack)| {
+                let water = self.get("Water", slot).map(|w| w[0]);
+                let food = self.edible(stack[0]);
+                (food || water.is_some()).then_some((slot, (!food, water.unwrap_or(0))))
+            })
+            .collect()
+    }
+}
+
+impl Stocks {
+    fn note(&mut self, look: &Look) {
+        let now = look.stocked();
+        for (slot, &(cask, water)) in &now {
+            match self.seen.get(slot) {
+                None if cask => {
+                    self.casks += 1;
+                    self.brought += water;
+                }
+                None => self.dishes += 1,
+                Some(&(_, was)) if cask => self.drunk += was.saturating_sub(water),
+                Some(_) => {}
+            }
+        }
+        self.taken += u32::try_from(
+            self.seen
+                .iter()
+                .filter(|&(slot, &(cask, _))| !cask && !now.contains_key(slot))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+        self.seen = now;
+    }
+}
+
 /// The water lying on the floor (D-216): each puddle's tile and water.
 fn puddles(look: &Look) -> Vec<((i32, i32, i32), u32)> {
     look.column("Puddle")
@@ -1082,7 +1208,14 @@ fn feet(look: &Look, d: u32) -> (u32, bool) {
     )
 }
 
-fn score(look: &Look, deepest: i32, founders: usize, mends: &Mends, slips: &Slips) -> String {
+fn score(
+    look: &Look,
+    deepest: i32,
+    founders: usize,
+    mends: &Mends,
+    slips: &Slips,
+    stocks: &Stocks,
+) -> String {
     let dwarves = look.dwarves();
     let alive: Vec<u32> = dwarves.iter().copied().filter(|&d| look.alive(d)).collect();
     let moods: Vec<i32> = alive
@@ -1254,8 +1387,9 @@ fn score(look: &Look, deepest: i32, founders: usize, mends: &Mends, slips: &Slip
         slips.harm
     );
     spills
+        + &supplies(look, &alive, stocks)
         + &format!(
-            "  population: {} alive, {} dead; {} newcomers, {} children\n  tools: {} of the living carry a pick, {} a waterskin; {} picks sharpened, {} things mended\n  wellbeing: mean mood {}, lowest {}; {} lonely\n  economy: {} coins in the world, {} in the coffer; {} paid in wages, {} traded\n  growth: {} tiles mined, deepest level {}, {} workshops, {} rooms, {} homes; {} doors, {} walls built\n  flow: {} blocks stored, {} carried; {} plain stone lying; largest carried pile {}; largest kept in a chest {}; {} keys, {} opening nothing, {} of them brass blanks\n  technology: {} kinds made by recipes present\n  beauty: {} decor lying, {} things worn\n  order: {} thefts, {} convictions\n",
+            "  population: {} alive, {} dead; {} newcomers, {} children\n  tools: {} of the living carry a pick, {} a waterskin; {} picks sharpened, {} things mended\n  wellbeing: mean mood {}, lowest {}; {} lonely\n  economy: {} coins in the world, {} in the coffer; {} paid in wages, {} traded\n  growth: {} tiles mined, deepest level {}, {} workshops, {} rooms ({} below the surface), {} homes; {} doors, {} walls built\n  flow: {} blocks stored, {} carried; {} plain stone lying; largest carried pile {}; largest kept in a chest {}; {} keys, {} opening nothing, {} of them brass blanks\n  technology: {} kinds made by recipes present\n  beauty: {} decor lying, {} things worn\n  order: {} thefts, {} convictions\n",
             alive.len(),
             dwarves.len() - alive.len(),
             newcomers,
@@ -1275,6 +1409,12 @@ fn score(look: &Look, deepest: i32, founders: usize, mends: &Mends, slips: &Slip
             deepest,
             look.column("Workshop").len(),
             look.column("Room").len(),
+            // Rooms on a level below the first, by where the miners work
+            // (D-222); a Room's third word is its level, after its door.
+            look.column("Room")
+                .iter()
+                .filter(|(_, room)| room[2] != 0)
+                .count(),
             homes,
             look.column("Door").len(),
             look.column("Wall").len(),
@@ -1292,6 +1432,78 @@ fn score(look: &Look, deepest: i32, founders: usize, mends: &Mends, slips: &Slip
             thefts,
             convictions
         )
+}
+
+/// The supplies' line of `score` (D-235): the supplies marked and their
+/// levels; the water in the casks lying at them, and the dishes; what was
+/// set down at them and taken from them this session; and of the living
+/// below the first level, how many levels on average each is from water
+/// to drink, a pool or a cask, and from food, the surface's stores or a
+/// supply's dishes.
+fn supplies(look: &Look, alive: &[u32], stocks: &Stocks) -> String {
+    let supplies = look.supplies();
+    let stocked = look.stocked();
+    let water: u32 = stocked
+        .values()
+        .filter(|(cask, _)| *cask)
+        .map(|&(_, water)| water)
+        .sum();
+    let casks = stocked.values().filter(|(cask, _)| *cask).count();
+    let dishes = stocked.len() - casks;
+    // Where there is water worth drinking, and food.
+    let wet: Vec<i32> = look
+        .column("Pool")
+        .into_iter()
+        .chain(look.column("Offer").into_iter().filter(|(_, o)| o[0] == 1))
+        .map(|(slot, _)| slot)
+        .chain(stocked.iter().filter(|(_, c)| c.0).map(|(&slot, _)| slot))
+        .filter(|&slot| look.get("Water", slot).is_some_and(|w| w[0] >= 200))
+        .filter_map(|slot| look.tile(slot).map(|(_, _, z)| z))
+        .collect();
+    let fed: Vec<i32> = std::iter::once(0)
+        .chain(
+            stocked
+                .iter()
+                .filter(|(_, c)| !c.0)
+                .filter_map(|(&slot, _)| look.tile(slot).map(|(_, _, z)| z)),
+        )
+        .collect();
+    let below: Vec<i32> = alive
+        .iter()
+        .map(|&d| look.walker(d).2)
+        .filter(|&z| z != 0)
+        .collect();
+    let mean_from = |to: &[i32]| {
+        if below.is_empty() {
+            return "-".to_string();
+        }
+        let sum: u32 = below
+            .iter()
+            .map(|&z| to.iter().map(|&at| at.abs_diff(z)).min().unwrap_or(0))
+            .sum();
+        format!("{:.1}", f64::from(sum) / below.len() as f64)
+    };
+    let levels: Vec<String> = supplies.iter().map(|&(_, _, z)| z.to_string()).collect();
+    format!(
+        "  supplies: {} marked (levels {}); {} water in {} casks there, {} dishes; set down {} casks ({} water) and {} dishes, drunk {} water, taken {} dishes; the living below, {} of them, are on average {} levels from water, {} from food\n",
+        supplies.len(),
+        if levels.is_empty() {
+            "-".to_string()
+        } else {
+            levels.join(", ")
+        },
+        water,
+        casks,
+        dishes,
+        stocks.casks,
+        stocks.brought,
+        stocks.dishes,
+        stocks.drunk,
+        stocks.taken,
+        below.len(),
+        mean_from(&wet),
+        mean_from(&fed),
+    )
 }
 
 /// `raw COMPONENT SLOT`: a component's words on a slot, by its schema's
@@ -1326,8 +1538,30 @@ fn crimes(look: &Look) -> String {
 }
 
 /// The plan's marks (D-125, D-168, D-172), counted by kind and level.
-fn marks(look: &Look) -> String {
-    const KINDS: [&str; 7] = ["dig", "bed", "site", "pile", "well", "door", "wall"];
+fn marks(look: &Look, args: &[&str]) -> String {
+    const KINDS: [&str; 8] = [
+        "dig", "bed", "site", "pile", "well", "door", "wall", "supply",
+    ];
+    let name = |kind: u32| KINDS.get(kind as usize).copied().unwrap_or("?");
+    // With a level, each mark on it and where (iteration 11: which dig
+    // marks were left, and whether a miner could reach them).
+    if let Some(level) = args.first().and_then(|z| z.parse::<i32>().ok()) {
+        let mut out = String::new();
+        for (slot, m) in look.column("Mark") {
+            if let Some((x, y, z)) = look.tile(slot).filter(|&(_, _, z)| z == level) {
+                out.push_str(&format!(
+                    "  {} at {x},{y} L{z} (what {})\n",
+                    name(m[0]),
+                    m[1]
+                ));
+            }
+        }
+        return if out.is_empty() {
+            "  none\n".into()
+        } else {
+            out
+        };
+    }
     let mut counts: BTreeMap<(u32, i32), u32> = BTreeMap::new();
     for (slot, m) in look.column("Mark") {
         let z = look.tile(slot).map_or(0, |(_, _, z)| z);
@@ -1335,8 +1569,7 @@ fn marks(look: &Look) -> String {
     }
     let mut out = String::new();
     for ((kind, z), n) in counts {
-        let name = KINDS.get(kind as usize).copied().unwrap_or("?");
-        out.push_str(&format!("  {n} {name} on level {z}\n"));
+        out.push_str(&format!("  {n} {} on level {z}\n", name(kind)));
     }
     if out.is_empty() {
         out.push_str("  none\n");
@@ -1394,8 +1627,8 @@ fn find(look: &Look, kind: &str) -> String {
 }
 
 /// The session's counts saved beside a snapshot: the deepest level seen,
-/// the founders, the mends and the slips.
-type Counts = (i32, usize, Mends, Slips);
+/// the founders, the mends, the slips and the supplies' stocks.
+type Counts = (i32, usize, Mends, Slips, Stocks);
 
 /// A snapshot saved with `save`, and the session's counts beside it.
 fn load(file: &str) -> Result<(World, Counts), String> {
@@ -1410,14 +1643,40 @@ fn load(file: &str) -> Result<(World, Counts), String> {
         .split_whitespace()
         .filter_map(|word| word.parse().ok())
         .collect();
-    // The slips came later (D-217): a snapshot saved before has none.
+    // The slips came later (D-217), and the supplies' stocks (D-235): a
+    // snapshot saved before has none.
     let (deepest, founders, sharpened, mended, slipped, harm, last) = match *head.as_slice() {
         [deepest, founders, sharpened, mended] => (deepest, founders, sharpened, mended, 0, 0, 0),
-        [deepest, founders, sharpened, mended, slipped, harm, last] => {
-            (deepest, founders, sharpened, mended, slipped, harm, last)
-        }
+        [
+            deepest,
+            founders,
+            sharpened,
+            mended,
+            slipped,
+            harm,
+            last,
+            ..,
+        ] => (deepest, founders, sharpened, mended, slipped, harm, last),
         _ => return Err(format!("{file}.look: not the session's counts")),
     };
+    let stocked = |at: usize| {
+        head.get(at)
+            .map_or(0, |&count| u32::try_from(count).unwrap_or(u32::MAX))
+    };
+    let mut stocks = Stocks {
+        casks: stocked(7),
+        dishes: stocked(8),
+        brought: stocked(9),
+        drunk: stocked(10),
+        taken: stocked(11),
+        seen: BTreeMap::new(),
+    };
+    // What lies at the supplies now, as if seen last.
+    stocks.seen = Look {
+        world: &world,
+        words: &Words::load(),
+    }
+    .stocked();
     let done = lines
         .next()
         .unwrap_or_default()
@@ -1445,6 +1704,7 @@ fn load(file: &str) -> Result<(World, Counts), String> {
             usize::try_from(founders).unwrap_or(usize::MAX),
             mends,
             slips,
+            stocks,
         ),
     ))
 }
@@ -1466,6 +1726,7 @@ fn main() {
     let mut deepest: i32 = 0;
     let mut mends = Mends::default();
     let mut slips = Slips::default();
+    let mut stocks = Stocks::default();
     // The dwarves the colony began with; the rest came or were born.
     let mut founders = Look {
         world: &world,
@@ -1504,6 +1765,7 @@ fn main() {
                     };
                     mends.note(&look);
                     slips.note(&look);
+                    stocks.note(&look);
                 }
                 tick += ticks;
                 let look = Look {
@@ -1543,15 +1805,47 @@ fn main() {
                 tick / 1800,
                 tick / 30 % 60
             ),
+            // Plays N ticks timing each system, and lists where the time
+            // went, most first: what to speed up (the skill's pace).
+            "profile" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
+                let mut timings = Timings::default();
+                let began = std::time::Instant::now();
+                for _ in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut timings).expect("the colony runs");
+                }
+                let wall = began.elapsed();
+                tick += ticks;
+                let total: std::time::Duration = timings.ranked().iter().map(|r| r.1).sum();
+                let mut out = format!(
+                    "{ticks} ticks in {:.2}s, {:.0} ticks a second; systems' time {:.2}s\n",
+                    wall.as_secs_f64(),
+                    ticks as f64 / wall.as_secs_f64().max(1e-9),
+                    total.as_secs_f64()
+                );
+                for (name, took, runs) in timings.ranked().into_iter().take(25) {
+                    out.push_str(&format!(
+                        "  {name:<28} {:>8.3}s {:>5.1}% {runs:>8} runs\n",
+                        took.as_secs_f64(),
+                        100.0 * took.as_secs_f64() / total.as_secs_f64().max(1e-9)
+                    ));
+                }
+                out
+            }
             "save" => match args.first() {
                 Some(file) => {
                     let counts = format!(
-                        "{deepest} {founders} {} {} {} {} {}\n{}\n",
+                        "{deepest} {founders} {} {} {} {} {} {} {} {} {} {}\n{}\n",
                         mends.sharpened,
                         mends.mended,
                         slips.count,
                         slips.harm,
                         slips.last,
+                        stocks.casks,
+                        stocks.dishes,
+                        stocks.brought,
+                        stocks.drunk,
+                        stocks.taken,
                         mends
                             .done
                             .iter()
@@ -1570,8 +1864,9 @@ fn main() {
             },
             "load" => match args.first() {
                 Some(file) => match load(file) {
-                    Ok((loaded, (seen, born, counts, slipped))) => {
+                    Ok((loaded, (seen, born, counts, slipped, stock))) => {
                         world = loaded;
+                        stocks = stock;
                         tick = world.tick();
                         deepest = seen;
                         founders = born;
@@ -1597,10 +1892,10 @@ fn main() {
                     "rooms" => rooms(&look),
                     "colony" => colony(&look),
                     "crimes" => crimes(&look),
-                    "score" => score(&look, deepest, founders, &mends, &slips),
+                    "score" => score(&look, deepest, founders, &mends, &slips, &stocks),
                     "raw" => raw(&look, args),
                     "find" => find(&look, &args.join(" ")),
-                    "marks" => marks(&look),
+                    "marks" => marks(&look, args),
                     "made" => made(&look),
                     other => format!("unknown command {other}\n"),
                 }
