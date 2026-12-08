@@ -12,7 +12,11 @@ use std::sync::Arc;
 
 /// The ground and air of the frame being run, as the senses take it,
 /// worked out once (D-99).
-static SENSED: Shared<Terrain> = Shared::new();
+static SENSED: Shared<Arc<Terrain>> = Shared::new();
+
+/// The ground last sensed, and the words it was sensed from (D-240).
+static LAST_SENSED: std::sync::Mutex<Option<(Vec<u32>, Arc<Terrain>)>> =
+    std::sync::Mutex::new(None);
 
 /// A chunk's side, in tiles.
 pub const SIDE: i32 = 16;
@@ -184,11 +188,42 @@ impl Terrain {
         sizes: ColumnRef<'_>,
         air: ColumnRef<'_>,
     ) -> Arc<Self> {
-        SENSED.get(frame, || {
-            let mut terrain = Self::new(chunks, solids, tiles, sizes, &[], None);
-            terrain.refresh_air(air);
-            terrain
-        })
+        let sensed = SENSED.get(frame, || {
+            // All it is sensed from, word for word: the chunks, the air,
+            // and each solid thing's tile and size.
+            let mut from: Vec<u32> = Vec::new();
+            for column in [chunks, air] {
+                from.extend(u32::try_from(column.slots.len()));
+                from.extend_from_slice(column.slots);
+                from.extend_from_slice(column.values);
+            }
+            for &solid in solids {
+                for column in [tiles, sizes] {
+                    let value = column.get(solid).unwrap_or_default();
+                    from.extend(u32::try_from(value.len()));
+                    from.extend_from_slice(value);
+                }
+            }
+            let last = || {
+                LAST_SENSED
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+            };
+            let kept = last()
+                .as_ref()
+                .filter(|(of, _)| *of == from)
+                .map(|(_, kept)| Arc::clone(kept));
+            kept.unwrap_or_else(|| {
+                // Built outside the lock, so that worlds run side by side
+                // do not wait on each other.
+                let mut terrain = Self::new(chunks, solids, tiles, sizes, &[], None);
+                terrain.refresh_air(air);
+                let terrain = Arc::new(terrain);
+                *last() = Some((from, Arc::clone(&terrain)));
+                terrain
+            })
+        });
+        Arc::clone(&sensed)
     }
 
     /// The ground from the chunks, the solid things (`solids`, with their
@@ -673,6 +708,41 @@ mod tests {
         );
         let sizes = column(Size::WORDS as u32, &[]);
         Terrain::new(chunks.view(), &[5], tiles.view(), sizes.view(), &[6], None)
+    }
+
+    #[test]
+    fn the_ground_is_sensed_again_only_once_it_changes() {
+        let chunk = |rows: [u32; 16]| {
+            let mut words = Chunk::default().to_words();
+            words[ROWS..ROWS + 16].copy_from_slice(&rows);
+            words
+        };
+        let chunks = column(Chunk::WORDS as u32, &[(0, chunk([1; 16]))]);
+        let tiles = column(Tile::WORDS as u32, &[(5, Tile::at(8, 8).to_words())]);
+        let (sizes, air) = (
+            column(Size::WORDS as u32, &[]),
+            column(Air::WORDS as u32, &[]),
+        );
+        let sense = |frame, chunks: &SparseSet, tiles: &SparseSet| {
+            Terrain::sensed(
+                frame,
+                chunks.view(),
+                &[5],
+                tiles.view(),
+                sizes.view(),
+                air.view(),
+            )
+        };
+        // Frames far from any a world runs.
+        let first = sense(u64::MAX - 20, &chunks, &tiles);
+        let same = sense(u64::MAX - 21, &chunks, &tiles);
+        assert!(Arc::ptr_eq(&first, &same), "kept while it is the same");
+        let dug = column(Chunk::WORDS as u32, &[(0, chunk([0; 16]))]);
+        let after = sense(u64::MAX - 22, &dug, &tiles);
+        assert!(!after.rock((0, 0, 0)) && first.rock((0, 0, 0)));
+        let moved = column(Tile::WORDS as u32, &[(5, Tile::at(9, 8).to_words())]);
+        let shifted = sense(u64::MAX - 23, &dug, &moved);
+        assert!(shifted.open((8, 8, 0)) && !shifted.open((9, 8, 0)));
     }
 
     #[test]

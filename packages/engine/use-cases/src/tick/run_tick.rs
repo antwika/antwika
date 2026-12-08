@@ -156,11 +156,27 @@ fn timed_tick(
     // Each running system's copy of its columns; a merged component's
     // starts with the values that change nothing (D-71).
     let copying = Clock::now();
-    // Each copied side by side (D-136).
+    // Copied side by side (D-136), on as many threads as the words to
+    // copy pay for (D-240).
     let copies: Vec<(&ScheduledSystem, bool)> =
         schedule.systems.iter().zip(due.iter().copied()).collect();
-    let mut columns: Vec<Vec<(u32, SparseSet)>> =
-        cores::side_by_side(&copies, 1, |&(scheduled, due)| {
+    let words: usize = copies
+        .iter()
+        .filter(|&&(_, due)| due)
+        .flat_map(|(scheduled, _)| &scheduled.writes)
+        .filter_map(|&id| world.set(id))
+        .map(|set| {
+            let view = set.view();
+            view.slots
+                .len()
+                .saturating_add(view.values.len())
+                .saturating_add(view.sparse.len())
+        })
+        .fold(0, usize::saturating_add);
+    let mut columns: Vec<Vec<(u32, SparseSet)>> = cores::side_by_side(
+        &copies,
+        copy_chunk(copies.len(), words),
+        |&(scheduled, due)| {
             if !due {
                 return Vec::new();
             }
@@ -174,7 +190,8 @@ fn timed_tick(
                     Some((id, set))
                 })
                 .collect()
-        });
+        },
+    );
     since(timings, "(copy)", copying);
     let running = Clock::now();
     let results: Vec<Result<Vec<Command>, TickError>> = {
@@ -585,6 +602,19 @@ fn split<'a>(
     chunks
 }
 
+/// The words a thread copying written columns must copy for starting it
+/// to pay (D-240). Starting one costs 20 to 30 µs, and copying is bound
+/// by memory more than by threads: the colony's 700,000 words a tick took
+/// 0.14 ms on one thread, 0.15 on two, and 0.19 a system to a thread.
+const COPY_WORDS_A_THREAD: usize = 500_000;
+
+/// How many of `systems` systems' columns, `words` words in all, a thread
+/// copies at a time: as many threads as the words pay for, at least one.
+fn copy_chunk(systems: usize, words: usize) -> usize {
+    let threads = (words / COPY_WORDS_A_THREAD).clamp(1, systems.max(1));
+    systems.div_ceil(threads).max(1)
+}
+
 /// The threads a system may split into: as many as the machine has
 /// cores, or as it says; one on the web.
 fn thread_budget(threads: Threads) -> usize {
@@ -598,4 +628,17 @@ fn thread_budget(threads: Threads) -> usize {
 
 fn index(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
+}
+
+#[cfg(test)]
+mod copying {
+    use super::*;
+
+    #[test]
+    fn written_columns_are_copied_on_as_many_threads_as_their_words_pay_for() {
+        assert_eq!(copy_chunk(29, 700_000), 29, "the colony's, on one thread");
+        assert_eq!(copy_chunk(29, 5 * COPY_WORDS_A_THREAD), 6, "five threads");
+        assert_eq!(copy_chunk(4, 100 * COPY_WORDS_A_THREAD), 1, "a thread each");
+        assert_eq!(copy_chunk(0, 0), 1);
+    }
 }

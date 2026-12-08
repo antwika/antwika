@@ -3,16 +3,19 @@
 
 use super::*;
 
+mod book;
 mod choice;
 mod ground;
 mod memory;
 mod supply;
+pub(crate) use book::*;
 pub(crate) use choice::*;
 pub(crate) use ground::*;
 pub(crate) use memory::*;
 pub(crate) use supply::*;
 // A mind's `known`, not the chronicle's.
 use memory::known;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// The tasks kernel.
 pub struct Tasks;
@@ -198,8 +201,95 @@ enum Piece {
 /// Where a builder fetches blocks from: a stack, and its tile.
 type Source = (u32, (i32, i32));
 
-/// The view `think` and `tasks` share, a frame at a time.
-static VIEW: antwika_abi::kernel::Shared<View> = antwika_abi::kernel::Shared::new();
+/// What `think` and `tasks` work out alike from a frame's frozen world
+/// with the same settings (D-133, D-240): each piece worked out once, by
+/// the first of them to ask for it, while the other works out another
+/// or waits for it. Neither changes a column before it has all it asks.
+#[derive(Default)]
+pub(crate) struct Common {
+    view: OnceLock<View>,
+    policies: OnceLock<Vec<Policy>>,
+    /// Chests lying loose, and the rooms with who lives in each.
+    rooms: OnceLock<Rooms>,
+    offered: OnceLock<BTreeMap<u32, Vec<(u32, Spot)>>>,
+    /// The ground of every level, and the levels with rock left.
+    ground: OnceLock<(Levels, BTreeSet<i32>)>,
+    /// What any recipe takes, and the first workshop built taking each.
+    taken: OnceLock<(BTreeSet<u32>, BTreeMap<u32, u32>)>,
+    loads: OnceLock<Vec<(u32, Spot, u32)>>,
+    work: OnceLock<Work>,
+    /// The decor lying loose on each level, each with its beauty, and
+    /// where (D-137).
+    decor: OnceLock<DecorOn>,
+    /// The levels reached, and on each the regions beside rock a miner
+    /// may dig.
+    reach: OnceLock<Reach>,
+}
+
+/// The decor lying loose on each level: its beauty, the thing, and where.
+type DecorOn = BTreeMap<i32, Vec<(u32, u32, (i32, i32))>>;
+
+/// The levels reached, and on each the regions beside rock a miner may
+/// dig (D-126, D-150).
+type Reach = (BTreeSet<i32>, BTreeMap<i32, BTreeSet<u32>>);
+
+/// Chests and cabinets lying loose: each, where, whose, whether it has
+/// room; and each room with who lives in it (D-167, D-168).
+type Rooms = (
+    Vec<(u32, Spot, Option<u32>, bool)>,
+    Vec<(Room, Option<u32>)>,
+);
+
+/// The recipes as every dwarf weighs them alike (D-137), worked out once
+/// a frame (D-240).
+#[derive(Default)]
+pub(crate) struct Work {
+    in_store: BTreeMap<(u32, u32), u32>,
+    /// What the stores hold of each kind, all told.
+    stored: BTreeMap<u32, u32>,
+    /// As many of each kind as a recipe worth working takes, and what
+    /// those recipes make (D-137).
+    need: BTreeMap<u32, u32>,
+    made_now: BTreeSet<u32>,
+    /// The recipes taking apart a thing of a kind no dwarf's work wants
+    /// nor makes, the colony keeps past its most of (D-163), in order.
+    spare_apart: Vec<usize>,
+    /// What the colony can come by that there is or could be made from
+    /// what there is (D-172, D-180), in order.
+    handy: Vec<u32>,
+    lying_about: BTreeMap<u32, u32>,
+    have_there: BTreeMap<u32, u32>,
+    made_in: BTreeMap<u32, u32>,
+    /// Whether each recipe is kept for what wants it (D-137).
+    kept: Vec<bool>,
+    pick_recipes: Vec<(usize, u32)>,
+    tool_recipes: Vec<(usize, Tool)>,
+    worth_all: (BTreeSet<usize>, BTreeSet<u32>),
+    alone: BTreeSet<usize>,
+    held_for_work: BTreeMap<u32, u32>,
+    calls: BTreeMap<u32, (u32, u32)>,
+    logs_had: u32,
+}
+
+/// What `think` and `tasks` share, a frame at a time, by the settings
+/// the shared pieces read.
+static COMMON: antwika_abi::kernel::Shared<Mutex<Vec<Kept>>> = antwika_abi::kernel::Shared::new();
+
+/// The pieces shared, by the settings they were worked out with.
+type Kept = (Vec<i64>, Arc<Common>);
+
+/// The pieces shared in `frame` by the systems whose settings come to
+/// `key` (D-240): a system with other settings works out its own.
+pub(crate) fn shared_by(frame: u64, key: Vec<i64>) -> Arc<Common> {
+    let kept = COMMON.get(frame, || Mutex::new(Vec::new()));
+    let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((_, found)) = kept.iter().find(|(of, _)| *of == key) {
+        return Arc::clone(found);
+    }
+    let made = Arc::new(Common::default());
+    kept.push((key, Arc::clone(&made)));
+    made
+}
 
 /// The ground `think` and `tasks` keep between ticks, for each world.
 static GROUNDS: antwika_abi::kernel::Memo<Grounds> = antwika_abi::kernel::Memo::new();
@@ -401,8 +491,8 @@ impl CpuKernel for Think {
 /// besides, a thing to pour or a walker to step warily that has no say
 /// of it yet (D-219, D-220).
 #[allow(clippy::too_many_lines)]
-fn mind(
-    info: Info<'_>,
+fn mind<'a>(
+    info: Info<'a>,
     columns: Columns<'_, '_>,
     mut intents: Option<&mut WriteColumn<'_>>,
 ) -> Result<Vec<PluginCommand>, u32> {
@@ -435,47 +525,63 @@ fn mind(
         // How much a dwarf must care before it wants a mop while water
         // lies on the floor (D-219).
         let tidy = u32::try_from(knob("tidy", TIDY.into())).unwrap_or(TIDY);
+        // What `think` and `tasks` share this frame, by the settings the
+        // shared pieces read: the ground's size, and the trader's prices
+        // a recipe's worth asks (D-240).
+        let common = shared_by(
+            frame,
+            vec![
+                width.into(),
+                height.into(),
+                knob("glut", GLUT.into()),
+                knob("purse", TRADER_PURSE.into()),
+            ],
+        );
         // The minds' rules and habits, and the settings they read (D-117).
         // Each species' mind, of its own senses, rules and habits
         // (D-157).
-        let senses_all: Vec<Sense> = entries(reading.sense)
-            .map(|(_, words)| Sense::read(words))
-            .collect();
-        let rules_all: Vec<Rule> = entries(reading.rule)
-            .map(|(_, words)| Rule::read(words))
-            .collect();
-        let habits_all: Vec<Habit> = entries(reading.habit)
-            .map(|(_, words)| Habit::read(words))
-            .collect();
-        let branches_all: Vec<Branch> = entries(reading.branch)
-            .map(|(_, words)| Branch::read(words))
-            .collect();
-        let ops_all: Vec<Op> = entries(reading.op)
-            .map(|(_, words)| Op::read(words))
-            .collect();
-        let policies: Vec<Policy> = (0..u32::try_from(words::species::NAMES.len()).unwrap_or(0))
-            .map(|species| {
-                Policy::new(
-                    senses_all
-                        .iter()
-                        .filter(|it| it.species == species)
-                        .copied()
-                        .collect(),
-                    rules_all
-                        .iter()
-                        .filter(|it| it.species == species)
-                        .copied()
-                        .collect(),
-                    habits_all
-                        .iter()
-                        .filter(|it| it.species == species)
-                        .copied()
-                        .collect(),
-                    branches_all.clone(),
-                    ops_all.clone(),
-                )
+        let policies = || {
+            common.policies.get_or_init(|| {
+                let senses_all: Vec<Sense> = entries(reading.sense)
+                    .map(|(_, words)| Sense::read(words))
+                    .collect();
+                let rules_all: Vec<Rule> = entries(reading.rule)
+                    .map(|(_, words)| Rule::read(words))
+                    .collect();
+                let habits_all: Vec<Habit> = entries(reading.habit)
+                    .map(|(_, words)| Habit::read(words))
+                    .collect();
+                let branches_all: Vec<Branch> = entries(reading.branch)
+                    .map(|(_, words)| Branch::read(words))
+                    .collect();
+                let ops_all: Vec<Op> = entries(reading.op)
+                    .map(|(_, words)| Op::read(words))
+                    .collect();
+                (0..u32::try_from(words::species::NAMES.len()).unwrap_or(0))
+                    .map(|species| {
+                        Policy::new(
+                            senses_all
+                                .iter()
+                                .filter(|it| it.species == species)
+                                .copied()
+                                .collect(),
+                            rules_all
+                                .iter()
+                                .filter(|it| it.species == species)
+                                .copied()
+                                .collect(),
+                            habits_all
+                                .iter()
+                                .filter(|it| it.species == species)
+                                .copied()
+                                .collect(),
+                            branches_all.clone(),
+                            ops_all.clone(),
+                        )
+                    })
+                    .collect()
             })
-            .collect();
+        };
         // The mind of the body in `slot`: its species', a dwarf's without
         // one; a species with no mind, none.
         let policy_of = |slot: u32| {
@@ -485,7 +591,7 @@ fn mind(
                 .map_or(0, |words| Species::read(words).number);
             usize::try_from(species)
                 .ok()
-                .and_then(|at| policies.get(at))
+                .and_then(|at| policies().get(at))
         };
         let urges = Urges::of(knob);
         let settings: Settings = [
@@ -542,11 +648,8 @@ fn mind(
         // that mend, which a dwarf weighs only for what it carries worn
         // (D-142), and those that take a thing apart, only for a thing
         // the colony has no more use for (D-163).
-        let (taking, recipes): (Vec<Recipe>, Vec<Recipe>) = entries(reading.recipe)
-            .map(|(_, words)| Recipe::read(words))
-            .partition(|recipe| recipe.apart);
-        let (recipes, mending): (Vec<Recipe>, Vec<Recipe>) =
-            recipes.into_iter().partition(|recipe| !recipe.mends);
+        let book = book(lineage, reading.recipe);
+        let (taking, recipes, mending) = (&book.taking, &book.recipes, &book.mending);
         let containers = reading.container;
         let workshops: BTreeMap<u32, (u32, (i32, i32))> = tiles_of(reading.workshop.slots, tiles)
             .into_iter()
@@ -584,49 +687,57 @@ fn mind(
             .unwrap_or_default();
         // Chests and cabinets lying loose, not the coffer (D-167): each,
         // where, on which level, whose it is, and whether it has room.
-        let chests: Vec<(u32, Spot, Option<u32>, bool)> = stacks
-            .slots
-            .iter()
-            .copied()
-            .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
-            .filter(|&item| reading.coffer.get(item).is_none() && !catalogue.is(item, PURSE))
-            .filter(|&item| {
-                catalogue
-                    .entity(catalogue.kind(item).unwrap_or(u32::MAX))
-                    .is_some_and(|kind| reading.holds.get(kind).is_some())
+        let rooms = || {
+            common.rooms.get_or_init(|| {
+                let chests: Vec<(u32, Spot, Option<u32>, bool)> = stacks
+                    .slots
+                    .iter()
+                    .copied()
+                    .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+                    .filter(|&item| {
+                        reading.coffer.get(item).is_none() && !catalogue.is(item, PURSE)
+                    })
+                    .filter(|&item| {
+                        catalogue
+                            .entity(catalogue.kind(item).unwrap_or(u32::MAX))
+                            .is_some_and(|kind| reading.holds.get(kind).is_some())
+                    })
+                    .filter_map(|item| {
+                        let tile = Tile::read(tiles.get(item)?);
+                        let room = containers.get(item).is_some_and(|words| {
+                            count(&links.inside(item)) < Container::read(words).capacity
+                        });
+                        let owner = reading
+                            .owner
+                            .get(item)
+                            .map(|words| Owner::read(words).by.slot);
+                        Some((item, (tile.x, tile.y, tile.z), owner, room))
+                    })
+                    .collect();
+                // The rooms there are (D-168), and who lives in each, if anyone:
+                // who rents it, or else whose it is (D-169).
+                let homes: Vec<(Room, Option<u32>)> = entries(reading.room)
+                    .map(|(_, words)| Room::read(words))
+                    .map(|room| {
+                        let door = room.door.slot;
+                        let tenant = reading
+                            .lease
+                            .get(door)
+                            .map(|words| Lease::read(words).tenant.slot);
+                        let owner = reading
+                            .owner
+                            .get(door)
+                            .map(|words| Owner::read(words).by.slot);
+                        (room, tenant.or(owner))
+                    })
+                    .collect();
+                (chests, homes)
             })
-            .filter_map(|item| {
-                let tile = Tile::read(tiles.get(item)?);
-                let room = containers.get(item).is_some_and(|words| {
-                    count(&links.inside(item)) < Container::read(words).capacity
-                });
-                let owner = reading
-                    .owner
-                    .get(item)
-                    .map(|words| Owner::read(words).by.slot);
-                Some((item, (tile.x, tile.y, tile.z), owner, room))
-            })
-            .collect();
-        // The rooms there are (D-168), and who lives in each, if anyone:
-        // who rents it, or else whose it is (D-169).
-        let homes: Vec<(Room, Option<u32>)> = entries(reading.room)
-            .map(|(_, words)| Room::read(words))
-            .map(|room| {
-                let door = room.door.slot;
-                let tenant = reading
-                    .lease
-                    .get(door)
-                    .map(|words| Lease::read(words).tenant.slot);
-                let owner = reading
-                    .owner
-                    .get(door)
-                    .map(|words| Owner::read(words).by.slot);
-                (room, tenant.or(owner))
-            })
-            .collect();
+        };
         // Who lives in the room `(x, y, z)` is in, if any does.
         let occupant_at = |(x, y, z): Spot| {
-            homes
+            rooms()
+                .1
                 .iter()
                 .find(|(room, _)| {
                     room.z == z
@@ -768,191 +879,181 @@ fn mind(
         // What a kind does, by its entity in the catalogue: what one thing
         // of it fetches, how it cheers, and whether it is a bed (D-120 to
         // D-122).
-        let does = |column: ColumnRef<'_>, kind: u32| {
-            catalogue
-                .entity(kind)
-                .and_then(|slot| column.get(slot))
-                .map(<[u32]>::to_vec)
+        let does = |column: ColumnRef<'a>, kind: u32| -> Option<&'a [u32]> {
+            catalogue.entity(kind).and_then(|slot| column.get(slot))
         };
         let coins_for =
-            |kind: u32| does(reading.worth, kind).map_or(0, |words| Worth::read(&words).coins);
+            |kind: u32| does(reading.worth, kind).map_or(0, |words| Worth::read(words).coins);
         let cheer =
-            |kind: u32| does(reading.cheer, kind).map_or(0, |words| Cheer::read(&words).amount);
+            |kind: u32| does(reading.cheer, kind).map_or(0, |words| Cheer::read(words).amount);
         let is_bed = |kind: u32| does(beds, kind).is_some();
         let bed_thing = |item: u32| catalogue.kind(item).is_some_and(is_bed);
         // What is offered (D-161): each thing with an Offer, and each
         // thing lying loose of a kind whose entity has one, by the set of
         // places it is one of, with where it is.
-        let mut offered: BTreeMap<u32, Vec<(u32, Spot)>> = BTreeMap::new();
         let at = |slot: u32| {
             let tile = Tile::read(tiles.get(slot)?);
             Some((tile.x, tile.y, tile.z))
         };
-        for (slot, words) in entries(reading.offer) {
-            if let Some(spot) = at(slot) {
+        let offered = || {
+            common.offered.get_or_init(|| {
+                let mut offered: BTreeMap<u32, Vec<(u32, Spot)>> = BTreeMap::new();
+                for (slot, words) in entries(reading.offer) {
+                    if let Some(spot) = at(slot) {
+                        offered
+                            .entry(Offer::read(words).set)
+                            .or_default()
+                            .push((slot, spot));
+                    }
+                }
+                for &item in stacks.slots {
+                    let set = catalogue
+                        .kind(item)
+                        .and_then(|kind| does(reading.offer, kind))
+                        .map(|words| Offer::read(words).set);
+                    let loose = links.of(item).is_some_and(|link| link.how == LOOSE);
+                    if let Some((set, spot)) = set.filter(|_| loose).zip(at(item)) {
+                        offered.entry(set).or_default().push((item, spot));
+                    }
+                }
                 offered
-                    .entry(Offer::read(words).set)
-                    .or_default()
-                    .push((slot, spot));
-            }
-        }
-        for &item in stacks.slots {
-            let set = catalogue
-                .kind(item)
-                .and_then(|kind| does(reading.offer, kind))
-                .map(|words| Offer::read(&words).set);
-            let loose = links.of(item).is_some_and(|link| link.how == LOOSE);
-            if let Some((set, spot)) = set.filter(|_| loose).zip(at(item)) {
-                offered.entry(set).or_default().push((item, spot));
-            }
-        }
-        // What may be drunk from: the pools, and the casks lying loose
-        // (D-235).
-        let drunk_from: Vec<(u32, Spot)> = offered.get(&places::POOLS).cloned().unwrap_or_default();
+            })
+        };
         // What every dwarf's mind works out alike from the frozen world,
         // once a frame for `think`, all its chunks, and `tasks` (D-133).
-        let view = VIEW.get(frame, || {
-            let beds = || {
-                // The colony's beds: those it was built with, and those set
-                // down on the first level (D-122).
-                let mut bed_at = tiles_of(beds.slots, tiles);
-                bed_at.extend(
-                    stacks
-                        .slots
-                        .iter()
-                        .copied()
-                        .filter(|&item| {
-                            bed_thing(item) && links.of(item).is_some_and(|link| link.how == LOOSE)
-                        })
-                        .filter_map(|item| {
-                            let tile = Tile::read(tiles.get(item)?);
-                            (tile.z == 0).then_some((item, (tile.x, tile.y)))
-                        }),
-                );
-                let beds_made = stacks.slots.iter().filter(|&&item| bed_thing(item)).count();
-                let all_beds = tiles_of(beds.slots, tiles).len().saturating_add(beds_made);
-                Piece::Beds(bed_at, all_beds)
-            };
-            // What each dwarf heard said lately, and whose cries for help
-            // (D-92).
-            let called = || {
-                let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-                Piece::Called(
-                    heards
-                        .values
-                        .chunks(Heard::WORDS)
-                        .map(Heard::read)
-                        .filter(|heard| {
-                            heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED
-                        })
-                        .map(|heard| (heard.who.slot, heard.speaker.slot))
-                        .collect(),
-                )
-            };
-            // What each dwarf remembers, by who remembers it (D-78).
-            let minds = || {
-                let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
-                for words in memories.values.chunks(Recall::WORDS) {
-                    let memory = Recall::read(words);
-                    minds.entry(memory.who.slot).or_default().push(memory);
-                }
-                Piece::Minds(minds)
-            };
-            // What each feels for each other, as `feel` left it (D-82).
-            let bonds = || {
-                Piece::Bonds(
-                    regards
-                        .values
-                        .chunks(Regard::WORDS)
-                        .map(Regard::read)
-                        .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
-                        .collect(),
-                )
-            };
-            // Every thing lying loose, where, and its kind.
-            let loose = || {
-                Piece::Loose(
-                    stacks
-                        .slots
-                        .iter()
-                        .copied()
-                        .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
-                        .filter_map(|item| {
-                            let tile = Tile::read(tiles.get(item)?);
-                            Some((item, (tile.x, tile.y, tile.z), catalogue.kind(item)?))
-                        })
-                        .collect(),
-                )
-            };
-            // What each heard offered and wanted lately (D-139).
-            let deals = || {
-                let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-                let mut heard: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
-                let mut wanted = BTreeSet::new();
-                let recent = heards
-                    .values
-                    .chunks(Heard::WORDS)
-                    .map(Heard::read)
-                    .filter(|heard| {
-                        (heard.topic == OFFER || heard.topic == WANT)
-                            && now.wrapping_sub(heard.said) <= DEAL_HEARD
+        let view = || {
+            common.view.get_or_init(|| {
+                let beds = || {
+                    // The colony's beds: those it was built with, and those set
+                    // down on the first level (D-122).
+                    let mut bed_at = tiles_of(beds.slots, tiles);
+                    bed_at.extend(
+                        stacks
+                            .slots
+                            .iter()
+                            .copied()
+                            .filter(|&item| {
+                                bed_thing(item)
+                                    && links.of(item).is_some_and(|link| link.how == LOOSE)
+                            })
+                            .filter_map(|item| {
+                                let tile = Tile::read(tiles.get(item)?);
+                                (tile.z == 0).then_some((item, (tile.x, tile.y)))
+                            }),
+                    );
+                    let beds_made = stacks.slots.iter().filter(|&&item| bed_thing(item)).count();
+                    let all_beds = tiles_of(beds.slots, tiles).len().saturating_add(beds_made);
+                    Piece::Beds(bed_at, all_beds)
+                };
+                // What each dwarf heard said lately, and whose cries for help
+                // (D-92).
+                let called = || {
+                    let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                    Piece::Called(
+                        heards
+                            .values
+                            .chunks(Heard::WORDS)
+                            .map(Heard::read)
+                            .filter(|heard| {
+                                heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED
+                            })
+                            .map(|heard| (heard.who.slot, heard.speaker.slot))
+                            .collect(),
+                    )
+                };
+                // What each dwarf remembers, by who remembers it (D-78).
+                let minds = || {
+                    let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
+                    for words in memories.values.chunks(Recall::WORDS) {
+                        let memory = Recall::read(words);
+                        minds.entry(memory.who.slot).or_default().push(memory);
+                    }
+                    Piece::Minds(minds)
+                };
+                // What each feels for each other, as `feel` left it (D-82).
+                let bonds = || {
+                    Piece::Bonds(
+                        regards
+                            .values
+                            .chunks(Regard::WORDS)
+                            .map(Regard::read)
+                            .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
+                            .collect(),
+                    )
+                };
+                // Every thing lying loose, where, and its kind.
+                let loose = || {
+                    Piece::Loose(
+                        stacks
+                            .slots
+                            .iter()
+                            .copied()
+                            .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+                            .filter_map(|item| {
+                                let tile = Tile::read(tiles.get(item)?);
+                                Some((item, (tile.x, tile.y, tile.z), catalogue.kind(item)?))
+                            })
+                            .collect(),
+                    )
+                };
+                // What each heard offered and wanted lately (D-139).
+                let deals = || {
+                    let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                    let mut heard: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
+                    let mut wanted = BTreeSet::new();
+                    let recent =
+                        heards
+                            .values
+                            .chunks(Heard::WORDS)
+                            .map(Heard::read)
+                            .filter(|heard| {
+                                (heard.topic == OFFER || heard.topic == WANT)
+                                    && now.wrapping_sub(heard.said) <= DEAL_HEARD
+                            });
+                    for one in recent {
+                        if one.topic == WANT {
+                            wanted.extend(
+                                reading
+                                    .kind
+                                    .get(one.about.slot)
+                                    .map(|words| Kind::read(words).number),
+                            );
+                        }
+                        heard.entry(one.who.slot).or_default().push(one);
+                    }
+                    Piece::Deals(heard, wanted)
+                };
+                // Each piece in turn, on one thread (D-239): side by side
+                // (D-136), starting the threads cost more than the pieces.
+                let pieces =
+                    antwika_domain::cores::side_by_side(&[0_u8, 1, 2, 3, 4, 5], 6, |&piece| {
+                        match piece {
+                            0 => beds(),
+                            1 => called(),
+                            2 => minds(),
+                            3 => bonds(),
+                            4 => deals(),
+                            _ => loose(),
+                        }
                     });
-                for one in recent {
-                    if one.topic == WANT {
-                        wanted.extend(
-                            reading
-                                .kind
-                                .get(one.about.slot)
-                                .map(|words| Kind::read(words).number),
-                        );
-                    }
-                    heard.entry(one.who.slot).or_default().push(one);
-                }
-                Piece::Deals(heard, wanted)
-            };
-            // Each piece in turn, on one thread (D-239): side by side
-            // (D-136), starting the threads cost more than the pieces.
-            let pieces =
-                antwika_domain::cores::side_by_side(
-                    &[0_u8, 1, 2, 3, 4, 5],
-                    6,
-                    |&piece| match piece {
-                        0 => beds(),
-                        1 => called(),
-                        2 => minds(),
-                        3 => bonds(),
-                        4 => deals(),
-                        _ => loose(),
-                    },
-                );
-            let mut view = View::default();
-            for piece in pieces {
-                match piece {
-                    Piece::Beds(bed_at, all_beds) => {
-                        (view.bed_at, view.all_beds) = (bed_at, all_beds)
-                    }
-                    Piece::Called(called) => view.called = called,
-                    Piece::Minds(minds) => view.minds = minds,
-                    Piece::Bonds(bonds) => view.bonds = bonds,
-                    Piece::Loose(loose) => view.loose = loose,
-                    Piece::Deals(deals, wanted) => {
-                        (view.deals, view.wanted_aloud) = (deals, wanted)
+                let mut view = View::default();
+                for piece in pieces {
+                    match piece {
+                        Piece::Beds(bed_at, all_beds) => {
+                            (view.bed_at, view.all_beds) = (bed_at, all_beds)
+                        }
+                        Piece::Called(called) => view.called = called,
+                        Piece::Minds(minds) => view.minds = minds,
+                        Piece::Bonds(bonds) => view.bonds = bonds,
+                        Piece::Loose(loose) => view.loose = loose,
+                        Piece::Deals(deals, wanted) => {
+                            (view.deals, view.wanted_aloud) = (deals, wanted)
+                        }
                     }
                 }
-            }
-            view
-        });
-        let View {
-            loose: _,
-            deals: _,
-            wanted_aloud: _,
-            bed_at,
-            all_beds,
-            called,
-            minds,
-            bonds,
-        } = &*view;
-        let all_beds = *all_beds;
+                view
+            })
+        };
         let stall = tiles_of(markets.slots, tiles)
             .into_iter()
             .next()
@@ -1128,129 +1229,130 @@ fn mind(
             air: TileMap::new(width, height),
             order: TileMap::new(width, height),
         };
-        // The ground of every level and its regions, each kept between
-        // ticks while what it is made of is as it was (D-133): its chunks,
-        // lodes, air and solid things, by level, so that mining a tile
-        // works out its level again, not every level of the earth (D-150).
-        let solid_at: Vec<Spot> = solids
-            .slots
-            .iter()
-            .filter_map(|&slot| place_of(slot))
-            .collect();
-        // Whatever it is made of unchanged since the last tick worked out,
-        // every level is as it was, without sorting it by level (D-239).
-        let made_now = [chunks, lodes, reading.air];
-        let unchanged = GROUNDS.with(lineage, |kept| {
-            kept.last
-                .as_ref()
-                .filter(|last| last.same(&made_now, &solid_at))
-                .map(|last| last.levels.clone())
-        });
-        let kept = if let Some(levels) = unchanged {
-            levels
-        } else {
-            let mut made_of: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
-            made_of.insert(0, Vec::new());
-            for column in [chunks, lodes, reading.air] {
-                for (slot, words) in entries(column) {
-                    let z = words.get(2).copied().unwrap_or(0).cast_signed();
-                    let made = made_of.entry(z).or_default();
-                    made.push(slot);
-                    made.extend_from_slice(words);
-                }
-            }
-            for &(x, y, z) in &solid_at {
-                made_of
-                    .entry(z)
-                    .or_default()
-                    .extend([x, y].map(i32::cast_unsigned));
-            }
-            // Looked up, and built if need be, outside the memo's lock, so
-            // that worlds run side by side do not wait on each other.
-            let (mut kept_ground, mut kept_regions): Levels = (BTreeMap::new(), BTreeMap::new());
-            GROUNDS.with(lineage, |kept| {
-                for (z, level) in &kept.levels {
-                    if made_of.get(z) == Some(&level.made_of) {
-                        kept_ground.insert(*z, std::sync::Arc::clone(&level.ground));
-                        kept_regions.insert(*z, std::sync::Arc::clone(&level.regions));
-                    }
-                }
-            });
-            let stale: Vec<i32> = made_of
-                .keys()
-                .copied()
-                .filter(|z| !kept_ground.contains_key(z))
-                .collect();
-            if !stale.is_empty() {
-                let mut built: BTreeMap<i32, Ground> =
-                    stale.iter().map(|&z| (z, new_ground())).collect();
-                let of_stale = |column| on_levels(column, &stale);
-                for (slot, (x, y, z)) in bits_in(of_stale(chunks), 4) {
-                    let level = built.entry(z).or_insert_with(new_ground);
-                    level.order.insert((x, y), level.rock.len());
-                    level.rock.push((slot, (x, y)));
-                    level.grid.set_blocked((x, y), true);
-                }
-                for (_, (x, y, z)) in bits_in(of_stale(lodes), 3) {
-                    built.entry(z).or_insert_with(new_ground).ore.mark((x, y));
-                }
-                for (_, (x, y, z)) in bits_in(of_stale(reading.air), 3) {
-                    let level = built.entry(z).or_insert_with(new_ground);
-                    level.air.mark((x, y));
-                    level.grid.set_blocked((x, y), true);
-                }
-                for &(x, y, z) in &solid_at {
-                    if let Some(level) = built.get_mut(&z) {
-                        level.grid.set_blocked((x, y), true);
-                    }
-                }
-                for (z, level) in built {
-                    kept_regions.insert(z, std::sync::Arc::new(level.grid.regions()));
-                    kept_ground.insert(z, std::sync::Arc::new(level));
-                }
-                GROUNDS.with(lineage, |kept| {
-                    kept.levels = std::mem::take(&mut made_of)
-                        .into_iter()
-                        .filter_map(|(z, made_of)| {
-                            Some((
-                                z,
-                                KeptLevel {
-                                    made_of,
-                                    ground: std::sync::Arc::clone(kept_ground.get(&z)?),
-                                    regions: std::sync::Arc::clone(kept_regions.get(&z)?),
-                                },
-                            ))
-                        })
-                        .collect();
+        let ground = || {
+            common.ground.get_or_init(|| {
+                // The ground of every level and its regions, each kept between
+                // ticks while what it is made of is as it was (D-133): its chunks,
+                // lodes, air and solid things, by level, so that mining a tile
+                // works out its level again, not every level of the earth (D-150).
+                let solid_at: Vec<Spot> = solids
+                    .slots
+                    .iter()
+                    .filter_map(|&slot| place_of(slot))
+                    .collect();
+                // Whatever it is made of unchanged since the last tick worked out,
+                // every level is as it was, without sorting it by level (D-239).
+                let made_now = [chunks, lodes, reading.air];
+                let unchanged = GROUNDS.with(lineage, |kept| {
+                    kept.last
+                        .as_ref()
+                        .filter(|last| last.same(&made_now, &solid_at))
+                        .map(|last| last.levels.clone())
                 });
-            }
-            let levels: Levels = (kept_ground, kept_regions);
-            GROUNDS.with(lineage, |kept| {
-                kept.last = Some(LastGround::of(&made_now, solid_at.clone(), levels.clone()));
-            });
-            levels
-        };
-        let (ground, ground_regions) = (&kept.0, &kept.1);
-        // The ground of a level with none: rock everywhere.
-        let no_ground = new_ground();
-        // Where one coming up a stair arrives on the surface (D-184).
-        let surface_regions = ground_regions.get(&0);
-        let tops =
-            surface_regions.map_or_else(BTreeSet::new, |regions| stair_regions(regions, &stairs));
-        let up_to =
-            |at: (i32, i32)| surface_regions.is_none_or(|regions| up_to(regions, &tops, at));
-        // Whether a level has rock left to mine, inside the border.
-        // Worked out once a run, not once a dwarf (D-135).
-        let rock_levels: BTreeSet<i32> = ground
-            .iter()
-            .filter(|(_, level)| {
-                level.rock.iter().any(|&(_, (x, y))| {
-                    x > 0 && y > 0 && x < width.saturating_sub(1) && y < height.saturating_sub(1)
-                })
+                let kept = if let Some(levels) = unchanged {
+                    levels
+                } else {
+                    let mut made_of: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
+                    made_of.insert(0, Vec::new());
+                    for column in [chunks, lodes, reading.air] {
+                        for (slot, words) in entries(column) {
+                            let z = words.get(2).copied().unwrap_or(0).cast_signed();
+                            let made = made_of.entry(z).or_default();
+                            made.push(slot);
+                            made.extend_from_slice(words);
+                        }
+                    }
+                    for &(x, y, z) in &solid_at {
+                        made_of
+                            .entry(z)
+                            .or_default()
+                            .extend([x, y].map(i32::cast_unsigned));
+                    }
+                    // Looked up, and built if need be, outside the memo's lock, so
+                    // that worlds run side by side do not wait on each other.
+                    let (mut kept_ground, mut kept_regions): Levels =
+                        (BTreeMap::new(), BTreeMap::new());
+                    GROUNDS.with(lineage, |kept| {
+                        for (z, level) in &kept.levels {
+                            if made_of.get(z) == Some(&level.made_of) {
+                                kept_ground.insert(*z, std::sync::Arc::clone(&level.ground));
+                                kept_regions.insert(*z, std::sync::Arc::clone(&level.regions));
+                            }
+                        }
+                    });
+                    let stale: Vec<i32> = made_of
+                        .keys()
+                        .copied()
+                        .filter(|z| !kept_ground.contains_key(z))
+                        .collect();
+                    if !stale.is_empty() {
+                        let mut built: BTreeMap<i32, Ground> =
+                            stale.iter().map(|&z| (z, new_ground())).collect();
+                        let of_stale = |column| on_levels(column, &stale);
+                        for (slot, (x, y, z)) in bits_in(of_stale(chunks), 4) {
+                            let level = built.entry(z).or_insert_with(new_ground);
+                            level.order.insert((x, y), level.rock.len());
+                            level.rock.push((slot, (x, y)));
+                            level.grid.set_blocked((x, y), true);
+                        }
+                        for (_, (x, y, z)) in bits_in(of_stale(lodes), 3) {
+                            built.entry(z).or_insert_with(new_ground).ore.mark((x, y));
+                        }
+                        for (_, (x, y, z)) in bits_in(of_stale(reading.air), 3) {
+                            let level = built.entry(z).or_insert_with(new_ground);
+                            level.air.mark((x, y));
+                            level.grid.set_blocked((x, y), true);
+                        }
+                        for &(x, y, z) in &solid_at {
+                            if let Some(level) = built.get_mut(&z) {
+                                level.grid.set_blocked((x, y), true);
+                            }
+                        }
+                        for (z, level) in built {
+                            kept_regions.insert(z, std::sync::Arc::new(level.grid.regions()));
+                            kept_ground.insert(z, std::sync::Arc::new(level));
+                        }
+                        GROUNDS.with(lineage, |kept| {
+                            kept.levels = std::mem::take(&mut made_of)
+                                .into_iter()
+                                .filter_map(|(z, made_of)| {
+                                    Some((
+                                        z,
+                                        KeptLevel {
+                                            made_of,
+                                            ground: std::sync::Arc::clone(kept_ground.get(&z)?),
+                                            regions: std::sync::Arc::clone(kept_regions.get(&z)?),
+                                        },
+                                    ))
+                                })
+                                .collect();
+                        });
+                    }
+                    let levels: Levels = (kept_ground, kept_regions);
+                    GROUNDS.with(lineage, |kept| {
+                        kept.last =
+                            Some(LastGround::of(&made_now, solid_at.clone(), levels.clone()));
+                    });
+                    levels
+                };
+                // Whether a level has rock left to mine, inside the border.
+                // Worked out once a run, not once a dwarf (D-135).
+                let rock_levels: BTreeSet<i32> = kept
+                    .0
+                    .iter()
+                    .filter(|(_, level)| {
+                        level.rock.iter().any(|&(_, (x, y))| {
+                            x > 0
+                                && y > 0
+                                && x < width.saturating_sub(1)
+                                && y < height.saturating_sub(1)
+                        })
+                    })
+                    .map(|(&z, _)| z)
+                    .collect();
+                (kept, rock_levels)
             })
-            .map(|(&z, _)| z)
-            .collect();
-        let rock_left = |z: i32| rock_levels.contains(&z);
+        };
         let mut asked: Vec<(u32, Grip)> = Vec::new();
         // Dwarves at the stall that have paid and hold out an empty hand.
         let mut buyers: Vec<(u32, Option<u32>)> = Vec::new();
@@ -1369,51 +1471,62 @@ fn mind(
             .filter(|(_, mark, _)| mark.kind == PILE_MARK)
             .map(|&(_, _, at)| at)
             .collect();
-        let loose = &view.loose;
         // What any recipe takes, and the first recipe of a built workshop
         // that takes each kind, of any it takes (D-137).
-        let taken: BTreeSet<u32> = recipes
-            .iter()
-            .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
-            .collect();
-        let mut first_taking: BTreeMap<u32, u32> = BTreeMap::new();
-        for recipe in recipes
-            .iter()
-            .filter(|recipe| workshops.contains_key(&recipe.at))
-        {
-            for (kind, _) in makings(recipe) {
-                first_taking.entry(kind).or_insert(recipe.at);
-            }
-        }
+        let taken = || {
+            common.taken.get_or_init(|| {
+                let taken: BTreeSet<u32> = recipes
+                    .iter()
+                    .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
+                    .collect();
+                let mut first_taking: BTreeMap<u32, u32> = BTreeMap::new();
+                for recipe in recipes
+                    .iter()
+                    .filter(|recipe| workshops.contains_key(&recipe.at))
+                {
+                    for (kind, _) in makings(recipe) {
+                        first_taking.entry(kind).or_insert(recipe.at);
+                    }
+                }
+                (taken, first_taking)
+            })
+        };
         // Coins struck from ore, too, to the coffer (D-164).
         let material = |kind: u32| {
-            (taken.contains(&kind) && catalogue.food(kind).is_none())
+            (taken().0.contains(&kind) && catalogue.food(kind).is_none())
                 || (kind == COIN && coffer.is_some())
         };
         let store_for = |kind: u32| {
             if kind == COIN {
                 return coffer;
             }
-            first_taking
+            taken()
+                .1
                 .get(&kind)
                 .and_then(|at| workshops.get(at).copied())
         };
         let pile_for = |kind: u32| {
             piles.iter().copied().find(|&at| {
-                loose
+                view()
+                    .loose
                     .iter()
                     .all(|&(_, there, other)| there != at || other == kind)
             })
         };
         // Nothing a dwarf owns (D-167).
-        let loads: Vec<(u32, Spot, u32)> = loose
-            .iter()
-            .copied()
-            .filter(|&(item, at, kind)| {
-                material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
+        let loads = || {
+            common.loads.get_or_init(|| {
+                view()
+                    .loose
+                    .iter()
+                    .copied()
+                    .filter(|&(item, at, kind)| {
+                        material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
+                    })
+                    .filter(|&(_, _, kind)| store_for(kind).is_some() || pile_for(kind).is_some())
+                    .collect()
             })
-            .filter(|&(_, _, kind)| store_for(kind).is_some() || pile_for(kind).is_some())
-            .collect();
+        };
         let haulers: Vec<(u32, u32)> = dwarves
             .slots
             .iter()
@@ -1458,124 +1571,483 @@ fn mind(
             let walker = Walker::read(walkers.get(slot)?);
             Some((slot, (walker.x, walker.y)))
         };
-        // Whether the colony has fewer beds than living dwarves (D-122).
-        // With a plan, beds are built where it marks (D-125).
-        let needs_bed =
-            !planning && all_beds < dwarves.slots.iter().filter(|&&slot| living(slot)).count();
-        // The recipes as every dwarf weighs them alike, worked out once
-        // (D-137): those making each kind; what each workshop's store holds
-        // of each kind, and what lies about of each; and those worth their
-        // work whoever works them, with all they take, and all that make
-        // that, in turn.
-        let mut made_by: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-        for (at, recipe) in recipes.iter().enumerate() {
-            made_by.entry(recipe.makes).or_default().push(at);
-        }
-        let mut in_store: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-        let stored = workshops.values().flat_map(|&(store, _)| {
-            links
-                .inside(store)
-                .into_iter()
-                .filter_map(move |thing| Some((store, Stack::read(stacks.get(thing)?))))
-        });
-        for (store, stack) in stored {
-            let held = in_store.entry((store, stack.kind)).or_insert(0);
-            *held = held.saturating_add(stack.count);
-        }
-        let mut lying_about: BTreeMap<u32, u32> = BTreeMap::new();
-        for &(item, _, kind) in &view.loose {
-            let lying = lying_about.entry(kind).or_insert(0);
-            *lying =
-                lying.saturating_add(stacks.get(item).map_or(1, |words| Stack::read(words).count));
-        }
         let is_decor = |kind: u32| does(reading.decor, kind).is_some();
-        let stored_of = |store: u32, kind: u32| in_store.get(&(store, kind)).copied().unwrap_or(0);
-        // What the colony can come by (D-137): what there is of anything,
-        // what its rock leaves and its crops, the trader's meals, and what
-        // the recipes of its workshops make of those, in turn.
-        let mut obtainable: BTreeSet<u32> = stacks
-            .values
-            .chunks(Stack::WORDS)
-            .map(|words| Stack::read(words).kind)
-            .collect();
-        obtainable.extend([STONE, ORE, ROUGH_GEM, COIN, MEAL]);
-        // Logs, while trees grow (D-153).
-        obtainable.extend(reading.tree.slots.first().map(|_| LOG));
-        for stratum in entries(reading.stratum).map(|(_, words)| Stratum::read(words)) {
-            obtainable.extend(
-                [
-                    stratum.stone,
-                    stratum.stone2,
-                    stratum.stone3,
-                    stratum.ore,
-                    stratum.ore2,
-                    stratum.ore3,
-                    stratum.gem,
-                    stratum.gem2,
-                    stratum.gem3,
-                ]
-                .into_iter()
-                .filter(|&kind| kind != u32::MAX),
-            );
-        }
-        obtainable.extend(
-            reading
-                .kind
-                .slots
-                .iter()
-                .zip(reading.kind.values.chunks(Kind::WORDS))
-                .filter(|&(&slot, _)| reading.sprouts.get(slot).is_some())
-                .map(|(_, words)| Kind::read(words).number),
-        );
         let in_reach = |recipe: &Recipe, obtainable: &BTreeSet<u32>| {
             workshops.contains_key(&recipe.at)
                 && makings(recipe)
                     .iter()
                     .all(|(kind, _)| obtainable.contains(kind))
         };
-        // And what a thing there is would give taken apart (D-163).
-        let there: BTreeSet<u32> = stacks
-            .values
-            .chunks(Stack::WORDS)
-            .map(|words| Stack::read(words).kind)
+        let tool_of = |kind: u32| does(reading.tool, kind).map(Tool::read);
+        let stored_in = |in_store: &BTreeMap<(u32, u32), u32>, store: u32, kind: u32| {
+            in_store.get(&(store, kind)).copied().unwrap_or(0)
+        };
+        // The dwarves, and what those crafting make, as they were.
+        let dwarf_slots: &[u32] = dwarves.slots;
+        let being_made: BTreeSet<u32> = dwarves
+            .entries()
+            .map(|(_, words)| Mind::read(words))
+            .filter(|dwarf| dwarf.task == CRAFT)
+            .map(|dwarf| dwarf.make)
             .collect();
-        // What there is now, or the built workshops could make of what
-        // there is, in turn: what a dwarf asks for aloud, not what none
-        // could make yet (D-172). How many there are of each kind, and
-        // how many makings away each kind is that could be made: a recipe
-        // whose makings there are enough of, or could be made, one more
-        // than those. The pick or tool another works with is not there to
-        // be had: it is never offered (D-175, D-180).
-        let mut have_there: BTreeMap<u32, u32> = BTreeMap::new();
-        for (_, words) in stacks
-            .slots
-            .iter()
-            .zip(stacks.values.chunks(Stack::WORDS))
-            .filter(|(slot, _)| !in_use.contains(slot))
-        {
-            let stack = Stack::read(words);
-            let count = have_there.entry(stack.kind).or_insert(0);
-            *count = count.saturating_add(stack.count);
+        // The recipes as every dwarf weighs them alike, worked out once
+        // (D-137): those making each kind; what each workshop's store holds
+        // of each kind, and what lies about of each; and those worth their
+        // work whoever works them, with all they take, and all that make
+        // that, in turn.
+        let work = || {
+            common.work.get_or_init(|| {
+                // Whether the colony has fewer beds than living dwarves (D-122).
+                // With a plan, beds are built where it marks (D-125).
+                let needs_bed = !planning
+                    && view().all_beds < dwarf_slots.iter().filter(|&&slot| living(slot)).count();
+                let made_by = &book.made_by;
+                let mut in_store: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+                let stored = workshops.values().flat_map(|&(store, _)| {
+                    links
+                        .inside(store)
+                        .into_iter()
+                        .filter_map(move |thing| Some((store, Stack::read(stacks.get(thing)?))))
+                });
+                for (store, stack) in stored {
+                    let held = in_store.entry((store, stack.kind)).or_insert(0);
+                    *held = held.saturating_add(stack.count);
+                }
+                let stored_of = |store: u32, kind: u32| stored_in(&in_store, store, kind);
+                let mut lying_about: BTreeMap<u32, u32> = BTreeMap::new();
+                for &(item, _, kind) in &view().loose {
+                    let lying = lying_about.entry(kind).or_insert(0);
+                    *lying = lying.saturating_add(
+                        stacks.get(item).map_or(1, |words| Stack::read(words).count),
+                    );
+                }
+                // What there is of anything.
+                let there: BTreeSet<u32> = stacks
+                    .values
+                    .chunks(Stack::WORDS)
+                    .map(|words| Stack::read(words).kind)
+                    .collect();
+                // What the colony can come by (D-137): what there is of anything,
+                // what its rock leaves and its crops, the trader's meals, and what
+                // the recipes of its workshops make of those, in turn.
+                let mut obtainable: BTreeSet<u32> = there.clone();
+                obtainable.extend([STONE, ORE, ROUGH_GEM, COIN, MEAL]);
+                // Logs, while trees grow (D-153).
+                obtainable.extend(reading.tree.slots.first().map(|_| LOG));
+                for stratum in entries(reading.stratum).map(|(_, words)| Stratum::read(words)) {
+                    obtainable.extend(
+                        [
+                            stratum.stone,
+                            stratum.stone2,
+                            stratum.stone3,
+                            stratum.ore,
+                            stratum.ore2,
+                            stratum.ore3,
+                            stratum.gem,
+                            stratum.gem2,
+                            stratum.gem3,
+                        ]
+                        .into_iter()
+                        .filter(|&kind| kind != u32::MAX),
+                    );
+                }
+                obtainable.extend(
+                    reading
+                        .kind
+                        .slots
+                        .iter()
+                        .zip(reading.kind.values.chunks(Kind::WORDS))
+                        .filter(|&(&slot, _)| reading.sprouts.get(slot).is_some())
+                        .map(|(_, words)| Kind::read(words).number),
+                );
+                // What there is now, or the built workshops could make of what
+                // there is, in turn: what a dwarf asks for aloud, not what none
+                // could make yet (D-172). How many there are of each kind, and
+                // how many makings away each kind is that could be made: a recipe
+                // whose makings there are enough of, or could be made, one more
+                // than those. The pick or tool another works with is not there to
+                // be had: it is never offered (D-175, D-180).
+                let mut have_there: BTreeMap<u32, u32> = BTreeMap::new();
+                for (_, words) in stacks
+                    .slots
+                    .iter()
+                    .zip(stacks.values.chunks(Stack::WORDS))
+                    .filter(|(slot, _)| !in_use.contains(slot))
+                {
+                    let stack = Stack::read(words);
+                    let count = have_there.entry(stack.kind).or_insert(0);
+                    *count = count.saturating_add(stack.count);
+                }
+                let made_in = book.steps(|at| workshops.contains_key(&at), &have_there);
+                // And what a thing there is would give taken apart (D-163).
+                let from_apart: Vec<u32> = taking
+                    .iter()
+                    .filter(|recipe| there.contains(&recipe.takes) && in_reach(recipe, &obtainable))
+                    .flat_map(|recipe| apart::gives(recipe).into_iter().map(|(kind, _)| kind))
+                    .collect();
+                obtainable.extend(from_apart);
+                book.come_by(|at| workshops.contains_key(&at), &mut obtainable);
+                // Each recipe of a built workshop all of whose makings the colony
+                // can come by.
+                let built: Vec<bool> = recipes
+                    .iter()
+                    .map(|recipe| in_reach(recipe, &obtainable))
+                    .collect();
+                // Kept for what wants it: not a pick, nor decor (D-115, D-137).
+                let kept: Vec<bool> = recipes
+                    .iter()
+                    .zip(&built)
+                    .map(|(recipe, &built)| {
+                        built
+                            && recipe.keeps
+                            && catalogue.pick(recipe.makes).is_none()
+                            && !is_decor(recipe.makes)
+                            && does(reading.tool, recipe.makes).is_none()
+                    })
+                    .collect();
+                let kept_for = |at: usize| kept[at];
+                // What the things asked for aloud are made of, at a workshop
+                // built: a bar one of them takes is not minted (D-189).
+                let aloud_takes: BTreeSet<u32> = recipes
+                    .iter()
+                    .zip(&built)
+                    .filter(|&(recipe, &built)| {
+                        view().wanted_aloud.contains(&recipe.makes) && built
+                    })
+                    .flat_map(|(recipe, _)| makings(recipe))
+                    .map(|(kind, _)| kind)
+                    .collect();
+                let worth_alone = |at: usize| {
+                    let recipe = &recipes[at];
+                    // Not of a workshop built, or what the colony cannot come by.
+                    if !built[at] {
+                        return false;
+                    }
+                    // Coins, while the coffer holds fewer than the most (D-172), of
+                    // what nothing asked for aloud takes (D-189).
+                    if recipe.makes == COIN
+                        && makings(recipe)
+                            .iter()
+                            .any(|(kind, _)| aloud_takes.contains(kind))
+                    {
+                        return false;
+                    }
+                    let stored = if recipe.makes == COIN {
+                        in_coffer
+                    } else if is_decor(recipe.makes) {
+                        lying_about.get(&recipe.makes).copied().unwrap_or(0)
+                    } else {
+                        workshops
+                            .get(&recipe.at)
+                            .map_or(0, |&(store, _)| stored_of(store, recipe.makes))
+                    };
+                    // A pick only for one who wants one aloud (D-142).
+                    (catalogue.pick(recipe.makes).is_none()
+                        || view().wanted_aloud.contains(&recipe.makes))
+                        && if recipe.keeps && !is_decor(recipe.makes) {
+                            (offer(recipe.makes) > 0 && in_till > 0)
+                                || view().wanted_aloud.contains(&recipe.makes)
+                                || (is_bed(recipe.makes) && needs_bed)
+                        } else {
+                            stored < recipe.most
+                        }
+                };
+                // The recipes of built workshops making picks, and tools, each with
+                // its speed; and the workshops with work suiting each role (D-137).
+                let pick_recipes: Vec<(usize, u32)> = (0..recipes.len())
+                    .filter(|&at| built[at])
+                    .filter_map(|at| Some((at, catalogue.pick(recipes[at].makes)?)))
+                    .collect();
+                let tool_recipes: Vec<(usize, Tool)> = (0..recipes.len())
+                    .filter(|&at| built[at])
+                    .filter_map(|at| Some((at, tool_of(recipes[at].makes)?)))
+                    .collect();
+                let suits = &book.suits;
+                let none: (BTreeSet<usize>, BTreeSet<u32>) = (BTreeSet::new(), BTreeSet::new());
+                let mut worth_all = (BTreeSet::new(), BTreeSet::new());
+                let seeds: Vec<usize> = (0..recipes.len()).filter(|&at| worth_alone(at)).collect();
+                worth_all.0.extend(seeds.iter().copied());
+                let alone: BTreeSet<usize> = seeds.iter().copied().collect();
+                spread(
+                    recipes,
+                    made_by,
+                    &kept_for,
+                    &none,
+                    &mut worth_all,
+                    seeds,
+                    Vec::new(),
+                );
+                // What the colony's dwarves keep, in their packs and their own
+                // chests, of each kind a recipe worth working takes, counted only
+                // of a holder whose roles suit such a recipe, so that it can work
+                // it (D-200): a making for the colony's work is made no more once
+                // those who would use it hold as many as it takes, whoever made
+                // them. Before, each dwarf made its own batch.
+                let mut held_for_work: BTreeMap<u32, u32> = BTreeMap::new();
+                for &holder in dwarf_slots {
+                    let held_role = role_of(holder);
+                    let packs = links.worn(holder).into_iter().filter(|&pack| {
+                        containers.get(pack).is_some() && !catalogue.is(pack, BELT)
+                    });
+                    let own_chests = rooms()
+                        .0
+                        .iter()
+                        .filter(|&&(_, _, owner, _)| owner == Some(holder))
+                        .map(|&(chest, ..)| chest);
+                    for stack in packs
+                        .chain(own_chests)
+                        .flat_map(|container| links.inside(container))
+                        .filter_map(|thing| Some(Stack::read(stacks.get(thing)?)))
+                    {
+                        let works_it = worth_all.0.iter().map(|&at| &recipes[at]).any(|recipe| {
+                            trades::holds(held_role, recipe.role)
+                                && makings(recipe).iter().any(|&(kind, _)| kind == stack.kind)
+                        });
+                        if works_it {
+                            let held = held_for_work.entry(stack.kind).or_insert(0);
+                            *held = held.saturating_add(stack.count);
+                        }
+                    }
+                }
+                // And what lies in the workshops' stores, the colony's, of each
+                // kind a recipe worth working takes (D-205): a making a dwarf put
+                // there out of its full pack (D-188) is still held for the work.
+                // Before, it was counted no more once put away there, and made
+                // again: 21 limestone blocks lay in the mason's store.
+                let taken_for_work: BTreeSet<u32> = worth_all
+                    .0
+                    .iter()
+                    .flat_map(|&at| makings(&recipes[at]))
+                    .map(|(kind, _)| kind)
+                    .collect();
+                for (&(_, kind), &count) in &in_store {
+                    if taken_for_work.contains(&kind) {
+                        let held = held_for_work.entry(kind).or_insert(0);
+                        *held = held.saturating_add(count);
+                    }
+                }
+                // What the colony asks of each role's hands (D-152): a miner's,
+                // the rock marked to dig, and one more while a way is to be
+                // opened; a trade's, its recipes worth working with all they take
+                // in the workshop's store or lying about, or being worked, and
+                // the workshops built where it is done; a mason's besides, the
+                // sites the plan marks to build.
+                let mut calls: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
+                for &(role, at) in suits {
+                    if workshops.contains_key(&at) {
+                        let call = calls.entry(role).or_insert((0, 0));
+                        call.1 = call.1.saturating_add(1);
+                    }
+                }
+                let to_hand_somewhere = |recipe: &Recipe| {
+                    workshops.get(&recipe.at).is_some_and(|&(store, _)| {
+                        makings(recipe).iter().all(|&(kind, count)| {
+                            stored_of(store, kind)
+                                .saturating_add(lying_about.get(&kind).copied().unwrap_or(0))
+                                >= count
+                        })
+                    })
+                };
+                let waiting = worth_all
+                    .0
+                    .iter()
+                    .filter(|&&at| {
+                        let recipe = &recipes[at];
+                        being_made.contains(&recipe.number)
+                            || (built[at] && to_hand_somewhere(recipe))
+                    })
+                    .map(|&at| &recipes[at]);
+                for recipe in waiting {
+                    let call = calls.entry(recipe.role).or_insert((0, 0));
+                    call.0 = call.0.saturating_add(1);
+                }
+                let to_build = marks
+                    .iter()
+                    .filter(|(_, mark, _)| to_build_at(mark.kind))
+                    .count();
+                let mason = calls.entry(roles::MASON).or_insert((0, 0));
+                mason.0 = mason
+                    .0
+                    .saturating_add(u32::try_from(to_build).unwrap_or(u32::MAX));
+                let digging = to_dig
+                    .len()
+                    .saturating_add(usize::from(planning && plan.open));
+                calls.entry(roles::MINER).or_insert((0, 0)).0 =
+                    u32::try_from(digging).unwrap_or(u32::MAX);
+                // The grown trees on the surface, and, while the colony's work
+                // wants logs, as many to fell for a woodcutter's (D-153).
+                let grown_trees: Vec<(u32, (i32, i32))> = entries(reading.tree)
+                    .filter(|(_, words)| Tree::read(words).stage >= grove::GROWN)
+                    .filter_map(|(slot, _)| {
+                        let tile = Tile::read(tiles.get(slot)?);
+                        (tile.z == 0).then_some((slot, (tile.x, tile.y)))
+                    })
+                    .collect();
+                // Logs are short while the colony's work wants them and fewer
+                // than a felled tree leaves lie about or in its stores; then a
+                // tree or two is work for a woodcutter.
+                let logs_had = workshops
+                    .values()
+                    .map(|&(store, _)| stored_of(store, LOG))
+                    .fold(
+                        lying_about.get(&LOG).copied().unwrap_or(0),
+                        u32::saturating_add,
+                    );
+                let logs_short = worth_all.1.contains(&LOG) && logs_had < LOGS_AHEAD;
+                let to_fell = grown_trees.len().min(2);
+                calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
+                    u32::try_from(to_fell).unwrap_or(u32::MAX)
+                } else {
+                    0
+                };
+                let mut stored: BTreeMap<u32, u32> = BTreeMap::new();
+                for (&(_, kind), &count) in &in_store {
+                    let all = stored.entry(kind).or_insert(0);
+                    *all = all.saturating_add(count);
+                }
+                let mut need: BTreeMap<u32, u32> = BTreeMap::new();
+                for recipe in worth_all.0.iter().map(|&at| &recipes[at]) {
+                    for (kind, count) in makings(recipe) {
+                        let most = need.entry(kind).or_insert(0);
+                        *most = (*most).max(count);
+                    }
+                }
+                let made_now: BTreeSet<u32> =
+                    worth_all.0.iter().map(|&at| recipes[at].makes).collect();
+                let spare_apart = (0..taking.len())
+                    .filter(|&at| {
+                        let kind = taking[at].takes;
+                        !worth_all.1.contains(&kind)
+                            && !made_now.contains(&kind)
+                            && book.past_stock(kind, &stored, &lying_about)
+                    })
+                    .collect();
+                let handy = obtainable
+                    .iter()
+                    .copied()
+                    .filter(|kind| have_there.contains_key(kind) || made_in.contains_key(kind))
+                    .collect();
+                Work {
+                    in_store,
+                    stored,
+                    need,
+                    made_now,
+                    spare_apart,
+                    handy,
+                    lying_about,
+                    have_there,
+                    made_in,
+                    kept,
+                    pick_recipes,
+                    tool_recipes,
+                    worth_all,
+                    alone,
+                    held_for_work,
+                    calls,
+                    logs_had,
+                }
+            })
+        };
+        // Each level's regions, and those with marked rock beside them, so
+        // a miner in a region with none need not search it (D-126).
+        let marked_at = |(x, y): (i32, i32), z: i32| !planning || to_dig.contains(&(x, y, z));
+        let decor = || {
+            common.decor.get_or_init(|| {
+                let mut decor = DecorOn::new();
+                for &(item, (x, y, z), kind) in &view().loose {
+                    if let Some(words) = does(reading.decor, kind) {
+                        let beauty = Decor::read(words).beauty;
+                        decor.entry(z).or_default().push((beauty, item, (x, y)));
+                    }
+                }
+                decor
+            })
+        };
+        let reach = || {
+            common.reach.get_or_init(|| {
+                // Only the levels reached are looked at: the first, and those
+                // a stair or a hole joins to one above (D-150); any other
+                // might have rock.
+                let levels_reached = reached_levels(&stairs, reading.air);
+                let ((ground, ground_regions), _) = ground();
+                let beside_rock = ground
+                    .iter()
+                    .filter(|&(z, _)| levels_reached.contains(z))
+                    .filter_map(|(&z, level)| {
+                        let regions: &Regions = ground_regions.get(&z)?;
+                        let beside: BTreeSet<u32> = level
+                            .rock
+                            .iter()
+                            .filter(|&&(_, tile)| inner(tile) && marked_at(tile, z))
+                            .flat_map(|&(_, tile)| sides(tile))
+                            .filter_map(|stand| regions.of(stand))
+                            .collect();
+                        Some((z, beside))
+                    })
+                    .collect();
+                (levels_reached, beside_rock)
+            })
+        };
+        // Each system works out first the pieces they share that the
+        // other does not start with, and then takes the rest, each worked
+        // out once (D-240): `think` the recipes worth working, `tasks`
+        // the view, the ground, the loads and the minds, side by side.
+        if intents.is_some() {
+            rooms();
+            offered();
+            work();
+        } else {
+            view();
+            ground();
+            loads();
+            reach();
+            policies();
+            decor();
         }
-        let mut made_in: BTreeMap<u32, u32> = BTreeMap::new();
-        for step in 1.. {
-            let ready = |(kind, count): &(u32, u32)| {
-                have_there.get(kind).is_some_and(|have| have >= count) || made_in.contains_key(kind)
-            };
-            let more: Vec<u32> = recipes
-                .iter()
-                .filter(|recipe| {
-                    !made_in.contains_key(&recipe.makes)
-                        && workshops.contains_key(&recipe.at)
-                        && makings(recipe).iter().all(ready)
-                })
-                .map(|recipe| recipe.makes)
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            made_in.extend(more.into_iter().map(|kind| (kind, step)));
-        }
+        let offered = offered();
+        // What may be drunk from: the pools, and the casks lying loose
+        // (D-235).
+        let drunk_from: Vec<(u32, Spot)> = offered.get(&places::POOLS).cloned().unwrap_or_default();
+        let view = view();
+        let View {
+            loose,
+            bed_at,
+            called,
+            minds,
+            bonds,
+            ..
+        } = view;
+        let (chests, _) = rooms();
+        let ((ground, ground_regions), rock_levels) = ground();
+        // The ground of a level with none: rock everywhere.
+        let no_ground = new_ground();
+        // Where one coming up a stair arrives on the surface (D-184).
+        let surface_regions = ground_regions.get(&0);
+        let tops =
+            surface_regions.map_or_else(BTreeSet::new, |regions| stair_regions(regions, &stairs));
+        let up_to =
+            |at: (i32, i32)| surface_regions.is_none_or(|regions| up_to(regions, &tops, at));
+        let rock_left = |z: i32| rock_levels.contains(&z);
+        let loads = loads();
+        let work = work();
+        let Work {
+            kept,
+            pick_recipes,
+            tool_recipes,
+            worth_all,
+            alone,
+            held_for_work,
+            calls,
+            ..
+        } = work;
+        let (in_store, lying_about) = (&work.in_store, &work.lying_about);
+        let (have_there, made_in) = (&work.have_there, &work.made_in);
+        let handy = &work.handy;
+        let logs_had = work.logs_had;
+        let stored_of = |store: u32, kind: u32| stored_in(in_store, store, kind);
+        let (made_by, suits) = (&book.made_by, &book.suits);
+        let role_takes = &book.role_takes;
+        let kept_for = |at: usize| kept[at];
         let steps_to = |kind: u32| {
             if have_there.contains_key(&kind) {
                 0
@@ -1584,263 +2056,15 @@ fn mind(
             }
         };
         let at_hand = |kind: u32| steps_to(kind) != u32::MAX;
-        let from_apart: Vec<u32> = taking
-            .iter()
-            .filter(|recipe| there.contains(&recipe.takes) && in_reach(recipe, &obtainable))
-            .flat_map(|recipe| apart::gives(recipe).into_iter().map(|(kind, _)| kind))
-            .collect();
-        obtainable.extend(from_apart);
-        loop {
-            let more: Vec<u32> = recipes
-                .iter()
-                .filter(|recipe| {
-                    !obtainable.contains(&recipe.makes) && in_reach(recipe, &obtainable)
-                })
-                .map(|recipe| recipe.makes)
-                .collect();
-            if more.is_empty() {
-                break;
-            }
-            obtainable.extend(more);
-        }
-        // A recipe of a built workshop all of whose makings the colony can
-        // come by.
-        let built = |recipe: &Recipe| in_reach(recipe, &obtainable);
-        // Kept for what wants it: not a pick, nor decor (D-115, D-137).
-        let kept_for = |at: usize| {
-            let recipe = &recipes[at];
-            built(recipe)
-                && recipe.keeps
-                && catalogue.pick(recipe.makes).is_none()
-                && !is_decor(recipe.makes)
-                && does(reading.tool, recipe.makes).is_none()
-        };
-        // What the things asked for aloud are made of, at a workshop
-        // built: a bar one of them takes is not minted (D-189).
-        let aloud_takes: BTreeSet<u32> = recipes
-            .iter()
-            .filter(|recipe| view.wanted_aloud.contains(&recipe.makes) && built(recipe))
-            .flat_map(makings)
-            .map(|(kind, _)| kind)
-            .collect();
-        let worth_alone = |recipe: &Recipe| {
-            // Coins, while the coffer holds fewer than the most (D-172), of
-            // what nothing asked for aloud takes (D-189).
-            if recipe.makes == COIN
-                && makings(recipe)
-                    .iter()
-                    .any(|(kind, _)| aloud_takes.contains(kind))
-            {
-                return false;
-            }
-            let stored = if recipe.makes == COIN {
-                in_coffer
-            } else if is_decor(recipe.makes) {
-                lying_about.get(&recipe.makes).copied().unwrap_or(0)
-            } else {
-                workshops
-                    .get(&recipe.at)
-                    .map_or(0, |&(store, _)| stored_of(store, recipe.makes))
-            };
-            // A pick only for one who wants one aloud (D-142).
-            built(recipe)
-                && (catalogue.pick(recipe.makes).is_none()
-                    || view.wanted_aloud.contains(&recipe.makes))
-                && if recipe.keeps && !is_decor(recipe.makes) {
-                    (offer(recipe.makes) > 0 && in_till > 0)
-                        || view.wanted_aloud.contains(&recipe.makes)
-                        || (is_bed(recipe.makes) && needs_bed)
-                } else {
-                    stored < recipe.most
-                }
-        };
-        // The recipes of built workshops making picks, and tools, each with
-        // its speed; and the workshops with work suiting each role (D-137).
-        let tool_of = |kind: u32| does(reading.tool, kind).map(|words| Tool::read(&words));
-        let pick_recipes: Vec<(usize, u32)> = (0..recipes.len())
-            .filter(|&at| built(&recipes[at]))
-            .filter_map(|at| Some((at, catalogue.pick(recipes[at].makes)?)))
-            .collect();
-        let tool_recipes: Vec<(usize, Tool)> = (0..recipes.len())
-            .filter(|&at| built(&recipes[at]))
-            .filter_map(|at| Some((at, tool_of(recipes[at].makes)?)))
-            .collect();
-        // An axe is a woodcutter's tool, felling as if a workshop (D-153).
-        let suits: BTreeSet<(u32, u32)> = recipes
-            .iter()
-            .map(|recipe| (recipe.role, recipe.at))
-            .chain([(roles::WOODCUTTER, FELLING)])
-            .collect();
         // Whether the work of a workshop suits any of the roles `held`.
         let suited = |held: u32, workshop: u32| {
             suits
                 .iter()
                 .any(|&(of, at)| at == workshop && trades::holds(held, of))
         };
-        // What the work of each role could take, now or later (D-141).
-        let mut role_takes: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-        for recipe in &recipes {
-            role_takes
-                .entry(recipe.role)
-                .or_default()
-                .extend(makings(recipe).into_iter().map(|(kind, _)| kind));
-        }
-        // What the colony keeps stocked, in a store or lying about, to its
-        // most: taken apart only past that, lest it be made again (D-163).
-        let mut stocked: BTreeMap<u32, u32> = BTreeMap::new();
-        for recipe in recipes.iter().filter(|recipe| recipe.most > 0) {
-            let most = stocked.entry(recipe.makes).or_insert(0);
-            *most = (*most).max(recipe.most);
-        }
-        let past_stock = |kind: u32| {
-            stocked.get(&kind).is_none_or(|&most| {
-                let stored = in_store
-                    .iter()
-                    .filter(|&(&(_, of), _)| of == kind)
-                    .map(|(_, &count)| count)
-                    .fold(0, u32::saturating_add);
-                let lying = lying_about.get(&kind).copied().unwrap_or(0);
-                stored.saturating_add(lying) > most
-            })
-        };
-        let none: (BTreeSet<usize>, BTreeSet<u32>) = (BTreeSet::new(), BTreeSet::new());
-        let mut worth_all = (BTreeSet::new(), BTreeSet::new());
-        let seeds: Vec<usize> = (0..recipes.len())
-            .filter(|&at| worth_alone(&recipes[at]))
-            .collect();
-        worth_all.0.extend(seeds.iter().copied());
-        let alone: BTreeSet<usize> = seeds.iter().copied().collect();
-        spread(
-            &recipes,
-            &made_by,
-            &kept_for,
-            &none,
-            &mut worth_all,
-            seeds,
-            Vec::new(),
-        );
-        // What the colony's dwarves keep, in their packs and their own
-        // chests, of each kind a recipe worth working takes, counted only
-        // of a holder whose roles suit such a recipe, so that it can work
-        // it (D-200): a making for the colony's work is made no more once
-        // those who would use it hold as many as it takes, whoever made
-        // them. Before, each dwarf made its own batch.
-        let mut held_for_work: BTreeMap<u32, u32> = BTreeMap::new();
-        for (holder, _) in dwarves.entries() {
-            let held_role = role_of(holder);
-            let packs = links
-                .worn(holder)
-                .into_iter()
-                .filter(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT));
-            let own_chests = chests
-                .iter()
-                .filter(|&&(_, _, owner, _)| owner == Some(holder))
-                .map(|&(chest, ..)| chest);
-            for stack in packs
-                .chain(own_chests)
-                .flat_map(|container| links.inside(container))
-                .filter_map(|thing| Some(Stack::read(stacks.get(thing)?)))
-            {
-                let works_it = worth_all.0.iter().map(|&at| &recipes[at]).any(|recipe| {
-                    trades::holds(held_role, recipe.role)
-                        && makings(recipe).iter().any(|&(kind, _)| kind == stack.kind)
-                });
-                if works_it {
-                    let held = held_for_work.entry(stack.kind).or_insert(0);
-                    *held = held.saturating_add(stack.count);
-                }
-            }
-        }
-        // And what lies in the workshops' stores, the colony's, of each
-        // kind a recipe worth working takes (D-205): a making a dwarf put
-        // there out of its full pack (D-188) is still held for the work.
-        // Before, it was counted no more once put away there, and made
-        // again: 21 limestone blocks lay in the mason's store.
-        let taken_for_work: BTreeSet<u32> = worth_all
-            .0
-            .iter()
-            .flat_map(|&at| makings(&recipes[at]))
-            .map(|(kind, _)| kind)
-            .collect();
-        for (&(_, kind), &count) in &in_store {
-            if taken_for_work.contains(&kind) {
-                let held = held_for_work.entry(kind).or_insert(0);
-                *held = held.saturating_add(count);
-            }
-        }
-        // What the colony asks of each role's hands (D-152): a miner's,
-        // the rock marked to dig, and one more while a way is to be
-        // opened; a trade's, its recipes worth working with all they take
-        // in the workshop's store or lying about, or being worked, and
-        // the workshops built where it is done; a mason's besides, the
-        // sites the plan marks to build.
-        let mut calls: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
-        for &(role, at) in &suits {
-            if workshops.contains_key(&at) {
-                let call = calls.entry(role).or_insert((0, 0));
-                call.1 = call.1.saturating_add(1);
-            }
-        }
-        let being_made: BTreeSet<u32> = dwarves
-            .entries()
-            .map(|(_, words)| Mind::read(words))
-            .filter(|dwarf| dwarf.task == CRAFT)
-            .map(|dwarf| dwarf.make)
-            .collect();
-        let to_hand_somewhere = |recipe: &Recipe| {
-            workshops.get(&recipe.at).is_some_and(|&(store, _)| {
-                makings(recipe).iter().all(|&(kind, count)| {
-                    stored_of(store, kind)
-                        .saturating_add(lying_about.get(&kind).copied().unwrap_or(0))
-                        >= count
-                })
-            })
-        };
-        let waiting = worth_all.0.iter().map(|&at| &recipes[at]).filter(|recipe| {
-            being_made.contains(&recipe.number) || (built(recipe) && to_hand_somewhere(recipe))
-        });
-        for recipe in waiting {
-            let call = calls.entry(recipe.role).or_insert((0, 0));
-            call.0 = call.0.saturating_add(1);
-        }
-        let to_build = marks
-            .iter()
-            .filter(|(_, mark, _)| to_build_at(mark.kind))
-            .count();
-        let mason = calls.entry(roles::MASON).or_insert((0, 0));
-        mason.0 = mason
-            .0
-            .saturating_add(u32::try_from(to_build).unwrap_or(u32::MAX));
-        let digging = to_dig
-            .len()
-            .saturating_add(usize::from(planning && plan.open));
-        calls.entry(roles::MINER).or_insert((0, 0)).0 = u32::try_from(digging).unwrap_or(u32::MAX);
-        // The grown trees on the surface, and, while the colony's work
-        // wants logs, as many to fell for a woodcutter's (D-153).
-        let grown_trees: Vec<(u32, (i32, i32))> = entries(reading.tree)
-            .filter(|(_, words)| Tree::read(words).stage >= grove::GROWN)
-            .filter_map(|(slot, _)| {
-                let tile = Tile::read(tiles.get(slot)?);
-                (tile.z == 0).then_some((slot, (tile.x, tile.y)))
-            })
-            .collect();
-        // Logs are short while the colony's work wants them and fewer
-        // than a felled tree leaves lie about or in its stores; then a
-        // tree or two is work for a woodcutter.
-        let logs_had = workshops
-            .values()
-            .map(|&(store, _)| stored_of(store, LOG))
-            .fold(
-                lying_about.get(&LOG).copied().unwrap_or(0),
-                u32::saturating_add,
-            );
-        let logs_short = worth_all.1.contains(&LOG) && logs_had < LOGS_AHEAD;
-        let to_fell = grown_trees.len().min(2);
-        calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
-            u32::try_from(to_fell).unwrap_or(u32::MAX)
-        } else {
-            0
-        };
+        let past_stock = |kind: u32| book.past_stock(kind, &work.stored, lying_about);
+        let (levels_reached, beside_rock) = reach();
+        let decor = decor();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
             .iter()
@@ -1891,13 +2115,6 @@ fn mind(
         let mut waries_now: BTreeMap<u32, Wary> = BTreeMap::new();
         let mut lying_down: Vec<u32> = Vec::new();
         let mut thoughts: Vec<(u32, Thought)> = Vec::new();
-        // Each level's regions, and those with marked rock beside them, so
-        // a miner in a region with none need not search it (D-126).
-        let marked_at = |(x, y): (i32, i32), z: i32| !planning || to_dig.contains(&(x, y, z));
-        // Only the levels reached are looked at: the first, and those a
-        // stair or a hole joins to one above (D-150); any other might
-        // have rock.
-        let levels_reached = reached_levels(&stairs, reading.air);
         // With a plan and rock below the deepest level reached, a stair's
         // blocks are kept in the mason's store for the way down, as the
         // plan keeps them from the workshops it sites (D-150): a builder
@@ -2045,20 +2262,9 @@ fn mind(
                 .map(Soaks::read)
                 .is_some_and(|soaks| !soaks.mops && soaks.grip == 0)
         };
-        let minable: BTreeMap<i32, (&Regions, BTreeSet<u32>)> = ground
+        let minable: BTreeMap<i32, (&Regions, &BTreeSet<u32>)> = beside_rock
             .iter()
-            .filter(|&(z, _)| levels_reached.contains(z))
-            .filter_map(|(&z, level)| {
-                let regions: &Regions = ground_regions.get(&z)?;
-                let beside: BTreeSet<u32> = level
-                    .rock
-                    .iter()
-                    .filter(|&&(_, tile)| inner(tile) && marked_at(tile, z))
-                    .flat_map(|&(_, tile)| sides(tile))
-                    .filter_map(|stand| regions.of(stand))
-                    .collect();
-                Some((z, (regions, beside)))
-            })
+            .filter_map(|(&z, beside)| Some((z, (&**ground_regions.get(&z)?, beside))))
             .collect();
         // Whether a region of level `z` might have rock to mine from `at`:
         // not if it is known to have none.
@@ -2355,7 +2561,7 @@ fn mind(
                 catalogue
                     .kind(item)
                     .and_then(|kind| does(reading.garb, kind))
-                    .map(|words| Garb::read(&words))
+                    .map(Garb::read)
             };
             let worn_on: BTreeSet<u32> = links
                 .worn(slot)
@@ -2716,10 +2922,10 @@ fn mind(
             worth_mine.0.extend(picks.iter().copied());
             let stool: Vec<u32> = wants_stool.then_some(STOOL).into_iter().collect();
             spread(
-                &recipes,
-                &made_by,
+                recipes,
+                made_by,
                 &kept_for,
-                &worth_all,
+                worth_all,
                 &mut worth_mine,
                 picks,
                 stool,
@@ -2749,7 +2955,8 @@ fn mind(
                 .filter(|&(kind, count)| in_pack(kind) < count)
                 .map(|(kind, _)| kind)
                 .collect();
-            let useful = |at: usize| worth_all.0.contains(&at) || worth_mine.0.contains(&at);
+            // The recipes worth working, for any or for it, in order.
+            let useful: Vec<usize> = worth_all.0.union(&worth_mine.0).copied().collect();
             let wanted = |kind: u32| worth_all.1.contains(&kind) || worth_mine.1.contains(&kind);
             // What it carries of its own that it has no use for now, to put
             // away (D-167): not its tool nor a tool at all, its purse, a
@@ -2806,13 +3013,8 @@ fn mind(
             // As many of each as a recipe worth working takes: made only for
             // what wants it, a thing is not made again while it carries as
             // many (D-137).
-            let mut need: BTreeMap<u32, u32> = BTreeMap::new();
-            for recipe in worth_all
-                .0
-                .iter()
-                .chain(&worth_mine.0)
-                .map(|&at| &recipes[at])
-            {
+            let mut need = work.need.clone();
+            for recipe in worth_mine.0.iter().map(|&at| &recipes[at]) {
                 for (kind, count) in makings(recipe) {
                     let most = need.entry(kind).or_insert(0);
                     *most = (*most).max(count);
@@ -2872,12 +3074,8 @@ fn mind(
             // or the workshop's store, but the best tool it carries, for a
             // part or leftover of it that something worth working wants,
             // with whatever else it takes to hand.
-            let made_now: BTreeSet<u32> = worth_all
-                .0
-                .iter()
-                .chain(&worth_mine.0)
-                .map(|&at| recipes[at].makes)
-                .collect();
+            let mut made_now = work.made_now.clone();
+            made_now.extend(worth_mine.0.iter().map(|&at| recipes[at].makes));
             let spare = |kind: u32| !wanted(kind) && !made_now.contains(&kind) && past_stock(kind);
             let wearing: Vec<u32> = links
                 .worn(slot)
@@ -2895,14 +3093,21 @@ fn mind(
                 craft::to_take_apart(&links, &catalogue, &worn, reading.tool, slot, places, kind)?;
                 to_hand(recipe, &makings[1..])
             };
-            let takes_apart = taking.iter().filter(|recipe| {
-                spare(recipe.takes) && apart::gives(recipe).iter().any(|&(kind, _)| wanted(kind))
-            });
-            let crafts: Vec<(u32, (i32, i32), u32, u32)> = recipes
+            // Of those the colony has spare, as any dwarf would.
+            let takes_apart = work
+                .spare_apart
                 .iter()
-                .enumerate()
-                .filter(|&(at, _)| useful(at) && !carried_enough(at))
-                .filter_map(|(_, recipe)| to_hand(recipe, &makings(recipe)))
+                .map(|&at| &taking[at])
+                .filter(|recipe| {
+                    spare(recipe.takes)
+                        && apart::gives(recipe).iter().any(|&(kind, _)| wanted(kind))
+                });
+            let crafts: Vec<(u32, (i32, i32), u32, u32)> = useful
+                .iter()
+                .copied()
+                .filter(|&at| !carried_enough(at))
+                .map(|at| &recipes[at])
+                .filter_map(|recipe| to_hand(recipe, &makings(recipe)))
                 // A thing to mend, with what mends it to hand.
                 .chain(
                     mends
@@ -2930,10 +3135,9 @@ fn mind(
                     .any(|recipe| recipe.number == number && catalogue.is(tool, recipe.takes));
                 if mends_tool { many(bluntness) } else { 0 }
             };
-            let forager = recipes.iter().enumerate().any(|(at, recipe)| {
+            let forager = useful.iter().map(|&at| &recipes[at]).any(|recipe| {
                 makings(recipe).iter().any(|&(kind, _)| kind == MUSHROOM)
                     && trades::holds(role, recipe.role)
-                    && useful(at)
             });
             // What it senses of itself, and of each place it could do
             // something at, for its rules to weigh (D-117): a place on the
@@ -3428,14 +3632,11 @@ fn mind(
                 ];
                 place(places::GAMES, at, false, item, &senses)
             }));
-            let sight = view
-                .loose
-                .iter()
-                .filter(|&&(_, (_, _, z), _)| z == level)
-                .filter_map(|&(item, (x, y, _), kind)| {
-                    let beauty = Decor::read(&does(reading.decor, kind)?).beauty;
-                    Some((beauty, item, (x, y)))
-                })
+            let sight = decor
+                .get(&level)
+                .into_iter()
+                .flatten()
+                .copied()
                 .max_by_key(|&(beauty, item, at)| (beauty, std::cmp::Reverse(away(at)), item));
             weighed.extend(sight.map(|(beauty, item, at)| {
                 let senses = [
@@ -3523,11 +3724,11 @@ fn mind(
             // the till holds (D-121).
             // Never what it uses or needs: a tool for work that suits its
             // role, or what such work worth working takes (D-138, D-139).
-            let my_work_takes: BTreeSet<u32> = recipes
+            let my_work_takes: BTreeSet<u32> = useful
                 .iter()
-                .enumerate()
-                .filter(|&(at, recipe)| useful(at) && trades::holds(role, recipe.role))
-                .flat_map(|(_, recipe)| makings(recipe).into_iter().map(|(kind, _)| kind))
+                .map(|&at| &recipes[at])
+                .filter(|recipe| trades::holds(role, recipe.role))
+                .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
                 .collect();
             let uses = |item: u32| {
                 catalogue.kind(item).is_some_and(|kind| {
@@ -3610,7 +3811,7 @@ fn mind(
                 .collect();
             let would_wear = |kind: u32| {
                 does(reading.garb, kind)
-                    .map(|words| Garb::read(&words).on)
+                    .map(|words| Garb::read(words).on)
                     .is_some_and(|on| !worn_on.contains(&on) && !carried_on.contains(&on))
             };
             // What one more of a kind is worth to it, in its coins, and
@@ -3718,10 +3919,10 @@ fn mind(
                     });
                 pick.max(tool)
             };
-            let better = obtainable
+            let better = handy
                 .iter()
                 .copied()
-                .filter(|&kind| gain(kind) > 0 && at_hand(kind))
+                .filter(|&kind| gain(kind) > 0)
                 // The one it could have soonest, the fewest makings away;
                 // of those, the fastest (D-180).
                 .max_by_key(|&kind| {
@@ -3742,28 +3943,28 @@ fn mind(
             // Unwound less than half, with nothing to pass the time with,
             // the pastime it can come by that gives the most joy (D-143).
             let pastime_joy =
-                |kind: u32| does(reading.pastime, kind).map(|words| Pastime::read(&words).joy);
+                |kind: u32| does(reading.pastime, kind).map(|words| Pastime::read(words).joy);
             let idle_hands = leisure.amount.saturating_mul(2) < leisure.most
                 && !carried.iter().any(|&item| {
                     catalogue
                         .kind(item)
                         .is_some_and(|kind| pastime_joy(kind).is_some())
                 });
-            let pastime_wanted = obtainable
+            let pastime_wanted = handy
                 .iter()
                 .copied()
-                .filter(|&kind| idle_hands && at_hand(kind))
+                .filter(|_| idle_hands)
                 .filter_map(|kind| Some((pastime_joy(kind)?, kind)))
                 .max_by_key(|&(joy, kind)| (joy, std::cmp::Reverse(kind)))
                 .map(|(_, kind)| kind);
             // With coins to spare, the finest thing it would wear that it
             // can pay for, of what there is or could be (D-166).
             let finery =
-                |kind: u32| does(reading.garb, kind).map_or(0, |words| Garb::read(&words).finery);
-            let finery_wanted = obtainable
+                |kind: u32| does(reading.garb, kind).map_or(0, |words| Garb::read(words).finery);
+            let finery_wanted = handy
                 .iter()
                 .copied()
-                .filter(|&kind| would_wear(kind) && finery(kind) > 0 && at_hand(kind))
+                .filter(|&kind| would_wear(kind) && finery(kind) > 0)
                 .filter(|&kind| worth_of(kind) <= spendable)
                 .max_by_key(|&kind| (finery(kind), std::cmp::Reverse(kind)));
             // With coins and nothing to keep them in but its pack, a purse
@@ -3786,11 +3987,11 @@ fn mind(
                 .chain(purse_wanted)
                 .chain(mop_wanted)
                 .chain(
-                    recipes
+                    useful
                         .iter()
-                        .enumerate()
-                        .filter(|&(at, recipe)| useful(at) && trades::holds(role, recipe.role))
-                        .flat_map(|(_, recipe)| makings(recipe))
+                        .map(|&at| &recipes[at])
+                        .filter(|recipe| trades::holds(role, recipe.role))
+                        .flat_map(makings)
                         .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
                         .map(|(kind, _)| kind),
                 )
@@ -5634,5 +5835,35 @@ fn spread(
             break;
         };
         kinds.extend(makings(&recipes[at]).into_iter().map(|(kind, _)| kind));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pieces_are_shared_in_a_frame_by_systems_with_the_same_settings() {
+        // Frames far from any a world runs.
+        let (frame, other_frame) = (u64::MAX - 11, u64::MAX - 12);
+        let think = shared_by(frame, vec![40, 30, 4, 60]);
+        let tasks = shared_by(frame, vec![40, 30, 4, 60]);
+        assert!(
+            Arc::ptr_eq(&think, &tasks),
+            "the same frame and settings share"
+        );
+        let wider = shared_by(frame, vec![50, 30, 4, 60]);
+        assert!(
+            !Arc::ptr_eq(&think, &wider),
+            "other settings work out their own"
+        );
+        let later = shared_by(other_frame, vec![40, 30, 4, 60]);
+        assert!(
+            !Arc::ptr_eq(&think, &later),
+            "another frame works out its own"
+        );
+        think.offered.get_or_init(BTreeMap::new);
+        assert!(tasks.offered.get().is_some(), "worked out once, by either");
+        assert!(wider.offered.get().is_none());
     }
 }

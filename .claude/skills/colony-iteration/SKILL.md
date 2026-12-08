@@ -146,10 +146,11 @@ part of the build's coverage, but it must still pass clippy.
   since. Something that went wrong long before the
   snapshot needs a replay from earlier, so check that the state you load
   isn't already the one the fix prevents.
-- **What things cost.** A two-hour replay takes about 11 minutes of
-  wall time, from 15 to 20 (D-239: 416 ticks a second at the 54,000th
-  tick, 344 at the 162,000th; `profile 900` in the viewer shows where
-  the time goes); `scripts/worlds.py` about 70 seconds (one scene, `worlds.py
+- **What things cost.** A two-hour replay takes about 7 minutes of
+  wall time (413 seconds played straight through, a little more under
+  `play.sh`), from 10 (D-240: 590 ticks a second at the 54,000th tick,
+  467 at the 162,000th; `profile 900` in the viewer shows where the time
+  goes); `scripts/worlds.py` about 70 seconds (one scene, `worlds.py
   scene NAME`, a second); a release build of the viewer about 10 seconds; one scene
   test file under 20 seconds; the full check about 10 minutes, nearly
   all of it coverage and the ignored seeds test (96 seconds). Play

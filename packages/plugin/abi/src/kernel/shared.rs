@@ -26,7 +26,9 @@ impl<T> Shared<T> {
             kept: Mutex::new(Vec::new()),
         }
     }
+}
 
+impl<T: Send + Sync + 'static> Shared<T> {
     /// What was built for `frame`, building it with `build` if no
     /// system has yet. Frame `0` keeps nothing and always builds.
     pub fn get(&self, frame: u64, build: impl FnOnce() -> T) -> Arc<T> {
@@ -42,13 +44,33 @@ impl<T> Shared<T> {
                 let slot = Slot::default();
                 kept.push((frame, Arc::clone(&slot)));
                 if kept.len() > FRAMES {
-                    kept.remove(0);
+                    let_go(Box::new(kept.remove(0)));
                 }
                 slot
             }
         };
         Arc::clone(slot.get_or_init(|| Arc::new(build())))
     }
+}
+
+/// Lets go of what an old frame kept, on a thread of its own (D-240): a
+/// frame's worth can take 60 µs to free, which the system asking first
+/// for a new frame would otherwise spend. On the web, where nothing runs
+/// side by side, at once.
+fn let_go(old: Box<dyn Send>) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        static FREEING: OnceLock<std::sync::mpsc::Sender<Box<dyn Send>>> = OnceLock::new();
+        let freeing = FREEING.get_or_init(|| {
+            let (freeing, freed) = std::sync::mpsc::channel::<Box<dyn Send>>();
+            std::thread::spawn(move || freed.into_iter().for_each(drop));
+            freeing
+        });
+        // Should the thread be gone, what comes back is freed here.
+        let _ = freeing.send(old);
+    }
+    #[cfg(target_arch = "wasm32")]
+    drop(old);
 }
 
 impl<T> Default for Shared<T> {
@@ -79,6 +101,26 @@ mod tests {
         assert_eq!(*SHARED.get(0, || build(14)), 14, "frame 0 keeps nothing");
         assert_eq!(builds.into_inner(), 8);
         assert_eq!(*Shared::<u8>::default().get(3, || 3), 3);
+    }
+
+    #[test]
+    fn an_old_frame_is_let_go_of_on_another_thread() {
+        /// Says on which thread it was dropped.
+        struct Telling(std::sync::mpsc::Sender<std::thread::ThreadId>);
+        impl Drop for Telling {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().id());
+            }
+        }
+        let shared: Shared<Telling> = Shared::new();
+        let (told, dropped_on) = std::sync::mpsc::channel();
+        for frame in 1..=u64::try_from(FRAMES).unwrap_or(0) + 1 {
+            let _ = shared.get(frame, || Telling(told.clone()));
+        }
+        let on = dropped_on
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the oldest frame is let go of");
+        assert_ne!(on, std::thread::current().id());
     }
 
     #[test]

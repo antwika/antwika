@@ -5577,6 +5577,77 @@ simulated.
   crafting choice, about 60 µs a dwarf; and starting threads, which on
   this machine costs 20 to 30 µs each, for every system's split work.
 
+### D-240 What the minds share worked out once, and each side's share
+
+- **Date:** 2026-12-08
+- **Decision:**
+  - **Each piece the minds share, once a frame.** `think` and `tasks`
+    read the same frozen world, so what both work out alike of it before
+    any dwarf's mind is kept for the frame (`Common`, by the settings it
+    reads: the ground's size and the trader's prices; a system with
+    other settings works out its own): the view (D-133), the minds of
+    each species, the chests and rooms, what is offered, the ground, what
+    the recipes take and the loads to haul, the recipes worth working,
+    the decor on each level and the levels reached. Each is worked out by
+    the first system to ask; `think` asks first for the recipes worth
+    working, and `tasks` for the view, the ground, the loads, the minds
+    and the rest, so that they work out their shares side by side.
+  - **The recipes kept while they are the same** (`Book`): parsed, those
+    making each kind, what each role takes, what is kept stocked, and
+    each recipe's kinds numbered, kept while the Recipe column is the
+    same to the word. What can be come by and how many makings away each
+    kind is are worked out over those numbers, the recipes already done
+    with set aside, and come to what asking every recipe again at each
+    step did (a test compares them). Which recipes are of a built
+    workshop and within reach, and kept for what wants it, are worked out
+    once, not asked again for each recipe a mind weighs.
+  - **A mind asks only of what is worth working.** The recipes a dwarf
+    could craft, and what its work takes, are sought among those worth
+    working, for any or for it, not among all 700; what the colony
+    needs and makes of them, its spare things to take apart, and the
+    kinds it can come by now are worked out once a frame, and each mind
+    adds its own.
+  - **A kind's makings looked up in place** (`does` lends the words, as
+    `ColumnRef::get` does, rather than copying them).
+  - **The ground as the senses take it kept** while its chunks, its air
+    and its solid things' tiles and sizes are the same to the word:
+    `perceive` and `hear` built it anew every tick, 0.4 ms.
+  - **An old frame let go of on a thread of its own:** freeing a frame's
+    shared pieces took the system first to ask for a new frame 60 µs.
+  - **Written columns copied side by side only when the words pay for a
+    thread** (`COPY_WORDS_A_THREAD`, 500,000): the colony's 700,000 words
+    took 0.19 ms a system to a thread, 0.15 on two threads, and 0.14 on
+    one.
+- **Why:** The owner wants a colony iteration to take twenty to thirty
+  minutes, and the two-hour replay, its longest step, took 563 seconds.
+  Measured with `profile 900` and timers round the phases of a mind, the
+  tick's critical path was `think`: 1.47 ms of setup that `tasks` worked
+  out again beside it, then nine minds of about 260 µs each, started on
+  threads 200 µs late on average.
+- **Consequence:** The world is the same to the byte: 9,000 ticks from the
+  162,000th and 27,000 from the start match the snapshots before, after
+  each change, and the whole two hours matches the last scored run's.
+  The two-hour replay takes 413 seconds, from 563. In ticks a second
+  at the 54,000th and the 162,000th (`profile 900`; two runs differ by
+  up to 4%): before, 422 and 342; the shared pieces, 461 and 370; the
+  recipe book, 508 and 412; old frames freed apart and the copy on one
+  thread, 551 and 434; the minds asking only what is worth working, 575
+  and 459; the sensed ground kept, 590 and 467 (`perceive` 0.58 ms a
+  tick from 0.92, `hear` 0.26 from 0.66). `think` takes 1.2 ms a tick,
+  from 2.0. Tried and dropped: a pool of kept threads for
+  `cores::side_by_side`, woken by a condvar or spinning first, made the
+  colony 6 to 7% faster, but lending a caller's borrowed work to a kept
+  thread takes `unsafe` code, which the domain forbids; threads started
+  as a tree, two by each, gained nothing for the minds and tripled the
+  copying's time, starting threads for cheap work; spinning longer
+  before sleeping was slower. What is left: `think` is still the
+  critical path, 1.2 ms; of it, its nine minds take some 600 µs, each
+  started 200 µs late on average, as starting a thread here costs 20 to
+  30 µs (the pool above, should the owner allow `unsafe` in one place);
+  the minds' long tail, no one part over 25 µs a dwarf; and the frame's
+  shared links and places (0.06 and 0.18 ms), asked for by many systems
+  at once.
+
 ## Open questions
 
 - **The license** (D-33).
