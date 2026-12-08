@@ -1,0 +1,4 @@
+// What the `maps` system last saw a dwarf doing, its Mind's task
+// (D-245): a dwarf turning from it to drinking, eating or its bed is a
+// need striking where it stands. Given to a dwarf when first seen.
+(name: "Doing", version: 1, fields: [(name: "task", kind: U32)])

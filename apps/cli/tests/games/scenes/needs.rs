@@ -389,6 +389,27 @@ fn a_thirsty_dwarf_too_full_to_eat_drinks_at_the_pool_rather_than_chew_a_plum() 
 }
 
 #[test]
+fn a_thirsty_dwarf_too_full_to_swallow_what_is_in_its_mouth_takes_it_out_and_drinks() {
+    // A thirsty dwarf by a well, its stomach full, a mushroom in its mouth
+    // that it cannot swallow: it takes it out, sets it down and drinks
+    // (D-247). Before, it stood at the water with its mouth full and went
+    // dry.
+    let scene = Scene::new("needs-thirst")
+        .with("dwarf-0", "Energy", "amount", "Int(3000)")
+        .with("dwarf-0-stomach", "Energy", "amount", "Int(3000)")
+        .work_add(&format!(
+            r#"(id: "chewed", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Energy": {{"amount": Int(800), "most": Int(800)}}, "Attached": {{"to": Signal(Entity("dwarf-0-mouth")), "how": Int({HELD})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("mushroom")
+        ))
+        .work_add(&format!(r#"(id: "well", at: (21, 13), components: {{"Pool": {{}}, {}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Solid": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#, offer("pools")));
+    let world = scene.play(240);
+    let water = value(&world, "Water", scene.slot("dwarf-0")).unwrap()[0];
+    // Out of its mouth, not eaten up.
+    assert!(value(&world, "Stack", scene.slot("chewed")).is_some());
+    assert!(water > 700, "{water}");
+}
+
+#[test]
 fn a_cave_goat_drinks_at_the_pool_and_grazes_with_its_jaws_by_its_own_mind() {
     // A goat (D-157): its mind is the goat's, its jaws take what it eats.
     let scene = Scene::new("goat");

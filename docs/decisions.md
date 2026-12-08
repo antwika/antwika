@@ -5935,6 +5935,119 @@ simulated.
   atlas. An editor that blends or anti-aliases makes colours the lint
   fails, so a sheet is drawn with a hard pencil in the palette's colours.
 
+### D-245 The colony's maps: distance fields, traffic and needs
+
+- **Date:** 2026-12-08
+- **Decision:** The colony keeps maps over its tiles (`maps.rs`):
+  - **Distance fields.** The walk from each tile to the nearest water,
+    food, bed, workshop, stockpile tile and stair end: a step a tile, a
+    level `CLIMB` (10) tiles, up or down a stair. One search from all the
+    places of a kind at once, over the floor the plan surveys; a solid
+    place is reached from beside it. Steps go four ways, as the plan's
+    other searches do, so a field is a little longer than a dwarf's walk
+    on a slant. Derived, never saved: kept between ticks and worked out
+    again only when one is asked for and the ground or the places differ.
+    `Field::toward` gives the next step down a field, for a mind to walk
+    by later; walking is unchanged.
+  - **The traffic map.** A `Footfall` entity on each tile stepped on:
+    `steps` rises by one with each living dwarf's step onto it.
+  - **The need map.** On the same entity, for thirst, hunger and
+    tiredness: a thousand each time a dwarf standing there turns to
+    drinking, eating or a bed somewhere else, and the walk to where it
+    chose to. `Doing`, on each dwarf, is the task it was last seen at.
+  - **Fading.** The `maps` system halves every count every `fade_every`
+    ticks (a setting; 5,400, three minutes of play), and lets a tile's
+    entity go once nothing is left. Both maps are history, so they are
+    the world's state, integers, and in its snapshots.
+  - **The walk a need cost is the dwarf's own,** to the relief it chose,
+    reckoned as a mind reckons a way, not read off a distance field. The
+    request was for the field. But a dwarf drinks and eats only on its
+    own level or the first (D-151): the field would say a pool one level
+    up is eleven tiles off where the dwarf climbs ten levels to the
+    surface, and no supply would be wanted.
+  - **Knowledge.** The maps are what the colony knows: where dwarves were
+    seen to walk, and what they went off to see to. A need met at hand,
+    from a waterskin or a pack, and sleeping rough leave no mark. The
+    plan's ground is what it already surveyed, as before.
+- **Why:** The owner asked whether the systems keep heatmaps of tiles,
+  and that the architect plan from such maps rather than by a script.
+- **Consequence:** Unit tests in `maps::tests`, and
+  `scenes::maps::a_dwarf_walking_to_the_well_marks_its_steps_and_its_thirst_where_it_struck`
+  (A/B: steps or needs not counted, it fails). The viewer gains `heat
+  [Z]`, a level's traffic and each level's needs, and `score` counts the
+  supplies marked in all. The water, food, bed, stockpile and stair
+  fields have no reader yet. Two new components: snapshots saved before
+  carry no maps.
+
+### D-246 The architect places supplies and workshops by the walk they spare
+
+- **Date:** 2026-12-08
+- **Decision:** The plan's list still says what comes next. Where, for
+  two kinds of place, is now the candidate that spares the most walk:
+  - **A supply** goes on the free floor nearest a thirst or hunger
+    remembered below. It spares each need on its level the walk the need
+    cost, less the walk to the supply. From the sum comes off one trip
+    to stock it, the walk from the nearest workshop. It is marked only
+    if it spares more than that trip, where at least one whole need is
+    remembered, and one to a level: each is stocked for all at work on
+    its level (D-235), so a second doubles what is carried down (a first
+    run marked three on level 4). It takes no blocks and no digging.
+  - **A supply is withdrawn** once less than one whole need is remembered
+    on its level and no miner is at work there; never while a dwarf is
+    carrying something to it, nor while nothing is remembered below.
+    Before, a supply was marked as soon as most miners were on a level
+    without one, and went once another was as near every miner.
+  - **A workshop's site**, among the places allowed before (D-138): each
+    tile's steps, by how much nearer the site is than the nearest
+    workshop now, averaged over all steps, times `trips` (a setting, 10),
+    less the walk to fetch its blocks from the mason's bench. Of two
+    alike, the nearer the drafting table, as before. Its blocks are the
+    same wherever it goes, and it takes no digging, so neither tells two
+    places apart.
+  - **When.** Every place is weighed only when a drafted step is marked.
+    Looking whether to draft, every twenty ticks, the first place that
+    will do is enough.
+- **Why:** The owner's request (D-245), where it matters most. Supplies
+  moved with the mining face (iteration 13's Next #4), and workshops
+  went by the drafting table wherever the dwarves walked.
+- **Consequence:**
+  `plan::tests::a_supply_is_marked_where_it_spares_needs_more_walk_than_stocking_it_takes`,
+  `a_supply_goes_where_it_spares_the_needs_remembered_the_most_walk`,
+  `a_supply_stays_while_a_need_is_remembered_or_a_miner_works_on_its_level`
+  and `a_site_goes_where_it_spares_the_traffic_the_most_walk`, each
+  failing without its rule. The first and third replace D-235's two tests
+  of the rules they replace. D-229's test no longer marks a supply first.
+  `two_builders_never_hold_one_site_and_share_the_blocks_in_store` is
+  played 700 ticks, not 1,000, with the same expectations: the hearth now
+  stands elsewhere in its small hall, and by the 1,000th tick stone dug
+  meanwhile had made blocks for a second workshop. A first supply now
+  waits for a need to strike. Bedrooms and the stockpile are placed as
+  before. `scenes::supply::a_supply_where_only_children_are_is_not_stocked`
+  covers a line the changed runs no longer reached. Supplies marked in
+  two hours fell from 67 to 17. Played two hours with the sites weighed
+  and not, from seeds 1 to 3, the colony mined 600, 491 and 955 tiles
+  against 459, 753 and 704: no difference one can tell from chance. At
+  `profile 900` the colony plays 548 ticks a second at the 54,000th tick,
+  from 573, and 465 at the 162,000th, from 468 (means of three).
+
+### D-247 A thirsty dwarf too full to swallow takes the food out of its mouth
+
+- **Date:** 2026-12-08
+- **Decision:** A dwarf going to drink, at least two thirds fed, with
+  food in its mouth or hand, takes it out and sets it down (the habit
+  `emptying its mouth`, the object `mouthful`). A hand may take what its
+  own body's mouth holds (`grasp`).
+- **Why:** The check's four-seed test failed with D-246 in: a dwarf of
+  seed 2 went dry standing at a pool. It was 99% fed with a mushroom in
+  its mouth, and a full mouth cannot drink. The fault is older (D-208
+  left the food in the mouth); the changed run only met it.
+- **Consequence:**
+  `scenes::needs::a_thirsty_dwarf_too_full_to_swallow_what_is_in_its_mouth_takes_it_out_and_drinks`
+  (A/B: it keeps the food in its mouth). A related fault is left: a
+  dwarf chewing is held at its old task while its stomach has room for
+  a bite, however thirsty. In a run from seed 2 a miner, 99% fed, stood
+  chewing on level 12 with drinking as its choice, and died.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -102,6 +102,7 @@ matters.
 | Iteration 11, after | 2026-12-07 | to D-227 | 9 / 0 | 451 / −71 | 56 / 7 | 684 / 29 | 27 / 2 / 2 | 7 / 14; 4 soapstone-whorl | 61 | 20 / 0 | 5 / 4 |
 | Iteration 12, after | 2026-12-07 | to D-232 | 8 / 0 | 488 / −500 | 50 / 1 | 483 / 41 | 21 / 1 / 1 | 0 / 4; 4 mushroom | 57 | 17 / 0 | 1 / 1 |
 | Iteration 13, after | 2026-12-08 | to D-237 | 8 / 0 | 315 / 106 | 50 / 2 | 580 / 12 | 20 / 0 / 0 | 0 / 0; 6 wooden-haft | 55 | 14 / 0 | 13 / 13 |
+| Iteration 14, after | 2026-12-08 | to D-247 | 8 / 0 | 715 / −144 | 50 / 3 | 600 / 16 | 24 / 7 / 7 | 0 / 0; 7 soapstone-whorl | 67 | 20 / 0 | 3 / 1 |
 
 Iteration 1, compared:
 
@@ -925,3 +926,44 @@ water.
    the miners are within a few levels.
 5. Still open: iteration 11's Next #3 to #5.
 
+Iteration 14 (maps for planning) gave the colony distance fields, a
+traffic map and a need map (D-245), and had the architect place supplies
+and workshops by them (D-246). Iteration 13's snapshots were cleared, so
+its code was replayed and scored exactly its row again. Runs are in
+`/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter14/`: `final`
+(the one scored), `base` (iteration 13's code), and `ab/` (seeds 1 to 3,
+workshop sites weighed, `on`, and not, `off`).
+
+- **`final` against `base`:** 8 alive, 0 dead in both; mean mood 715
+  against 315, lowest −144 against 106; 600 tiles against 580; deepest
+  level 16 against 12; 24 workshops against 20; 7 rooms against 0; wages
+  69 against 6. Runs split on small changes: adding the maps alone, with
+  nothing reading them, mined 677 tiles, and an earlier version of this
+  work 335. The score moving is weak evidence.
+- **Supplies marked in two hours: 17 against 67.** This held in every
+  run (4 to 44 with the new rule; 67 and 208 with the old). But fewer
+  dishes went down from seed 1: 6 against 29. From seeds 2 and 3, 71 to
+  104 did. Still no water cask.
+- **Walking, looks "on the way" over 5,400 ticks:** 45.1% against 49.3%
+  from the 54,000th tick, 41.4% against 48.4% from the 162,000th. One
+  stretch of one run each.
+- **Workshop sites weighed or not:** no difference to tell from chance
+  over three seeds (D-246).
+- **A death** in `ab/on-s2`, from an older fault (Next #1).
+
+**Next** (for iteration 15):
+
+1. A dwarf chewing is held at its old task however thirsty, and can die
+   of it (D-247; Ragna, `ab/on-s2`, from the 126,000th tick). Let a hard
+   thirst break the hold, `eating_busy` in `tasks`. It may also be the
+   miner with no destination of iteration 11.
+2. Dwarves below look for water and lying food only on their own level
+   and the first, so a supply a level away is no use to them. Weigh those
+   on other levels, as beds are (D-224), but only where they can be
+   walked to: the distance fields tell. Then a supply can serve several
+   levels.
+3. Bedrooms and the stockpile by the maps: tiredness is counted and has
+   no reader yet; sleeping rough should count too.
+4. Hauling: stone lies unhauled (72 plain stones), as before.
+5. A door marked near the miners but never built holds its blocks.
+6. Flow fields: dwarves walking by `Field::toward`.

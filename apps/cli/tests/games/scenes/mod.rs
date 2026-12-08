@@ -11,6 +11,7 @@ mod garb;
 mod heirs;
 mod home;
 mod leisure;
+mod maps;
 mod minds;
 mod nature;
 mod needs;
@@ -105,6 +106,21 @@ impl Scene {
     fn play_with(&self, ticks: u64, keep: &[&str]) -> World {
         let (world, schedule) = start_with("colony", Some(&self.0), Some(keep));
         run(world, &schedule, vec![], ticks)
+    }
+
+    /// The scene played for `ticks` under the colony's composition with
+    /// its text changed by `edit`, a setting say (D-245).
+    fn play_composed(&self, ticks: u64, edit: impl Fn(&str) -> String) -> World {
+        let path = "games/colony/compositions/colony.ron";
+        let text = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../packages/{path}")),
+        )
+        .unwrap();
+        let data = data()
+            .with("games/colony/data/world.ron", self.0.as_str())
+            .with(path, edit(&text).as_str());
+        let instance = compose(path, &data, &mut antwika_cli::host()).unwrap();
+        run(instance.world, &instance.schedule, vec![], ticks)
     }
 
     /// The scene played a tick at a time until `done`, at most `ticks`:

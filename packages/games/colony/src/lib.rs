@@ -87,6 +87,8 @@ mod feel;
 /// Trees on the surface, growing and sowing (D-153).
 mod grove;
 mod heed;
+/// The colony's maps: distance fields, traffic and needs (D-245).
+pub mod maps;
 mod market;
 /// A dwarf's inner life: its temper and mood (D-82).
 mod mind;
@@ -116,6 +118,7 @@ use faces::{Faces, FacesReads, FacesWrites};
 use feel::{Feel, FeelReads, FeelWrites};
 use grove::{Grove, GroveReads, GroveWrites};
 use heed::{Heed, HeedReads, HeedWrites};
+use maps::{Maps, MapsReads, MapsWrites};
 use market::{Trade, TradeReads, TradeWrites};
 use plan::{PlanReads, PlanWrites, Planner};
 use society::{Society, SocietyReads, SocietyWrites};
@@ -197,11 +200,11 @@ use common_components::{
 };
 use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
-    Coffer, Colony, Crafting, Crime, Decor, Digs, Door, Draught, Edible, Errand, Face, Fond, Garb,
-    Habit, Holds, Hollow, Intent, Kin, Lease, Leisure, Lode, Mark, Market, Mind, Mood, Name,
-    Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe,
-    Regard, Renown, Role, Room, Rule, Sense, Soaks, Species, Sprouts, Stratum, Temper, Thought,
-    Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop, Worth, Youth,
+    Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draught, Edible, Errand, Face, Fond,
+    Footfall, Garb, Habit, Holds, Hollow, Intent, Kin, Lease, Leisure, Lode, Mark, Market, Mind,
+    Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Polity,
+    Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks, Species, Sprouts, Stratum,
+    Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop, Worth, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -395,7 +398,9 @@ const TRADE_POSITION: u32 = TradeWrites::position;
 const TRADE_ENERGY: u32 = TradeWrites::energy;
 const TRADE_GROW: u32 = TradeWrites::grow;
 
-static SCHEMAS: [SchemaEntry; 85] = [
+static SCHEMAS: [SchemaEntry; 87] = [
+    Footfall::SCHEMA,
+    Doing::SCHEMA,
     Soaks::SCHEMA,
     Puddle::SCHEMA,
     Film::SCHEMA,
@@ -482,7 +487,16 @@ static SCHEMAS: [SchemaEntry; 85] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 18] = [
+static SYSTEMS: [SystemEntry; 19] = [
+    SystemEntry {
+        name: FfiStr::new("maps"),
+        reads: FfiSlice::new(&MapsReads::NAMES),
+        writes: FfiSlice::new(&MapsWrites::NAMES),
+        spawns: FfiSlice::new(&MapsWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Maps>,
+    },
     SystemEntry {
         name: FfiStr::new("tasks"),
         reads: FfiSlice::new(&ActReads::NAMES),

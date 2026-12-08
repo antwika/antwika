@@ -14,7 +14,8 @@
 //! where the miners work below, by those at work now (D-229), before one
 //! is walled on open ground (D-222), or on a level below once the first
 //! has no place for one (D-199). The blocks a room's marks take are kept
-//! from the workshops (D-223).
+//! from the workshops (D-223). Supplies and workshops' sites go where they
+//! spare the dwarves the most walk, by the colony's maps (D-246).
 
 use super::*;
 use std::collections::VecDeque;
@@ -23,8 +24,13 @@ use std::collections::VecDeque;
 /// how often, in ticks, the plan looks whether it wants drafting.
 const ROOM: i32 = 2;
 const LOOK_EVERY: u64 = 20;
+/// The trips to a new workshop its place is weighed by, unless the
+/// settings say (D-246).
+const TRIPS: u32 = 10;
 
-/// The plan kernel. Settings: the cave's `width` and `height`.
+/// The plan kernel. Settings: the cave's `width` and `height`; `comfort`
+/// and `distance`, how far a bed is worth the climb (D-233); and `trips`,
+/// what it weighs a workshop's place by (D-246).
 pub struct Planner;
 
 antwika_abi::reads! {
@@ -62,6 +68,7 @@ antwika_abi::reads! {
         coffer: crate::Coffer,
         walker: crate::Walker,
         destination: crate::Destination,
+        footfall: crate::Footfall,
     }
 }
 
@@ -179,22 +186,19 @@ pub(crate) fn promised(marks: &[(usize, u32)]) -> u32 {
         .fold(0, u32::saturating_add)
 }
 
-/// The marks below the first level the miners have left behind, to
-/// withdraw (D-233, D-235), of the marks not yet done with, `marks`, each
-/// its slot, what it is and where; where the miners at work below are,
-/// `miners`; the marks a dwarf is on its errand for, `held`; and how many
-/// levels' climb a bed is worth to a dwarf at most, `reach` (D-230).
-///
-/// - **A bedroom dug** below (D-222, D-229), nothing of it built yet, its
-///   door, its bed's place and the rock of it still to dig, once every
-///   miner at work is farther from it than a bed is worth the climb: none
-///   would sleep there rather than on the floor. A room walled on open
-///   ground, or one with its bed built, stays.
-/// - **A supply** (D-235), once it is no miner's nearest: another is as
-///   near each of them.
+/// The marks of a bedroom below the first level the miners have left
+/// behind, to withdraw (D-233), of the marks not yet done with, `marks`,
+/// each its slot, what it is and where; where the miners at work below
+/// are, `miners`; the marks a dwarf is on its errand for, `held`; and how
+/// many levels' climb a bed is worth to a dwarf at most, `reach` (D-230):
+/// a bedroom dug below (D-222, D-229), nothing of it built yet, its door,
+/// its bed's place and the rock of it still to dig, once every miner at
+/// work is farther from it than a bed is worth the climb: none would
+/// sleep there rather than on the floor. A room walled on open ground,
+/// or one with its bed built, stays.
 ///
 /// None while no miner is at work below, nor any a dwarf is on its errand
-/// for.
+/// for. A supply is withdrawn by [`supplies_left`] (D-245).
 pub(crate) fn left_behind(
     marks: &[(u32, Mark, Spot)],
     miners: &[Spot],
@@ -210,25 +214,9 @@ pub(crate) fn left_behind(
     if below.is_empty() {
         return left;
     }
-    let supplies: Vec<i32> = marks
-        .iter()
-        .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK)
-        .map(|&(_, _, (_, _, z))| z)
-        .collect();
-    for &(slot, mark, at) in marks.iter().filter(|(slot, ..)| !held.contains(slot)) {
+    for &(_, mark, at) in marks.iter().filter(|(slot, ..)| !held.contains(slot)) {
         let z = at.2;
         if z == 0 {
-            continue;
-        }
-        if mark.kind == SUPPLY_MARK {
-            let nearest = |miner: i32| {
-                supplies
-                    .iter()
-                    .all(|&other| miner.abs_diff(z) <= miner.abs_diff(other))
-            };
-            if !below.iter().any(|&miner| nearest(miner)) {
-                left.insert(slot);
-            }
             continue;
         }
         if mark.kind != DOOR_MARK || below.iter().any(|&miner| miner.abs_diff(z) <= reach) {
@@ -259,6 +247,71 @@ pub(crate) fn left_behind(
         }
     }
     left
+}
+
+/// Thirst or hunger remembered on a tile (D-245): how many, in
+/// thousandths, and the walk each cost, on average.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Need {
+    pub(crate) at: Spot,
+    pub(crate) count: u32,
+    pub(crate) walk: u32,
+}
+
+/// The thirst and the hunger remembered below the first level.
+pub(crate) fn needs_below(footfall: &[(Spot, Footfall)]) -> Vec<Need> {
+    footfall
+        .iter()
+        .filter(|((_, _, z), _)| *z != 0)
+        .flat_map(|&(at, tile)| {
+            [
+                (tile.thirst, tile.thirst_walk),
+                (tile.hunger, tile.hunger_walk),
+            ]
+            .map(|(count, walk)| {
+                let each = u64::from(walk)
+                    .saturating_mul(u64::from(maps::NEED))
+                    .checked_div(u64::from(count));
+                let walk = u32::try_from(each.unwrap_or(0)).unwrap_or(u32::MAX);
+                Need { at, count, walk }
+            })
+        })
+        .filter(|need| need.count > 0)
+        .collect()
+}
+
+/// Whether at least one whole need is remembered on level `z`.
+fn remembered(needs: &[Need], z: i32) -> bool {
+    needs
+        .iter()
+        .filter(|need| need.at.2 == z)
+        .fold(0_u32, |sum, need| sum.saturating_add(need.count))
+        >= maps::NEED
+}
+
+/// The supplies below the first level to withdraw (D-235, D-245), of the
+/// marks not yet done with, `marks`: each on a level where less than one
+/// whole need is remembered, of `needs`, and none of the `miners` is at
+/// work. None a dwarf is on its errand for, `held`, nor any while nothing
+/// is remembered below.
+pub(crate) fn supplies_left(
+    marks: &[(u32, Mark, Spot)],
+    needs: &[Need],
+    miners: &[Spot],
+    held: &BTreeSet<u32>,
+) -> BTreeSet<u32> {
+    marks
+        .iter()
+        .filter(|&&(slot, mark, (_, _, z))| {
+            mark.kind == SUPPLY_MARK
+                && z != 0
+                && !needs.is_empty()
+                && !held.contains(&slot)
+                && !miners.iter().any(|miner| miner.2 == z)
+                && !remembered(needs, z)
+        })
+        .map(|&(slot, ..)| slot)
+        .collect()
 }
 
 /// What dwarves with no work at hand ask for (D-178): each dwarf, by the
@@ -347,7 +400,34 @@ pub(crate) struct Survey {
     /// dwarves; a door built counts as its room, whole or not (D-191).
     pub(crate) short_of_rooms: bool,
     /// The supplies marked (D-235).
-    pub(crate) supplies: BTreeSet<Spot>,
+    pub(crate) supplies: Vec<Spot>,
+    /// The colony's maps (D-245): each tile with a footfall, its steps and
+    /// the walk its needs cost.
+    pub(crate) footfall: Vec<(Spot, Footfall)>,
+    /// The places the distance fields are worked out to.
+    pub(crate) places: maps::Places,
+    /// The mason's bench, where builders fetch the blocks a site takes.
+    pub(crate) mason: Option<Spot>,
+    /// What the plan weighs places by (D-245).
+    pub(crate) weights: Weights,
+    /// Whether the architect has drafted a step, which the plan now
+    /// marks, weighing every place for it; looking only whether it would
+    /// draft one, any place will do (D-245).
+    pub(crate) scoring: bool,
+    /// The world's lineage, by which the fields are kept between ticks.
+    pub(crate) lineage: u64,
+    /// The ground and its fields, worked out when first asked for.
+    pub(crate) ways: std::cell::OnceCell<maps::Ways>,
+    pub(crate) fields: std::cell::OnceCell<std::sync::Arc<maps::Fields>>,
+}
+
+/// What the plan weighs places by (D-245), as its settings say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Weights {
+    /// The trips to a new workshop, from where the dwarves walk, its place
+    /// is weighed by, against the one fetch of its blocks from the mason's
+    /// bench.
+    pub(crate) trips: u32,
 }
 
 /// The way from a doorway into its room, by its door's mark's `what`
@@ -617,20 +697,175 @@ impl Survey {
             .and_then(|(&z, _)| self.miners.iter().copied().find(|&(_, _, at)| at == z))
     }
 
-    /// A supply by the miners at work below (D-235), where none is marked
-    /// on their level yet: the free floor the colony reaches nearest the
-    /// first of them, for food, drink and casks of water to be stocked
-    /// at, so that they need not climb for them.
-    fn supply_at_face(&self) -> Option<Vec<(u32, u32, Spot)>> {
-        let miner = self.face()?;
-        if self.supplies.iter().any(|&(_, _, z)| z == miner.2) {
-            return None;
+    /// The ground as the distance fields are worked out over (D-245): the
+    /// floor of every level surveyed, and the stairs.
+    pub(crate) fn ways(&self) -> &maps::Ways {
+        self.ways.get_or_init(|| {
+            let levels: BTreeSet<i32> = self.levels().into_iter().collect();
+            let mut ways = maps::Ways::new(self.width, self.height, &levels);
+            for &z in &levels {
+                for y in 1..self.height.saturating_sub(1) {
+                    for x in 1..self.width.saturating_sub(1) {
+                        ways.set((x, y, z), true);
+                    }
+                }
+            }
+            for &at in self.rock.iter().chain(&self.air).chain(&self.solid) {
+                ways.set(at, false);
+            }
+            // A stair is stood on, though its floor was dug away.
+            for &at in &self.stairs {
+                ways.set(at, true);
+                ways.stair(at);
+            }
+            ways
+        })
+    }
+
+    /// The distance fields to the colony's places (D-245).
+    pub(crate) fn fields(&self) -> &maps::Fields {
+        self.fields
+            .get_or_init(|| self.places.fields(self.ways(), self.lineage))
+    }
+
+    /// The walk a level's climb is, in tiles.
+    fn climb() -> u32 {
+        u32::try_from(CLIMB).unwrap_or(0)
+    }
+
+    /// A supply where it would spare the dwarves' needs below more walk
+    /// than one trip to stock it takes (D-235, D-245): of the free floor
+    /// the colony reaches nearest each need remembered, the place that
+    /// spares the most, less that trip, from the workshops, whose stores
+    /// it is stocked from; any worth it, when only looking whether one is
+    /// wanted. A need is spared the walk it cost less the walk to the
+    /// supply. One supply a level, as each is stocked for all at work on
+    /// its level (D-235).
+    /// Only needs on the supply's own level count, as a dwarf drinks and
+    /// eats on its own level or the first (D-151), and only where at least
+    /// one need is remembered, as a supply is kept ([`supplies_left`]).
+    fn supply(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        let mut on: BTreeMap<i32, Vec<Need>> = BTreeMap::new();
+        for need in needs_below(&self.footfall) {
+            on.entry(need.at.2).or_default().push(need);
         }
-        let reached = self.reached(miner.2);
-        self.nearest(miner)
-            .into_iter()
-            .find(|&at| reached.contains(&at) && self.free(at))
-            .map(|at| vec![(SUPPLY_MARK, 0, at)])
+        let mut best: Option<(u64, Spot)> = None;
+        for (z, needs) in on {
+            if self.supplies.iter().any(|at| at.2 == z) {
+                continue;
+            }
+            // At most all the walk they cost is spared, and the trip is
+            // the climb at least.
+            let trip = Self::climb().saturating_mul(z.unsigned_abs());
+            let spared = |needs: &[Need], from: Option<&maps::Field>| -> u64 {
+                needs
+                    .iter()
+                    .filter_map(|need| {
+                        let then = from.map_or(Some(0), |from| from.at(need.at))?;
+                        let nearer = u64::from(need.walk.saturating_sub(then));
+                        Some(nearer.saturating_mul(u64::from(need.count)))
+                    })
+                    .fold(0, u64::saturating_add)
+                    .checked_div(u64::from(maps::NEED))
+                    .unwrap_or(0)
+            };
+            if !remembered(&needs, z) || spared(&needs, None) <= u64::from(trip) {
+                continue;
+            }
+            // On their own level alone: no climb is within the search.
+            let farthest = needs.iter().map(|need| need.walk).max().unwrap_or(0);
+            let around_places =
+                |places: &[Spot]| self.ways().field_within(places, u32::MAX, farthest);
+            let reached = self.reached(z);
+            let places: BTreeSet<Spot> = needs
+                .iter()
+                .filter_map(|need| {
+                    self.nearest(need.at)
+                        .into_iter()
+                        .find(|at| reached.contains(at) && self.free(*at))
+                })
+                .collect();
+            for place in places {
+                let Some(trip) = self.fields().workshop.at(place) else {
+                    continue;
+                };
+                let worth =
+                    spared(&needs, Some(&around_places(&[place]))).saturating_sub(u64::from(trip));
+                if worth > best.map_or(0, |(had, _)| had) {
+                    best = Some((worth, place));
+                    if !self.scoring {
+                        break;
+                    }
+                }
+            }
+        }
+        best.map(|(_, place)| vec![(SUPPLY_MARK, 0, place)])
+    }
+
+    /// Of the places `candidates` a workshop could be sited, nearest the
+    /// drafting table first, the one that would spare the dwarves the most
+    /// walk (D-245): the steps on each tile of the traffic map, by how
+    /// much nearer the site is than the nearest workshop now, for the
+    /// trips to it the plan weighs (`trips`), less the walk of the one
+    /// fetch of its blocks from the mason's bench. Of two alike, the
+    /// nearer the table. Only looking whether one is wanted, the first.
+    fn busiest(&self, mut candidates: impl Iterator<Item = Spot>) -> Option<Spot> {
+        if !self.scoring {
+            return candidates.next();
+        }
+        let candidates: Vec<Spot> = candidates.collect();
+        if candidates.len() < 2 {
+            return candidates.first().copied();
+        }
+        let traffic: Vec<(Spot, u32)> = self
+            .footfall
+            .iter()
+            .filter(|(_, tile)| tile.steps > 0)
+            .map(|&(at, tile)| (at, tile.steps))
+            .collect();
+        let total: u64 = traffic.iter().map(|&(_, steps)| u64::from(steps)).sum();
+        let fields = self.fields();
+        let fetch = self
+            .mason
+            .map(|mason| self.ways().field(&[mason], Self::climb()));
+        // No site farther from a tile than its workshop now spares it any.
+        let farthest = traffic
+            .iter()
+            .filter_map(|&(at, _)| fields.workshop.at(at))
+            .max()
+            .unwrap_or(0);
+        let score = |place: Spot| -> i64 {
+            let from = self.ways().field_within(&[place], Self::climb(), farthest);
+            let saving: u64 = traffic
+                .iter()
+                .map(|&(at, steps)| {
+                    let now = fields.workshop.at(at);
+                    let then = from.at(at);
+                    match (now, then) {
+                        (Some(now), Some(then)) => {
+                            u64::from(steps).saturating_mul(u64::from(now.saturating_sub(then)))
+                        }
+                        _ => 0,
+                    }
+                })
+                .fold(0, u64::saturating_add);
+            let trips = saving
+                .saturating_mul(u64::from(self.weights.trips))
+                .checked_div(total)
+                .unwrap_or(0);
+            let fetched = fetch
+                .as_ref()
+                .and_then(|field| field.at(place))
+                .map_or(0, u64::from);
+            i64::try_from(trips)
+                .unwrap_or(i64::MAX)
+                .saturating_sub(i64::try_from(fetched).unwrap_or(i64::MAX))
+        };
+        candidates
+            .iter()
+            .enumerate()
+            .max_by_key(|&(order, &place)| (score(place), std::cmp::Reverse(order)))
+            .map(|(_, &place)| place)
     }
 
     /// A bedroom built on open ground by `anchor` (D-172), where no rock
@@ -854,11 +1089,14 @@ impl Survey {
                     .count()
                     >= 2
         };
+        // Of the places against a wall, where it cuts no way off, the one
+        // that spares the most walk (D-245).
         let site = |number: u32| {
-            let spot = self
-                .nearest(self.table)
-                .into_iter()
-                .find(|&at| self.free(at) && walled(at) && self.keeps_joined(at));
+            let spot = self.busiest(
+                self.nearest(self.table)
+                    .into_iter()
+                    .filter(|&at| self.free(at) && walled(at) && self.keeps_joined(at)),
+            );
             spot.map(|at| vec![(SITE_MARK, number, at)])
                 .or_else(|| self.room(self.table))
         };
@@ -877,10 +1115,9 @@ impl Survey {
         if let Some(marks) = self.short_of_beds.then(bed).flatten() {
             return Step::Marks(marks);
         }
-        // A supply where the miners work below and none is marked yet: it
-        // takes no blocks, and spares each of them a climb for every drink
-        // and meal (D-235).
-        if let Some(marks) = self.supply_at_face() {
+        // A supply where it spares the needs remembered below more walk
+        // than it takes to stock: it takes no blocks (D-235, D-246).
+        if let Some(marks) = self.supply() {
             return Step::Marks(marks);
         }
         // Ore first (D-151): a corridor to the nearest, along a level the
@@ -973,6 +1210,14 @@ impl CpuKernel for Planner {
                 .unwrap_or(0),
         )
         .unwrap_or(0);
+        // What the plan weighs places by (D-245).
+        let weight = |key, default: u32| {
+            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
+        };
+        let weights = Weights {
+            trips: weight("trips", TRIPS),
+        };
+        let lineage = kernel.lineage();
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -1150,7 +1395,17 @@ impl CpuKernel for Planner {
             // D-235).
             let unfinished: Vec<(u32, Mark, Spot)> =
                 marks.iter().copied().filter(|mark| !done(mark)).collect();
-            let left = left_behind(&unfinished, &miners, &held, reach);
+            // The colony's maps (D-245): each tile's footfall, and where
+            // needs struck below the first level.
+            let footfall: Vec<(Spot, Footfall)> = entries(reading.footfall)
+                .map(|(_, words)| {
+                    let tile = Footfall::read(words);
+                    ((tile.x, tile.y, tile.z), tile)
+                })
+                .collect();
+            let needs = needs_below(&footfall);
+            let mut left = left_behind(&unfinished, &miners, &held, reach);
+            left.extend(supplies_left(&unfinished, &needs, &miners, &held));
             let commands: Vec<PluginCommand> = marks
                 .iter()
                 .filter(|mark| done(mark) || left.contains(&mark.0))
@@ -1304,7 +1559,67 @@ impl CpuKernel for Planner {
                     .unwrap_or_default();
                 kept_rock.extend(square(room_middle(at, into), 2).filter(|&tile| tile != at));
             }
+            // The places the distance fields are worked out to (D-245):
+            // the pools and the supplies for water; for food, the stall,
+            // the supplies, the workshops with food in their stores and
+            // the food lying loose; the beds, the workshops, the stockpile
+            // and both ends of each stair.
+            let supply_at: Vec<Spot> = kept
+                .iter()
+                .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK)
+                .map(|&&(_, _, at)| at)
+                .collect();
+            let stalls: Vec<Spot> = reading
+                .market
+                .slots
+                .iter()
+                .filter_map(|&slot| place_of(slot))
+                .collect();
+            let stocked = workshops.values().filter(|&&(store, _)| {
+                links
+                    .inside(store)
+                    .into_iter()
+                    .any(|thing| catalogue.edible(thing))
+            });
+            let lying_food = reading
+                .stack
+                .slots
+                .iter()
+                .copied()
+                .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                .filter(|&thing| catalogue.edible(thing))
+                .filter_map(&place_of);
+            let places = maps::Places {
+                water: pools.iter().chain(&supply_at).copied().collect(),
+                food: stalls
+                    .iter()
+                    .chain(&supply_at)
+                    .copied()
+                    .chain(stocked.map(|&(_, at)| at))
+                    .chain(lying_food)
+                    .collect(),
+                bed: beds.clone(),
+                workshop: workshops.values().map(|&(_, at)| at).collect(),
+                pile: kept
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == PILE_MARK)
+                    .map(|&&(_, _, at)| at)
+                    .collect(),
+                stair: stairs
+                    .iter()
+                    .flat_map(|&(x, y, z)| [(x, y, z), (x, y, z.saturating_add(1))])
+                    .collect(),
+            };
             let survey = Survey {
+                supplies: supply_at,
+                footfall,
+                places,
+                mason: workshops.get(&MASON).map(|&(_, at)| at),
+                weights,
+                scoring: false,
+                lineage,
+                ways: std::cell::OnceCell::new(),
+                fields: std::cell::OnceCell::new(),
                 width,
                 height,
                 doorways: doors
@@ -1319,11 +1634,6 @@ impl CpuKernel for Planner {
                 doors: doors.clone(),
                 kept: kept_rock,
                 short_of_rooms,
-                supplies: kept
-                    .iter()
-                    .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK)
-                    .map(|&&(_, _, at)| at)
-                    .collect(),
                 marked: kept.iter().map(|&&(_, _, at)| at).collect(),
                 sites: kept
                     .iter()
@@ -1394,6 +1704,7 @@ impl CpuKernel for Planner {
             let (mut survey, rubbed_out) = survey_now();
             commands.extend(rubbed_out);
             survey.opening = plan.open.then_some(plan.toward);
+            survey.scoring = done;
             let step = survey.next();
             plan.wants = active && step != REST;
             if done {
@@ -1556,7 +1867,15 @@ mod tests {
             doors: BTreeSet::new(),
             kept: BTreeSet::new(),
             short_of_rooms: false,
-            supplies: BTreeSet::new(),
+            supplies: Vec::new(),
+            footfall: Vec::new(),
+            places: maps::Places::default(),
+            mason: None,
+            weights: Weights { trips: TRIPS },
+            scoring: true,
+            lineage: 0,
+            ways: std::cell::OnceCell::new(),
+            fields: std::cell::OnceCell::new(),
         }
     }
 
@@ -1776,8 +2095,6 @@ mod tests {
         plan.digging = BTreeSet::from([(4, 4, 1), (4, 5, 1), (4, 6, 1)]);
         plan.marked.clone_from(&plan.digging);
         plan.miners = vec![(7, 3, 2)];
-        // Its supply marked there already, which comes first (D-235).
-        plan.supplies.insert((7, 4, 2));
         // The bedroom is dug where the miner is at work, on level 2
         // (D-229). Before, it went by the rock marked, on level 1: in
         // iteration 11's run the bedrooms were dug on levels 4 and 5 while
@@ -1851,60 +2168,157 @@ mod tests {
         assert!(left_behind(&walled, &[(7, 3, 25)], &none, 7).is_empty());
     }
 
-    #[test]
-    fn a_supply_is_withdrawn_once_another_is_as_near_every_miner() {
-        let supply = |slot, z| {
-            (
-                slot,
-                Mark {
-                    kind: SUPPLY_MARK,
-                    what: 0,
-                },
-                (3, 3, z),
-            )
+    /// A footfall at `at` of `count` thousandths of a thirst, each of a
+    /// walk of a hundred tiles.
+    fn thirst(at: Spot, count: u32) -> (Spot, Footfall) {
+        let tile = Footfall {
+            x: at.0,
+            y: at.1,
+            z: at.2,
+            thirst: count,
+            thirst_walk: count / 10,
+            ..Footfall::default()
         };
-        let marks = [supply(1, 3), supply(2, 8), supply(3, 0)];
-        let none = BTreeSet::new();
-        // The miners on level 8: the supply on 3 is withdrawn (D-235);
-        // the one on the surface is never.
-        assert_eq!(
-            left_behind(&marks, &[(5, 5, 8), (6, 5, 8)], &none, 7),
-            BTreeSet::from([1])
-        );
-        // A miner on each: both kept.
-        assert!(left_behind(&marks, &[(5, 5, 8), (5, 5, 3)], &none, 7).is_empty());
-        // One carrying a thing down to it: kept.
-        assert!(left_behind(&marks, &[(5, 5, 8)], &BTreeSet::from([1]), 7).is_empty());
+        (at, tile)
     }
 
     #[test]
-    fn the_plan_marks_a_supply_by_the_miners_at_work_below_where_none_is() {
-        // A stair down at (4, 3) to level 1, dug from its foot along to
-        // (8, 3), where a miner is at work.
+    fn a_supply_stays_while_a_need_is_remembered_or_a_miner_works_on_its_level() {
+        let supply = |slot, z| {
+            let kind = SUPPLY_MARK;
+            (slot, Mark { kind, what: 0 }, (3, 3, z))
+        };
+        let marks = [supply(1, 3), supply(2, 8), supply(3, 0)];
+        let none = BTreeSet::new();
+        let on_8 = needs_below(&[thirst((5, 5, 8), 1000), thirst((5, 5, 3), 999)]);
+        // A need remembered on level 8, and not a whole one on 3: the
+        // supply on 3 goes; the one on the surface never (D-246).
+        assert_eq!(
+            supplies_left(&marks, &on_8, &[], &none),
+            BTreeSet::from([1])
+        );
+        // A need remembered on both, the miners all on 8: both stay.
+        // Before, the one on 3 went at once, as no miner's nearest, and
+        // was marked anew when they came back.
+        let both = needs_below(&[thirst((5, 5, 8), 1000), thirst((5, 5, 3), 1000)]);
+        assert!(supplies_left(&marks, &both, &[(5, 5, 8)], &none).is_empty());
+        // A miner at work on 3, or one carrying a thing down to it, or
+        // nothing remembered at all: it stays.
+        assert!(supplies_left(&marks, &on_8, &[(5, 5, 3)], &none).is_empty());
+        assert!(supplies_left(&marks, &on_8, &[], &BTreeSet::from([1])).is_empty());
+        assert!(supplies_left(&marks, &[], &[], &none).is_empty());
+    }
+
+    /// A stair down at (4, 3) to level 1 of a cave 17 by 11, dug from its
+    /// foot along row 3 to (12, 3); the surface open, a workshop at (1, 3),
+    /// 13 tiles' walk and climb from the foot.
+    fn passage_below(footfall: &[(Spot, Footfall)]) -> Survey {
         let mut plan = survey(&HALL, &[]);
-        (plan.width, plan.height) = (13, 11);
-        let dug = [(4, 3, 1), (5, 3, 1), (6, 3, 1), (7, 3, 1), (8, 3, 1)];
+        (plan.width, plan.height) = (17, 11);
         plan.rock = (0..11)
-            .flat_map(|y| (0..13).map(move |x| (x, y, 1)))
-            .filter(|at| !dug.contains(at))
+            .flat_map(|y| (0..17).map(move |x| (x, y, 1)))
+            .filter(|&(x, y, _)| !(y == 3 && (4..=12).contains(&x)))
             .collect();
         plan.stairs.insert((4, 3, 0));
+        // Its floor channelled to build the stair.
+        plan.air.insert((4, 3, 0));
         plan.to_dig = DIG_LOW;
+        plan.places.workshop = vec![(1, 3, 0)];
+        plan.footfall = footfall.to_vec();
+        plan
+    }
+
+    /// Where `plan` marks a thing of `kind` next, if it does.
+    fn next_at(plan: &Survey, kind: u32) -> Option<Spot> {
+        let marked = |at: &Spot| matches!(plan.next(), Step::Marks(marks) if marks.iter().any(|&(of, _, on)| of == kind && on == *at));
+        (0..2).flat_map(|z| plan.nearest((1, 1, z))).find(marked)
+    }
+
+    /// Where `plan` marks a supply next, if it does.
+    fn supply_next(plan: &Survey) -> Option<Spot> {
+        next_at(plan, SUPPLY_MARK)
+    }
+
+    #[test]
+    fn a_supply_is_marked_where_it_spares_needs_more_walk_than_stocking_it_takes() {
+        // A miner at work below, and no need struck there: none. Before,
+        // one was marked by the miner at once, wherever it went (D-246).
+        let mut plan = passage_below(&[]);
         plan.miners = vec![(8, 3, 1)];
-        // A supply on the floor nearest the miner, where it stands (D-235).
-        let supply = |plan: &Survey| {
-            matches!(plan.next(), Step::Marks(marks)
-                if marks.iter().any(|&(of, ..)| of == SUPPLY_MARK))
+        assert_eq!(supply_next(&plan), None);
+        // A thirst at (8, 3) that cost a hundred tiles, a trip to stock it
+        // of 17: there.
+        let struck = [thirst((8, 3, 1), 1000)];
+        assert_eq!(supply_next(&passage_below(&struck)), Some((8, 3, 1)));
+        // Less than a whole need remembered: none.
+        assert_eq!(supply_next(&passage_below(&[thirst((8, 3, 1), 999)])), None);
+        // One that cost 15 tiles, less than the trip: none.
+        let mut short = struck;
+        short[0].1.thirst_walk = 15;
+        assert_eq!(supply_next(&passage_below(&short)), None);
+        // A supply on its level already, stocked for all at work there:
+        // none; on another level, one.
+        let mut supplied = passage_below(&struck);
+        supplied.supplies = vec![(12, 3, 1)];
+        assert_eq!(supply_next(&supplied), None);
+        supplied.supplies = vec![(8, 3, 0)];
+        assert_eq!(supply_next(&supplied), Some((8, 3, 1)));
+        // No workshop to stock it from: none.
+        let mut storeless = passage_below(&struck);
+        storeless.places.workshop.clear();
+        assert_eq!(supply_next(&storeless), None);
+    }
+
+    #[test]
+    fn a_supply_goes_where_it_spares_the_needs_remembered_the_most_walk() {
+        // A little thirst at (6, 3), much at (11, 3) and (12, 3).
+        let mut plan = passage_below(&[
+            thirst((6, 3, 1), 1000),
+            thirst((11, 3, 1), 9000),
+            thirst((12, 3, 1), 9000),
+        ]);
+        assert_eq!(supply_next(&plan), Some((11, 3, 1)));
+        // Only looking whether one is wanted, the first worth it will do.
+        plan.scoring = false;
+        assert_eq!(supply_next(&plan), Some((6, 3, 1)));
+    }
+
+    #[test]
+    fn a_site_goes_where_it_spares_the_traffic_the_most_walk() {
+        // A hall seven by three, the drafting table at its west end.
+        let hall: Vec<(i32, i32)> = (1..=3).flat_map(|y| (1..=7).map(move |x| (x, y))).collect();
+        let tabled = || {
+            let mut plan = survey(&hall, &[]);
+            plan.to_build = Some(HEARTH);
+            plan.table = (1, 2, 0);
+            plan.solid.insert((1, 2, 0));
+            plan.places.workshop = vec![(1, 2, 0)];
+            plan
         };
-        let supply_at = |plan: &Survey, at: Spot| matches!(plan.next(), Step::Marks(marks) if marks.contains(&(SUPPLY_MARK, 0, at)));
-        assert!(supply_at(&plan, (8, 3, 1)));
-        // With one there already, none more.
-        plan.supplies.insert((5, 3, 1));
-        assert!(!supply(&plan));
-        // With no miner at work below, none.
-        plan.supplies.clear();
-        plan.miners.clear();
-        assert!(!supply(&plan));
+        let site_x = |plan: &Survey| next_at(plan, SITE_MARK).map(|(x, ..)| x);
+        // No traffic: by the table, as before.
+        assert!(site_x(&tabled()).is_some_and(|x| x <= 3));
+        // The dwarves' traffic at the east end, (7, 2): by it, sparing
+        // their walk to a workshop (D-245). Before, by the table whatever
+        // the dwarves walked.
+        let mut busy = tabled();
+        busy.footfall = vec![(
+            (7, 2, 0),
+            Footfall {
+                x: 7,
+                y: 2,
+                steps: 50,
+                ..Footfall::default()
+            },
+        )];
+        assert!(site_x(&busy).is_some_and(|x| x >= 6), "{:?}", busy.next());
+        // The mason's bench at the table: the one fetch of the blocks
+        // weighs against the ten trips, which still spare more.
+        busy.mason = Some((1, 2, 0));
+        assert!(site_x(&busy).is_some_and(|x| x >= 6));
+        // With no trip weighed, the fetch alone: by the bench.
+        busy.weights.trips = 0;
+        assert!(site_x(&busy).is_some_and(|x| x <= 3));
     }
 
     #[test]

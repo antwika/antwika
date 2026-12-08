@@ -128,6 +128,31 @@ fn a_dish_in_a_store_is_carried_down_to_the_supply() {
 }
 
 #[test]
+fn a_supply_where_only_children_are_is_not_stocked() {
+    // As above, but the four below are children, who do not work (D-145):
+    // nobody there for the supply to be stocked for.
+    let mut scene =
+        Scene::new("supply")
+            .supply_below()
+            .work_food("roast", "roast", 1200, "workshop-12");
+    for child in 1..=4 {
+        let line = scene.line(&format!("dwarf-{child}")).to_string();
+        let young = line.replacen(
+            "\"Walker\":",
+            "\"Youth\": {\"until\": Int(36000)}, \"Walker\":",
+            1,
+        );
+        scene = Scene(scene.0.replacen(&line, &young, 1));
+    }
+    let roast = scene.slot("roast");
+    let (x, y) = SUPPLY;
+    let (_, stocked) = scene.play_until(900, |world| {
+        lying_at(world, roast).is_some_and(|(at, _)| at == (x, y, 1))
+    });
+    assert!(!stocked, "the roast is left in its store");
+}
+
+#[test]
 fn a_miner_deep_below_by_a_cask_that_holds_what_it_would_drink_mines_on() {
     // The miner on level 13, keen to work, its water under half: 1,600 of
     // the 3,600 its body and skin hold. A cask lies three tiles off on its

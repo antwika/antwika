@@ -191,8 +191,11 @@ fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
         let scene = scene
             .clone()
             .work_stack("blocks", "stone-block", blocks, "workshop-2");
-        plan_built(&scene.play(1000)).0
+        plan_built(&scene.play(700)).0
     };
+    // Played 700 ticks: by the 1000th, with the hearth sited by the
+    // dwarves' traffic at the hall's east end (D-246), the room the plan
+    // digs for stone meanwhile has given the mason the still's blocks.
     // A: three blocks, a workshop's worth: the hearth, built once.
     assert_eq!(built(3), vec![2, 3, 6]);
     // B: six: the two build the hearth and the still side by side.

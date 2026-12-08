@@ -5396,6 +5396,7 @@ fn mind<'a>(
                         .find(|(_, tile)| *tile == (at.0, at.1, target.z))
                         .map(|&(puddle, _)| puddle),
                     objects::EARTH => earth,
+                    objects::MOUTHFUL => in_mouth,
                     _ => None,
                 };
                 slot.map(thing)

@@ -114,7 +114,17 @@
         // A bedroom marked below that every miner at work is farther from
         // than a bed is worth the climb, `comfort` in the walk of
         // `distance` a tile, is withdrawn (D-233).
-        (name: "plan", config: {"width": 40, "height": 30, "comfort": 300, "distance": 4}),
+        // It sites a workshop where it spares the dwarves' traffic the
+        // most walk, weighed as `trips` trips to it against the one fetch
+        // of its blocks (D-246).
+        (name: "plan", config: {
+            "width": 40, "height": 30, "comfort": 300, "distance": 4,
+            "trips": 10,
+        }),
+        // The colony's maps (D-245): where the dwarves step and where their
+        // needs strike, each count halved every `fade_every` ticks, three
+        // minutes of play.
+        (name: "maps", config: {"fade_every": 5400}),
         (name: "market", config: {"glut": 4}),
         (name: "talk"),
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600, "keep": 6}),

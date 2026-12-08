@@ -17,6 +17,8 @@
 //! score           the colony's scorecard (docs/colony-scorecard.md)
 //! find KIND       where things of a kind are
 //! marks           the plan's marks, by kind and level
+//! heat [Z]        the colony's maps on level Z: its traffic, and each
+//!                 level's needs (D-245)
 //! save FILE       the world as a snapshot, and the session's own counts
 //!                 beside it in FILE.look
 //! load FILE       play on from a snapshot saved with `save`, under the code
@@ -795,6 +797,61 @@ fn dwarf(look: &Look, who: &str, slips: &Slips) -> String {
     out
 }
 
+/// `heat [Z]`: the colony's maps on level Z (D-245): each tile's traffic,
+/// `.` none, else a digit, the bits of its steps (1 for one, 9 for 256 or
+/// more), `#` rock; and the levels' needs, the walk each cost, all told.
+fn heat(look: &Look, args: &[&str]) -> String {
+    let z: i32 = args.first().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let rock: BTreeSet<(i32, i32)> = look
+        .column("Chunk")
+        .into_iter()
+        .filter(|(_, c)| c[2] as i32 == z)
+        .flat_map(|(_, c)| {
+            let (cx, cy) = (c[0] as i32, c[1] as i32);
+            (0..16).flat_map(move |row: i32| {
+                let bits = c.get(4 + row as usize).copied().unwrap_or(0);
+                (0..16)
+                    .filter(move |bit| bits >> bit & 1 == 1)
+                    .map(move |bit| (cx * 16 + bit, cy * 16 + row))
+            })
+        })
+        .collect();
+    let footfall = look.column("Footfall");
+    let steps: BTreeMap<(i32, i32), u32> = footfall
+        .iter()
+        .filter(|(_, f)| f[2] as i32 == z)
+        .map(|(_, f)| ((f[0] as i32, f[1] as i32), f[3]))
+        .collect();
+    let mut out = String::new();
+    for y in 0..30 {
+        for x in 0..40 {
+            out.push(match steps.get(&(x, y)) {
+                Some(&n) if n > 0 => {
+                    char::from_digit((32 - n.leading_zeros()).min(9), 10).unwrap_or('9')
+                }
+                _ if rock.contains(&(x, y)) => '#',
+                _ => '.',
+            });
+        }
+        out.push('\n');
+    }
+    let mut levels: BTreeMap<i32, [u64; 4]> = BTreeMap::new();
+    for (_, f) in &footfall {
+        let level = levels.entry(f[2] as i32).or_default();
+        for (sum, at) in level.iter_mut().zip([3, 5, 7, 9]) {
+            *sum += u64::from(f[at]);
+        }
+    }
+    out.push_str(&format!(
+        "{} tiles mapped; by level: steps, and the walk of thirst, hunger, tiredness\n",
+        footfall.len()
+    ));
+    for (level, [steps, thirst, hunger, tired]) in levels {
+        out.push_str(&format!("  L{level}: {steps} {thirst} {hunger} {tired}\n"));
+    }
+    out
+}
+
 fn map(look: &Look, args: &[&str]) -> String {
     let n = |at: usize, default: i32| args.get(at).and_then(|v| v.parse().ok()).unwrap_or(default);
     let z = n(0, 0);
@@ -1116,9 +1173,22 @@ struct Stocks {
     drunk: u32,
     taken: u32,
     seen: BTreeMap<u32, (bool, u32)>,
+    /// The supplies marked this session, and those seen marked, each its
+    /// mark's slot and place (D-245).
+    marked: u32,
+    marks: BTreeSet<(u32, (i32, i32, i32))>,
 }
 
 impl Look<'_> {
+    /// The supplies' marks, each its slot and where it is (D-245).
+    fn supply_marks(&self) -> BTreeSet<(u32, (i32, i32, i32))> {
+        self.column("Mark")
+            .into_iter()
+            .filter(|(_, mark)| mark[0] == SUPPLY_MARK)
+            .filter_map(|(slot, _)| Some((slot, self.tile(slot)?)))
+            .collect()
+    }
+
     /// The supplies marked, each where it is (D-235).
     fn supplies(&self) -> Vec<(i32, i32, i32)> {
         self.column("Mark")
@@ -1155,6 +1225,9 @@ impl Look<'_> {
 
 impl Stocks {
     fn note(&mut self, look: &Look) {
+        let marks = look.supply_marks();
+        self.marked += u32::try_from(marks.difference(&self.marks).count()).unwrap_or(u32::MAX);
+        self.marks = marks;
         let now = look.stocked();
         for (slot, &(cask, water)) in &now {
             match self.seen.get(slot) {
@@ -1485,13 +1558,14 @@ fn supplies(look: &Look, alive: &[u32], stocks: &Stocks) -> String {
     };
     let levels: Vec<String> = supplies.iter().map(|&(_, _, z)| z.to_string()).collect();
     format!(
-        "  supplies: {} marked (levels {}); {} water in {} casks there, {} dishes; set down {} casks ({} water) and {} dishes, drunk {} water, taken {} dishes; the living below, {} of them, are on average {} levels from water, {} from food\n",
+        "  supplies: {} marked (levels {}), {} marked this session; {} water in {} casks there, {} dishes; set down {} casks ({} water) and {} dishes, drunk {} water, taken {} dishes; the living below, {} of them, are on average {} levels from water, {} from food\n",
         supplies.len(),
         if levels.is_empty() {
             "-".to_string()
         } else {
             levels.join(", ")
         },
+        stocks.marked,
         water,
         casks,
         dishes,
@@ -1670,6 +1744,8 @@ fn load(file: &str) -> Result<(World, Counts), String> {
         drunk: stocked(10),
         taken: stocked(11),
         seen: BTreeMap::new(),
+        marked: stocked(12),
+        marks: BTreeSet::new(),
     };
     // What lies at the supplies now, as if seen last.
     stocks.seen = Look {
@@ -1677,6 +1753,11 @@ fn load(file: &str) -> Result<(World, Counts), String> {
         words: &Words::load(),
     }
     .stocked();
+    stocks.marks = Look {
+        world: &world,
+        words: &Words::load(),
+    }
+    .supply_marks();
     let done = lines
         .next()
         .unwrap_or_default()
@@ -1835,7 +1916,7 @@ fn main() {
             "save" => match args.first() {
                 Some(file) => {
                     let counts = format!(
-                        "{deepest} {founders} {} {} {} {} {} {} {} {} {} {}\n{}\n",
+                        "{deepest} {founders} {} {} {} {} {} {} {} {} {} {} {}\n{}\n",
                         mends.sharpened,
                         mends.mended,
                         slips.count,
@@ -1846,6 +1927,7 @@ fn main() {
                         stocks.brought,
                         stocks.drunk,
                         stocks.taken,
+                        stocks.marked,
                         mends
                             .done
                             .iter()
@@ -1888,6 +1970,7 @@ fn main() {
                     "dwarves" => dwarves(&look),
                     "dwarf" => dwarf(&look, &args.join(" "), &slips),
                     "map" => map(&look, args),
+                    "heat" => heat(&look, args),
                     "tile" => tile(&look, args),
                     "rooms" => rooms(&look),
                     "colony" => colony(&look),

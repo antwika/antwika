@@ -149,6 +149,8 @@
         // The puddle where it is going, the floor under it, and the earth,
         // anywhere (D-219).
         "puddle_target", "floor", "earth",
+        // What is in its mouth (D-247).
+        "mouthful",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

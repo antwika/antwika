@@ -11,7 +11,8 @@
 //! that holds things, a hand or a mouth, of a body within reach: its
 //! own, or another's. A hand puts what it holds on its own body to wear
 //! it, and takes off what its body wears (D-166): what may be worn, and
-//! where, is the game's to say.
+//! where, is the game's to say. It takes out what its own body's mouth
+//! holds (D-247).
 //!
 //! Of a Stack a hand moves as many things as it is asked, all at 0
 //! (D-106). Moving part of a stack splits it: the part moved is a new
@@ -242,7 +243,11 @@ impl Scene<'_> {
                     LOOSE => self.reaches(body, item, tiles),
                     INSIDE => self.opens(hand, body, link.to.slot, true, tiles),
                     WORN => link.to.slot == body,
-                    _ => false,
+                    // Held: out of its own body's mouth (D-247).
+                    _ => {
+                        self.mouths.get(link.to.slot).is_some()
+                            && self.links.body(link.to.slot) == Some(body)
+                    }
                 };
                 can.then_some((item, attach(entity(self.generations, hand), HELD), None))
             }

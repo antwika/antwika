@@ -1,0 +1,16 @@
+// The colony's maps of a tile (D-245): where its dwarves walk and where
+// their needs strike, on the tile at `x`, `y` on level `z`, an entity of
+// its own while any of it is left. `steps`, the traffic: a dwarf's step
+// onto the tile adds one. For each need, `thirst`, `hunger` and `tired`,
+// a thousand for each time a dwarf standing here turned to drinking,
+// eating or sleeping somewhere else, and the walk to where it chose to,
+// in tiles and each level a climb's tiles, in `thirst_walk`,
+// `hunger_walk` and `tired_walk`. The `maps` system halves every count
+// every `fade_every` ticks, and lets the entity go once all are none.
+(name: "Footfall", version: 1, fields: [
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "steps", kind: U32),
+    (name: "thirst", kind: U32), (name: "thirst_walk", kind: U32),
+    (name: "hunger", kind: U32), (name: "hunger_walk", kind: U32),
+    (name: "tired", kind: U32), (name: "tired_walk", kind: U32),
+])

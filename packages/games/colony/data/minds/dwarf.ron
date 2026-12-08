@@ -309,6 +309,13 @@
             (holding: "any", when: "arrived", act: "down"),
             (holding: "empty", when: "arrived && !delivering && !filling", act: "take", object: "load"),
         ]),
+        // Going to drink, too full to swallow what is in its mouth, which
+        // would keep it from drinking: out of its mouth and down (D-247).
+        (name: "emptying its mouth", when: "task == drink && !room_to_eat && (!mouth_free || food_in_hand)", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "mouthful"),
+        ]),
         // Into the mouth, once it is empty.
         (name: "eating", when: "food_in_hand", branches: [
             (holding: "always", when: "mouth_free", act: "put", object: "mouth"),

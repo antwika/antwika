@@ -6,29 +6,28 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 13 (stockpiles near the work)", `run2`, D-233 to
-  D-237, with D-238 since (the check and `profile`; changes no play).
+- **Run:** "Iteration 14 (maps for planning)", `final`, D-245 to D-247.
 - **Snapshots and notes:**
-  `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter13/run2/`
-  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
-  scratchpad may be cleared; if it's gone, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mood 315 / 106; 580 tiles,
-  deepest level 12; 20 workshops; 0 rooms (7 doors marked, none built);
-  wages 6; supplies: 29 dishes carried down, 28 eaten, no water cask.
-- **Best run so far, for comparison:** iteration 13's `run1` (648 tiles,
-  26 workshops, 7 rooms, mood 704 / 176). Runs split early on small
-  changes; one run's number moving is weak evidence on its own.
+  `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter14/final/`
+  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`), and beside
+  it `base/`, iteration 13's code replayed. Iteration 13's own snapshots
+  are gone. The scratchpad may be cleared; if so, replay from tick 0.
+- **Score at two hours:** 8 alive, 0 dead; mood 715 / −144; 600 tiles,
+  deepest level 16; 24 workshops; 7 rooms; wages 69; 17 supplies marked,
+  6 dishes carried down, 5 eaten, no water cask.
+- **Runs split early on small changes:** the same rules gave 491 to 955
+  tiles over three seeds. One run's number moving is weak evidence.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Hauling: stone and stalks lie unhauled while workshops and builders
-   wait.
-2. Doors marked near the miners but never built hold their blocks and
-   count as rooms.
-3. No water cask has gone down to a supply yet.
-4. Supplies move with the face too often.
-5. Older: a miner with no destination (iteration 11), sweat by load,
-   the key handover's teleport (D-194).
+1. A dwarf chewing is held at its old task however thirsty, and can die.
+2. Dwarves below use water and lying food only on their own level or the
+   first, so a supply serves one level.
+3. Bedrooms and the stockpile are not yet placed by the maps.
+4. Hauling: stone lies unhauled while workshops and builders wait.
+5. Doors marked near the miners but never built hold their blocks.
+6. Older: no water cask has gone down, sweat by load, the key handover's
+   teleport (D-194).
 
 ## How the colony works, in brief
 
@@ -47,6 +46,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   supplies. Builders each choose a site by its turn and its walk and
   climb (D-228); blocks for marked rooms are kept from workshops
   (D-223).
+- **The maps** (`maps.rs`, D-245): the `maps` system counts, on a
+  `Footfall` entity a tile, the dwarves' steps and where thirst, hunger
+  and tiredness sent them off and how far; halved every `fade_every`
+  ticks. The distance fields are worked out by the plan when asked, and
+  kept. The plan puts supplies and workshop sites where they spare the
+  most walk (D-246). The viewer's `heat [Z]` shows them.
 - **Conserved:** water and energy are never made or lost (D-79); water
   moves only through the shared `water` system.
 - **Property and money:** wages, rooms, purses, theft and justice per
