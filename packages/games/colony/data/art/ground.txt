@@ -1,0 +1,147 @@
+# Ground in the oblique perspective (three-quarter top-down), 32 pixels,
+# in the ramps `crag`, `flags` and `pool`.
+#
+# A rock tile is its cap seen from above, the darkest of the three. Where
+# a side is open (floor or water beside it), a layer marks it: `face-s`
+# is the lit front face, taking the bottom 14 rows of the tile (it does
+# not overlap the tile below); `edge-n`, `-e`, `-w` are the cap's rim and
+# thin sides. Floor, a middle value, takes a soft shadow from rock to its
+# north and west (the light is top-left); water a far bank to the north
+# (`bank-n`), a near lip to the south (`lip-s`) and thin banks at the sides.
+#
+# Rock and floor come in sixteen patterns, `NAME`, `-b`, `-c`, ... `-r`,
+# cut from one block of four tiles a side so that they join without a
+# seam, as the renderer lays them by each cell's place in such a block
+# (D-147). The sheet lays each block out whole, rock on the left and the
+# floor on the right, so that it can be drawn as one picture. Each
+# pattern's `sides:` makes its tile for every set of sides,
+# `NAME{pattern}-{sides}` in "nesw" order (`rock-c-ns`), layered from its
+# parts; autotiles.txt says which the renderer's masks pick (D-241).
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of ground.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+rock 0 0
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-b 1 0
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-c 2 0
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-d 3 0
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-f 0 1
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-g 1 1
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-h 2 1
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-i 3 1
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-j 0 2
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-k 1 2
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-l 2 2
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-m 3 2
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-o 0 3
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-p 1 3
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+rock-q 2 3
+  tags: ground
+  sides: s=face-s n=edge-n e=edge-e w=edge-w
+rock-r 3 3
+  tags: ground
+  sides: s=face-s-b n=edge-n e=edge-e w=edge-w
+face-s 0 4
+  tags: layer
+face-s-b 1 4
+  tags: layer
+edge-n 2 4
+  tags: layer
+edge-e 3 4
+  tags: layer
+edge-w 4 4
+  tags: layer
+floor 4 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-b 5 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-c 6 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-d 7 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-f 4 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-g 5 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-h 6 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-i 7 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-j 4 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-k 5 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-l 6 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-m 7 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-o 4 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-p 5 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-q 6 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+floor-r 7 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+shade-n 5 4
+  tags: layer
+shade-w 6 4
+  tags: layer
+water 0 5
+  tags: ground
+  sides: n=bank-n s=lip-s e=side-e w=side-w
+bank-n 1 5
+  tags: layer
+lip-s 2 5
+  tags: layer
+side-e 3 5
+  tags: layer
+side-w 4 5
+  tags: layer

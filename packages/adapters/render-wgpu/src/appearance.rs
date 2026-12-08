@@ -30,6 +30,60 @@ pub struct TileRule {
     /// in a dynamic appearance. One tile if unset.
     #[serde(default)]
     pub size: Option<(u32, u32)>,
+    /// Whether a marker is drawn by its neighbours (D-241), as an
+    /// autotiled terrain rule is (D-147): with the tile
+    /// `{on}-{mask}-{variant}`, its mask which of its four neighbours,
+    /// north 1, east 2, south 4, west 8, another entity of the rule
+    /// covers on the level shown, past the edge set; its variant its
+    /// place in a square of `period` tiles. Only in a dynamic appearance.
+    #[serde(default)]
+    pub autotile: bool,
+    /// Tiles a side of the square its variants repeat in; one if 0.
+    #[serde(default)]
+    pub period: u32,
+    /// Components whose entities this rule does not draw, though they
+    /// have its own (D-243): a goat has a mind, but is drawn as a goat
+    /// and not as a dwarf as well.
+    #[serde(default)]
+    pub without: Vec<String>,
+    /// Tiles drawn in place of this rule's where its entity lies on one
+    /// that another rule draws (D-243), as a dwarf asleep on a bed is
+    /// drawn in it. Only in a dynamic appearance.
+    #[serde(default)]
+    pub over: Vec<Over>,
+    /// Tiles drawn in place of this rule's while its entity walks, by the
+    /// way it walks (D-243). Only in a dynamic appearance.
+    #[serde(default)]
+    pub facing: Option<Facing>,
+}
+
+/// A tile drawn in place of a rule's where its entity lies on another
+/// rule's (D-243).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Over {
+    /// The rule's tile it is drawn in place of.
+    pub tile: String,
+    /// The component of the first rule that selects it whose entity it
+    /// must lie on.
+    pub rule: String,
+    /// The tile drawn instead, over the other rule's.
+    pub draws: String,
+}
+
+/// The tiles drawn while an entity walks north, east or west, in place
+/// of its rule's (D-243); walking south, or still, it shows its rule's
+/// own, which faces south. One left empty is its rule's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Facing {
+    /// Walking up the screen: its back.
+    #[serde(default)]
+    pub north: String,
+    /// Walking right.
+    #[serde(default)]
+    pub east: String,
+    /// Walking left.
+    #[serde(default)]
+    pub west: String,
 }
 
 /// Ground drawn from bits (D-84): every entity with `component`, which has

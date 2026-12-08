@@ -1,0 +1,116 @@
+# Ore in the oblique perspective: the rock of ground.png with gold set
+# into it. Each of the sixteen patterns has a cluster or two of nuggets
+# along a short seam of pale quartz, each nugget lit at its top left and
+# sunk in a socket shadowed at its bottom right, so that the gold reads
+# as in the stone, not on it, at the game's zoom (D-242). The clusters
+# lie inside their tile, so a lode of one tile shows its ore whole. On
+# the face, where open floor lies south, a few nuggets catch the light.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of veins.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+veins 0 0
+  tags: layer
+veins-b 1 0
+  tags: layer
+veins-c 2 0
+  tags: layer
+veins-d 3 0
+  tags: layer
+veins-f 0 1
+  tags: layer
+veins-g 1 1
+  tags: layer
+veins-h 2 1
+  tags: layer
+veins-i 3 1
+  tags: layer
+veins-j 0 2
+  tags: layer
+veins-k 1 2
+  tags: layer
+veins-l 2 2
+  tags: layer
+veins-m 3 2
+  tags: layer
+veins-o 0 3
+  tags: layer
+veins-p 1 3
+  tags: layer
+veins-q 2 3
+  tags: layer
+veins-r 3 3
+  tags: layer
+face-s-ore 0 4
+  tags: layer
+  from: face-s
+face-s-b-ore 1 4
+  tags: layer
+  from: face-s-b
+ore
+  tags: ground
+  from: rock veins
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-b
+  tags: ground
+  from: rock-b veins-b
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-c
+  tags: ground
+  from: rock-c veins-c
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-d
+  tags: ground
+  from: rock-d veins-d
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-f
+  tags: ground
+  from: rock-f veins-f
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-g
+  tags: ground
+  from: rock-g veins-g
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-h
+  tags: ground
+  from: rock-h veins-h
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-i
+  tags: ground
+  from: rock-i veins-i
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-j
+  tags: ground
+  from: rock-j veins-j
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-k
+  tags: ground
+  from: rock-k veins-k
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-l
+  tags: ground
+  from: rock-l veins-l
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-m
+  tags: ground
+  from: rock-m veins-m
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-o
+  tags: ground
+  from: rock-o veins-o
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-p
+  tags: ground
+  from: rock-p veins-p
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w
+ore-q
+  tags: ground
+  from: rock-q veins-q
+  sides: s=face-s-ore n=edge-n e=edge-e w=edge-w
+ore-r
+  tags: ground
+  from: rock-r veins-r
+  sides: s=face-s-b-ore n=edge-n e=edge-e w=edge-w

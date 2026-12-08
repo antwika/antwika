@@ -1,0 +1,10 @@
+# The content whose things are drawn by their looks (D-242): each entry
+# with `look: ("SHAPE", (R, G, B), (R, G, B))` is drawn by the sprite
+# `look-SHAPE` (things.png), its ramps `main` and `accent` swapped
+# for ramps derived from the two colours by the palette's `derive:`, the
+# accent's optional. A sprite drawn by the entry's own name wins over its
+# look. Paths are from this folder.
+from ../content/kinds.ron
+# The workshops by their looks, each `workshop-SHAPE` (workshops.png),
+# a 32-pixel piece drawn whole, as the furniture is (D-243).
+from ../content/workshops.ron as workshop-{shape}

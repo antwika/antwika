@@ -1,0 +1,44 @@
+# The workshops in the oblique perspective (D-243), 32 pixels, each
+# showing its top, lit, and its front, a step darker; left edges catch the
+# light, right edges and the short cast shadow (translucent ink, toward the
+# bottom right) do not, as the furniture's.
+#
+# `workshop-{shape}` is the shape of every workshop whose look in
+# data/content/workshops.ron names it (looks.txt): drawn in the stand-in
+# ramps `main` (its frame, its stone, its staves) and `accent` (what is
+# worked: the glow of a furnace's mouth, the cloth on a loom, a vat's
+# liquor, the sheets in a press), swapped for ramps derived from the
+# look's two colours. Parts that are always one material keep their own
+# ramp: iron hoops and screws, a cook's iron pot. The still, the
+# jeweller's bench and the drafting table are drawn by name, each the
+# only one of its shape.
+#
+# Laid out by a throwaway script, then the sheet is the source.
+#
+# The index of workshops.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+workshop-furnace 0 0
+  tags: layer
+workshop-wheel 1 0
+  tags: layer
+workshop-workbench 2 0
+  tags: layer
+workshop-loom 3 0
+  tags: layer
+workshop-vat 4 0
+  tags: layer
+workshop-stove 5 0
+  tags: layer
+workshop-millstone 6 0
+  tags: layer
+workshop-press 7 0
+  tags: layer
+still 0 1
+  tags: furniture
+jeweller-bench 1 1
+  tags: furniture
+drafting-table 2 1
+  tags: furniture

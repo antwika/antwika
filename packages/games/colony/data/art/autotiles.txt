@@ -1,0 +1,29 @@
+# The colony's tiles drawn by their neighbours (D-147, D-241): which
+# sprites draw the atlas's `{family}-{mask}-{variant}` tiles.
+#
+# The renderer picks a family's tile by its mask, which neighbours are set
+# (north 1, east 2, south 4, west 8; past the edge, set), and its variant,
+# its place in a square of `period` tiles a side (across, then down). Here:
+#
+#   family    the start of the tiles' names, as the appearance names it
+#   sides     which neighbours give the tile a side: `open` those not set
+#             (rock shows a face toward the floor beside it), `set` those
+#             set (the floor takes a shadow from the rock beside it)
+#   draws     the sides its sprites draw, in "nesw" order; others are left
+#             out of the name, as if not there
+#   patterns  the sprite for each variant, period by period of them: one
+#             for a family of one pattern, sixteen for a block of four a
+#             side
+#
+# The tile for a mask and a variant is the variant's pattern with its
+# sides, `{pattern}-{sides}` in "nesw" order (`rock-b-ns`), or the pattern
+# alone with none. scripts/art/sprites.py fails a family whose tile no
+# sprite draws.
+
+# family  sides  draws  patterns
+stone     open   nesw   rock rock-b rock-c rock-d rock-f rock-g rock-h rock-i rock-j rock-k rock-l rock-m rock-o rock-p rock-q rock-r
+ore       open   nesw   ore ore-b ore-c ore-d ore-f ore-g ore-h ore-i ore-j ore-k ore-l ore-m ore-o ore-p ore-q ore-r
+floor     set    nw     floor floor-b floor-c floor-d floor-f floor-g floor-h floor-i floor-j floor-k floor-l floor-m floor-o floor-p floor-q floor-r
+cave      set    nw     cave cave-b cave-c cave-d cave-f cave-g cave-h cave-i cave-j cave-k cave-l cave-m cave-o cave-p cave-q cave-r
+grass     set    nw     grass grass-b grass-c grass-d grass-f grass-g grass-h grass-i grass-j grass-k grass-l grass-m grass-o grass-p grass-q grass-r
+water     open   nesw   water

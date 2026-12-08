@@ -36,6 +36,17 @@ struct Rule {
     on: u16,
     values: Vec<u16>,
     size: (u32, u32),
+    /// Drawn by its neighbours (D-241): its tiles by mask and variant,
+    /// and the period of its variants.
+    joined: Option<(Vec<u16>, usize)>,
+    /// The components whose entities it does not draw (D-243).
+    without: Vec<u32>,
+    /// Its tiles drawn otherwise over another rule's: its tile, the other
+    /// rule, and the tile drawn instead (D-243).
+    over: Vec<(u16, usize, u16)>,
+    /// The tiles it draws walking north, east and west, if not its own
+    /// (D-243).
+    facing: [Option<u16>; 3],
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -286,6 +297,50 @@ impl Scene {
                     }
                     None => (tile(tileset, &rule.off)?, tile(tileset, &rule.on)?),
                 };
+                let period = usize::try_from(rule.period.max(1)).unwrap_or(1);
+                let joined = if rule.autotile {
+                    Some((autotiles(tileset, &rule.on, period)?, period))
+                } else {
+                    None
+                };
+                let without = rule
+                    .without
+                    .iter()
+                    .map(|name| {
+                        world
+                            .component_id(name)
+                            .ok_or_else(|| SceneError::UnknownComponent(name.clone()))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let over = rule
+                    .over
+                    .iter()
+                    .map(|over| {
+                        let other = appearance
+                            .tiles
+                            .iter()
+                            .position(|other| other.component == over.rule)
+                            .ok_or_else(|| SceneError::UnknownComponent(over.rule.clone()))?;
+                        Ok((
+                            tile(tileset, &over.tile)?,
+                            other,
+                            tile(tileset, &over.draws)?,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>, SceneError>>()?;
+                let facing = match &rule.facing {
+                    Some(facing) => {
+                        let named = |name: &String| {
+                            (!name.is_empty()).then(|| tile(tileset, name)).transpose()
+                        };
+                        [
+                            named(&facing.north)?,
+                            named(&facing.east)?,
+                            named(&facing.west)?,
+                        ]
+                    }
+                    None => [None; 3],
+                };
                 Ok(Rule {
                     component,
                     field,
@@ -293,6 +348,10 @@ impl Scene {
                     on,
                     values,
                     size: rule.size.unwrap_or((1, 1)),
+                    joined,
+                    without,
+                    over,
+                    facing,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -505,6 +564,22 @@ impl Scene {
 
     /// The tile an entity is drawn with: picked by its field's value when
     /// the rule lists values, otherwise by its level.
+    /// The tile `rule` draws for `tile` walking from `from` to `to`
+    /// (D-243): its tile for the way it walks most, north, east or west;
+    /// its own walking south, or still.
+    fn facing(&self, rule: usize, tile: u16, from: (f32, f32), to: (f32, f32)) -> u16 {
+        let [north, east, west] = self.rules[rule].facing;
+        let (across, down) = (to.0 - from.0, to.1 - from.1);
+        let way = if across.abs() > down.abs() {
+            if across > 0.0 { east } else { west }
+        } else if down < 0.0 {
+            north
+        } else {
+            None
+        };
+        way.unwrap_or(tile)
+    }
+
     fn tile_of(&self, world: &World, slot: u32, rule: usize) -> u16 {
         let Some(last) = self.rules[rule].values.len().checked_sub(1) else {
             return if self.level(world, slot, rule) {
@@ -650,15 +725,56 @@ impl Scene {
                     .iter()
                     .enumerate()
                     .filter(move |(_, rule)| {
-                        world
-                            .set(rule.component)
-                            .is_some_and(|set| set.contains(slot))
+                        let has =
+                            |component| world.set(component).is_some_and(|set| set.contains(slot));
+                        has(rule.component) && !rule.without.iter().any(|&other| has(other))
                     })
                     .map(move |(rule, _)| (rule, slot, at))
             })
             .collect();
         // Rules listed first are drawn last, on top.
         drawn.sort_by_key(|&(rule, slot, _)| (std::cmp::Reverse(rule), slot));
+        let cell_of = |x: i64, y: i64| {
+            let (column, row) = (x - i64::from(self.bounds.x), y - i64::from(self.bounds.y));
+            ((0..width).contains(&column) && (0..height).contains(&row)).then(|| {
+                (
+                    column,
+                    row,
+                    usize::try_from(row * width + column).unwrap_or(0),
+                )
+            })
+        };
+        // The tiles each rule drawn by its neighbours covers (D-241), and
+        // each rule another's tiles are drawn otherwise over (D-243).
+        let needed = |index: usize| {
+            self.rules[index].joined.is_some()
+                || self
+                    .rules
+                    .iter()
+                    .any(|rule| rule.over.iter().any(|&(_, other, _)| other == index))
+        };
+        let covered: Vec<Option<Vec<bool>>> = (0..self.rules.len())
+            .map(|index| {
+                needed(index).then(|| {
+                    let mut set = vec![false; tiles];
+                    let (w, h) = self.rules[index].size;
+                    for &(_, _, at) in drawn.iter().filter(|&&(rule, _, _)| rule == index) {
+                        let (left, top) = (
+                            i64::from(at[x_offset].cast_signed()),
+                            i64::from(at[y_offset].cast_signed()),
+                        );
+                        for y in top..top + i64::from(h) {
+                            for x in left..left + i64::from(w) {
+                                if let Some((_, _, cell)) = cell_of(x, y) {
+                                    set[cell] = true;
+                                }
+                            }
+                        }
+                    }
+                    set
+                })
+            })
+            .collect();
         for (rule, slot, at) in drawn {
             let tile = self.tile_of(world, slot, rule);
             let layer = (self.layers.len().saturating_sub(1)).saturating_sub(rule);
@@ -682,13 +798,26 @@ impl Scene {
                 .filter(|from| (from.0 - to.0).abs() <= SNAP && (from.1 - to.1).abs() <= SNAP)
                 .unwrap_or(to);
             let moving = from != to || dx != 0 || dy != 0;
+            let tile = self.facing(rule, tile, from, to);
             let (w, h) = self.rules[rule].size;
             for y in top..top + i64::from(h) {
                 for x in left..left + i64::from(w) {
-                    let (column, row) =
-                        (x - i64::from(self.bounds.x), y - i64::from(self.bounds.y));
-                    if (0..width).contains(&column) && (0..height).contains(&row) {
-                        let cell = usize::try_from(row * width + column).unwrap_or(0);
+                    if let Some((column, row, cell)) = cell_of(x, y) {
+                        let tile = match (&self.rules[rule].joined, &covered[rule]) {
+                            (Some((tiles, period)), Some(set)) => {
+                                self.by_neighbours(tiles, set, *period, (column, row))
+                            }
+                            _ => tile,
+                        };
+                        // Over another rule's tile, perhaps drawn otherwise
+                        // (D-243).
+                        let tile = self.rules[rule]
+                            .over
+                            .iter()
+                            .find(|&&(own, other, _)| {
+                                own == tile && covered[other].as_ref().is_some_and(|set| set[cell])
+                            })
+                            .map_or(tile, |&(_, _, draws)| draws);
                         frame.top[cell] = key(tile);
                         if moving {
                             let (across, down) = ((x - left) as f32, (y - top) as f32);
@@ -1081,6 +1210,11 @@ mod tests {
             values: Vec::new(),
             group: String::new(),
             size,
+            autotile: false,
+            period: 0,
+            without: Vec::new(),
+            over: Vec::new(),
+            facing: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -1183,6 +1317,11 @@ mod tests {
             values: Vec::new(),
             group: String::new(),
             size: None,
+            autotile: false,
+            period: 0,
+            without: Vec::new(),
+            over: Vec::new(),
+            facing: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -1217,6 +1356,82 @@ mod tests {
                 tiles.index("wire-on").unwrap()
             ]
         );
+    }
+
+    #[test]
+    fn a_marker_drawn_by_its_neighbours_joins_the_others_of_its_rule() {
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Pool", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, pool) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Pool").unwrap(),
+        );
+        // Water at tiles 0 and 1 of a row of three, and past the bounds.
+        for x in [0, 1, 7] {
+            world
+                .spawn(vec![(pos, vec![x, 0]), (pool, vec![])])
+                .unwrap();
+        }
+        let names: Vec<String> = ["empty".to_string(), "water".to_string()]
+            .into_iter()
+            .chain((0..16).map(|mask| format!("water-{mask}-0")))
+            .collect();
+        let tiles = Tileset {
+            tiles: names
+                .iter()
+                .map(|name| crate::tileset::TileInfo {
+                    cell: None,
+                    name: name.clone(),
+                    color: (0, 0, 0, 0),
+                })
+                .collect(),
+            ..tileset()
+        };
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Pool".into(),
+                field: String::new(),
+                off: String::new(),
+                on: "water".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+                autotile: true,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
+            }],
+            terrain: Vec::new(),
+            floor: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 3, 1)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        scene.update(&world);
+        let named = |name: &str| key(tiles.index(name).unwrap());
+        // Tile 0 has water east and the edge round it; tile 1, open east.
+        assert_eq!(
+            scene.keys(),
+            &[named("water-15-0"), named("water-13-0"), key(0)]
+        );
+        // Without its tiles, it cannot draw it.
+        let short = Tileset {
+            tiles: tiles.tiles[..11].to_vec(),
+            ..tiles.clone()
+        };
+        assert!(Scene::new(&world, &appearance, &short).is_err());
     }
 
     #[test]
@@ -1310,6 +1525,11 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                autotile: false,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -1355,6 +1575,106 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_skips_some_draws_otherwise_over_another_and_faces_its_way() {
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Mind", &[]),
+                schema("Bed", &[]),
+                schema("Goat", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let id = |name| world.component_id(name).unwrap();
+        let (pos, mind, bed, goat) = (id("Position"), id("Mind"), id("Bed"), id("Goat"));
+        // A bed at (0, 1) with a dwarf on it, a goat at (2, 1), a dwarf at
+        // (4, 1).
+        world.spawn(vec![(pos, vec![0, 1]), (bed, vec![])]).unwrap();
+        world
+            .spawn(vec![(pos, vec![0, 1]), (mind, vec![])])
+            .unwrap();
+        world
+            .spawn(vec![(pos, vec![2, 1]), (mind, vec![]), (goat, vec![])])
+            .unwrap();
+        world
+            .spawn(vec![(pos, vec![4, 1]), (mind, vec![])])
+            .unwrap();
+        let marker = |component: &str, on: &str| TileRule {
+            component: component.into(),
+            field: String::new(),
+            off: String::new(),
+            on: on.into(),
+            values: Vec::new(),
+            group: String::new(),
+            size: None,
+            autotile: false,
+            period: 0,
+            without: Vec::new(),
+            over: Vec::new(),
+            facing: None,
+        };
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![
+                TileRule {
+                    without: vec!["Goat".into()],
+                    over: vec![crate::appearance::Over {
+                        tile: "nand-on".into(),
+                        rule: "Bed".into(),
+                        draws: "segment-on".into(),
+                    }],
+                    facing: Some(crate::appearance::Facing {
+                        north: "segment-off".into(),
+                        east: "wire-on".into(),
+                        west: "wire-off".into(),
+                    }),
+                    ..marker("Mind", "nand-on")
+                },
+                marker("Bed", "nand-off"),
+            ],
+            terrain: Vec::new(),
+            floor: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 6, 2)),
+        };
+        let tiles = tileset();
+        let named = |name: &str| tiles.index(name).unwrap();
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        scene.update(&world);
+        let top = |scene: &Scene, x: usize| crate::index(scene.keys()[6 + x]);
+        // The dwarf on the bed is drawn in it; the goat is not drawn as a
+        // mind; the other dwarf, still, shows its own tile.
+        assert_eq!(top(&scene, 0), named("segment-on"));
+        assert_eq!(top(&scene, 2), 0);
+        assert_eq!(top(&scene, 4), named("nand-on"));
+        // Walking east, west and north, it shows each way's tile.
+        let mut walk = |world: &mut World, x: u32, y: u32| {
+            let values = world.sets_mut()[pos as usize].values_mut();
+            (values[6], values[7]) = (x, y);
+            let tick = world.tick() + 1;
+            world.set_tick(tick);
+            scene.update(world);
+            scene.sprites()[1][0].tile
+        };
+        assert_eq!(walk(&mut world, 5, 1), named("wire-on"));
+        assert_eq!(walk(&mut world, 4, 1), named("wire-off"));
+        assert_eq!(walk(&mut world, 4, 0), named("segment-off"));
+        // A rule over a component no rule selects is an error.
+        let mut stray = appearance.clone();
+        stray.tiles[0].over[0].rule = "Goat".into();
+        assert!(Scene::new(&world, &stray, &tiles).is_err());
+        // So is a component without that the world does not know.
+        let mut stray = appearance.clone();
+        stray.tiles[0].without = vec!["Nope".into()];
+        assert!(Scene::new(&world, &stray, &tiles).is_err());
+    }
+
+    #[test]
     fn a_dynamic_scene_shows_one_level_at_a_time() {
         let mut world = World::new(
             vec![
@@ -1392,6 +1712,11 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                autotile: false,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -1475,6 +1800,11 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                autotile: false,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
             floor: None,
@@ -1516,6 +1846,7 @@ mod tests {
             tiles: names
                 .iter()
                 .map(|name| crate::tileset::TileInfo {
+                    cell: None,
                     name: name.clone(),
                     color: (0, 0, 0, 0),
                 })

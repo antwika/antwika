@@ -1,0 +1,25 @@
+# The readout's font (D-40, D-243): the 5 by 7 glyphs of
+# scripts/tileset.py's font, each pixel two by two, light on an ink
+# outline, 16 pixels in the middle of the tile. Flat, as the interface.
+#
+# The index of font.png, cells of 16 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 16
+
+font-0 0 0
+font-1 1 0
+font-2 2 0
+font-3 3 0
+font-4 4 0
+font-5 5 0
+font-6 6 0
+font-7 7 0
+font-8 8 0
+font-9 9 0
+font-dot 10 0
+font-K 0 1
+font-M 1 1
+font-B 2 1
+font-T 3 1
+font-Q 4 1

@@ -1,0 +1,19 @@
+# What opens in the floor, in the oblique perspective: a hole down to the
+# level below, stairs down, and water lying on the floor. The far wall of
+# an opening faces the viewer and takes the light; the near one is hidden.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of pits.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+# A hole in the floor (D-116): the far wall lit, the bottom dark.
+hole 0 0
+  tags: ground
+# Stairs cut down into the rock (D-116), the steps darker as they go.
+stairs-down 1 0
+  tags: furniture
+# Water lying on the floor (D-216): thin, the floor showing through.
+puddle 2 0
+  tags: ground

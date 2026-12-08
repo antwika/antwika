@@ -32,6 +32,7 @@ Other tools:
 | `cargo xtask serve` | Serves `target/web/` on <http://localhost:8080> |
 | `cargo xtask check-boundaries` | Crates use only what `boundaries.ron` allows |
 | `cargo xtask check-floats` | State crates hold no floats |
+| `cargo xtask check-art` | The art lints and its tests pass; every atlas is as `scripts/tileset.py` draws it (D-241) |
 | `cargo xtask coverage` | Every line is covered, apart from `coverage.ron` |
 | `cargo xtask check` | Everything CI checks |
 

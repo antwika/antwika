@@ -1,0 +1,82 @@
+# The ores and gems, things in the oblique perspective (three-quarter
+# top-down), 16 pixels in the middle of a 32 tile, as items.png's. The
+# ores are one lump in two shapes (`olump`, `olump-angular`, drawn in
+# `stone`) and a few flecks (`ofleck-*`, drawn in `gold`), their ramps
+# swapped; the gems are a rough and a cut one in `ruby`, swapped too.
+# things.png's ores and gems are layered from these parts.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of ores.png, cells of 16 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 16
+
+olump 0 0
+  tags: layer
+olump-angular 1 0
+  tags: layer
+ofleck-nugget 0 1
+  tags: layer
+ofleck-vein 1 1
+  tags: layer
+ofleck-crystal 2 1
+  tags: layer
+ofleck-blotch 3 1
+  tags: layer
+# Mottling for a plain stone, in its accent (D-242).
+ofleck-mottle 4 1
+  tags: layer
+# A rough stone broken open to show the gem inside, in its accent
+# (D-242).
+ofleck-window 5 1
+  tags: layer
+ofleck-glint 6 1
+  tags: layer
+stone-lump
+  tags: item
+  from: olump
+copper-ore
+  tags: item
+  from: olump ofleck-blotch[gold=malachite] ofleck-nugget[gold=copper]
+tin-ore
+  tags: item
+  from: olump ofleck-crystal[gold=coal]
+  swap: stone=tin
+silver-ore
+  tags: item
+  from: olump ofleck-vein[gold=silver]
+  swap: stone=coal
+iron-ore
+  tags: item
+  from: olump-angular ofleck-nugget[gold=iron]
+  swap: stone=rust
+coal
+  tags: item
+  from: olump-angular ofleck-glint
+  swap: stone=coal
+ogem-rough 2 0
+  tags: layer
+ogem-cut 3 0
+  tags: layer
+rough-ruby
+  tags: item
+  from: ogem-rough
+rough-emerald
+  tags: item
+  from: ogem-rough
+  swap: ruby=emerald
+cut-ruby
+  tags: item
+  from: ogem-cut
+cut-sapphire
+  tags: item
+  from: ogem-cut
+  swap: ruby=sapphire
+# The first catalogue's stone and ore, which have no look in the content
+# (D-242).
+stone
+  tags: item
+  from: olump
+ore-lump
+  tags: item
+  from: olump ofleck-nugget

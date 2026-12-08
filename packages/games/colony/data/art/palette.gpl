@@ -1,0 +1,181 @@
+GIMP Palette
+Name: colony
+Columns: 5
+# Made from palette.txt by scripts/art/sprites.py --palette.
+# Do not edit: edit the palette and run that again (lint.py checks it).
+#
+ 26  18  24	ink
+255 251 234	glint
+ 42  38  48	stone.0
+ 74  65  70	stone.1
+110  98  89	stone.2
+149 134 113	stone.3
+194 179 152	stone.4
+ 58  48  54	crag.0
+ 84  71  74	crag.1
+110  95  92	crag.2
+148 128 108	crag.3
+187 165 132	crag.4
+ 78  64  64	flags.0
+ 99  82  76	flags.1
+119 100  79	flags.2
+137 116  91	flags.3
+156 134 103	flags.4
+ 71  66  69	scree.0
+ 90  84  85	scree.1
+110 103 100	scree.2
+133 123 115	scree.3
+156 144 131	scree.4
+ 28  50 100	pool.0
+ 42  83 148	pool.1
+ 61 120 188	pool.2
+102 164 222	pool.3
+172 224 248	pool.4
+110  52  52	skin.0
+168  90  74	skin.1
+216 138 104	skin.2
+242 183 142	skin.3
+255 220 180	skin.4
+ 62  22  22	beard.0
+110  42  24	beard.1
+165  74  34	beard.2
+208 112  46	beard.3
+237 160  80	beard.4
+ 37  40  58	helm.0
+ 68  75  94	helm.1
+111 122 136	helm.2
+163 173 180	helm.3
+220 227 226	helm.4
+ 26  29  64	tunic.0
+ 38  58 114	tunic.1
+ 53  88 159	tunic.2
+ 77 126 196	tunic.3
+127 173 222	tunic.4
+ 30  20  24	boot.0
+ 54  36  38	boot.1
+ 82  56  48	boot.2
+ 44  26  30	wood.0
+ 81  46  37	wood.1
+125  74  46	wood.2
+168 112  60	wood.3
+207 154  86	wood.4
+ 30  33  48	iron.0
+ 57  62  80	iron.1
+ 93 101 118	iron.2
+140 150 162	iron.3
+196 204 208	iron.4
+ 58  24  32	copper.0
+112  46  38	copper.1
+169  78  46	copper.2
+216 126  62	copper.3
+244 180 106	copper.4
+ 51  34  30	bronze.0
+102  66  38	bronze.1
+154 106  48	bronze.2
+200 150  62	bronze.3
+234 210 122	bronze.4
+ 74  38  24	gold.0
+138  84  24	gold.1
+200 142  34	gold.2
+238 194  62	gold.3
+255 240 154	gold.4
+ 46  48  64	tin.0
+ 84  90 106	tin.1
+138 144 160	tin.2
+190 194 200	tin.3
+238 238 232	tin.4
+ 42  44  72	silver.0
+ 84  90 128	silver.1
+142 152 184	silver.2
+198 208 226	silver.3
+244 248 255	silver.4
+ 46  20  24	rust.0
+ 90  34  36	rust.1
+138  58  44	rust.2
+180  94  58	rust.3
+216 138  90	rust.4
+ 14  42  44	malachite.0
+ 20  80  64	malachite.1
+ 31 127  86	malachite.2
+ 62 176 114	malachite.3
+142 224 154	malachite.4
+ 14  12  20	coal.0
+ 30  28  42	coal.1
+ 50  50  63	coal.2
+ 80  83 106	coal.3
+138 144 168	coal.4
+ 90  20  24	fire.0
+168  48  26	fire.1
+232 102  30	fire.2
+255 170  48	fire.3
+255 240 138	fire.4
+ 46  14  28	red.0
+ 94  20  38	red.1
+146  36  48	red.2
+196  60  60	red.3
+232 112  92	red.4
+ 16  34  34	green.0
+ 28  62  46	green.1
+ 46  98  54	green.2
+ 78 140  60	green.3
+136 184  82	green.4
+ 90  76  88	linen.0
+142 128 136	linen.1
+188 176 168	linen.2
+224 216 196	linen.3
+251 244 226	linen.4
+ 78  52  32	straw.0
+134  96  42	straw.1
+184 144  46	straw.2
+220 188  78	straw.3
+244 224 138	straw.4
+ 60  12  30	cap.0
+112  22  36	cap.1
+168  42  42	cap.2
+216  74  54	cap.3
+244 126  90	cap.4
+ 58  28  28	stew.0
+106  52  34	stew.1
+152  82  40	stew.2
+192 122  52	stew.3
+224 168  86	stew.4
+ 76  36  16	ale.0
+138  74  20	ale.1
+196 128  28	ale.2
+232 176  52	ale.3
+250 220 120	ale.4
+110  98 104	foam.0
+154 144 144	foam.1
+206 196 188	foam.2
+244 238 224	foam.3
+255 252 244	foam.4
+ 60  58  68	main.0
+102  96  95	main.1
+148 138 128	main.2
+189 179 163	main.3
+226 218 203	main.4
+ 58  42  64	accent.0
+106  68  88	accent.1
+160  96 106	accent.2
+200 144 124	accent.3
+236 200 164	accent.4
+ 46   8  32	ruby.0
+102  16  46	ruby.1
+160  24  58	ruby.2
+216  52  74	ruby.3
+255 122 122	ruby.4
+  8  36  30	emerald.0
+ 14  74  52	emerald.1
+ 24 120  74	emerald.2
+ 48 172  98	emerald.3
+134 228 154	emerald.4
+ 12  18  64	sapphire.0
+ 22  40 138	sapphire.1
+ 36  72 196	sapphire.2
+ 76 132 236	sapphire.3
+168 208 255	sapphire.4
+ 30  12  52	amethyst.0
+ 64  24 106	amethyst.1
+106  44 158	amethyst.2
+156  86 204	amethyst.3
+212 154 238	amethyst.4

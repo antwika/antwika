@@ -1,0 +1,70 @@
+# Things drawn by their own names, in the oblique perspective
+# (three-quarter top-down), 16 pixels in the middle of a 32 tile. Each is
+# seen from about 45 degrees above, so it shows its top and some of its
+# front, and sits on a small contact shadow (translucent ink, a little to
+# the right), not floating. The ores and gems are in ores.png. The
+# first catalogue's things that have no look in the content (D-242) are
+# the shapes of things.png in the colours scripts/items16.py gave them.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of items.png, cells of 16 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 16
+
+mining-pick 0 0
+  tags: item
+mushroom 1 0
+  tags: item
+meal 2 0
+  tags: item
+ale 3 0
+  tags: item
+key 4 0
+  tags: item
+coin 5 0
+  tags: item
+purse
+  tags: item
+  from: look-pouch
+  swap: main=#96643c accent=#c8a046
+waterskin
+  tags: item
+  from: look-waterskin
+  swap: main=#966946 accent=#5a4632
+backpack
+  tags: item
+  from: look-backpack
+  swap: main=#8c643e accent=#644b30
+steel-pick
+  tags: item
+  from: look-pick
+  swap: main=#6eb9f5 accent=#8c643c
+steel-bar
+  tags: item
+  from: look-bar
+  swap: main=#96afc8 accent=#c8d8e8
+stone-block
+  tags: item
+  from: look-block
+  swap: main=stone
+stool
+  tags: item
+  from: look-stool
+  swap: main=#9c6b3d
+rough-gem
+  tags: item
+  from: ogem-rough
+  swap: ruby=emerald
+cut-gem
+  tags: item
+  from: look-gem-step
+  swap: main=emerald
+roast
+  tags: item
+  from: look-roast
+  swap: main=#aa5f37 accent=#96969e
+stone-bed
+  tags: item
+  from: look-bed
+  swap: main=stone accent=linen

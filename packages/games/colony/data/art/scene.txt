@@ -1,0 +1,68 @@
+// A small mock of the colony, to see the art in place rather than alone:
+// scripts/art/preview.py scene draws it as the game draws it, once from
+// the art's sheets and once from the live atlas, at the game's zoom.
+//
+// floor: the family drawn under everything, and the characters whose
+// cells set its mask.
+// key: a character and its tile. With characters after it, the cell is
+// ground of that family (autotiles.txt), its mask set by the cells of those
+// characters beside it, past the edge set, as the renderer sets it
+// (D-147); without, a ground cell is that one tile, and a thing is drawn
+// after the ground, back to front.
+floor: floor #*
+key:
+  # stone #*
+  * ore #*
+  : cave #*
+  ~ water ~
+  O hole
+  M dwarf-mine
+  D dwarf-drink
+  E dwarf-eat
+  C dwarf-chat
+  Z dwarf-sleep
+  S stairs-down
+  B bed
+  F forge
+  H hearth
+  A anvil
+  K mason-bench
+  p mining-pick
+  m mushroom
+  e meal
+  a ale
+  k key
+  c coin
+  i iron-ore
+  u copper-ore
+  t tin-ore
+  s silver-ore
+  r rough-ruby
+  g cut-sapphire
+  l coal
+  o stone-lump
+  w puddle
+ground:
+################
+####,,,,,,###*##
+###,,,,,,,,,#**#
+##,,,,,,,,,,,,*#
+#,,,,,,,,,,,~~*#
+#,,,,,,,,,,,~~##
+##,,,,,,,,,,~~:#
+###,,,,O,,,,,::#
+#*####,,,,##:::#
+#**###########:#
+################
+things:
+________________
+____FA_K________
+___i__M__p______
+__B__ce__s______
+_____DaC__l_____
+__Zu___rH_______
+___o_mk_E__w____
+____t_______S___
+_______ug_______
+________________
+________________

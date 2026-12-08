@@ -13,6 +13,7 @@ const USAGE: &str = "usage: cargo xtask <task>
   serve                             serve target/web/ on http://localhost:8080
   check-boundaries                  crates use only what boundaries.ron allows
   check-floats                      state crates hold no floats
+  check-art                         the art lints, its tests pass, the atlases are drawn
   coverage                          every line is covered, apart from coverage.ron
   check                             everything CI checks";
 
@@ -217,8 +218,21 @@ fn serve_web() -> Result<(), String> {
     Ok(())
 }
 
+/// The art and the atlases drawn from it (D-241): the art's lint, warnings
+/// failing too, its tests, and every committed atlas as
+/// `scripts/tileset.py` draws it. `-B` leaves no bytecode behind.
+fn check_art() -> Result<(), String> {
+    run("python3", &["-B", "scripts/art/lint.py", "--strict"])?;
+    run(
+        "python3",
+        &["-B", "-m", "unittest", "discover", "-s", "scripts/art"],
+    )?;
+    run("python3", &["-B", "scripts/tileset.py", "--check"])
+}
+
 fn check() -> Result<(), String> {
     run("cargo", &["fmt", "--all", "--check"])?;
+    check_art()?;
     run(
         "cargo",
         &[
@@ -259,6 +273,7 @@ fn main() -> ExitCode {
         Some("serve") => serve_web(),
         Some("check-boundaries") => check_boundaries(),
         Some("check-floats") => check_floats(),
+        Some("check-art") => check_art(),
         Some("coverage") => check_coverage(),
         Some("check") => check(),
         _ => Err(USAGE.to_string()),

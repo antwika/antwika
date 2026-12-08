@@ -1,0 +1,32 @@
+# The interface (D-243): faces, speech bubbles, the heart of a fond
+# dwarf and the plan's marks. Flat, not oblique, for reading at a
+# glance, but in the palette's colours, outlined in ink. A face sits in
+# the top right corner of its dwarf's tile, a heart in the top left, a
+# bubble above. The marks are a bracket in each corner over a faint
+# tint of their colour, so that a marked area reads as one over grass,
+# floor and rock, and its tiles still show through.
+# Laid out once from the old drawings by a throwaway script; the sheet
+# is the source.
+#
+# The index of interface.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+face-miserable 0 0
+face-glum 1 0
+face-even 2 0
+face-glad 3 0
+face-content 4 0
+fond 5 0
+bubble-tell 0 1
+bubble-help 1 1
+bubble-chat 2 1
+bubble-gossip 3 1
+bubble-offer 4 1
+bubble-want 5 1
+mark-dig 0 2
+mark-bed 1 2
+mark-site 2 2
+mark-pile 3 2
+mark-well 4 2

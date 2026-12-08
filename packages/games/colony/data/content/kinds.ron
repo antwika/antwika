@@ -24,7 +24,9 @@
 // worn on the feet how much better than bare feet it grips, in
 // thousandths, and whether it mops a floor (D-218, D-219). `tile`
 // is how it is drawn, or `look`, the shape and colours its tile is drawn
-// in, and `label` what a sheet calls it, if not its name.
+// in: the sprite `look-{shape}` of data/art/things.png, in ramps
+// derived from its main colour and its accent (D-242); and `label` what
+// a sheet calls it, if not its name.
 //
 // The first twenty are the colony's first catalogue, which its code
 // names by number; the rest come after, by what they are made of and
@@ -66,47 +68,47 @@
         // level's soft sediments, the cave's hard rock, and the deep
         // level's dark and fine stone.
         (name: "limestone", weight: 2100, stacks: true, look: ("lump", (200, 195, 170), (170, 165, 140))),
-        (name: "sandstone", weight: 1900, stacks: true, look: ("lump", (205, 170, 120), (180, 140, 95))),
+        (name: "sandstone", weight: 1900, stacks: true, look: ("lump-angular", (205, 170, 120), (180, 140, 95))),
         (name: "chalk", weight: 1500, stacks: true, look: ("lump", (240, 240, 230), (210, 210, 200))),
         (name: "clay", weight: 1800, stacks: true, look: ("lump", (170, 110, 80), (140, 85, 60))),
-        (name: "rock-salt", weight: 1600, stacks: true, look: ("gem-rough", (235, 220, 220), (200, 170, 175))),
+        (name: "rock-salt", weight: 1600, stacks: true, look: ("gem-cube", (235, 220, 220), (200, 170, 175))),
         (name: "shale", weight: 2000, stacks: true, look: ("slab", (110, 100, 90), (85, 78, 70))),
-        (name: "granite", weight: 2300, stacks: true, look: ("lump", (165, 150, 150), (110, 95, 100))),
+        (name: "granite", weight: 2300, stacks: true, look: ("lump-angular", (165, 150, 150), (110, 95, 100))),
         (name: "slate", weight: 2100, stacks: true, look: ("slab", (85, 95, 105), (65, 72, 82))),
         (name: "soapstone", weight: 1900, stacks: true, look: ("lump", (150, 165, 150), (125, 140, 125))),
-        (name: "gneiss", weight: 2300, stacks: true, look: ("lump", (140, 130, 125), (175, 170, 165))),
-        (name: "basalt", weight: 2500, stacks: true, look: ("lump", (60, 60, 65), (40, 40, 45))),
+        (name: "gneiss", weight: 2300, stacks: true, look: ("lump-angular", (140, 130, 125), (175, 170, 165))),
+        (name: "basalt", weight: 2500, stacks: true, look: ("lump-angular", (60, 60, 65), (40, 40, 45))),
         (name: "marble", weight: 2400, stacks: true, look: ("lump", (230, 228, 220), (180, 180, 190))),
-        (name: "obsidian", weight: 1700, stacks: true, look: ("gem-rough", (35, 25, 45), (90, 70, 120))),
+        (name: "obsidian", weight: 1700, stacks: true, look: ("gem-nodule", (35, 25, 45), (90, 70, 120))),
         (name: "brimstone", weight: 1500, stacks: true, look: ("lump", (220, 200, 60), (180, 160, 40))),
 
         // Ore lumps a tile of a lode leaves besides its gold, by the
         // stratum, and the coal the forges burn.
-        (name: "copper-ore", weight: 2500, stacks: true, look: ("lump", (120, 108, 96), (60, 170, 120))),
-        (name: "tin-ore", weight: 2500, stacks: true, look: ("lump", (120, 108, 96), (200, 205, 210))),
-        (name: "iron-ore", weight: 2700, stacks: true, look: ("lump", (120, 90, 80), (170, 70, 50))),
-        (name: "lead-ore", weight: 3000, stacks: true, look: ("lump", (110, 110, 118), (150, 150, 165))),
-        (name: "zinc-ore", weight: 2400, stacks: true, look: ("lump", (120, 108, 96), (175, 185, 190))),
-        (name: "silver-ore", weight: 2600, stacks: true, look: ("lump", (100, 95, 95), (230, 235, 245))),
-        (name: "nickel-ore", weight: 2600, stacks: true, look: ("lump", (110, 115, 100), (185, 190, 170))),
-        (name: "deepsilver-ore", weight: 2200, stacks: true, look: ("lump", (60, 70, 90), (150, 210, 245))),
-        (name: "azurite", weight: 2000, stacks: true, look: ("gem-rough", (40, 80, 180), (90, 140, 230))),
+        (name: "copper-ore", weight: 2500, stacks: true, look: ("ore-nugget", (120, 108, 96), (60, 170, 120))),
+        (name: "tin-ore", weight: 2500, stacks: true, look: ("ore-crystal", (120, 108, 96), (200, 205, 210))),
+        (name: "iron-ore", weight: 2700, stacks: true, look: ("ore-nugget", (120, 90, 80), (170, 70, 50))),
+        (name: "lead-ore", weight: 3000, stacks: true, look: ("ore-vein", (110, 110, 118), (150, 150, 165))),
+        (name: "zinc-ore", weight: 2400, stacks: true, look: ("ore-crystal", (120, 108, 96), (175, 185, 190))),
+        (name: "silver-ore", weight: 2600, stacks: true, look: ("ore-vein", (100, 95, 95), (230, 235, 245))),
+        (name: "nickel-ore", weight: 2600, stacks: true, look: ("ore-nugget", (110, 115, 100), (185, 190, 170))),
+        (name: "deepsilver-ore", weight: 2200, stacks: true, look: ("ore-glint", (60, 70, 90), (150, 210, 245))),
+        (name: "azurite", weight: 2000, stacks: true, look: ("gem-nodule", (40, 80, 180), (90, 140, 230))),
         (name: "coal", weight: 1200, stacks: true, look: ("lump", (35, 35, 38), (70, 70, 75))),
 
         // Rough gems now and then in the rock, by the stratum.
-        (name: "rough-garnet", weight: 60, stacks: true, look: ("gem-rough", (150, 30, 40), (100, 20, 30))),
+        (name: "rough-garnet", weight: 60, stacks: true, look: ("gem-nodule", (150, 30, 40), (100, 20, 30))),
         (name: "rough-amethyst", weight: 60, stacks: true, look: ("gem-rough", (150, 90, 190), (110, 60, 140))),
         (name: "rough-topaz", weight: 60, stacks: true, look: ("gem-rough", (240, 180, 60), (190, 130, 40))),
-        (name: "rough-moonstone", weight: 60, stacks: true, look: ("gem-rough", (200, 210, 230), (160, 170, 200))),
+        (name: "rough-moonstone", weight: 60, stacks: true, look: ("gem-nodule", (200, 210, 230), (160, 170, 200))),
         (name: "rough-emerald", weight: 60, stacks: true, look: ("gem-rough", (40, 170, 90), (25, 120, 60))),
         (name: "rough-ruby", weight: 60, stacks: true, look: ("gem-rough", (210, 30, 50), (150, 20, 35))),
         (name: "rough-sapphire", weight: 60, stacks: true, look: ("gem-rough", (40, 80, 200), (25, 50, 150))),
         (name: "rough-diamond", weight: 50, stacks: true, look: ("gem-rough", (225, 240, 250), (170, 190, 210))),
-        (name: "rough-opal", weight: 60, stacks: true, look: ("gem-rough", (210, 220, 230), (200, 120, 200))),
-        (name: "rough-onyx", weight: 70, stacks: true, look: ("gem-rough", (40, 38, 45), (120, 115, 125))),
-        (name: "rough-jade", weight: 80, stacks: true, look: ("gem-rough", (90, 170, 120), (60, 130, 90))),
-        (name: "amber-lump", weight: 40, stacks: true, look: ("gem-rough", (220, 140, 40), (170, 90, 20))),
-        (name: "jet-lump", weight: 40, stacks: true, look: ("gem-rough", (25, 25, 30), (70, 70, 85))),
+        (name: "rough-opal", weight: 60, stacks: true, look: ("gem-nodule", (210, 220, 230), (200, 120, 200))),
+        (name: "rough-onyx", weight: 70, stacks: true, look: ("gem-nodule", (40, 38, 45), (120, 115, 125))),
+        (name: "rough-jade", weight: 80, stacks: true, look: ("gem-nodule", (90, 170, 120), (60, 130, 90))),
+        (name: "amber-lump", weight: 40, stacks: true, look: ("gem-nodule", (220, 140, 40), (170, 90, 20))),
+        (name: "jet-lump", weight: 40, stacks: true, look: ("gem-nodule", (25, 25, 30), (70, 70, 85))),
 
         // ---- The crops of the cave (D-137) ----
         // Food that sprouts on open floor.
@@ -148,7 +150,7 @@
         (name: "quicklime", weight: 900, stacks: true, look: ("powder", (235, 235, 225), (200, 200, 190))),
         (name: "mortar", weight: 1200, stacks: true, look: ("powder", (180, 175, 165), (140, 135, 125))),
         (name: "ash", weight: 300, stacks: true, look: ("powder", (150, 150, 150), (110, 110, 110))),
-        (name: "charcoal", weight: 500, stacks: true, look: ("lump", (30, 30, 30), (90, 80, 70))),
+        (name: "charcoal", weight: 500, stacks: true, look: ("lump-angular", (30, 30, 30), (90, 80, 70))),
         // Pigments, for glazes, paint, ink and glass.
         (name: "red-ochre", weight: 300, stacks: true, look: ("powder", (180, 60, 40), (140, 40, 30))),
         (name: "blue-pigment", weight: 300, stacks: true, look: ("powder", (40, 80, 200), (25, 55, 150))),
@@ -354,7 +356,7 @@
         (name: "great-rug", weight: 6000, decor: 4, worth: 16, look: ("rug", (120, 40, 140), (235, 195, 70))),
         (name: "red-banner", weight: 2000, decor: 2, worth: 4, look: ("banner", (180, 40, 40), (225, 185, 40))),
         (name: "green-banner", weight: 2000, decor: 2, worth: 4, look: ("banner", (50, 140, 70), (245, 245, 240))),
-        (name: "tapestry", weight: 5000, decor: 5, worth: 22, look: ("tapestry", (245, 245, 240), (120, 40, 140))),
+        (name: "tapestry", weight: 5000, decor: 5, worth: 22, look: ("tapestry", (120, 40, 140), (245, 245, 240))),
         (name: "curtain", weight: 1500, decor: 1, worth: 2, look: ("banner", (40, 70, 180), (40, 70, 180))),
 
         // ---- Leather (D-137) ----
@@ -484,19 +486,19 @@
         (name: "glowing-ink", weight: 150, stacks: true, worth: 2, look: ("vial", (200, 230, 240), (90, 220, 170))),
 
         // ---- Gems cut and polished (D-137) ----
-        (name: "cut-garnet", weight: 40, stacks: true, worth: 10, look: ("gem-cut", (150, 30, 40), (220, 90, 100))),
-        (name: "cut-amethyst", weight: 40, stacks: true, worth: 10, look: ("gem-cut", (150, 90, 190), (210, 170, 240))),
-        (name: "cut-topaz", weight: 40, stacks: true, worth: 12, look: ("gem-cut", (240, 180, 60), (255, 230, 150))),
-        (name: "cut-moonstone", weight: 40, stacks: true, worth: 12, look: ("gem-cut", (200, 210, 230), (245, 250, 255))),
-        (name: "cut-emerald", weight: 40, stacks: true, worth: 20, look: ("gem-cut", (40, 170, 90), (140, 240, 170))),
+        (name: "cut-garnet", weight: 40, stacks: true, worth: 10, look: ("gem-step", (150, 30, 40), (220, 90, 100))),
+        (name: "cut-amethyst", weight: 40, stacks: true, worth: 10, look: ("gem-step", (150, 90, 190), (210, 170, 240))),
+        (name: "cut-topaz", weight: 40, stacks: true, worth: 12, look: ("gem-step", (240, 180, 60), (255, 230, 150))),
+        (name: "cut-moonstone", weight: 40, stacks: true, worth: 12, look: ("gem-cabochon", (200, 210, 230), (245, 250, 255))),
+        (name: "cut-emerald", weight: 40, stacks: true, worth: 20, look: ("gem-step", (40, 170, 90), (140, 240, 170))),
         (name: "cut-ruby", weight: 40, stacks: true, worth: 22, look: ("gem-cut", (210, 30, 50), (255, 120, 130))),
         (name: "cut-sapphire", weight: 40, stacks: true, worth: 22, look: ("gem-cut", (40, 80, 200), (130, 170, 255))),
         (name: "cut-diamond", weight: 30, stacks: true, worth: 35, look: ("gem-cut", (225, 240, 250), (255, 255, 255))),
-        (name: "cut-opal", weight: 40, stacks: true, worth: 18, look: ("gem-cut", (210, 220, 230), (200, 120, 200))),
-        (name: "polished-onyx", weight: 60, stacks: true, worth: 9, look: ("gem-cut", (40, 38, 45), (130, 125, 135))),
-        (name: "polished-jade", weight: 70, stacks: true, worth: 14, look: ("gem-cut", (90, 170, 120), (170, 230, 190))),
-        (name: "polished-amber", weight: 35, stacks: true, worth: 10, look: ("gem-cut", (220, 140, 40), (255, 210, 120))),
-        (name: "polished-jet", weight: 35, stacks: true, worth: 9, look: ("gem-cut", (25, 25, 30), (110, 110, 130))),
+        (name: "cut-opal", weight: 40, stacks: true, worth: 18, look: ("gem-cabochon", (210, 220, 230), (200, 120, 200))),
+        (name: "polished-onyx", weight: 60, stacks: true, worth: 9, look: ("gem-cabochon", (40, 38, 45), (130, 125, 135))),
+        (name: "polished-jade", weight: 70, stacks: true, worth: 14, look: ("gem-cabochon", (90, 170, 120), (170, 230, 190))),
+        (name: "polished-amber", weight: 35, stacks: true, worth: 10, look: ("gem-cabochon", (220, 140, 40), (255, 210, 120))),
+        (name: "polished-jet", weight: 35, stacks: true, worth: 9, look: ("gem-cabochon", (25, 25, 30), (110, 110, 130))),
 
         // ---- Jewelry (D-137) ----
         // The goldsmith's pieces, each of its own metal and stones.

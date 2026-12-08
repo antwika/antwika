@@ -3,14 +3,24 @@
 with a RON index giving every tile's name and average color (D-40).
 Every game but the logic gates draws from one list of tiles, and gets an
 atlas of the tiles its appearance names, directly or by group (D-68).
+A game with art kept as data, the colony, is drawn from it alone: every
+tile its appearance's rules name, compiled from its sheets by
+scripts/art/sprites.py, 32 tiles of 32 pixels across, tiles drawn alike
+stored once (D-241 to D-243).
 
 Run from the repository root: python3 scripts/tileset.py
+With --check it writes nothing, and fails if a tileset written is not
+what it draws (D-241).
 """
 import math
 import os
 import re
 import struct
+import sys
 import zlib
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "art"))
+import sprites  # noqa: E402
 
 SIZE = 16
 COLUMNS = 16
@@ -343,120 +353,6 @@ IDLE = [(f"tier-{i}", tier(i, False)) for i in range(6)] + [(f"tier-{i}-dim", ti
 
 FONT_TILES = [(f"font-{'dot' if c == '.' else c}", glyph(c, (240, 240, 230, 255))) for c in FONT]
 
-def dwarf(task):
-    tile = blank()
-    skin, beard, tunic = (240, 190, 150, 255), (200, 120, 50, 255), [(70, 110, 200, 255), (60, 150, 210, 255), (90, 170, 80, 255), (120, 110, 160, 255), (200, 140, 60, 255)][task]
-    for y in range(9, 15):
-        for x in range(5, 11):
-            tile[y][x] = tunic
-    for y in range(3, 8):
-        for x in range(5, 11):
-            tile[y][x] = skin
-    for x in range(5, 11):
-        tile[2][x] = (200, 40, 40, 255)
-        tile[1][x - 1 if x > 5 else x] = (200, 40, 40, 255) if 6 <= x <= 9 else tile[1][x]
-    for y in range(6, 11):
-        for x in range(6, 10):
-            tile[y][x] = beard
-    tile[4][6] = tile[4][9] = (30, 30, 30, 255)
-    if task == 0:
-        for i in range(6):
-            tile[3 + i][12] = (140, 100, 60, 255)
-        for x in range(10, 15):
-            tile[3][x] = (190, 190, 200, 255)
-    elif task == 1:
-        for y in range(9, 13):
-            for x in range(11, 14):
-                tile[y][x] = (80, 160, 240, 255)
-    elif task == 2:
-        tile[9][12] = tile[9][13] = tile[10][12] = tile[10][13] = (220, 60, 60, 255)
-        tile[11][12] = (240, 240, 230, 255)
-    elif task == 3:
-        for x, y in [(11, 1), (12, 1), (13, 1), (12, 2), (11, 3), (12, 3), (13, 3)]:
-            tile[y][x] = (240, 240, 255, 255)
-    else:
-        # Talking: an open mouth in the beard.
-        for x in range(7, 9):
-            tile[8][x] = (60, 30, 20, 255)
-    return tile
-
-
-def bubble(topic):
-    """A speech bubble with what it is about: news, a cry for help, talk
-    or gossip (D-92)."""
-    tile = blank()
-    paper, ink = (250, 250, 245, 255), (40, 40, 50, 255)
-    for y in range(2, 11):
-        for x in range(2, 14):
-            corner = (x in (2, 13)) and (y in (2, 10))
-            if not corner:
-                tile[y][x] = paper
-    for x, y in [(6, 11), (7, 11), (6, 12)]:
-        tile[y][x] = paper
-    if topic == "tell":
-        for y in range(4, 7):
-            tile[y][7] = tile[y][8] = (220, 170, 40, 255)
-        tile[8][7] = tile[8][8] = (220, 170, 40, 255)
-    elif topic == "help":
-        for y in range(3, 8):
-            tile[y][7] = tile[y][8] = (210, 40, 40, 255)
-        tile[9][7] = tile[9][8] = (210, 40, 40, 255)
-    elif topic == "chat":
-        for x in (5, 8, 11):
-            tile[6][x] = tile[6][x - 1] = ink
-    elif topic == "offer":
-        # A coin held out (D-139).
-        gold, edge = (230, 185, 50, 255), (170, 125, 30, 255)
-        for y in range(4, 10):
-            for x in range(5, 11):
-                if (x + 0.5 - 8) ** 2 + (y + 0.5 - 6.5) ** 2 <= 7:
-                    tile[y][x] = gold if (x + 0.5 - 8) ** 2 + (y + 0.5 - 6.5) ** 2 <= 3.5 else edge
-    elif topic == "want":
-        # A question: what it would have.
-        blue = (50, 90, 200, 255)
-        for x, y in [(6, 4), (7, 3), (8, 3), (9, 4), (9, 5), (8, 6), (7, 7), (7, 9)]:
-            tile[y][x] = blue
-    else:
-        for y in range(4, 9):
-            for x in range(4, 12):
-                cx, cy = x + 0.5, y + 0.5
-                if (cx - 6) ** 2 + (cy - 5.5) ** 2 <= 2.3 or (cx - 10) ** 2 + (cy - 5.5) ** 2 <= 2.3 or (cy >= 5.5 and abs(cx - 8) <= 10 - cy):
-                    tile[y][x] = (235, 60, 90, 255)
-    return tile
-
-
-def water():
-    tile = [[(40, 90, 170, 255)] * SIZE for _ in range(SIZE)]
-    for y in (4, 11):
-        for x in range(SIZE):
-            if (x // 3) % 2 == (y // 4) % 2:
-                tile[y][x] = (90, 150, 230, 255)
-    return tile
-
-
-def bed():
-    tile = blank()
-    for y in range(2, 15):
-        for x in range(3, 13):
-            tile[y][x] = (150, 40, 40, 255) if y > 5 else (240, 240, 235, 255)
-    for x in range(3, 13):
-        tile[2][x] = tile[14][x] = (110, 70, 40, 255)
-    return tile
-
-
-def mushroom():
-    tile = blank()
-    for y in range(9, 14):
-        for x in (7, 8):
-            tile[y][x] = (240, 230, 210, 255)
-    cap = disc((200, 50, 40, 255), 5, (8, 8))
-    for y in range(3, 9):
-        for x in range(SIZE):
-            if cap[y][x][3]:
-                tile[y][x] = cap[y][x]
-    tile[5][6] = tile[6][10] = (250, 250, 250, 255)
-    return tile
-
 
 def stone():
     tile = [[(96, 84, 72, 255)] * SIZE for _ in range(SIZE)]
@@ -469,461 +365,8 @@ def stone():
     return tile
 
 
-def ore():
-    """Stone with gold in it."""
-    tile = stone()
-    gold, glint = (230, 180, 50, 255), (255, 235, 140, 255)
-    for x, y in [(3, 3), (4, 3), (4, 4), (10, 2), (11, 3), (7, 7), (8, 7), (8, 8), (12, 10), (13, 10), (3, 11), (4, 12), (9, 13), (10, 13)]:
-        tile[y][x] = gold
-    for x, y in [(4, 3), (8, 7), (12, 10)]:
-        tile[y][x] = glint
-    return tile
-
-
-def market():
-    """The trader's stall: a striped awning over a counter."""
-    tile = blank()
-    red, white, wood, dark = (200, 50, 50, 255), (240, 235, 220, 255), (150, 100, 55, 255), (100, 65, 35, 255)
-    for y in range(1, 6):
-        for x in range(1, 15):
-            tile[y][x] = red if (x // 2) % 2 == 0 else white
-    for x in range(1, 15):
-        tile[6][x] = red if x % 2 == 0 else (0, 0, 0, 0)
-    for y in range(6, 15):
-        tile[y][2] = tile[y][13] = dark
-    for y in range(10, 15):
-        for x in range(2, 14):
-            tile[y][x] = wood if y > 10 else dark
-    for x, color in [(5, (220, 60, 60, 255)), (8, (240, 200, 60, 255)), (11, (90, 170, 80, 255))]:
-        tile[9][x] = tile[9][x + 1] = color
-    return tile
-
-
-def meal():
-    """A bowl of stew."""
-    tile = blank()
-    for y in range(8, 13):
-        for x in range(3 + (y - 8) // 2, 13 - (y - 8) // 2):
-            tile[y][x] = (170, 110, 60, 255)
-    for x in range(3, 13):
-        tile[8][x] = (200, 120, 50, 255)
-    for x, y in [(6, 4), (7, 3), (9, 5), (10, 4)]:
-        tile[y][x] = (230, 230, 230, 255)
-    return tile
-
-
-def pick(head=(190, 190, 200, 255)):
-    """A pick lying on the ground, its head of iron, or of `head`."""
-    tile = blank()
-    for i in range(10):
-        tile[13 - i][3 + i] = (140, 100, 60, 255)
-    for x, y in [(8, 2), (9, 2), (10, 3), (11, 3), (12, 4), (13, 5), (13, 6), (9, 3), (8, 4), (7, 5)]:
-        tile[y][x] = head
-    return tile
-
-
-def key():
-    """A brass key: a ring and a toothed shaft."""
-    tile = blank()
-    brass = (210, 170, 60, 255)
-    for x, y in [(3, 6), (4, 5), (5, 5), (6, 6), (6, 7), (5, 8), (4, 8), (3, 7)]:
-        tile[y][x] = brass
-    for x in range(7, 14):
-        tile[7][x] = brass
-    for x in (10, 12):
-        tile[8][x] = tile[9][x] = brass
-    return tile
-
-
-def lump(face, shade, fleck=None):
-    """A lump of rock, with flecks of `fleck` in it if given."""
-    tile = disc(face, 5, (8, 10))
-    for y in range(SIZE):
-        for x in range(SIZE):
-            if tile[y][x][3] and (x + y) % 5 == 0:
-                tile[y][x] = shade
-    if fleck:
-        for x, y in [(6, 8), (9, 10), (7, 12), (10, 7)]:
-            tile[y][x] = fleck
-    return tile
-
-
-def waterskin():
-    """A leather waterskin with a stopper, a drop of water by it."""
-    tile = disc((140, 95, 55, 255), 5, (8, 10))
-    for y in range(3, 6):
-        tile[y][7] = tile[y][8] = (110, 70, 35, 255)
-    tile[2][7] = tile[2][8] = (60, 40, 25, 255)
-    for x, y in [(12, 4), (12, 5), (13, 5)]:
-        tile[y][x] = (90, 160, 230, 255)
-    return tile
-
-
-def bar():
-    """A bar of steel."""
-    tile = blank()
-    for y in range(8, 12):
-        for x in range(3 + (11 - y) // 2, 13 - (11 - y) // 2):
-            tile[y][x] = (150, 175, 200, 255) if y > 8 else (210, 225, 240, 255)
-    return tile
-
-
-def forge():
-    """A stone forge with a fire in its mouth."""
-    tile = blank()
-    stone, dark, fire, glow = (110, 100, 92, 255), (70, 62, 56, 255), (240, 120, 40, 255), (255, 210, 90, 255)
-    for y in range(2, 15):
-        for x in range(2, 14):
-            tile[y][x] = stone if (x + 2 * y) % 7 else dark
-    for y in range(8, 13):
-        for x in range(5, 11):
-            tile[y][x] = fire if (x + y) % 3 else glow
-    for x in range(6, 10):
-        tile[1][x] = dark
-    return tile
-
-
-def anvil():
-    """An iron anvil on a block of wood."""
-    tile = blank()
-    iron, edge, wood = (90, 95, 105, 255), (150, 155, 165, 255), (140, 95, 55, 255)
-    for x in range(2, 15):
-        tile[5][x] = edge
-        tile[6][x] = iron
-    for y in range(7, 10):
-        for x in range(6, 11):
-            tile[y][x] = iron
-    for y in range(10, 15):
-        for x in range(4, 13):
-            tile[y][x] = wood
-    return tile
-
-
-def mason_bench():
-    """A mason's bench: a heavy table, a block and a chisel on it."""
-    tile = blank()
-    wood, dark, block_, steel = (150, 105, 60, 255), (100, 70, 40, 255), (150, 140, 125, 255), (190, 200, 210, 255)
-    for x in range(1, 15):
-        tile[8][x] = tile[9][x] = wood
-    for y in range(10, 15):
-        tile[y][2] = tile[y][13] = dark
-    for y in range(4, 8):
-        for x in range(3, 8):
-            tile[y][x] = block_
-    for x in range(9, 13):
-        tile[6][x] = steel
-    return tile
-
-
-def stool():
-    """A stone stool: a round seat on a thick leg."""
-    tile = blank()
-    seat, leg = (160, 150, 135, 255), (120, 110, 98, 255)
-    for x in range(4, 12):
-        tile[6][x] = tile[7][x] = seat
-    for y in range(8, 14):
-        for x in range(7, 9):
-            tile[y][x] = leg
-    for x in range(5, 11):
-        tile[14][x] = leg
-    return tile
-
-
-def rough_gem():
-    """A rough gem: a dull green crystal in a crust of rock."""
-    tile = lump((120, 108, 96, 255), (84, 74, 64, 255))
-    green, dark = (70, 170, 110, 255), (40, 110, 70, 255)
-    for x, y in [(7, 8), (8, 8), (7, 9), (8, 9), (9, 9), (8, 10), (6, 10), (7, 10)]:
-        tile[y][x] = green if (x + y) % 2 else dark
-    return tile
-
-
-def cut_gem():
-    """A cut gem: a faceted green stone with a glint."""
-    tile = blank()
-    green, light, dark, glint = (60, 190, 120, 255), (130, 235, 170, 255), (30, 120, 70, 255), (250, 255, 250, 255)
-    for y in range(5, 13):
-        half = 4 - abs(y - 8) if y >= 8 else 3 + (y - 5) // 2
-        for x in range(8 - half, 8 + half):
-            tile[y][x] = light if y < 8 else (green if x < 8 else dark)
-    tile[6][7] = glint
-    return tile
-
-
-def roast():
-    """A roast mushroom on a skewer, browned."""
-    tile = blank()
-    for i in range(12):
-        tile[13 - i // 2][2 + i] = (150, 110, 70, 255)
-    cap = disc((150, 80, 40, 255), 4, (8, 7))
-    for y in range(SIZE):
-        for x in range(SIZE):
-            if cap[y][x][3]:
-                tile[y][x] = (190, 110, 50, 255) if (x + y) % 4 else (110, 60, 30, 255)
-    return tile
-
-
-def ale():
-    """A tankard of ale with a head of foam."""
-    tile = blank()
-    wood, band, ale_, foam = (150, 100, 55, 255), (90, 90, 100, 255), (220, 150, 40, 255), (250, 245, 230, 255)
-    for y in range(5, 15):
-        for x in range(4, 11):
-            tile[y][x] = band if y in (7, 12) else wood
-    for x in range(4, 11):
-        tile[4][x] = foam
-        tile[5][x] = ale_
-    for x, y in [(5, 3), (6, 3), (8, 3), (9, 2)]:
-        tile[y][x] = foam
-    for y in range(7, 12):
-        tile[y][12] = wood
-    tile[7][11] = tile[11][11] = wood
-    return tile
-
-
-def stone_bed():
-    """A stone bed: a slab on two blocks, a fur on it."""
-    tile = blank()
-    slab, edge, fur = (160, 150, 135, 255), (110, 100, 88, 255), (150, 110, 70, 255)
-    for y in range(3, 14):
-        for x in range(3, 13):
-            tile[y][x] = edge if x in (3, 12) or y in (3, 13) else slab
-    for y in range(7, 13):
-        for x in range(4, 12):
-            tile[y][x] = fur if (x + y) % 3 else (120, 85, 50, 255)
-    for x in range(5, 11):
-        tile[4][x] = tile[5][x] = (225, 220, 205, 255)
-    return tile
-
-
-def hearth():
-    """A hearth: a ring of stones round a fire, a pot over it."""
-    tile = blank()
-    stone_, fire, pot = (120, 110, 100, 255), (240, 120, 40, 255), (60, 60, 68, 255)
-    for y in range(10, 15):
-        for x in range(2, 14):
-            tile[y][x] = stone_ if y in (10, 14) or x in (2, 13) else (fire if (x + y) % 2 else (255, 200, 80, 255))
-    for y in range(4, 9):
-        for x in range(4, 12):
-            tile[y][x] = pot
-    for y in range(2, 10):
-        tile[y][3] = tile[y][12] = (100, 70, 40, 255)
-    for x in range(3, 13):
-        tile[2][x] = (100, 70, 40, 255)
-    return tile
-
-
-def still():
-    """A still: a copper pot and its coiled pipe."""
-    tile = blank()
-    copper, dark = (200, 120, 60, 255), (140, 80, 40, 255)
-    pot = disc(copper, 5, (6, 10))
-    for y in range(SIZE):
-        for x in range(SIZE):
-            if pot[y][x][3]:
-                tile[y][x] = copper if (x + y) % 5 else dark
-    for x in range(6, 13):
-        tile[3][x] = dark
-    for y in range(3, 14):
-        tile[y][12] = dark
-    for y in (6, 9, 12):
-        tile[y][11] = tile[y][13] = dark
-    return tile
-
-
-def jeweller_bench():
-    """A jeweller's bench: a small table, a lens and a green stone on it."""
-    tile = blank()
-    wood, dark, glass, gem = (150, 105, 60, 255), (100, 70, 40, 255), (180, 220, 240, 255), (60, 190, 120, 255)
-    for x in range(1, 15):
-        tile[9][x] = tile[10][x] = wood
-    for y in range(11, 15):
-        tile[y][2] = tile[y][13] = dark
-    for x, y in [(4, 5), (5, 4), (6, 4), (7, 5), (7, 6), (6, 7), (5, 7), (4, 6)]:
-        tile[y][x] = dark
-    tile[5][5] = tile[5][6] = tile[6][5] = tile[6][6] = glass
-    for x, y in [(10, 7), (11, 7), (10, 8), (11, 8), (11, 6)]:
-        tile[y][x] = gem
-    return tile
-
-
-def drafting_table():
-    """A drafting table: a slanted board with a plan pinned on it."""
-    tile = blank()
-    wood, dark, paper, ink = (150, 105, 60, 255), (100, 70, 40, 255), (235, 228, 205, 255), (60, 80, 140, 255)
-    for y in range(3, 10):
-        for x in range(2 + (9 - y) // 3, 14 - (9 - y) // 3):
-            tile[y][x] = paper
-    for x in range(1, 15):
-        tile[10][x] = wood
-    for y in range(11, 15):
-        tile[y][3] = tile[y][12] = dark
-    for x, y in [(5, 5), (6, 5), (7, 5), (7, 6), (7, 7), (8, 7), (9, 7), (10, 7), (5, 8), (6, 8)]:
-        tile[y][x] = ink
-    return tile
-
-
-def mark(color, dashed):
-    """A mark of the plan: a corner bracket in each corner, or a dashed
-    frame."""
-    tile = blank()
-    for i in range(SIZE):
-        for x, y in [(i, 0), (i, SIZE - 1), (0, i), (SIZE - 1, i)]:
-            if (i < 4 or i >= SIZE - 4) or (dashed and i % 4 < 2):
-                tile[y][x] = color
-    return tile
-
-
-def stairs_down():
-    """Steps of stone going down into the dark."""
-    tile = blank()
-    for step in range(4):
-        shade = 170 - step * 35
-        for y in range(step * 4, step * 4 + 4):
-            for x in range(1 + step * 2, 15):
-                tile[y][x] = (shade, shade - 10, shade - 22, 255) if y % 4 else (shade + 30, shade + 20, shade + 5, 255)
-    return tile
-
-
-def hole():
-    """A hole in the floor, open to the level below."""
-    tile = blank()
-    for y in range(SIZE):
-        for x in range(SIZE):
-            edge = x in (0, SIZE - 1) or y in (0, SIZE - 1)
-            tile[y][x] = (60, 50, 42, 255) if edge else (12, 10, 9, 255)
-    return tile
-
-
-def backpack():
-    """A canvas backpack with a flap and two straps."""
-    tile = blank()
-    canvas, flap, strap = (120, 130, 80, 255), (90, 100, 60, 255), (70, 50, 30, 255)
-    for y in range(4, 14):
-        for x in range(4, 12):
-            tile[y][x] = canvas
-    for y in range(4, 8):
-        for x in range(4, 12):
-            tile[y][x] = flap
-    for y in range(3, 14):
-        tile[y][5] = tile[y][10] = strap
-    tile[7][7] = tile[7][8] = (200, 180, 90, 255)
-    return tile
-
-
-def purse():
-    """A leather purse tied at the top."""
-    tile = disc((150, 100, 50, 255), 5, (8, 10))
-    for x in range(6, 11):
-        tile[5][x] = (110, 70, 35, 255)
-    for x, y in [(7, 4), (9, 4), (8, 3)]:
-        tile[y][x] = (230, 200, 90, 255)
-    return tile
-
-
-def trader():
-    """The trader, in a green apron with a hat."""
-    tile = dwarf(0)
-    for y in range(9, 15):
-        for x in range(5, 11):
-            tile[y][x] = (60, 130, 70, 255)
-    for x in range(3, 13):
-        tile[3][x] = (40, 40, 50, 255) if x in (3, 12) else tile[3][x]
-    for y in range(0, 3):
-        for x in range(5, 11):
-            tile[y][x] = (40, 40, 50, 255)
-    for i in range(6):
-        tile[3 + i][12] = (0, 0, 0, 0)
-    for x in range(10, 15):
-        tile[3][x] = (0, 0, 0, 0)
-    return tile
-
-
-def face(look):
-    """A small face in the top right corner: 0 miserable to 4 content."""
-    colors = [(90, 110, 200, 255), (130, 170, 225, 255), (205, 205, 205, 255), (250, 210, 80, 255), (120, 220, 110, 255)]
-    tile = disc(colors[look], 3.3, (12.5, 3.5))
-    ink = (40, 30, 30, 255)
-    tile[2][11] = tile[2][14] = ink
-    mouth = {
-        0: [(11, 5), (12, 4), (13, 4), (14, 5)],
-        1: [(11, 5), (12, 4), (13, 4), (14, 5)],
-        2: [(11, 5), (12, 5), (13, 5), (14, 5)],
-        3: [(11, 4), (12, 5), (13, 5), (14, 4)],
-        4: [(10, 4), (11, 5), (12, 5), (13, 5), (14, 5), (15, 4)],
-    }[look]
-    for x, y in mouth:
-        tile[y][x] = ink
-    if look == 0:
-        tile[3][15] = (90, 170, 255, 255)
-    return tile
-
-
-def fond():
-    """A small heart in the top left corner."""
-    tile = blank()
-    for y in range(7):
-        for x in range(7):
-            cx, cy = x + 0.5, y + 0.5
-            if (cx - 2) ** 2 + (cy - 2) ** 2 <= 2.3 or (cx - 5) ** 2 + (cy - 2) ** 2 <= 2.3 or (cy >= 2 and abs(cx - 3.5) <= 6 - cy):
-                tile[y][x] = (235, 60, 90, 255)
-    return tile
-
-
-COLONY = [(f"dwarf-{name}", dwarf(i)) for i, name in enumerate(["mine", "drink", "eat", "sleep", "chat"])] + [
-    (f"bubble-{topic}", bubble(topic)) for topic in ["tell", "help", "chat", "gossip", "offer", "want"]
-] + [
-    ("water", water()),
-    ("bed", bed()),
-    ("mushroom", mushroom()),
-    ("stone", stone()),
-    ("ore", ore()),
-    ("market", market()),
-    ("meal", meal()),
-    ("mining-pick", pick()),
-    ("purse", purse()),
-    ("key", key()),
-    ("stone-lump", lump((120, 108, 96, 255), (84, 74, 64, 255))),
-    ("ore-lump", lump((120, 108, 96, 255), (84, 74, 64, 255), (230, 180, 50, 255))),
-    ("waterskin", waterskin()),
-    ("steel-pick", pick((110, 185, 245, 255))),
-    ("backpack", backpack()),
-    ("steel-bar", bar()),
-    ("stone-block", block((150, 140, 125, 255), (110, 100, 88, 255), 2)),
-    ("forge", forge()),
-    ("anvil", anvil()),
-    ("mason-bench", mason_bench()),
-    ("stool", stool()),
-    ("rough-gem", rough_gem()),
-    ("cut-gem", cut_gem()),
-    ("roast", roast()),
-    ("ale", ale()),
-    ("stone-bed", stone_bed()),
-    ("hearth", hearth()),
-    ("still", still()),
-    ("jeweller-bench", jeweller_bench()),
-    ("drafting-table", drafting_table()),
-    ("mark-dig", mark((240, 200, 80, 200), False)),
-    ("mark-bed", mark((200, 120, 220, 220), True)),
-    ("mark-site", mark((120, 210, 240, 230), True)),
-    ("mark-pile", mark((170, 170, 170, 200), True)),
-    ("stairs-down", stairs_down()),
-    ("hole", hole()),
-    ("trader", trader()),
-    ("fond", fond()),
-] + [(f"face-{name}", face(i)) for i, name in enumerate(["miserable", "glum", "even", "glad", "content"])]
-
-# The colony's things and workshops as it grew, each drawn from its look
-# in its content (D-137).
-import sys as _sys
-
-_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import colony32 as _colony32  # noqa: E402
-import items as _items  # noqa: E402
-import items16 as _items16  # noqa: E402
-import worlds as _worlds  # noqa: E402
-
-COLONY += _items.looks(_worlds.content("kinds")) + _items.looks(_worlds.content("workshops"))
+# The ants' stone; the colony draws its own from its art (D-242).
+ROCKS = [("stone", stone())]
 
 def sprite(rows, palette):
     assert len(rows) == SIZE and all(len(row) == SIZE for row in rows), rows
@@ -1351,11 +794,10 @@ ANTS = [("ant", ant(False)), ("ant-sugar", ant(True)), ("nest", nest()), ("sugar
     (f"home-{level}", scent((80, 140, 230), level)) for level in range(1, 5)
 ] + [(f"food-{level}", scent((240, 190, 60), level)) for level in range(1, 5)]
 
-TILES += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + COLONY + PLATFORMER + RACE + GEMS + ANTS
+TILES += FONT_TILES + sudoku() + DEFENSE + DUNGEON + IDLE + ROCKS + PLATFORMER + RACE + GEMS + ANTS
 _named = [name for name, _ in TILES]
 assert len(_named) == len(set(_named)), sorted({n for n in _named if _named.count(n) > 1})
 
-# Named lists of tiles an appearance rule can pick from by value (D-67).
 # Named lists of tiles an appearance rule can pick from by value (D-67).
 GROUPS = {
     "readout": ["empty"] + [name for name, _ in FONT_TILES],
@@ -1366,62 +808,67 @@ GROUPS = {
 GAMES = ["pong", "breakout", "snake", "sudoku", "defense", "dungeon", "idle", "colony", "platformer", "race", "gems", "ants"]
 
 
-# Games drawn at another size than 16 pixels a tile (D-147).
-SIZES = {"colony": 32}
+# Where a game's art is kept as data, its sheets (D-241, D-244). A game
+# with art has every tile drawn from it, at 32 pixels (D-147).
+ART = "packages/games/{game}/data/art"
+ART_SIZE = 32
+# Tiles across the atlas of a game with art: 32 of 32 pixels, an atlas
+# 1,024 wide, so that its height stays under the 2,048 pixels WebGL 2
+# promises a texture can be (D-243).
+ART_COLUMNS = 32
+# The keys of the appearance's tile rules whose value is a tile's name,
+# and its lists of them (D-243).
+TILE_KEYS = re.compile(r'\b(?:on|off|tile|draws|north|east|west):\s*"([^"]*)"')
+TILE_LISTS = re.compile(r'\bvalues:\s*\[([^\]]*)\]')
 
 
-def doubled(tile):
-    """A 16-pixel tile drawn at 32, each pixel two by two."""
-    return [[tile[y // 2][x // 2] for x in range(SIZE * 2)] for y in range(SIZE * 2)]
-
-
-def centred(tile):
-    """A 16-pixel tile as an icon in the middle of a 32-pixel one."""
-    out = [[(0, 0, 0, 0)] * (SIZE * 2) for _ in range(SIZE * 2)]
-    for y in range(SIZE):
-        for x in range(SIZE):
-            out[y + SIZE // 2][x + SIZE // 2] = tile[y][x]
-    return out
-
-
-def icons():
-    """The colony's things drawn anew at 16 pixels, in the middle of a 32
-    pixel tile (D-148): the first catalogue's and every kind with a look;
-    its workshops with a look drawn whole at 32."""
-    tiles = {name: centred(_items16.drawn(*look)) for name, look in _items16.FIRST.items()}
-    for entry in _worlds.content("kinds"):
-        if "look" in entry:
-            shape, main, *rest = entry["look"]
-            tiles[entry["name"]] = centred(_items16.drawn(shape, tuple(main), tuple(rest[0]) if rest else None))
-    for entry in _worlds.content("workshops"):
-        if "look" in entry:
-            shape, main, *rest = entry["look"]
-            tiles[entry["name"]] = _colony32.workshop(shape, tuple(main), tuple(rest[0]) if rest else None)
-    return tiles
+def art_tileset(folder, text, groups):
+    """The tiles of a game with art in `folder` (D-241, D-243), every one
+    drawn from its sheets, for its appearance's `text`: "empty", every tile its appearance's tile rules name, by
+    `on`, `off`, a terrain's `tile`, a tile drawn `over` another or a
+    `facing`, or among the `values` of a rule (as the things' rule lists
+    every thing by its kind, and the workshops' every workshop), and the
+    members of its groups; then every tile of its families drawn by their
+    neighbours. Names the inspector's labels quote are not tiles. A tile
+    named that the art does not draw is an error, as one way to draw a
+    tile is all there is."""
+    drawn, families = sprites.atlas_tiles(folder)
+    rules = text[text.index("tiles: ["):text.index("inspect:")] if "inspect:" in text else text
+    named = TILE_KEYS.findall(rules)
+    for values in TILE_LISTS.findall(rules[:rules.index("terrain: [")] if "terrain: [" in rules else rules):
+        named += re.findall(r'"([^"]*)"', values)
+    named += [member for members in groups.values() for member in members]
+    starts = {re.sub(r"-\d+-\d+$", "", name) for name in families}
+    tiles, known = [("empty", [[(0, 0, 0, 0)] * ART_SIZE for _ in range(ART_SIZE)])], {"empty"}
+    for name in named:
+        if name in known or (name in starts and name not in drawn):
+            continue
+        if name not in drawn:
+            raise sprites.ArtError(f"the appearance names {name!r}, which no sprite in {folder} draws")
+        tiles.append((name, drawn[name]))
+        known.add(name)
+    return tiles + list(families.items())
 
 
 def game_tileset(game):
-    """The tiles and groups a game's appearance names, "empty" first; for
-    the colony, at 32 pixels (D-147): those drawn anew as they are, its
-    things as icons in the middle of a tile, all else doubled."""
+    """The tiles and groups a game's appearance names, "empty" first, its
+    tile size, its atlas's columns and whether tiles drawn alike share a
+    cell (D-243): for a game with art, all drawn from
+    it (`art_tileset`); for the others, those of TILES it names, directly
+    or by group (D-68)."""
     with open(f"packages/games/{game}/data/appearance.ron") as file:
         text = file.read()
     named = set(re.findall(r'"([^"]*)"', text))
     groups = {group: members for group, members in GROUPS.items() if group in named}
+    out = f"packages/games/{game}/data/tilesets"
+    if os.path.isdir(ART.format(game=game)):
+        return out, art_tileset(ART.format(game=game), text, groups), groups, ART_SIZE, ART_COLUMNS, True
     named |= {member for members in groups.values() for member in members}
     tiles = [(name, tile) for name, tile in TILES if name == "empty" or name in named]
-    size = SIZES.get(game, SIZE)
-    if size != SIZE:
-        anew = dict(_colony32.tiles())
-        anew.update(icons())
-        things = set(re.findall(r'"([^"]*)"', re.search(r'\(component: "Stack", field: "kind", values: \[([^\]]*)\]', text).group(1)))
-        tiles = [(name, anew.get(name) or (centred(tile) if name in things else doubled(tile))) for name, tile in tiles]
-        known = {name for name, _ in tiles}
-        tiles += [(name, tile) for name, tile in anew.items() if name not in known]
-    return f"packages/games/{game}/data/tilesets", tiles, groups, size
+    return out, tiles, groups, SIZE, COLUMNS, False
 
 
-TILESETS = {"gates": ("packages/games/logic-gates/data/tilesets", GATES, {}, SIZE)}
+TILESETS = {"gates": ("packages/games/logic-gates/data/tilesets", GATES, {}, SIZE, COLUMNS, False)}
 TILESETS.update({game: game_tileset(game) for game in GAMES})
 
 
@@ -1441,30 +888,53 @@ def png(width, height, rows):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
 
 
-def write(name, out, tiles, groups, size=SIZE):
-    rows_of_tiles = math.ceil(len(tiles) / COLUMNS)
-    width, height = COLUMNS * size, rows_of_tiles * size
+def shared(tiles):
+    """`tiles` with those drawn alike stored once (D-243): each tile whose
+    pixels an earlier one has moves to the end, with the index of that
+    one's cell in the atlas; the rest keep their order, each in a cell of
+    its own. As (name, tile, cell or None)."""
+    first, own, alias = {}, [], []
+    for name, tile in tiles:
+        pixels = tuple(p for row in tile for p in row)
+        if pixels in first:
+            alias.append((name, tile, first[pixels]))
+        else:
+            first[pixels] = len(own)
+            own.append((name, tile, None))
+    return own + alias
+
+
+def rendered(name, tiles, groups, size=SIZE, columns=COLUMNS, share=False):
+    """A tileset's atlas, as PNG bytes, and its RON index, as text: a
+    cell of the atlas for each tile; with `share`, one for tiles drawn
+    alike, the others naming its `cell` (D-243)."""
+    entries = shared(tiles) if share else [(n, tile, None) for n, tile in tiles]
+    cells = [tile for _, tile, cell in entries if cell is None]
+    rows_of_tiles = math.ceil(len(cells) / columns)
+    width, height = columns * size, rows_of_tiles * size
     atlas = [[(0, 0, 0, 0)] * width for _ in range(height)]
-    for index, (_, tile) in enumerate(tiles):
+    for index, tile in enumerate(cells):
         assert len(tile) == size and all(len(row) == size for row in tile), (name, index)
-        ox, oy = (index % COLUMNS) * size, (index // COLUMNS) * size
+        ox, oy = (index % columns) * size, (index // columns) * size
         for y in range(size):
             for x in range(size):
                 atlas[oy + y][ox + x] = tile[y][x]
-    with open(f"{out}/{name}.png", "wb") as file:
-        file.write(png(width, height, atlas))
     lines = [
         "// Generated by scripts/tileset.py. Do not edit; change the script.",
         "// A tile's index is its position in `tiles`; `color` is its average,",
         "// drawn when a tile is smaller than a pixel (D-21, D-40).",
         "(",
         f"    tile_size: {size},",
-        f"    columns: {COLUMNS},",
+        f"    columns: {columns},",
         f'    image: "{name}.png",',
         "    tiles: [",
     ]
-    for tile_name, tile in tiles:
-        lines.append(f'        (name: "{tile_name}", color: {average(tile)}),')
+    if len(cells) < len(entries):
+        lines[3:3] = ["// A tile with a `cell` is drawn alike with the one at that index,",
+                      "// and has no cell of its own in the atlas (D-243)."]
+    for tile_name, tile, cell in entries:
+        also = "" if cell is None else f", cell: Some({cell})"
+        lines.append(f'        (name: "{tile_name}", color: {average(tile)}{also}),')
     lines.append("    ],")
     if groups:
         names = {tile_name for tile_name, _ in tiles}
@@ -1475,15 +945,43 @@ def write(name, out, tiles, groups, size=SIZE):
             lines.append(f'        "{group}": [{listed}],')
         lines.append("    },")
     lines += [")", ""]
-    with open(f"{out}/{name}.ron", "w") as file:
-        file.write("\n".join(lines))
+    return png(width, height, atlas), "\n".join(lines)
 
 
-def main():
-    for name, (out, tiles, groups, size) in TILESETS.items():
+def stale(out, name, image, index):
+    """The files of the tileset `name` in `out` that differ from `image`
+    and `index`, as rendered, or are missing."""
+    found = []
+    for path, want in ((f"{out}/{name}.png", image), (f"{out}/{name}.ron", index.encode())):
+        try:
+            with open(path, "rb") as file:
+                same = file.read() == want
+        except FileNotFoundError:
+            same = False
+        if not same:
+            found.append(path)
+    return found
+
+
+def main(argv):
+    """Writes every tileset; with `--check`, writes nothing and fails if
+    any written one is not what this script draws (D-241)."""
+    check = "--check" in argv
+    behind = []
+    for name, (out, tiles, groups, size, columns, share) in TILESETS.items():
+        image, index = rendered(name, tiles, groups, size, columns, share)
+        if check:
+            behind += stale(out, name, image, index)
+            continue
         os.makedirs(out, exist_ok=True)
-        write(name, out, tiles, groups, size)
+        with open(f"{out}/{name}.png", "wb") as file:
+            file.write(image)
+        with open(f"{out}/{name}.ron", "w") as file:
+            file.write(index)
+    for path in behind:
+        print(f"{path} is not what scripts/tileset.py draws: run it", file=sys.stderr)
+    return 1 if behind else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv))

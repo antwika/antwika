@@ -15,6 +15,7 @@
 | Game behavior | Each game plays from scripted key presses, one a tick (R-42 to R-48) | `apps/cli/tests/games/`, a module per game |
 | Fares | The colony fares well from several seeds: nobody dies, runs dry or lies spent, coins are kept and spent (D-103) | `apps/cli/tests/games/colony.rs` |
 | ABI layout | Every type crossing the plugin boundary keeps its size and field offsets (D-104) | `packages/plugin/abi/layout.txt` |
+| Art | The sheets use only the palette's colours (with the ramps derived from looks), are whole cells each named once by their indexes, which know their every field, and `palette.gpl` is the palette's (D-244); things read on the ground, every autotile a family needs and every look's shape is drawn, every tile the appearance names is drawn, tiles drawn alike share a cell, and every committed atlas is what `scripts/tileset.py` draws (D-241 to D-243); the loader resolves a shared cell, and the colony's atlas loads within WebGL 2's limits (D-243) | `cargo xtask check-art`: `scripts/art/lint.py --strict`, `scripts/art/test_art.py`, `scripts/tileset.py --check`; `render-wgpu` `tileset` tests; `apps/web` `loads_the_colonys_atlas_within_what_webgl_2_promises` |
 
 Game behavior tests live in the cli app because game crates may not use
 the engine (D-50). Render tests against reference images are not
@@ -88,6 +89,10 @@ The files in `coverage.ron` are the exception, each with its reason
   (D-51).
 - `cargo xtask check-boundaries`: compares `cargo metadata` with
   `boundaries.ron`.
+- `cargo xtask check-art`: the art's lint, warnings failing too, its
+  Python tests, and `scripts/tileset.py --check`, which fails if a
+  committed atlas is not what the script draws (D-241). Python 3, its
+  standard library only.
 
 ## Running tests
 

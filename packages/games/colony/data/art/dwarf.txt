@@ -1,0 +1,41 @@
+# The dwarf in the oblique perspective (three-quarter top-down), 32
+# pixels. Seen from about 45 degrees above: the helmet's crown takes the
+# top third, the face is short under its brim, the body is shortened under
+# the beard, and the feet stand on a shadow (translucent ink), a little to
+# the right of them, as the light is top-left.
+#
+# A pose is `odwarf-feet-*` (feet and shadow) and `odwarf-front` or
+# `-back` (body and head) under a cell of its arms and what it holds,
+# with any layer behind (the pick). Facing south unless named -n or -e.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of dwarf.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+odwarf-feet-stand 0 0
+  tags: layer
+odwarf-feet-walk 1 0
+  tags: layer
+odwarf-front 2 0
+  tags: layer
+odwarf-back 3 0
+  tags: layer
+odwarf-pick-behind 4 0
+  tags: layer
+dwarf-mine 0 1
+  from: odwarf-pick-behind odwarf-feet-stand odwarf-front
+dwarf-drink 1 1
+  from: odwarf-feet-stand odwarf-front
+dwarf-eat 2 1
+  from: odwarf-feet-stand odwarf-front
+dwarf-chat 3 1
+  from: odwarf-feet-stand odwarf-front
+dwarf-walk 4 1
+  from: odwarf-feet-walk odwarf-front
+dwarf-walk-n 5 1
+  from: odwarf-feet-walk odwarf-back
+dwarf-walk-e 6 1
+dwarf-sleep 7 1
+dwarf-walk-w 8 1

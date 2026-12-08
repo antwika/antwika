@@ -39,7 +39,13 @@ follows them.
   you touch.
 - **Regenerate.** After changing content, minds, schemas or scenes, run
   `python3 scripts/worlds.py`, and `python3 scripts/tileset.py` if a kind
-  or workshop has a new look.
+  or workshop has a new look, or the appearance a new tile. A thing's
+  look names a shape drawn by the sprite `look-{shape}` in the sheet
+  `data/art/things.png` (D-242), a workshop's one drawn by
+  `workshop-{shape}` in `data/art/workshops.png`; a new shape needs a
+  cell there, named in the sheet's index (`things.txt`,
+  `workshops.txt`), and a new tile a sprite (D-243, D-244): `tileset.py`
+  fails on a tile the appearance names that no sprite draws.
 - **Focused tests.** Each behaviour gets a scene test in
   `apps/cli/tests/games/scenes/` (scenes in `scripts/scenes/*.ron`), or a
   unit test. Use `Scene::play_with(ticks, &["system"])` to run only the

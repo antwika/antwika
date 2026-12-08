@@ -511,11 +511,13 @@ impl Renderer {
         atlas: &Image,
         background: (u8, u8, u8),
     ) -> Self {
+        // A color a cell of the atlas, which is what a tile's index names
+        // (D-243).
         let colors = Image {
-            width: u32::try_from(tileset.tiles.len()).unwrap_or(1),
+            width: u32::try_from(tileset.cells().len()).unwrap_or(1),
             height: 1,
             rgba: tileset
-                .tiles
+                .cells()
                 .iter()
                 .flat_map(|t| [t.color.0, t.color.1, t.color.2, t.color.3])
                 .collect(),

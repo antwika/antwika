@@ -1,0 +1,16 @@
+# The trees of the surface (D-153) as they grow, in the oblique
+# perspective, 32 pixels (D-243): a sapling, a thin stem with a few
+# leaves; a young tree, two thirds grown; and a grown tree, its crown
+# filling the tile. The crown is clumps of leaves in `malachite`, bluer
+# than the grass so that it stands out on it, each clump lit at its top
+# left; the trunk is below, and a short shadow falls to the bottom right.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of trees.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+tree-sapling 0 0
+tree-young 1 0
+tree 2 0

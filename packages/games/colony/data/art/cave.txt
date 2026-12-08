@@ -1,0 +1,60 @@
+# The caves' own floor (D-151) in the oblique perspective: uneven stone in
+# the cool `scree`, without joints, as no dwarf laid it: broad hollows and
+# humps lit on their top-left slopes, pebbles, a crack or two. Sixteen
+# patterns cut from one block of four tiles a side, as the floor's are,
+# laid out whole in the sheet, and shadowed by rock to the north and west with the floor's shades.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of cave.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+cave 0 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-b 1 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-c 2 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-d 3 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-f 0 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-g 1 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-h 2 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-i 3 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-j 0 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-k 1 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-l 2 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-m 3 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-o 0 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-p 1 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-q 2 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+cave-r 3 3
+  tags: ground
+  sides: n=shade-n w=shade-w

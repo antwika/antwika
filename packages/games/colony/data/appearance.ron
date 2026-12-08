@@ -16,8 +16,15 @@
         (component: "Face", field: "look", values: ["face-miserable", "face-glum", "face-even", "face-glad", "face-content"]),
         // A creature of another species than a dwarf, by its species
         // (D-157).
-        (component: "Species", field: "number", values: ["dwarf-mine", "goat"]),
-        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine"]),
+        // Facing the way it walks (D-243): a goat faces west, and east when
+        // it walks east.
+        (component: "Species", field: "number", values: ["dwarf-mine", "goat"], facing: Some((east: "goat-e"))),
+        // A dwarf by its task, facing the way it walks; asleep on a bed, in
+        // it; not a goat, which has a mind too but is drawn by its species
+        // (D-243).
+        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine"], without: ["Species"],
+            over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
+            facing: Some((north: "dwarf-walk-n", east: "dwarf-walk-e", west: "dwarf-walk-w"))),
         (component: "Trader", field: "", on: "trader"),
         // Every thing by its kind's number in the catalogue (D-109).
         (component: "Stack", field: "kind", values: [
@@ -153,7 +160,9 @@
         // workshop's site, a stockpile.
         (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well"]),
         (component: "Bed", field: "", on: "bed"),
-        (component: "Pool", field: "", on: "water"),
+        // A pool by the pools round it, so that its banks show only at
+        // its edges (D-241).
+        (component: "Pool", field: "", on: "water", autotile: true),
         // Water lying on the floor (D-216).
         (component: "Puddle", field: "", on: "puddle"),
         (component: "Icon", field: "kind", values: ["stone", "coin", "meal", "market"]),
@@ -164,15 +173,15 @@
         (component: "Air", tile: "hole"),
         // Rock and ore drawn by the rock round them, as one mass with
         // faces where they meet the floor (D-147).
-        (component: "Lode", tile: "ore", autotile: true, joins: "Chunk", period: 2),
-        (component: "Chunk", tile: "stone", autotile: true, period: 2),
+        (component: "Lode", tile: "ore", autotile: true, joins: "Chunk", period: 4),
+        (component: "Chunk", tile: "stone", autotile: true, period: 4),
         // A cave's natural floor, rougher than one dug, shadowed by the
         // rock round it as the floor is (D-151).
-        (component: "Hollow", tile: "cave", autotile: true, joins: "Chunk", period: 2),
+        (component: "Hollow", tile: "cave", autotile: true, joins: "Chunk", period: 4),
     ],
     // Flagstones under all, shadowed beside the rock (D-147); grass on the
     // surface (D-150).
-    floor: Some((tile: "floor", joins: "Chunk", period: 2, surface: Some("grass"))),
+    floor: Some((tile: "floor", joins: "Chunk", period: 4, surface: Some("grass"))),
     background: (74, 60, 48),
     // A click on a dwarf or the trader shows its sheet (D-93).
     inspect: Some((
@@ -866,7 +875,7 @@
                 // after it, and the habit its working hand follows.
                 (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "first_score")]),
                 (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "third_score")]),
-                (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["feeding", "foraging", "stocking", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "paying wages", "pocketing coins", "dressing", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "sleeping", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "resting"])]),
+                (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["feeding", "foraging", "stocking", "emptying its mouth", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "paying wages", "pocketing coins", "dressing", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "sleeping", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "resting"])]),
             ])),
             (title: "Injuries", rows: Parts(component: "Health", fields: [(field: "amount", then: "/"), (field: "most")], less: Some(("amount", "most")))),
             (title: "Carrying", rows: Held),

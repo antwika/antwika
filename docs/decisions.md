@@ -5648,6 +5648,293 @@ simulated.
   shared links and places (0.06 and 0.18 ms), asked for by many systems
   at once.
 
+### D-241 Tiles drawn as pixel grids in data, in one oblique style
+
+- **Date:** 2026-12-08
+- **Decision:**
+  - **The art is data.** A tile is a grid of characters in a sprite file
+    under `packages/games/{game}/data/art/`. A key maps each character to
+    a step of a named ramp in the game's `palette.txt`. Each ramp has 3
+    to 5 steps from shadow to highlight, with a slight hue shift, and the
+    light falls from the top left. A family of tiles is one or more
+    shared grids with layers (`from:`) and ramp swaps (`swap:`), not
+    copies. `scripts/art/sprites.py` compiles the files; `lint.py` fails
+    a sprite with a colour outside the palette or a character outside its
+    key, and reports silhouettes lost on the floor or the rock and tiles
+    lit from the wrong side; `preview.py` draws contact sheets,
+    before/after sheets and a mock scene, drawn as the renderer draws it.
+    Only Python's standard library is used.
+  - **One oblique style.** Everything is seen from three-quarters above
+    and fits its tile of at most 32 by 32 pixels. Rock is a grey-violet
+    cap; where open floor lies south, it shows a lit face of 14 pixels at
+    the bottom of its own tile, so the walls read as ledges. The floor is
+    brown irregular flagstones, softly shadowed by rock to its north and
+    west, as are the caves' own floor and the grass. Water shows its banks
+    at a pool's edges. Ore is the rock with seams of gold. Things show
+    their top and front, and a short translucent shadow to the bottom
+    right. The environment is brighter than D-147's.
+  - **Ground by its neighbours, by name.** A sprite's `sides:` makes its
+    tile for each set of open sides, `{name}-{sides}` in "nesw" order,
+    by layering each side's part over it. `autotiles.txt` maps each of
+    the renderer's masked families, `{family}-{mask}-{variant}` (D-147),
+    onto them: which neighbours give a side (`open`: those not set, as
+    rock's face; `set`: those set, as the floor's shadow), the sides its
+    sprites draw, and the sprite of each variant. Rock, ore, the floor,
+    the caves' floor and grass have four patterns cut from one block of
+    two tiles a side, as the renderer's period of 2 lays them, so they
+    join without a seam.
+  - **A marker can be drawn by its neighbours.** A tile rule of the
+    appearance may be `autotile`, with a `period`, as a terrain rule is:
+    its entity is drawn with `{on}-{mask}-{variant}`, the mask set by the
+    neighbours another entity of the rule covers on the level shown. The
+    colony's pools are, so that a pool of four tiles shows one bank.
+  - **The pipeline.** `scripts/tileset.py` compiles the game's art and
+    draws every tile of the atlas that a sprite draws from it, and every
+    tile of the families; the rest is drawn by the old code until it is
+    brought over (things next, then the workshops, furniture, dwarves,
+    faces, bubbles, marks and font). The RON index's format is the same.
+    `colony32.py` no longer draws the ground.
+  - **The check.** `cargo xtask check-art`, part of `cargo xtask check`
+    and CI, runs the lint with `--strict`, the art's Python tests, and
+    `scripts/tileset.py --check`, which fails if a committed atlas is not
+    what the script draws.
+- **Why:** The owner approved the style and the tooling. Code that places
+  rectangles and discs hides the picture: a tile in `colony32.py` cannot
+  be seen without running it, and changing a pixel means changing
+  arithmetic. A grid is the picture: it can be read, diffed and edited a
+  pixel at a time. `items16.py` already drew things this way, as grids in
+  Python strings with colours derived by lightening and darkening; this
+  takes the data out of the code (data over code), and chosen ramps
+  replace derived shades, so shadows lean cool and highlights warm. One
+  palette and one light make the tiles agree with each other; the lint
+  keeps them agreeing and catches things that would vanish on the
+  ground. A preview in a scene shows what a single tile hides: a floor
+  busy enough to swallow the things on it, or rock that repeats as a grid.
+  A table of families keeps the mapping from the renderer's masks to the
+  art in data, not in code. Nothing checked that the committed atlases
+  were what the script draws.
+- **Consequence:** The art is text: some 2,700 lines for the ground, the
+  first dwarves, furniture and things, more than the code it replaces,
+  but each line is a picture. Noise-based textures (rock slabs,
+  flagstones, the caves' floor, grass, veins) were laid out with
+  throwaway scripts and are then the source; running such a script again
+  would overwrite edits made by hand. A new colour is a palette change,
+  which the lint enforces. `tileset.py` depends on `scripts/art`, and
+  draws the atlases in 0.6 seconds, from 4.5, without the old ground
+  code. The colony's atlas draws 336 tiles of six families and 34 single
+  tiles from the art (seven of the ground's, among them a hole, stairs
+  and a puddle; five dwarves; the forge, anvil, mason's bench, hearth
+  and bed; a barrel; and 16 things); its other 547 are the old code's. The first dwarves, furniture and things are in the new
+  style among the old, until they are brought over. The pools gained 16
+  tiles, one for each mask.
+
+### D-242 Things drawn by their looks, from shapes in data; ground in blocks of four
+
+- **Date:** 2026-12-08
+- **Decision:**
+  - **A thing is drawn by its look.** A kind's `look` in the content,
+    `("SHAPE", main, accent)`, is drawn by the sprite `look-SHAPE` of the
+    art's `things.sprites`, a 16-pixel grid in two stand-in ramps, `main`
+    and `accent`, swapped for ramps derived from the look's two colours.
+    The art's `looks.txt` names the content files read; a sprite drawn
+    by the kind's own name wins over its look. There are 174 shapes for
+    the 499 things. Each shows its top, lit from the top left, a front a
+    step or two darker, an ink outline and a short contact shadow to the
+    bottom right, and sits in the middle of its 32-pixel tile.
+  - **Ramps derived from one colour.** A swap may name a colour,
+    `main=#c87846`, for the ramp the palette's `derive:` line makes of
+    it: for each step, how far the lightness moves toward black or white,
+    how many degrees the hue turns toward a cool blue (shadows) or a warm
+    yellow (light), never past it, and how much saturation changes; the
+    colour itself is the step that moves none. A grey takes the hue it
+    turns toward. A swap to a ramp swapped in turn follows on, so a
+    shape can be layered from parts (`olump[stone=main]`).
+  - **Things of a shape differ by more than colour.** Ores by their
+    fleck (`ore-nugget`, `-vein`, `-crystal`, `-glint`), cut gems by
+    their cut (`gem-cut`, `-step`, `-cabochon`), rough ones by their
+    habit (`gem-rough`, `-nodule`, `-cube`), stone by its lump (`lump`,
+    `lump-angular`, mottled in its accent), metals by the sheen of their
+    accent. Thirty-three kinds' looks name these new shapes, and the
+    tapestry's two colours are swapped, so that its rod is the lit one.
+  - **A barrel is a thing's size.** It is a stack a dwarf carries and
+    stands in front of, as a chest, a table or a bed of the catalogue
+    is; drawn at 32 it would hide the dwarf carrying it and dwarf the
+    other things. Its look draws it at 16. The 32-pixel barrel is kept
+    as `barrel-standing`, for when things placed as furniture are drawn
+    whole.
+  - **Ground in blocks of four.** Rock, ore, the floor, the caves' floor
+    and grass have sixteen patterns each, cut from one block of four
+    tiles a side, laid by the appearance's `period: 4`. The rock's slabs
+    are of uneven size, some grainy, some cracked; grass and the caves'
+    floor have smaller, softer patches. Patterns are named `-b` to `-r`,
+    skipping the letters of the sides.
+  - **Ore set in the rock.** Each ore pattern has a cluster or two of
+    gold nuggets in a patch of pale quartz, each nugget lit at its top
+    left and sunk in a socket shadowed at its bottom right, inside its
+    own tile.
+  - **The pipeline.** `scripts/items16.py` is removed, and `tileset.py`
+    no longer draws the first catalogue's things; a tile the art draws
+    is added to the atlas if a tile rule lists it among its `values`, as
+    the things' rule does. The lint checks a thing's contrast on the
+    caves' floor and on grass as well as on the floor and rock.
+- **Why:** The owner approved the style for the ground, the first
+  dwarves and some things; the other 480 things were still the old flat
+  icons. A look is already data, a shape and two colours, so the art
+  draws the shape once and the content keeps choosing colours: a new
+  kind needs only a look, as before (D-137), and a new shape one grid.
+  Ramps derived by one rule shade every material as the palette's
+  chosen ramps do, cool in the shadow and warm in the light, and keep
+  each thing's colours those its content gives; adding some 340
+  colours' ramps to the palette by hand would have named each colour
+  twice. Telling ores, gems and metals apart by shape as well as colour
+  keeps them apart for a player who sees colour poorly. The block of
+  two tiles repeated every 64 pixels and read as a grid across a level
+  of rock; a block of four repeats every 128, and uneven slabs hide even
+  that. Thin gold veins read as squiggles laid on the rock; nuggets in
+  quartz, shadowed into it, read as ore at the game's zoom. A pool's
+  seam in the middle (seen in a screenshot of D-241) was gone once
+  pools were drawn by their neighbours; it does not show at zooms of 31
+  to 128 pixels a tile.
+- **Consequence:** The colony's atlas has 1,877 tiles, 1,296 of them the
+  ground's families (up from 336), 3,776 pixels tall; 1,811 are drawn
+  from the art and 66 by the old code (the workshops, trader, goat,
+  trees, faces, bubbles, marks and font). `tileset.py` takes 1.6
+  seconds. The floor-like families store each pattern 16 times, once a
+  mask, though only four differ; an atlas index that let names share a
+  tile would save 768. The shapes were laid out by a throwaway script
+  from the old 16-pixel grids, then the ores and gems redrawn; some
+  shapes (vessels, tools) are still drawn from the side rather than
+  from above. A thing's colours are checked against the palette with
+  its derived ramps, not against a list of named ramps.
+
+### D-243 Every colony tile drawn from the art; tiles drawn alike share a cell
+
+- **Date:** 2026-12-08
+- **Decision:**
+  - **The rest drawn as data.** The workshops, the trader and its stall,
+    the goat, the trees and saplings, the faces, speech bubbles, the
+    heart, the plan's marks and the font are sprites in the art, in the
+    oblique style but for the interface. A workshop is drawn by its look
+    as a thing is (D-242): a line `from ../content/workshops.ron as
+    workshop-{shape}` of `looks.txt` draws each by the 32-pixel sprite
+    `workshop-{shape}` of `workshops.sprites`, in the stand-in ramps
+    swapped for its look's colours; eight shapes draw the twenty
+    workshops with a look, and the still, the jeweller's bench and the
+    drafting table, the only ones of their kind, are sprites of their
+    own. The interface is flat, for reading at a glance, in the palette's
+    colours and outlined in ink. A mark of the plan is a bracket in each
+    corner over a faint tint of its colour, not a dashed frame. The font
+    is a sprite a glyph, laid out once from `tileset.py`'s glyph table,
+    which the other games keep.
+  - **One way to draw a colony tile.** `scripts/tileset.py` draws a game
+    with art from it alone: "empty", the tiles its appearance's tile
+    rules name (by `on`, `off`, a terrain's `tile`, `over`, `facing`, or
+    among `values`) and its groups' members, and its families. A tile
+    named that no sprite draws fails it. Names quoted by the inspector's
+    labels (`food`, `pick`, `heart`) are no longer tiles. `colony32.py`
+    and `items.py` are removed, and with them the colony's part of
+    `tileset.py`'s list of tiles, its doubling and centring; the ants'
+    stone stays. The other games' atlases are unchanged, byte for byte.
+  - **Tiles drawn alike share a cell.** In a game with art, a tile whose
+    pixels an earlier one has is stored once: it comes after every tile
+    with a cell of its own, and its entry in the RON index names the
+    index of the one it shares, `cell: Some(N)`. The loader takes a
+    tile's index as its cell's, so the renderer, its key textures and
+    its average colours need nothing else; it fails an index whose
+    shared cell is not one with a cell of its own. The atlas of a game
+    with art is 32 tiles across.
+  - **What a rule draws, refined.** A tile rule may name components
+    whose entities it does not draw (`without`), tiles drawn in place of
+    its own where its entity lies on one another rule draws (`over`),
+    and tiles drawn while its entity walks north, east or west
+    (`facing`), worked out from where its sprite was the tick before and
+    where it is now. A dwarf's rule draws no goat; a dwarf asleep on a
+    bed is drawn in it (`bed-sleeping`); a walking dwarf shows its back
+    or its side (`dwarf-walk-n`, `-e`, `-w`), a goat its other side
+    (`goat-e`).
+  - **Shapes drawn again.** Vessels show their mouths from above, tools
+    that stood upright lie on the ground, rock salt is two cubes, a ring
+    lies flat, the beds of the catalogue are seen from their foot, and
+    the flecks of lead, zinc and nickel ore sit in sockets of the ore's
+    darkest step, so that they read.
+- **Why:** Sixty-six tiles were still drawn by code in another style,
+  three of them only because the inspector quotes their names; a second
+  way to draw a tile is a second place to change it. The colony's atlas
+  was 3,776 pixels tall, past the 2,048 a side WebGL 2 promises a
+  texture, and 589 of its tiles copied others (the floor-like families
+  draw the same tile for every mask with the same north and west): a
+  name pointing at a shared cell keeps the format and the renderer as
+  they are. A goat was drawn as a dwarf as well, under itself, because
+  it has a mind; a dwarf asleep in a bed was drawn on its mat over the
+  bed. A dashed frame on every tile of a stockpile read as a grid over
+  the grass.
+- **Consequence:** The colony's atlas names 1,880 tiles, all drawn from
+  the art, in 1,289 cells, 1,024 by 1,312 pixels; `tileset.py` is 337
+  lines shorter, and `colony32.py` (900) and `items.py` (236) are gone.
+  The `barrel-standing`, `chest` and `table` sprites are drawn by no rule,
+  as the colony places no furniture but beds and workshops: they wait
+  for placed things to be drawn whole. A dwarf's facing is that of its
+  last move: still, or walking south, it shows its task. The marks of
+  neighbouring tiles are drawn each on its own, not as one region.
+
+### D-244 Art stored as PNG family sheets with text indexes
+
+- **Date:** 2026-12-08
+- **Decision:**
+  - **A sheet a family.** The colony's art is fifteen PNG sheets, one for
+    each family: `ground` (rock and flagstones, each a block of four
+    by four patterns, with their faces, edges and shades, and water),
+    `veins`, `cave`, `grass`, `pits`, `dwarf`, `folk`, `trees`,
+    `furniture`, `workshops`, `interface` (32-pixel cells), and `font`,
+    `items`, `ores`, `things` (16-pixel cells). A pixel is a colour of
+    the palette at any opacity: alpha 0 is clear, and a shadow is `ink`
+    at 40% stored as alpha 102.
+  - **An index beside each.** `NAME.txt` gives the cells' `size:`, then a
+    line for each sprite, `NAME COLUMN ROW` or `NAME` alone for a sprite
+    of layers, with its fields indented under it: `tags`, `from`, `swap`,
+    `sides` and `old`, as the grids had them. What nothing used went:
+    keys, `outline: auto` and `size:` on a sprite. A comment is a line of
+    its own, as `#` also starts a colour in a swap.
+  - **Recolouring by colour.** As no colour is in the palette twice (the
+    palette fails if one is), a pixel's colour names its ramp and step,
+    and a swap recolours it as it recoloured a key's reference: the look
+    shapes in `main` and `accent`, the ores' parts in `stone` and `gold`,
+    the gems in `ruby`, by swaps and by `derive:` from a kind's look.
+    The ground is still composed from its parts by `sides:` and
+    `autotiles.txt`.
+  - **Converted, not redrawn.** Each sheet was written from the sprites
+    as they compiled, a cell for each grid, with no swap applied; layers,
+    swaps and sides stayed metadata. Every compiled tile was the same,
+    `tileset.py --check` passed against the committed atlases, and every
+    game's atlas stayed byte for byte the same. The `.sprites` files and
+    the grid parser went: there is one source format.
+  - **The palette for editors.** `sprites.py --palette` writes
+    `palette.gpl`, a GIMP palette (which Aseprite loads) with every
+    colour named as the art names it; the lint fails one that is not
+    what `palette.txt` makes.
+  - **Checks.** The loader fails a sheet that is not whole cells, a cell
+    named outside its sheet or twice, a drawn cell no name points at, a
+    sprite with neither a cell nor layers, and a field it does not know.
+    The lint fails a sheet's pixel whose colour is not the palette's,
+    naming its sprite, cell and place, and keeps its checks of contrast
+    and light. `preview.py sheets` draws each sheet enlarged with its
+    cells named.
+- **Why:** The owner wants to edit the art in a pixel editor, and seeing
+  a family side by side keeps its shading and proportions alike: a grid
+  of characters shows one sprite at a time, in symbols, not colours. A
+  ground block of sixteen patterns laid out as the renderer lays it can
+  be drawn as one picture, its seams in view.
+- **Consequence:** The art is 35 KB of PNG and 1,149 lines of index in
+  place of 248 KB and 10,163 lines of grids. What the text format gave
+  that is lost is a diff a pixel at a time: a change to a sheet is a
+  binary change in review. The lint makes up for it in kind, as every
+  pixel must still be the palette's and every tile is checked for
+  contrast and light, and `tileset.py --check` in extent, as any change
+  to the art that reaches the game shows as a changed atlas; and
+  `preview.py compare` and `scene` show it side by side with the live
+  atlas. An editor that blends or anti-aliases makes colours the lint
+  fails, so a sheet is drawn with a hard pencil in the palette's colours.
+
 ## Open questions
 
 - **The license** (D-33).

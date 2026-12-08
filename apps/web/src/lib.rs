@@ -124,4 +124,27 @@ mod tests {
             antwika_shell::load_assets(clock.manifest().appearance.as_deref(), &data()).unwrap();
         assert_eq!(assets.tileset.columns, 16);
     }
+
+    #[test]
+    fn loads_the_colonys_atlas_within_what_webgl_2_promises() {
+        let colony = session(composition("#colony")).unwrap();
+        let assets =
+            antwika_shell::load_assets(colony.manifest().appearance.as_deref(), &data()).unwrap();
+        // The browser's device asks only WebGL 2's limits, textures of 2,048
+        // a side (D-243): every tile's cell is in the atlas, and the atlas
+        // and the row of its average colors are no larger.
+        let limit = 2048;
+        let (atlas, tileset) = (&assets.atlas, &assets.tileset);
+        assert!(atlas.width <= limit && atlas.height <= limit);
+        let cells = u32::try_from(tileset.cells().len()).unwrap();
+        assert!(cells <= limit);
+        assert!(cells.div_ceil(tileset.columns) * tileset.tile_size <= atlas.height);
+        // A tile drawn alike with another is drawn from that one's cell.
+        let shared = tileset
+            .tiles
+            .iter()
+            .find(|tile| tile.cell.is_some())
+            .unwrap();
+        assert!(u32::from(tileset.index(&shared.name).unwrap()) < cells);
+    }
 }

@@ -1,0 +1,81 @@
+# The colony's shared palette (scripts/art/README.md).
+#
+# A ramp runs from shadow to highlight, step 0 the darkest. Each leans
+# cool (toward blue or purple) in its shadows and warm (toward yellow) in
+# its highlights, so that shading reads as light rather than as grey.
+# A sheet's pixel is a step of a ramp by its colour, so no colour may be
+# in two places; the lint fails any colour that is not here. palette.gpl
+# is this palette for pixel editors: after a change here, run
+# scripts/art/sprites.py --palette.
+#
+# The light falls from the top left, everywhere: the top and left edges of
+# a form take the higher steps, the bottom and right the lower.
+
+light: top-left
+
+# The outline: a warm near-black, not pure black, so that it sits with
+# the browns of the cave.
+color ink: 1a1218
+# Pure white for a glint, sparingly.
+color glint: fffbea
+
+# ---- The cave -------------------------------------------------------------------
+# Worked stone: masonry, forges, benches of stone; lighter and greyer.
+ramp stone: 2a2630 4a4146 6e6259 958671 c2b398
+# Rock, whose cap takes the low steps and whose lit face the high ones;
+# flagstones of a middle value between the two; the caves' own floor,
+# cooler and greyer than the flagstones; and water.
+ramp crag: 3a3036 54474a 6e5f5c 94806c bba584
+ramp flags: 4e4040 63524c 77644f 89745b 9c8667
+ramp scree: 474245 5a5455 6e6764 857b73 9c9083
+ramp pool: 1c3264 2a5394 3d78bc 66a4de ace0f8
+
+# ---- Dwarves --------------------------------------------------------------------
+ramp skin: 6e3434 a85a4a d88a68 f2b78e ffdcb4
+ramp beard: 3e1616 6e2a18 a54a22 d0702e eda050
+ramp helm: 25283a 444b5e 6f7a88 a3adb4 dce3e2
+ramp tunic: 1a1d40 263a72 35589f 4d7ec4 7fadde
+ramp boot: 1e1418 362426 523830
+
+# ---- Materials --------------------------------------------------------------------
+ramp wood: 2c1a1e 512e25 7d4a2e a8703c cf9a56
+ramp iron: 1e2130 393e50 5d6576 8c96a2 c4ccd0
+ramp copper: 3a1820 702e26 a94e2e d87e3e f4b46a
+ramp bronze: 33221e 664226 9a6a30 c8963e ead27a
+ramp gold: 4a2618 8a5418 c88e22 eec23e fff09a
+ramp tin: 2e3040 545a6a 8a90a0 bec2c8 eeeee8
+ramp silver: 2a2c48 545a80 8e98b8 c6d0e2 f4f8ff
+ramp rust: 2e1418 5a2224 8a3a2c b45e3a d88a5a
+ramp malachite: 0e2a2c 145040 1f7f56 3eb072 8ee09a
+ramp coal: 0e0c14 1e1c2a 32323f 50536a 8a90a8
+ramp fire: 5a1418 a8301a e8661e ffaa30 fff08a
+
+# ---- Cloth, food and drink -----------------------------------------------------------
+ramp red: 2e0e1c 5e1426 922430 c43c3c e8705c
+ramp green: 102222 1c3e2e 2e6236 4e8c3c 88b852
+ramp linen: 5a4c58 8e8088 bcb0a8 e0d8c4 fbf4e2
+ramp straw: 4e3420 86602a b8902e dcbc4e f4e08a
+ramp cap: 3c0c1e 701624 a82a2a d84a36 f47e5a
+ramp stew: 3a1c1c 6a3422 985228 c07a34 e0a856
+ramp ale: 4c2410 8a4a14 c4801c e8b034 fadc78
+ramp foam: 6e6268 9a9090 cec4bc f4eee0 fffcf4
+
+# ---- Things by their looks (D-242) --------------------------------------------------
+# A thing whose content gives it a look is drawn by its shape's sprite,
+# `look-{shape}` in things.png, in the ramps `main` and `accent`,
+# swapped for ramps derived from the look's two colours. Each step moves
+# the colour's lightness toward black or white (percent), turns its hue
+# toward a cool blue in the shadows and a warm yellow in the light
+# (degrees), and changes its saturation (percent); step 2 is the colour
+# itself. So a thing's shading leans as the palette's own ramps do, and
+# its colours are all derived from the content's, never stray.
+derive: light -46 -23 0 30 60, hue -14 -7 0 6 10, saturation 6 3 0 -4 -10, cool 235, warm 50
+# The ramps the shapes are drawn in, a neutral stand-in for any material.
+ramp main: 3c3a44 66605f 948a80 bdb3a3 e2dacb
+ramp accent: 3a2a40 6a4458 a0606a c8907c ecc8a4
+
+# ---- Gems ----------------------------------------------------------------------------
+ramp ruby: 2e0820 66102e a0183a d8344a ff7a7a
+ramp emerald: 08241e 0e4a34 18784a 30ac62 86e49a
+ramp sapphire: 0c1240 16288a 2448c4 4c84ec a8d0ff
+ramp amethyst: 1e0c34 40186a 6a2c9e 9c56cc d49aee

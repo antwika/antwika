@@ -27,6 +27,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo xtask check-boundaries
       - run: cargo xtask check-floats
+      - run: cargo xtask check-art
       - name: Test and check coverage
         env:
           ANTWIKA_DISPLAY_TESTS: "1"

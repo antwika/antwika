@@ -1,0 +1,383 @@
+# The shapes of things drawn by their looks (D-242), in the oblique
+# perspective, 16 pixels in the middle of a 32 tile. Each is `look-{shape}`
+# for a shape a kind's look names in data/content/kinds.ron, drawn in the
+# stand-in ramps `main` and `accent`, which a look swaps for ramps derived
+# from its two colours (palette.txt, `derive:`). Each shows its top, lit
+# from the top left, and a darker front below it, an ink outline, and a
+# short contact shadow to the bottom right.
+# The shapes of the same kind differ by more than colour: ores by their
+# fleck (`ore-nugget`, `-vein`, `-crystal`, `-glint`), cut gems by their
+# cut (`gem-cut`, `-step`, `-cabochon`), rough ones by their habit
+# (`gem-rough`, `-nodule`, `-cube`), stone by its lump (`lump`,
+# `lump-angular`), and metals by the sheen their accent lays on them.
+# Laid out by a throwaway script from the 16-pixel shapes the old code
+# drew (scripts/items16.py, removed), with a front, an outline and a
+# shadow added, and the ores and gems layered from ores.png's parts;
+# the sheet is the source. The vessels (each showing its mouth from
+# above, dark inside or filled with its accent), the tools that stood
+# upright (now lying on the ground), the bed (seen from its foot), the
+# ring (lying flat) and the cube of rock salt were laid out again, in the
+# same way, with their tops shown (D-243).
+#
+# The index of things.png, cells of 16 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 16
+
+look-lump
+  tags: layer
+  from: olump[stone=main] ofleck-mottle[gold=accent]
+look-lump-angular
+  tags: layer
+  from: olump-angular[stone=main] ofleck-mottle[gold=accent]
+look-ore-nugget
+  tags: layer
+  from: olump[stone=main] ofleck-nugget[gold=accent,stone=main]
+look-ore-vein
+  tags: layer
+  from: olump[stone=main] ofleck-vein[gold=accent,stone=main]
+look-ore-crystal
+  tags: layer
+  from: olump-angular[stone=main] ofleck-crystal[gold=accent,stone=main]
+look-ore-glint
+  tags: layer
+  from: olump-angular[stone=main] ofleck-nugget[gold=accent,stone=main] ofleck-glint
+look-gem-rough
+  tags: layer
+  from: ogem-rough[ruby=main]
+look-gem-cut
+  tags: layer
+  from: ogem-cut[ruby=main]
+look-gem-step 0 0
+  tags: layer
+look-gem-cabochon 1 0
+  tags: layer
+look-gem-nodule
+  tags: layer
+  from: olump-angular[stone=main] ofleck-window[gold=accent]
+look-gem-cube 2 0
+  tags: layer
+look-block 3 0
+  tags: layer
+look-slab 4 0
+  tags: layer
+look-brick 5 0
+  tags: layer
+look-powder 6 0
+  tags: layer
+look-bar 7 0
+  tags: layer
+look-scrap 8 0
+  tags: layer
+look-wire 9 0
+  tags: layer
+look-sheet 10 0
+  tags: layer
+look-nails 11 0
+  tags: layer
+look-chain 12 0
+  tags: layer
+look-hinge 13 0
+  tags: layer
+look-pipe 14 0
+  tags: layer
+look-gear 15 0
+  tags: layer
+look-lock 0 1
+  tags: layer
+look-key 1 1
+  tags: layer
+look-pick 2 1
+  tags: layer
+look-hammer 3 1
+  tags: layer
+look-tongs 4 1
+  tags: layer
+look-chisel 5 1
+  tags: layer
+look-mallet 6 1
+  tags: layer
+look-saw 7 1
+  tags: layer
+look-plane 8 1
+  tags: layer
+look-knife 9 1
+  tags: layer
+look-needle 10 1
+  tags: layer
+look-shears 11 1
+  tags: layer
+look-ladle 12 1
+  tags: layer
+look-spindle 13 1
+  tags: layer
+look-shuttle 14 1
+  tags: layer
+look-paddle 15 1
+  tags: layer
+look-pan 0 2
+  tags: layer
+look-file 1 2
+  tags: layer
+look-vise 2 2
+  tags: layer
+look-bellows 3 2
+  tags: layer
+look-scraper 4 2
+  tags: layer
+look-rake 5 2
+  tags: layer
+look-pen 6 2
+  tags: layer
+look-loupe 7 2
+  tags: layer
+look-mortar 8 2
+  tags: layer
+look-handle 9 2
+  tags: layer
+look-mop 10 2
+  tags: layer
+look-peg 11 2
+  tags: layer
+look-fruit 12 2
+  tags: layer
+look-strap 13 2
+  tags: layer
+look-spoon 14 2
+  tags: layer
+look-plank 15 2
+  tags: layer
+look-log 0 3
+  tags: layer
+look-cap 1 3
+  tags: layer
+look-tuft 2 3
+  tags: layer
+look-leaf 3 3
+  tags: layer
+look-root 4 3
+  tags: layer
+look-grain 5 3
+  tags: layer
+look-bowl 6 3
+  tags: layer
+look-cup 7 3
+  tags: layer
+look-mug 8 3
+  tags: layer
+look-plate 9 3
+  tags: layer
+look-goblet 10 3
+  tags: layer
+look-jug 11 3
+  tags: layer
+look-crock 12 3
+  tags: layer
+look-jar 13 3
+  tags: layer
+look-urn 14 3
+  tags: layer
+look-vase 15 3
+  tags: layer
+look-bottle 0 4
+  tags: layer
+look-vial 1 4
+  tags: layer
+look-pot 2 4
+  tags: layer
+look-kettle 3 4
+  tags: layer
+look-cauldron 4 4
+  tags: layer
+look-bucket 5 4
+  tags: layer
+look-barrel 6 4
+  tags: layer
+look-tin 7 4
+  tags: layer
+look-lamp 8 4
+  tags: layer
+look-lantern 9 4
+  tags: layer
+look-candlestick 10 4
+  tags: layer
+look-brazier 11 4
+  tags: layer
+look-mirror 12 4
+  tags: layer
+look-window 13 4
+  tags: layer
+look-pane 14 4
+  tags: layer
+look-lens 15 4
+  tags: layer
+look-orb 0 5
+  tags: layer
+look-gob 1 5
+  tags: layer
+look-beads 2 5
+  tags: layer
+look-hourglass 3 5
+  tags: layer
+look-spectacles 4 5
+  tags: layer
+look-chair 5 5
+  tags: layer
+look-table 6 5
+  tags: layer
+look-bench 7 5
+  tags: layer
+look-door 8 5
+  tags: layer
+look-cabinet 9 5
+  tags: layer
+look-chest 10 5
+  tags: layer
+look-bed 11 5
+  tags: layer
+look-bedroll 12 5
+  tags: layer
+look-throne 13 5
+  tags: layer
+look-frame 14 5
+  tags: layer
+look-screen 15 5
+  tags: layer
+look-statue 0 6
+  tags: layer
+look-bust 1 6
+  tags: layer
+look-figurine 2 6
+  tags: layer
+look-pillar 3 6
+  tags: layer
+look-obelisk 4 6
+  tags: layer
+look-relief 5 6
+  tags: layer
+look-gargoyle 6 6
+  tags: layer
+look-fountain 7 6
+  tags: layer
+look-chess 8 6
+  tags: layer
+look-mosaic 9 6
+  tags: layer
+look-stove 10 6
+  tags: layer
+look-wheel 11 6
+  tags: layer
+look-book 12 6
+  tags: layer
+look-scroll 13 6
+  tags: layer
+look-paper 14 6
+  tags: layer
+look-map 15 6
+  tags: layer
+look-cards 0 7
+  tags: layer
+look-stick 1 7
+  tags: layer
+look-bolt 2 7
+  tags: layer
+look-spool 3 7
+  tags: layer
+look-rope 4 7
+  tags: layer
+look-sack 5 7
+  tags: layer
+look-bag 6 7
+  tags: layer
+look-pouch 7 7
+  tags: layer
+look-tunic 8 7
+  tags: layer
+look-cloak 9 7
+  tags: layer
+look-hood 10 7
+  tags: layer
+look-gloves 11 7
+  tags: layer
+look-boots 12 7
+  tags: layer
+look-belt 13 7
+  tags: layer
+look-apron 14 7
+  tags: layer
+look-sash 15 7
+  tags: layer
+look-pillow 0 8
+  tags: layer
+look-doll 1 8
+  tags: layer
+look-rug 2 8
+  tags: layer
+look-banner 3 8
+  tags: layer
+look-tapestry 4 8
+  tags: layer
+look-hide 5 8
+  tags: layer
+look-ring 6 8
+  tags: layer
+look-bracelet 7 8
+  tags: layer
+look-torc 8 8
+  tags: layer
+look-necklace 9 8
+  tags: layer
+look-amulet 10 8
+  tags: layer
+look-brooch 11 8
+  tags: layer
+look-earrings 12 8
+  tags: layer
+look-crown 13 8
+  tags: layer
+look-sceptre 14 8
+  tags: layer
+look-axe 15 8
+  tags: layer
+look-shield 0 9
+  tags: layer
+look-armour 1 9
+  tags: layer
+look-cart 2 9
+  tags: layer
+look-toy 3 9
+  tags: layer
+look-flute 4 9
+  tags: layer
+look-drum 5 9
+  tags: layer
+look-lute 6 9
+  tags: layer
+look-harp 7 9
+  tags: layer
+look-horn 8 9
+  tags: layer
+look-bell 9 9
+  tags: layer
+look-gong 10 9
+  tags: layer
+look-loaf 11 9
+  tags: layer
+look-pie 12 9
+  tags: layer
+look-cake 13 9
+  tags: layer
+look-dish 14 9
+  tags: layer
+look-stew 15 9
+  tags: layer
+look-feast 0 10
+  tags: layer
+look-waterskin 1 10
+  tags: layer
+look-backpack 2 10
+  tags: layer
+look-stool 3 10
+  tags: layer
+look-roast 4 10
+  tags: layer

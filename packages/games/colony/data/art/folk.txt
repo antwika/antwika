@@ -1,0 +1,21 @@
+# The folk who are not the colony's dwarves, and the trader's stall, in
+# the oblique perspective (three-quarter top-down), 32 pixels (D-243).
+# The trader is a dwarf of another people: a wide hat for a helm, a grey
+# beard, red sleeves, a green apron, a purse in hand. The goat (D-157) is
+# side on, lower and wider than a dwarf, shaggy and horned, in warm grey;
+# `goat` faces west and `goat-e` east, shaded again for the light. The
+# stall shows its striped awning's top and scalloped front, its posts and
+# its counter with wares. All are lit from the top left and stand on a
+# short shadow to the bottom right.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of folk.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+trader 0 0
+market 1 0
+  tags: furniture
+goat 2 0
+goat-e 3 0

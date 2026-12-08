@@ -1,0 +1,59 @@
+# Grass on the surface (D-150) in the oblique perspective: short grass in
+# `green`, tufts lit at the tip, a flower now and then. Sixteen patterns
+# cut from one block of four tiles a side, laid out whole in the sheet,
+# shadowed by rock to the north and west with the floor's shades.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of grass.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+grass 0 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-b 1 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-c 2 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-d 3 0
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-f 0 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-g 1 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-h 2 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-i 3 1
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-j 0 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-k 1 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-l 2 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-m 3 2
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-o 0 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-p 1 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-q 2 3
+  tags: ground
+  sides: n=shade-n w=shade-w
+grass-r 3 3
+  tags: ground
+  sides: n=shade-n w=shade-w
