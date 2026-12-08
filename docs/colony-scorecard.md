@@ -103,6 +103,10 @@ matters.
 | Iteration 12, after | 2026-12-07 | to D-232 | 8 / 0 | 488 / −500 | 50 / 1 | 483 / 41 | 21 / 1 / 1 | 0 / 4; 4 mushroom | 57 | 17 / 0 | 1 / 1 |
 | Iteration 13, after | 2026-12-08 | to D-237 | 8 / 0 | 315 / 106 | 50 / 2 | 580 / 12 | 20 / 0 / 0 | 0 / 0; 6 wooden-haft | 55 | 14 / 0 | 13 / 13 |
 | Iteration 14, after | 2026-12-08 | to D-247 | 8 / 0 | 715 / −144 | 50 / 3 | 600 / 16 | 24 / 7 / 7 | 0 / 0; 7 soapstone-whorl | 67 | 20 / 0 | 3 / 1 |
+| Iteration 15, after | 2026-12-08 | to D-248 | 8 / 0 | 715 / −144 | 50 / 3 | 600 / 16 | 24 / 7 / 7 | 0 / 0; 7 soapstone-whorl | 67 | 20 / 0 | 3 / 1 |
+| Iteration 16, after | 2026-12-08 | to D-249 | 8 / 0 | 657 / 422 | 50 / 1 | 452 / 14 | 20 / 4 / 4 | 0 / 0; 6 brass-spring | 57 | 15 / 0 | 2 / 2 |
+| Iteration 17, after | 2026-12-08 | to D-251 | 8 / 0 | 823 / 284 | 50 / 3 | 419 / 16 | 26 / 5 / 5 | 2 / 0; 4 soapstone-whorl | 48 | 16 / 0 | 1 / 1 |
+| Iteration 18, after | 2026-12-09 | to D-252 | 8 / 0 | 735 / 211 | 50 / 5 | 737 / 26 | 26 / 5 / 5 | 2 / 2; 4 soapstone-whorl | 65 | 21 / 0 | 95 / 93 |
 
 Iteration 1, compared:
 
@@ -967,3 +971,150 @@ workshop sites weighed, `on`, and not, `off`).
 4. Hauling: stone lies unhauled (72 plain stones), as before.
 5. A door marked near the miners but never built holds its blocks.
 6. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 15 (chewing and thirst) freed a hard thirsty dwarf from a
+mouthful its stomach has no room for (D-248), iteration 14's Next #1.
+The run is in `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter15/final`.
+
+- **The score is iteration 14's exactly,** and so are the snapshots
+  compared (t54000, t135000, t216000), byte for byte: from seed 1 the
+  rule changed nothing. Its gain shows in the seed 2 run where Ragna
+  died: played on from the 126,000th tick (`/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter15/trace/t126000.snap`),
+  it drinks and lives at the 135,000th.
+- **A first version, hard thirst breaking any meal,** failed two scene
+  tests, and was narrowed.
+- **Time:** cause, fix and tests 7 minutes; the replay 836 seconds, as it
+  shared the cores with the check. The check was run twice: the first
+  failed on build scripts cached from a worktree since deleted. Never
+  share `target/` with a worktree.
+
+**Next** (for iteration 16):
+
+1. Dwarves below look for water and lying food only on their own level
+   and the first, so a supply a level away is no use to them. Weigh those
+   on other levels, as beds are (D-224), but only where they can be
+   walked to: the distance fields tell.
+2. A mood falls to −500 or lower now and then (the 99,000th, 135,000th,
+   162,000th and 180,000th ticks of this run) and recovers. Find whose,
+   and which need.
+3. Bedrooms and the stockpile by the maps; count sleeping rough.
+4. Hauling: stone lies unhauled (72 plain stones), as before.
+5. A door marked near the miners but never built holds its blocks.
+6. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 16 (water on other levels) let a dwarf drink at water on any
+level the stairs lead to (D-249), iteration 15's Next #1 for water. The
+run is in `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter16/final`.
+
+- **Against iteration 15:** 8 alive, 0 dead in both; mean mood 657
+  against 715, lowest 422 against −144; 452 tiles against 600; 4 rooms
+  against 7; wages 38 against 69; 148 dishes carried down against 6, 103
+  eaten against 5; still no water cask.
+- **Why fewer tiles: mining stood still** at 442 tiles from the 135,000th
+  tick to the 198,000th (Next #1). It was ahead before that: 386 tiles at
+  the 72,000th against 311.
+- **Walking to drink, over 5,400 ticks from iteration 15's snapshots:**
+  43 looks to 33, and 80 to 78.
+- **Time:** cause, fix and tests 5 minutes; the replay 924 seconds beside
+  two checks. The first check failed as viewer sessions rewrote the
+  scenes under it, `places.ron` being newer than the world; `session.sh`
+  no longer regenerates for that file.
+
+**Next** (for iteration 17):
+
+1. A miner with food in its hand and its pack full cannot take its pick
+   from its belt, and stands beside its rock for good (Odelia at (9, 16)
+   level 7, `final/t162000.snap`: next to its target (8, 16), a mushroom
+   in hand, four in its pack). Set the food down, as D-247 does to drink;
+   and find why dwarves gather food they have no room to eat.
+2. Dorna stood at (7, 5) level 22 "mining (on the way)", leaving only to
+   drink and sleep, until its mood was −1000
+   (`../iter15/final/t162000.snap`, from the 162,240th tick). Perhaps
+   #1 again, perhaps the miner with no destination of iteration 11. It
+   accounts for one of the falls in mood of iteration 15's Next #2.
+3. Food lying on other levels, as water now is; and the climb kept back
+   for a need (`reserve`) as the climb to the nearest, not to the
+   surface.
+4. Bedrooms and the stockpile by the maps; count sleeping rough.
+5. Hauling: stone lies unhauled (50 plain stones).
+6. A door marked near the miners but never built holds its blocks.
+7. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 17 (food in a full miner's hand) freed a full dwarf's hand for
+its work (D-250), iteration 16's Next #1, and a walker from a waypoint
+built on (D-251), which the check's four seeds met. The run is in
+`/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter17/final`.
+
+- **Against iteration 16:** 8 alive, 0 dead in both; mean mood 823
+  against 657, lowest 284 against 422; 419 tiles against 452; 26
+  workshops against 20; 5 rooms against 4; wages 47 against 38; 4 dishes
+  carried down against 148; still no water cask.
+- **No standstill:** tiles rise in every 9,000 ticks; iteration 16's
+  stood at 442 for 63,000. But the pace is slow throughout: 274 at the
+  72,000th tick against 386.
+- **D-251 alone:** the run before it (`iter17/before-walk`) scored the
+  same, so nobody met a waypoint built on from seed 1.
+- **Time:** 37 minutes, over the budget: the first check failed on seed 3
+  (tracing and fixing it took 6 minutes), and the replay (735 seconds
+  beside the check) was played twice.
+
+**Next** (for iteration 18):
+
+1. Haulers stand still with empty hands: "hauling" without moving is 95
+   of 378 looks over 5,400 ticks from the 162,000th, in four dwarves (72
+   looks in iteration 15's run, 118 in 16's, so it is older). Masa at
+   (19, 14) level 0, 163,000th to 163,700th tick, from
+   `final/t162000.snap`; it ends only when a need outweighs it. Perhaps
+   the load cannot be taken, or is taken by another. Cause not traced.
+2. Mining is slow: 419 tiles, two or three of eight dwarves with a pick,
+   most looks on the surface.
+3. Dorna stood at (7, 5) level 22 "mining (on the way)" until its mood
+   was -1000 (`../iter15/final/t162000.snap`, from the 162,240th tick).
+   Check first whether D-250 or D-251 frees it.
+4. Food lying on other levels, as water now is; and the climb kept back
+   for a need (`reserve`) as the climb to the nearest, not to the
+   surface.
+5. Bedrooms and the stockpile by the maps; count sleeping rough.
+6. A door marked near the miners but never built holds its blocks.
+7. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+8. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 18 (loads too heavy to lift) stopped haulers and miners going
+for what no hand can grip (D-252), iteration 17's Next #1. The run is in
+`/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter18/final`.
+
+- **Against iteration 17:** 8 alive, 0 dead in both; mean mood 735
+  against 823, lowest 211 against 284; 737 tiles against 419, the most of
+  any scored run; deepest level 26 against 16; 26 workshops and 5 rooms
+  in both; 65 kinds made against 48; wages 74 against 47; 83 dishes
+  carried down against 4; still no water cask. 95 thefts against 1
+  (Next #1). One run is weak evidence.
+- **Haulers standing still:** from iteration 17's snapshots over 5,400
+  ticks, 50 looks to 0 and 100 to 1.
+- **Iteration 17's Next #3 looks mended:** played on from iteration 15's
+  snapshot, Dorna no longer stands at (7, 5) level 22, where a mushroom
+  lay and its full pack held one (D-250).
+- **Time:** 27 minutes, with the replay 800 seconds beside the check; 6
+  of them lost to `--include-ignored`, which also runs the measurements.
+
+**Next** (for iteration 19):
+
+1. The same things stolen over and over: 67 thefts between the 189,000th
+   and 198,000th ticks, unfired pots and iron hinges passing between
+   Dorna, Helvi and Torgun (`final/t189000.snap`). Cause not traced.
+2. Few picks: one or two carried from the 27,000th tick on, and at the
+   192,000th no plain pick in the world, while several mine. Dorna's and
+   Brakk's are gone. Find why none is made.
+3. Nobody can lift a stalk, so some 40 lie where they grew and nothing
+   is made of them: carrying with two hands, or a lighter stalk. The
+   owner's choice.
+4. Food lying on other levels, as water now is; and the climb kept back
+   for a need (`reserve`) as the climb to the nearest, not to the
+   surface.
+5. Bedrooms and the stockpile by the maps; count sleeping rough.
+6. Plain stone lying: 89, against 21.
+7. A door marked near the miners but never built holds its blocks.
+8. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+9. Flow fields: dwarves walking by `Field::toward`.

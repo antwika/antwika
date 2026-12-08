@@ -201,6 +201,9 @@ part of the build's coverage, but it must still pass clippy.
   fixing, run only what the change touches: the scene tests involved,
   `cargo test -p game-colony` and `cargo test -p antwika-cli --test
   games`. Run the full `cargo xtask check` once, at step 4.
+  For the four-seed test alone, name it: `the_colony_fares_well --
+  --include-ignored`. Without a name, `--include-ignored` also runs the
+  measurements, for many minutes (iteration 18).
 
 ## The iteration, with its time budget
 

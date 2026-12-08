@@ -5,9 +5,10 @@
 // mind's memory of food below or on the surface, or the puddles lying on
 // the floor (D-219); only the `nearest` so
 // many, if said, and whether the place's thing is what the mind `aims`
-// at, as a tree it fells; whether it `climbs`: found too on every level
-// the colony's stairs join, each a climb away by how many levels, where
-// otherwise only the surface's and the mind's own level's are (D-224);
+// at, as a tree it fells; whether it `climbs`: found too wherever on
+// another level the colony's stairs lead, each a climb away by how many
+// levels, where otherwise only the surface's and the mind's own level's
+// are (D-224, D-249);
 // and the place sensors it fills, of those
 // `tasks` can sense of a found thing: `water`, what a pool or a puddle
 // holds, and `room`, what more a pool would (D-219);
@@ -17,7 +18,9 @@
 // their own, a stall, a friend, a recipe, are still `tasks`' own.
 (
     sets: [
-        (set: "pools", source: "offered", senses: ["water", "room"]),
+        // Water on any level, a pool's or a supply's cask's, that a dwarf
+        // below drinks near its work (D-249).
+        (set: "pools", source: "offered", climbs: true, senses: ["water", "room"]),
         (set: "mushrooms", source: "cave_food", senses: ["ripe", "juice", "free", "liking"]),
         (set: "mushrooms", source: "surface_food", senses: ["ripe", "juice", "free", "liking"]),
         // A bed on any level, that a miner below sleeps near its work

@@ -320,6 +320,8 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 route.set
                     && (route.gx, route.gy, route.gz) == target
                     && (route.x, route.y, route.z) != at
+                    // Built on since it was planned, it is no way (D-251).
+                    && terrain.passable((route.x, route.y, route.z), going.gait)
             });
             let nearest = goals(terrain, target, going.gait)
                 .into_iter()
@@ -597,6 +599,38 @@ mod tests {
         assert_eq!([0, 1, 2].map(at), [(1, 3), (1, 6), (0, 0)]);
         let worked = |slot| writes[1].get(slot).unwrap()[0];
         assert_eq!([0, 1, 2].map(worked), [2, 2, 0]);
+    }
+
+    #[test]
+    fn a_walker_whose_next_waypoint_was_built_on_goes_round_it() {
+        // On its way to (2, 0) by (1, 0), planned before something solid
+        // was put there (D-251). Before, it stepped onto it, and could
+        // plan no way off.
+        let system = system("walk");
+        let reads = [
+            column(
+                Destination::WORDS as u32,
+                &[(0, &Destination::to(2, 0).to_words())],
+            ),
+            column(Solid::WORDS as u32, &[(9, &[])]),
+            column(Tile::WORDS as u32, &[(9, &Tile::at(1, 0).to_words())]),
+        ];
+        let walker = Walker {
+            period: 1,
+            ..Walker::default()
+        };
+        let route = Route {
+            x: 1,
+            gx: 2,
+            set: true,
+            ..Route::default()
+        };
+        let mut writes = writes(&[(0, &walker.to_words())]);
+        writes[2] = column(Route::WORDS as u32, &[(0, &route.to_words())]);
+        let config = BTreeMap::from([("width".to_string(), 3), ("height".to_string(), 3)]);
+        run_system(system.as_ref(), &reads, &mut writes, 10, &config).unwrap();
+        let walker = Walker::read(writes[0].get(0).unwrap());
+        assert_eq!((walker.x, walker.y), (0, 1));
     }
 
     #[test]

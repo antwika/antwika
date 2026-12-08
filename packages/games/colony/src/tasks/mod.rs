@@ -229,9 +229,13 @@ pub(crate) struct Common {
 /// The decor lying loose on each level: its beauty, the thing, and where.
 type DecorOn = BTreeMap<i32, Vec<(u32, u32, (i32, i32))>>;
 
-/// The levels reached, and on each the regions beside rock a miner may
-/// dig (D-126, D-150).
-type Reach = (BTreeSet<i32>, BTreeMap<i32, BTreeSet<u32>>);
+/// The levels reached, on each the regions beside rock a miner may dig
+/// (D-126, D-150), and the regions the stairs join to the surface (D-249).
+type Reach = (
+    BTreeSet<i32>,
+    BTreeMap<i32, BTreeSet<u32>>,
+    BTreeSet<(i32, u32)>,
+);
 
 /// Chests and cabinets lying loose: each, where, whose, whether it has
 /// room; and each room with who lives in it (D-167, D-168).
@@ -827,16 +831,17 @@ fn mind<'a>(
                 .filter_map(|part| energies.get(part).map(|words| Energy::read(words).amount))
                 .fold(0, u32::saturating_add)
         };
-        // Whether a body's stomach has room for a bite: full, what is in
-        // its mouth stays there until it has digested some (D-208).
-        let swallows = |body| -> bool {
+        // The room in a body's stomach: full, what is in its mouth stays
+        // there until it has digested some (D-208).
+        let stomach_room = |body| -> u32 {
             links
                 .parts_of(body)
                 .iter()
                 .copied()
                 .filter(|&part| stomachs.get(part).is_some())
                 .filter_map(|part| energies.get(part).map(Energy::read))
-                .any(|stomach| stomach.amount < stomach.most)
+                .map(|stomach| stomach.most.saturating_sub(stomach.amount))
+                .fold(0, u32::saturating_add)
         };
         // The pools, each with its level: the surface's, and those in the
         // caves below (D-151).
@@ -1985,7 +1990,8 @@ fn mind<'a>(
                         Some((z, beside))
                     })
                     .collect();
-                (levels_reached, beside_rock)
+                let joined = joined_regions(ground_regions, &stairs);
+                (levels_reached, beside_rock, joined)
             })
         };
         // Each system works out first the pieces they share that the
@@ -2063,7 +2069,7 @@ fn mind<'a>(
                 .any(|&(of, at)| at == workshop && trades::holds(held, of))
         };
         let past_stock = |kind: u32| book.past_stock(kind, &work.stored, lying_about);
-        let (levels_reached, beside_rock) = reach();
+        let (levels_reached, beside_rock, joined) = reach();
         let decor = decor();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
@@ -2584,6 +2590,41 @@ fn mind<'a>(
                         .kind(held)
                         .is_some_and(|kind| does(reading.tool, kind).is_some())
             });
+            // What its body can bear more (D-107).
+            let strength = Strength {
+                healths,
+                brawns: reading.brawn,
+                energies,
+                rests,
+            };
+            let carried_room = carry(&links, &strength, slot).map_or(u64::MAX, |most| {
+                most.saturating_sub(links.borne(slot, &weigh))
+            });
+            // Whether its hand can grip a thing, one of it if it stacks, or
+            // else with all inside it, as `grasp` weighs it; and whether
+            // its body can bear that too, with what it would first put
+            // down out of its hand. What it cannot lift it does not go for:
+            // it would reach for it without end (D-252).
+            let heft = |item: u32| {
+                if catalogue
+                    .kind(item)
+                    .is_some_and(|kind| catalogue.stacks(kind))
+                {
+                    catalogue.kind(item).map_or(0, |kind| catalogue.each(kind))
+                } else {
+                    links.load(item, &weigh)
+                }
+            };
+            let grip = worker
+                .and_then(|hand| hands.get(hand))
+                .map(|words| Hand::read(words).grip)
+                .filter(|&grip| grip > 0)
+                .map_or(u64::MAX, u64::from);
+            let grips = |item: u32| heft(item) <= grip;
+            let put_down = in_hand
+                .filter(|_| !(tool_in_hand && belt_room))
+                .map_or(0, |held| links.load(held, &weigh));
+            let lifts = |item: u32| heft(item) <= grip.min(carried_room.saturating_add(put_down));
             let garb_in_hand = in_hand
                 .filter(|&held| garb_of(held).is_some_and(|garb| !worn_on.contains(&garb.on)));
             let pack_room = packs.first().is_some_and(|&pack| {
@@ -3156,6 +3197,17 @@ fn mind<'a>(
                         .any(|tile| here_region.is_some() && regions.of(tile) == here_region)
                 })
             };
+            // What on another level it can walk to by the stairs: it and
+            // the thing, or a tile beside it, each where they lead (D-249).
+            let by_stairs = |at: (i32, i32), z: i32| {
+                here_region.is_some_and(|region| joined.contains(&(level, region)))
+                    && ground_regions.get(&z).is_some_and(|regions| {
+                        std::iter::once(at)
+                            .chain(sides(at))
+                            .filter_map(|tile| regions.of(tile))
+                            .any(|region| joined.contains(&(z, region)))
+                    })
+            };
             // The most water a pool or a cask on its own level it can walk
             // to holds, and the food it knows of lying there that it could
             // eat: so near, it need not keep back the climb for them
@@ -3341,8 +3393,8 @@ fn mind<'a>(
             };
             for gathered in gathering {
                 // What offers to be of the set on another level, below the
-                // first: of a set that climbs, on a level the colony's
-                // stairs join, as its own is (D-224).
+                // first: of a set that climbs, where the colony's stairs
+                // lead from where it is (D-224, D-249).
                 let mut elsewhere: Vec<(u32, (i32, i32), i32)> = Vec::new();
                 let mut found: Vec<(u32, (i32, i32), bool)> = match gathered.source {
                     // What offers to be of the set: on the surface, a
@@ -3362,11 +3414,7 @@ fn mind<'a>(
                             if z == 0 || (z == level && reachable((x, y))) {
                                 return Some((thing, (x, y), z == 0));
                             }
-                            if gathered.climbs
-                                && z != level
-                                && levels_reached.contains(&z)
-                                && levels_reached.contains(&level)
-                            {
+                            if gathered.climbs && z != level && by_stairs((x, y), z) {
                                 elsewhere.push((thing, (x, y), z));
                             }
                             None
@@ -4122,7 +4170,7 @@ fn mind<'a>(
                     };
                     let tile = Tile::read(tiles.get(lies)?);
                     let at = (tile.x, tile.y);
-                    (tile.z == level && reachable(at)).then_some(())?;
+                    (tile.z == level && reachable(at) && lifts(item)).then_some(())?;
                     let kind = catalogue.kind(item)?;
                     let (value, _) = personal(kind, have_of(kind));
                     Some((item, at, value, coins_for(kind)))
@@ -4369,6 +4417,7 @@ fn mind<'a>(
                         other != slot && held == item && (other < slot || errand.item.slot != item)
                     })
                 })
+                .filter(|&&(item, _, _)| lifts(item))
                 .copied()
                 .collect();
             let mut here_loads: Vec<(u32, Spot, u32)> = Vec::new();
@@ -4434,6 +4483,7 @@ fn mind<'a>(
                 provisions
                     .iter()
                     .filter(|_| open_to_weigh && worker.is_some())
+                    .filter(|it| lifts(it.item))
                     .filter(|it| {
                         !stockers.iter().any(|&(other, held, _)| {
                             other != slot
@@ -4529,9 +4579,17 @@ fn mind<'a>(
                 && seller.is_some_and(|seller| seller.z == level)
                 && ware_into.is_some();
             // Eating, it is busy until it has eaten, while its stomach
-            // takes what is in its mouth (D-208); at an errand, while no
+            // takes what is in its mouth (D-208); but thirsty past
+            // hardship, only food its stomach has room for all of. A full
+            // one at work takes a crumb a tick, which would hold it until
+            // it died of thirst (D-248). At an errand, it is busy while no
             // need is past hardship (D-204).
-            let swallowing = swallows(slot);
+            let room = stomach_room(slot);
+            let fits = eating
+                .or(food_in_hand)
+                .and_then(|food| energies.get(food))
+                .is_none_or(|words| Energy::read(words).amount <= room);
+            let swallowing = room > 0 && (fits || thirsty <= hard);
             let eating_busy = (eating.is_some() && swallowing)
                 || (dwarf.task == EAT
                     && ((dwarf.paid > 0 && dwarf.price > 0)
@@ -4836,29 +4894,23 @@ fn mind<'a>(
             let pick_near = (pick_at.is_some_and(|at| near(at, here)) && level_mate(my_pick))
                 || carried.contains(&pick);
             let pick_far = pick_at.is_some() && !pick_near;
-            // What its body can bear more (D-107). Coins lying loose are
-            // the colony's, hauled to its coffer, not gathered (D-164).
-            let strength = Strength {
-                healths,
-                brawns: reading.brawn,
-                energies,
-                rests,
-            };
-            let carried_room = carry(&links, &strength, slot).map_or(u64::MAX, |most| {
-                most.saturating_sub(links.borne(slot, &weigh))
-            });
+            // Coins lying loose are the colony's, hauled to its coffer, not
+            // gathered (D-164).
             let pick_weight = if carried.contains(&pick) {
                 weigh(pick)
             } else {
                 0
             };
             let pack = packs.first().copied();
+            // A place free in its pack, or a stack there to join: a kind
+            // that does not stack, as food, joins none (D-250).
             let room_for = |kind: u32| {
                 pack.zip(pack.and_then(|pack| containers.get(pack)))
                     .is_some_and(|(pack, words)| {
                         let inside = links.inside(pack);
-                        inside.iter().any(|&thing| catalogue.is(thing, kind))
-                            || count(&inside) < Container::read(words).capacity
+                        let joins = catalogue.stacks(kind)
+                            && inside.iter().any(|&thing| catalogue.is(thing, kind));
+                        joins || count(&inside) < Container::read(words).capacity
                     })
             };
             // Food only once ripe (D-120).
@@ -4881,7 +4933,7 @@ fn mind<'a>(
             };
             let near_stuff: Vec<u32> = known(&worth, LOOSE, Entity::NONE)
                 .into_iter()
-                .filter(|&(stuff, at)| near(at, here) && can_take(stuff) > 0)
+                .filter(|&(stuff, at)| near(at, here) && grips(stuff) && can_take(stuff) > 0)
                 .map(|(stuff, _)| stuff)
                 .collect();
             let ballast: Vec<u32> = packs

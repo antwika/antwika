@@ -316,11 +316,13 @@
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "mouthful"),
         ]),
-        // Into the mouth, once it is empty.
-        (name: "eating", when: "food_in_hand", branches: [
+        // Into the mouth, once it is empty; at other work only with room to
+        // eat. Full, food in its hand or mouth keeps no hand from that
+        // work: it is stowed or put down as anything else in hand (D-250).
+        (name: "eating", when: "food_in_hand && (task == eat || room_to_eat)", branches: [
             (holding: "always", when: "mouth_free", act: "put", object: "mouth"),
         ]),
-        (name: "chewing", when: "eating", branches: []),
+        (name: "chewing", when: "eating && (task == eat || room_to_eat)", branches: []),
         // Drink it carries, out of its pack and into its hand, thirsty
         // (D-153).
         (name: "taking out a drink", when: "task == eat && drink_carried > 0 && low && room_to_eat", branches: [

@@ -13,10 +13,12 @@ cd "$ROOT"
 # The viewer plays data/world.ron, which scripts/worlds.py compiles from
 # the minds, content, creatures, schemas and scenes: regenerate it if any
 # of them is newer, so that a run never plays a stale mind (iteration 9's
-# final run did, with a reverted change still compiled in).
+# final run did, with a reverted change still compiled in). Not for
+# places.ron, which build.rs compiles with the code: regenerating rewrites
+# the scenes under a check running beside (iteration 16's failed so).
 D=packages/games/colony/data
 if [ -n "$(find $D/minds $D/content $D/creatures $D/schemas scripts/worlds.py scripts/scenes \
-    -newer $D/world.ron -type f 2>/dev/null | head -1)" ]; then
+    -newer $D/world.ron -type f ! -name places.ron 2>/dev/null | head -1)" ]; then
   echo "regenerating the worlds" >&2
   python3 scripts/worlds.py >&2
 fi

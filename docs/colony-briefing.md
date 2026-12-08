@@ -6,27 +6,30 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 14 (maps for planning)", `final`, D-245 to D-247.
-- **Snapshots and notes:**
-  `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter14/final/`
-  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`), and beside
-  it `base/`, iteration 13's code replayed. Iteration 13's own snapshots
-  are gone. The scratchpad may be cleared; if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mood 715 / −144; 600 tiles,
-  deepest level 16; 24 workshops; 7 rooms; wages 69; 17 supplies marked,
-  6 dishes carried down, 5 eaten, no water cask.
+- **Run:** "Iteration 18 (loads too heavy to lift)", `final`, D-252.
+- **Snapshots and notes:** `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter18/final/`
+  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Iterations
+  14 to 17 are in `iter14/` to `iter17/` beside it. The scratchpad may
+  be cleared; if so, replay from tick 0.
+- **Score at two hours:** 8 alive, 0 dead; mood 735 / 211; 737 tiles,
+  deepest level 26; 26 workshops; 5 rooms; wages 74; 27 supplies marked,
+  83 dishes carried down, 76 eaten, no water cask; 95 thefts.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 
 ## Open problems (the scorecard's latest Next)
 
-1. A dwarf chewing is held at its old task however thirsty, and can die.
-2. Dwarves below use water and lying food only on their own level or the
-   first, so a supply serves one level.
-3. Bedrooms and the stockpile are not yet placed by the maps.
-4. Hauling: stone lies unhauled while workshops and builders wait.
-5. Doors marked near the miners but never built hold their blocks.
-6. Older: no water cask has gone down, sweat by load, the key handover's
+1. The same few things are stolen over and over (67 thefts in 9,000
+   ticks); cause not traced.
+2. Few picks: one or two carried, at times no plain pick in the world.
+3. Nobody can lift a fungus-stalk (6 kg; a hand grips 4), so nothing is
+   made of them: two-handed carrying or a lighter stalk, the owner's
+   choice.
+4. Dwarves below use lying food only on their own level or the first;
+   water, on any level the stairs lead to (D-249).
+5. Bedrooms and the stockpile are not yet placed by the maps.
+6. Doors marked near the miners but never built hold their blocks.
+7. Older: no water cask has gone down, sweat by load, the key handover's
    teleport (D-194).
 
 ## How the colony works, in brief
@@ -38,9 +41,14 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   compiled into the world by `scripts/worlds.py`. A rule's score is a
   sum of senses; the best rule wins. A `busy` clause in `tasks` holds a
   dwarf at its task; one stuck at a rule scoring 1000 is held by one.
+- **Habits:** the first whose `when` holds claims the hand, even if none
+  of its branches fits; one early in the list can keep the hand from all
+  after it (D-250).
+- **Lifting:** a dwarf goes only for what its hand grips and its body
+  bears (`lifts`, D-252); `grasp` refuses the rest, every tick.
 - **Places:** a rule targets a place set (`data/minds/places.ron`);
-  some sets `climb` (looked for on every level the stairs join, each a
-  climb away).
+  some sets `climb` (looked for wherever on another level the stairs
+  lead, each a climb away: beds and water, D-224, D-249).
 - **The plan** (`plan.rs`) marks rock to dig, sites for workshops,
   bedrooms (dug below, by the miners at work), doors, beds, walls and
   supplies. Builders each choose a site by its turn and its walk and

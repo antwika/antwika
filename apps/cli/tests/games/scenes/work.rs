@@ -1240,3 +1240,152 @@ fn a_miner_whose_pack_is_full_of_its_own_things_still_mines_first() {
         "full with a stone to take to the store"
     );
 }
+
+/// A mushroom, `id`, held in `part`, so rich that its eater's stomach and
+/// fat have no room for all of it.
+fn mushroom_held(id: &str, part: &str) -> String {
+    format!(
+        r#"(id: "{id}", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Energy": {{"amount": Int(20000), "most": Int(20000)}}, "Attached": {{"to": Signal(Entity("{part}")), "how": Int({HELD})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("mushroom")
+    )
+}
+
+#[test]
+fn a_full_miner_with_food_in_its_hand_and_mouth_puts_it_down_and_takes_its_pick() {
+    // A miner, its body and stomach full, rock round it marked to dig, its
+    // pick on its belt, a mushroom in its mouth and another in its hand.
+    // It frees its hand and takes its pick (D-250). Before, the one in its
+    // hand waited for its mouth, and the one in its mouth for its stomach,
+    // and it stood beside its rock: a run mined nothing for 63,000 ticks.
+    let scene = (15..=20)
+        .flat_map(|x| [(x, 10), (x, 14)])
+        .fold(
+            Scene::new("sharpen").work_belt("belt", "dwarf-0"),
+            |scene, (x, y)| {
+                scene.work_add(&format!(
+                    r#"(id: "dig-{x}-{y}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+                ))
+            },
+        )
+        .with("dwarf-0-stomach", "Energy", "amount", "Int(3000)")
+        .work_add(&mushroom_held("chewed", "dwarf-0-mouth"))
+        .work_add(&mushroom_held("next", "dwarf-0-hand-1"));
+    let line = scene.line("pick-0").to_string();
+    let hung = line.replacen(
+        r#""Attached": {"to": Signal(Entity("dwarf-0-hand-1")), "how": Int(2)}"#,
+        &format!(r#""Attached": {{"to": Signal(Entity("belt")), "how": Int({INSIDE})}}"#),
+        1,
+    );
+    assert_ne!(line, hung);
+    let scene = Scene(scene.0.replacen(&line, &hung, 1).replacen(
+        r#""Plan": {}"#,
+        r#""Plan": {"active": Bool(true)}"#,
+        1,
+    ));
+    let (_, digging) = scene.play_until(120, |world| {
+        value(world, "Attached", scene.slot("pick-0"))
+            .is_some_and(|link| link[0] == scene.slot("dwarf-0-hand-1"))
+    });
+    assert!(digging, "its pick in hand");
+}
+
+#[test]
+fn a_miner_gathers_a_mushroom_only_with_a_place_free_in_its_pack() {
+    // A miner by the hearth, its rock marked to dig, a mushroom lying
+    // under it and one in its pack. With a place free in its pack it takes
+    // the one lying up; with none it leaves it lying, as mushrooms do not
+    // stack (D-250). Before, one in its pack passed for room for any more.
+    let scene = [(16, 10), (17, 11), (16, 12)]
+        .into_iter()
+        .fold(
+            Scene::new("work-hearth").work_belt("belt", "dwarf-0"),
+            |scene, (x, y)| {
+                scene.work_add(&format!(
+                    r#"(id: "dig-{x}-{y}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+                ))
+            },
+        )
+        .with("dwarf-0", "Role", "held", "Int(1)")
+        .work_food("carried", "mushroom", 800, "backpack-0")
+        .work_add(&format!(
+            r#"(id: "lying", at: (16, 11), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Energy": {{"amount": Int(800), "most": Int(800)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("mushroom")
+        ));
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let taken = |scene: &Scene| {
+        let systems = ["tasks", "think", "perceive", "walk", "place", "grasp"];
+        let world = scene.play_with(30, &systems);
+        value(&world, "Attached", scene.slot("lying")).is_some_and(|link| link[2] != LOOSE)
+    };
+    // As laden either way, or more with the place free.
+    let laden = |sorts: &[(&str, u32)]| {
+        sorts.iter().fold(scene.clone(), |scene, &(kind, count)| {
+            scene.work_stack(kind, kind, count, "backpack-0")
+        })
+    };
+    assert!(taken(&laden(&[("stone", 1), ("clay", 2)])), "taken up");
+    assert!(
+        !taken(&laden(&[("stone", 1), ("clay", 1), ("sand", 1)])),
+        "left lying"
+    );
+}
+
+/// The miner by a carpenter's bench, the whole catalogue, belted, the plan
+/// in force, the tiles `dig` marked to dig, and one of `kind`, `load`,
+/// lying beside it.
+fn by_the_bench(kind: &str, dig: &[(i32, i32)]) -> Scene {
+    let scene = dig
+        .iter()
+        .fold(
+            Scene::new("sharpen").work_belt("belt", "dwarf-0"),
+            |scene, (x, y)| {
+                scene.work_add(&format!(
+                    r#"(id: "dig-{x}-{y}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+                ))
+            },
+        )
+        .with("workshop-0", "Workshop", "number", "Int(12)")
+        .work_add(&format!(
+            r#"(id: "load", at: (17, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        ));
+    Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    )
+}
+
+#[test]
+fn nobody_goes_to_haul_a_load_too_heavy_for_its_hand() {
+    // The bench takes logs and stalks. A stalk weighs six kilograms and a
+    // hand grips four (D-107): nobody sets out for it (D-252). Before, a
+    // hauler stood over it with empty hands till a need drew it off.
+    let hauls = |kind: &str| {
+        let scene = by_the_bench(kind, &[]);
+        let load = scene.slot("load");
+        let (_, sets_out) = scene.play_until(120, |world| {
+            values(world, "Errand")
+                .iter()
+                .any(|(_, errand)| errand[0] != 0 && errand[1] == load)
+        });
+        sets_out
+    };
+    assert!(hauls("log"), "a log");
+    assert!(!hauls("fungus-stalk"), "a stalk");
+}
+
+#[test]
+fn a_miner_beside_a_thing_too_heavy_for_its_hand_digs_on() {
+    // Rock marked beside the miner, and a stalk its work wants, too heavy
+    // for its hand, lying there too: it digs (D-252). Before, it reached
+    // for the stalk every tick, its pick on its belt, and dug nothing.
+    let rock = [(16, 10), (17, 10), (16, 14), (17, 14)];
+    let scene = by_the_bench("fungus-stalk", &rock);
+    let (_, dug) = scene.play_until(600, |world| values(world, "Colony")[0].1[0] > 0);
+    assert!(dug, "it dug");
+}

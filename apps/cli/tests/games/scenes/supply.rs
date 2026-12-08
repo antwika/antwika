@@ -179,6 +179,44 @@ fn a_miner_deep_below_by_a_cask_that_holds_what_it_would_drink_mines_on() {
 }
 
 #[test]
+fn a_thirsty_miner_below_drinks_at_water_a_level_away_where_the_stairs_lead() {
+    // A thirsty miner on level 2, stairs up to level 1 and the surface's
+    // pool; a full cask on level 1, by the stairs: it drinks there, a
+    // level up, not two (D-249). The cask in a cave on level 1 walled off
+    // from the stairs: it goes up to the pool. Before, a dwarf looked for
+    // water only on its own level and the surface.
+    let scene = Scene::new("supply")
+        .work_level(1, 2, true)
+        .work_dig(1, |(x, y)| {
+            y == 13 && ((17..=20).contains(&x) || (22..=24).contains(&x))
+        })
+        .work_dig(2, |(x, y)| (12..=13).contains(&y) && (17..=20).contains(&x))
+        .work_stair(STAIR)
+        .work_add(r#"(id: "stair-on", at: (20, 13), components: {"Stair": {}, "Tile": {"x": X(0), "y": Y(0), "z": Int(1)}, "Position": {"x": X(0), "y": Y(0)}}),"#)
+        .work_on_level("dwarf-1", 2)
+        .with("dwarf-1", "Water", "amount", "Int(600)")
+        .with("waterskin-1", "Water", "amount", "Int(0)");
+    // The level of the water it goes to.
+    let goes_to = |x: i32| {
+        let scene = scene.clone().supply_cask("cask", 6000, Err((x, 13, 1)));
+        let world = scene.play(3);
+        let dwarf = scene.slot("dwarf-1");
+        let task = value(&world, "Mind", dwarf).unwrap()[0];
+        assert_eq!(task, word("tasks", "drink"));
+        value(&world, "Destination", dwarf).unwrap()[3]
+    };
+    assert_eq!(goes_to(17), 1, "the cask by the stairs");
+    assert_eq!(goes_to(23), 0, "the pool, the cask walled off");
+    // And it drinks there.
+    let scene = scene.supply_cask("cask", 6000, Err((17, 13, 1)));
+    let cask = scene.slot("cask");
+    let (_, drunk) = scene.play_until(300, |world| {
+        lying_at(world, cask).is_some_and(|(_, water)| water < 6000)
+    });
+    assert!(drunk, "from the cask");
+}
+
+#[test]
 fn a_mason_that_cares_hollows_a_jar_for_a_supply_that_lacks_one_before_blocks() {
     // A mason that cares for others by its bench, six stones in its pack.
     // With the four miners below and their supply holding no cask, it

@@ -6048,6 +6048,116 @@ simulated.
   a bite, however thirsty. In a run from seed 2 a miner, 99% fed, stood
   chewing on level 12 with drinking as its choice, and died.
 
+### D-248 Hard thirst frees a dwarf from a mouthful its stomach has no room for
+
+- **Date:** 2026-12-08
+- **Decision:** A dwarf eating is held at its task until it has eaten, as
+  before (D-208). Thirsty past hardship, it is held only while its
+  stomach has room for all that is in its mouth, or in its hand.
+- **Why:** In a run from seed 2 the miner Ragna, 99% fed, stood at its
+  face with food in its mouth. A working body burns a little every tick,
+  so its full stomach always had room for a crumb, which counted as
+  eating. Its mind chose to drink from about the 129,150th tick; its task
+  stayed mining, and it died before the 134,100th.
+- **Considered:** letting hard thirst break any meal. It cut short the
+  real meals of hungry, thirsty dwarves, which end soon by themselves:
+  a scene's bedroom was not done in time, and fewer stones were hauled.
+- **Consequence:**
+  `scenes::needs::a_thirsty_dwarf_whose_full_stomach_takes_a_crumb_a_tick_stops_chewing_and_drinks`
+  (A/B: it chews on and does not drink). Played on from the 126,000th
+  tick of the same run, Ragna drinks, and lives at the 135,000th. At the
+  water, D-247 has it take the food out of its mouth.
+
+### D-249 Water on any level the stairs lead to is weighed
+
+- **Date:** 2026-12-08
+- **Decision:** `pools` climbs, as `beds` does (D-224): a dwarf weighs a
+  pool, or a cask lying at a supply, on any level, a climb away by how
+  many levels lie between. What a set that climbs finds on another level
+  must be where the stairs lead, from where the dwarf is: each level's
+  regions joined to the surface stair by stair (`joined_regions`), not
+  only on a level a stair reaches. Beds are held to the same.
+- **Why:** A dwarf below drank only on its own level or the surface, so
+  one on level 18 climbed past a pool on level 14, and a supply's cask
+  served one level. A cave can lie on a level the stairs reach and be
+  walled off from them; a dwarf sent to a pool there would never arrive.
+- **Consequence:**
+  `scenes::supply::a_thirsty_miner_below_drinks_at_water_a_level_away_where_the_stairs_lead`
+  (A/B: without pools climbing, it goes to the surface; judged by the
+  level alone, it goes to a cask walled off) and
+  `tasks::ground::joined_tests::a_cave_walled_off_from_the_stairs_is_not_joined_to_the_surface`.
+  Played on from iteration 15's snapshots, miners on levels 17 and 18
+  drink at level 14. The looks "drinking (on the way)" over 5,400 ticks
+  fell from 43 to 33 from the 81,000th tick, and from 80 to 78 from the
+  162,000th: a small gain. Food lying on other levels is still not
+  weighed. The climb kept back (`reserve`, D-236) is still the climb to
+  the surface, unless the water is on the dwarf's own level.
+
+### D-250 A full dwarf's food keeps no hand from its work
+
+- **Date:** 2026-12-08
+- **Decision:** Food in a dwarf's hand goes into its mouth, and food in
+  its mouth keeps its hand still, only while its task is to eat or it has
+  room to eat (under two thirds fed). Otherwise its hand goes on with its
+  work, with the food still in its mouth, and food in the hand is stowed
+  or put down as anything else. And a miner takes up a thing of a kind
+  that does not stack, as food, only with a place free in its pack.
+- **Why:** In iteration 16's run mining stood still for 63,000 ticks. The
+  miner Odelia, 99% fed, its pack full, hung its pick from its belt on
+  the way to its rock and took up a mushroom, as four in its pack passed
+  for a stack to join. The habit `eating` comes before those that stow
+  and that take the pick, and claimed the hand for as long as the mouth
+  was full; the mouth waited on a full stomach.
+- **Consequence:**
+  `scenes::work::a_full_miner_with_food_in_its_hand_and_mouth_puts_it_down_and_takes_its_pick`
+  (A/B: fails with either habit as before) and
+  `scenes::work::a_miner_gathers_a_mushroom_only_with_a_place_free_in_its_pack`
+  (A/B: taken into a full pack). Between two thirds fed and full, a miner
+  now stows a mushroom it comes by where it used to eat it. With that, in
+  `two_builders_never_hold_one_site_and_share_the_blocks_in_store` the
+  second workshop is done just after the 700th tick, not just before; the
+  test plays 800. `grasp` still lets a thing that does not stack into a
+  full container that holds one of its kind.
+
+### D-251 A walker drops a waypoint that was built on
+
+- **Date:** 2026-12-08
+- **Decision:** `walk` keeps a planned route only while its next waypoint
+  can still be stood on; else the walker goes straight or plans again.
+- **Why:** The check's four-seed test failed with D-250 in: a dwarf of
+  seed 3 went dry. Its waypoint to the hearth was (7, 21); a workshop was
+  finished there while it walked, nobody near, as D-197 asks. A step
+  towards a waypoint never asked whether the waypoint itself was open, so
+  it stepped into the workshop, and could plan no way out. The fault is
+  older; the changed run only met it.
+- **Consequence:**
+  `walk::tests::a_walker_whose_next_waypoint_was_built_on_goes_round_it`
+  (A/B: it steps onto it). The four seeds fare well again.
+
+### D-252 A dwarf goes only for what it can lift
+
+- **Date:** 2026-12-08
+- **Decision:** A dwarf weighs a load to haul, a thing to carry down to a
+  supply, or one to steal, only if its hand can grip it and its body bear
+  it (D-107), counting what it would first put down. A miner takes up
+  what it comes by only if its hand can grip it; what its body can bear
+  it weighed already. One of a stack is enough; a thing that does not
+  stack counts with all inside it, as `grasp` weighs it.
+- **Why:** A fungus-stalk weighs 6,000 grams and a hand grips 4,000.
+  Workshops take stalks, so haulers went for them, and `grasp` refused
+  every tick: from the 162,000th tick of iteration 17's run, 100 of 378
+  looks over 5,400 ticks were dwarves at a load, not moving; the three
+  looked at stood over a stalk with empty hands. A miner beside a
+  stalk its work wanted hung up its pick, reached for it and dug nothing.
+- **Consequence:** `scenes::work::nobody_goes_to_haul_a_load_too_heavy_for_its_hand`
+  and `scenes::work::a_miner_beside_a_thing_too_heavy_for_its_hand_digs_on`
+  (A/B: each fails without its half). Played on from iteration 17's
+  snapshots, looks at a hauler standing still fell from 100 to 1, and
+  from 50 to 0 from the 81,000th tick. Stalks, some 40 of them, still lie
+  where they grew: no dwarf can lift one, so planks, pulp and charcoal of
+  stalks cannot be made of them. Carrying with two hands, or a lighter
+  stalk, is open.
+
 ## Open questions
 
 - **The license** (D-33).

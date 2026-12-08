@@ -364,6 +364,46 @@ pub(crate) fn up_to(surface: &Regions, tops: &BTreeSet<u32>, at: (i32, i32)) -> 
         })
 }
 
+/// Each level's regions one can walk to from the surface by the colony's
+/// `stairs`: those a stair down from the surface is in or beside, and on
+/// from each, the region at the other end of any stair it holds (D-249).
+/// A cave on a level a stair reaches, but walled off from it, is none.
+pub(crate) fn joined_regions(
+    regions: &BTreeMap<i32, std::sync::Arc<Regions>>,
+    stairs: &[Spot],
+) -> BTreeSet<(i32, u32)> {
+    let around = |(x, y): (i32, i32), z: i32| -> Vec<(i32, u32)> {
+        regions.get(&z).map_or_else(Vec::new, |level| {
+            std::iter::once((x, y))
+                .chain(sides((x, y)))
+                .filter_map(|tile| Some((z, level.of(tile)?)))
+                .collect()
+        })
+    };
+    let ends: Vec<[Vec<(i32, u32)>; 2]> = stairs
+        .iter()
+        .map(|&(x, y, z)| [z, z.saturating_add(1)].map(|z| around((x, y), z)))
+        .collect();
+    let mut joined: BTreeSet<(i32, u32)> = ends
+        .iter()
+        .flatten()
+        .flatten()
+        .filter(|&&(z, _)| z == 0)
+        .copied()
+        .collect();
+    loop {
+        let had = joined.len();
+        for [top, foot] in &ends {
+            if top.iter().chain(foot).any(|region| joined.contains(region)) {
+                joined.extend(top.iter().chain(foot));
+            }
+        }
+        if joined.len() == had {
+            return joined;
+        }
+    }
+}
+
 #[cfg(test)]
 mod surface_tests {
     use super::*;
@@ -381,6 +421,34 @@ mod surface_tests {
         assert!(up_to(&regions, &tops, (4, 2)), "open to the stair");
         // With no stair on the surface, anything.
         assert!(up_to(&regions, &BTreeSet::new(), (4, 0)));
+    }
+}
+
+#[cfg(test)]
+mod joined_tests {
+    use super::*;
+
+    #[test]
+    fn a_cave_walled_off_from_the_stairs_is_not_joined_to_the_surface() {
+        // Three levels of 5 by 1, each but the first walled at (2, 0): a
+        // stair at (0, 0) down to level 1, and one from its near side on
+        // to level 2, listed first; another, from its far side down to
+        // level 2's, joins those two but not to the surface.
+        let mut walled = Grid::new(5, 1);
+        walled.set_blocked((2, 0), true);
+        let regions = BTreeMap::from([
+            (0, Grid::new(5, 1).regions().into()),
+            (1, walled.regions().into()),
+            (2, walled.regions().into()),
+        ]);
+        let stairs = [(1, 0, 1), (0, 0, 0), (4, 0, 1)];
+        let joined = joined_regions(&regions, &stairs);
+        let at = |x: i32, z: i32| {
+            let region = regions.get(&z).and_then(|level| level.of((x, 0)));
+            region.is_some_and(|region| joined.contains(&(z, region)))
+        };
+        assert!(at(4, 0) && at(0, 1) && at(0, 2), "by the stairs");
+        assert!(!at(4, 1) && !at(4, 2), "walled off");
     }
 }
 
