@@ -1537,3 +1537,45 @@ dwarves carry together what one hand cannot grip (D-265). The run is in
    holds one of its kind (D-250).
 10. A thing worth 0 coins has no fine (D-253).
 11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 30 (no pick made of the bars there are) was not scored: the
+cause was found, a fix did not show in its test, and it was taken out. Nothing changed since iteration 29.
+
+- **The cause, from iteration 29's `final/t108000.snap`:** every pickless
+  miner asked aloud for a copper pick, three bars and a handle at the
+  anvil. Two bars and two handles lay in the anvil's store, the third
+  bar in the smelter's, where it was made. Nothing moves a thing from
+  one workshop's store to another's, so no pick was made, from about the
+  54,000th tick to past the 108,000th, and the miners dug bare-handed.
+- **What was tried:** (1) loads also of what a thing asked for is made
+  of, lying in another workshop's store (`store_loads`, by the same
+  test as D-254); (2) what is asked for counted from each dwarf's
+  `Barter` want as well as what was heard lately: `wanted_aloud` holds
+  only wants heard in the last `DEAL_HEARD` ticks, and is empty between
+  sayings, so the load came and went; (3) while such a load waits, only
+  such loads weighed: ranked first, a nearer stone still scored higher.
+  With all three the load was offered and free, but in `pick-want` the
+  two dwarves mined rather than hauled (a mason too, plan or no plan),
+  and the test never saw the bars moved in 2,400 ticks.
+- **Time:** about 10 minutes of wall time; stopped because the test
+  showed no bar moved, not for the budget.
+
+**Next** (for iteration 31):
+
+1. Bars made at one workshop and needed at another never move: carry
+   the three changes above, in a scene where a dwarf has nothing better
+   than hauling (no rock to dig, e.g. `plan-pair`'s mason).
+2. The dead still claim rock: claims of the living only.
+3. A hauler with a load that needs help does not wait for its helper
+   (D-265).
+4. A hole dug and never given its stair shuts off the rock behind it.
+5. The treasurer climbs many levels to pay a coin.
+6. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+

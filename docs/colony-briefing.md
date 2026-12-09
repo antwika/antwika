@@ -20,7 +20,8 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Mining is slow (499 tiles), with moods at -500 midway; not traced.
+1. Bars made at one workshop and needed at another never move, so no
+   copper pick is made and miners dig bare-handed (iteration 30).
 2. The dead still claim rock, and miners go up and down for it.
 3. A hauler does not wait for its helper with a load that needs help.
 4. A hole never given its stair shuts off the rock behind it.
