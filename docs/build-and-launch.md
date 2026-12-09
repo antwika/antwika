@@ -22,6 +22,17 @@ Other tools:
 - MinGW-w64 (`gcc-mingw-w64-x86-64`), only to build Windows binaries
   from WSL.
 
+**Dev container.** `.devcontainer/` holds all of the above for VS Code's
+Dev Containers extension or GitHub Codespaces: open the folder and
+choose *Reopen in Container*. The first start installs the pinned
+toolchain, `cargo-llvm-cov` and the matching `wasm-bindgen-cli`
+(`.devcontainer/post-create.sh`); builds and the cargo registry live in
+volumes. `.vscode/tasks.json` has the commands below as tasks (Terminal
+> Run Task): the checks, tests, the colony's worlds and viewer, the web
+build served on the forwarded port 8080, and the desktop app, which
+needs a display. `.vscode/launch.json` debugs the viewer, the scene
+tests and the desktop app with CodeLLDB.
+
 **Build tasks (D-44).** Builds that need more than `cargo build` are
 `cargo xtask` tasks:
 

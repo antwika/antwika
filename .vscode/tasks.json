@@ -1,0 +1,217 @@
+// Tasks for the workspace: Terminal > Run Task, or Ctrl+Shift+B for the
+// default build and the "Run Test Task" command for the default test.
+// The same commands work in any terminal; see docs/build-and-launch.md.
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: workspace",
+      "type": "shell",
+      "command": "cargo build --workspace",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "build: plugins",
+      "detail": "Every plugin, the engine and the composition, into target/<profile>/plugins/",
+      "type": "shell",
+      "command": "cargo xtask plugins ${input:profileFlag}",
+      "group": "build",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "check: everything CI checks",
+      "detail": "cargo xtask check: formatting, clippy, boundaries, floats, art, tests, coverage, the web build",
+      "type": "shell",
+      "command": "cargo fmt --all && cargo xtask check",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "check: clippy",
+      "type": "shell",
+      "command": "cargo clippy --workspace --all-targets -- -D warnings",
+      "group": "build",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "check: format",
+      "type": "shell",
+      "command": "cargo fmt --all",
+      "problemMatcher": []
+    },
+    {
+      "label": "check: boundaries, floats and art",
+      "type": "shell",
+      "command": "cargo xtask check-boundaries && cargo xtask check-floats && cargo xtask check-art",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "check: coverage",
+      "detail": "As CI runs it: under xvfb, with the display tests, on the software GPU",
+      "type": "shell",
+      "command": "xvfb-run -a cargo xtask coverage",
+      "options": { "env": { "ANTWIKA_DISPLAY_TESTS": "1", "WGPU_BACKEND": "vulkan" } },
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "test: workspace",
+      "type": "shell",
+      "command": "cargo test --workspace",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "test: by name",
+      "detail": "cargo test --workspace -- <filter>",
+      "type": "shell",
+      "command": "cargo test --workspace -- ${input:testFilter}",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "test: slow (ignored) tests",
+      "detail": "The seeds and scale tests check runs; the measurements too",
+      "type": "shell",
+      "command": "cargo test --workspace -- --ignored",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "colony: test",
+      "detail": "The colony's unit tests and scene tests",
+      "type": "shell",
+      "command": "cargo test -p game-colony && cargo test -p antwika-cli --test games",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "colony: test a scene",
+      "detail": "Scene tests whose name contains the filter",
+      "type": "shell",
+      "command": "cargo test -p antwika-cli --test games -- ${input:testFilter}",
+      "group": "test",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "colony: regenerate worlds",
+      "detail": "After a change to content, minds, creatures, schemas or scenes (about a minute)",
+      "type": "shell",
+      "command": "python3 scripts/worlds.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "colony: regenerate one scene",
+      "type": "shell",
+      "command": "python3 scripts/worlds.py scene ${input:sceneName}",
+      "problemMatcher": []
+    },
+    {
+      "label": "colony: regenerate tiles",
+      "detail": "After a new look or tile (scripts/tileset.py)",
+      "type": "shell",
+      "command": "python3 scripts/tileset.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "colony: look viewer",
+      "detail": "The live colony, answering commands typed in the terminal: go 1800, dwarves, score, help in look.rs",
+      "type": "shell",
+      "command": "cargo run --release -p antwika-cli --example look",
+      "isBackground": false,
+      "presentation": { "focus": true, "panel": "dedicated" },
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "colony: two-hour scored run",
+      "detail": "The colony-iteration replay, from tick 0, into target/colony-run/ (about 13 minutes)",
+      "type": "shell",
+      "command": ".claude/skills/colony-iteration/scripts/replay.sh ${workspaceFolder}/target/colony-run - 216000 && cat target/colony-run/score.txt",
+      "presentation": { "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "web: build",
+      "type": "shell",
+      "command": "cargo xtask web ${input:profileFlag}",
+      "group": "build",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "web: build and serve",
+      "detail": "On http://localhost:8080, forwarded from the container; add #colony, #pong and so on",
+      "type": "shell",
+      "command": "cargo xtask serve",
+      "dependsOn": ["web: build"],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "xtask-serve",
+        "pattern": { "regexp": "^__never__$" },
+        "background": {
+          "activesBegin": "^__never__$",
+          "beginsPattern": "^__never__$",
+          "endsPattern": "serving target/web/"
+        }
+      }
+    },
+    {
+      "label": "desktop: run a game",
+      "detail": "Needs a display: WSLg, or X forwarded into the container",
+      "type": "shell",
+      "command": "cargo run -p antwika-desktop --release -- --composition ${input:composition}",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "desktop: build for Windows",
+      "type": "shell",
+      "command": "cargo xtask plugins --windows && cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu",
+      "group": "build",
+      "problemMatcher": ["$rustc"]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "profileFlag",
+      "type": "pickString",
+      "description": "Build profile",
+      "options": [
+        { "label": "release", "value": "--release" },
+        { "label": "debug", "value": "" }
+      ],
+      "default": "--release"
+    },
+    {
+      "id": "testFilter",
+      "type": "promptString",
+      "description": "Test name, or part of one"
+    },
+    {
+      "id": "sceneName",
+      "type": "promptString",
+      "description": "Scene name, as in scripts/scenes/<name>.ron"
+    },
+    {
+      "id": "composition",
+      "type": "pickString",
+      "description": "Game",
+      "options": [
+        "packages/games/colony/compositions/colony.ron",
+        "packages/games/logic-gates/compositions/logic-clock.ron",
+        "packages/games/logic-gates/compositions/single-clock.ron",
+        "packages/games/ants/compositions/ants.ron",
+        "packages/games/breakout/compositions/breakout.ron",
+        "packages/games/defense/compositions/defense.ron",
+        "packages/games/dungeon/compositions/dungeon.ron",
+        "packages/games/gems/compositions/gems.ron",
+        "packages/games/idle/compositions/idle.ron",
+        "packages/games/platformer/compositions/platformer.ron",
+        "packages/games/pong/compositions/pong.ron",
+        "packages/games/race/compositions/race.ron",
+        "packages/games/snake/compositions/snake.ron",
+        "packages/games/sudoku/compositions/sudoku.ron"
+      ],
+      "default": "packages/games/colony/compositions/colony.ron"
+    }
+  ]
+}

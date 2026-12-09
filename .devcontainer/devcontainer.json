@@ -1,0 +1,47 @@
+// The development container for VS Code (Dev Containers extension) and
+// GitHub Codespaces: the pinned Rust toolchain, the tools `cargo xtask`
+// needs, and the editor set up for the workspace. See .vscode/tasks.json
+// for the tasks.
+{
+  "name": "antwika",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    // For commitlint and semantic-release, as CI runs them with npx.
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  // Builds and the cargo registry in volumes: fast on every host, and kept
+  // when the container is rebuilt.
+  "mounts": [
+    "source=antwika-target,target=${containerWorkspaceFolder}/target,type=volume",
+    "source=antwika-cargo-registry,target=/usr/local/cargo/registry,type=volume"
+  ],
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  // `cargo xtask serve` serves the web app here.
+  "forwardPorts": [8080],
+  "portsAttributes": {
+    "8080": { "label": "web app (cargo xtask serve)", "onAutoForward": "notify" }
+  },
+  "hostRequirements": { "cpus": 4, "memory": "8gb" },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "vadimcn.vscode-lldb",
+        "tamasfe.even-better-toml",
+        "ms-python.python",
+        "bierner.markdown-mermaid",
+        "github.vscode-github-actions"
+      ],
+      "settings": {
+        "rust-analyzer.check.command": "clippy",
+        "rust-analyzer.check.extraArgs": ["--", "-D", "warnings"],
+        "rust-analyzer.cargo.targetDir": true,
+        "editor.formatOnSave": true,
+        "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
+        "files.watcherExclude": { "**/target/**": true },
+        "search.exclude": { "**/target": true, "**/*.ron": false }
+      }
+    }
+  }
+}

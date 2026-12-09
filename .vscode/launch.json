@@ -1,0 +1,53 @@
+// Debugging with CodeLLDB (vadimcn.vscode-lldb). Tests can also be run
+// and debugged from rust-analyzer's "Run | Debug" above each test.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "colony: look viewer",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": ["build", "-p", "antwika-cli", "--example", "look"],
+        "filter": { "name": "look", "kind": "example" }
+      },
+      "cwd": "${workspaceFolder}",
+      "terminal": "integrated"
+    },
+    {
+      "name": "colony: scene tests by name",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": ["test", "--no-run", "-p", "antwika-cli", "--test", "games"],
+        "filter": { "name": "games", "kind": "test" }
+      },
+      "args": ["${input:testFilter}"],
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "desktop: run a game",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": ["build", "-p", "antwika-desktop"],
+        "filter": { "name": "antwika-desktop", "kind": "bin" }
+      },
+      "args": ["--composition", "${input:composition}"],
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "testFilter",
+      "type": "promptString",
+      "description": "Test name, or part of one"
+    },
+    {
+      "id": "composition",
+      "type": "promptString",
+      "description": "Composition file",
+      "default": "packages/games/colony/compositions/colony.ron"
+    }
+  ]
+}
