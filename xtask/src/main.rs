@@ -203,44 +203,64 @@ fn serve_web(port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Answers one request on `stream`. The whole request head is read first,
-/// and after the answer the stream is closed gently: closed with request
-/// bytes still unread, the connection is reset and the browser loses the
-/// end of the answer (`ERR_CONTENT_LENGTH_MISMATCH`), as when a forwarder
-/// passes the request line and the headers on apart.
+/// How long a connection may wait for its next request before it is
+/// closed.
+const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Answers the requests on `stream`, one after another, and keeps it open
+/// for the next: the client closes it once it has what it asked for, as
+/// `Content-Length` tells it. Closing it here instead, right after an
+/// answer, loses the end of a large one behind a forwarder that closes
+/// both ways when the server does (VS Code's port forwarding: the wasm's
+/// "Response body loading was aborted"). Each request head is read whole
+/// first: closed with request bytes unread, a connection is reset and the
+/// end of its answer lost (`ERR_CONTENT_LENGTH_MISMATCH`). It is closed
+/// here only when the client asks, or after `IDLE`.
 fn respond(stream: std::net::TcpStream) {
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    let _ = stream.set_read_timeout(Some(IDLE));
     let mut reader = BufReader::new(&stream);
-    let mut line = String::new();
-    let _ = reader.read_line(&mut line);
-    let mut header = String::new();
-    while reader.read_line(&mut header).is_ok_and(|read| read > 0) && header.trim() != "" {
-        header.clear();
-    }
-    let file = serve::requested(&line).map(|path| root().join("target/web").join(path));
-    let response = match file.and_then(|path| Some((std::fs::read(&path).ok()?, path))) {
-        Some((body, path)) => {
-            let header = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                serve::content_type(&path.to_string_lossy()),
-                body.len()
-            );
-            [header.into_bytes(), body].concat()
+    loop {
+        let mut line = String::new();
+        if !reader.read_line(&mut line).is_ok_and(|read| read > 0) {
+            return;
         }
-        None => {
-            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
+        let mut closes = false;
+        let mut header = String::new();
+        while reader.read_line(&mut header).is_ok_and(|read| read > 0) && header.trim() != "" {
+            closes |= serve::asks_to_close(&header);
+            header.clear();
         }
-    };
-    let mut writer = &stream;
-    if writer
-        .write_all(&response)
-        .and_then(|()| writer.flush())
-        .is_ok()
-    {
-        // Done sending; what the client still sends is read and dropped
-        // until it closes, so that nothing is left unread.
-        let _ = stream.shutdown(std::net::Shutdown::Write);
-        let _ = std::io::copy(&mut reader, &mut std::io::sink());
+        let connection = if closes { "close" } else { "keep-alive" };
+        let file = serve::requested(&line).map(|path| root().join("target/web").join(path));
+        let response = match file.and_then(|path| Some((std::fs::read(&path).ok()?, path))) {
+            Some((body, path)) => {
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n",
+                    serve::content_type(&path.to_string_lossy()),
+                    body.len()
+                );
+                [header.into_bytes(), body].concat()
+            }
+            None => format!(
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: {connection}\r\n\r\n"
+            )
+            .into_bytes(),
+        };
+        let mut writer = &stream;
+        if writer
+            .write_all(&response)
+            .and_then(|()| writer.flush())
+            .is_err()
+        {
+            return;
+        }
+        if closes {
+            // Done; what the client still sends is read and dropped until
+            // it closes, so that nothing is left unread.
+            let _ = stream.shutdown(std::net::Shutdown::Write);
+            let _ = std::io::copy(&mut reader, &mut std::io::sink());
+            return;
+        }
     }
 }
 

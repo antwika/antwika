@@ -24,6 +24,18 @@ pub fn port(args: &[String]) -> Result<u16, String> {
     })
 }
 
+/// Whether a request header line asks for the connection to be closed
+/// after the answer: `Connection: close`.
+#[must_use]
+pub fn asks_to_close(header: &str) -> bool {
+    header.split_once(':').is_some_and(|(name, value)| {
+        name.trim().eq_ignore_ascii_case("connection")
+            && value
+                .split(',')
+                .any(|token| token.trim().eq_ignore_ascii_case("close"))
+    })
+}
+
 /// The content type of a file.
 #[must_use]
 pub fn content_type(path: &str) -> &'static str {
@@ -71,6 +83,15 @@ mod tests {
         assert_eq!(content_type("x.html"), "text/html; charset=utf-8");
         assert_eq!(content_type("x.js"), "text/javascript");
         assert_eq!(content_type("x"), "application/octet-stream");
+    }
+
+    #[test]
+    fn a_client_asks_to_close_with_connection_close() {
+        assert!(asks_to_close("Connection: close\r\n"));
+        assert!(asks_to_close("connection: Keep-Alive, Close\r\n"));
+        assert!(!asks_to_close("Connection: keep-alive\r\n"));
+        assert!(!asks_to_close("X-Note: close\r\n"));
+        assert!(!asks_to_close("\r\n"));
     }
 
     #[test]
