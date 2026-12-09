@@ -162,6 +162,11 @@
         // stockpile; less than keeping on mining (D-128).
         // A load on another level a climb away (D-172).
         (name: "haul", task: "haul", places: "loads", when: "free", score: "work + keen - away - climb"),
+        // A hauler with a load too heavy for one hand, helped to carry it,
+        // as hauling is weighed, and the more the more it cares for others
+        // (D-265).
+        (name: "help carry", task: "help", places: "helpees", when: "free",
+            score: "work + keen + care_drive / 2 - away - climb"),
         // Food, drink or a cask of water carried down to a supply by the
         // miners at work below (D-235), by one that cares for them: the
         // more the more of them work there, the shorter the supply is of
@@ -405,6 +410,12 @@
             (holding: "any", when: "!delivering", act: "down"),
             (holding: "empty", when: "!delivering", act: "take", object: "load"),
         ]),
+        // Beside the hauler it helps, its hand bearing the load (D-265).
+        (name: "helping carry", when: "helping", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "bear", object: "borne"),
+        ]),
         (name: "picking a mushroom", when: "task == eat && arrived", branches: [
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),
@@ -494,7 +505,8 @@
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "store_blocks", count: "fetch_count"),
         ]),
-        // Blocks in hand, fetched to build with, into its pack (D-125).
+        // Blocks in hand, fetched to build with, into its pack (D-125), if
+        // it has room for them (D-257).
         (name: "stowing blocks", when: "block_in_hand", branches: [
             (holding: "block", act: "put", object: "pack"),
         ]),

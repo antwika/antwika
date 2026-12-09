@@ -397,7 +397,14 @@ impl CpuKernel for Society {
             // living within sight on its level, a crime to try.
             let victim = owned(deed.item.slot)
                 .filter(|&victim| victim != body && minds.contains_key(&victim));
-            if let Some(victim) = victim.filter(|_| deed.done && deed.act == TAKE) {
+            // Not one it carries already, taken off its own belt or out of
+            // its own pack, nor one it is yet to be tried for (D-258).
+            let known = links.root(deed.into.slot).0 == body
+                || crimes.entries().any(|(_, words)| {
+                    let crime = Crime::read(words);
+                    (crime.thief.slot, crime.thing) == (body, deed.item)
+                });
+            if let Some(victim) = victim.filter(|_| deed.done && deed.act == TAKE && !known) {
                 polity.thefts = polity.thefts.saturating_add(1);
                 let at = standing(body);
                 let seen = grown
@@ -636,6 +643,39 @@ impl CpuKernel for Society {
         // start; and fills its offices then, or whenever one is empty.
         let holds = |office: Entity| alive(generations, office) && grown.contains(&office.slot);
         let voting = tick.is_multiple_of(term);
+        // A judge seen stealing, and yet to be tried, the others vote to
+        // remove (D-264): each that cares for others more than it is fond
+        // of the judge, a majority of them. Removed, it is tried by the
+        // judge they choose in its place.
+        let accused = crimes
+            .entries()
+            .any(|(_, words)| Crime::read(words).thief == polity.judge);
+        let voters: Vec<u32> = grown
+            .iter()
+            .copied()
+            .filter(|&slot| slot != polity.judge.slot)
+            .collect();
+        let impeach = accused && {
+            let ayes = voters
+                .iter()
+                .filter(|&&voter| {
+                    let care = reading
+                        .temper
+                        .get(voter)
+                        .map_or(0, |words| Temper::read(words).care);
+                    let fond = warmth
+                        .get(&(voter, polity.judge.slot))
+                        .copied()
+                        .unwrap_or(0);
+                    i64::from(care) > i64::from(fond)
+                })
+                .count();
+            ayes.saturating_mul(2) > voters.len()
+        };
+        let removed = impeach.then_some(polity.judge.slot);
+        if impeach {
+            polity.judge = Entity::NONE;
+        }
         if (voting || !holds(polity.treasurer) || !holds(polity.judge)) && !grown.is_empty() {
             let book_of: BTreeMap<u32, Account> = books.iter().copied().collect();
             let bounds = nature::natures_of(reading.natures)
@@ -698,7 +738,7 @@ impl CpuKernel for Society {
             let others: Vec<u32> = grown
                 .iter()
                 .copied()
-                .filter(|&slot| Some(slot) != treasurer)
+                .filter(|&slot| Some(slot) != treasurer && Some(slot) != removed)
                 .collect();
             let judge = vote::elect(&ballot(&others), incumbent(polity.judge), &others);
             let chosen =

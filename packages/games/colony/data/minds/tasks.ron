@@ -49,5 +49,8 @@
         // miners at work below, the cask filled at a pool on the way
         // (D-235).
         (name: "stock", doing: "stocking a supply", look: "dwarf-mine", work: true),
+        // A load too heavy for one hand carried by another with it
+        // (D-265).
+        (name: "help", doing: "helping carry", look: "dwarf-mine", work: true),
     ],
 )

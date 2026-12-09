@@ -185,7 +185,7 @@ use catalogue::*;
 use common_components::chronicle::{self, known, note};
 use common_components::grid::{Grid, Regions, beside, in_sight, reached};
 use common_components::hold::{
-    INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, alive, carry, near, works,
+    BEAR, INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, alive, carry, near, works,
 };
 use common_components::places::Places;
 use common_components::rules::{entity, split, value_mut};
@@ -217,6 +217,7 @@ const EAT: u32 = words::tasks::EAT;
 const SLEEP: u32 = words::tasks::SLEEP;
 const ROUGH: u32 = words::tasks::ROUGH;
 const STOCK: u32 = words::tasks::STOCK;
+const CARRY_HELP: u32 = words::tasks::HELP;
 const FEED: u32 = words::tasks::FEED;
 const CHAT: u32 = words::tasks::CHAT;
 const CRAFT: u32 = words::tasks::CRAFT;

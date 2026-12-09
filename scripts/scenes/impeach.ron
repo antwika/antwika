@@ -1,0 +1,13 @@
+// Three dwarves in a hall, within sight of one another, with the
+// colony's whole catalogue: a judge who stole, the dwarf it stole from,
+// and a third (D-264).
+(
+    about: "Three dwarves in a hall, within sight of one another, with the colony's whole catalogue.",
+    map: [
+        "..........",
+        ".d..d..d..",
+        "..........",
+    ],
+    dwarves: [(role: "miner"), (role: "smith"), (role: "mason")],
+    catalogue: "all",
+)

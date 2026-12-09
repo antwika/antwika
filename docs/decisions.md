@@ -6158,6 +6158,258 @@ simulated.
   stalks cannot be made of them. Carrying with two hands, or a lighter
   stalk, is open.
 
+### D-253 A dwarf steals only with a place free in its pack
+
+- **Date:** 2026-12-09
+- **Decision:** A dwarf weighs taking another's thing (D-170) only while
+  its pack has a place free. One of the thing's kind in a full pack is
+  not enough, though `grasp` would let it in (D-250).
+- **Why:** In iteration 18's run 67 thefts were counted between the
+  189,000th and 198,000th ticks. Helvi, its pack full, took Dorna's
+  unfired vase, could not stow it, put it down for its next task and
+  took it again, a theft and a crime each time.
+- **Consequence:** `scenes::theft::a_dwarf_with_a_full_pack_steals_nothing`
+  (A/B: fails without the rule). Played on from that run's snapshot at
+  the 189,000th tick, the 67 thefts are 0. The things stolen were worth
+  0 coins, so their fine is 0 and only conscience keeps a dwarf from
+  them: still so.
+
+### D-254 What a thing asked for is made of is hauled to where it is made
+
+- **Date:** 2026-12-09
+- **Decision:** A load goes to the workshop that makes a thing asked for
+  aloud of it, while that workshop's store holds fewer than the recipe
+  takes. Otherwise it goes to the first workshop that takes it (D-128).
+- **Why:** In iteration 19's run one or two picks were carried from the
+  27,000th tick on. At the 135,000th all six dwarves asked aloud for a
+  stone pick, and hafts lay in the carpenter's bench, but never a stone:
+  every stone hauled went to the mason's bench, the first that takes
+  stone, and was squared into blocks. The dwarves' packs were full, so
+  none brought two stones itself.
+- **Consequence:**
+  `scenes::work::stone_for_a_pick_asked_for_aloud_is_hauled_to_the_bench_that_makes_it`
+  (A/B: no pick without the rule). Played on from iteration 19's
+  135,000th tick, a stone pick is made within 15,000 ticks, the first of
+  that run. That is slow: the stone lies many levels below, and bringing
+  it up seldom outweighs other work.
+
+### D-255 No hole shuts a dwarf in, and no load lures one into it
+
+- **Date:** 2026-12-09
+- **Decision:**
+  - **Where a way down is dug.** The opener channels a floor only where
+    the tile, gone, does not part the floor beside it (its open sides are
+    joined round it), and where no other dwarf stands. In a corridor that
+    leaves its end; with none, it digs a landing (D-202).
+  - **Which loads are hauled.** A dwarf weighs a load on its own level
+    only if it can walk to it, and one on another level only where the
+    stairs lead from where it is (as water, D-249). A hole with no stair
+    yet, or a level merely reached, is not enough.
+- **Why:** In iteration 20's run the opener dug through (3, 1) on level
+  29, the one tile between the stair's foot and (2, 1), where Torgun lay
+  asleep, then left to drink before building the stair. Torgun died of
+  thirst there. Haulers went for what lay at (2, 1), stood at the hole's
+  edge until their mood was -1000, and one fell in, to a level with no
+  way back. Mining stopped for the last 15,000 ticks.
+- **Consequence:**
+  `tasks::ground::parts_tests::a_tile_between_two_floors_parts_them_and_one_at_an_end_or_in_the_open_does_not`,
+  `scenes::work::the_opener_opens_no_way_down_that_parts_the_floor` and
+  `scenes::work::nobody_goes_down_for_a_load_where_no_stair_leads` (A/B:
+  each fails without its rule; that no one stands on the tile has no test
+  of its own). Played on from the 199,800th tick of that run, all 8 live
+  and mining goes on. A loop of floor further off does not count as
+  joined, so some tiles that would do are passed over.
+
+### D-256 The opener takes blocks lying about, and waits for none
+
+- **Date:** 2026-12-09
+- **Decision:**
+  - **Blocks lying about.** Short of a stair's blocks, the opener fetches
+    the nearest: in the mason's store, or unowned and lying where it can
+    walk, on its level or by the stairs, a level as far as a climb.
+  - **No waiting.** The way the plan wants opened is work for the opener
+    only while there is a stone block for it somewhere: in its packs or
+    hands, the mason's store, or lying where it can walk.
+- **Why:** In iteration 21's run Brakk, the opener, stood on level 24
+  from about the 111,600th tick to the 126,000th, "mining" with no
+  destination, until it had no company and its mood was -500. The
+  mason's store had no stone block. Fourteen lay down the shaft, put down
+  by openers on their way, two of them a tile from Brakk.
+- **Consequence:**
+  `scenes::work::the_opener_takes_the_blocks_lying_about_for_its_stair`
+  (A/B: it builds no stair). That it does not wait has no test of its
+  own. Played on from that run's 108,000th tick, Brakk keeps moving, and
+  the way reaches level 29 by the 126,000th; at the end it is lonely
+  again, at work far below the others.
+
+### D-257 The way down is opened by a dwarf with room for its blocks
+
+- **Date:** 2026-12-09
+- **Decision:** The opener is the first miner, or else architect, whose
+  pack has a place free or holds stone blocks already. A dwarf stows
+  stone blocks from its hand only with such room; with none, its other
+  habits put them down.
+- **Why:** In iteration 22's run no tile was dug for most of the last
+  90,000 ticks. Helvi, the opener, stood below with a stair's blocks in
+  its hand and its pack full of its own pots and keys. The habit that
+  stows blocks claimed the hand every tick, so it never dug, and no rock
+  is marked while no way leads down. A stair is built of blocks in the
+  pack. D-256, which sends an opener to blocks wherever they lie, made
+  this likelier.
+- **Consequence:**
+  `scenes::work::a_miner_with_no_room_in_its_pack_for_blocks_leaves_the_way_to_one_with_room`
+  (A/B: no stair is built). Played on from that run's 135,000th tick, 144
+  tiles are dug in 27,000 ticks. With every miner's and architect's pack
+  full, nobody opens the way until one has put something away.
+
+### D-258 A thing already taken is not stolen again
+
+- **Date:** 2026-12-09
+- **Decision:** A hand's `Deed` says, of a thing taken, what it was taken
+  out of. Taking another's thing is a theft (D-170) unless it came off
+  the taker's own body, its belt, pack or other hand, or the taker is yet
+  to be tried for stealing that very thing.
+- **Why:** In iteration 22's run 454 thefts were counted. Masa had
+  Ragna's pick on its belt, and each time it took the pick in hand it was
+  counted a theft, and a crime. Masa was the judge, whom nobody tries, so
+  the pick never became its own.
+- **Consequence:**
+  `scenes::theft::a_thing_it_carries_already_or_is_yet_to_be_tried_for_is_not_stolen_again`
+  (A/B: fails without either half), and an assertion in `grasp`'s tests.
+  Played on from that run's 189,000th tick, no theft is counted in 9,000
+  ticks, against 54. The judge is still tried by nobody: open.
+
+### D-259 Chests are made while few are for sale, not while few exist
+
+- **Date:** 2026-12-09
+- **Decision:** Of a kind that holds things, a chest or a cabinet, the
+  colony makes more while fewer than its `most` lie about that nobody
+  owns. Other decor is counted as before, owned or not.
+- **Why:** At the end of iteration 24's run nine dwarves had two wooden
+  chests between them, both owned, and none was for sale. The recipe's
+  `most` is two and counted owned chests too, so no more were ever made.
+  Packs filled with springs, gears, keys and hafts. With every pack full,
+  nobody has room for a stair's blocks and the way down stops (D-257), as
+  in a replay from iteration 22's 189,000th tick.
+- **Consequence:**
+  `scenes::chest::chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned`
+  (A/B: none made). Played on from that tick, seven of nine chests are
+  owned 18,000 ticks later, and digging starts again. Tools a dwarf does
+  not use, and gears it might mend with, are still carried.
+
+### D-260 A key that opens something is never ballast
+
+- **Date:** 2026-12-09
+- **Decision:** A dwarf too laden for its food or its work puts down
+  nothing that opens a lock. And the treasurer weighs paying wages only
+  while it carries the key to the coffer, or the coffer has no lock.
+- **Why:** In iteration 25's run Masa, the treasurer, hungry and laden on
+  level 16 at the 89,090th tick, put down the coffer's key with its other
+  ballast. From then on it stood at the coffer, "paying wages", in 65 of
+  90 looks over 5,400 ticks, and the colony's debts went unpaid.
+- **Consequence:** `scenes::needs::a_laden_dwarf_puts_down_no_key_that_opens_a_lock`
+  and `scenes::treasury::the_treasurer_pays_a_dwarf_what_the_colony_owes_it_out_of_the_coffer`
+  (A/B: each fails without its half). A coffer key lost some other way
+  is still lost until a new treasurer is chosen, when it is cut anew
+  (D-194).
+
+### D-261 Miners go toward marked rock there is floor beside
+
+- **Date:** 2026-12-09
+- **Decision:** A miner with no rock to dig on its level goes toward the
+  nearest level with rock marked to dig beside floor a dwarf can stand on
+  (`rock_on`, D-206), not merely with rock marked.
+- **Why:** In iteration 25's run 5 tiles were dug in the last 18,000
+  ticks, with 331 looks "mining (on the way)" to 3 "mining" over 5,400.
+  The rock marked on level 24 lay behind (23, 4), a hole dug to level 25
+  and never given its stair, so nobody could dig it. More was marked on
+  level 27. Miners on level 24 went down toward 27; on level 25, level 24
+  was the nearer, and they went back up, without end.
+- **Consequence:**
+  `scenes::work::a_miner_between_rock_shut_in_and_rock_to_dig_goes_to_the_one_it_can_dig`
+  (A/B: it goes up). The hole stays without a stair, and the rock behind
+  it marked and undug: open.
+
+### D-262 A lost pick is mourned only while no other is carried
+
+- **Date:** 2026-12-09
+- **Decision:** A dwarf feels the loss of its pick, a point of mood a
+  tick, only while it carries no pick at all. It looks for a lost pick
+  by the same rule (D-210).
+- **Why:** A dwarf remembers the first pick it worked with as its own for
+  good, and a pick worn through as gone. At the 135,000th tick of
+  iteration 26's run six of the seven dwarves looked at remembered their
+  own pick as gone, and felt it every tick, unless it was in their hand.
+  In iteration 27's run Torgun's mood fell to about -500 on the first
+  level, again and again, with a new pick on its belt and no need past
+  hardship.
+- **Consequence:**
+  `scenes::minds::a_dwarf_mourns_its_lost_pick_only_while_it_carries_no_other`
+  (A/B: it mourns with a pick in its pack). One with no pick still
+  mourns, also one whose trade needs none: open.
+
+### D-263 A stack of a kind that does not stack moves whole
+
+- **Date:** 2026-12-09
+- **Decision:** A hand moves a stack of a kind that does not stack, made
+  more than one at once (a hearth's two dried caps), whole, whatever
+  count it is asked for. Only kinds that stack are split, as `grasp`'s
+  docs always said.
+- **Why:** In iteration 28's run Ragna and Odelia died with dried caps in
+  their mouths that held no energy. Taking one of a pair split it: the
+  part was spawned with no `Energy` and the rest kept all of it. Food
+  with none is never digested, and held its eater busy eating for good
+  (D-248).
+- **Consequence:**
+  `grasp::tests::a_stack_of_a_kind_that_does_not_stack_moves_whole`
+  (A/B: one is split off). A dwarf takes both caps where it wanted one;
+  eaten, they are one bite.
+
+### D-264 A judge seen stealing is voted out, and tried by the next
+
+- **Date:** 2026-12-09
+- **Decision:** While the judge stands accused of a theft that was seen,
+  the other grown dwarves vote on removing it: each votes to remove it
+  if it cares for others more than it is fond of the judge. With a
+  majority, the judge loses its office, the rest choose a new one as
+  ever (D-165), and the new judge tries the old as any thief (D-170).
+  Fond enough of it, they keep it, and it is never tried.
+- **Why:** The owner's choice (2026-12-09): nobody tried a judge, so in
+  iteration 22's run Masa, judge, stole without consequence.
+- **Consequence:**
+  `scenes::theft::a_judge_seen_stealing_is_voted_out_and_tried_by_the_next`,
+  on a scene of three, `impeach` (A/B: the judge is never tried). Once
+  tried, the old judge may be chosen again at the next term.
+
+### D-265 Dwarves carry together what one hand cannot grip
+
+- **Date:** 2026-12-09
+- **Decision:**
+  - **Bearing.** A hand may bear a thing: from within two tiles of it on
+    its level, its grip is lent to the hand that takes or holds it, so
+    two carry what neither could alone. What a hand holds that it and its
+    bearers can no longer grip, its bearers gone, it sets down where it
+    stands (`grasp`, a Grip act 3).
+  - **Hauling.** A hauler weighs a load too heavy for its hand if the
+    colony's hands together could grip it and its body bear it (D-252
+    still holds alone).
+  - **Helping.** A dwarf weighs helping a hauler whose load needs more
+    hands than help it already, where it can walk to it, as hauling is
+    weighed and the more the more it cares for others. It follows the
+    hauler, and beside it bears the load; once the hauler hauls no more,
+    it stops. It never helps with a load it hauls itself.
+- **Why:** The owner's choice (2026-12-09), for the fungus-stalks nobody
+  could lift (six kilograms, a hand grips four), rather than a lighter
+  stalk or two-handed carrying.
+- **Consequence:**
+  `grasp::tests::two_hands_carry_together_what_neither_grips_alone` and
+  `scenes::work::two_dwarves_carry_together_a_load_too_heavy_for_one`
+  (A/B: it is never stored), on a scene `carry-pair`. Bearers share the
+  grip, not the body's burden: the hauler's body bears it all. The hauler
+  does not wait for its helper on the way; with them over two tiles
+  apart, it sets the load down and takes it up again once they are
+  close.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -157,3 +157,20 @@ fn what_a_dwarf_put_away_in_its_chest_counts_as_made() {
     let world = stocked.play(600);
     assert_eq!(chest_count(&world, "wooden-haft"), 2, "none made");
 }
+
+#[test]
+fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
+    // A carpenter at its bench with planks and pegs enough for all it
+    // makes of them. The colony makes wooden chests while fewer than two
+    // lie about for sale: with two lying, none; with both owned, two more
+    // (D-259).
+    let chests = |owner: Option<&str>| {
+        let scene = chest_as("carpenter")
+            .work_stack("planks", "timber-plank", 60, "workshop-12")
+            .work_stack("pegs", "wooden-peg", 100, "workshop-12")
+            .chest_lying("chest-a", "timber-chest", (17, 13), owner)
+            .chest_lying("chest-b", "timber-chest", (18, 13), owner);
+        chest_count(&scene.play(3000), "timber-chest")
+    };
+    assert_eq!((chests(None), chests(Some("dwarf-0"))), (2, 4));
+}

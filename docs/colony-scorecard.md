@@ -107,6 +107,17 @@ matters.
 | Iteration 16, after | 2026-12-08 | to D-249 | 8 / 0 | 657 / 422 | 50 / 1 | 452 / 14 | 20 / 4 / 4 | 0 / 0; 6 brass-spring | 57 | 15 / 0 | 2 / 2 |
 | Iteration 17, after | 2026-12-08 | to D-251 | 8 / 0 | 823 / 284 | 50 / 3 | 419 / 16 | 26 / 5 / 5 | 2 / 0; 4 soapstone-whorl | 48 | 16 / 0 | 1 / 1 |
 | Iteration 18, after | 2026-12-09 | to D-252 | 8 / 0 | 735 / 211 | 50 / 5 | 737 / 26 | 26 / 5 / 5 | 2 / 2; 4 soapstone-whorl | 65 | 21 / 0 | 95 / 93 |
+| Iteration 19, after | 2026-12-09 | to D-253 | 8 / 0 | 662 / 240 | 50 / 1 | 748 / 30 | 24 / 5 / 5 | 0 / 0; 4 soapstone-whorl | 64 | 22 / 0 | 12 / 12 |
+| Iteration 20, after | 2026-12-09 | to D-254 | 7 / 1 | -169 / -1000 | 50 / 1 | 681 / 30 | 26 / 5 / 5 | 0 / 3; 4 soapstone-whorl | 69 | 21 / 0 | 29 / 25 |
+| Iteration 21, after | 2026-12-09 | to D-255 | 8 / 0 | 475 / -498 | 50 / 4 | 795 / 30 | 27 / 5 / 5 | 2 / 0; 6 brass-spring | 81 | 20 / 0 | 16 / 16 |
+| Iteration 22, after | 2026-12-09 | to D-256 | 9 / 0 | 821 / 295 | 50 / 0 | 517 / 23 | 27 / 7 / 7 | 11 / 0; 4 soapstone-whorl | 69 | 18 / 0 | 454 / 7 |
+| Iteration 23, after | 2026-12-09 | to D-257 | 9 / 0 | 513 / -423 | 53 / 4 | 767 / 25 | 27 / 7 / 7 | 15 / 2; 6 brass-spring | 82 | 21 / 0 | 16 / 15 |
+| Iteration 24, after | 2026-12-09 | to D-258 | 9 / 0 | 433 / -82 | 50 / 0 | 753 / 29 | 27 / 7 / 7 | 3 / 0; 6 brass-spring | 81 | 20 / 0 | 4 / 4 |
+| Iteration 25, after | 2026-12-09 | to D-259 | 9 / 0 | 261 / -300 | 59 / 25 | 734 / 25 | 27 / 7 / 7 | 11 / 2; 4 soapstone-whorl | 78 | 28 / 0 | 12 / 12 |
+| Iteration 26, after | 2026-12-09 | to D-260 | 9 / 0 | 363 / -25 | 65 / 3 | 729 / 29 | 27 / 6 / 6 | 17 / 2; 4 soapstone-whorl | 83 | 30 / 0 | 13 / 13 |
+| Iteration 27, after | 2026-12-09 | to D-261 | 8 / 0 | 239 / -600 | 119 / 2 | 692 / 22 | 27 / 6 / 6 | 20 / 2; 4 mushroom | 72 | 24 / 0 | 37 / 36 |
+| Iteration 28, after | 2026-12-09 | to D-262 | 6 / 2 | 211 / 4 | 53 / 1 | 481 / 14 | 19 / 5 / 5 | 2 / 0; 4 soapstone-whorl | 52 | 22 / 0 | 10 / 10 |
+| Iteration 29, after | 2026-12-09 | to D-265 | 8 / 0 | 418 / -500 | 86 / 22 | 499 / 15 | 24 / 7 / 7 | 4 / 6; 6 stalk-spoon | 71 | 15 / 0 | 1 / 1 |
 
 Iteration 1, compared:
 
@@ -1118,3 +1129,411 @@ for what no hand can grip (D-252), iteration 17's Next #1. The run is in
 8. `grasp` lets a thing that does not stack into a full container that
    holds one of its kind (D-250).
 9. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 19 (thefts with a full pack) stopped a dwarf with no place in
+its pack stealing (D-253), iteration 18's Next #1. The run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter19/final`.
+
+- **Against iteration 18:** 8 alive, 0 dead in both; 12 thefts against
+  95; mean mood 662 against 735, lowest 240 against 211; 748 tiles
+  against 737; deepest level 30 against 26; 24 workshops against 26; 5
+  rooms, wages 74 in both; 64 kinds made against 65; still no water cask.
+- **The thefts alone:** played on from iteration 18's 189,000th tick, 67
+  in 9,000 ticks became 0.
+- **Time:** 18 minutes, with the replay 821 seconds beside the check.
+
+**Next** (for iteration 20):
+
+1. Few picks: 5 carried at the 9,000th tick, one or two from the
+   27,000th on, none at the 144,000th and 198,000th. Find why none is
+   made.
+2. Mood falls to -500 from the 135,000th tick to the 162,000th, and at
+   the 198,000th and 207,000th. Find whose, and which need.
+3. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+4. Food lying on other levels, as water now is (those below are 11.5
+   levels from food); and the climb kept back for a need (`reserve`) as
+   the climb to the nearest, not to the surface.
+5. Bedrooms and the stockpile by the maps; count sleeping rough.
+6. Plain stone lying: 87.
+7. A door marked near the miners but never built holds its blocks.
+8. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+9. A thing worth 0 coins has no fine (D-253).
+10. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 20 (stone for picks) sent what a thing asked for aloud is made
+of to the workshop that makes it (D-254), iteration 19's Next #1. The run
+is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter20/final`.
+
+- **Against iteration 19:** 7 alive and **1 dead** against 8 and 0; 4
+  picks carried at the end against 1, and 2 to 5 all run against 0 to 2
+  from the 27,000th tick; mean mood -169 against 662, lowest -1000
+  against 240; 681 tiles against 748; 26 workshops against 24; 69 kinds
+  made against 64; 29 thefts against 12; wages 68 against 74.
+- **The death:** Torgun, of thirst, about the 205,800th tick, at (2, 1)
+  level 29. The only tile beside it, (3, 1), was a hole dug to level 30,
+  between it and the stair at (4, 1). Mining stopped at 681 tiles from
+  the 201,000th tick, and Odelia was down on level 30, dry, at the end.
+  Not the rule of D-254 itself: its run met an older fault.
+- **Time:** 19 minutes, with the replay 808 seconds beside the check.
+
+**Next** (for iteration 21):
+
+1. A hole dug beside a stair shuts dwarves in on its far side, and those
+   who go down it, until a stair is built there; none was for 15,000
+   ticks (`final/t189000.snap`, from the 200,400th tick).
+2. 29 thefts, 21 of them from the 180,000th tick: look at what is taken.
+3. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+4. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+5. The carpenter's bench saws logs without end: 284 planks.
+6. Bedrooms and the stockpile by the maps; count sleeping rough.
+7. A door marked near the miners but never built holds its blocks.
+8. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+9. A thing worth 0 coins has no fine (D-253).
+10. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 21 (holes that shut dwarves in) kept the opener from digging
+through a tile that parts the floor, and haulers from loads they cannot
+walk to (D-255), iteration 20's Next #1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter21/final`.
+
+- **Against iteration 20:** 8 alive and 0 dead against 7 and 1; mean mood
+  475 against -169, lowest -498 against -1000; 795 tiles against 681, the
+  most of iterations 12 to 21; deepest level 30 in both;
+  27 workshops against 26; 81 kinds made against 69; 4 picks carried in
+  both; 16 thefts against 29; wages 69 against 68.
+- **The fatal stretch:** played on from iteration 20's 199,800th tick, all
+  8 live, and mining goes on to level 31.
+- **Time:** 27 minutes, with the replay 841 seconds beside the check. The
+  two scene tests took 5 of them: `work-levels`' dwarf stands at (16, 11).
+
+**Next** (for iteration 22):
+
+1. Mood falls to -500: Brakk, "mining (on the way)" on level 24 at the
+   117,000th and 126,000th ticks (`final/t108000.snap`); Ragna on level
+   30 at the end. Find which need.
+2. 95 plain stones lying, against 46.
+3. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+4. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+5. The carpenter's bench saws logs without end: 284 planks in iteration
+   20's run.
+6. Bedrooms and the stockpile by the maps; count sleeping rough.
+7. A door marked near the miners but never built holds its blocks.
+8. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+9. A thing worth 0 coins has no fine (D-253).
+10. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 22 (an opener waiting for blocks) let the opener take stone
+blocks lying about, and wait for none (D-256), iteration 21's Next #1.
+The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter22/final`.
+
+- **Against iteration 21:** 9 alive, 0 dead against 8 and 0; mean mood 821
+  against 475, lowest 295 against -498; **517 tiles against 795**; deepest
+  level 23 against 30; 7 rooms against 5; 7 picks carried against 4; 69
+  kinds made against 81; wages 81 against 69; 11 blocks stored against 2;
+  **454 thefts against 16**, 7 convictions.
+- **Mining stopped** at 427 tiles from the 126,000th tick to the 144,000th
+  and at 517 from the 171,000th to the end: the opener, Helvi, stood with
+  two stone blocks in its hand and a full pack to stow them in, and no
+  rock was marked while no way led down. D-256 makes this likelier: an
+  opener with a full pack now takes up blocks wherever they lie.
+- **The good mood** is partly idleness: the most looked at from the
+  189,000th tick were unwinding and drinking.
+- **Time:** 28 minutes, with the replay 878 seconds. The check was run
+  twice: the first found a line no test ran.
+
+**Next** (for iteration 23):
+
+1. An opener with a full pack holds the blocks for its stair in its hand
+   for good (`final/t135000.snap`, Helvi at (9, 3) level 23).
+2. The same theft over and over, again: Masa took Ragna's pick 20 times
+   and more within 3,300 ticks of the 189,000th (`final/t189000.snap`).
+3. The judge does not judge: 7 convictions of 454 thefts.
+4. Miners far below are lonely: Brakk on level 29 in iteration 21's
+   replay.
+5. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+6. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 23 (an opener with a full pack) gave the way down to a dwarf
+with room in its pack for a stair's blocks (D-257), iteration 22's Next
+#1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter23/final`.
+
+- **Against iteration 22:** 9 alive, 0 dead in both; 767 tiles against
+  517, with tiles dug in every 9,000 ticks; mean mood 513 against 821,
+  lowest -423 against 295; 7 rooms, 7 picks carried in both; 82 kinds
+  made against 69; 16 thefts against 454; wages 80 against 81; 88 dishes
+  carried down against 73, those below 0.8 levels from food against 13.0;
+  still no water cask.
+- **The standstill:** played on from iteration 22's 135,000th tick, 144
+  tiles in 27,000 ticks against 90.
+- **Time:** 21 minutes, with the replay 794 seconds beside the check.
+
+**Next** (for iteration 24):
+
+1. A thing taken from one's own belt is counted a theft if another owns
+   it: Masa, Ragna's pick, over and over (`../iter22/final/t189000.snap`).
+2. Nobody tries the judge: Masa was judge, so 7 convictions of 454.
+3. Mood falls below 0 for miners far below (Bjarki, -500 at the 207,000th
+   tick) and for Dorna. Find which need.
+4. 17 keys, 16 of them opening nothing, brass blanks: who makes them?
+5. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+6. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+7. The carpenter's bench saws logs without end.
+8. Plain stone lying: 86.
+9. Bedrooms and the stockpile by the maps; count sleeping rough.
+10. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+11. A thing worth 0 coins has no fine (D-253).
+12. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 24 (thefts counted over) stopped a thing already taken being
+counted as stolen again (D-258), iteration 23's Next #1. The run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter24/final`.
+
+- **Against iteration 23:** 9 alive, 0 dead, 7 rooms, 7 picks carried in
+  both; 4 thefts against 16; 753 tiles against 767; deepest level 29
+  against 25; mean mood 433 against 513, lowest -82 against -423; 81 kinds
+  made against 82; wages 87 against 80; 9 keys against 17; still no water
+  cask.
+- **The thefts alone:** played on from iteration 22's 189,000th tick, 54
+  in 9,000 ticks became 0.
+- **All packs full, no way down:** in that replay all eight packs were
+  full of parts and tools, so nobody was the opener (D-257) and nothing
+  was dug. This run did not meet it.
+- **Time:** 18 minutes, with the replay 813 seconds beside the check.
+
+**Next** (for iteration 25):
+
+1. Packs full of things of no use now: springs, gears, pens, hafts, keys
+   and second tools. Find why they are not put away.
+2. Nobody tries the judge (D-258). The owner's choice who does.
+3. Mood falls below 0 for miners far below and for Dorna. Find which
+   need.
+4. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+5. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+6. The carpenter's bench saws logs without end.
+7. Plain stone lying: 67.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 25 (chests for all) made the colony build chests while few are
+for sale, whoever owns the others (D-259), iteration 24's Next #1. The
+run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter25/final`.
+
+- **Against iteration 24:** 9 alive, 0 dead, 7 rooms in both; 10 wooden
+  chests, 8 of them owned, against 2; 734 tiles against 753; deepest level
+  25 against 29; mean mood 261 against 433, lowest -300 against -82; wages
+  103 against 87; 25 coins in the coffer against 0; 78 kinds made against
+  81; 12 thefts against 4; 5 picks carried against 7; still no water cask.
+- **Mining nearly stopped at the end:** 5 tiles in the last 18,000 ticks.
+  Not traced.
+- **Time:** 20 minutes, with the replay 833 seconds beside the check.
+
+**Next** (for iteration 26):
+
+1. The treasurer, "paying wages (on the way)", in 65 of 90 looks over
+   5,400 ticks from the 108,000th (`final/t108000.snap`); 37 of 50 in
+   iteration 22's run.
+2. 5 tiles mined from the 198,000th tick to the end (`final/t189000.snap`).
+3. Mood falls below 0: Odelia, again and again from the 36,000th tick to
+   the 90,000th. Find which need.
+4. 18 brass springs in one chest: what is put away is made again?
+5. Nobody tries the judge (D-258). The owner's choice who does.
+6. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+7. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+8. The carpenter's bench saws logs without end.
+9. Bedrooms and the stockpile by the maps; count sleeping rough.
+10. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+11. A thing worth 0 coins has no fine (D-253).
+12. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 26 (the coffer's key) kept keys that open something out of what
+a laden dwarf puts down, and the treasurer from standing at a coffer it
+cannot open (D-260), iteration 25's Next #1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter26/final`.
+
+- **Against iteration 25:** 9 alive, 0 dead in both; 729 tiles against
+  734; deepest level 29 against 25; mean mood 363 against 261, lowest -25
+  against -300; 83 kinds made against 78, the most of iterations 18 to 26;
+  6 rooms against 7; wages 104 against 103; 588 coins traded against 450;
+  103 dishes carried down against 68; 13 thefts against 12.
+- **The treasurer:** played on from iteration 25's 81,000th tick, 0 looks
+  "paying wages (on the way)" over 5,400 ticks from the 108,000th,
+  against 65. From this run's 189,000th tick there are 27.
+- **Time:** 20 minutes, with the replay 823 seconds beside the check.
+
+**Next** (for iteration 27):
+
+1. Miners that never reach their rock: 331 looks "mining (on the way)"
+   to 3 "mining" over 5,400 ticks from the 201,000th tick of iteration
+   25's run, with rock marked on levels 24 and 27.
+2. 27 looks "paying wages (on the way)" from this run's 189,000th tick.
+3. Mood falls below 0: Odelia, again and again from the 36,000th tick to
+   the 117,000th. Find which need.
+4. 18 brass springs in one chest: what is put away is made again?
+5. Nobody tries the judge (D-258). The owner's choice who does.
+6. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+7. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+8. The carpenter's bench saws logs without end.
+9. Bedrooms and the stockpile by the maps; count sleeping rough.
+10. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+11. A thing worth 0 coins has no fine (D-253).
+12. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 27 (rock nobody can stand beside) sent miners only toward
+levels with marked rock there is floor beside (D-261), iteration 26's
+Next #1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter27/final`.
+
+- **Against iteration 26:** 8 alive, 0 dead against 9 and 0; 692 tiles
+  against 729, with tiles dug in every 9,000 ticks; deepest level 22
+  against 29; mean mood 239 against 363, lowest -600 against -25; 72 kinds
+  made against 83; 6 rooms in both; wages 158 against 104; 2 picks carried
+  against 5; 37 thefts against 13. The runs part within the first 9,000
+  ticks, so this is weak evidence about the rule.
+- **The slowdown alone:** played on from the 203,000th tick of iteration
+  25's run, 32 tiles in 13,000 ticks against 3, down to level 29.
+- **The treasurer's walks are real:** in iteration 26's run Torgun had the
+  key, and climbed as far as level 24 to pay the miners a coin or so.
+- **Time:** 22 minutes, with the replay 772 seconds beside the check.
+
+**Next** (for iteration 28):
+
+1. Mood falls below 0: Torgun, about -500 on the first level from the
+   18,000th tick to the 54,000th; Dorna, again and again, in every run.
+   Find which need.
+2. A hole dug and never given its stair shuts off the rock behind it
+   (D-261).
+3. The treasurer climbs many levels to pay a coin.
+4. 37 thefts: look at what is taken.
+5. 18 brass springs, or 7 unfired vases, in one chest: what is put away
+   is made again?
+6. Nobody tries the judge (D-258). The owner's choice who does.
+7. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+8. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+9. The carpenter's bench saws logs without end.
+10. Bedrooms and the stockpile by the maps; count sleeping rough.
+11. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+12. A thing worth 0 coins has no fine (D-253).
+13. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 28 (mourning a worn-out pick) let a dwarf feel the loss of its
+pick only while it carries no other (D-262), iteration 27's Next #1. The
+run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter28/final`.
+
+- **Against iteration 27:** 6 alive and **2 dead** against 8 and 0; 481
+  tiles against 692; deepest level 14 against 22; mean mood 211 against
+  239, lowest 4 against -600; 19 workshops against 27; 5 rooms against 6;
+  52 kinds made against 72; 10 thefts against 37; wages 65 against 158; 7
+  dishes carried down against 36.
+- **The mourning alone:** played on from iteration 27's 27,000th tick,
+  mean mood at the 54,000th is 902 against 280, lowest 761 against -394.
+  The scored run does not show it: its mean over all scores is 397.
+- **The deaths:** Ragna and Odelia, of thirst and hunger on level 13, each
+  with dried caps in its mouth that hold no energy. A hearth makes them
+  two to a stack. `grasp`, taking one of a stack, spawns the part with no
+  `Energy`, and the rest keeps it all (#9801 and #9531 at the 166,200th
+  tick). Food with none is never eaten, and counts as fitting the stomach
+  (D-248), so the eater is busy for good. An older fault, not D-262's.
+- **Then mining stopped,** at 481 tiles from the 180,000th tick: Ragna,
+  dead, still has (32, 10) level 13 as its destination, and the claims on
+  rock count the dead's. It is the only marked rock there with floor
+  beside it, so miners go up and down between levels 13 and 14, as in
+  D-261. From the code and the positions; not tested.
+- **Mean mood over all of a run's scores,** iterations 19 to 28: 604, 574,
+  615, 552, 614, 621, 486, 500, 446, 397. Lower since iteration 25
+  (D-259, chests); not traced, and runs part early.
+- **Time:** 24 minutes with the causes of the deaths, the replay 744
+  seconds beside the check.
+
+**Next** (for iteration 29):
+
+1. **Deadly:** food split from a stack has no energy, and whoever eats it
+   starves (`final/t162000.snap`). Share the energy out when a stack is
+   split; and never hold a dwarf busy with food that has none.
+2. The dead still claim rock: claims of the living only. And a level
+   whose rock others have claimed should not draw miners (D-261).
+3. Mean mood is lower since iteration 25: play D-259 on and off from one
+   snapshot, over more than one seed.
+4. A hole dug and never given its stair shuts off the rock behind it
+   (D-261).
+5. The treasurer climbs many levels to pay a coin.
+6. What is put away in a chest is made again? 18 brass springs in one.
+7. Nobody tries the judge (D-258). The owner's choice who does.
+8. Nobody can lift a stalk: carrying with two hands, or a lighter stalk.
+   The owner's choice.
+9. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+10. The carpenter's bench saws logs without end.
+11. Bedrooms and the stockpile by the maps; count sleeping rough.
+12. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+13. A thing worth 0 coins has no fine (D-253).
+14. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 29 (the owner's three asks) moved a stack of a kind that does
+not stack whole, so no food is split off empty (D-263); let the dwarves
+vote out a judge seen stealing, the next judge trying it (D-264); and let
+dwarves carry together what one hand cannot grip (D-265). The run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter29/final`.
+
+- **Against iteration 28:** 8 alive and 0 dead against 6 and 2; mean mood
+  418 against 211, lowest -500 against 4; the mean over all the run's
+  scores 468 against 397; 499 tiles against 481; deepest level 15
+  against 14; 24 workshops against 19; 7 rooms against 5; 71 kinds made
+  against 52; 1 theft against 10; 6 picks carried against 3.
+- **Stalks are carried:** 35 stalks at the 108,000th tick, 22 of them
+  carried off, and planks, paddles, shuttles and spoons of stalk made,
+  none before; "helping carry" 24 of 540 looks over 3,000 ticks.
+- **No judge stole,** so the vote to remove one was not met in this run;
+  the scene test shows it.
+- **Time:** about 55 minutes for the three, the replay 779 seconds beside
+  the check.
+
+**Next** (for iteration 30):
+
+1. Mining is slow, 499 tiles, and from the 99,000th tick to the 135,000th
+  the lowest mood is -500, with no pick carried at the 117,000th and
+  126,000th. Find whose, and why.
+2. The dead still claim rock: claims of the living only. And a level whose
+  rock others have claimed should not draw miners (D-261).
+3. A hauler with a load that needs help does not wait for its helper; it
+  sets it down and takes it up again (D-265).
+4. A hole dug and never given its stair shuts off the rock behind it.
+5. The treasurer climbs many levels to pay a coin.
+6. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.

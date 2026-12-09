@@ -2,7 +2,8 @@
 // Grip it was asked, whether it was `done` (D-76), and, of a Stack, how
 // many things it moved and of which kind; `count` is 0 of anything else
 // (D-106). A stack moved may since have been merged into another and be
-// gone, so what it was is kept here.
+// gone, so what it was is kept here. Of a thing taken, `into` is what it
+// was taken out of, off or from, none if it lay loose (D-258).
 (name: "Deed", version: 2, fields: [
     (name: "act", kind: U32), (name: "item", kind: Entity), (name: "into", kind: Entity),
     (name: "done", kind: Bool), (name: "count", kind: U32), (name: "kind", kind: U32),

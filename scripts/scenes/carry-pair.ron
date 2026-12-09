@@ -1,0 +1,13 @@
+// A mason and a smith by a carpenter's bench, with the colony's whole catalogue:
+// enough hands between them for a load too heavy for one (D-265).
+(
+    about: "A mason and a smith by a carpenter's bench, with the colony's whole catalogue.",
+    map: [
+        "......",
+        "Wd..d.",
+        "......",
+    ],
+    dwarves: [(role: "mason"), (role: "smith")],
+    workshops: [12],
+    catalogue: "all",
+)

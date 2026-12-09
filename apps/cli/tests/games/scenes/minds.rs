@@ -414,3 +414,27 @@ fn a_dwarf_that_lost_its_pick_but_carries_another_digs_with_that_one() {
         "the pick it carried, in hand"
     );
 }
+
+#[test]
+fn a_dwarf_mourns_its_lost_pick_only_while_it_carries_no_other() {
+    // As above: its pick gone, its mood falls a little every tick; with a
+    // second pick in its pack it does not (D-262). Before, a dwarf whose
+    // first pick wore through mourned it for good, whatever it dug with.
+    let scene = Scene::new("minds-pick").minds_attach("pick-0", Some("larder"), 3);
+    let mood = |scene: &Scene| {
+        let world = scene.play(300);
+        value(&world, "Mood", scene.slot("dwarf-0")).unwrap()[0].cast_signed()
+    };
+    let spare = scene
+        .clone()
+        .with(
+            "coin-0",
+            "Stack",
+            "kind",
+            &format!("Int({})", kind_number("pick")),
+        )
+        .with("coin-0", "Stack", "count", "Int(1)");
+    let (lost, spared) = (mood(&scene), mood(&spare));
+    assert!(lost < -100, "{lost}");
+    assert!(spared > -100, "{spared}");
+}

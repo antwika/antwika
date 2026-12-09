@@ -11,7 +11,7 @@
     grown_places: [
         "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
         "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
-        "puddles", "provisions",
+        "puddles", "provisions", "helpees",
     ],
     places: [
         "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
@@ -25,6 +25,9 @@
         // to it: food and drink from the workshops' stores, a cask of
         // water (D-235).
         "provisions",
+        // A hauler with a load too heavy for its hand alone, to help carry
+        // (D-265).
+        "helpees",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -71,6 +74,8 @@
         // knows of lying there, so near that it need not keep back the
         // climb for them.
         "filling", "water_near", "food_near",
+        // Helping carry, beside the hauler it helps (D-265).
+        "helping",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -139,7 +144,8 @@
     ],
     // To pour out what it holds (D-219), and, of the body, to step round
     // floor wetter than its `count` (D-220).
-    acts: ["idle", "down", "put", "take", "hold_out", "drink", "lie", "pour", "shun"],
+    // To bear part of a load another carries (D-265).
+    acts: ["idle", "down", "put", "take", "hold_out", "drink", "lie", "pour", "shun", "bear"],
     objects: [
         "nothing", "mouth", "patient_mouth", "till", "purse", "pack", "mushroom_here",
         "mushroom_target", "ballast", "wallet", "nearest_stuff", "store_blocks",
@@ -151,6 +157,8 @@
         "puddle_target", "floor", "earth",
         // What is in its mouth (D-247).
         "mouthful",
+        // The load of the hauler it helps carry (D-265).
+        "borne",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

@@ -26,6 +26,9 @@ pub const WORN: u32 = 4;
 /// What a hand is asked to do.
 pub const TAKE: u32 = 1;
 pub const PUT: u32 = 2;
+/// To bear part of the weight of a thing another hand takes or holds,
+/// beside it (D-265).
+pub const BEAR: u32 = 3;
 
 /// The longest chain followed from a thing to what it hangs from.
 const DEPTH: usize = 8;

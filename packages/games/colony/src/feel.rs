@@ -481,7 +481,6 @@ impl CpuKernel for Feel {
                 .copied()
                 .find(|&hand| links.held_by(hand).is_some())
                 .or_else(|| its_hands.last().copied());
-            let in_hand = worker.and_then(|hand| links.held_by(hand));
             // What its hand did last tick that pleased it: food into its
             // mouth, a coin into its purse or pack.
             let deed = worker
@@ -524,10 +523,16 @@ impl CpuKernel for Feel {
             if dwarf.task == ROUGH && rest.amount >= rest.most {
                 feeling = feeling.saturating_add(felt.slept_rough);
             }
-            // Missing its pick, it feels the loss.
-            let missing = my_pick.filter(|memory| {
-                lost_at(Some(*memory)).is_some() && in_hand != Some(memory.what.slot)
-            });
+            // Missing its pick, it feels the loss, while it carries no
+            // other (D-262): before, one whose first pick wore through
+            // mourned it for good.
+            let has_pick = links
+                .worn(slot)
+                .into_iter()
+                .flat_map(|pack| links.inside(pack))
+                .chain(its_hands.iter().filter_map(|&hand| links.held_by(hand)))
+                .any(|item| catalogue.digs(item).is_some());
+            let missing = my_pick.filter(|memory| lost_at(Some(*memory)).is_some() && !has_pick);
             if let Some(lost) = missing {
                 noted.extend(news(slot, chronicle::LOST, lost.what));
                 feeling = feeling.saturating_add(felt.loss);

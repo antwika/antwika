@@ -6,31 +6,27 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 18 (loads too heavy to lift)", `final`, D-252.
-- **Snapshots and notes:** `/tmp/claude-1000/s/969177020556/scratchpad/iterations/iter18/final/`
+- **Run:** "Iteration 29 (the owner's three asks)", `final`, D-265.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter29/final/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Iterations
-  14 to 17 are in `iter14/` to `iter17/` beside it. The scratchpad may
-  be cleared; if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mood 735 / 211; 737 tiles,
-  deepest level 26; 26 workshops; 5 rooms; wages 74; 27 supplies marked,
-  83 dishes carried down, 76 eaten, no water cask; 95 thefts.
+  19 on are in `iter19/` on beside it; 14 to 18 in
+  `/tmp/claude-1000/s/969177020556/scratchpad/iterations/`. The
+  scratchpad may be cleared; if so, replay from tick 0.
+- **Score at two hours:** 8 alive, 0 dead; mood 418 / -500; 499 tiles,
+  deepest level 15; 24 workshops; 7 rooms; wages 78; 6 picks carried; 71
+  kinds made; 1 theft.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 
 ## Open problems (the scorecard's latest Next)
 
-1. The same few things are stolen over and over (67 thefts in 9,000
-   ticks); cause not traced.
-2. Few picks: one or two carried, at times no plain pick in the world.
-3. Nobody can lift a fungus-stalk (6 kg; a hand grips 4), so nothing is
-   made of them: two-handed carrying or a lighter stalk, the owner's
-   choice.
-4. Dwarves below use lying food only on their own level or the first;
-   water, on any level the stairs lead to (D-249).
-5. Bedrooms and the stockpile are not yet placed by the maps.
-6. Doors marked near the miners but never built hold their blocks.
-7. Older: no water cask has gone down, sweat by load, the key handover's
-   teleport (D-194).
+1. Mining is slow (499 tiles), with moods at -500 midway; not traced.
+2. The dead still claim rock, and miners go up and down for it.
+3. A hauler does not wait for its helper with a load that needs help.
+4. A hole never given its stair shuts off the rock behind it.
+5. The carpenter's bench saws logs without end.
+6. Older: no water cask has gone down, sweat by load, the key handover's
+   teleport (D-194), bedrooms and the stockpile not placed by the maps.
 
 ## How the colony works, in brief
 
@@ -46,6 +42,18 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   after it (D-250).
 - **Lifting:** a dwarf goes only for what its hand grips and its body
   bears (`lifts`, D-252); `grasp` refuses the rest, every tick.
+- **Hauling:** a load goes to the workshop making what is asked for
+  aloud of it while short, else the first that takes it (D-254); only
+  loads a dwarf can walk to, by stairs (D-255).
+- **The opener** is the first miner, or else architect, with room in its
+  pack for a stair's blocks (D-257). It takes blocks lying about (D-256),
+  and digs down where that parts no floor (D-255).
+- **Carrying together:** a hand bears a load within two tiles, lending
+  its grip (`grasp`, act 3); a dwarf helps a hauler whose load needs
+  more hands, the more the more it cares (D-265). A stack of a kind that
+  does not stack moves whole (D-263).
+- **Justice:** a judge seen stealing is voted out by those who care more
+  than they are fond of it, and tried by the next (D-264).
 - **Places:** a rule targets a place set (`data/minds/places.ron`);
   some sets `climb` (looked for wherever on another level the stairs
   lead, each a climb away: beds and water, D-224, D-249).

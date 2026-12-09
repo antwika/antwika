@@ -364,6 +364,31 @@ pub(crate) fn up_to(surface: &Regions, tops: &BTreeSet<u32>, at: (i32, i32)) -> 
         })
 }
 
+/// Whether the tile `at`, gone, would part the floor beside it: its open
+/// sides are not all joined round it by `open` tiles (D-255). A way down
+/// dug there would shut in whoever is on its far side.
+pub(crate) fn parts((x, y): (i32, i32), open: impl Fn((i32, i32)) -> bool) -> bool {
+    // Round it, a side and a corner in turn.
+    let round = [
+        (0, -1),
+        (1, -1),
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+    ]
+    .map(|(dx, dy)| open((x.saturating_add(dx), y.saturating_add(dy))));
+    let sides = round.iter().step_by(2).filter(|&&open| open).count();
+    // Two sides next to each other are joined by the corner between.
+    let joins = [(0, 1, 2), (2, 3, 4), (4, 5, 6), (6, 7, 0)]
+        .into_iter()
+        .filter(|&(side, corner, next)| round[side] && round[corner] && round[next])
+        .count();
+    sides > joins.saturating_add(1)
+}
+
 /// Each level's regions one can walk to from the surface by the colony's
 /// `stairs`: those a stair down from the surface is in or beside, and on
 /// from each, the region at the other end of any stair it holds (D-249).
@@ -401,6 +426,27 @@ pub(crate) fn joined_regions(
         if joined.len() == had {
             return joined;
         }
+    }
+}
+
+#[cfg(test)]
+mod parts_tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_between_two_floors_parts_them_and_one_at_an_end_or_in_the_open_does_not() {
+        let parted = |rows: [&str; 3]| {
+            parts((1, 1), |(x, y)| {
+                let (x, y) = (usize::try_from(x).unwrap(), usize::try_from(y).unwrap());
+                rows[y].as_bytes()[x] == b'.'
+            })
+        };
+        assert!(parted(["###", "...", "###"]), "in a corridor");
+        assert!(parted(["#.#", "..#", "###"]), "at its bend");
+        assert!(parted(["..#", "...", "###"]), "one side joined, one not");
+        assert!(!parted(["###", "..#", "###"]), "at its end");
+        assert!(!parted(["...", "...", "###"]), "along a wall");
+        assert!(!parted(["...", "...", "..."]), "in the open");
     }
 }
 

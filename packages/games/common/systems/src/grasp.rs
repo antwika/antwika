@@ -24,18 +24,25 @@
 //! kind, and no thing is made or lost on the way.
 //!
 //! Things weigh what their kind does (D-107, D-109), and only kinds
-//! that stack are split and merged. A hand grips a thing, with all inside it, of at
+//! that stack are split and merged: of a kind that does not, a stack of
+//! more than one moves whole (D-263). A hand grips a thing, with all inside it, of at
 //! most its grip; a body bears at most what the brawn of its whole parts
 //! carries, of all its hands and mouths hold. A thing goes only where no
 //! hand would then grip, nor body bear, more than it can; of a stack, as
 //! many go as can, and the rest stays.
+//!
+//! A hand that bears a thing (D-265) lends its grip to the hand that
+//! takes or holds it, from within two tiles of it on its level: two
+//! carry together what neither could alone. A thing held that its hand
+//! and those bearing it can no longer grip, its bearers gone, is set
+//! down where its holder stands.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{
-    HELD, INSIDE, LOOSE, Links, PART, PUT, Strength, TAKE, WORN, alive, carry, near, works,
+    BEAR, HELD, INSIDE, LOOSE, Links, PART, PUT, Strength, TAKE, WORN, alive, carry, near, works,
 };
 use common_components::kinds::Kinds;
 use common_components::rules::{entity, value_mut};
@@ -80,6 +87,8 @@ struct Scene<'a> {
     /// by where they went.
     heavier: BTreeMap<u32, u64>,
     kinds: Kinds,
+    /// The grip lent to each thing by the hands that bear it (D-265).
+    help: BTreeMap<u32, u64>,
     strength: Strength<'a>,
     hands: ColumnRef<'a>,
     mouths: ColumnRef<'a>,
@@ -141,7 +150,8 @@ impl Scene<'_> {
                 .held_by(part)
                 .map_or(0, |held| self.links.load(held, &weigh))
                 .saturating_add(weigh(part));
-            room = u64::from(grip).saturating_sub(gripped);
+            let help = self.help.get(&item).copied().unwrap_or(0);
+            room = u64::from(grip).saturating_add(help).saturating_sub(gripped);
         }
         let most = bears.and_then(|body| Some((body, carry(&self.links, &self.strength, body)?)));
         if let Some((body, most)) = most {
@@ -367,6 +377,7 @@ impl CpuKernel for Grasp {
             added: BTreeMap::new(),
             heavier: BTreeMap::new(),
             kinds: Kinds::new(reading.kind),
+            help: BTreeMap::new(),
             strength: Strength {
                 healths,
                 brawns: reading.brawn,
@@ -388,11 +399,44 @@ impl CpuKernel for Grasp {
                 (slot, (tile.x, tile.y, tile.z))
             })
             .collect();
+        // The hands that bear a thing, each lending its grip from
+        // within two tiles of it on its level (D-265).
+        let grip_of = |hand: u32| {
+            hands
+                .get(hand)
+                .map_or(0, |words| u64::from(Hand::read(words).grip))
+        };
+        for (&hand, words) in grips.slots.iter().zip(grips.values.chunks(Grip::WORDS)) {
+            let grip = Grip::read(words);
+            let bearer = scene
+                .links
+                .body(hand)
+                .filter(|_| grip.act == BEAR && works(&scene.links, healths, hand));
+            let beside = bearer.is_some_and(|body| {
+                scene.links.held_by(hand).is_none()
+                    && scene
+                        .spot(body, &lying)
+                        .zip(scene.spot(grip.item.slot, &lying))
+                        .is_some_and(|(a, b)| {
+                            a.2 == b.2 && a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 2
+                        })
+            });
+            if beside && scene.thing(grip.item) {
+                let lent = scene.help.entry(grip.item.slot).or_insert(0);
+                *lent = lent.saturating_add(grip_of(hand));
+            }
+        }
         let mut moved = Vec::new();
         let mut parts: Vec<Part> = Vec::new();
         // Hands in slot order, each seeing what those before it did.
         for (&hand, words) in grips.slots.iter().zip(grips.values.chunks(Grip::WORDS)) {
             let grip = Grip::read(words);
+            // What a thing taken was in, worn on or held by.
+            let from = scene
+                .links
+                .of(grip.item.slot)
+                .filter(|link| grip.act == TAKE && link.how != LOOSE)
+                .map_or(grip.into, |link| link.to);
             let asked = scene.grip(hand, &grip, &lying);
             let (mut count, mut kind, mut done) = (0, 0, false);
             if let Some((item, link, ground)) = asked {
@@ -400,12 +444,22 @@ impl CpuKernel for Grasp {
                 // borne.
                 let stack = scene.stacks.get(&item).copied();
                 let all = stack.map_or(1, |stack| stack.count);
-                let wanted = if grip.count == 0 {
+                // A kind that does not stack, made more than one at once,
+                // moves whole: split, the part would go without the
+                // energy and water the stack holds, food that feeds
+                // nobody (D-263).
+                let whole = !scene.stacking(item);
+                let wanted = if grip.count == 0 || whole {
                     all
                 } else {
                     grip.count.min(all)
                 };
-                let moving = wanted.min(scene.fits(item, link, all));
+                let fits = scene.fits(item, link, all);
+                let moving = if whole && fits > 0 {
+                    all
+                } else {
+                    wanted.min(fits)
+                };
                 done = moving > 0;
                 if let Some(stack) = stack.filter(|_| done) {
                     (count, kind) = (moving, stack.kind);
@@ -463,7 +517,7 @@ impl CpuKernel for Grasp {
             let deed = Deed {
                 act: grip.act,
                 item: grip.item,
-                into: grip.into,
+                into: from,
                 done,
                 count,
                 kind,
@@ -472,6 +526,38 @@ impl CpuKernel for Grasp {
                 .into_iter()
                 .for_each(|words| deed.write(words));
         }
+        // What a hand holds that it and its bearers no longer grip, set
+        // down where its holder stands (D-265).
+        let dropped: Vec<Move> = hands
+            .slots
+            .iter()
+            .filter_map(|&hand| {
+                let held = scene.links.held_by(hand)?;
+                let one = if scene.stacking(held) {
+                    scene.each(held).saturating_mul(u64::from(
+                        scene.stacks.get(&held).map_or(1, |stack| stack.count),
+                    ))
+                } else {
+                    scene.links.load(held, &|slot| scene.weight(slot))
+                };
+                let help = scene.help.get(&held).copied().unwrap_or(0);
+                let body = scene.links.body(hand)?;
+                (grip_of(hand) > 0 && one > grip_of(hand).saturating_add(help))
+                    .then(|| scene.spot(body, &lying))
+                    .flatten()
+                    .map(|ground| {
+                        (
+                            held,
+                            Attached {
+                                to: Entity::NONE,
+                                how: LOOSE,
+                            },
+                            Some(ground),
+                        )
+                    })
+            })
+            .collect();
+        moved.extend(dropped);
         for (item, link, ground) in moved {
             value_mut(attached, item)
                 .into_iter()
@@ -1068,6 +1154,15 @@ mod tests {
             assert_eq!(Attached::read(writes[0].get(7).unwrap()), held(2));
             assert!(commands.is_empty());
         }
+        // The deed says what a thing was taken out of, if it did not lie
+        // loose (D-258).
+        let from = |slot| {
+            let (writes, _) = world(&[], &[], &[(2, take(slot))], &[], &[]);
+            let deed = Deed::read(writes[2].get(2).unwrap());
+            (deed.done, deed.into)
+        };
+        assert_eq!(from(6), (true, item(5)));
+        assert_eq!(from(7), (true, take(7).into));
         // What is no stack moves no count.
         let (writes, _) = world(&[], &[], &[(2, of(5, take(7)))], &[], &[]);
         let deed = Deed::read(writes[2].get(2).unwrap());
@@ -1172,6 +1267,53 @@ mod tests {
             &[(8, coins(3)), (14, Stack { kind: 1, count: 1 })],
         );
         assert!(commands.is_empty());
+    }
+
+    #[test]
+    fn two_hands_carry_together_what_neither_grips_alone() {
+        // A coin of 60 lies at (5, 6); hands 2 and 4 grip 40 each, of
+        // bodies 0 and 3, beside it. Alone, hand 2 cannot take it; with
+        // hand 4 bearing it, it can (D-265). Held with nobody bearing it,
+        // it is set down.
+        let heft = Heft {
+            kinds: vec![(0, 60, true)],
+            grips: vec![(2, 40), (4, 40)],
+            ..Heft::default()
+        };
+        let bear = Grip {
+            act: BEAR,
+            ..take(7)
+        };
+        let alone = weighed(&[], &[], &[(2, take(7))], &[], &[(7, coins(1))], &heft).0;
+        assert_eq!(Attached::read(alone[0].get(7).unwrap()).how, LOOSE);
+        let together = weighed(
+            &[],
+            &[],
+            &[(2, take(7)), (4, bear)],
+            &[],
+            &[(7, coins(1))],
+            &heft,
+        )
+        .0;
+        assert_eq!(Attached::read(together[0].get(7).unwrap()), held(2));
+        let left = weighed(&[(7, held(2))], &[], &[], &[], &[(7, coins(1))], &heft).0;
+        assert_eq!(Attached::read(left[0].get(7).unwrap()).how, LOOSE);
+    }
+
+    #[test]
+    fn a_stack_of_a_kind_that_does_not_stack_moves_whole() {
+        // Two things of kind 1, which does not stack, made at once into
+        // one stack: a hand asked for one takes both (D-263).
+        let heft = Heft {
+            kinds: vec![(0, 10, true), (1, 50, false)],
+            ..Heft::default()
+        };
+        let pair = Stack { kind: 1, count: 2 };
+        let (writes, commands) =
+            weighed(&[], &[], &[(2, of(1, take(7)))], &[], &[(7, pair)], &heft);
+        assert_eq!(counts(&writes).0[&7], 2);
+        assert_eq!(Attached::read(writes[0].get(7).unwrap()), held(2));
+        assert!(commands.is_empty(), "no part split off");
     }
 
     #[test]

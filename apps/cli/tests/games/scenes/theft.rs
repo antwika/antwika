@@ -14,6 +14,19 @@ impl Scene {
         ))
     }
 
+    /// The scene with the goblet just taken by the first dwarf's hand out
+    /// of `from`.
+    fn theft_taken(self, from: &str) -> Self {
+        let line = self.line("dwarf-0-hand-1").to_string();
+        let start = line.find(r#""Deed": {"#).unwrap();
+        let end = start + line[start..].find('}').unwrap() + 1;
+        let deed = format!(
+            r#""Deed": {{"act": Int(1), "item": Signal(Entity("goblet")), "into": Signal({from}), "done": Bool(true), "count": Int(1), "kind": Int(0)}}"#
+        );
+        let taken = format!("{}{deed}{}", &line[..start], &line[end..]);
+        Self(self.0.replacen(&line, &taken, 1))
+    }
+
     /// The scene with the first dwarf caring `care` for others.
     fn theft_care(self, care: u32) -> Self {
         self.with("dwarf-0", "Temper", "care", &format!("Int({care})"))
@@ -46,21 +59,30 @@ fn a_dwarf_with_no_conscience_takes_anothers_thing_where_none_sees_it() {
 }
 
 #[test]
+fn a_dwarf_with_a_full_pack_steals_nothing() {
+    // Its coins and waterskin fill its pack, and the goblet could go only
+    // into its hand and down again, a theft each time (D-253).
+    let scene = Scene::new("theft").theft_goblet((16, 12)).theft_care(0);
+    let thefts = |places: u32| {
+        let full = scene.clone().with(
+            "backpack-0",
+            "Container",
+            "capacity",
+            &format!("Int({places})"),
+        );
+        justice(&full.play(300)).0
+    };
+    assert_eq!((thefts(2), thefts(3)), (0, 1));
+}
+
+#[test]
 fn a_theft_seen_is_a_crime() {
     // The first's hand took the second's goblet, the second beside it.
     let scene = Scene::new("theft").theft_goblet((16, 12));
     let near = scene.line("dwarf-1").to_string();
     let moved = near.replacen("at: (28, 12)", "at: (17, 12)", 1);
     let scene = Scene(scene.0.replacen(&near, &moved, 1));
-    let line = scene.line("dwarf-0-hand-1").to_string();
-    let from = line.find(r#""Deed": {"#).unwrap();
-    let to = from + line[from..].find('}').unwrap() + 1;
-    let deed = r#""Deed": {"act": Int(1), "item": Signal(Entity("goblet")), "into": Signal(None), "done": Bool(true), "count": Int(1), "kind": Int(0)}"#;
-    let scene = Scene(scene.0.replacen(
-        &line,
-        &format!("{}{deed}{}", &line[..from], &line[to..]),
-        1,
-    ));
+    let scene = scene.theft_taken("None");
     let world = scene.play_with(1, &["society"]);
     assert_eq!(justice(&world).0, 1);
     let crimes = values(&world, "Crime");
@@ -77,6 +99,24 @@ fn a_theft_seen_is_a_crime() {
             1
         )
     );
+}
+
+#[test]
+fn a_thing_it_carries_already_or_is_yet_to_be_tried_for_is_not_stolen_again() {
+    // The first's hand took the second's goblet up off the floor, a
+    // theft; or out of its own pack, where it had it already; or with a
+    // crime for it yet to be tried: neither is another (D-258).
+    let crime = r#"(id: "crime", components: {"Crime": {"thief": Signal(Entity("dwarf-0")), "victim": Signal(Entity("dwarf-1")), "thing": Signal(Entity("goblet")), "worth": Int(30), "seen": Int(1)}}),"#;
+    let thefts = |from: &str, crime: &str| {
+        let scene = Scene::new("theft")
+            .theft_goblet((16, 12))
+            .work_add(crime)
+            .theft_taken(from);
+        justice(&scene.play_with(1, &["society"])).0
+    };
+    assert_eq!(thefts("None", ""), 1);
+    assert_eq!(thefts(r#"Entity("backpack-0")"#, ""), 0);
+    assert_eq!(thefts("None", crime), 0);
 }
 
 #[test]
@@ -98,4 +138,43 @@ fn the_judge_tries_a_thief_seen_who_pays_the_victim_and_the_fine() {
         scene.slot("dwarf-0")
     );
     assert_eq!(justice(&world).1, 1);
+}
+
+#[test]
+fn a_judge_seen_stealing_is_voted_out_and_tried_by_the_next() {
+    // The third dwarf, judge, was seen taking the second's goblet; the
+    // first is treasurer. The two others care for others more than they
+    // are fond of the judge: they vote it out, choose the second judge,
+    // and it tries the old one (D-264). Fond of the judge, they keep it,
+    // and it is never tried.
+    let crime = r#"(id: "crime", components: {"Crime": {"thief": Signal(Entity("dwarf-2")), "victim": Signal(Entity("dwarf-1")), "thing": Signal(Entity("goblet")), "worth": Int(30), "seen": Int(1)}}),"#;
+    let scene = Scene::new("impeach")
+        .theft_goblet((15, 11))
+        .work_add(crime)
+        .with(
+            "colony",
+            "Polity",
+            "treasurer",
+            r#"Signal(Entity("dwarf-0"))"#,
+        )
+        .with("colony", "Polity", "judge", r#"Signal(Entity("dwarf-2"))"#);
+    let tried = |scene: &Scene| {
+        let (world, tried) = scene.play_until(900, |world| values(world, "Crime").is_empty());
+        let judge = values(&world, "Polity")[0].1[6];
+        (tried, judge == scene.slot("dwarf-2"))
+    };
+    assert_eq!(tried(&scene), (true, false));
+    // Fond of the judge, and fonder of the treasurer, who keeps its
+    // office at the vote at the start.
+    let fond = |who: &str, whom: &str, warmth: u32| {
+        format!(
+            r#"(id: "fond-{who}-{whom}", components: {{"Regard": {{"who": Signal(Entity("{who}")), "whom": Signal(Entity("{whom}")), "warmth": Int({warmth})}}}}),"#
+        )
+    };
+    let kept = scene
+        .work_add(&fond("dwarf-0", "dwarf-2", 900))
+        .work_add(&fond("dwarf-1", "dwarf-2", 900))
+        .work_add(&fond("dwarf-1", "dwarf-0", 950))
+        .work_add(&fond("dwarf-2", "dwarf-0", 950));
+    assert_eq!(tried(&kept), (false, true));
 }

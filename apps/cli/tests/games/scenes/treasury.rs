@@ -86,6 +86,9 @@ fn the_treasurer_pays_a_dwarf_what_the_colony_owes_it_out_of_the_coffer() {
     let world = none.play(300);
     assert_eq!(treasury_coins(&world, &none, "coffer"), 50);
     assert_eq!(balance(&world, &none, "dwarf-1"), 12);
+    // Nor does the treasurer stand at the coffer trying (D-260).
+    let task = value(&world, "Mind", none.slot("dwarf-0")).unwrap()[0];
+    assert_ne!(task, word("tasks", "pay"));
 }
 
 #[test]

@@ -474,3 +474,27 @@ fn a_dwarf_too_laden_to_take_its_food_puts_down_its_blocks() {
     // B: eight: the blocks go down, and it eats.
     assert!(eaten(8));
 }
+
+#[test]
+fn a_laden_dwarf_puts_down_no_key_that_opens_a_lock() {
+    // As above, with eight blocks, and before them in its pack a key: to
+    // its chest, it keeps it (D-260); opening nothing, a blank, it puts it
+    // down with the rest. Before, a treasurer too laden to eat put the key
+    // to the colony's coffer down on level 16, and nobody was paid.
+    let kept = |opens: &str| {
+        let scene = Scene::new("laden-meal")
+            .work_stack("key", "brass-key", 1, "backpack-0")
+            .work_stack("blocks", "stone-block", 8, "backpack-0")
+            .work_add(&format!(
+                r#"(id: "chest", at: (15, 11), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Container": {{"capacity": Int(10)}}, "Lock": {{"key": Signal(Entity("key")), "slot": Bool(false)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                kind_number("stalk-chest")
+            ));
+        let line = scene.line("key").to_string();
+        let cut = line.replacen("components: {", &format!("components: {{{opens}"), 1);
+        let scene = Scene(scene.0.replacen(&line, &cut, 1));
+        let world = scene.play(120);
+        value(&world, "Attached", scene.slot("key")).unwrap()[0] == scene.slot("backpack-0")
+    };
+    assert!(kept(r#""Opens": {"lock": Signal(Entity("chest"))}, "#));
+    assert!(!kept(""));
+}
