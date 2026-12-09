@@ -174,3 +174,21 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
     };
     assert_eq!((chests(None), chests(Some("dwarf-0"))), (2, 4));
 }
+
+#[test]
+fn a_dwarf_keeps_its_own_waterskin_out_of_its_chest() {
+    // The second dwarf of `pick-want` owns a second waterskin, and a
+    // haft, with its chest lying by: the haft it puts away, the skin it
+    // keeps (D-267). Before, a newcomer put its only skin away, and walked
+    // to a pool for every drink.
+    let scene = chest_as("smith")
+        .chest_owned("haft", "wooden-haft", "backpack-1", "dwarf-1")
+        .work_add(&format!(
+            r#"(id: "skin", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Water": {{"amount": Int(600), "most": Int(1200)}}, "Drink": {{"from": Signal(None)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(Entity("backpack-1")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("waterskin")
+        ))
+        .chest_lying("chest", "timber-chest", (17, 13), Some("dwarf-1"));
+    let world = scene.play(300);
+    assert_eq!(in_what(&world, &scene, "haft"), scene.slot("chest"));
+    assert_ne!(in_what(&world, &scene, "skin"), scene.slot("chest"));
+}

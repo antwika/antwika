@@ -118,6 +118,10 @@ matters.
 | Iteration 27, after | 2026-12-09 | to D-261 | 8 / 0 | 239 / -600 | 119 / 2 | 692 / 22 | 27 / 6 / 6 | 20 / 2; 4 mushroom | 72 | 24 / 0 | 37 / 36 |
 | Iteration 28, after | 2026-12-09 | to D-262 | 6 / 2 | 211 / 4 | 53 / 1 | 481 / 14 | 19 / 5 / 5 | 2 / 0; 4 soapstone-whorl | 52 | 22 / 0 | 10 / 10 |
 | Iteration 29, after | 2026-12-09 | to D-265 | 8 / 0 | 418 / -500 | 86 / 22 | 499 / 15 | 24 / 7 / 7 | 4 / 6; 6 stalk-spoon | 71 | 15 / 0 | 1 / 1 |
+| Iteration 31, after | 2026-12-09 | to D-266 | 8 / 0 | 235 / -358 | 50 / 2 | 731 / 27 | 27 / 6 / 6 | 9 / 2; 6 stalk-spoon | 81 | 31 / 0 | 4 / 3 |
+| Iteration 32, after | 2026-12-09 | to D-267 | 9 / 0 | 613 / 354 | 50 / 2 | 710 / 19 | 27 / 8 / 8 | 18 / 0; 6 stalk-spoon | 79 | 29 / 0 | 10 / 10 |
+| Iteration 33, after | 2026-12-09 | to D-268 | 8 / 0 | 953 / 780 | 50 / 0 | 501 / 17 | 18 / 6 / 6 | 2 / 0; 12 wooden-peg | 74 | 28 / 0 | 83 / 78 |
+| Iteration 35, after | 2026-12-09 | to D-269 | 8 / 0 | 749 / 385 | 50 / 2 | 686 / 28 | 23 / 7 / 7 | 3 / 2; 6 brass-spring | 76 | 30 / 0 | 26 / 21 |
 
 Iteration 1, compared:
 
@@ -1579,3 +1583,171 @@ cause was found, a fix did not show in its test, and it was taken out. Nothing c
 10. A thing worth 0 coins has no fine (D-253).
 11. Flow fields: dwarves walking by `Field::toward`.
 
+Iteration 31 (bars that never reach the anvil) fetched what a thing
+asked for is made of out of other workshops' stores (D-266), iteration
+30's Next #1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter31/final`.
+
+- **Against iteration 29:** 8 alive, 0 dead in both; 731 tiles against
+  499; deepest level 27 against 15; 27 workshops against 24; 81 kinds
+  made against 71; mean mood 235 against 418, lowest -358 against -500;
+  the mean over all the run's scores 530 against 468; 4 thefts against
+  1; wages 53 against 78. Those below are on average 19 levels from food
+  at the end.
+- **No copper pick was made** in this run either: the picks carried are
+  stone picks made of hafts and stone, and plain picks.
+- **Time:** about 22 minutes, the replay 925 seconds beside the check.
+
+**Next** (for iteration 32):
+
+1. Mood sinks in the second half: mean 15 at the 189,000th tick, lowest
+   -500; those below are 19 levels from food. Find whose, and which need.
+2. The dead still claim rock: claims of the living only.
+3. A hauler with a load that needs help does not wait for its helper
+   (D-265).
+4. A hole dug and never given its stair shuts off the rock behind it.
+5. The treasurer climbs many levels to pay a coin.
+6. The climb kept back for a need (`reserve`) as the climb to the
+   nearest, not to the surface; food lying on other levels.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 32 (waterskins put away) kept a dwarf's waterskin out of its
+chest (D-267), iteration 31's Next #1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter32/final`.
+
+- **Against iteration 31:** 9 alive, 0 dead against 8 and 0; mean mood
+  613 against 235, lowest 354 against -358; the mean over all the run's
+  scores 612 against 530, the best of iterations 19 to 32; all 9 carry a
+  waterskin, against 5 of 8; 710 tiles against 731; deepest level 19
+  against 27; 8 rooms against 6; 79 kinds made against 81; 126 dishes
+  carried down against 58; 10 thefts against 4.
+- **Mining slowed at the end:** 10 tiles from the 189,000th tick, with
+  149 of 600 looks "mining (on the way)" over 4,500 ticks.
+- **Time:** about 20 minutes, the replay 909 seconds beside the check.
+
+**Next** (for iteration 33):
+
+1. Miners that do not reach their rock late in the run: "mining (on the
+   way)" 149 of 600 looks from the 189,000th tick (`final/t189000.snap`).
+2. Those below are 17 levels from food.
+3. The dead still claim rock: claims of the living only.
+4. A hauler with a load that needs help does not wait for its helper
+   (D-265).
+5. A hole dug and never given its stair shuts off the rock behind it.
+6. The treasurer climbs many levels to pay a coin.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 33 (rock behind a wall below) sent miners only to marked rock
+the stairs lead to, and offered mining only while there is some
+(D-268), iteration 32's Next #1. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter33/final`.
+
+- **Against iteration 32:** 8 alive, 0 dead against 9 and 0; mean mood
+  953 against 613, lowest 780 against 354; the mean over all the run's
+  scores 662 against 612; **501 tiles against 710**; deepest level 17
+  against 19; 18 workshops against 27; 74 kinds made against 79; 83
+  thefts against 10, 72 of them from the 198,000th tick.
+- **Mining stopped** at 501 tiles from the 171,000th tick: 18 tiles of
+  rock marked on level 24, no stair to them, and the colony's deepest
+  level 17. Nobody opens the way, and the miners unwind (138 of 600
+  looks from the 189,000th tick). D-268 offers no mining for rock no
+  stair leads to; before it, they walked toward it in vain.
+- **The late mean mood** is partly idleness.
+- **Time:** about 25 minutes, the replay 859 seconds beside the check.
+
+**Next** (for iteration 34):
+
+1. Rock marked where no stair leads, and no way opened to it: the plan
+   marks level 24 while the deepest reached is 17 (`final/t189000.snap`).
+2. Thefts again: 72 from the 198,000th tick. Look at what is taken.
+3. Those below are far from food.
+4. The dead still claim rock: claims of the living only.
+5. A hauler with a load that needs help does not wait for its helper
+   (D-265).
+6. The treasurer climbs many levels to pay a coin.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 34 (rock the plan marks that miners will not go to) was not
+scored: the cause was narrowed, not fixed, and the change tried was
+taken out. Nothing changed since iteration 33.
+
+- **What was found, from iteration 33's `final/t189000.snap`:** the 18
+  tiles marked on level 24 lie in a corridor from open floor at about
+  (18 to 22, 4 to 8), which the plan counts as reached. The tasks'
+  `joined_regions` (D-249), which D-268 asks, joins on level 24 only
+  another region, by the stair at (10, 12): no marked tile has a side in
+  it but across a hole at (10, 11), dug and never given its stair, and
+  rock. So the plan marks rock the miners judge out of reach, and since
+  D-268 they do not set out for it; before, they walked toward it in
+  vain. The plan's `reached` and the tasks' `joined_regions` disagree on
+  which floor a stair leads to; which is wrong is not yet known.
+- **Tried:** a stair's end counted as a place to dig from in D-268's
+  test (the grid does not count it as open). Needed for rock beside a
+  stair, but not this case; taken out with its test, which a nearer way
+  passed without it.
+- **Time:** about 10 minutes by the clock.
+
+**Next** (for iteration 35):
+
+1. The plan's `reached` and the tasks' `joined_regions` disagree about
+   level 24's floor (`../iter33/final/t189000.snap`): find which, and
+   make them one. A stair's end is a place to stand and dig from.
+2. Thefts again: 72 from the 198,000th tick of iteration 33's run.
+3. Those below are far from food.
+4. The dead still claim rock: claims of the living only.
+5. A hauler with a load that needs help does not wait for its helper
+   (D-265).
+6. The treasurer climbs many levels to pay a coin.
+7. The carpenter's bench saws logs without end.
+8. Bedrooms and the stockpile by the maps; count sleeping rough.
+9. `grasp` lets a thing that does not stack into a full container that
+   holds one of its kind (D-250).
+10. A thing worth 0 coins has no fine (D-253).
+11. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 35 (a way down beside marked rock) kept the opener from
+digging a way down beside rock marked to dig (D-269), iteration 34's
+Next #1 as narrowed. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter35/final`.
+
+- **Against iteration 33:** 8 alive, 0 dead in both; the same to the
+  162,000th tick, then **686 tiles against 501**, mining on to the end;
+  deepest level 28 against 17; mean mood 749 against 953, lowest 385
+  against 780; the mean over all the run's scores 597 against 662; 23
+  workshops against 18; 76 kinds made against 74; 26 thefts against 83.
+  From the 189,000th tick, 71 looks of 600 mining and 76 on the way,
+  against 9 on the way and next to none mining.
+- **Time:** about 15 minutes by the clock to the replay, which took 843
+  seconds beside the check.
+
+**Next** (for iteration 36):
+
+1. The plan's `reached` counts rock it marked as reached, the tasks'
+   `joined_regions` only floor: a corridor cut off another way would
+   again be marked and left. Make them one.
+2. A hole dug and never given its stair stays for good.
+3. A stair's end is a place to stand and dig from (iteration 34's
+   notes): rock beside one only is judged out of reach (D-268).
+4. Thefts: 26, 72 late in iteration 33's run. Look at what is taken.
+5. Those below are far from food.
+6. The dead still claim rock: claims of the living only.
+7. A hauler with a load that needs help does not wait for its helper
+   (D-265).
+8. The treasurer climbs many levels to pay a coin.
+9. The carpenter's bench saws logs without end.
+10. Bedrooms and the stockpile by the maps; count sleeping rough.
+11. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+12. A thing worth 0 coins has no fine (D-253).
+13. Flow fields: dwarves walking by `Field::toward`.

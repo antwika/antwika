@@ -2096,12 +2096,20 @@ fn mind<'a>(
         // Where a load goes: to the workshop that makes a thing asked for
         // aloud of it, while its store holds fewer than that takes
         // (D-254); or else to the first that takes it, as any.
-        let haul_to = |kind: u32| {
+        // What is asked for: heard lately, or what a dwarf would trade for
+        // now, which it says only now and then (D-266).
+        let asked_for: BTreeSet<u32> = barter_of
+            .values()
+            .map(|barter| barter.want)
+            .filter(|&want| want != 0)
+            .chain(view.wanted_aloud.iter().copied())
+            .collect();
+        let asked_store = |kind: u32| {
             worth_all
                 .0
                 .iter()
                 .map(|&at| &recipes[at])
-                .filter(|recipe| view.wanted_aloud.contains(&recipe.makes))
+                .filter(|recipe| asked_for.contains(&recipe.makes))
                 .filter_map(|recipe| Some((recipe, *workshops.get(&recipe.at)?)))
                 .find(|&(recipe, (store, _))| {
                     makings(recipe)
@@ -2109,8 +2117,26 @@ fn mind<'a>(
                         .any(|&(of, count)| of == kind && stored_of(store, kind) < count)
                 })
                 .map(|(_, store)| store)
-                .or_else(|| store_for(kind))
         };
+        let haul_to = |kind: u32| asked_store(kind).or_else(|| store_for(kind));
+        // And what such a thing is made of lying in another workshop's
+        // store, where it was made, a load to haul there too (D-266):
+        // before, a bar smelted stayed in the smelter's store, and the
+        // pick asked for of it was never made.
+        let store_loads: Vec<(u32, Spot, u32)> = workshops
+            .values()
+            .flat_map(|&(store, (x, y))| {
+                links
+                    .inside(store)
+                    .into_iter()
+                    .map(move |item| (item, (x, y, 0), store))
+            })
+            .filter_map(|(item, at, store)| {
+                let kind = catalogue.kind(item)?;
+                let (to, _) = asked_store(kind)?;
+                (to != store).then_some((item, at, kind))
+            })
+            .collect();
         let (made_by, suits) = (&book.made_by, &book.suits);
         let role_takes = &book.role_takes;
         let kept_for = |at: usize| kept[at];
@@ -2339,13 +2365,6 @@ fn mind<'a>(
                 regions.of(at).is_none_or(|region| beside.contains(&region))
             })
         };
-        // The levels reached with rock it may dig beside their floor, which
-        // a stair leads a miner to from another level (D-206).
-        let rock_on: BTreeSet<i32> = minable
-            .iter()
-            .filter(|(_, (_, beside))| !beside.is_empty())
-            .map(|(&z, _)| z)
-            .collect();
         // Thinking, each dwarf on its turn, every `think_every` ticks, or
         // as soon as it has not chosen (D-131).
         // A crowd thinks less often, each dwarf every so many ticks as
@@ -3061,7 +3080,7 @@ fn mind<'a>(
             let wanted = |kind: u32| worth_all.1.contains(&kind) || worth_mine.1.contains(&kind);
             // What it carries of its own that it has no use for now, to put
             // away (D-167): not its tool nor a tool at all, its purse, a
-            // pack, food, a key, a pastime, nor what it would wear; nor what
+            // pack, food, a key, its waterskin, a pastime, nor what it would wear; nor what
             // it would make its own pick or stool of (D-189), which it
             // would only make again once put away.
             let for_mine: BTreeSet<u32> = worth_mine
@@ -3081,6 +3100,8 @@ fn mind<'a>(
                     && containers.get(item).is_none()
                     && !catalogue.edible(item)
                     && reading.opens.get(item).is_none()
+                    // Nor what holds water for it, its waterskin (D-267).
+                    && waters.get(item).is_none()
                     && does(reading.pastime, kind).is_none()
                     && Some(item) != to_wear
                     && !for_mine.contains(&kind)
@@ -3268,6 +3289,24 @@ fn mind<'a>(
                             .any(|region| joined.contains(&(z, region)))
                     })
             };
+            // The nearest rock marked to dig on another level, beside floor
+            // the stairs join to where it is, and a tile of that floor to
+            // dig it from (D-268). A level with marked rock somewhere is not
+            // enough: rock walled off from the stair's floor drew miners
+            // down, and back up, without end.
+            let rock_elsewhere = |free: &dyn Fn(Spot) -> bool| {
+                to_dig
+                    .iter()
+                    .filter(|&&(x, y, z)| z != level && free((x, y, z)))
+                    .filter_map(|&(x, y, z)| {
+                        let floor = ground.get(&z)?;
+                        let stand = sides((x, y))
+                            .into_iter()
+                            .find(|&side| floor.grid.open(side) && by_stairs(side, z))?;
+                        Some((stand, z))
+                    })
+                    .min_by_key(|&((x, y), z)| (z.abs_diff(level), away((x, y)), x, y))
+            };
             // The stone blocks nobody owns lying where it can walk, for the
             // way it opens: those an opener before it put down (D-256).
             let lying_blocks: Vec<(u32, Spot)> = view
@@ -3344,10 +3383,7 @@ fn mind<'a>(
                     sensors::CAN_MINE,
                     so(!young
                         && (may_mine(level, here)
-                            || (stairs
-                                .iter()
-                                .any(|&(_, _, z)| z == level || z.saturating_add(1) == level)
-                                && rock_on.iter().any(|&z| z != level))
+                            || rock_elsewhere(&|_| true).is_some()
                             || (Some(slot) == opener && !planning)
                             || opens_way)),
                 ),
@@ -4524,6 +4560,7 @@ fn mind<'a>(
             };
             let haul: Vec<(u32, Spot, u32)> = loads
                 .iter()
+                .chain(&store_loads)
                 .filter(|_| weighed.open && worker.is_some())
                 .filter(|&&(item, _, _)| {
                     !haulers.iter().any(|&(other, held)| {
@@ -4545,16 +4582,33 @@ fn mind<'a>(
                     there_loads.push(load);
                 }
             }
+            // What a thing asked for aloud is made of first, then what
+            // work worth doing takes (D-182, D-266).
             let load_rank = |(item, (x, y, z), kind): (u32, Spot, u32)| {
-                choice::load_order(
-                    worth_all.1.contains(&kind),
-                    z.abs_diff(level),
-                    away((x, y)),
-                    item,
+                (
+                    asked_store(kind).is_none(),
+                    choice::load_order(
+                        worth_all.1.contains(&kind),
+                        z.abs_diff(level),
+                        away((x, y)),
+                        item,
+                    ),
                 )
             };
-            let here_loads = choice::first_few(here_loads, 3, load_rank);
-            let there_loads = choice::first_few(there_loads, 3, load_rank);
+            // While a thing asked for waits on a load, only such loads:
+            // ranked first, a nearer load would still score higher (D-266).
+            let asked_waits = here_loads
+                .iter()
+                .chain(&there_loads)
+                .any(|&(_, _, kind)| asked_store(kind).is_some());
+            let keep = |loads: Vec<(u32, Spot, u32)>| -> Vec<(u32, Spot, u32)> {
+                loads
+                    .into_iter()
+                    .filter(|&(_, _, kind)| !asked_waits || asked_store(kind).is_some())
+                    .collect()
+            };
+            let here_loads = choice::first_few(keep(here_loads), 3, load_rank);
+            let there_loads = choice::first_few(keep(there_loads), 3, load_rank);
             weighed.extend(here_loads.into_iter().map(|(item, (x, y, _), _)| {
                 let free = [(place_sensors::FREE, so(open_to_me((x, y))))];
                 place(places::LOADS, (x, y), false, item, &free)
@@ -4995,6 +5049,15 @@ fn mind<'a>(
                     // A load out of its own pack, taken where it stands
                     // (D-188).
                     target = on_level(here);
+                } else if let Some(&(_, (x, y, z), _)) = store_loads
+                    .iter()
+                    .find(|&&(load, ..)| load == item && errand.step == FETCH)
+                {
+                    // Out of another workshop's store (D-266).
+                    target = Destination {
+                        z,
+                        ..Destination::to(x, y)
+                    };
                 } else {
                     stop(&mut dwarf, &mut target, MINE);
                     errand = Errand::default();
@@ -5277,27 +5340,13 @@ fn mind<'a>(
                     let toward =
                         (Some(slot) == opener && planning && plan.open).then_some(plan.toward);
                     let (further, onward) = onward(&ways, level, toward, blocks_held);
-                    // With a plan, a stair toward the nearest level with
-                    // rock marked to dig, however many levels away
-                    // (D-150), beside floor to dig it from: toward rock
-                    // behind a hole, miners went up and down one stair
-                    // without end (D-261).
-                    let nearest_marked = to_dig
-                        .iter()
-                        .map(|&(_, _, z)| z)
-                        .filter(|&z| z != level && rock_on.contains(&z))
-                        .min_by_key(|&z| (z.abs_diff(level), z));
-                    let toward_marks = nearest_marked.and_then(|marked| {
-                        ways.iter()
-                            .copied()
-                            .find(|&(_, _, z)| (z > level) == (marked > level))
-                    });
+                    // Or straight to marked rock on another level that the
+                    // stairs lead to, a tile beside it, the walk finding the
+                    // way (D-268).
+                    let to_rock = rock_elsewhere(&|spot| !by_another(claims.get(&spot), slot))
+                        .filter(|_| way.is_none() && !opening_first);
                     // The opener, opening the way, goes only toward it.
-                    let way = if opening_first {
-                        onward
-                    } else {
-                        way.or(toward_marks)
-                    };
+                    let way = if opening_first { onward } else { way };
                     let opens = Some(slot) == opener
                         && if planning {
                             (plan.open && (plan.toward == below || plan.toward == above))
@@ -5305,7 +5354,12 @@ fn mind<'a>(
                         } else {
                             rock_left(below) || rock_left(above)
                         };
-                    if let Some((x, y, z)) = way {
+                    if let Some(((x, y), z)) = to_rock {
+                        target = Destination {
+                            z,
+                            ..Destination::to(x, y)
+                        };
+                    } else if let Some((x, y, z)) = way {
                         target = Destination {
                             z,
                             ..Destination::to(x, y)
@@ -5338,14 +5392,24 @@ fn mind<'a>(
                         };
                         // Nor, down, one that would part the floor, or
                         // that another stands on, until its stair is
-                        // built (D-255).
+                        // built (D-255); nor one beside rock marked to dig,
+                        // the way in to it (D-269).
                         let stood_on = |at: (i32, i32)| {
                             others.iter().any(|(&other, &there)| {
                                 there == at && other != slot && level_of(other) == level
                             })
                         };
-                        let to_channel =
-                            |at| spare(at) && !parts(at, |tile| grid.open(tile)) && !stood_on(at);
+                        let leads_to_marks = |at: (i32, i32)| {
+                            sides(at)
+                                .into_iter()
+                                .any(|(x, y)| to_dig.contains(&(x, y, level)))
+                        };
+                        let to_channel = |at| {
+                            spare(at)
+                                && !parts(at, |tile| grid.open(tile))
+                                && !stood_on(at)
+                                && !leads_to_marks(at)
+                        };
                         // Its makings: two blocks a stair, and two more for a
                         // stool to stand on going up, fetched from the
                         // mason's store.

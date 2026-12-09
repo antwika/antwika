@@ -731,6 +731,33 @@ fn a_dwarf_with_a_full_pack_takes_a_load_out_of_it_to_the_store_that_takes_it() 
 }
 
 #[test]
+fn bars_for_a_pick_asked_for_aloud_are_hauled_out_of_another_store() {
+    // The cave mined out, the plan in force with nothing marked: the two
+    // miners have nothing to dig. The second's pick is worn through.
+    // Three copper bars lie in the carpenter's bench's store, where they
+    // were left, and a handle in the anvil's: it asks aloud for a copper
+    // pick, the bars are hauled to the anvil, and the pick made (D-266).
+    // Before, nothing went from one store to another.
+    let scene = Scene::new("pick-want")
+        .work_dig(0, |_| true)
+        .wear_worn("pick-1", 1199)
+        .work_stack("bars", "copper-bar", 3, "workshop-12")
+        .work_stack("handle", "tool-handle", 1, "workshop-1");
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let (anvil, bars) = (scene.slot("workshop-1"), scene.slot("bars"));
+    let (world, made) = scene.play_until(3000, |world| work_count(world, "copper-pick").0 > 0);
+    assert!(
+        made,
+        "bars in {:?}, anvil {anvil}",
+        value(&world, "Attached", bars)
+    );
+}
+
+#[test]
 fn stone_for_a_pick_asked_for_aloud_is_hauled_to_the_bench_that_makes_it() {
     // The second miner's pick is worn through and its pack full. A haft
     // is in the carpenter's bench, and two stones lie in the cave, which
@@ -1278,6 +1305,39 @@ fn the_opener_opens_no_way_down_that_parts_the_floor() {
 }
 
 #[test]
+fn the_opener_opens_no_way_down_beside_rock_marked_to_dig() {
+    // As above, the corridor a tile longer, and rock marked to dig beside
+    // its end: a way down there would leave a hole as the only way in to
+    // the rock (D-269). It opens it elsewhere. Before, in iteration 33's
+    // run, a corridor marked on level 24 began beside a hole so dug, and
+    // nobody could dig it.
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, 2, true)
+        .work_dig(1, |(x, y)| x == 16 && (11..=14).contains(&y))
+        .work_stair((16, 11))
+        .work_on_level("dwarf-0", 1)
+        .work_stack("blocks", "stone-block", 2, "backpack-0")
+        .work_add(
+            r#"(id: "dig-rock", at: (17, 14), components: {"Mark": {"kind": Int(0), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0), "z": Int(1)}}),"#,
+        );
+    let scene = Scene(scene.0.replacen(
+        r#""Plan": {}"#,
+        r#""Plan": {"active": Bool(true), "open": Bool(true), "toward": Int(2)}"#,
+        1,
+    ));
+    let world = scene.play_with(2400, &["tasks", "think", "dig", "walk", "place", "grasp"]);
+    let below: Vec<(u32, u32)> = values(&world, "Stair")
+        .iter()
+        .map(|&(stair, _)| value(&world, "Tile", stair).unwrap())
+        .filter(|tile| tile[2] == 1)
+        .map(|tile| (tile[0], tile[1]))
+        .collect();
+    assert_eq!(below.len(), 1, "a way down: {below:?}");
+    assert_ne!(below, vec![(16, 14)], "not beside the marked rock");
+}
+
+#[test]
 fn a_miner_in_a_pocket_with_no_rock_it_may_dig_on_any_level_reached_does_not_mine() {
     // The second miner, not the opener, in the pocket at the foot of a
     // stair down from the cave, the plan in force and the rock marked to
@@ -1362,6 +1422,61 @@ fn a_miner_between_rock_shut_in_and_rock_to_dig_goes_to_the_one_it_can_dig() {
     assert_eq!(
         value(&world, "Walker", scene.slot("dwarf-1")).unwrap()[6],
         4
+    );
+}
+
+#[test]
+fn a_miner_goes_below_only_to_rock_the_stairs_lead_to() {
+    // The cave mined out, the plan in force. Below it, a corridor at the
+    // foot of a stair, and apart from it, walled off, a pocket of floor
+    // beside rock marked to dig. With no stair into the pocket, the miner
+    // stays above, and does not take up mining (D-268); with one, it goes
+    // down there, beside the rock.
+    // Before, rock marked anywhere on the level drew it down the first
+    // stair, and back up from the corridor, without end.
+    let (corridor, pocket, rock) = ([(16, 12), (17, 12)], [(24, 12), (25, 12)], (26, 12));
+    let mark = format!(
+        r#"(id: "dig-rock", at: ({}, {}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#,
+        rock.0, rock.1
+    );
+    let scene = |pocket_stair: bool| {
+        let scene = Scene::new("work-pocket")
+            .work_dig(0, |_| true)
+            .work_level(1, 2, true)
+            .work_dig(1, move |at| corridor.contains(&at) || pocket.contains(&at))
+            .work_stair(corridor[0])
+            .work_add(&mark);
+        let scene = if pocket_stair {
+            scene.work_add(&format!(
+                r#"(id: "stair-pocket", at: ({}, {}), components: {{"Stair": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                pocket[0].0, pocket[0].1
+            ))
+        } else {
+            scene
+        };
+        Scene(
+            scene
+                .0
+                .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+        )
+    };
+    // Its level, whether it is in the pocket, and whether it is mining.
+    let below = |scene: &Scene| {
+        let miner = scene.slot("dwarf-1");
+        let world = scene.play_with(600, &["tasks", "think", "walk", "place", "grasp"]);
+        let walker = value(&world, "Walker", miner).unwrap();
+        let mining = value(&world, "Mind", miner).unwrap()[0] == 0;
+        (walker[6], walker[0] as i32 >= pocket[0].0, mining)
+    };
+    assert_eq!(
+        below(&scene(false)),
+        (0, false, false),
+        "no way to the rock: above, at other work"
+    );
+    assert_eq!(
+        below(&scene(true)),
+        (1, true, true),
+        "down by the pocket's stair"
     );
 }
 

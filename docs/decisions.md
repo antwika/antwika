@@ -6410,6 +6410,89 @@ simulated.
   apart, it sets the load down and takes it up again once they are
   close.
 
+### D-266 What a thing asked for is made of is fetched out of other stores
+
+- **Date:** 2026-12-09
+- **Decision:**
+  - **What is asked for** is what a dwarf was heard asking for lately,
+    or what its `Barter` says it would trade for now, which it says only
+    now and then. Before, the hauling rules of D-254 read only the first,
+    which is empty between sayings.
+  - **Loads out of stores.** A thing such a want is made of, lying in a
+    workshop's store other than the one making it, is a load to haul
+    there, fetched out of that store.
+  - **First.** Loads a thing asked for is made of rank first, and while
+    any waits, a hauler weighs only such loads: ranked first, a nearer
+    load still scored higher.
+- **Why:** In iteration 29's run every pickless miner asked for a copper
+  pick from about the 54,000th tick: three bars and a handle at the
+  anvil. Two bars lay in the anvil's store, the third in the smelter's,
+  where it was made, and nothing moves a thing from one store to
+  another. No pick was made, and the miners dug bare-handed.
+- **Consequence:**
+  `scenes::work::bars_for_a_pick_asked_for_aloud_are_hauled_out_of_another_store`
+  (A/B: no pick). Played on from that run's 54,000th tick, 417 tiles by
+  the 108,000th against 320.
+
+### D-267 A dwarf keeps its waterskin out of its chest
+
+- **Date:** 2026-12-09
+- **Decision:** Nothing that holds water for a dwarf, its waterskin, is a
+  keepsake to put away in its chest (D-167).
+- **Why:** At the 189,000th tick of iteration 31's run three of eight
+  dwarves carried no waterskin: their own lay in their chests on the
+  surface, one nearly full. Each newcomer arrives with a skin it owns,
+  and with chests now for all (D-259) it put the skin away as a thing of
+  no use. Over 4,500 ticks the dwarves on level 24 were "drinking (on the
+  way)" in 160 of 600 looks, and mining in 25.
+- **Consequence:**
+  `scenes::chest::a_dwarf_keeps_its_own_waterskin_out_of_its_chest`
+  (A/B: the skin goes into the chest). A skin already put away stays
+  there: a dwarf does not fetch from its chest what it put away (D-189).
+
+### D-268 A miner goes to marked rock the stairs lead to, or not at all
+
+- **Date:** 2026-12-09
+- **Decision:** A miner with no rock to dig on its level goes straight
+  to the nearest rock marked to dig on another level that has a tile of
+  floor beside it that the stairs join to where the miner is, the walk
+  finding the way; claimed rock is left to its claimer. Mining is open to
+  it (`can_mine`) only while there is such rock, on its level or
+  another. It replaces going toward the nearest level with marked rock
+  anywhere on it (D-150, D-206, D-261).
+- **Why:** In iteration 32's run 149 of 600 looks from the 189,000th tick
+  were "mining (on the way)". Bjarki went up and down the stair at
+  (2, 6) between levels 18 and 19 for 3,000 ticks: the rock marked on
+  level 19 lay beside floor, but floor walled off from the stair's
+  corridor, so level 19 counted as having rock to dig, and from the
+  corridor none could be reached.
+- **Consequence:**
+  `scenes::work::a_miner_goes_below_only_to_rock_the_stairs_lead_to`
+  (A/B: with rock beside any floor, it stands above mining rock it cannot
+  reach). Played on from that tick, "mining (on the way)" fell from 149
+  looks to 69, and mean mood at the end was 848 against 613. Rock no
+  stair leads to is left alone; whether the plan ever opens a way to it
+  is not known.
+
+### D-269 No way down is dug beside rock marked to dig
+
+- **Date:** 2026-12-09
+- **Decision:** The opener channels a floor for a way down only where no
+  rock marked to dig lies beside it: that tile is the way in to the rock
+  (as D-255 keeps it from parting the floor).
+- **Why:** In iteration 33's run mining stopped from the 171,000th tick
+  with 18 tiles marked on level 24, in a corridor from (10, 10). At the
+  162,000th tick (10, 11) beside it was rock; at the 189,000th it was a
+  hole to level 25 with no stair, the way down's stair built beside it at
+  (10, 12), and the corridor's only way in. That the corridor was marked
+  from (10, 11) as floor and the hole dug after is inferred, not seen.
+  The plan counts rock it marked as reached, so it kept the marks; the
+  miners judged them out of reach (D-268), and unwound.
+- **Consequence:**
+  `scenes::work::the_opener_opens_no_way_down_beside_rock_marked_to_dig`
+  (A/B: it digs down beside the rock). A corridor already cut off so is
+  not mended: a hole never given its stair stays (iteration 34's notes).
+
 ## Open questions
 
 - **The license** (D-33).

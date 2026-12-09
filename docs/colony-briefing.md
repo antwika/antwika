@@ -6,28 +6,29 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 29 (the owner's three asks)", `final`, D-265.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter29/final/`
+- **Run:** "Iteration 35 (a way down beside marked rock)", `final`, D-269.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter35/final/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Iterations
   19 on are in `iter19/` on beside it; 14 to 18 in
   `/tmp/claude-1000/s/969177020556/scratchpad/iterations/`. The
   scratchpad may be cleared; if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mood 418 / -500; 499 tiles,
-  deepest level 15; 24 workshops; 7 rooms; wages 78; 6 picks carried; 71
-  kinds made; 1 theft.
+- **Score at two hours:** 8 alive, 0 dead; mood 749 / 385; 686 tiles,
+  deepest level 28; 23 workshops; 7 rooms; wages 67; 6 picks carried; 76
+  kinds made; 26 thefts.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Bars made at one workshop and needed at another never move, so no
-   copper pick is made and miners dig bare-handed (iteration 30).
-2. The dead still claim rock, and miners go up and down for it.
-3. A hauler does not wait for its helper with a load that needs help.
-4. A hole never given its stair shuts off the rock behind it.
-5. The carpenter's bench saws logs without end.
-6. Older: no water cask has gone down, sweat by load, the key handover's
-   teleport (D-194), bedrooms and the stockpile not placed by the maps.
+1. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor: they can disagree about what a stair
+   leads to.
+2. A hole dug and never given its stair stays for good.
+3. A stair's end is not counted as a place to dig from (D-268).
+4. Thefts come and go; the dead still claim rock; haulers do not wait for
+   their helpers.
+5. Older: no water cask has gone down, the carpenter's bench saws logs
+   without end, bedrooms and the stockpile not placed by the maps.
 
 ## How the colony works, in brief
 
@@ -45,7 +46,8 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   bears (`lifts`, D-252); `grasp` refuses the rest, every tick.
 - **Hauling:** a load goes to the workshop making what is asked for
   aloud of it while short, else the first that takes it (D-254); only
-  loads a dwarf can walk to, by stairs (D-255).
+  loads a dwarf can walk to, by stairs (D-255); out of another store too,
+  and before all else while asked for (D-266).
 - **The opener** is the first miner, or else architect, with room in its
   pack for a stair's blocks (D-257). It takes blocks lying about (D-256),
   and digs down where that parts no floor (D-255).
@@ -55,6 +57,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   does not stack moves whole (D-263).
 - **Justice:** a judge seen stealing is voted out by those who care more
   than they are fond of it, and tried by the next (D-264).
+- **Mining elsewhere:** a miner with no rock on its level goes to marked
+  rock the stairs lead to, or takes no mining (D-268); no way down is dug
+  beside marked rock (D-269).
 - **Places:** a rule targets a place set (`data/minds/places.ron`);
   some sets `climb` (looked for wherever on another level the stairs
   lead, each a climb away: beds and water, D-224, D-249).
