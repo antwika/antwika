@@ -29,7 +29,8 @@ toolchain, `cargo-llvm-cov` and the matching `wasm-bindgen-cli`
 (`.devcontainer/post-create.sh`); builds and the cargo registry live in
 volumes. `.vscode/tasks.json` has the commands below as tasks (Terminal
 > Run Task): the checks, tests, the colony's worlds and viewer, the web
-build served on the forwarded port 8080, and the desktop app, which
+build served on a port it asks for, 8080 by default and forwarded, and
+the desktop app, which
 needs a display. `.vscode/launch.json` debugs the viewer, the scene
 tests and the desktop app with CodeLLDB.
 
@@ -40,7 +41,7 @@ tests and the desktop app with CodeLLDB.
 | --- | --- |
 | `cargo xtask plugins [--release] [--windows]` | Builds every plugin, the engine and the composition into `target/<profile>/plugins/` |
 | `cargo xtask web [--release]` | Builds the web app into `target/web/` |
-| `cargo xtask serve` | Serves `target/web/` on <http://localhost:8080> |
+| `cargo xtask serve [--port N]` | Serves `target/web/` on <http://localhost:8080>, or on port N |
 | `cargo xtask check-boundaries` | Crates use only what `boundaries.ron` allows |
 | `cargo xtask check-floats` | State crates hold no floats |
 | `cargo xtask check-art` | The art lints and its tests pass; every atlas is as `scripts/tileset.py` draws it (D-241) |
@@ -184,6 +185,7 @@ cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 ```sh
 cargo xtask web --release
 cargo xtask serve        # http://localhost:8080
+cargo xtask serve --port 9000   # or another port
 ```
 
 The page runs the grid of clocks with the plugins linked in and the

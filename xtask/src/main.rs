@@ -10,7 +10,7 @@ const USAGE: &str = "usage: cargo xtask <task>
 
   plugins [--release] [--windows]   build the plugins into target/<profile>/plugins/
   web [--release]                   build the web app into target/web/
-  serve                             serve target/web/ on http://localhost:8080
+  serve [--port N]                  serve target/web/ on http://localhost:N, 8080 if not given
   check-boundaries                  crates use only what boundaries.ron allows
   check-floats                      state crates hold no floats
   check-art                         the art lints, its tests pass, the atlases are drawn
@@ -192,9 +192,9 @@ fn build_web(release: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn serve_web() -> Result<(), String> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:8080").map_err(|e| e.to_string())?;
-    eprintln!("serving target/web/ on http://localhost:8080");
+fn serve_web(port: u16) -> Result<(), String> {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
+    eprintln!("serving target/web/ on http://localhost:{port}");
     for stream in listener.incoming().flatten() {
         let mut stream = stream;
         let mut line = String::new();
@@ -270,7 +270,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("plugins") => build_plugins(flag("--release"), flag("--windows")),
         Some("web") => build_web(flag("--release")),
-        Some("serve") => serve_web(),
+        Some("serve") => serve::port(&args).and_then(serve_web),
         Some("check-boundaries") => check_boundaries(),
         Some("check-floats") => check_floats(),
         Some("check-art") => check_art(),

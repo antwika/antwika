@@ -140,9 +140,9 @@
     },
     {
       "label": "web: build and serve",
-      "detail": "On http://localhost:8080, forwarded from the container; add #colony, #pong and so on",
+      "detail": "On http://localhost:<port>, 8080 unless another is chosen, forwarded from the container; add #colony, #pong and so on",
       "type": "shell",
-      "command": "cargo xtask serve",
+      "command": "cargo xtask serve --port ${input:port}",
       "dependsOn": ["web: build"],
       "isBackground": true,
       "problemMatcher": {
@@ -185,6 +185,12 @@
       "id": "testFilter",
       "type": "promptString",
       "description": "Test name, or part of one"
+    },
+    {
+      "id": "port",
+      "type": "promptString",
+      "description": "Port to serve the web app on",
+      "default": "8080"
     },
     {
       "id": "sceneName",
