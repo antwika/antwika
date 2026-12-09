@@ -195,27 +195,53 @@ fn build_web(release: bool) -> Result<(), String> {
 fn serve_web(port: u16) -> Result<(), String> {
     let listener = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
     eprintln!("serving target/web/ on http://localhost:{port}");
+    // Each connection on its own thread: a browser asks for the page, the
+    // script and the wasm side by side, and the wasm is large.
     for stream in listener.incoming().flatten() {
-        let mut stream = stream;
-        let mut line = String::new();
-        let _ = BufReader::new(&stream).read_line(&mut line);
-        let file = serve::requested(&line).map(|path| root().join("target/web").join(path));
-        let response = match file.and_then(|path| Some((std::fs::read(&path).ok()?, path))) {
-            Some((body, path)) => {
-                let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    serve::content_type(&path.to_string_lossy()),
-                    body.len()
-                );
-                [header.into_bytes(), body].concat()
-            }
-            None => {
-                b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
-            }
-        };
-        let _ = stream.write_all(&response);
+        std::thread::spawn(move || respond(stream));
     }
     Ok(())
+}
+
+/// Answers one request on `stream`. The whole request head is read first,
+/// and after the answer the stream is closed gently: closed with request
+/// bytes still unread, the connection is reset and the browser loses the
+/// end of the answer (`ERR_CONTENT_LENGTH_MISMATCH`), as when a forwarder
+/// passes the request line and the headers on apart.
+fn respond(stream: std::net::TcpStream) {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    let mut reader = BufReader::new(&stream);
+    let mut line = String::new();
+    let _ = reader.read_line(&mut line);
+    let mut header = String::new();
+    while reader.read_line(&mut header).is_ok_and(|read| read > 0) && header.trim() != "" {
+        header.clear();
+    }
+    let file = serve::requested(&line).map(|path| root().join("target/web").join(path));
+    let response = match file.and_then(|path| Some((std::fs::read(&path).ok()?, path))) {
+        Some((body, path)) => {
+            let header = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                serve::content_type(&path.to_string_lossy()),
+                body.len()
+            );
+            [header.into_bytes(), body].concat()
+        }
+        None => {
+            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_vec()
+        }
+    };
+    let mut writer = &stream;
+    if writer
+        .write_all(&response)
+        .and_then(|()| writer.flush())
+        .is_ok()
+    {
+        // Done sending; what the client still sends is read and dropped
+        // until it closes, so that nothing is left unread.
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        let _ = std::io::copy(&mut reader, &mut std::io::sink());
+    }
 }
 
 /// The art and the atlases drawn from it (D-241): the art's lint, warnings
