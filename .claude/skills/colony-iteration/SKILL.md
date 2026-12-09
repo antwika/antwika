@@ -119,7 +119,8 @@ PATTERN`: the loop's own command line matches, so it never ends. To wait
 for a background command, let its completion notify you, or wait on the
 file it writes last.
 
-Commands: `go N` (30 ticks a second, 1800 a minute, 216000 two hours),
+Commands: `go N` (20 ticks a second since D-271, 1200 a minute; the scored
+run is 216000 ticks, called two hours from when it was 30 a second),
 `time`, `dwarves`, `dwarf NAME`, `map [Z [X Y W H]]`, `tile X Y [Z]`,
 `rooms`, `colony`, `crimes`, `find KIND` (each thing's slot, where it
 is, and its water), `made` (the kinds recipes make that there are now),

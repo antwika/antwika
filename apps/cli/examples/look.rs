@@ -2,7 +2,7 @@
 //! holds the colony's world and answers commands read a line at a time,
 //! each answer ended by a line `»`.
 //!
-//! go N            play N ticks (30 a second), and say what changed, slips
+//! go N            play N ticks (20 a second, D-271), and say what changed, slips
 //!                 too (D-217)
 //! time            the tick and the time of play
 //! dwarves         each dwarf: where, at what, how it fares
@@ -1799,6 +1799,9 @@ fn main() {
         &mut antwika_cli::host(),
     )
     .expect("the colony composes");
+    // Ticks a second, as the colony plays to be watched (D-271): the
+    // time of play the viewer tells is at that rate.
+    let per_second = u64::from(instance.composition.ticks_per_second.max(1));
     let schedule = instance.schedule;
     let mut world = instance.world;
     let words = Words::load();
@@ -1860,8 +1863,8 @@ fn main() {
                     .fold(deepest, i32::max);
                 let mut out = format!(
                     "tick {tick} ({}m{:02}s of play)\n",
-                    tick / 1800,
-                    tick / 30 % 60
+                    tick / per_second / 60,
+                    tick / per_second % 60
                 );
                 if slips.count > slipped_before {
                     out.push_str(&format!(
@@ -1883,8 +1886,8 @@ fn main() {
             }
             "time" => format!(
                 "tick {tick} ({}m{:02}s of play)\n",
-                tick / 1800,
-                tick / 30 % 60
+                tick / per_second / 60,
+                tick / per_second % 60
             ),
             // Plays N ticks timing each system, and lists where the time
             // went, most first: what to speed up (the skill's pace).

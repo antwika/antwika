@@ -1,6 +1,7 @@
 # The interface (D-243): faces, speech bubbles, the heart of a fond
 # dwarf and the plan's marks. Flat, not oblique, for reading at a
-# glance, but in the palette's colours, outlined in ink. A face sits in
+# glance, but in the palette's colours, outlined in ink. Doors' marks
+# are wood, walls' iron and supplies' emerald (D-270). A face sits in
 # the top right corner of its dwarf's tile, a heart in the top left, a
 # bubble above. The marks are a bracket in each corner over a faint
 # tint of their colour, so that a marked area reads as one over grass,
@@ -30,3 +31,6 @@ mark-bed 1 2
 mark-site 2 2
 mark-pile 3 2
 mark-well 4 2
+mark-door 5 2
+mark-wall 0 3
+mark-supply 1 3

@@ -6493,6 +6493,33 @@ simulated.
   (A/B: it digs down beside the rock). A corridor already cut off so is
   not mended: a hole never given its stair stays (iteration 34's notes).
 
+### D-270 Doors, walls and supplies have marks of their own
+
+- **Date:** 2026-12-09
+- **Decision:** The plan's door, wall and supply marks each have a name
+  and a tile of their own (`mark-door`, `mark-wall`, `mark-supply` in
+  `interface.png`: wood, iron and emerald brackets), as the five before
+  them do, in the order of the code's numbers.
+- **Why:** The owner saw "a well's place" in many bedrooms' doorways.
+  The appearance named only the first five kinds of mark; for kinds 5 to
+  7 the sheet falls back to the last name, the well's, and so did the
+  tile. The marks were doors all along.
+- **Consequence:** Nothing the dwarves do changes. A kind of mark added
+  later needs its name and tile here too.
+
+### D-271 The colony plays at twenty ticks a second
+
+- **Decision:** The colony composition plays 20 ticks a second, a third
+  of the other games' 60, down from 30 (D-155). The viewer `look` tells
+  the time of play at the composition's rate.
+- **Why:** The owner, watching the dwarves, found it too fast to take in
+  what happened before it had passed, and chose a lower tick rate over
+  slower tasks and needs, which would change the colony's balance.
+- **Consequence:** Only the pace of watching changes: the simulation, its
+  settings and every test count ticks, as before. The scored run is
+  still 216,000 ticks, now three hours of play to watch; the speed keys
+  still play it faster.
+
 ## Open questions
 
 - **The license** (D-33).
