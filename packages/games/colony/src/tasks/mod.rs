@@ -1317,18 +1317,25 @@ fn mind<'a>(
                             kept_regions.insert(z, std::sync::Arc::new(level.grid.regions()));
                             kept_ground.insert(z, std::sync::Arc::new(level));
                         }
+                        // Every level is kept or built, so the three hold the
+                        // same levels, in the same order.
+                        debug_assert!(kept_ground.keys().eq(made_of.keys()));
+                        debug_assert!(kept_regions.keys().eq(made_of.keys()));
                         GROUNDS.with(lineage, |kept| {
                             kept.levels = std::mem::take(&mut made_of)
                                 .into_iter()
-                                .filter_map(|(z, made_of)| {
-                                    Some((
+                                .zip(kept_ground.values().zip(kept_regions.values()))
+                                .map(|((z, made_of), (ground, regions))| {
+                                    let ground = std::sync::Arc::clone(ground);
+                                    let regions = std::sync::Arc::clone(regions);
+                                    (
                                         z,
                                         KeptLevel {
                                             made_of,
-                                            ground: std::sync::Arc::clone(kept_ground.get(&z)?),
-                                            regions: std::sync::Arc::clone(kept_regions.get(&z)?),
+                                            ground,
+                                            regions,
                                         },
-                                    ))
+                                    )
                                 })
                                 .collect();
                         });
