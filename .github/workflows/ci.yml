@@ -45,7 +45,8 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@v2
       # Golden hashes must match Linux (R-03); GPU tests use WARP.
-      - run: cargo test --workspace
+      # On past a failing test binary, so that one run shows every failure.
+      - run: cargo test --workspace --no-fail-fast
 
   wasm:
     name: Build the web app

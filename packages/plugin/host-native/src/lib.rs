@@ -96,6 +96,8 @@ impl NativeHost {
         let library = unsafe { libloading::Library::new(&copy) }
             .map_err(|error| invalid(error.to_string()))?;
         // The copy is mapped now; removing the file leaves it loaded.
+        // Windows refuses to remove a loaded library's file, so there the
+        // copy stays until the library is unloaded.
         let _ = std::fs::remove_file(&copy);
         // SAFETY: every entry symbol is a function without arguments
         // returning a pointer to a static table.

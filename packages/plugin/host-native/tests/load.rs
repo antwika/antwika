@@ -49,7 +49,10 @@ fn loads_a_plugin_and_runs_its_kernel() {
     system.run_cpu(&input, &mut output).unwrap();
     assert_eq!(values, [42, 42]);
     // The copy was removed once mapped; loading again makes a new one.
-    assert_eq!(std::fs::read_dir(copies.path()).unwrap().count(), 0);
+    // Windows keeps a loaded library's file: its copy stays until the
+    // library is unloaded.
+    let left = std::fs::read_dir(copies.path()).unwrap().count();
+    assert_eq!(left, usize::from(cfg!(windows)));
     assert!(host.load("fixture", &BTreeMap::new()).is_ok());
 }
 
