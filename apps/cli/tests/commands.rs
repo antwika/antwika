@@ -170,7 +170,9 @@ fn names_what_failed() {
     assert_eq!(CliError("x".into()).to_string(), "x");
 
     // NAND placed on the GPU, with no GPU adapter in this app.
-    let game = std::fs::canonicalize("../../packages/games/logic-gates").unwrap();
+    // Absolute, not canonical: Windows' canonical `\\?\` paths take no `/`,
+    // which the composition's own paths are joined with.
+    let game = std::path::absolute("../../packages/games/logic-gates").unwrap();
     let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
         .unwrap()
         // Backslashes escaped, as a RON string needs a Windows path's.
