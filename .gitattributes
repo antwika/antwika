@@ -1,0 +1,3 @@
+# The ABI's frozen layout is compared byte for byte (layout.rs); keep it
+# LF on every checkout, Windows' included.
+packages/plugin/abi/layout.txt text eol=lf
