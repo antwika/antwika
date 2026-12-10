@@ -6,3 +6,4 @@ pub mod coverage;
 pub mod floats;
 pub mod plugins;
 pub mod serve;
+pub mod wiki;

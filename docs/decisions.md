@@ -6520,6 +6520,47 @@ simulated.
   still 216,000 ticks, now three hours of play to watch; the speed keys
   still play it faster.
 
+### D-272 The colony's wiki is made from its data
+
+- **Date:** 2026-12-10
+- **Decision:** `cargo xtask wiki` makes a static site of the colony's
+  content into `target/wiki/`: a page for every kind of thing, workshop,
+  role and creature, and one for the strata, each drawn by its tile of
+  the atlas. It reads `data/content`, `data/creatures`,
+  `appearance.ron` and the tileset, and writes nothing by hand. Every
+  field of an entry shows, in words where the wiki knows it, by its own
+  name where it does not. A name of a kind, workshop or role links to its
+  page. The comment above an entry is its description, and a
+  `// ---- Heading ----` its section. A sprite is the atlas itself, cut by
+  CSS at the cell the appearance gives the thing (a tile drawn alike
+  with another at that one's cell, D-243), so no image is drawn twice.
+- **Why:** The owner wanted a wiki of the items, recipes and creatures,
+  generated automatically from the data and showing each thing's sprite.
+  Made from the data the game is made from, it cannot fall out of step
+  with the data.
+- **Consequence:** Each entry of a list of content stays on a line of its
+  own, as all are: the wiki finds an entry's comment by its line, and
+  fails if the count of entries and of lines differ. Its tests run on the
+  colony's real data, so a kind without a tile, or a link to no page,
+  fails them.
+
+### D-273 The web app and the wiki are published on GitHub Pages
+
+- **Date:** 2026-12-10
+- **Decision:** A workflow builds the web app for release and the
+  colony's wiki (D-272) on every push to `main`, and publishes them as one
+  site on GitHub Pages: the app at its root, the wiki under `wiki/`.
+  `cargo xtask pages` builds the same site into `target/pages/`. Its
+  `wasm-bindgen-cli` is the version of the crate in `Cargo.lock`, as the
+  dev container's is.
+- **Why:** The owner wanted the apps and the wiki on GitHub Pages. Of the
+  apps, only the web app runs in a browser; the desktop app, the CLI and
+  the inspector are programs to download and run, not pages.
+- **Consequence:** Pages is set to publish from GitHub Actions, once, in
+  the repository's settings. The app fetches its files relative to its
+  page, so it runs under the site's path; the wiki's links are relative
+  too. The site is rebuilt whole each time, so it is always as `main` is.
+
 ## Open questions
 
 - **The license** (D-33).
