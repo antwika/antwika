@@ -250,7 +250,11 @@ fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
     let game = std::fs::canonicalize("../../packages/games/logic-gates").unwrap();
     let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
         .unwrap()
-        .replace("../data", &game.join("data").to_string_lossy())
+        // Backslashes escaped, as a RON string needs a Windows path's.
+        .replace(
+            "../data",
+            &game.join("data").to_string_lossy().replace('\\', "\\\\"),
+        )
         .replace(
             "(name: \"nand\", run_on: Cpu",
             "(name: \"nand\", run_on: Gpu",
