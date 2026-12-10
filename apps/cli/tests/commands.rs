@@ -173,7 +173,11 @@ fn names_what_failed() {
     let game = std::fs::canonicalize("../../packages/games/logic-gates").unwrap();
     let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
         .unwrap()
-        .replace("../data", &game.join("data").to_string_lossy())
+        // Backslashes escaped, as a RON string needs a Windows path's.
+        .replace(
+            "../data",
+            &game.join("data").to_string_lossy().replace('\\', "\\\\"),
+        )
         .replace(
             "(name: \"nand\", run_on: Cpu",
             "(name: \"nand\", run_on: Gpu",
