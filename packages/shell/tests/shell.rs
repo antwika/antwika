@@ -247,7 +247,9 @@ fn reports_what_could_not_be_done_and_keeps_running() {
 fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
     let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
-    let game = std::fs::canonicalize("../../packages/games/logic-gates").unwrap();
+    // Absolute, not canonical: Windows' canonical `\\?\` paths take no `/`,
+    // which the composition's own paths are joined with.
+    let game = std::path::absolute("../../packages/games/logic-gates").unwrap();
     let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
         .unwrap()
         // Backslashes escaped, as a RON string needs a Windows path's.
