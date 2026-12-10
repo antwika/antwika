@@ -241,8 +241,11 @@ cargo xtask wiki         # then open target/wiki/index.html
 A static site of the colony's content, made from its data and nothing
 else (D-272): a page for every kind of thing, workshop, role and
 creature, and one for the rock's strata, each thing drawn by its sprite
-from the colony's atlas. A thing's page lists all of its fields; how it is
-made, what it is made into, how it is taken apart, and what it is left
+from the colony's atlas. A thing's page opens with what it is for, in
+sentences put together from the relations the data holds: how it comes
+about, what it does, what it ends up in through recipe after recipe and
+what it is made of in the end (D-274). It lists all of its fields; how it
+is made, what it is made into, how it is taken apart, and what it is left
 from; where it is found in the rock; and what names it. Every name of a
 kind, workshop or role links to its page. The index has a search box.
 
