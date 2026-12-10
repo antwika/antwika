@@ -101,6 +101,9 @@ const FIRST: &str = "The first catalogue";
 
 /// What a field is called on a page, in the order the fields are listed;
 /// fields not here follow, by their own names.
+/// The kind the `blocks` of workshops and builds count: stone blocks.
+const BLOCKS: &str = "stone-block";
+
 const LABELS: &[(&str, &str)] = &[
     ("label", "Called"),
     ("role", "Role"),
@@ -165,6 +168,20 @@ struct Craft {
     gives: Vec<(String, i64)>,
     work: i64,
     note: String,
+}
+
+/// A kind and a count of it, as a recipe takes or gives them.
+type Amount = (String, i64);
+
+impl Craft {
+    /// What it takes and what it gives; or, not `forward`, the other way.
+    fn way(&self, forward: bool) -> (&[Amount], &[Amount]) {
+        if forward {
+            (&self.takes, &self.gives)
+        } else {
+            (&self.gives, &self.takes)
+        }
+    }
 }
 
 struct Stratum {
@@ -397,7 +414,11 @@ impl Wiki {
     fn amount(&self, kind: &str, count: i64) -> String {
         match count {
             1 => self.link(kind),
-            _ => format!("{count} × {}", self.link(kind)),
+            // On one line, the count with what it counts.
+            _ => format!(
+                r#"<span class="amount">{count} × {}</span>"#,
+                self.link(kind)
+            ),
         }
     }
 
@@ -412,7 +433,7 @@ impl Wiki {
         let yes = |place: usize| matches!(items.get(place), Some(Value::Bool(true)));
         match key {
             "weight" => format!("{shown} g"),
-            "worth" => format!("{shown} coins"),
+            "worth" => coins(&shown),
             "digs" => format!("{shown}, to a plain pick's 100"),
             "rots" => format!("a point every {shown} ticks"),
             "lasts" => format!("{shown} ticks of work"),
@@ -493,8 +514,14 @@ impl Wiki {
                     let shown: Vec<String> = list.iter().map(|(k, n)| self.amount(k, *n)).collect();
                     shown.join("<br>")
                 };
+                // Each cell labelled, for the narrow screen, where a row
+                // is a card of labelled lines.
                 format!(
-                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    "<tr><td data-label=\"Takes\"><div>{}</div></td>\
+                     <td data-label=\"Gives\"><div>{}</div></td>\
+                     <td data-label=\"At\"><div>{}</div></td>\
+                     <td data-label=\"By\"><div>{}</div></td>\
+                     <td data-label=\"Ticks\"><div>{}</div></td><td class=\"why\">{}</td></tr>",
                     amounts(&craft.takes),
                     amounts(&craft.gives),
                     self.link(&craft.at),
@@ -508,8 +535,8 @@ impl Wiki {
             return String::new();
         }
         format!(
-            "<h2>{title}</h2><table class=\"crafts\"><tr><th>Takes</th><th>Gives</th><th>At</th>\
-             <th>By</th><th>Ticks</th><th></th></tr>{rows}</table>"
+            "<h2>{title}</h2><table class=\"crafts\"><thead><tr><th>Takes</th><th>Gives</th>\
+             <th>At</th><th>By</th><th>Ticks</th><th></th></tr></thead><tbody>{rows}</tbody></table>"
         )
     }
 
@@ -517,6 +544,8 @@ impl Wiki {
         let name = kind.name();
         let mut body = self.head(self.kind_tile(name), name, &esc(&kind.section), &kind.note);
         body += &self.facts(&kind.fields, &["name"]);
+        body += &self.about(kind);
+        body += &self.chains(name);
         let takes = |craft: &Craft| craft.takes.iter().any(|(k, _)| k == name);
         let gives = |craft: &Craft| craft.gives.iter().any(|(k, _)| k == name);
         let first = |craft: &Craft| craft.takes.first().is_some_and(|(k, _)| k == name);
@@ -538,6 +567,360 @@ impl Wiki {
         body += &self.found(name);
         body += &self.mentions(name);
         page(&human(name), &body)
+    }
+
+    /// What `kind` is for, as a few paragraphs: how it comes about, what
+    /// it does, and where it goes. Each sentence is made of the relations
+    /// the data holds, a field of its own or another entry that names it,
+    /// said the same way for every kind.
+    fn about(&self, kind: &Entry) -> String {
+        let name = kind.name();
+        let fields = &kind.fields;
+        let num = |key: &str| fields.get(key).and_then(int);
+        let at = |key: &str, place: usize| match fields.get(key) {
+            Some(Value::Seq(items)) => items.get(place).cloned(),
+            _ => None,
+        };
+        let shown =
+            |key: &str, place: usize| at(key, place).map(|v| self.show(&v)).unwrap_or_default();
+        // `the a`, `the b` and `the c`, linked.
+        let the = |names: &[String]| {
+            let linked: Vec<String> = names
+                .iter()
+                .map(|name| format!("the {}", self.link(name)))
+                .collect();
+            and(&linked)
+        };
+        let bare = |names: &[String]| {
+            let linked: Vec<String> = names.iter().map(|name| self.link(name)).collect();
+            and(&linked)
+        };
+        let made: Vec<&Craft> = self.crafts.iter().filter(|c| !c.apart).collect();
+        let naming = |key: &str| -> Vec<String> {
+            self.kinds
+                .iter()
+                .filter(|other| {
+                    other
+                        .fields
+                        .get(key)
+                        .is_some_and(|value| names(value, name))
+                })
+                .map(|other| other.name().to_string())
+                .collect()
+        };
+        let mut paragraphs = Vec::new();
+
+        // How it comes about: made, found, felled, borne, left.
+        let mut comes = Vec::new();
+        let mut makers: Vec<(String, String, Vec<String>)> = Vec::new();
+        for craft in made
+            .iter()
+            .filter(|c| c.gives.iter().any(|(k, _)| k == name))
+        {
+            let of: Vec<String> = craft.takes.iter().map(|(k, _)| k.clone()).collect();
+            let of = bare(&of);
+            match makers
+                .iter_mut()
+                .find(|(at, by, _)| *at == craft.at && *by == craft.role)
+            {
+                Some((_, _, ofs)) => ofs.push(of),
+                None => makers.push((craft.at.clone(), craft.role.clone(), vec![of])),
+            }
+        }
+        let made_at: Vec<String> = makers
+            .iter()
+            .map(|(at, by, ofs)| {
+                let ofs: Vec<String> = ofs.iter().map(|of| format!("of {of}")).collect();
+                format!(
+                    "at the {} by the {}, {}",
+                    self.link(at),
+                    self.link(by),
+                    or(&ofs)
+                )
+            })
+            .collect();
+        if !made_at.is_empty() {
+            comes.push(format!("is made {}", made_at.join("; and ")));
+        }
+        let found_in = |place: usize| {
+            self.strata[place]
+                .finds
+                .iter()
+                .any(|(_, kinds)| kinds.iter().any(|kind| kind == name))
+        };
+        // Strata one after another, as one run of levels.
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for place in (0..self.strata.len()).filter(|&place| found_in(place)) {
+            match runs.last_mut() {
+                Some((_, last)) if *last + 1 == place => *last = place,
+                _ => runs.push((place, place)),
+            }
+        }
+        let levels: Vec<String> = runs
+            .into_iter()
+            .map(|(first, last)| {
+                let from = self.strata[first].level;
+                match self.strata.get(last + 1) {
+                    Some(next) => format!("levels {from} to {}", next.level - 1),
+                    None => format!("level {from} and down"),
+                }
+            })
+            .collect();
+        if !levels.is_empty() {
+            comes.push(format!(
+                "is found in <a href=\"rock.html\">the rock</a>, on {}",
+                and(&levels)
+            ));
+        }
+        let felled = naming("timber");
+        if !felled.is_empty() {
+            comes.push(format!("is felled from {}", the(&felled)));
+        }
+        let borne = naming("bears");
+        if !borne.is_empty() {
+            comes.push(format!("grows on {}", the(&borne)));
+        }
+        let worn = naming("scrap");
+        if !worn.is_empty() {
+            comes.push(format!("is left when {} wears through", the(&worn)));
+        }
+        let parted: BTreeSet<String> = self
+            .crafts
+            .iter()
+            .filter(|c| c.apart && c.gives.iter().any(|(k, _)| k == name))
+            .filter_map(|c| c.takes.first().map(|(k, _)| k.clone()))
+            .collect();
+        if !parted.is_empty() {
+            let from = if parted.len() <= 3 {
+                the(&parted.into_iter().collect::<Vec<_>>())
+            } else {
+                count(parted.len(), "thing")
+            };
+            comes.push(format!("comes back from taking apart {from}"));
+        }
+        paragraphs.push(sentences(&comes));
+
+        // What it does, of its own fields and of what names it.
+        let mut does = Vec::new();
+        if let Some(energy) = fields
+            .get("edible")
+            .and_then(|food| get(food, "energy"))
+            .and_then(int)
+        {
+            does.push(format!("is eaten for {energy} energy"));
+        }
+        if let Some(water) = num("drink") {
+            does.push(format!("quenches {water} water"));
+        }
+        if let Some(cheer) = num("cheer") {
+            does.push(format!("cheers whoever eats it by {cheer}"));
+        }
+        if let Some(speed) = num("digs") {
+            does.push(format!("digs rock at {speed} to a plain pick's 100"));
+        }
+        if let Some(Value::String(workshop)) = at("tool", 0) {
+            let there: Vec<&Craft> = made.iter().copied().filter(|c| c.at == workshop).collect();
+            let roles: BTreeSet<String> = there.iter().map(|c| c.role.clone()).collect();
+            does.push(format!(
+                "is a tool at the {}, where it speeds {} of the {} to {} hundredths of bare hands' pace",
+                self.link(&workshop),
+                count(there.len(), "recipe"),
+                bare(&roles.into_iter().collect::<Vec<_>>()),
+                shown("tool", 1)
+            ));
+        }
+        if fields.contains_key("garb") {
+            does.push(format!("is worn on the {}", shown("garb", 0)));
+        }
+        if fields.contains_key("pastime") {
+            does.push(format!(
+                "passes the time, played {}, for {} joy",
+                shown("pastime", 0),
+                shown("pastime", 1)
+            ));
+        }
+        if let Some(beauty) = num("decor") {
+            does.push(format!(
+                "lifts the mood of whoever sees it lying by {beauty}"
+            ));
+        }
+        if truthy(fields, "bed") {
+            does.push("is slept in".to_string());
+        }
+        if fields.contains_key("holds") {
+            does.push(format!("holds {}", count_text(&shown("holds", 0), "thing")));
+        }
+        if fields.contains_key("soaks") {
+            does.push(format!("soaks up {} water", shown("soaks", 0)));
+        }
+        if let Some(odds) = num("sprouts") {
+            does.push(format!(
+                "sprouts on open floor as a crop, one time in {odds}"
+            ));
+        }
+        if let Some(Value::String(log)) = at("timber", 0) {
+            does.push(format!(
+                "is felled for {} × {}",
+                shown("timber", 1),
+                self.link(&log)
+            ));
+        }
+        if let Some(Value::String(fruit)) = fields.get("bears") {
+            does.push(format!("bears {}", self.link(fruit)));
+        }
+        for (key, verb) in [("mend", "mends"), ("sharpen", "sharpens")] {
+            let others = naming(key);
+            if !others.is_empty() {
+                does.push(format!("{verb} {}", the(&others)));
+            }
+        }
+        // The stone blocks workshops and builds take.
+        if name == BLOCKS {
+            let built: Vec<String> = self
+                .workshops
+                .iter()
+                .chain(&self.builds)
+                .filter_map(|entry| {
+                    let blocks = entry.fields.get("blocks").and_then(int)?;
+                    Some(format!("the {} ({blocks})", self.link(entry.name())))
+                })
+                .collect();
+            does.push(format!("builds {}", and(&built)));
+        }
+        paragraphs.push(sentences(&does));
+
+        // Where it goes: the recipes it goes into, what it ends up in, what
+        // it comes from in the end, and what the trader pays.
+        let mut goes = Vec::new();
+        let into: Vec<&Craft> = made
+            .iter()
+            .copied()
+            .filter(|c| c.takes.iter().any(|(k, _)| k == name))
+            .collect();
+        if !into.is_empty() {
+            let at: BTreeSet<String> = into.iter().map(|c| c.at.clone()).collect();
+            let by: BTreeSet<String> = into.iter().map(|c| c.role.clone()).collect();
+            goes.push(format!(
+                "It goes into {} at {}, worked by {}.",
+                count(into.len(), "recipe"),
+                the(&at.into_iter().collect::<Vec<_>>()),
+                the(&by.into_iter().collect::<Vec<_>>())
+            ));
+        }
+        let ends: Vec<String> = self.chain(name, true).into_values().flatten().collect();
+        if !ends.is_empty() {
+            // The dearest of them, by what the trader pays.
+            let mut dearest = ends.clone();
+            dearest.sort_by_key(|kind| (std::cmp::Reverse(self.worth(kind)), kind.clone()));
+            dearest.truncate(3);
+            goes.push(if ends.len() <= 3 {
+                format!("Through recipe after recipe it ends up in {}.", the(&dearest))
+            } else {
+                format!(
+                    "Through recipe after recipe it ends up in {} made into nothing further; the dearest are {}.",
+                    count(ends.len(), "thing"),
+                    the(&dearest)
+                )
+            });
+        }
+        let raw: Vec<String> = self.chain(name, false).into_values().flatten().collect();
+        if !raw.is_empty() {
+            let mut raw = raw;
+            raw.sort();
+            goes.push(format!("In the end it comes from {}.", bare(&raw)));
+        }
+        if let Some(coins) = num("worth") {
+            goes.push(format!(
+                "The trader pays {} for one.",
+                self::coins(&coins.to_string())
+            ));
+        }
+        paragraphs.push(goes.join(" "));
+
+        let text: String = paragraphs
+            .into_iter()
+            .filter(|paragraph| !paragraph.is_empty())
+            .map(|paragraph| format!("<p>{paragraph}</p>"))
+            .collect();
+        if text.is_empty() {
+            return text;
+        }
+        format!(r#"<h2>What it is for</h2><div class="about">{text}</div>"#)
+    }
+
+    /// What the trader pays for a thing of the kind `name`.
+    fn worth(&self, name: &str) -> i64 {
+        self.kinds
+            .iter()
+            .find(|kind| kind.name() == name)
+            .and_then(|kind| kind.fields.get("worth"))
+            .and_then(int)
+            .unwrap_or(0)
+    }
+
+    /// The kinds `name` ends up in through the recipes that make things,
+    /// those made into nothing further, by the fewest steps away; or,
+    /// not `forward`, those it is made of in the end, made of nothing.
+    fn chain(&self, name: &str, forward: bool) -> BTreeMap<usize, Vec<String>> {
+        let made: Vec<&Craft> = self.crafts.iter().filter(|c| !c.apart).collect();
+        let mut steps: BTreeMap<String, usize> = BTreeMap::new();
+        let mut edge = vec![name.to_string()];
+        let mut step = 0;
+        while !edge.is_empty() {
+            step += 1;
+            let mut next = Vec::new();
+            for kind in &edge {
+                for craft in &made {
+                    let (from, to) = craft.way(forward);
+                    if from.iter().any(|(k, _)| k == kind) {
+                        for (k, _) in to {
+                            if k != name && !steps.contains_key(k) {
+                                steps.insert(k.clone(), step);
+                                next.push(k.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            edge = next;
+        }
+        let last = |kind: &str| {
+            !made
+                .iter()
+                .any(|craft| craft.way(forward).0.iter().any(|(k, _)| k == kind))
+        };
+        let mut by_step: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        for (kind, step) in steps {
+            if last(&kind) {
+                by_step.entry(step).or_default().push(kind);
+            }
+        }
+        by_step
+    }
+
+    /// The whole of what `name` ends up in and is made of, by steps away,
+    /// each step a fold.
+    fn chains(&self, name: &str) -> String {
+        let section = |title: &str, by_step: BTreeMap<usize, Vec<String>>| {
+            if by_step.is_empty() {
+                return String::new();
+            }
+            let groups: String = by_step
+                .into_iter()
+                .map(|(step, kinds)| {
+                    let linked: Vec<String> = kinds.iter().map(|kind| self.link(kind)).collect();
+                    format!(
+                        r#"<details class="chain"><summary>{} on: {}</summary><p>{}</p></details>"#,
+                        count(step, "step"),
+                        count(kinds.len(), "thing"),
+                        linked.join(" · ")
+                    )
+                })
+                .collect();
+            format!("<h2>{title}</h2>{groups}")
+        };
+        section("Ends up in", self.chain(name, true))
+            + &section("Made, in the end, of", self.chain(name, false))
     }
 
     /// Where in the rock `name` is found, and how often.
@@ -822,6 +1205,22 @@ table { border-collapse: collapse; margin: .5rem 0; }
 th, td { text-align: left; vertical-align: top; padding: .3rem .75rem .3rem 0; border-bottom: 1px solid var(--line); }
 .facts th { color: var(--muted); font-weight: normal; white-space: nowrap; }
 .crafts { width: 100%; }
+.amount { white-space: nowrap; }
+.about { max-width: 46rem; }
+.chain summary { cursor: pointer; padding: .2rem 0; }
+.chain p { margin: .2rem 0 .6rem 1rem; line-height: 1.9; }
+.crafts .why { color: var(--muted); }
+@media (max-width: 40rem) {
+  header, main { padding-left: 1rem; padding-right: 1rem; }
+  .crafts, .crafts tbody, .crafts tr, .crafts td { display: block; }
+  .crafts thead { display: none; }
+  .crafts tr { margin: .6rem 0; padding: .5rem .75rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  .crafts td { display: grid; grid-template-columns: 4rem 1fr; column-gap: .5rem; padding: .15rem 0; border: none; }
+  .crafts td::before { content: attr(data-label); color: var(--muted); }
+  .crafts td.why { display: block; padding-top: .35rem; }
+  .crafts td.why::before { content: none; }
+  .crafts td.why:empty { display: none; }
+}
 .swatch { display: inline-block; width: 1em; height: 1em; vertical-align: middle; border: 1px solid #0006; border-radius: 3px; }
 #q { width: 100%; padding: .6rem .8rem; font-size: 1rem; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .5rem; }
@@ -1083,6 +1482,71 @@ fn swatch(value: &Value) -> String {
     format!(r#"<span class="swatch" title="rgb({rgb})" style="background:rgb({rgb})"></span>"#)
 }
 
+/// `a`, `a and b`, `a, b and c`.
+fn and(items: &[String]) -> String {
+    joined(items, "and")
+}
+
+/// `a`, `a or b`, `a, b or c`.
+fn or(items: &[String]) -> String {
+    joined(items, "or")
+}
+
+fn joined(items: &[String], word: &str) -> String {
+    match items {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} {word} {last}", rest.join(", ")),
+    }
+}
+
+/// `1 thing` or `3 things`.
+fn count(n: usize, what: &str) -> String {
+    count_text(&n.to_string(), what)
+}
+
+fn count_text(n: &str, what: &str) -> String {
+    if n == "1" {
+        format!("1 {what}")
+    } else {
+        format!("{n} {what}s")
+    }
+}
+
+/// What a thing does or how it comes about, as sentences, `It …`: two
+/// short ones joined with `and`, one with commas of its own alone; each
+/// after the first `It also …`.
+fn sentences(predicates: &[String]) -> String {
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    for predicate in predicates {
+        let short = !predicate.contains(',');
+        match groups.last_mut() {
+            Some(group) if short && group.len() == 1 && !group[0].contains(',') => {
+                group.push(predicate.clone());
+            }
+            _ => groups.push(vec![predicate.clone()]),
+        }
+    }
+    let said: Vec<String> = groups
+        .iter()
+        .enumerate()
+        .map(|(place, group)| {
+            let subject = if place == 0 { "It" } else { "It also" };
+            format!("{subject} {}.", and(group))
+        })
+        .collect();
+    said.join(" ")
+}
+
+/// A count of coins, `1 coin` or `6 coins`.
+fn coins(count: &str) -> String {
+    if count == "1" {
+        "1 coin".to_string()
+    } else {
+        format!("{count} coins")
+    }
+}
+
 fn list(title: &str, items: &[String]) -> String {
     if items.is_empty() {
         return String::new();
@@ -1179,6 +1643,55 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_kinds_page_says_what_it_is_for_from_what_names_it() {
+        let site = generate(&colony()).unwrap();
+        let text = |name: &str| {
+            let page = file(&site, &format!("kind-{name}.html"));
+            let start = page.find(r#"<div class="about">"#).unwrap();
+            let about = &page[start..start + page[start..].find("</div>").unwrap()];
+            // As it reads: the tags of links and sprites taken out.
+            let mut plain = String::new();
+            let mut in_tag = false;
+            for c in about.chars() {
+                match c {
+                    '<' => in_tag = true,
+                    '>' => in_tag = false,
+                    _ if !in_tag => plain.push(c),
+                    _ => {}
+                }
+            }
+            plain
+        };
+        // How it comes about: made, of one making or another; found in the
+        // rock, its strata as one run; left when another is taken apart.
+        let ale = text("ale");
+        assert!(ale.contains("It is made at the still by the brewer, of mushroom."));
+        // What it does, of its own fields: two short ones in a sentence.
+        assert!(ale.contains("It is eaten for 800 energy and quenches 600 water."));
+        assert!(ale.contains("It also cheers whoever eats it by 300."));
+        assert!(text("coal").contains("It is found in the rock, on levels 0 to 119."));
+        assert!(text("sand").contains("It also comes back from taking apart the hourglass."));
+        assert!(text("bronze-tongs").contains("It is a tool at the smelter, where it speeds"));
+        // What other kinds say of it: mended or sharpened with it.
+        assert!(text("iron-bar").contains("It mends the pick, the iron pick,"));
+        assert!(text("stone").contains("It sharpens the pick,"));
+        // What is built of stone blocks, and the recipes it goes into.
+        let blocks = text("stone-block");
+        assert!(blocks.contains("It builds the hearth (3),"));
+        assert!(blocks.contains("It goes into 1 recipe at the mason bench"));
+        assert!(blocks.contains("it ends up in the stool."));
+        // What it ends up in, the dearest named, and what it comes from.
+        assert!(text("sand").contains("the dearest are the illuminated codex,"));
+        let spectacles = text("spectacles");
+        assert!(spectacles.contains("In the end it comes from brass scrap,"));
+        assert!(spectacles.contains("The trader pays 6 coins for one."));
+        assert!(text("iron-bar").contains("The trader pays 1 coin for one."));
+        // The whole of each, by steps, folded away.
+        assert!(file(&site, "kind-sand.html").contains("<h2>Ends up in</h2>"));
+        assert!(file(&site, "kind-spectacles.html").contains("<h2>Made, in the end, of</h2>"));
     }
 
     #[test]

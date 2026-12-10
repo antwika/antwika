@@ -6561,6 +6561,36 @@ simulated.
   page, so it runs under the site's path; the wiki's links are relative
   too. The site is rebuilt whole each time, so it is always as `main` is.
 
+### D-274 A wiki page says what its thing is for, from what names it
+
+- **Date:** 2026-12-10
+- **Decision:** A kind's page in the wiki (D-272) opens with what the
+  thing is for, in three paragraphs of sentences the wiki puts together
+  from the relations the data holds, said the same way for every kind:
+  how it comes about (the workshops, roles and makings of the recipes
+  that make it, the strata it is found in as one run of levels, what it
+  is felled from, grows on, is left by wearing through or by taking
+  apart); what it does, of its own fields (eaten, drunk, cheering, a
+  pick, a tool and how many recipes of which roles it speeds, worn, a
+  pastime, decor, a bed, a container, a crop, timber, fruit) and of what
+  names it (what it mends or sharpens, what is built of stone blocks);
+  and where it goes (the recipes it goes into, where and by whom, what
+  it ends up in through recipe after recipe, the dearest three named by
+  what the trader pays, what it comes from in the end, and what the
+  trader pays for it). Two short clauses share a sentence, one with
+  commas of its own stands alone, and the rest begin `It also`. After
+  them, the whole of what it ends up in and comes from, by the fewest
+  steps away, each step a fold. On a narrow screen a page's recipes are
+  cards of labelled lines.
+- **Why:** The owner asked for each thing's purposes as text that reads
+  well, made from the data and its relations, not a description written
+  for each by hand.
+- **Consequence:** A new field of a kind shows among its facts, but says
+  what the thing is for only once the wiki words it. The chains follow
+  recipes that make things, not taking apart. A use the game's code
+  gives a kind, as stone blocks for stairs, shows only where the data
+  says it: in `builds.ron` and the workshops' `blocks`.
+
 ## Open questions
 
 - **The license** (D-33).
