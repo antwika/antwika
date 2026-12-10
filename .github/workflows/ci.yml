@@ -68,6 +68,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Installed into the checkout, where .commitlintrc.json's `extends`
+      # finds the config; `npx -p` keeps it out of reach.
+      - run: npm install --no-save --no-package-lock @commitlint/cli@19 @commitlint/config-conventional@19
       - run: >-
-          npx --yes -p @commitlint/cli@19 -p @commitlint/config-conventional@19
-          commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
+          npx --no-install commitlint
+          --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
