@@ -36,7 +36,9 @@ impl Scene {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
             "../../packages/games/colony/data/scenes/{name}.ron"
         ));
-        Self(std::fs::read_to_string(path).unwrap())
+        // Its lines ended as LF, as the helpers that change it write them:
+        // a checkout on Windows ends them CRLF.
+        Self(std::fs::read_to_string(path).unwrap().replace("\r\n", "\n"))
     }
 
     /// The line of the entity `id`.

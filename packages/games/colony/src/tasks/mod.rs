@@ -1290,7 +1290,10 @@ fn mind<'a>(
                         .copied()
                         .filter(|z| !kept_ground.contains_key(z))
                         .collect();
-                    if !stale.is_empty() {
+                    // With none stale, nothing is built, and the levels kept
+                    // are kept again: no branch whose end counts as covered
+                    // or not by which tests ran first on which thread.
+                    {
                         let mut built: BTreeMap<i32, Ground> =
                             stale.iter().map(|&z| (z, new_ground())).collect();
                         let of_stale = |column| on_levels(column, &stale);
