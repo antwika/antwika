@@ -42,6 +42,8 @@ tests and the desktop app with CodeLLDB.
 | `cargo xtask plugins [--release] [--windows]` | Builds every plugin, the engine and the composition into `target/<profile>/plugins/` |
 | `cargo xtask web [--release]` | Builds the web app into `target/web/` |
 | `cargo xtask serve [--port N]` | Serves `target/web/` on <http://localhost:8080>, or on port N |
+| `cargo xtask wiki` | Makes the colony's wiki from its data into `target/wiki/` (D-272) |
+| `cargo xtask pages` | Builds the web app for release and the wiki, as the one site GitHub Pages publishes, into `target/pages/` (D-273) |
 | `cargo xtask check-boundaries` | Crates use only what `boundaries.ron` allows |
 | `cargo xtask check-floats` | State crates hold no floats |
 | `cargo xtask check-art` | The art lints and its tests pass; every atlas is as `scripts/tileset.py` draws it (D-241) |
@@ -194,6 +196,19 @@ game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
 `#gems` or `#ants` after the address starts that game instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
+### On GitHub Pages
+
+Every push to `main` publishes the web app and the colony's wiki
+(`.github/workflows/pages.yml`, D-273):
+
+- the app at <https://antwika.github.io/antwika/>, and a game by its
+  hash, <https://antwika.github.io/antwika/#colony>;
+- the wiki at <https://antwika.github.io/antwika/wiki/>.
+
+`cargo xtask pages` builds the same site into `target/pages/`. Pages
+must be set to publish from GitHub Actions (Settings, Pages, Source),
+once.
+
 ## Headless
 
 ```sh
@@ -216,3 +231,25 @@ cargo run -p antwika-inspector -- show <snapshot.bin|state.png>
 cargo run -p antwika-inspector -- diff <a> <b>
 cargo run -p antwika-inspector -- step <snapshot> --composition <file> --ticks 3
 ```
+
+## The colony's wiki
+
+```sh
+cargo xtask wiki         # then open target/wiki/index.html
+```
+
+A static site of the colony's content, made from its data and nothing
+else (D-272): a page for every kind of thing, workshop, role and
+creature, and one for the rock's strata, each thing drawn by its sprite
+from the colony's atlas. A thing's page lists all of its fields; how it is
+made, what it is made into, how it is taken apart, and what it is left
+from; where it is found in the rock; and what names it. Every name of a
+kind, workshop or role links to its page. The index has a search box.
+
+It is made again from scratch each time, so it is always as the data is:
+a field added to a kind shows on its page under its own name, the comment
+above an entry is its description, and a `// ---- Heading ----` comment
+in `kinds.ron` is the section the kinds under it are listed in. Each
+entry of `kinds.ron`, `recipes.ron`, `apart.ron`, `workshops.ron` and
+`builds.ron` must be on a line of its own, as they all are, so that its
+comment can be found.

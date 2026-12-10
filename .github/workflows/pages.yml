@@ -1,0 +1,53 @@
+# The web app and the colony's wiki on GitHub Pages (D-273): the app at
+# the site's root, the wiki under wiki/, published on every push to main.
+# The same site builds locally with `cargo xtask pages`.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; one under way is finished, not cancelled.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      # At the version of the wasm-bindgen crate in Cargo.lock, which the
+      # CLI must match; kept between runs by the cache.
+      - name: Install wasm-bindgen-cli
+        run: |
+          wanted=$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' Cargo.lock)
+          have=$(wasm-bindgen --version 2>/dev/null | awk '{ print $2 }' || true)
+          if [ "$have" != "$wanted" ]; then
+            cargo install wasm-bindgen-cli --version "$wanted" --locked
+          fi
+      - run: cargo xtask pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: target/pages
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

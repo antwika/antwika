@@ -1,0 +1,1324 @@
+//! The colony's wiki (D-272): a page for every kind of thing, workshop,
+//! role and creature, and one for the rock, made from the colony's data as
+//! it is, each drawn by its tile of the atlas as the colony draws it
+//! (`appearance.ron`, `tilesets/colony.ron`).
+//!
+//! Nothing in it is written by hand. Every field of an entry shows on its
+//! page, a field the wiki does not know by its own name; a name of a kind,
+//! a workshop or a role, wherever it appears, links to its page, with its
+//! sprite; the comment above an entry is its description, and a
+//! `// ---- Heading ----` comment the section the entries under it are
+//! listed in.
+
+use ron::Value;
+use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+/// The texts the wiki is made of, as read from the colony's data folder.
+pub struct Sources {
+    pub kinds: String,
+    pub recipes: String,
+    pub apart: String,
+    pub workshops: String,
+    pub builds: String,
+    pub strata: String,
+    pub appearance: String,
+    pub tileset: String,
+    /// Each creature's name and its body, from `creatures/NAME.ron`.
+    pub creatures: Vec<(String, String)>,
+}
+
+impl Sources {
+    /// The sources in the colony's data folder `dir`.
+    pub fn read(dir: &Path) -> Result<Sources, String> {
+        let read = |path: &str| {
+            std::fs::read_to_string(dir.join(path)).map_err(|error| format!("{path}: {error}"))
+        };
+        let kinds = read("content/kinds.ron")?;
+        let listing = std::fs::read_dir(dir.join("creatures")).map_err(|e| e.to_string())?;
+        let mut creatures = Vec::new();
+        for path in listing.flatten().map(|entry| entry.path()) {
+            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+            let name = name.unwrap_or_default();
+            creatures.push((name.clone(), read(&format!("creatures/{name}.ron"))?));
+        }
+        creatures.sort();
+        Ok(Sources {
+            kinds,
+            recipes: read("content/recipes.ron")?,
+            apart: read("content/apart.ron")?,
+            workshops: read("content/workshops.ron")?,
+            builds: read("content/builds.ron")?,
+            strata: read("content/strata.ron")?,
+            appearance: read("appearance.ron")?,
+            tileset: read("tilesets/colony.ron")?,
+            creatures,
+        })
+    }
+}
+
+/// The wiki: its files by name, and the atlas image of the tileset, which
+/// its sprites are drawn from, to be copied beside them.
+pub struct Site {
+    pub atlas: String,
+    pub files: Vec<(String, String)>,
+}
+
+/// The wiki of `sources`.
+pub fn generate(sources: &Sources) -> Result<Site, String> {
+    let wiki = Wiki::new(sources)?;
+    let mut files = vec![
+        (
+            "style.css".to_string(),
+            STYLE.replace("ATLAS", &wiki.atlas.image),
+        ),
+        ("index.html".to_string(), wiki.index()),
+        ("rock.html".to_string(), wiki.rock()),
+    ];
+    for kind in &wiki.kinds {
+        files.push((format!("kind-{}.html", kind.name()), wiki.kind(kind)));
+    }
+    for workshop in &wiki.workshops {
+        let name = workshop.name();
+        files.push((format!("workshop-{name}.html"), wiki.workshop(workshop)));
+    }
+    for role in &wiki.roles {
+        files.push((format!("role-{role}.html"), wiki.role(role)));
+    }
+    for creature in &wiki.creatures {
+        let name = &creature.name;
+        files.push((format!("creature-{name}.html"), wiki.creature(creature)));
+    }
+    Ok(Site {
+        atlas: wiki.atlas.image,
+        files,
+    })
+}
+
+/// The section of the kinds before the first heading.
+const FIRST: &str = "The first catalogue";
+
+/// What a field is called on a page, in the order the fields are listed;
+/// fields not here follow, by their own names.
+const LABELS: &[(&str, &str)] = &[
+    ("label", "Called"),
+    ("role", "Role"),
+    ("blocks", "Stone blocks"),
+    ("mark", "Built at"),
+    ("weight", "Weight"),
+    ("stacks", "Stacks"),
+    ("worth", "Worth"),
+    ("edible", "Food"),
+    ("drink", "Quenches"),
+    ("cheer", "Cheer"),
+    ("rots", "Rots"),
+    ("sprouts", "Sprouts"),
+    ("digs", "Digs"),
+    ("tool", "Tool for"),
+    ("lasts", "Lasts"),
+    ("scrap", "Worn through, leaves"),
+    ("mend", "Mended with"),
+    ("sharpen", "Sharpened on"),
+    ("garb", "Worn"),
+    ("pastime", "Pastime"),
+    ("decor", "Decor"),
+    ("bed", "A bed"),
+    ("offers", "Offers"),
+    ("holds", "Holds"),
+    ("soaks", "Soaks up"),
+    ("timber", "Felled for"),
+    ("bears", "Bears"),
+    ("water", "Holds water"),
+    ("seep", "Seeps"),
+    ("look", "Drawn as"),
+    ("tile", "Drawn as"),
+];
+
+type Fields = BTreeMap<String, Value>;
+
+/// An entry of a list of content: its fields, the section it is under,
+/// and the comment above it.
+struct Entry {
+    fields: Fields,
+    section: String,
+    note: String,
+}
+
+impl Entry {
+    fn name(&self) -> &str {
+        text(&self.fields, "name")
+    }
+
+    fn int(&self, key: &str) -> Option<i64> {
+        self.fields.get(key).and_then(int)
+    }
+}
+
+/// A recipe, or a way apart: what it takes, what it gives, where, by
+/// whom, in how many ticks of work.
+struct Craft {
+    apart: bool,
+    at: String,
+    role: String,
+    takes: Vec<(String, i64)>,
+    gives: Vec<(String, i64)>,
+    work: i64,
+    note: String,
+}
+
+struct Stratum {
+    level: i64,
+    /// Each list of what the rock leaves: stones, ores, gems.
+    finds: Vec<(String, Vec<String>)>,
+}
+
+struct Creature {
+    name: String,
+    fields: Fields,
+    tile: String,
+}
+
+#[derive(Deserialize)]
+struct Tileset {
+    tile_size: u32,
+    columns: u32,
+    image: String,
+    tiles: Vec<TileInfo>,
+}
+
+#[derive(Deserialize)]
+struct TileInfo {
+    name: String,
+    cell: Option<u32>,
+}
+
+#[derive(Deserialize)]
+struct Appearance {
+    tiles: Vec<Rule>,
+    inspect: Option<Inspect>,
+}
+
+#[derive(Deserialize)]
+struct Inspect {
+    names: Vec<Rule>,
+}
+
+/// A rule of the appearance by a component, with the tile, or the name,
+/// of each of its values.
+#[derive(Deserialize)]
+struct Rule {
+    component: String,
+    #[serde(default)]
+    values: Vec<String>,
+}
+
+fn values<'a>(rules: &'a [Rule], component: &str) -> &'a [String] {
+    rules
+        .iter()
+        .find(|rule| rule.component == component)
+        .map_or(&[], |rule| &rule.values)
+}
+
+/// Where each tile is in the atlas: a tile drawn alike with another is in
+/// that one's cell (D-243).
+struct Atlas {
+    image: String,
+    size: u32,
+    columns: u32,
+    cells: BTreeMap<String, u32>,
+}
+
+impl Atlas {
+    fn new(tileset: Tileset) -> Atlas {
+        let mut cells = BTreeMap::new();
+        for (index, tile) in (0..).zip(tileset.tiles) {
+            cells.entry(tile.name).or_insert(tile.cell.unwrap_or(index));
+        }
+        Atlas {
+            image: tileset.image,
+            size: tileset.tile_size,
+            columns: tileset.columns,
+            cells,
+        }
+    }
+
+    /// The tile `tile`, `scale` times its size; an empty square if the
+    /// atlas has no such tile.
+    fn sprite(&self, tile: &str, scale: u32) -> String {
+        let side = self.size * scale;
+        let Some(&cell) = self.cells.get(tile) else {
+            return format!(
+                r#"<span class="sprite none" style="width:{side}px;height:{side}px"></span>"#
+            );
+        };
+        let (x, y) = (cell % self.columns * side, cell / self.columns * side);
+        let width = self.columns * side;
+        format!(
+            r#"<span class="sprite" style="width:{side}px;height:{side}px;background-size:{width}px auto;background-position:-{x}px -{y}px"></span>"#
+        )
+    }
+}
+
+struct Wiki {
+    atlas: Atlas,
+    kinds: Vec<Entry>,
+    kind_tiles: BTreeMap<String, String>,
+    workshops: Vec<Entry>,
+    workshop_tiles: BTreeMap<String, String>,
+    builds: Vec<Entry>,
+    crafts: Vec<Craft>,
+    strata: Vec<Stratum>,
+    creatures: Vec<Creature>,
+    roles: BTreeSet<String>,
+}
+
+impl Wiki {
+    fn new(sources: &Sources) -> Result<Wiki, String> {
+        let tileset: Tileset = parse(&sources.tileset, "tileset")?;
+        let appearance: Appearance = parse(&sources.appearance, "appearance")?;
+        let kinds = entries(&sources.kinds, "kinds", FIRST)?;
+        let workshops = entries(&sources.workshops, "workshops", "")?;
+        let builds = entries(&sources.builds, "builds", "")?;
+        let mut crafts: Vec<Craft> = entries(&sources.recipes, "recipes", "")?
+            .iter()
+            .map(made)
+            .collect();
+        crafts.extend(entries(&sources.apart, "apart", "")?.iter().map(parted));
+        let strata = items(&parse(&sources.strata, "strata")?, "strata")?
+            .into_iter()
+            .map(stratum)
+            .collect();
+        let named = |entries: &[Entry], component: &str| -> BTreeMap<String, String> {
+            let tiles = values(&appearance.tiles, component);
+            entries
+                .iter()
+                .zip(tiles)
+                .map(|(entry, tile)| (entry.name().to_string(), tile.clone()))
+                .collect()
+        };
+        let kind_tiles = named(&kinds, "Stack");
+        let workshop_tiles = named(&workshops, "Workshop");
+        let species = appearance
+            .inspect
+            .as_ref()
+            .map_or(&[][..], |inspect| values(&inspect.names, "Species"));
+        let species_tiles = values(&appearance.tiles, "Species");
+        let mut creatures = Vec::new();
+        for (name, text) in &sources.creatures {
+            let place = species.iter().position(|s| s == name);
+            let tile = place.and_then(|place| species_tiles.get(place));
+            creatures.push(Creature {
+                name: name.clone(),
+                fields: fields(&parse(text, name)?).unwrap_or_default(),
+                tile: tile.cloned().unwrap_or_default(),
+            });
+        }
+        let roles = workshops
+            .iter()
+            .map(|workshop| text(&workshop.fields, "role").to_string())
+            .chain(crafts.iter().map(|craft| craft.role.clone()))
+            .filter(|role| !role.is_empty())
+            .collect();
+        Ok(Wiki {
+            atlas: Atlas::new(tileset),
+            kinds,
+            kind_tiles,
+            workshops,
+            workshop_tiles,
+            builds,
+            crafts,
+            strata,
+            creatures,
+            roles,
+        })
+    }
+
+    fn is_kind(&self, name: &str) -> bool {
+        self.kind_tiles.contains_key(name) || self.kinds.iter().any(|k| k.name() == name)
+    }
+
+    fn is_workshop(&self, name: &str) -> bool {
+        self.workshops.iter().any(|w| w.name() == name)
+    }
+
+    fn kind_tile(&self, name: &str) -> &str {
+        self.kind_tiles.get(name).map_or("", String::as_str)
+    }
+
+    fn workshop_tile(&self, name: &str) -> &str {
+        self.workshop_tiles.get(name).map_or("", String::as_str)
+    }
+
+    /// `name` linked to its page, a kind's or a workshop's with its sprite,
+    /// or as it is if it names none.
+    fn link(&self, name: &str) -> String {
+        let title = esc(&human(name));
+        if self.is_kind(name) {
+            let sprite = self.atlas.sprite(self.kind_tile(name), 1);
+            format!(r#"<a class="ref" href="kind-{name}.html">{sprite}{title}</a>"#)
+        } else if self.is_workshop(name) {
+            let sprite = self.atlas.sprite(self.workshop_tile(name), 1);
+            format!(r#"<a class="ref" href="workshop-{name}.html">{sprite}{title}</a>"#)
+        } else if self.roles.contains(name) {
+            format!(r#"<a href="role-{name}.html">{title}</a>"#)
+        } else {
+            esc(name)
+        }
+    }
+
+    /// A value of the content as it reads: names linked, a pair of a kind
+    /// and a number as so many of the kind.
+    fn show(&self, value: &Value) -> String {
+        match value {
+            Value::String(text) => self.link(text),
+            Value::Bool(yes) => (if *yes { "yes" } else { "no" }).to_string(),
+            Value::Seq(items) => match pair(value) {
+                Some((kind, count)) if self.is_kind(&kind) => self.amount(&kind, count),
+                _ => items
+                    .iter()
+                    .map(|item| self.show(item))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            },
+            Value::Map(map) => map
+                .iter()
+                .map(|(key, value)| match value {
+                    Value::Seq(_) => format!("{} ({})", plain(key), self.show(value)),
+                    _ => format!("{} {}", plain(key), self.show(value)),
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+            Value::Option(Some(value)) => self.show(value),
+            other => plain(other),
+        }
+    }
+
+    fn amount(&self, kind: &str, count: i64) -> String {
+        match count {
+            1 => self.link(kind),
+            _ => format!("{count} × {}", self.link(kind)),
+        }
+    }
+
+    /// A field's value on a page, in words where the wiki knows the field.
+    fn fact(&self, key: &str, value: &Value) -> String {
+        let shown = self.show(value);
+        let items = match value {
+            Value::Seq(items) => items.as_slice(),
+            _ => &[],
+        };
+        let at = |place: usize| items.get(place).map(|v| self.show(v)).unwrap_or_default();
+        let yes = |place: usize| matches!(items.get(place), Some(Value::Bool(true)));
+        match key {
+            "weight" => format!("{shown} g"),
+            "worth" => format!("{shown} coins"),
+            "digs" => format!("{shown}, to a plain pick's 100"),
+            "rots" => format!("a point every {shown} ticks"),
+            "lasts" => format!("{shown} ticks of work"),
+            "tool" => format!("{}, at {} hundredths of bare hands' pace", at(0), at(1)),
+            "garb" => format!("on the {}, finery {}", at(0), at(1)),
+            "pastime" => format!("{}, joy {}", at(0), at(1)),
+            "holds" => format!("{} things{}", at(0), if yes(1) { ", locked" } else { "" }),
+            "soaks" => format!(
+                "{} water; grips {} thousandths better than bare feet{}",
+                at(0),
+                at(1),
+                if yes(2) { "; mops floors" } else { "" }
+            ),
+            "timber" => format!("{} × {}, in {} ticks of work", at(1), at(0), at(2)),
+            "look" => {
+                let colours: String = items.iter().skip(1).map(swatch).collect();
+                let shape = items.first().map(plain).unwrap_or_default();
+                format!("<code>{shape}</code> {colours}")
+            }
+            _ => shown,
+        }
+    }
+
+    /// A table of every field of `fields` but those in `skip`.
+    fn facts(&self, fields: &Fields, skip: &[&str]) -> String {
+        let known = LABELS.iter().filter_map(|(key, label)| {
+            fields
+                .get(*key)
+                .map(|value| (key.to_string(), label.to_string(), value))
+        });
+        let rest = fields
+            .iter()
+            .filter(|(key, _)| !LABELS.iter().any(|(known, _)| known == key))
+            .map(|(key, value)| (key.clone(), cap(&human(key)), value));
+        let rows: String = known
+            .chain(rest)
+            .filter(|(key, _, _)| !skip.contains(&key.as_str()))
+            .map(|(key, label, value)| {
+                format!(
+                    "<tr><th>{}</th><td>{}</td></tr>",
+                    esc(&label),
+                    self.fact(&key, value)
+                )
+            })
+            .collect();
+        format!(r#"<table class="facts">{rows}</table>"#)
+    }
+
+    /// A card for the index: a sprite, a name, a link.
+    fn card(&self, href: &str, tile: &str, name: &str, search: &str) -> String {
+        let sprite = self.atlas.sprite(tile, 2);
+        let search = esc(&format!("{} {}", human(name), search).to_lowercase());
+        format!(
+            r#"<a class="card" href="{href}" data-search="{search}">{sprite}<span>{}</span></a>"#,
+            esc(&human(name))
+        )
+    }
+
+    /// The top of a page: its sprite, its title, what it is, its
+    /// description.
+    fn head(&self, tile: &str, title: &str, kind: &str, note: &str) -> String {
+        let sprite = self.atlas.sprite(tile, 4);
+        let note = if note.is_empty() {
+            String::new()
+        } else {
+            format!(r#"<p class="note">{}</p>"#, prose(note))
+        };
+        format!(
+            r#"<div class="head">{sprite}<div><p class="kind">{kind}</p><h1>{}</h1>{note}</div></div>"#,
+            esc(&cap(&human(title)))
+        )
+    }
+
+    fn crafts<'a>(&self, title: &str, crafts: impl Iterator<Item = &'a Craft>) -> String {
+        let rows: String = crafts
+            .map(|craft| {
+                let amounts = |list: &[(String, i64)]| {
+                    let shown: Vec<String> = list.iter().map(|(k, n)| self.amount(k, *n)).collect();
+                    shown.join("<br>")
+                };
+                format!(
+                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    amounts(&craft.takes),
+                    amounts(&craft.gives),
+                    self.link(&craft.at),
+                    self.link(&craft.role),
+                    craft.work,
+                    prose(&craft.note)
+                )
+            })
+            .collect();
+        if rows.is_empty() {
+            return String::new();
+        }
+        format!(
+            "<h2>{title}</h2><table class=\"crafts\"><tr><th>Takes</th><th>Gives</th><th>At</th>\
+             <th>By</th><th>Ticks</th><th></th></tr>{rows}</table>"
+        )
+    }
+
+    fn kind(&self, kind: &Entry) -> String {
+        let name = kind.name();
+        let mut body = self.head(self.kind_tile(name), name, &esc(&kind.section), &kind.note);
+        body += &self.facts(&kind.fields, &["name"]);
+        let takes = |craft: &Craft| craft.takes.iter().any(|(k, _)| k == name);
+        let gives = |craft: &Craft| craft.gives.iter().any(|(k, _)| k == name);
+        let first = |craft: &Craft| craft.takes.first().is_some_and(|(k, _)| k == name);
+        let crafts = self.crafts.iter();
+        body += &self.crafts("Made", crafts.clone().filter(|c| !c.apart && gives(c)));
+        body += &self.crafts("Made into", crafts.clone().filter(|c| !c.apart && takes(c)));
+        body += &self.crafts(
+            "Taken apart",
+            crafts.clone().filter(|c| c.apart && first(c)),
+        );
+        body += &self.crafts(
+            "Used to take apart",
+            crafts.clone().filter(|c| c.apart && takes(c) && !first(c)),
+        );
+        body += &self.crafts(
+            "Left by taking apart",
+            crafts.filter(|c| c.apart && gives(c)),
+        );
+        body += &self.found(name);
+        body += &self.mentions(name);
+        page(&human(name), &body)
+    }
+
+    /// Where in the rock `name` is found, and how often.
+    fn found(&self, name: &str) -> String {
+        let mut rows = String::new();
+        for (place, stratum) in self.strata.iter().enumerate() {
+            for (list, kinds) in &stratum.finds {
+                let count = kinds.iter().filter(|kind| *kind == name).count();
+                if count > 0 {
+                    rows += &format!(
+                        "<tr><th>{}</th><td>{} {count} in {}</td></tr>",
+                        self.levels(place),
+                        esc(list),
+                        kinds.len()
+                    );
+                }
+            }
+        }
+        if rows.is_empty() {
+            return rows;
+        }
+        format!(
+            r#"<h2>Found in <a href="rock.html">the rock</a></h2><table class="facts">{rows}</table>"#
+        )
+    }
+
+    /// The levels the stratum at `place` runs through.
+    fn levels(&self, place: usize) -> String {
+        let level = self.strata[place].level;
+        match self.strata.get(place + 1) {
+            Some(next) => format!("levels {level} to {}", next.level - 1),
+            None => format!("level {level} and down"),
+        }
+    }
+
+    /// The kinds, workshops and creatures whose fields name `name`.
+    fn mentions(&self, name: &str) -> String {
+        let mut items = Vec::new();
+        for kind in self.kinds.iter().chain(&self.workshops) {
+            for (key, value) in &kind.fields {
+                // A look's shape, or a tile, is not the kind it is named alike.
+                let drawn = ["name", "look", "tile"].contains(&key.as_str());
+                if !drawn && names(value, name) {
+                    items.push(format!("{} ({})", self.link(kind.name()), esc(&human(key))));
+                }
+            }
+        }
+        for creature in &self.creatures {
+            let pieces = items_of(&creature.fields, "pieces");
+            for piece in pieces.iter().filter(|piece| text(piece, "kind") == name) {
+                items.push(format!(
+                    r#"<a href="creature-{0}.html">{0}</a>: its {1}, {2}"#,
+                    esc(&creature.name),
+                    esc(text(piece, "name")),
+                    esc(text(piece, "how"))
+                ));
+            }
+        }
+        list("Named by", &items)
+    }
+
+    fn workshop(&self, workshop: &Entry) -> String {
+        let name = workshop.name();
+        let tile = self.workshop_tile(name);
+        let mut body = self.head(tile, name, "Workshop", &workshop.note);
+        body += &self.facts(&workshop.fields, &["name"]);
+        let tools: Vec<String> = self
+            .kinds
+            .iter()
+            .filter_map(|kind| {
+                let tool = kind.fields.get("tool").and_then(pair);
+                let (_, pace) = tool.filter(|(at, _)| at == name)?;
+                let link = self.link(kind.name());
+                Some(format!("{link}, at {pace} hundredths of bare hands' pace"))
+            })
+            .collect();
+        body += &list("Tools", &tools);
+        let crafts = self.crafts.iter().filter(|craft| craft.at == name);
+        body += &self.crafts("Made here", crafts.clone().filter(|c| !c.apart));
+        body += &self.crafts("Taken apart here", crafts.filter(|c| c.apart));
+        page(&human(name), &body)
+    }
+
+    fn role(&self, role: &str) -> String {
+        let mut body = self.head("", role, "Role", "");
+        let workshops: Vec<String> = self
+            .workshops
+            .iter()
+            .filter(|workshop| text(&workshop.fields, "role") == role)
+            .map(|workshop| self.link(workshop.name()))
+            .collect();
+        body += &list("Works at", &workshops);
+        let crafts = self.crafts.iter().filter(|craft| craft.role == role);
+        body += &self.crafts("Makes", crafts.clone().filter(|c| !c.apart));
+        body += &self.crafts("Takes apart", crafts.filter(|c| c.apart));
+        page(&human(role), &body)
+    }
+
+    fn creature(&self, creature: &Creature) -> String {
+        let mut body = self.head(&creature.tile, &creature.name, "Creature", "");
+        for (key, value) in &creature.fields {
+            body += &format!("<h2>{}</h2>", esc(&cap(&human(key))));
+            body += &match (key.as_str(), value) {
+                ("pieces", _) => self.body(&items_of(&creature.fields, "pieces"), "body"),
+                (_, Value::Map(_)) => self.facts(&fields(value).unwrap_or_default(), &[]),
+                _ => format!("<p>{}</p>", self.show(value)),
+            };
+        }
+        page(&human(&creature.name), &body)
+    }
+
+    /// The pieces of a body on `on`, each with those on it.
+    fn body(&self, pieces: &[Fields], on: &str) -> String {
+        let items: String = pieces
+            .iter()
+            .filter(|piece| text(piece, "on") == on)
+            .map(|piece| {
+                let name = text(piece, "name");
+                let details: Vec<String> = piece
+                    .iter()
+                    .filter(|(key, _)| *key != "name" && *key != "on")
+                    .map(|(key, value)| format!("{} {}", esc(key), self.show(value)))
+                    .collect();
+                format!(
+                    r#"<li><b>{}</b> <span class="muted">{}</span>{}</li>"#,
+                    esc(name),
+                    details.join(", "),
+                    self.body(pieces, name)
+                )
+            })
+            .collect();
+        if items.is_empty() {
+            return items;
+        }
+        format!(r#"<ul class="body">{items}</ul>"#)
+    }
+
+    fn rock(&self) -> String {
+        let mut body = self.head(
+            "ore",
+            "the rock",
+            "Strata",
+            "What each level's rock leaves when it is dug, by how many of each list's draws it is.",
+        );
+        for (place, stratum) in self.strata.iter().enumerate() {
+            body += &format!("<h2>{}</h2>", cap(&self.levels(place)));
+            for (list, kinds) in &stratum.finds {
+                let mut counts: Vec<(&String, usize)> = Vec::new();
+                for kind in kinds {
+                    match counts.iter_mut().find(|(k, _)| *k == kind) {
+                        Some((_, count)) => *count += 1,
+                        None => counts.push((kind, 1)),
+                    }
+                }
+                let items: Vec<String> = counts
+                    .iter()
+                    .map(|(kind, count)| format!("{} {count} in {}", self.link(kind), kinds.len()))
+                    .collect();
+                body += &format!("<h3>{}</h3>{}", esc(&cap(list)), list_of(&items));
+            }
+        }
+        page("The rock", &body)
+    }
+
+    fn index(&self) -> String {
+        let mut body = format!(
+            r#"<h1>Colony wiki</h1><p class="muted">{} things, {} workshops, {} recipes, {} ways apart, {} creatures, made from the colony's data.</p>
+<input id="q" type="search" placeholder="Search" autofocus>"#,
+            self.kinds.len(),
+            self.workshops.len(),
+            self.crafts.iter().filter(|c| !c.apart).count(),
+            self.crafts.iter().filter(|c| c.apart).count(),
+            self.creatures.len()
+        );
+        let mut sections: Vec<(&str, String)> = Vec::new();
+        for kind in &self.kinds {
+            let name = kind.name();
+            let search = format!("{} {}", text(&kind.fields, "label"), kind.section);
+            let card = self.card(
+                &format!("kind-{name}.html"),
+                self.kind_tile(name),
+                name,
+                &search,
+            );
+            match sections
+                .iter_mut()
+                .find(|(section, _)| *section == kind.section)
+            {
+                Some((_, cards)) => *cards += &card,
+                None => sections.push((kind.section.as_str(), card)),
+            }
+        }
+        let workshops: String = self
+            .workshops
+            .iter()
+            .map(|w| {
+                let (name, role) = (w.name(), text(&w.fields, "role"));
+                self.card(
+                    &format!("workshop-{name}.html"),
+                    self.workshop_tile(name),
+                    name,
+                    role,
+                )
+            })
+            .collect();
+        let builds: String = self
+            .builds
+            .iter()
+            .map(|build| {
+                let name = build.name();
+                let tile = if self.atlas.cells.contains_key(name) {
+                    name.to_string()
+                } else {
+                    format!("mark-{}", text(&build.fields, "mark"))
+                };
+                let facts = self.facts(&build.fields, &["name"]);
+                format!(
+                    r#"<div class="card wide" data-search="{0}">{1}<span>{0}</span>{facts}</div>"#,
+                    esc(&human(name)),
+                    self.atlas.sprite(&tile, 2)
+                )
+            })
+            .collect();
+        let creatures: String = self
+            .creatures
+            .iter()
+            .map(|c| self.card(&format!("creature-{}.html", c.name), &c.tile, &c.name, ""))
+            .collect();
+        let roles: String = self
+            .roles
+            .iter()
+            .map(|role| self.card(&format!("role-{role}.html"), "", role, ""))
+            .collect();
+        sections.push(("Workshops", workshops));
+        sections.push(("Built where the plan says", builds));
+        sections.push(("Creatures", creatures));
+        sections.push(("Roles", roles));
+        for (title, cards) in sections {
+            body += &format!(
+                r#"<section class="group"><h2>{}</h2><div class="cards">{cards}</div></section>"#,
+                esc(title)
+            );
+        }
+        body += SEARCH;
+        page("Colony wiki", &body)
+    }
+}
+
+const SEARCH: &str = r#"<script>
+const q = document.getElementById("q");
+q.addEventListener("input", () => {
+  const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const card of document.querySelectorAll(".card")) {
+    card.hidden = !words.every((word) => card.dataset.search.includes(word));
+  }
+  for (const group of document.querySelectorAll("section.group")) {
+    group.hidden = !group.querySelector(".card:not([hidden])");
+  }
+});
+</script>"#;
+
+const STYLE: &str = r#":root { color-scheme: dark; --bg: #2a221c; --panel: #3a2f27; --line: #56463a; --text: #eadfcf; --muted: #b3a491; --link: #f0c26a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+header { display: flex; gap: 1.5rem; padding: .75rem 1.5rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+header a { font-weight: 600; }
+main { max-width: 72rem; margin: 0 auto; padding: 1.5rem; }
+footer { color: var(--muted); text-align: center; padding: 2rem; font-size: .85rem; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { margin: .2rem 0; }
+h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+.muted, .kind { color: var(--muted); }
+.kind { margin: 0; text-transform: uppercase; letter-spacing: .08em; font-size: .8rem; }
+.note { max-width: 46rem; }
+.sprite { display: inline-block; vertical-align: middle; background-image: url(ATLAS); background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
+.sprite.none { background: none; }
+.head { display: flex; gap: 1.25rem; align-items: center; }
+.head > .sprite { background-color: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.ref { white-space: nowrap; }
+table { border-collapse: collapse; margin: .5rem 0; }
+th, td { text-align: left; vertical-align: top; padding: .3rem .75rem .3rem 0; border-bottom: 1px solid var(--line); }
+.facts th { color: var(--muted); font-weight: normal; white-space: nowrap; }
+.crafts { width: 100%; }
+.swatch { display: inline-block; width: 1em; height: 1em; vertical-align: middle; border: 1px solid #0006; border-radius: 3px; }
+#q { width: 100%; padding: .6rem .8rem; font-size: 1rem; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: .5rem; }
+.card { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .5rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; text-align: center; color: var(--text); font-size: .85rem; }
+.card:hover { border-color: var(--link); text-decoration: none; }
+.card.wide { grid-column: span 2; }
+.card[hidden], section[hidden] { display: none; }
+ul.body { margin: 0; padding-left: 1.25rem; }
+code { color: var(--muted); }
+"#;
+
+/// A page of the wiki.
+fn page(title: &str, body: &str) -> String {
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{} · Colony wiki</title><link rel="stylesheet" href="style.css"></head>
+<body><header><a href="index.html">Colony wiki</a><a href="rock.html">The rock</a></header>
+<main>{body}</main>
+<footer>Made by <code>cargo xtask wiki</code> from the colony's data.</footer>
+</body>
+</html>
+"#,
+        esc(&cap(title))
+    )
+}
+
+fn parse<T: serde::de::DeserializeOwned>(text: &str, what: &str) -> Result<T, String> {
+    ron::from_str(text).map_err(|error| format!("{what}: {error}"))
+}
+
+/// The entries of the list `list` of `value`, each a struct.
+fn items(value: &Value, list: &str) -> Result<Vec<Fields>, String> {
+    let Some(Value::Seq(entries)) = get(value, list) else {
+        return Err(format!("{list}: no list `{list}`"));
+    };
+    let entries: Option<Vec<Fields>> = entries.iter().map(fields).collect();
+    entries.ok_or_else(|| format!("{list}: an entry that is not a struct"))
+}
+
+/// The entries of the list `list` of `text`, each on a line of its own,
+/// with the section it is under (`first` before any heading) and the
+/// comment above it.
+fn entries(text: &str, list: &str, first: &str) -> Result<Vec<Entry>, String> {
+    let fields = items(&parse(text, list)?, list)?;
+    let notes = annotations(text, first);
+    if notes.len() != fields.len() {
+        return Err(format!(
+            "{list}: {} entries on {} lines; each must be on a line of its own",
+            fields.len(),
+            notes.len()
+        ));
+    }
+    let entries = fields.into_iter().zip(notes);
+    Ok(entries
+        .map(|(fields, (section, note))| Entry {
+            fields,
+            section,
+            note,
+        })
+        .collect())
+}
+
+/// For each entry of a list of content, an entry a line indented eight
+/// spaces: the section it is under, and the comment just above it.
+fn annotations(text: &str, first: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    let mut section = first.to_string();
+    let mut heading: Option<String> = None;
+    let mut note: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if let Some(comment) = line.trim().strip_prefix("//").map(str::trim) {
+            match (comment.strip_prefix("----"), heading.as_mut()) {
+                (Some(rest), _) => heading = Some(rest.trim().to_string()),
+                (None, Some(open)) => *open = format!("{open} {comment}"),
+                (None, None) => note.push(comment),
+            }
+            if heading.as_ref().is_some_and(|open| open.ends_with("----")) {
+                section = title(&heading.take().unwrap_or_default());
+            }
+            continue;
+        }
+        if let Some(open) = heading.take() {
+            section = title(&open);
+        }
+        if line.starts_with("        (") {
+            found.push((section.clone(), clean(&note.join(" "))));
+        }
+        note.clear();
+    }
+    found
+}
+
+/// The title of a heading: up to its decisions, a colon or a comma.
+fn title(heading: &str) -> String {
+    let heading = heading.trim_end_matches('-').trim();
+    let end = [" (D-", ":", ","]
+        .iter()
+        .filter_map(|stop| heading.find(stop))
+        .min()
+        .unwrap_or(heading.len());
+    cap(heading[..end].trim())
+}
+
+/// A comment without the decisions it cites, ` (D-12)`, for readers.
+fn clean(text: &str) -> String {
+    let mut text = text.to_string();
+    while let Some(at) = text.find(" (D-") {
+        let end = text[at..].find(')').map_or(text.len(), |end| at + end + 1);
+        text.replace_range(at..end, "");
+    }
+    text
+}
+
+fn made(entry: &Entry) -> Craft {
+    let takes = match entry.fields.get("takes") {
+        Some(Value::String(kind)) => vec![(kind.clone(), entry.int("count").unwrap_or(1))],
+        other => other.map(pairs).unwrap_or_default(),
+    };
+    let kept = if truthy(&entry.fields, "keeps") {
+        "Kept by its maker.".to_string()
+    } else {
+        entry
+            .int("most")
+            .map_or_else(String::new, |most| format!("Stored, up to {most}."))
+    };
+    Craft {
+        apart: false,
+        at: text(&entry.fields, "at").to_string(),
+        role: text(&entry.fields, "role").to_string(),
+        takes,
+        gives: vec![(
+            text(&entry.fields, "makes").to_string(),
+            entry.int("yields").unwrap_or(1),
+        )],
+        work: entry.int("work").unwrap_or(0),
+        note: format!("{kept} {}", entry.note).trim().to_string(),
+    }
+}
+
+fn parted(entry: &Entry) -> Craft {
+    let mut takes = vec![(
+        text(&entry.fields, "takes").to_string(),
+        entry.int("count").unwrap_or(1),
+    )];
+    takes.extend(entry.fields.get("with").map(pairs).unwrap_or_default());
+    let wears = entry.int("wears").map_or_else(String::new, |wears| {
+        format!("A part comes back worn {wears} hundredths of its life more.")
+    });
+    Craft {
+        apart: true,
+        at: text(&entry.fields, "at").to_string(),
+        role: text(&entry.fields, "role").to_string(),
+        takes,
+        gives: entry.fields.get("gives").map(pairs).unwrap_or_default(),
+        work: entry.int("work").unwrap_or(0),
+        note: format!("{wears} {}", entry.note).trim().to_string(),
+    }
+}
+
+fn stratum(fields: Fields) -> Stratum {
+    let level = fields.get("level").and_then(int).unwrap_or(0);
+    let finds = fields
+        .into_iter()
+        .filter_map(|(list, value)| match value {
+            Value::Seq(kinds) => Some((list, kinds.iter().map(plain).collect())),
+            _ => None,
+        })
+        .collect();
+    Stratum { level, finds }
+}
+
+fn get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+    match value {
+        Value::Map(map) => map.get(&Value::String(key.to_string())),
+        _ => None,
+    }
+}
+
+/// The fields of a struct, by name.
+fn fields(value: &Value) -> Option<Fields> {
+    match value {
+        Value::Map(map) => Some(
+            map.iter()
+                .map(|(key, value)| (plain(key), value.clone()))
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// The structs of the list `key` of `fields`.
+fn items_of(fields: &Fields, key: &str) -> Vec<Fields> {
+    match fields.get(key) {
+        Some(Value::Seq(items)) => items.iter().filter_map(self::fields).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn text<'a>(fields: &'a Fields, key: &str) -> &'a str {
+    match fields.get(key) {
+        Some(Value::String(text)) => text,
+        _ => "",
+    }
+}
+
+fn truthy(fields: &Fields, key: &str) -> bool {
+    matches!(fields.get(key), Some(Value::Bool(true)))
+}
+
+fn int(value: &Value) -> Option<i64> {
+    value.clone().into_rust().ok()
+}
+
+/// A pair of a name and a number, `("iron-bar", 2)`, and what follows.
+fn pair(value: &Value) -> Option<(String, i64)> {
+    match value {
+        Value::Seq(items) => match items.as_slice() {
+            [Value::String(name), count, ..] => Some((name.clone(), int(count)?)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn pairs(value: &Value) -> Vec<(String, i64)> {
+    match value {
+        Value::Seq(items) => items.iter().filter_map(pair).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `value` is, or holds, the string `name`.
+fn names(value: &Value, name: &str) -> bool {
+    match value {
+        Value::String(text) => text == name,
+        Value::Seq(items) => items.iter().any(|item| names(item, name)),
+        Value::Map(map) => map.values().any(|item| names(item, name)),
+        _ => false,
+    }
+}
+
+/// A value as plain, escaped text: a string as it is, else as RON.
+fn plain(value: &Value) -> String {
+    match value {
+        Value::String(text) => esc(text),
+        other => esc(&ron::to_string(other).unwrap_or_default()),
+    }
+}
+
+/// A square of a colour of a look, `(r, g, b)`.
+fn swatch(value: &Value) -> String {
+    let rgb: Vec<String> = match value {
+        Value::Seq(parts) => parts.iter().map(plain).collect(),
+        _ => Vec::new(),
+    };
+    let rgb = rgb.join(",");
+    format!(r#"<span class="swatch" title="rgb({rgb})" style="background:rgb({rgb})"></span>"#)
+}
+
+fn list(title: &str, items: &[String]) -> String {
+    if items.is_empty() {
+        return String::new();
+    }
+    format!("<h2>{title}</h2>{}", list_of(items))
+}
+
+fn list_of(items: &[String]) -> String {
+    let items: String = items
+        .iter()
+        .map(|item| format!("<li>{item}</li>"))
+        .collect();
+    format!("<ul>{items}</ul>")
+}
+
+/// A name as words: `steel-pick` as `steel pick`.
+fn human(name: &str) -> String {
+    name.replace(['-', '_'], " ")
+}
+
+fn cap(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+/// A comment as HTML: escaped, its `code` in backquotes as code.
+fn prose(text: &str) -> String {
+    esc(text)
+        .split('`')
+        .enumerate()
+        .map(|(place, part)| match place % 2 {
+            1 => format!("<code>{part}</code>"),
+            _ => part.to_string(),
+        })
+        .collect()
+}
+
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn colony() -> Sources {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/games/colony/data");
+        Sources::read(&dir).expect("the colony's data is there")
+    }
+
+    fn file<'a>(site: &'a Site, name: &str) -> &'a str {
+        let found = site.files.iter().find(|(file, _)| file == name);
+        found.map(|(_, text)| text.as_str()).expect(name)
+    }
+
+    #[test]
+    fn every_kind_workshop_role_and_creature_has_a_page_drawn_from_the_atlas() {
+        let sources = colony();
+        let site = generate(&sources).expect("the wiki is made");
+        assert_eq!(site.atlas, "colony.png");
+        let wiki = Wiki::new(&sources).unwrap();
+        assert_eq!(wiki.kinds.len(), 500);
+        // Every kind and creature has its tile, and every workshop but
+        // felling, which is the trees themselves.
+        assert_eq!(wiki.kind_tiles.len(), wiki.kinds.len());
+        assert!(
+            wiki.kind_tiles
+                .values()
+                .all(|tile| wiki.atlas.cells.contains_key(tile))
+        );
+        assert_eq!(wiki.workshop_tiles.len(), wiki.workshops.len() - 1);
+        assert!(
+            wiki.creatures
+                .iter()
+                .all(|c| wiki.atlas.cells.contains_key(&c.tile))
+        );
+        let pages = wiki.kinds.len() + wiki.workshops.len() + wiki.roles.len();
+        // Besides, the style, the index and the rock.
+        assert_eq!(site.files.len(), pages + wiki.creatures.len() + 3);
+        assert!(file(&site, "style.css").contains("url(colony.png)"));
+        for (name, text) in &site.files {
+            // Every link is to a page of the wiki.
+            for href in text.split("href=\"").skip(1) {
+                let target = &href[..href.find('"').unwrap()];
+                assert!(
+                    site.files.iter().any(|(file, _)| file == target),
+                    "{name} links to {target}, which is not a page"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_kinds_page_shows_its_fields_how_it_is_made_and_where_it_is_found() {
+        let site = generate(&colony()).unwrap();
+        let pick = file(&site, "kind-steel-pick.html");
+        assert!(pick.contains("<h1>Steel pick</h1>"));
+        assert!(pick.contains("2000 g"));
+        assert!(pick.contains("150, to a plain pick's 100"));
+        assert!(pick.contains(r#"<h2>Made</h2>"#));
+        assert!(pick.contains(r#"href="workshop-anvil.html""#));
+        assert!(pick.contains(r#"href="kind-steel-bar.html""#));
+        assert!(pick.contains("background-position"));
+        // A look's shape is no link to the kind of the same name.
+        let iron = file(&site, "kind-iron-pick.html");
+        assert!(iron.contains("<code>pick</code>"));
+        assert!(!file(&site, "kind-pick.html").contains("iron pick</a> (look)"));
+        let copper = file(&site, "kind-copper-ore.html");
+        assert!(copper.contains("levels 0 to 7"));
+        assert!(copper.contains("ores 3 in 7"));
+        assert!(copper.contains("<h2>Made into</h2>"));
+        // The section a kind is under, and the comment above it.
+        let belt = file(&site, "kind-leather-belt.html");
+        assert!(belt.contains(FIRST));
+        assert!(belt.contains("A belt worn to hang a hand tool from"));
+        assert!(!belt.contains("(D-151)"));
+        // What carries it, and what names it.
+        assert!(belt.contains(r#"<a href="creature-dwarf.html">dwarf</a>: its belt, worn"#));
+        assert!(file(&site, "kind-iron-scrap.html").contains("(scrap)"));
+        let log = file(&site, "kind-log.html");
+        assert!(log.contains("<p class=\"kind\">Timber</p>"));
+        assert!(file(&site, "kind-electrum-bar.html").contains("<h2>Taken apart</h2>"));
+        assert!(file(&site, "kind-salt.html").contains("<h2>Used to take apart</h2>"));
+        assert!(file(&site, "kind-iron-scrap.html").contains("<h2>Left by taking apart</h2>"));
+        let mop = file(&site, "kind-mop.html");
+        assert!(mop.contains("; mops floors"));
+        assert!(mop.contains(r#"class="swatch""#));
+        assert!(file(&site, "kind-timber-chest.html").contains("8 things"));
+        assert!(file(&site, "kind-iron-lock.html").contains("1000 ticks of work"));
+        assert!(file(&site, "kind-plum-tree.html").contains("3 × "));
+        let deep = file(&site, "kind-deepsilver-ore.html");
+        assert!(deep.contains("level 120 and down"));
+    }
+
+    #[test]
+    fn workshops_roles_creatures_and_the_rock_have_pages() {
+        let site = generate(&colony()).unwrap();
+        let smelter = file(&site, "workshop-smelter.html");
+        assert!(smelter.contains("<h2>Tools</h2>"));
+        assert!(smelter.contains("hundredths of bare hands' pace"));
+        assert!(smelter.contains("<h2>Made here</h2>"));
+        assert!(smelter.contains("<h2>Taken apart here</h2>"));
+        assert!(smelter.contains(r#"href="role-smith.html""#));
+        let smith = file(&site, "role-smith.html");
+        assert!(smith.contains("<h2>Works at</h2>"));
+        assert!(smith.contains("<h2>Makes</h2>"));
+        let dwarf = file(&site, "creature-dwarf.html");
+        assert!(dwarf.contains("<h2>Pieces</h2>"));
+        assert!(dwarf.contains("<b>hand-1</b>"));
+        assert!(dwarf.contains(r#"href="kind-pick.html""#));
+        assert!(dwarf.contains("<h2>Nature</h2>"));
+        let rock = file(&site, "rock.html");
+        assert!(rock.contains("<h2>Levels 8 to 39</h2>"));
+        let index = file(&site, "index.html");
+        assert!(index.contains("<h2>Metal</h2>"));
+        assert!(index.contains("<h2>Built where the plan says</h2>"));
+        assert!(index.contains("data-search=\"steel pick steel pick the first catalogue\""));
+        assert!(index.contains(r#"<input id="q""#));
+    }
+
+    #[test]
+    fn headings_and_comments_name_the_sections_and_describe_the_entries() {
+        let text = "// The file.\n(\n    list: [\n        (name: \"a\"),\n\n        // ---- Metal (D-1): bars,\n        // and alloys ----\n        // A bar `x` (D-2, D-3).\n        (name: \"b\"),\n        // ---- Trees, never a thing\n        (name: \"c\"),\n    ],\n)\n";
+        let notes = annotations(text, "First");
+        assert_eq!(
+            notes,
+            [
+                ("First".to_string(), String::new()),
+                ("Metal".to_string(), "A bar `x`.".to_string()),
+                ("Trees".to_string(), String::new()),
+            ]
+        );
+        assert_eq!(prose("a `x` <b>"), "a <code>x</code> &lt;b&gt;");
+        assert_eq!(clean("open (D-4"), "open");
+        let entries = entries(text, "list", "First").unwrap();
+        assert_eq!(entries[1].name(), "b");
+    }
+
+    #[test]
+    fn content_it_cannot_read_is_an_error() {
+        let missing = Sources::read(Path::new("/no/such/folder")).err().unwrap();
+        assert!(missing.starts_with("content/kinds.ron"));
+        assert!(entries("(", "list", "").err().unwrap().starts_with("list:"));
+        assert_eq!(
+            entries("(other: [])", "list", "").err().unwrap(),
+            "list: no list `list`"
+        );
+        let not_struct = entries("(list: [\n        1,\n])", "list", "")
+            .err()
+            .unwrap();
+        assert_eq!(not_struct, "list: an entry that is not a struct");
+        let two_on_a_line = entries("(list: [(a: 1), (a: 2)])", "list", "")
+            .err()
+            .unwrap();
+        assert!(two_on_a_line.contains("each must be on a line of its own"));
+        let mut sources = colony();
+        sources
+            .creatures
+            .push(("ghost".to_string(), "(".to_string()));
+        assert!(generate(&sources).err().unwrap().starts_with("ghost:"));
+    }
+
+    #[test]
+    fn values_read_as_words() {
+        let mut sources = colony();
+        sources
+            .creatures
+            .push(("ghost".to_string(), "(pieces: 3, sighs: true)".to_string()));
+        let wiki = Wiki::new(&sources).unwrap();
+        let ghost = wiki.creatures.iter().find(|c| c.name == "ghost").unwrap();
+        assert_eq!(ghost.tile, "");
+        let page = wiki.creature(ghost);
+        assert!(page.contains("<p>yes</p>"));
+        assert!(page.contains(r#"class="sprite none""#));
+        let value: Value =
+            ron::from_str("(a: Some(2), b: None, c: [1, 2], d: \"elsewhere\")").unwrap();
+        assert_eq!(wiki.show(&value), "a 2; b None; c (1, 2); d elsewhere");
+        assert_eq!(
+            wiki.show(&ron::from_str("(\"pick\", 2)").unwrap())
+                .matches("2 × ")
+                .count(),
+            1
+        );
+        assert_eq!(swatch(&Value::Unit), swatch(&Value::Seq(Vec::new())));
+        assert!(!names(&Value::Unit, "pick"));
+        assert!(get(&Value::Unit, "list").is_none());
+        assert!(pair(&Value::Unit).is_none());
+        assert!(pair(&ron::from_str("[1, 2]").unwrap()).is_none());
+        assert!(pairs(&Value::Unit).is_empty());
+        assert!(items_of(&Fields::new(), "pieces").is_empty());
+        assert_eq!(cap(""), "");
+    }
+}

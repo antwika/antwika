@@ -4,13 +4,15 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use xtask::{boundaries, coverage, floats, plugins, serve};
+use xtask::{boundaries, coverage, floats, plugins, serve, wiki};
 
 const USAGE: &str = "usage: cargo xtask <task>
 
   plugins [--release] [--windows]   build the plugins into target/<profile>/plugins/
   web [--release]                   build the web app into target/web/
   serve [--port N]                  serve target/web/ on http://localhost:N, 8080 if not given
+  wiki                              make the colony's wiki into target/wiki/
+  pages                             the web app (release) and the wiki as one site in target/pages/
   check-boundaries                  crates use only what boundaries.ron allows
   check-floats                      state crates hold no floats
   check-art                         the art lints, its tests pass, the atlases are drawn
@@ -264,6 +266,59 @@ fn respond(stream: std::net::TcpStream) {
     }
 }
 
+/// The colony's wiki (D-272), from its data, into `target/wiki/`: its
+/// pages, and the atlas they draw their sprites from.
+fn build_wiki() -> Result<(), String> {
+    let data = root().join("packages/games/colony/data");
+    let site = wiki::generate(&wiki::Sources::read(&data)?)?;
+    let out = root().join("target/wiki");
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    for (name, text) in &site.files {
+        std::fs::write(out.join(name), text).map_err(|e| format!("{name}: {e}"))?;
+    }
+    std::fs::copy(
+        data.join("tilesets").join(&site.atlas),
+        out.join(&site.atlas),
+    )
+    .map_err(|e| format!("{}: {e}", site.atlas))?;
+    eprintln!(
+        "{} pages in {}",
+        site.files.len() - 1,
+        out.join("index.html").display()
+    );
+    Ok(())
+}
+
+/// Copies the files under `from` into `to`, folders and all.
+fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    for entry in std::fs::read_dir(from).map_err(|e| format!("{}: {e}", from.display()))? {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        let target = to.join(path.file_name().expect("an entry has a name"));
+        if path.is_dir() {
+            copy_dir(&path, &target)?;
+        } else {
+            std::fs::copy(&path, &target).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// The site GitHub Pages publishes (D-273), in `target/pages/`: the web
+/// app, built for release, at its root, and the colony's wiki in `wiki/`.
+fn build_pages() -> Result<(), String> {
+    build_web(true)?;
+    build_wiki()?;
+    let out = root().join("target/pages");
+    if out.exists() {
+        std::fs::remove_dir_all(&out).map_err(|e| e.to_string())?;
+    }
+    copy_dir(&root().join("target/web"), &out)?;
+    copy_dir(&root().join("target/wiki"), &out.join("wiki"))?;
+    eprintln!("site in {}", out.display());
+    Ok(())
+}
+
 /// The art and the atlases drawn from it (D-241): the art's lint, warnings
 /// failing too, its tests, and every committed atlas as
 /// `scripts/tileset.py` draws it. `-B` leaves no bytecode behind.
@@ -317,6 +372,8 @@ fn main() -> ExitCode {
         Some("plugins") => build_plugins(flag("--release"), flag("--windows")),
         Some("web") => build_web(flag("--release")),
         Some("serve") => serve::port(&args).and_then(serve_web),
+        Some("wiki") => build_wiki(),
+        Some("pages") => build_pages(),
         Some("check-boundaries") => check_boundaries(),
         Some("check-floats") => check_floats(),
         Some("check-art") => check_art(),
