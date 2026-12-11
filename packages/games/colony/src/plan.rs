@@ -535,6 +535,23 @@ impl Survey {
         (steps, busiest)
     }
 
+    /// A room dug by `anchor` for a workshop's bay where there is none
+    /// (D-292, D-297): below the surface, while little rock is marked to
+    /// dig. Marked
+    /// again at each look while no miner dug the first, rooms were heaped
+    /// on rooms; marked only with nothing at all to dig, and by the table
+    /// on the surface, they were seldom dug where the dwarves now are.
+    fn room_for_bay(&self, anchor: Spot) -> Option<Vec<(u32, u32, Spot)>> {
+        // On the surface, only with nothing else to dig, lest it keep the
+        // miners from a bedroom (D-297).
+        let room = if anchor.2 > 0 {
+            self.to_dig < DIG_LOW
+        } else {
+            self.to_dig == 0
+        };
+        room.then(|| self.room(anchor)).flatten()
+    }
+
     /// The steps taken on the nine tiles of the workshop at `at`, as the
     /// traffic map has them (D-245): how much it is used.
     fn worked(&self, at: Spot) -> u64 {
@@ -548,8 +565,8 @@ impl Survey {
     /// A workshop of a number there are two or more of, taken apart
     /// (D-296): one on the surface, once another stands below, where a
     /// dwarf lives; or else one nobody walks to while another of its
-    /// number is used. Never the last of a number, nor the drafting
-    /// table; one at a time.
+    /// number is used. Never the last of a number; one at a time. The
+    /// drafting table too, the plan drawn from the one below (D-297).
     fn take_apart(&self) -> Option<Vec<(u32, u32, Spot)>> {
         if self.shops.iter().any(|(_, at)| self.marked.contains(at)) {
             return None;
@@ -560,7 +577,7 @@ impl Survey {
         }
         by_number
             .into_iter()
-            .filter(|&(number, ref places)| number != DRAFTING_TABLE && places.len() > 1)
+            .filter(|(_, places)| places.len() > 1)
             .find_map(|(number, places)| {
                 let below = places.iter().any(|&(_, _, z)| z > 0);
                 let used = places.iter().any(|&at| self.worked(at) > 0);
@@ -597,8 +614,7 @@ impl Survey {
         let (&number, _) = used
             .iter()
             .filter(|&(&number, &steps)| {
-                number != DRAFTING_TABLE
-                    && steps > 0
+                steps > 0
                     && !there.contains(&number)
                     && self
                         .site_blocks
@@ -611,8 +627,11 @@ impl Survey {
             self.nearest(anchor)
                 .into_iter()
                 .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
-        )?;
-        Some(vec![(SITE_MARK, number, bay)])
+        );
+        match bay {
+            Some(bay) => Some(vec![(SITE_MARK, number, bay)]),
+            None => self.room_for_bay(anchor),
+        }
     }
 
     /// Whether the colony knows `at` (D-293).
@@ -1271,12 +1290,14 @@ impl Survey {
     /// cave the colony has not dug its way into, a passage the world was
     /// made with, reaches nothing.
     fn reached(&self, z: i32) -> BTreeSet<Spot> {
-        let roots: Vec<Spot> = if z == 0 {
+        // From the drafting table, on whatever level it stands (D-297).
+        let home = self.table.2;
+        let roots: Vec<Spot> = if z == home {
             around(self.table).to_vec()
         } else {
             // The level the way comes from, and the stairs' tops on the
             // upper of the two.
-            let from_z = if z > 0 {
+            let from_z = if z > home {
                 z.saturating_sub(1)
             } else {
                 z.saturating_add(1)
@@ -1349,7 +1370,13 @@ impl Survey {
     /// to dig, a room by the deepest stair's foot, whose stone makes more
     /// blocks and keeps the miners busy.
     pub(crate) fn next(&self) -> Step {
-        let anchor = self.beds.first().copied().unwrap_or(self.table);
+        // The beds on the level the plan is drawn on, or the table (D-297).
+        let anchor = self
+            .beds
+            .iter()
+            .copied()
+            .find(|&(_, _, z)| z == self.table.2)
+            .unwrap_or(self.table);
         // A well, while the pools run low, once the mason's store has the
         // blocks for it: the free tile nearest the drafting table that
         // cuts no way off (D-153).
@@ -1378,11 +1405,8 @@ impl Survey {
                     .into_iter()
                     .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
             );
-            // A room is dug for one only while no rock is marked to dig:
-            // marked again at each look, rooms were heaped on rooms for a
-            // bay three by three while no miner dug the first (D-292).
             spot.map(|at| vec![(SITE_MARK, number, at)])
-                .or_else(|| (self.to_dig == 0).then(|| self.room(self.table)).flatten())
+                .or_else(|| self.room_for_bay(site_anchor))
         };
         // A stockpile, the nine free tiles nearest the drafting table
         // (D-128).
@@ -1447,7 +1471,8 @@ impl Survey {
         // dug into rock on the first, or where the miners work below
         // before one walled on open ground, whose walls take four times
         // the blocks (D-222).
-        let first = (anchor.0, anchor.1, 0);
+        // The first level: the drafting table's (D-297).
+        let first = (anchor.0, anchor.1, self.table.2);
         if let Some(marks) = self
             .short_of_rooms
             .then(|| {
@@ -1557,6 +1582,9 @@ impl CpuKernel for Planner {
             .filter_map(|(slot, words)| Some((Workshop::read(words).number, place_of(slot)?)))
             .collect();
         let table = workshops.get(&DRAFTING_TABLE).map(|&(_, at)| at);
+        // The level the plan is drawn on, the drafting table's: the first
+        // level till it moves down (D-297).
+        let home = table.map_or(0, |(_, _, z)| z);
         let active = !architects.is_empty() && table.is_some();
         let stairs: BTreeSet<Spot> = reading
             .stair
@@ -1653,7 +1681,7 @@ impl CpuKernel for Planner {
                 .pool
                 .slots
                 .iter()
-                .filter(|&&slot| place_of(slot).is_some_and(|(_, _, z)| z == 0))
+                .filter(|&&slot| place_of(slot).is_some_and(|(_, _, z)| z == home))
                 .filter_map(|&slot| reading.water.get(slot).map(Water::read))
                 .fold((0_u64, 0_u64), |(held, could), water| {
                     (
@@ -1665,7 +1693,13 @@ impl CpuKernel for Planner {
             let marks: Vec<(u32, Mark, Spot)> = entries(reading.mark)
                 .filter_map(|(slot, words)| Some((slot, Mark::read(words), place_of(slot)?)))
                 .collect();
+            // A stockpile on the level the plan is drawn on: those on others
+            // rubbed out, what lies on them a load to haul there (D-297).
+            let piled_home = marks
+                .iter()
+                .any(|&(_, mark, (_, _, z))| mark.kind == PILE_MARK && z == home);
             let done = |&(_, mark, at): &(u32, Mark, Spot)| match mark.kind {
+                PILE_MARK => piled_home && at.2 != home,
                 DIG_MARK => !rock.contains(&at),
                 BED_MARK => beds.contains(&at),
                 SITE_MARK => shops.iter().any(|&(_, built)| built == at),
@@ -1746,7 +1780,7 @@ impl CpuKernel for Planner {
                 .iter()
                 .copied()
                 .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
-                .filter(|&thing| place_of(thing).is_some_and(|(_, _, z)| z == 0))
+                .filter(|&thing| place_of(thing).is_some_and(|(_, _, z)| z == home))
                 .filter_map(|thing| catalogue.count(thing, STONE_BLOCK))
                 .fold(blocks, u32::saturating_add);
             // The workshops neither built nor sited, and what the living
@@ -2011,9 +2045,10 @@ impl CpuKernel for Planner {
                 spare,
                 blocks,
                 opening: None,
-                // A stockpile while there is none, and another nine tiles
-                // while it is full (D-275).
-                piled: count(PILE_MARK) > 0 && !piles_full(&loose, &pile_at, homeless),
+                // A stockpile while there is none on the level the plan is
+                // drawn on (D-297), and another nine tiles while it is full
+                // (D-275).
+                piled: piled_home && !piles_full(&loose, &pile_at, homeless),
                 parched: low && count(WELL_MARK) == 0,
                 well_blocks: prints
                     .get(&(WELL_MARK, 0))
@@ -2746,7 +2781,7 @@ mod tests {
         // D-296: a hall on the first level with the hearth, used, and the
         // table, the level below open and the dwarves walking there:
         // another hearth is sited below, once the mason's store has its
-        // blocks; the table stays one.
+        // blocks.
         let hall: Vec<(i32, i32)> = (1..=5).flat_map(|y| (1..=7).map(move |x| (x, y))).collect();
         let mut plan = survey(&hall, &[]);
         plan.shops = vec![(HEARTH, (2, 2, 0)), (DRAFTING_TABLE, (1, 1, 0))];
@@ -2786,10 +2821,17 @@ mod tests {
         plan.sited.insert(HEARTH);
         assert_eq!(plan.expand(), None);
         plan.sited.clear();
-        // Built below: the one on the surface taken apart, one at a time,
-        // and none other built the while.
+        // Built below: the table, used too, next to be built below (D-297);
+        // but first the hearth on the surface taken apart, one at a time.
         plan.shops.push((HEARTH, (4, 3, 1)));
-        assert_eq!(plan.expand(), None);
+        assert!(
+            matches!(
+                plan.expand().as_deref(),
+                Some([(SITE_MARK, DRAFTING_TABLE, (_, _, 1))])
+            ),
+            "{:?}",
+            plan.expand()
+        );
         assert_eq!(
             plan.next(),
             Step::Marks(vec![(APART_MARK, HEARTH, (2, 2, 0))])
@@ -2804,6 +2846,16 @@ mod tests {
             plan.take_apart(),
             Some(vec![(APART_MARK, HEARTH, (2, 2, 1))])
         );
+        // The table below, the plan is drawn from there (D-297): what it
+        // reaches below, and the level above by the stairs only.
+        let table = plan.table;
+        plan.table = (4, 3, 1);
+        assert!(plan.reached(1).contains(&(4, 4, 1)));
+        assert!(plan.reached(0).is_empty());
+        plan.stairs.insert((2, 3, 0));
+        assert!(plan.reached(0).contains(&(2, 3, 0)));
+        plan.stairs.clear();
+        plan.table = table;
         // Neither walked to, or but one: none.
         plan.footfall.clear();
         assert_eq!(plan.take_apart(), None);

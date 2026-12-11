@@ -2531,3 +2531,45 @@ Iteration 59's, the design kept, is in
    below are none at two hours.
 3. Who keeps a pick it does not mine with.
 4. A click under fog still finds what is there; the boards show all.
+
+### Iteration 60: the whole colony may go down; a dwarf gives up what it cannot get at
+
+The owner's asks: the founding workshops rebuilt below like the rest,
+nothing keeping the colony on the surface (D-297); and no dwarf stuck
+for good wanting what it cannot do (D-298). The session restarted
+midway: the run in `iter60/` predates D-298 and its check failed on
+seed 1 running dry. The scored run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter60b`
+(1,127 seconds).
+
+| | iteration 59 | iteration 60 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 902, 521 | 739, 392 |
+| tiles mined, deepest | 525, 10 | 838, 20 |
+| workshops (surface, below) | 18 (5, 13) | 20 (4, 14 seen on the map) |
+| rooms, homes, doors | 7, 6, 8 | 8, 7, 8 |
+| kinds made | 50 | 66 |
+| thefts, convictions | 20, 19 | 54, 45 |
+
+- **Found:** seed 1's architect stood on the mint's floor reaching in
+  its store for a mushroom lying loose there, and ran dry; a workshop
+  below with no stair to it was weighed as if it could be walked to.
+- **Check:** passed, on the second try: the first failed
+  `a_dwarf_with_nothing_to_mine_below_climbs_to_the_cave_to_open_the_way_up`,
+  whose B variant read where the dwarf stood at its last tick; the
+  timing shifted and it stood at the mason's in the cave, dressing a
+  stone dug below. It now asks that the dwarf never goes up.
+- **Lowest mood** dipped to -99 at the 162,000th tick and came back.
+  Thefts more than doubled; 544 coins were paid in wages.
+
+**Next:**
+
+1. Thefts at 54: who steals and what, now that wages and trade grew.
+2. Beds, supplies and the coffer below: the supplies are marked on
+   levels 1 and 2, but the coffer and stall stay up.
+3. A mood dip to -99 at 162,000 ticks: whose, and why.
+4. Who keeps a pick it does not mine with.
+5. A click under fog still finds what is there; the boards show all.
+6. The viewer has no command listing workshops by level; the map's
+   `W` hides under dwarves and things.

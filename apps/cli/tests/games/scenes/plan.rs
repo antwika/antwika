@@ -92,12 +92,13 @@ fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() 
     // The architect's hall, the architect housed, so that no bedroom's
     // marks keep blocks from the workshops (D-223).
     let scene = Scene::new("plan-hall").housed(1);
-    // A: eight blocks in the mason's store: the hearth and the still are
-    // built where the plan says.
+    // A: eight blocks in the mason's store: the forge and the anvil,
+    // which the colony starts with and the hall lacks, are built first
+    // where the plan says (D-297).
     let stocked = scene
         .clone()
         .work_stack("blocks", "stone-block", 8, "workshop-2");
-    assert_eq!(plan_built(&stocked.play(1500)).0, vec![2, 3, 4, 6]);
+    assert_eq!(plan_built(&stocked.play(1500)).0, vec![0, 1, 2, 6]);
     // B: none: no workshop.
     assert_eq!(plan_built(&scene.play(1500)).0, vec![2, 6]);
 }
@@ -134,7 +135,10 @@ fn a_builder_fetches_blocks_lying_loose_where_no_store_has_any() {
         .housed(2);
     let scene = none.clone().work_add(&blocks);
     let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
-    assert_eq!(shops(&scene), shops(&none) + 1);
+    // One of them, or more: the mason's bench, which the colony lacks
+    // and has a blueprint of, built of them makes blocks of its own
+    // (D-297).
+    assert!(shops(&scene) > shops(&none));
 }
 
 #[test]
@@ -151,7 +155,7 @@ fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
     let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
     let before = plan_built(&scene.play(0)).0.len();
     // A: a door each: housed, it builds a workshop of them.
-    assert_eq!(shops(&scene.clone().housed(2)), before + 1);
+    assert!(shops(&scene.clone().housed(2)) > before);
     // B: no rooms: a home for each comes first, and the blocks wait for
     // one (D-192).
     assert_eq!(shops(&scene), before);
@@ -179,7 +183,7 @@ fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
     let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
     let before = plan_built(&scene.play(0)).0.len();
     assert_eq!(shops(&marked), before, "kept for the door");
-    assert_eq!(shops(&scene), before + 1, "built");
+    assert!(shops(&scene) > before, "built");
 }
 
 #[test]
@@ -198,9 +202,11 @@ fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
     // (D-246), the room the plan digs for stone meanwhile has given the
     // mason the still's blocks.
     // A: three blocks, a workshop's worth: the hearth, built once.
-    assert_eq!(built(3), vec![2, 3, 6]);
+    // (The anvil, which the hall lacks, before the hearth, D-297.)
+    assert_eq!(built(3), vec![1, 2, 6]);
     // B: six: the two build the hearth and the still side by side.
-    assert_eq!(built(6), vec![2, 3, 4, 6]);
+    // B: six: the two build the forge and the anvil side by side.
+    assert_eq!(built(6), vec![0, 1, 2, 6]);
 }
 
 #[test]

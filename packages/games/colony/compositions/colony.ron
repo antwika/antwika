@@ -38,6 +38,9 @@
             // How many of a kind the trader holds halves what it pays, and
             // the coins at which it pays a kind its worth (D-138).
             "glut": 4, "purse": 60,
+            // A dwarf making no headway twenty seconds gives up where it
+            // goes, and sets that place aside two minutes (D-298).
+            "patience": 300, "set_aside": 1800,
         }),
         // Each dwarf chooses what to do, and `tasks` carries it out the
         // tick after (D-131): with the same settings, and how often each
@@ -48,7 +51,7 @@
             "inertia": 100, "distance": 4, "wet": 200,
             "thirst": 1000, "hunger": 1000, "social": 500, "hard": 400,
             "think_every": 1, "think_crowd": 500, "glut": 4, "purse": 60, "tidy": 500,
-            "turn": 10, "comfort": 300,
+            "turn": 10, "comfort": 300, "patience": 300, "set_aside": 1800,
         }),
         // Every tile of rock dug leaves a stone (`stone_odds` 1, D-193),
         // as the strata promise blocks to build with never run short.

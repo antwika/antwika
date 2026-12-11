@@ -1680,7 +1680,7 @@ mod tests {
         assert!(text("stone").contains("It sharpens the pick,"));
         // What is built of stone blocks, and the recipes it goes into.
         let blocks = text("stone-block");
-        assert!(blocks.contains("It builds the hearth (3),"));
+        assert!(blocks.contains("It builds the forge (4),"));
         assert!(blocks.contains("It goes into 1 recipe at the mason bench"));
         assert!(blocks.contains("it ends up in the stool."));
         // What it ends up in, the dearest named, and what it comes from.

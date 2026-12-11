@@ -65,3 +65,77 @@ fn a_dwarf_sees_down_a_stair_it_sees() {
     assert!(below(&scene.clone().work_stair((x + 6, y))));
     assert!(!below(&scene));
 }
+
+#[test]
+fn a_dwarf_that_makes_no_headway_gives_up_where_it_goes_for_a_while() {
+    // The dwarf headed for the pocket beyond the wall, which no way leads
+    // to: it makes no headway, and after its patience it gives up the
+    // pocket, set aside for a while (D-298). Only acting, it chooses
+    // nothing else meanwhile.
+    let scene = Scene::new("fog");
+    let at = value(&scene.play_with(0, &[]), "Position", scene.slot("dwarf-0")).unwrap();
+    let (x, y) = (at[0] as i32, at[1] as i32);
+    let line = scene.line("dwarf-0").to_string();
+    let headed = line
+        .replacen(
+            r#""Destination": {}"#,
+            &format!(
+                r#""Destination": {{"x": Int({x}), "y": Int({}), "set": Bool(true)}}"#,
+                y + 2
+            ),
+            1,
+        )
+        .replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", "eat")),
+            1,
+        );
+    let scene = Scene(scene.0.replacen(&line, &headed, 1));
+    let dwarf = scene.slot("dwarf-0");
+    let world = |ticks| scene.play_with(ticks, &["tasks", "walk"]);
+    let set = |world: &World| value(world, "Destination", dwarf).unwrap()[2] == 1;
+    assert!(set(&world(200)), "patient yet");
+    let late = world(400);
+    assert!(!set(&late), "given up");
+    let mind = value(&late, "Mind", dwarf).unwrap();
+    assert_eq!(
+        mind[14..17],
+        [x as u32, (y + 2) as u32, 0],
+        "the pocket set aside"
+    );
+}
+
+#[test]
+fn a_place_set_aside_is_not_chosen_while_it_is() {
+    // A hungry dwarf by the hearth, a roast in its store: with the
+    // hearth's tile set aside, given up on (D-298), it leaves the roast
+    // be; without, it eats it.
+    let scene = Scene::new("work-hearth")
+        .with("dwarf-0", "Energy", "amount", "Int(600)")
+        .work_food("roast", "roast", 1200, "workshop-3");
+    let hearth = value(
+        &scene.play_with(0, &[]),
+        "Position",
+        scene.slot("workshop-3"),
+    )
+    .unwrap();
+    let line = scene.line("dwarf-0").to_string();
+    let aside = line.replacen(
+        r#""Mind": {"#,
+        &format!(
+            r#""Mind": {{"shun_x": Int({}), "shun_y": Int({}), "shun_until": Int(100000), "#,
+            hearth[0], hearth[1]
+        ),
+        1,
+    );
+    let left = |scene: &Scene| {
+        values(&scene.play(300), "Stack")
+            .iter()
+            .any(|(_, stack)| stack[0] == kind_number("roast"))
+    };
+    assert!(!left(&scene), "eaten");
+    assert!(
+        left(&Scene(scene.0.replacen(&line, &aside, 1))),
+        "set aside"
+    );
+}

@@ -1,17 +1,18 @@
 // The colony's workshops (D-115, D-120, D-121, D-125, D-127, D-137), each
 // numbered by its place here: the role whose work it suits (D-124), how
-// it is drawn, and, for those the colony builds where its plan says, the
-// stone blocks it takes, in the order the plan sites them. Its tools are
+// it is drawn, and the stone blocks it takes to build, in the order the
+// plan sites them: those the colony starts with too, built again below
+// as it goes down (D-297). Its tools are
 // in the catalogue, each kind of tool naming the workshop it serves.
 (
     workshops: [
-        (name: "forge", role: "smith"),
-        (name: "anvil", role: "smith"),
-        (name: "mason-bench", role: "mason"),
+        (name: "forge", role: "smith", blocks: 4),
+        (name: "anvil", role: "smith", blocks: 3),
+        (name: "mason-bench", role: "mason", blocks: 3),
         (name: "hearth", role: "cook", blocks: 3),
         (name: "still", role: "brewer", blocks: 3),
         (name: "jeweller-bench", role: "jeweller", blocks: 3),
-        (name: "drafting-table", role: "architect"),
+        (name: "drafting-table", role: "architect", blocks: 3),
         // Ore and fuel into bars, and bars into alloys.
         (name: "smelter", role: "smith", blocks: 4, look: ("furnace", (120, 100, 90), (240, 140, 50))),
         // Fires clay, burns lime and charcoal.

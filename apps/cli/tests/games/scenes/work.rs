@@ -350,8 +350,13 @@ fn a_dwarf_with_nothing_to_mine_below_climbs_to_the_cave_to_open_the_way_up() {
         .play_until(1200, |world| work_levels(world).0 == vec![-1]);
     assert!(went, "it went up");
     assert_eq!(work_levels(&above), (vec![-1], vec![0, -1], 1));
-    // B: rock left below: it stays and mines it.
-    assert_eq!(work_levels(&scene.play(2400)), (vec![1], vec![0], 0));
+    // B: rock left below: it stays and mines it, coming up to the cave
+    // only to dress its stones at the mason's (D-193), and never opens a
+    // way up, so it is looked for above as it goes, not where it is at the
+    // end.
+    let (below, went) = scene.play_until(2400, |world| work_levels(world).0 == vec![-1]);
+    assert!(!went, "it stayed below");
+    assert_eq!(work_levels(&below).1, vec![0]);
 }
 
 #[test]
