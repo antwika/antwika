@@ -261,3 +261,45 @@ fn a_pickless_dwarf_keeps_one_haft_and_puts_away_another() {
         .count();
     assert_eq!(put_away, 1);
 }
+
+#[test]
+fn a_miner_with_no_pick_asks_for_a_pick_before_its_other_trades_tools() {
+    // A miner and potter, its pick worn through, by a potter's wheel, a
+    // potter's rib lying by: what
+    // it wants aloud is a pick, or what makes one, before the potter's
+    // tools it could come by sooner (D-295). Before, it asked for a
+    // potter's rib, and the colony's last miners dug nothing.
+    let scene = Scene::new("pick-potter")
+        .with(
+            "dwarf-0",
+            "Role",
+            "held",
+            &format!(
+                "Int({})",
+                (1 << word("roles", "miner")) | (1 << word("roles", "potter"))
+            ),
+        )
+        .wear_worn("pick-0", 1199)
+        .work_add(&format!(
+            r#"(id: "rib", at: (17, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("potters-rib")
+        ));
+    let world = scene.play(30);
+    let want = value(&world, "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    let toward_a_pick = [
+        "pick",
+        "stone-pick",
+        "copper-pick",
+        "bronze-pick",
+        "iron-pick",
+        "steel-pick",
+        "wooden-haft",
+        "stone",
+        "stalk-plank",
+        "timber-plank",
+    ];
+    assert!(
+        toward_a_pick.iter().any(|&kind| kind_number(kind) == want),
+        "{want}"
+    );
+}

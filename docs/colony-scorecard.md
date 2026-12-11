@@ -2448,3 +2448,23 @@ it, and who set out to see it (D-293). The run is in
    underground (the owner's asks).
 4. A click under fog still finds what is there; the boards show all.
 5. A goat can be the opener (D-287).
+
+### Iteration 56: roles traded, prospects from dug floor
+
+Focus: nothing dug from the 90,000th tick of iteration 55's run. Every
+dwarf held three roles, none to spare, so none took up mining; and the
+plan chained prospects from mark to mark under fog (D-294). The run is
+in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter56`.
+
+| | iteration 55 | iteration 56 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 469, -329 | 825, 495 |
+| tiles mined, deepest | 269, 12 | 429, 8 |
+| picks carried | 3 | 5 |
+| kinds made | 58 | 60 |
+| thefts, convictions | 76, 51 | 32, 28 |
+
+- **Found:** at the 108,000th tick one pick in the colony; the architect,
+  a miner without one, asked for a potter's rib (D-295, iteration 57).
+- **Check:** passed.

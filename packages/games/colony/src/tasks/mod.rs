@@ -4213,10 +4213,15 @@ fn mind<'a>(
                     });
                 pick.max(tool)
             };
+            let pickless = best == 0 && trades::holds(role, roles::MINER);
             let better = handy
                 .iter()
                 .copied()
                 .filter(|&kind| gain(kind) > 0)
+                // A miner with no pick, only a pick, or else what makes
+                // one: without one it digs nothing at all, and another
+                // trade's tool came first (D-295).
+                .filter(|&kind| !pickless || catalogue.pick(kind).is_some())
                 // The one it could have soonest, the fewest makings away;
                 // of those, the fastest (D-180).
                 .max_by_key(|&kind| {
@@ -4281,13 +4286,22 @@ fn mind<'a>(
                 .chain(purse_wanted)
                 .chain(mop_wanted)
                 .chain(
-                    useful
-                        .iter()
-                        .map(|&at| &recipes[at])
-                        .filter(|recipe| trades::holds(role, recipe.role))
-                        .flat_map(makings)
-                        .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
-                        .map(|(kind, _)| kind),
+                    {
+                        // A miner with no pick, what makes a pick first (D-295).
+                        let mut lacking: Vec<&Recipe> = useful
+                            .iter()
+                            .map(|&at| &recipes[at])
+                            .filter(|recipe| trades::holds(role, recipe.role))
+                            .collect();
+                        lacking.sort_by_key(|recipe| {
+                            pickless && catalogue.pick(recipe.makes).is_none()
+                        });
+                        lacking
+                    }
+                    .into_iter()
+                    .flat_map(makings)
+                    .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
+                    .map(|(kind, _)| kind),
                 )
                 .next();
             // It asks a coin more than the thing is worth to it, and
