@@ -314,7 +314,7 @@ pub(crate) struct Info<'a> {
 }
 
 /// The settings a dwarf's mind reads.
-const MIND_SETTINGS: [&str; 18] = [
+const MIND_SETTINGS: [&str; 20] = [
     "width",
     "height",
     "inertia",
@@ -333,6 +333,8 @@ const MIND_SETTINGS: [&str; 18] = [
     "tidy",
     "turn",
     "comfort",
+    "patience",
+    "set_aside",
 ];
 
 impl<'a> Info<'a> {
@@ -523,6 +525,12 @@ fn mind<'a>(
         // The tiles of walk each later turn of the plan's sites weighs as
         // to a builder (D-228).
         let turn_tiles = setting("turn", TURN.into());
+        // How long a dwarf waits making no headway before it gives up on
+        // where it goes, and how long it then sets that place aside
+        // (D-298).
+        let patience = u32::try_from(knob("patience", PATIENCE.into())).unwrap_or(PATIENCE);
+        let set_aside = u32::try_from(knob("set_aside", SET_ASIDE.into())).unwrap_or(SET_ASIDE);
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let wet = u32::try_from(knob("wet", WET.into())).unwrap_or(WET);
         // How strong a need is before it is hardship, as `feel` has it:
         // past it, a need breaks an errand (D-204).
@@ -1511,7 +1519,6 @@ fn mind<'a>(
             .filter(|(_, mark, _)| mark.kind == DIG_MARK)
             .map(|&(_, _, at)| at)
             .collect();
-        let table_at = workshops.get(&DRAFTING_TABLE).map(|&(_, at)| at);
         // What the colony knows of its ground: a dwarf weighs no place
         // under fog, as it knows nothing there (D-293).
         let seen: BTreeMap<Spot, &[u32]> = entries(reading.known)
@@ -3448,6 +3455,16 @@ fn mind<'a>(
                             .any(|region| joined.contains(&(z, region)))
                     })
             };
+            // Whether it can walk to `at`, on its level or by the stairs:
+            // a workshop below with no stair to it is no place to go
+            // (D-297).
+            let reaches = |(x, y, z): Spot| {
+                if z == level {
+                    reachable((x, y))
+                } else {
+                    by_stairs((x, y), z)
+                }
+            };
             // The nearest rock marked to dig on another level, beside floor
             // the stairs join to where it is, and a tile of that floor to
             // dig it from (D-268). A level with marked rock somewhere is not
@@ -3902,7 +3919,7 @@ fn mind<'a>(
             weighed.extend(
                 workshops
                     .get(&MASON)
-                    .filter(|_| spare_blocks > 0)
+                    .filter(|&&(_, at)| spare_blocks > 0 && reaches(at))
                     .map(|&(_, at)| place_on(places::MASON, at, u32::MAX, &[])),
             );
             // The treasurer's work (D-164): each dwarf the colony owes, to
@@ -3999,20 +4016,22 @@ fn mind<'a>(
                 ];
                 place(places::SIGHTS, at, false, item, &senses)
             }));
-            weighed.extend(crafts.iter().map(|&(recipe, at, suits, makes)| {
-                // What it makes fetches now, if it sells (D-138).
-                let senses = [
-                    (place_sensors::SUITS, so(trades::holds(role, suits))),
-                    (place_sensors::WORTH, many(offer(makes))),
-                    (place_sensors::LIKING, nature::taste_for(nature, suits)),
-                    (place_sensors::BLUNT, blunt(recipe)),
-                    (
-                        place_sensors::WANT,
-                        if vessel_kind(makes) { cask_want } else { 0 },
-                    ),
-                ];
-                place_on(places::RECIPES, at, recipe, &senses)
-            }));
+            weighed.extend(crafts.iter().filter(|&&(_, at, ..)| reaches(at)).map(
+                |&(recipe, at, suits, makes)| {
+                    // What it makes fetches now, if it sells (D-138).
+                    let senses = [
+                        (place_sensors::SUITS, so(trades::holds(role, suits))),
+                        (place_sensors::WORTH, many(offer(makes))),
+                        (place_sensors::LIKING, nature::taste_for(nature, suits)),
+                        (place_sensors::BLUNT, blunt(recipe)),
+                        (
+                            place_sensors::WANT,
+                            if vessel_kind(makes) { cask_want } else { 0 },
+                        ),
+                    ];
+                    place_on(places::RECIPES, at, recipe, &senses)
+                },
+            ));
             // The stall, to keep it, for the dwarf whose job it is, carrying
             // the till's key (D-138).
             let keyed = carried.iter().any(|&thing| catalogue.is(thing, KEY));
@@ -4043,15 +4062,17 @@ fn mind<'a>(
                     place(places::WARES, stall.tile, true, item, &price)
                 },
             ));
-            weighed.extend(stored_food.iter().map(|&(item, at, energy, cheer)| {
-                let senses = [
-                    (place_sensors::EDIBLE, many(energy)),
-                    (place_sensors::CHEER, many(cheer)),
-                    (place_sensors::JUICE, juice(item)),
-                    (place_sensors::LIKING, liked(item)),
-                ];
-                place_on(places::STORES, at, item, &senses)
-            }));
+            weighed.extend(stored_food.iter().filter(|&&(_, at, ..)| reaches(at)).map(
+                |&(item, at, energy, cheer)| {
+                    let senses = [
+                        (place_sensors::EDIBLE, many(energy)),
+                        (place_sensors::CHEER, many(cheer)),
+                        (place_sensors::JUICE, juice(item)),
+                        (place_sensors::LIKING, liked(item)),
+                    ];
+                    place_on(places::STORES, at, item, &senses)
+                },
+            ));
             // Ripe mushrooms it knows of, to pick into its pack while a
             // recipe wants them and the pack has room (D-120).
             let pack_room = packs.first().is_some_and(|&pack| {
@@ -4583,21 +4604,22 @@ fn mind<'a>(
                 })
             };
             // Where it fetches blocks from: the mason's store, or else
-            // blocks lying loose on the first level, the nearest with as
-            // many as it lacks, set down where none would take them up
-            // (D-172).
+            // blocks lying loose, the nearest with as many as it lacks, its
+            // own level first, set down where none would take them up
+            // (D-172); on any level, as the colony goes down (D-297).
             let block_source_of = |short: u32| -> Option<Source> {
                 store_stack(short).zip(mason.map(|(_, at)| at)).or_else(|| {
                     loose
                         .iter()
-                        .filter(|&&(stack, (_, _, z), kind)| {
+                        .filter(|&&(stack, _, kind)| {
                             kind == STONE_BLOCK
-                                && z == 0
                                 && catalogue
                                     .count(stack, STONE_BLOCK)
                                     .is_some_and(|count| count >= short)
                         })
-                        .min_by_key(|&&(stack, (x, y, _), _)| (away((x, y)), stack))
+                        .min_by_key(|&&(stack, (x, y, z), _)| {
+                            (z.abs_diff(level), away((x, y)), stack)
+                        })
                         .map(|&(stack, at, _)| (stack, at))
                 })
             };
@@ -4943,6 +4965,11 @@ fn mind<'a>(
                     }),
             );
             // The drafting table, while the plan wants drafting.
+            // The nearest, and one it can walk to (D-297).
+            let table_at = workshops
+                .get(&DRAFTING_TABLE)
+                .map(|&(_, at)| at)
+                .filter(|&at| reaches(at));
             weighed.extend(table_at.filter(|_| planning && plan.wants).map(|at| {
                 let suits = [(
                     place_sensors::SUITS,
@@ -4960,6 +4987,13 @@ fn mind<'a>(
                     .into_iter()
                     .filter(|place| !young || !work(place.set))
                     .filter(|place| place.at.is_none_or(|at| knows(at, place.level)))
+                    // Nor a place it gave up on, while it sets it aside
+                    // (D-298).
+                    .filter(|place| {
+                        now >= dwarf.shun_until
+                            || place.level != dwarf.shun_z
+                            || place.at != Some((dwarf.shun_x, dwarf.shun_y))
+                    })
                     .collect(),
             };
             let doing = Choice {
@@ -5822,11 +5856,16 @@ fn mind<'a>(
             let arrived = target.set
                 && target.z == level
                 && (reached(grid, here, at) || (seller.is_some() && near(here, at)));
-            // The workshop it is headed for, whose store it takes from.
+            // The workshop it is headed for, whose store it takes from:
+            // not one it only stands on, come to eat what lies loose on its
+            // floor, walked through as it is (D-292, D-297).
             let store_at = workshops
                 .values()
                 .find(|&&(_, (x, y, z))| target.set && target.z == z && (x, y) == at)
-                .map(|&(store, _)| store);
+                .map(|&(store, _)| store)
+                .filter(|&store| {
+                    dwarf.task != EAT || links.inside(store).contains(&dwarf.aid.slot)
+                });
             let put = |item: u32, into: Entity| Grip {
                 act: PUT,
                 item: thing(item),
@@ -6170,6 +6209,17 @@ fn mind<'a>(
                         && dwarf.working
                 })
                 .map(|hand| (hand, pick));
+            // Patience (D-298): headway is work, or a step toward it; with
+            // none for so long, it gives up where it goes, sets it aside
+            // for a while, and chooses again, elsewhere.
+            if dwarf.working || walker.moved || !target.set {
+                dwarf.since = now;
+            } else if now.wrapping_sub(dwarf.since) > patience {
+                (dwarf.shun_x, dwarf.shun_y, dwarf.shun_z) = (target.x, target.y, target.z);
+                dwarf.shun_until = now.saturating_add(set_aside);
+                dwarf.since = now;
+                target.set = false;
+            }
             dwarf.write(value);
             target.write(target_words);
             out.dwarf = value.to_vec();

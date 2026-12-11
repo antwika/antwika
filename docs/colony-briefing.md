@@ -6,21 +6,22 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 59 (workshops follow the dwarves down)", D-296.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter59/`
+- **Run:** "Iteration 60 (the whole colony may go down; a dwarf gives up what it cannot get at)", D-297, D-298.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter60b/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Earlier
   iterations' scratchpads may be cleared; if so, replay from tick 0.
-- **Score at two hours:** 9 alive, 0 dead; mean mood 902, lowest 521; 525 tiles, deepest level 10; 18 workshops (5 on the surface, 13 below), 7 rooms, 6 homes, 8 doors; 50 kinds made; 20 thefts, 19 convictions.
+- **Score at two hours:** 9 alive, 0 dead; mean mood 739, lowest 392; 838 tiles, deepest level 20; 20 workshops (4 on the surface, 14 below seen on the map), 8 rooms, 7 homes, 8 doors; 66 kinds made; 54 thefts, 45 convictions.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Fewer workshops and kinds since D-296: new ones wait for bays below.
-2. Beds, stockpiles, supplies and the coffer move down too.
-3. Who keeps a pick it does not mine with.
-4. A click under fog still finds what is there; the boards show all.
+1. Thefts at 54: who steals and what.
+2. Beds, supplies and the coffer below; the coffer and stall stay up.
+3. A mood dip to -99 at 162,000 ticks.
+4. Who keeps a pick it does not mine with.
+5. A click under fog still finds what is there; the boards show all.
 
 ## How the colony works, in brief
 
@@ -28,7 +29,10 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   their middle (D-292); the plan keeps the bays free of all else. There
   may be several of a kind; a dwarf uses the nearest, and the plan
   builds more below where the dwarves walk, taking apart those on the
-  surface or unused (D-296; mark kind 9).
+  surface or unused (D-296; mark kind 9). The founders have blueprints
+  too, and the plan is drawn from the drafting table's level (D-297).
+- **Patience** (D-298): a dwarf with no headway for `patience` ticks
+  gives up where it goes and sets that place aside for `set_aside`.
 - **Fog** (D-293): the colony knows only what its dwarves have seen
   (`Known`, set by `discover`); dwarves weigh nothing under fog, and the
   plan prospects into rock it has not seen and opens ways down to

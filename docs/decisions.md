@@ -7078,6 +7078,65 @@ simulated.
   the far one). Stockpiles, supplies, beds and the coffer do not yet
   move; the drafting table stays on the surface.
 
+### D-297 The whole colony may go down: founders rebuilt, the plan drawn from below
+
+- **Date:** 2026-12-11
+- **Decision:** The forge, the anvil, the mason's bench and the drafting
+  table, which the colony starts with, have blueprints like the rest
+  (4, 3, 3 and 3 blocks), so that they are built again below and those
+  on the surface taken apart (D-296); the drafting table too. The plan
+  is drawn from the level the drafting table stands on, the first level
+  till it moves: what the colony reaches is found from it, up as well
+  as down, by the stairs; its wells, its stockpile and its beds' places
+  are by it; and a stockpile's tiles on another level are rubbed out
+  once it has one on its own, what lies on them a load to haul. Below
+  the surface, a room is dug for a workshop's bay wherever the dwarves
+  walk most while little rock is marked to dig; on the surface still
+  only with nothing else to dig. A builder fetches blocks lying loose on
+  any level, its own first.
+- **Why:** The owner asked why the founders had no blueprints, and that
+  nothing keep the dwarves from moving wholly into the mines. Without
+  blueprints the founders could not be built again below; the plan,
+  anchored on a table it could not move, kept the colony's wells,
+  stockpile and new workshops on the surface; and rooms for bays below
+  were dug only with nothing else to dig, so the first of a kind waited.
+- **Consequence:** A colony lacking a founder now builds it: in the
+  plan's scenes, which start with the mason's bench and the table only,
+  the forge and the anvil are built first (their tests say so). The
+  plan's unit test of D-296 covers the table moving and the plan drawn
+  from below. The coffer, the market stall and the trader stay on the
+  surface.
+
+### D-298 A dwarf gives up what it cannot get at, for a while
+
+- **Date:** 2026-12-11
+- **Decision:** A dwarf that makes no headway, neither at work nor
+  stepping toward where it goes, for `patience` ticks (300, twenty
+  seconds) gives up where it goes: it stops, and sets that place aside
+  for `set_aside` ticks (1,800, two minutes), weighing no place there
+  meanwhile, so that it chooses again, elsewhere: another workshop,
+  stockpile or thing of the kind, or other work. Its mind keeps the
+  tick it last made headway and the place it set aside, and till when.
+  Besides: a dwarf weighs a workshop, its store's food and the drafting
+  table only where it can walk to them, on its level or by the stairs;
+  and one come to eat what lies loose on a workshop's floor takes it
+  from the floor, not the store.
+- **Why:** The owner asked that no dwarf be stuck for good wanting what
+  it cannot do, but set it aside and try another place or thing. In the
+  four seeds' test, seed 1's architect stood a minute on the mint's
+  floor, come to eat a mushroom lying there that it reached for in the
+  mint's store, and ran dry: walked through since D-292, a workshop's
+  tile can hold things loose.
+- **Consequence:** `scenes::fog::a_dwarf_that_makes_no_headway_gives_up_where_it_goes_for_a_while`
+  (A/B: it waits for ever) and
+  `scenes::fog::a_place_set_aside_is_not_chosen_while_it_is` (A/B: it
+  goes all the same). The `Mind` schema is at version 2: snapshots from
+  before do not load. The timing shift left
+  `scenes::work::a_dwarf_with_nothing_to_mine_below_climbs_to_the_cave_to_open_the_way_up`'s
+  B variant's dwarf at the mason's in the cave at its last tick, dressing
+  a stone it dug below; that variant now asks that it never goes up and
+  no stair up is built, not where it stands at the end.
+
 ## Open questions
 
 - **The license** (D-33).

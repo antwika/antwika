@@ -335,6 +335,10 @@ const APART_MARK: u32 = 9;
 /// How fast a drink or a fruit fills from the earth, a tick (D-153).
 const FILL_RATE: u32 = 10;
 const DRAFT_WORK: u32 = 60;
+/// The ticks a dwarf waits making no headway before it gives up on where
+/// it goes, and the ticks it then sets that place aside (D-298).
+const PATIENCE: u32 = 300;
+const SET_ASIDE: u32 = 1800;
 const DIG_LOW: usize = 12;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.

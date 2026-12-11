@@ -11,10 +11,14 @@
 // `wx`, `wy` on level `wz` (D-116). Where it is and where it
 // heads are its Walker and Destination; what its body needs is in its
 // Energy, Water and Rest; what it owns and where it is, it remembers
-// (D-78).
-(name: "Mind", version: 1, fields: [
+// (D-78). And its patience (D-298): the tick it last made headway, at
+// work or stepping toward it, and the place it gave up on, `shun_x`,
+// `shun_y` on level `shun_z`, set aside till the tick `shun_until`.
+(name: "Mind", version: 2, fields: [
     (name: "task", kind: U32), (name: "working", kind: Bool),
     (name: "paid", kind: U32), (name: "price", kind: U32), (name: "aid", kind: Entity),
     (name: "make", kind: U32), (name: "tool", kind: Entity),
     (name: "act", kind: U32), (name: "wx", kind: I32), (name: "wy", kind: I32), (name: "wz", kind: I32),
+    (name: "since", kind: U32), (name: "shun_x", kind: I32), (name: "shun_y", kind: I32),
+    (name: "shun_z", kind: I32), (name: "shun_until", kind: U32),
 ])
