@@ -341,7 +341,7 @@ fn a_gloomy_dwarf_drinks_an_ale_from_the_stills_store_and_cheers_up() {
         )
     };
     // A: gloomy: it drinks the ale, and its mood lifts.
-    assert_eq!(drank(-600), (false, 333));
+    assert_eq!(drank(-600), (false, 335));
     // B: content: it leaves the ale.
     assert_eq!(drank(600), (true, -114));
 }

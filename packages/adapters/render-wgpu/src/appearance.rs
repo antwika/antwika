@@ -30,6 +30,11 @@ pub struct TileRule {
     /// in a dynamic appearance. One tile if unset.
     #[serde(default)]
     pub size: Option<(u32, u32)>,
+    /// Whether its `size` is one picture, centred on the entity's tile:
+    /// each tile `{name}` it would draw is drawn as the pieces
+    /// `{name}.0`, `{name}.1` … of the tileset, row by row (D-292).
+    #[serde(default)]
+    pub pieces: bool,
     /// Whether a marker is drawn by its neighbours (D-241), as an
     /// autotiled terrain rule is (D-147): with the tile
     /// `{on}-{mask}-{variant}`, its mask which of its four neighbours,
@@ -213,6 +218,10 @@ pub struct Sheet {
     /// What a glance shows.
     #[serde(default)]
     pub brief: Vec<Row>,
+    /// How many tiles each way round its place a click finds it, as a
+    /// workshop three by three is found from any of its tiles (D-292).
+    #[serde(default)]
+    pub span: u32,
 }
 
 /// How a thing's kind is found: its `component`'s field `field` is the

@@ -1050,11 +1050,12 @@ def colony(scene=None, crowd=None):
     beds = [(23, 12), (23, 14), (23, 16)]
     mushrooms = [(17, 17), (19, 17), (21, 17)]
     market = (20, 12)
-    # The workshops on the cave's west wall: forge, anvil and mason's
-    # bench (D-115), and the architect's drafting table (D-125); the
-    # hearth, still and jeweller's bench the colony builds where its plan
-    # says (D-120, D-121).
-    workshops = [(15, 15), (15, 16), (15, 17), (15, 13), (15, 14)]
+    # The workshops in a row south of the camp, each three by three about
+    # its middle, where its worker stands (D-292): forge, anvil and
+    # mason's bench (D-115), and the architect's drafting table (D-125);
+    # the hearth, still and jeweller's bench the colony builds where its
+    # plan says (D-120, D-121).
+    workshops = [(12, 19), (15, 19), (18, 19), (21, 19), (24, 19)]
     # And a carpenter's bench, for the wood of the trees round the camp,
     # to work while it has no metal (D-153).
     numbers = [0, 1, 2, 6, 12]
@@ -1236,7 +1237,7 @@ def colony(scene=None, crowd=None):
     for number, (x, y) in zip(numbers, workshops):
         entities.append(
             f'(id: "workshop-{number}", at: ({x}, {y}), components: {{"Workshop": {{"number": Int({number})}}, '
-            f'"Container": {{"capacity": Int(100)}}, "Solid": {{}}, {TILE}, {POSITION}}})'
+            f'"Container": {{"capacity": Int(100)}}, {TILE}, {POSITION}}})'
         )
     # The colony comes with stone blocks in the mason's store, for its
     # first stairs down (D-150).
@@ -1611,7 +1612,7 @@ def appearance():
     # not felling, which is none (D-153).
     drawn = [w for number, w in enumerate(WORKSHOPS) if number < FIRST_WORKSHOPS or w.get("blocks")]
     tiles = ", ".join(f'"{workshop["name"]}"' for workshop in drawn)
-    text, count = re.subn(r'(\(component: "Workshop", field: "number", values: \[)[^\]]*(\]\))', rf"\g<1>{tiles}\g<2>", text)
+    text, count = re.subn(r'(\(component: "Workshop", field: "number", values: \[)[^\]]*(\])', rf"\g<1>{tiles}\g<2>", text)
     assert count == 1
     workshops = ", ".join(f'"{workshop["name"]}"' for workshop in WORKSHOPS)
     # A workshop's name on its sheet, and what a tool is for (D-146).

@@ -59,16 +59,21 @@ def checker(width, height, cell=8):
 
 
 def paste(dest, tile, ox, oy, scale=1):
-    """`tile` drawn over `dest` at `(ox, oy)`, each pixel `scale` a side."""
+    """`tile` drawn over `dest` at `(ox, oy)`, each pixel `scale` a side;
+    what falls outside `dest` is left out."""
     for y, row in enumerate(tile):
         for x, p in enumerate(row):
             if p[3] == 0:
                 continue
             for dy in range(scale):
-                line = dest[oy + y * scale + dy]
+                Y = oy + y * scale + dy
+                if not 0 <= Y < len(dest):
+                    continue
+                line = dest[Y]
                 for dx in range(scale):
                     X = ox + x * scale + dx
-                    line[X] = compiler.over(p, line[X])
+                    if 0 <= X < len(line):
+                        line[X] = compiler.over(p, line[X])
 
 
 def text(dest, words, ox, oy, color=LABEL, scale=1):
@@ -118,8 +123,11 @@ def load_atlas(ron=ATLAS):
 def sheet(entries, scale=6, columns=6, title=None):
     """A contact sheet: each entry a (label, [tiles]) shown enlarged at
     `scale` on a checker, side by side, a grid round each, the label under
-    it. Tiles of 16 are shown in the middle of a 32 tile, as in the game."""
-    cell = 32 * scale
+    it. Tiles of 16 are shown in the middle of a 32 tile, as in the game;
+    a picture of several cells (a workshop's) whole, each box as large as
+    the largest."""
+    px = max([32] + [max(len(t), len(t[0])) for _, tiles in entries for t in tiles if t is not None])
+    cell = px * scale
     group = max(len(tiles) for _, tiles in entries)
     gap, label_h, pad = 4, 10, 8
     box_w = group * cell + (group - 1) * gap
@@ -139,11 +147,11 @@ def sheet(entries, scale=6, columns=6, title=None):
             for y in range(cell):
                 img[oy + y][x0:x0 + cell] = back[y]
             if tile is not None:
-                paste(img, compiler.placed(tile), x0, oy, scale)
+                paste(img, compiler.placed(tile) if len(tile) <= 32 else tile, x0, oy, scale)
             else:
                 text(img, "NONE", x0 + 4, oy + 4)
             # The grid: a line every 16 pixels of the tile, the 32 tile's edge.
-            for k in range(0, 33, 16):
+            for k in range(0, px + 1, 16):
                 for y in range(cell):
                     img[oy + y][min(x0 + k * scale, x0 + cell - 1)] = GRID
                 for x in range(cell):
@@ -218,6 +226,14 @@ def scene(tiles, scale=2, path=SCENE):
 
     def draw(name, x, y):
         tile = tiles.get(name)
+        if tile is None and f"{name}.0" in tiles:
+            # A picture of several cells (a workshop of 3 by 3) by its
+            # cells' tiles, `NAME.0` at the top left, centred on its own.
+            count = sum(1 for k in range(64) if f"{name}.{k}" in tiles)
+            side = max(1, round(count ** 0.5))
+            for k in range(count):
+                draw(f"{name}.{k}", x - side // 2 + k % side, y - side // 2 + k // side)
+            return
         if tile is None:
             missing.add(name)
             return

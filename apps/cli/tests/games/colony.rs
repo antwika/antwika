@@ -59,7 +59,9 @@ fn what_systems_keep_between_ticks_never_changes_what_happens() {
     let (world, schedule) = start("colony", None);
     let mut kept = world.clone();
     let mut cold = world;
-    for tick in 0..900 {
+    // Long enough to dig the first tile, with the workshops in their bays
+    // (D-292).
+    for tick in 0..1100 {
         kept = run(kept, &schedule, vec![], 1);
         cold = run(cold.clone(), &schedule, vec![], 1);
         assert!(kept == cold, "they parted at tick {tick}");

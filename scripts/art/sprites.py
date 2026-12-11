@@ -29,6 +29,10 @@ says what is not pixels (D-244). See scripts/art/README.md. In short:
         from: look-bar
         swap: main=#bec3c8          a ramp derived from a colour by the
                                     palette's `derive:` (D-242)
+      forge 0 0
+        span: 3 3                   a picture of 3 by 3 cells from cell
+                                    (0, 0): its tiles are `forge.0` to
+                                    `forge.8`, across then down
 
 A pixel's colour names its ramp and step, as no colour is in the palette
 twice; so the shapes drawn in stand-in ramps (`main`, `accent`, `stone`,
@@ -267,7 +271,7 @@ def parse_derive(text):
 # ---- Sheets -------------------------------------------------------------------
 
 # The fields a sprite of an index may have.
-FIELDS = ("tags", "from", "swap", "sides", "old")
+FIELDS = ("tags", "from", "swap", "sides", "old", "span")
 
 
 class Sprite:
@@ -278,6 +282,9 @@ class Sprite:
         self.name, self.path, self.line = name, path, line
         self.pixels, self.cell, self.layers, self.swaps = None, None, [], {}
         self.tags, self.old, self.size = set(), None, None
+        # `span:`: how many cells across and down its picture takes, from
+        # its cell, the top left one.
+        self.span = (1, 1)
         # `sides:`: the layer drawn over it for each open side, in order.
         self.sides = []
 
@@ -338,6 +345,11 @@ def parse_index(path, text):
                 current.layers = value.split()
             elif field == "old":
                 current.old = value
+            elif field == "span":
+                words = value.split()
+                if len(words) != 2 or not all(w.isdigit() and int(w) > 0 for w in words):
+                    fail(f"a span is `COLUMNS ROWS`, each 1 or more, not {value!r}")
+                current.span = (int(words[0]), int(words[1]))
             elif field == "swap":
                 for pair in value.split():
                     a, eq, b = pair.partition("=")
@@ -370,15 +382,22 @@ def load_sheet(image, index):
         if sprite.cell is None:
             if not sprite.layers:
                 raise ArtError(f"{sprite.where()}: neither a cell nor layers")
+            if sprite.span != (1, 1):
+                raise ArtError(f"{sprite.where()}: a span is of cells, and it has none")
             continue
         column, row = sprite.cell
-        if column >= width // size or row >= height // size:
-            raise ArtError(f"{sprite.where()}: cell {column} {row} is outside the sheet, "
+        across, down = sprite.span
+        if column + across > width // size or row + down > height // size:
+            last = f"cell {column + across - 1} {row + down - 1}" if sprite.span != (1, 1) else f"cell {column} {row}"
+            raise ArtError(f"{sprite.where()}: {last} is outside the sheet, "
                            f"{width // size} cells by {height // size}")
-        if sprite.cell in named:
-            raise ArtError(f"{sprite.where()}: cell {column} {row} is {named[sprite.cell].name}'s too")
-        named[sprite.cell] = sprite
-        sprite.pixels = [line[column * size:(column + 1) * size] for line in rows[row * size:(row + 1) * size]]
+        # A sprite that spans cells has them all.
+        for c in range(column, column + across):
+            for r in range(row, row + down):
+                if (c, r) in named:
+                    raise ArtError(f"{sprite.where()}: cell {c} {r} is {named[(c, r)].name}'s too")
+                named[(c, r)] = sprite
+        sprite.pixels = [line[column * size:(column + across) * size] for line in rows[row * size:(row + down) * size]]
         sprite.size = size
     for row in range(height // size):
         for column in range(width // size):
@@ -534,9 +553,10 @@ def layers_of(sprite, sprites, swaps=None, seen=()):
         layers += layers_of(sprites[name], sprites, {**swaps, **own}, seen + (sprite.name,))
     if sprite.pixels is not None:
         layers.append((sprite.pixels, swaps))
-    sizes = {len(pixels) for pixels, _ in layers}
+    sizes = {(len(pixels[0]), len(pixels)) for pixels, _ in layers}
     if len(sizes) > 1:
-        raise ArtError(f"{sprite.where()}: layers of sizes {sorted(sizes)}")
+        shown = ", ".join(f"{w}" if w == h else f"{w}x{h}" for w, h in sorted(sizes))
+        raise ArtError(f"{sprite.where()}: layers of sizes {shown}")
     return layers
 
 
@@ -558,11 +578,11 @@ def compile_sprite(sprite, sprites, palette):
     """The sprite as rows of RGBA colours: its layers, bottom first, each
     recoloured by its swaps and laid over those below."""
     layers = layers_of(sprite, sprites)
-    size = len(layers[0][0])
-    tile = [[CLEAR] * size for _ in range(size)]
+    height, width = len(layers[0][0]), len(layers[0][0][0])
+    tile = [[CLEAR] * width for _ in range(height)]
     for pixels, swaps in layers:
-        for y in range(size):
-            for x in range(size):
+        for y in range(height):
+            for x in range(width):
                 color = pixels[y][x]
                 if color[3]:
                     try:
@@ -638,11 +658,38 @@ def load_families(art=ART):
     return families
 
 
+def span_of(sprite, sprites, seen=()):
+    """How many cells across and down a sprite's picture takes: its own
+    `span:` if it has a cell, else its first layer's (a look of a workshop
+    spans as its shape does)."""
+    if sprite.pixels is not None or not sprite.layers or sprite.name in seen:
+        return sprite.span
+    name, _ = layer_swaps(sprite.layers[0], sprite)
+    return span_of(sprites[name], sprites, seen + (sprite.name,)) if name in sprites else sprite.span
+
+
+def pieces(name, tile, span):
+    """A picture of `span` cells cut into its cells' tiles, `NAME.0`,
+    `NAME.1`, ... across then down from the top left: a 3 by 3 workshop
+    is `forge.0` to `forge.8`, `forge.4` its middle."""
+    across, down = span
+    w, h = len(tile[0]) // across, len(tile) // down
+    return {f"{name}.{r * across + c}": [row[c * w:(c + 1) * w] for row in tile[r * h:(r + 1) * h]]
+            for r in range(down) for c in range(across)}
+
+
 def atlas_tiles(art=ART):
     """What the art draws of a game's atlas, each tile at 32 pixels: the
-    tiles of its sprites by name, and the tiles of its families by name."""
-    tiles, _, _ = compile_all(art)
-    drawn = {name: placed(tile) for name, tile in tiles.items()}
+    tiles of its sprites by name, a sprite that spans cells as a tile of
+    each (`pieces`), and the tiles of its families by name."""
+    tiles, sprites, _ = compile_all(art)
+    drawn = {}
+    for name, tile in tiles.items():
+        span = span_of(sprites[name], sprites)
+        if span == (1, 1):
+            drawn[name] = placed(tile)
+        else:
+            drawn.update({piece: placed(cut) for piece, cut in pieces(name, tile, span).items()})
     families = {}
     for family in load_families(art):
         for name, source in family.tiles():
@@ -713,7 +760,7 @@ def main(argv):
                 file.write(gpl_text(art))
             print(gpl_path(art))
             return 0
-        tiles, _, _ = compile_all(art)
+        tiles, _ = atlas_tiles(art)
     except ArtError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

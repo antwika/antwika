@@ -6,8 +6,8 @@
 
 use crate::controls::Input;
 use crate::sheet::{
-    Line, Place, aim, board, brief, frame, frame_in, locate, paint, panel, pick_all, sheet, status,
-    tabs, whereabouts,
+    Line, Place, aim, board, brief, frame, frame_in, locate, paint, panel, pick_all, sheet,
+    span_of, status, tabs, whereabouts,
 };
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
@@ -287,8 +287,17 @@ impl Ui {
             .zip(self.picked)
             .and_then(|(inspect, picked)| whereabouts(world, inspect, position, picked))
             .filter(|&(_, at)| at == level);
+        // Round all it covers, a workshop's three by three (D-292).
         if let Some((at, _)) = placed {
-            frame(&mut overlay, corner(at), camera.zoom);
+            let span = inspect
+                .zip(self.picked)
+                .map_or(0, |(inspect, picked)| span_of(world, inspect, picked))
+                as f32;
+            frame(
+                &mut overlay,
+                corner((at.0 - span, at.1 - span)),
+                camera.zoom * (span * 2.0 + 1.0),
+            );
         }
         // Where it is headed: dots from it to a frame there (D-291).
         let headed = inspect

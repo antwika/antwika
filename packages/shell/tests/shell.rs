@@ -647,6 +647,19 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         1.0,
         "",
     );
+    // A workshop three by three is picked from any of its tiles, and
+    // framed round all of them (D-292): the forge's middle is at (12, 19).
+    assert!(controls.handle(Input::Click(pixel(&view, (13.0, 20.0))), &mut view, screen));
+    let forge = view.picked().unwrap();
+    let lines = sheet(controls.session.world(), inspect, forge, None).unwrap();
+    assert_eq!(lines[0].text, "forge");
+    view.draw(
+        controls.session.world(),
+        &target.create_view(&Default::default()),
+        screen,
+        1.0,
+        "",
+    );
     // Escape puts the sheet away, and then quits.
     assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
     assert_eq!(view.picked(), None);

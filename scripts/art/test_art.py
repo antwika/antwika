@@ -505,6 +505,86 @@ class LooksTest(unittest.TestCase):
                 sprites.load_looks(folder)
 
 
+class SpanTest(unittest.TestCase):
+    """A picture of several cells, as a workshop of 3 by 3 (D-243)."""
+
+    def sheet(self, folder, index, width=48, height=32, draw=()):
+        """A sheet of 16-pixel cells, `draw` pixels (x, y, ref) on it."""
+        image = [[CLEAR] * width for _ in range(height)]
+        for x, y, ref in draw:
+            image[y][x] = rgba(ref)
+        write_sheet(folder, "s", index, image)
+
+    def test_a_span_takes_the_pixels_of_its_cells(self):
+        with art() as folder:
+            self.sheet(folder, "size: 16\nbig 0 0\n  span: 2 2\nsmall 2 0\n", draw=[(17, 18, "grey.1"), (40, 4, "red.2")])
+            found = sprites.load(folder)[1]
+        self.assertEqual((len(found["big"].pixels[0]), len(found["big"].pixels)), (32, 32))
+        self.assertEqual(found["big"].pixels[18][17], rgba("grey.1"))
+
+    def test_a_cell_a_span_covers_cannot_be_named_again(self):
+        with art() as folder:
+            self.sheet(folder, "size: 16\nbig 0 0\n  span: 2 2\nsmall 1 1\n")
+            with self.assertRaisesRegex(sprites.ArtError, "cell 1 1 is big's too"):
+                sprites.load(folder)
+
+    def test_a_span_past_the_sheets_edge_is_an_error(self):
+        with art() as folder:
+            self.sheet(folder, "size: 16\nbig 2 0\n  span: 2 1\n")
+            with self.assertRaisesRegex(sprites.ArtError, "cell 3 0 is outside the sheet"):
+                sprites.load(folder)
+
+    def test_a_span_is_two_counts(self):
+        with art() as folder:
+            self.sheet(folder, "size: 16\nbig 0 0\n  span: 3\n")
+            with self.assertRaisesRegex(sprites.ArtError, "a span is `COLUMNS ROWS`"):
+                sprites.load(folder)
+
+    def test_layers_of_another_span_are_an_error(self):
+        with art() as folder:
+            self.sheet(folder, "size: 16\nbig 0 0\n  span: 2 2\nsmall 2 0\n  from: big\n")
+            with self.assertRaisesRegex(sprites.ArtError, "layers of sizes"):
+                sprites.compile_all(folder)
+
+    def test_a_span_is_cut_into_its_cells_tiles_across_then_down(self):
+        # Cells of 32, a picture of 3 by 3: a pixel in each cell's corner,
+        # a shade of grey or red for each.
+        refs = ["grey.0", "grey.1", "grey.2", "red.0", "red.1", "red.2", "red.3", "dirt.0", "dirt.1"]
+        draw = [((k % 3) * 32, (k // 3) * 32, ref) for k, ref in enumerate(refs)]
+        with art() as folder:
+            self.sheet(folder, "size: 32\nshop 0 0\n  span: 3 3\n  swap: red=grey\n", 96, 96, draw)
+            drawn, _ = sprites.atlas_tiles(folder)
+        self.assertNotIn("shop", drawn)
+        self.assertEqual(sorted(n for n in drawn if n.startswith("shop")), [f"shop.{k}" for k in range(9)])
+        self.assertEqual({len(drawn[f"shop.{k}"]) for k in range(9)}, {32})
+        self.assertEqual(drawn["shop.4"][0][0], rgba("grey.1"))  # red.1, swapped
+        self.assertEqual(drawn["shop.8"][0][0], rgba("dirt.1"))
+        self.assertEqual(drawn["shop.2"][0][0], rgba("grey.2"))
+
+    def test_a_look_of_a_spanned_shape_is_cut_as_its_shape(self):
+        palette = PALETTE + "derive: light -40 0 40, hue 0 0 0, saturation 0 0 0, cool 235, warm 50\nramp main: 111111 222222 333333\n"
+        with art((), palette) as folder:
+            image = [[CLEAR] * 64 for _ in range(32)]
+            image[0][32] = rgba("main.1", palette)
+            write_sheet(folder, "shops", "size: 16\nworkshop-bar 0 0\n  span: 4 2\n  tags: layer\n", image)
+            with open(os.path.join(folder, "shops.ron"), "w") as file:
+                file.write('(shops: [(name: "smithy", look: ("bar", (200, 120, 70)))])\n')
+            with open(os.path.join(folder, "looks.txt"), "w") as file:
+                file.write("from shops.ron as workshop-{shape}\n")
+            drawn, _ = sprites.atlas_tiles(folder)
+        self.assertEqual(sorted(n for n in drawn if n.startswith("smithy")), [f"smithy.{k}" for k in range(8)])
+        self.assertEqual(drawn["smithy.2"][8][8][:3], (200, 120, 70))
+
+    def test_the_tileset_draws_the_cells_of_a_workshop_its_rules_name(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import tileset  # noqa: E402
+        appearance = '(tiles: [(component: "W", field: "n", values: ["shop"])], terrain: [])'
+        with art() as folder:
+            self.sheet(folder, "size: 16\nshop 0 0\n  span: 2 2\n", 32, 32, [(0, 0, "grey.1")])
+            tiles = tileset.art_tileset(folder, appearance, {})
+        self.assertEqual([name for name, _ in tiles], ["empty", "shop.0", "shop.1", "shop.2", "shop.3"])
+
+
 class ArtTest(unittest.TestCase):
     def test_the_colonys_art_compiles_and_lints_without_errors(self):
         errors, _ = lint.lint(os.path.join(ROOT, sprites.ART))

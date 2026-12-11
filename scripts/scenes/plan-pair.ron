@@ -1,13 +1,15 @@
-// An architect and a mason, with their beds, in a small hall by the
+// An architect and a mason, with their beds, in a hall by the
 // mason's bench and the drafting table.
 (
-    about: "An architect and a mason, with their beds, in a small hall by the mason's bench and the drafting table.",
+    about: "An architect and a mason, with their beds, in a hall by the mason's bench and the drafting table.",
     map: [
-        "#########",
-        "#WW.d.db#",
-        "#......b#",
-        "#.......#",
-        "#########",
+        "###############",
+        "#.........d.db#",
+        "#.W..W.......b#",
+        "#.............#",
+        "#.............#",
+        "#.............#",
+        "###############",
     ],
     dwarves: [(role: "architect"), (role: "mason")],
     workshops: [2, 6],

@@ -6941,6 +6941,36 @@ simulated.
   `tabs_wrap_and_answer_a_click_and_gauges_fill_as_far_as_they_say` and
   the shell's two colony tests.
 
+### D-292 Workshops three by three, walked through
+
+- **Date:** 2026-12-11
+- **Decision:** A workshop is a bay of three by three tiles about its
+  middle, its place, where its worker stands and its store is. It is not
+  solid: all nine tiles are floor to walk through, its machine and its
+  things drawn on them. The art draws each as one picture of 96 pixels
+  (a sprite spanning cells, `span: 3 3`), cut into the tiles `N.0` …
+  `N.8`; an appearance rule with `pieces` draws them about its entity's
+  tile. A sheet's `span` lets a click on any of its tiles pick it, and
+  the frame round what is picked covers it all. The plan keeps every
+  workshop's bay, built or a site, free of all else (beds, stairs,
+  stockpiles, marks); a site is the middle of a bay of free floor, the
+  one that spares the most walk (D-245); with none, a room is dug for
+  one, but only while no other rock is marked to dig. The colony starts
+  with its five workshops in a row of bays south of the camp. Rock
+  beside a site is dug as any other: a workshop walked through shuts no
+  one away (D-138's rule goes).
+- **Why:** The owner asked for workshops of three by three, the art
+  redrawn rather than scaled, and chose them walked through over solid
+  ones, which would need ways kept round nine solid tiles everywhere.
+  Marked at each look, rooms for a bay were heaped on rooms while no
+  miner dug the first, and the architect drafted for ever.
+- **Consequence:** The plan's scenes are halls of thirteen by five, with
+  room for bays. Some scenes' numbers moved by a step, as dwarves now
+  stand on a workshop rather than beside it; each such test says so.
+  Covered by `scene::tests::a_picture_in_pieces_is_drawn_round_its_tile`,
+  the plan's unit test of a site in a hall, and the shell's colony
+  test of picking the forge by its corner.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -12,6 +12,7 @@ Run from the repository root: python3 scripts/tileset.py
 With --check it writes nothing, and fails if a tileset written is not
 what it draws (D-241).
 """
+import itertools
 import math
 import os
 import re
@@ -827,8 +828,9 @@ def art_tileset(folder, text, groups):
     drawn from its sheets, for its appearance's `text`: "empty", every tile its appearance's tile rules name, by
     `on`, `off`, a terrain's `tile`, a tile drawn `over` another or a
     `facing`, or among the `values` of a rule (as the things' rule lists
-    every thing by its kind, and the workshops' every workshop), and the
-    members of its groups; then every tile of its families drawn by their
+    every thing by its kind, and the workshops' every workshop), each with
+    the tiles of its cells if it spans several (`forge.0` to `forge.8`),
+    and the members of its groups; then every tile of its families drawn by their
     neighbours. Names the inspector's labels quote are not tiles. A tile
     named that the art does not draw is an error, as one way to draw a
     tile is all there is."""
@@ -843,10 +845,14 @@ def art_tileset(folder, text, groups):
     for name in named:
         if name in known or (name in starts and name not in drawn):
             continue
-        if name not in drawn:
+        # A picture of several cells is a tile of each, `forge.0` to
+        # `forge.8` (sprites.pieces), drawn with its name.
+        parts = list(itertools.takewhile(lambda part: part in drawn, (f"{name}.{k}" for k in itertools.count())))
+        if name not in drawn and not parts:
             raise sprites.ArtError(f"the appearance names {name!r}, which no sprite in {folder} draws")
-        tiles.append((name, drawn[name]))
+        tiles += [(each, drawn[each]) for each in ([name] if name in drawn else []) + parts]
         known.add(name)
+        known.update(parts)
     return tiles + list(families.items())
 
 

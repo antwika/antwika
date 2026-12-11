@@ -2,8 +2,9 @@
 # pixels wide. Each piece shows its top, lit, and its front, a step darker;
 # left edges catch the light, right edges and the short cast shadow
 # (translucent ink, toward the bottom right) do not. Every piece fits its
-# 32 tile: the forge's chimney is short, cropped by the tile's top, and the
-# bed is seen from its foot with a low headboard.
+# 32 tile: the bed is seen from its foot with a low headboard. The forge,
+# the anvil, the mason's bench and the hearth are workshops, drawn at 3 by
+# 3 cells in workshops.png.
 # Written by a throwaway layout script, then the sheet is the source.
 #
 # The index of furniture.png, cells of 32 pixels (scripts/art/README.md):
@@ -11,24 +12,16 @@
 # pixels of its own, then its fields, indented.
 size: 32
 
-forge 0 0
+bed 0 0
   tags: furniture
-anvil 1 0
+bed-sleeping 1 0
   tags: furniture
-mason-bench 2 0
-  tags: furniture
-hearth 3 0
-  tags: furniture
-bed 4 0
-  tags: furniture
-bed-sleeping 5 0
-  tags: furniture
-table 6 0
+table 2 0
   tags: furniture
 # A barrel standing, as furniture would be (D-242): not drawn yet, as a
 # barrel is a thing, drawn at a thing's size by its look.
-barrel-standing 7 0
+barrel-standing 3 0
   tags: furniture
   old: barrel
-chest 8 0
+chest 4 0
   tags: furniture
