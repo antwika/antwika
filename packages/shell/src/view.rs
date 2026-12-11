@@ -285,13 +285,20 @@ impl View {
     ) {
         // Following what is picked, or going to it once, the camera
         // looks at it, on its level (D-146).
-        if let Some((at, level)) = self.ui.target(world, self.inspect.as_ref(), &self.position) {
-            self.camera.center = (at.0 + 0.5, at.1 + 0.5);
-            if level != self.level() {
-                self.scene.show_level(level);
-            }
+        let looked = self.ui.target(world, self.inspect.as_ref(), &self.position);
+        if let Some((_, (_, level))) = looked
+            && level != self.level()
+        {
+            self.scene.show_level(level);
         }
         let changed = self.scene.update(world);
+        // Where it is drawn between the ticks, not where it was at the
+        // last: a camera at the tick's place stepped once a tick while
+        // what it followed slid, and shook (D-289).
+        if let Some((entity, (at, _))) = looked {
+            let at = self.scene.drawn_at(entity, blend).unwrap_or(at);
+            self.camera.center = (at.0 + 0.5, at.1 + 0.5);
+        }
         self.renderer.update(self.scene.layers(), &changed);
         let level = self.level();
         let overlay = self.ui.overlay(

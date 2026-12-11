@@ -6,7 +6,8 @@
 
 use crate::controls::Input;
 use crate::sheet::{
-    Line, board, brief, frame, frame_in, paint, panel, pick_all, sheet, status, whereabouts,
+    Line, Place, board, brief, frame, frame_in, locate, paint, panel, pick_all, sheet, status,
+    whereabouts,
 };
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
@@ -202,20 +203,21 @@ impl Ui {
     }
 
     /// Where the camera should look, following what is picked or going
-    /// to it once: its tile and level.
+    /// to it once: what has the place (the picked, or what holds it), its
+    /// tile and level.
     #[must_use]
     pub fn target(
         &mut self,
         world: &World,
         inspect: Option<&Inspect>,
         position: &str,
-    ) -> Option<((f32, f32), i32)> {
+    ) -> Option<(Entity, Place)> {
         if !(self.follow || self.jump) {
             return None;
         }
         self.jump = false;
         let (inspect, picked) = inspect.zip(self.picked)?;
-        whereabouts(world, inspect, position, picked)
+        locate(world, inspect, position, picked)
     }
 
     /// The overlay over `world` as `camera` shows it on a screen of

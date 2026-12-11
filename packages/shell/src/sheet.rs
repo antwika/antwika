@@ -590,6 +590,9 @@ pub fn pick(
         .copied()
 }
 
+/// A place: a tile, perhaps between tiles, and a level.
+pub type Place = ((f32, f32), i32);
+
 /// Where `entity` is by its `position`: its tile, nudged by `dx` and
 /// `dy` if it has them, and its level.
 #[must_use]
@@ -622,14 +625,26 @@ pub fn whereabouts(
     position: &str,
     entity: Entity,
 ) -> Option<((f32, f32), i32)> {
+    locate(world, inspect, position, entity).map(|(_, at)| at)
+}
+
+/// As [`whereabouts`], with the entity whose place it is: `entity`, or
+/// what holds it.
+#[must_use]
+pub fn locate(
+    world: &World,
+    inspect: &Inspect,
+    position: &str,
+    entity: Entity,
+) -> Option<(Entity, Place)> {
     let reader = Reader::new(world, inspect);
     let links = &inspect.links;
     let mut at = entity;
     // Things hang from one another as a tree, so this ends.
     loop {
         let found = place(world, inspect, position, at).filter(|((_, y), _)| *y > -1000.0);
-        if found.is_some() {
-            return found;
+        if let Some(found) = found {
+            return Some((at, found));
         }
         let to = reader.raw(&links.component, at.slot, &links.to)?.0;
         at = Entity::from_words([*to.first()?, *to.get(1)?]);

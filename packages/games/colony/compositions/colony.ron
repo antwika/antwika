@@ -11,9 +11,9 @@
     templates: ["../../common/data/templates"],
     appearance: Some("../data/appearance.ron"),
     world: "../data/world.ron",
-    // A third of the other games' pace, to follow what the dwarves do; the
-    // speed keys still play it faster (D-155, D-271).
-    ticks_per_second: 20,
+    // A quarter of the other games' pace, to follow what the dwarves do;
+    // the speed keys still play it faster (D-155, D-271, D-290).
+    ticks_per_second: 15,
     seed: 1,
     systems: [
         // The colony's balance is in these settings, each at what the

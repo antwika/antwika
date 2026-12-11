@@ -970,6 +970,22 @@ impl Scene {
     pub fn sprites(&self) -> &[Vec<Sprite>] {
         &self.sprites
     }
+
+    /// Where `entity`'s top left corner is drawn `blend` of the way from
+    /// the tick before to now, as its sprites are; none if it is not
+    /// drawn. A camera that follows it looks here, so that it and what it
+    /// follows move together, frame by frame (D-289).
+    #[must_use]
+    pub fn drawn_at(&self, entity: Entity, blend: f32) -> Option<(f32, f32)> {
+        let to = *self.points.get(&entity)?;
+        let from = self
+            .before
+            .get(&entity)
+            .copied()
+            .filter(|from| (from.0 - to.0).abs() <= SNAP && (from.1 - to.1).abs() <= SNAP)
+            .unwrap_or(to);
+        Some(Sprite { tile: 0, from, to }.at(blend))
+    }
 }
 
 /// The tiles between two entities: along the source's row, then down the
@@ -1569,6 +1585,12 @@ mod tests {
         assert_eq!(crate::index(scene.layers()[0][2 * 8 + 5]), gate);
         assert_eq!(scene.sprites()[0][1].at(0.25), (3.25, 0.0));
         assert_eq!(scene.sprites()[0][1].at(2.0), (4.0, 0.0));
+        // Where each is drawn, between the ticks, as its sprite: the one
+        // that jumped where it is now; none for what is not there.
+        let drawn = |slot| scene.drawn_at(Entity::new(slot, 0), 0.25);
+        assert_eq!(drawn(1), Some((3.25, 0.0)));
+        assert_eq!(drawn(2), Some((5.0, 2.0)));
+        assert_eq!(drawn(9), None);
         // Drawn again in the same tick, it still slides from where it was.
         scene.update(&world);
         assert_eq!(scene.sprites()[0].len(), 2);
