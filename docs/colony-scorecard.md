@@ -2609,3 +2609,41 @@ run is in
    miners' gathering carried the dig, or the seed's split.
 4. Who keeps a pick it does not mine with.
 5. A click under fog still finds what is there; the boards show all.
+
+### Iteration 62: a thief steals only for a gain
+
+Of iteration 61's 44 thefts, Bjarki, a newcomer scribe that never
+worked, made 13 of the 14 between the 162,000th and 171,000th tick:
+joiner's mallets worth a coin each, with four watching. The fine on a
+coin's thing came to nothing in whole coins and what a thief pays back
+was not weighed: a theft cost nothing and scored as work (D-300). The
+scored run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter62`
+(807 seconds).
+
+| | iteration 61 | iteration 62 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 746, 490 | 831, 510 |
+| tiles mined, deepest | 651, 12 | 679, 8 |
+| workshops, rooms, homes, doors | 20, 8, 6, 8 | 18, 8, 7, 8 |
+| kinds made | 52 | 47 |
+| thefts, convictions | 44, 41 | 4, 3 |
+| coins in wages, traded | 479, 586 | 256, 535 |
+
+- **Found:** weighing the gain by `thrift` as well made a dwarf with 200
+  coins steal before it traded (`a_dwarf_offers_a_spare_pick_…`); left
+  out. The games test binary, run on all 24 threads, twice passed 15 GB
+  and was killed (once before this change); on 6 threads it peaks at
+  1.5 GB, and each module alone at 1.7 GB at most.
+- **Check:** passed. Over budget: about an hour, half of it on the
+  out-of-memory runs.
+
+**Next:**
+
+1. The games test binary's memory on many threads: which tests grow
+   together, and why (sum of modules alone is about 9 GB).
+2. Wages fell from 479 to 256: fewer worked ticks, or fewer paydays.
+3. Beds, supplies and the coffer below; the coffer and stall stay up.
+4. Bjarki, a scribe, never worked a tick: what a scribe's work is.
+5. A click under fog still finds what is there; the boards show all.

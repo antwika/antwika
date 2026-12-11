@@ -4178,9 +4178,27 @@ fn mind<'a>(
                     .checked_div(energy.most)
                     .unwrap_or(100),
             );
+            // How many of a kind it has: what it carries, and what it owns
+            // kept elsewhere, in its chest or lying where it set it down
+            // (D-300). Counting only what it carried, a thief that stowed
+            // each thing in its chest valued the next as the first.
+            let owned_elsewhere: Vec<u32> = reading
+                .owner
+                .slots
+                .iter()
+                .copied()
+                .filter(|&item| {
+                    reading
+                        .owner
+                        .get(item)
+                        .is_some_and(|words| Owner::read(words).by.slot == slot)
+                        && !carried.contains(&item)
+                })
+                .collect();
             let have_of = |kind: u32| {
                 carried
                     .iter()
+                    .chain(&owned_elsewhere)
                     .filter_map(|&item| catalogue.count(item, kind))
                     .fold(0, u32::saturating_add)
             };

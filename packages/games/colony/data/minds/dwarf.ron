@@ -236,12 +236,15 @@
             when: "has_worker && keepsakes > 0",
             score: "work + eager + keepsakes - price * thrift - away - climb"),
         // Another's thing it wants, lying loose or in a chest not locked
-        // against it, taken (D-170): the more it would gain, less the
-        // fine it would pay as likely as it is to be caught, sure if any
-        // sees it, as dear to it as a price it pays, and less its
-        // conscience, the more it cares for others.
-        (name: "steal", task: "steal", places: "loot", when: "has_worker && worth > 0",
-            score: "work + eager + worth - price * fine / 1000 * caught / 1000 * thrift - care_drive / 2 - away - climb"),
+        // against it, taken (D-170): the more it would gain, less what it
+        // would pay caught, the thing's worth to its owner and the fine,
+        // as likely as it is to be caught, sure if any sees it, in coins
+        // as it counts them, and less its conscience, the more it
+        // cares for others. Only for a gain: a theft that would cost it
+        // more than it gains it leaves (D-300).
+        (name: "steal", task: "steal", places: "loot",
+            when: "has_worker && worth > price * (1000 + fine) / 1000 * caught / 1000",
+            score: "work + eager + worth - price * (1000 + fine) / 1000 * caught / 1000 - care_drive / 2 - away - climb"),
         // The judge's work: a thief that was seen, gone to and tried
         // where it is (D-170).
         (name: "try a thief", task: "try", places: "accused", when: "judge",
