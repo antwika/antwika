@@ -2573,3 +2573,39 @@ seed 1 running dry. The scored run is in
 5. A click under fog still finds what is there; the boards show all.
 6. The viewer has no command listing workshops by level; the map's
    `W` hides under dwarves and things.
+
+### Iteration 61: a miner gathers nothing of another's in passing
+
+Thefts rose to 54 in iteration 60: miners gathered, as they mined, the
+hafts and mallets a carpenter had set down, each a theft taken from its
+owner with no weighing of the fine (D-299). The session restarted
+midway; the fix and its test were resumed from the checkout. The scored
+run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter61`
+(865 seconds).
+
+| | iteration 60 | iteration 61 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 739, 392 | 746, 490 |
+| tiles mined, deepest | 838, 20 | 651, 12 |
+| workshops, rooms, homes, doors | 20, 8, 7, 8 | 20, 8, 6, 8 |
+| kinds made | 66 | 52 |
+| thefts, convictions | 54, 45 | 44, 41 |
+| coins in wages, traded | 544, — | 479, 586 |
+
+- **Found:** `zz_probe_dry`, a debugging probe committed with D-298,
+  ran seed 1 for 15,500 ticks beside the other colony tests and pushed
+  the games test binary past 15 GB, which the kernel killed. Removed.
+- **Check:** passed.
+- Fewer tiles and kinds: one seed's run, and runs split widely on small
+  changes; the lowest mood is the best since iteration 59.
+
+**Next:**
+
+1. Thefts still at 44: who steals and what (`crimes` from `t216000.snap`).
+2. Beds, supplies and the coffer below; the coffer and stall stay up.
+3. Tiles mined fell from 838 to 651, deepest level 20 to 12: whether the
+   miners' gathering carried the dig, or the seed's split.
+4. Who keeps a pick it does not mine with.
+5. A click under fog still finds what is there; the boards show all.
