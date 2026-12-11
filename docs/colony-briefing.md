@@ -6,22 +6,21 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 55 (fog)", D-293.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter55/`
-  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`); iteration
-  54's, before fog, in `iter54/`. Earlier iterations' scratchpads may be
-  cleared; if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mean mood 469, lowest -329; 269 tiles, deepest level 12; 27 workshops, 5 rooms, 5 homes, 7 doors; 58 kinds made; 76 thefts, 51 convictions.
+- **Run:** "Iteration 57 (a pick first)", D-295.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter57/`
+  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Earlier
+  iterations' scratchpads may be cleared; if so, replay from tick 0.
+- **Score at two hours:** 8 alive, 0 dead; mean mood 659, lowest 475; 531 tiles, deepest level 20; 27 workshops, 7 rooms, 3 homes, 7 doors; 67 kinds made; 36 thefts, 32 convictions.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Digging dries up under fog: no miners nor picks once no ore is known.
-2. Mood: the living below far from food.
-3. The architect's layout moved and rebuilt as needs change, and the
+1. The architect's layout moved and rebuilt as needs change, and the
    colony moved underground (the owner's asks).
+2. Food and drink kept below.
+3. Who keeps a pick it does not mine with.
 4. A click under fog still finds what is there; the boards show all.
 
 ## How the colony works, in brief
