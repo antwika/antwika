@@ -6887,6 +6887,33 @@ simulated.
   from before do not load. `scenes::work::a_builder_away_from_its_site_keeps_the_work_done_on_it`
   (A/B: the work starts over).
 
+### D-289 A followed thing is followed where it is drawn
+
+- **Date:** 2026-12-11
+- **Decision:** A camera that follows what is picked looks, each frame,
+  where the scene draws it between the tick before and now (D-74), not
+  at its place at the last tick. `Scene::drawn_at` gives that place as
+  the entity's sprites have it; `locate` names what has the place, the
+  picked thing or what holds it.
+- **Why:** The owner saw the view shake when following a dwarf. The
+  camera stepped once a tick to the dwarf's place while the dwarf slid
+  between ticks: on screen it fell behind and jumped back each tick, and
+  the ground stepped under it.
+- **Consequence:** What is followed stays still at the centre while the
+  world slides past. `scene::tests::things_between_tiles_or_moving_are_sprites_drawn_between`
+  covers `drawn_at`.
+
+### D-290 The colony plays at fifteen ticks a second
+
+- **Date:** 2026-12-11
+- **Decision:** The colony composition plays 15 ticks a second, down
+  from 20 (D-271).
+- **Why:** The owner still found it too quick to follow, and chose 15
+  when told it already played at 20, not 30.
+- **Consequence:** Only the pace of watching changes; the simulation,
+  its settings and its tests count ticks. The scored run of 216,000
+  ticks is four hours of watching at the normal speed.
+
 ## Open questions
 
 - **The license** (D-33).

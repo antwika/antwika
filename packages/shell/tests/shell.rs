@@ -792,9 +792,9 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 assert!(controls.handle(Input::Key(KeyName::Escape), &mut view, screen));
             }
         }
-        // At the colony's twenty ticks a second (D-155, D-271): 6.4 s of
-        // frames, some 128 ticks.
-        assert!(controls.session.world().tick() > 100, "time passed");
+        // At the colony's fifteen ticks a second (D-155, D-290): 6.4 s of
+        // frames, some 96 ticks.
+        assert!(controls.session.world().tick() > 80, "time passed");
         assert!(sheets > 0, "a sheet was opened on {screen:?}");
     }
 }
