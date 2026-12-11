@@ -7004,6 +7004,42 @@ simulated.
   and the renderer's
   `fog_lies_over_what_is_not_known_drawn_by_its_neighbours`.
 
+### D-294 A dwarf with no room for a role trades one for a shorter one; prospects start from dug floor
+
+- **Date:** 2026-12-11
+- **Decision:** A dwarf holding the most roles, when a role it lacks is
+  shorter of hands than one it holds would be once let go, lets that one
+  go (its fumble first, its knack last, held long enough), and takes up
+  the other at its next look. The plan prospects (D-293) only from floor
+  it has dug and knows, through rock it knows, so a corridor is never
+  marked on from another not yet dug.
+- **Why:** In iteration 55's run nothing was dug from the 90,000th tick.
+  Every dwarf held three roles, none with hands to spare, so none took
+  up mining though two miners were wanted; and the plan had chained its
+  prospects from mark to mark into rock no dwarf had seen, thirteen
+  marks under fog that no miner weighs.
+- **Consequence:** `trades::tests::a_dwarf_with_no_room_lets_a_role_go_for_one_shorter_of_hands`;
+  the plan's
+  `the_plan_seeks_only_ore_it_knows_and_goes_to_see_what_it_does_not`
+  (A/B: the corridor on from the mark). A brewer holding two picks, one
+  the architect's lost steel pick, is not changed.
+
+### D-295 A miner with no pick asks for a pick first
+
+- **Date:** 2026-12-11
+- **Decision:** A miner whose pick is gone or worn through wants, of the
+  tools it could come by, only a pick; and of what its trades' recipes
+  lack, what makes a pick first. Its other trades' tools wait.
+- **Why:** In iteration 56's run the architect, a miner and a potter,
+  lost its pick and asked aloud for a potter's rib, the tool it could
+  come by soonest; only one pick was carried in the colony, and digging
+  crawled. Without a pick a miner digs nothing at all, while a potter
+  works its wheel with bare hands, if slower.
+- **Consequence:**
+  `scenes::chest::a_miner_with_no_pick_asks_for_a_pick_before_its_other_trades_tools`
+  (A/B: it asks for the rib), on the scene `pick-potter`. Played on from
+  that run's 108,000th tick, the architect asks for a stone pick.
+
 ## Open questions
 
 - **The license** (D-33).

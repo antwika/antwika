@@ -522,11 +522,18 @@ impl Survey {
 
     /// With no ore it knows to dig toward, a corridor into the rock it
     /// does not know, the nearest, to see what is there (D-293): from the
-    /// floor it reaches, through unmarked rock, to the first tile it has
-    /// not seen.
+    /// floor it reaches and knows, through unmarked rock it knows, to the
+    /// first tile it has not seen.
     fn prospect(&self) -> Option<Vec<(u32, u32, Spot)>> {
         self.levels().into_iter().find_map(|z| {
-            let starts: Vec<Spot> = self.reached(z).into_iter().collect();
+            // From floor dug and known only: from rock marked and not yet
+            // dug, corridors were chained ever deeper under fog, which no
+            // miner went to dig.
+            let starts: Vec<Spot> = self
+                .reached(z)
+                .into_iter()
+                .filter(|&at| self.floor(at))
+                .collect();
             let mut came: BTreeMap<Spot, Spot> = starts.iter().map(|&at| (at, at)).collect();
             let mut queue: VecDeque<Spot> = starts.into_iter().collect();
             let found = loop {
@@ -2601,6 +2608,21 @@ mod tests {
         let mut plan = survey(&HALL, &[]);
         plan.known = Some(level(0).filter(|&at| at != (3, 3, 0)).collect());
         assert_eq!(plan.next(), digs(&[(3, 2), (3, 3)]));
+        // (3, 2) marked and not yet dug: the corridor goes from the floor
+        // round it, not on from the mark, under fog, where no miner would
+        // go to dig it.
+        let mut marked = survey(&HALL, &[]);
+        marked.known = Some(level(0).filter(|&at| at != (3, 3, 0)).collect());
+        marked.marked.insert((3, 2, 0));
+        marked.to_dig = 1;
+        assert_eq!(
+            marked.prospect(),
+            Some(vec![
+                (DIG_MARK, 0, (2, 2, 0)),
+                (DIG_MARK, 0, (2, 3, 0)),
+                (DIG_MARK, 0, (3, 3, 0)),
+            ])
+        );
         // All of it known: nothing to go and see.
         plan.known = Some(level(0).collect());
         assert_eq!(plan.prospect(), None);

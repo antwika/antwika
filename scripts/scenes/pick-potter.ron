@@ -1,0 +1,13 @@
+// A miner and potter whose pick is worn through, by an anvil, a
+// carpenter's bench and a potter's wheel (D-295).
+(
+    about: "A miner and potter by an anvil, a carpenter's bench and a potter's wheel.",
+    map: [
+        ".......",
+        "dW.W.W.",
+        ".......",
+    ],
+    dwarves: [(role: "miner")],
+    workshops: [1, 12, 9],
+    catalogue: "all",
+)

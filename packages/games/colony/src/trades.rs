@@ -194,7 +194,10 @@ fn balance(hands: &[Hand], calls: &Calls, weights: Weights) -> BTreeMap<u32, i64
 /// the most hands to spare that it has held long enough and is not its
 /// only one, nor the last miner's. `true` taking up. Its knack it takes
 /// up before any other short of hands, and drops last; its fumble it
-/// takes up only if no other is short, and drops first (D-162).
+/// takes up only if no other is short, and drops first (D-162). Holding
+/// the most, with a role shorter of hands than one it holds would be
+/// were it let go, it lets that one go, held long enough, to take up the
+/// other at its next look (D-294).
 pub(crate) fn change(
     hand: Hand,
     hands: &[Hand],
@@ -214,8 +217,21 @@ pub(crate) fn change(
                 std::cmp::Reverse(role),
             )
         })
-        .map(|(&role, _)| (role, true))
-        .filter(|_| count(hand.held) < weights.most);
+        .map(|(&role, &by)| (role, by));
+    let full = count(hand.held) >= weights.most;
+    let take = short.filter(|_| !full).map(|(role, _)| (role, true));
+    // Full: the role it holds the colony needs least, if letting it go
+    // leaves the colony less short than it is of the one it lacks.
+    let swap = || {
+        let (_, wanted_by) = short.filter(|_| full)?;
+        balance
+            .iter()
+            .filter(|&(&role, _)| holds(hand.held, role))
+            .filter(|_| now.wrapping_sub(hand.since) >= weights.keep)
+            .min_by_key(|&(&role, &by)| (role != hand.fumble, role == hand.knack, by, role))
+            .filter(|&(_, &by)| by.saturating_add(1) < wanted_by)
+            .map(|(&role, _)| (role, false))
+    };
     let spare = || {
         balance
             .iter()
@@ -224,7 +240,7 @@ pub(crate) fn change(
             .min_by_key(|&(&role, &by)| (role != hand.fumble, role == hand.knack, by, role))
             .map(|(&role, _)| (role, false))
     };
-    short.or_else(spare)
+    take.or_else(swap).or_else(spare)
 }
 
 /// What the manager would have one of `hands` do: of those whose own
@@ -702,6 +718,30 @@ mod tests {
             change(fumbles_cooking, &[fumbles_cooking], &calls, 500, W),
             Some((roles::COOK, false))
         );
+    }
+
+    #[test]
+    fn a_dwarf_with_no_room_lets_a_role_go_for_one_shorter_of_hands() {
+        // D-294: a smith, cook and mason, each trade's one hand wanted,
+        // and two miners wanted, none holding it: it lets one go, the
+        // first, to take up mining at its next look. One miner wanted
+        // only: as short as the trade it would leave, it keeps its roles.
+        let trades = |dig: u32| {
+            Calls::from([
+                (roles::MINER, (dig, 0, 0)),
+                (roles::SMITH, (1, 1, 0)),
+                (roles::COOK, (1, 1, 0)),
+                (roles::MASON, (1, 1, 0)),
+            ])
+        };
+        let full = hand(1, &[roles::SMITH, roles::COOK, roles::MASON], 0);
+        assert_eq!(
+            change(full, &[full], &trades(12), 5000, W),
+            Some((roles::MASON, false))
+        );
+        assert_eq!(change(full, &[full], &trades(6), 5000, W), None);
+        // Not before it has held them long enough.
+        assert_eq!(change(full, &[full], &trades(12), 10, W), None);
     }
 
     #[test]
