@@ -516,6 +516,14 @@
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),
         ]),
+        // Its pack full and its belt with room, a tool out of the pack
+        // and hung from the belt, so that the pack has room for what its
+        // work would fetch: blocks to build with, food (D-277); before
+        // mining, whose hand waits empty for a pick out of reach.
+        (name: "hanging a tool on its belt", when: "tool_to_belt", branches: [
+            (holding: "tool", act: "put", object: "belt"),
+            (holding: "empty", act: "take", object: "pack_tool"),
+        ]),
         // The pick in hand.
         (name: "mining", when: "task == mine", branches: [
             (holding: "pick", act: "idle"),

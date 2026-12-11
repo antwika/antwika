@@ -192,3 +192,72 @@ fn a_dwarf_keeps_its_own_waterskin_out_of_its_chest() {
     assert_eq!(in_what(&world, &scene, "haft"), scene.slot("chest"));
     assert_ne!(in_what(&world, &scene, "skin"), scene.slot("chest"));
 }
+
+#[test]
+fn what_a_dwarf_set_down_of_its_own_counts_as_made() {
+    // As above, but the two hafts of its own lie loose beside it, as
+    // what it makes is set down with its pack full (D-279): it has made
+    // enough, and takes up its own for its pick (D-282). Before, it made them again and
+    // again, as the smiths did brass keys, 30 of them, in iteration 43's
+    // run.
+    let scene = chest_as("carpenter")
+        .wear_worn("pick-1", 1199)
+        .work_stack("planks", "timber-plank", 2, "backpack-1")
+        .work_add(&format!(
+            r#"(id: "hafts", at: (17, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(2)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("wooden-haft")
+        ));
+    let world = scene.play(600);
+    // The hafts there are and those in stone picks (D-193): no more than
+    // its own two.
+    let made = chest_count(&world, "wooden-haft") + chest_count(&world, "stone-pick");
+    assert!(made <= 2, "made {made}");
+}
+
+#[test]
+fn a_dwarf_puts_away_the_tool_of_a_trade_not_its_own() {
+    // The miner with a joiner's mallet of its own, a tool of the
+    // carpenter's bench, most of whose work is a carpenter's, and its
+    // chest lying by: it puts the mallet away, as any thing it has no use
+    // for (D-283). A carpenter keeps it. Before, any tool at all was kept,
+    // and packs full of other trades' tools had no room for what their
+    // own work wanted: in iteration 45's run three miners with no pick
+    // carried hafts to make one of, and had no room for the stones.
+    let scene = Scene::new("barter")
+        .chest_owned("mallet", "joiners-mallet", "backpack-0", "dwarf-0")
+        .chest_lying("chest", "timber-chest", (17, 11), Some("dwarf-0"));
+    let world = scene.play(300);
+    assert_eq!(in_what(&world, &scene, "mallet"), scene.slot("chest"));
+    let carpenter = scene.with(
+        "dwarf-0",
+        "Role",
+        "held",
+        &format!("Int({})", 1 << word("roles", "carpenter")),
+    );
+    let world = carpenter.play(300);
+    assert_ne!(
+        in_what(&world, &carpenter, "mallet"),
+        carpenter.slot("chest")
+    );
+}
+
+#[test]
+fn a_pickless_dwarf_keeps_one_haft_and_puts_away_another() {
+    // As above, the smith's pick worn through, but with two hafts of its
+    // own, each a thing of its own, as hafts do not stack: it keeps the
+    // one it would make a stone pick of, and puts the other away
+    // (D-284). Before, it kept every haft and tool handle it had: in
+    // iteration 46's run a miner with no pick carried three stacks of
+    // tool handles and two hafts, and had no room for a pick's stones.
+    let scene = chest_as("smith")
+        .chest_owned("haft", "wooden-haft", "backpack-1", "dwarf-1")
+        .chest_owned("spare", "wooden-haft", "backpack-1", "dwarf-1")
+        .chest_lying("chest", "timber-chest", (17, 13), Some("dwarf-1"))
+        .wear_worn("pick-1", 1199);
+    let world = scene.play(300);
+    let put_away = ["haft", "spare"]
+        .iter()
+        .filter(|id| in_what(&world, &scene, id) == scene.slot("chest"))
+        .count();
+    assert_eq!(put_away, 1);
+}

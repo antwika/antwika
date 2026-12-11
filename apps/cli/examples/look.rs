@@ -1583,9 +1583,16 @@ fn supplies(look: &Look, alive: &[u32], stocks: &Stocks) -> String {
 /// `raw COMPONENT SLOT`: a component's words on a slot, by its schema's
 /// field order, to look closer than the other commands show.
 fn raw(look: &Look, args: &[&str]) -> String {
-    let (Some(component), Some(slot)) = (args.first(), args.get(1).and_then(|s| s.parse().ok()))
-    else {
-        return "raw COMPONENT SLOT\n".to_string();
+    let Some(component) = args.first() else {
+        return "raw COMPONENT [SLOT]\n".to_string();
+    };
+    // With no slot, every entity that has it.
+    let Some(slot) = args.get(1).and_then(|s| s.parse().ok()) else {
+        return look
+            .column(component)
+            .into_iter()
+            .map(|(slot, words)| format!("  {component} #{slot}: {words:?}\n"))
+            .collect();
     };
     match look.get(component, slot) {
         Some(words) => format!("  {component} #{slot}: {words:?}\n"),
@@ -1613,8 +1620,8 @@ fn crimes(look: &Look) -> String {
 
 /// The plan's marks (D-125, D-168, D-172), counted by kind and level.
 fn marks(look: &Look, args: &[&str]) -> String {
-    const KINDS: [&str; 8] = [
-        "dig", "bed", "site", "pile", "well", "door", "wall", "supply",
+    const KINDS: [&str; 9] = [
+        "dig", "bed", "site", "pile", "well", "door", "wall", "supply", "stair",
     ];
     let name = |kind: u32| KINDS.get(kind as usize).copied().unwrap_or("?");
     // With a level, each mark on it and where (iteration 11: which dig
@@ -1806,7 +1813,8 @@ fn main() {
     let mut world = instance.world;
     let words = Words::load();
     let mut tick: u64 = 0;
-    // The deepest level any dwarf has stood on, looked at after each step.
+    // The deepest level any dwarf has stood on, looked at every
+    // `MEND_LOOK` ticks.
     let mut deepest: i32 = 0;
     let mut mends = Mends::default();
     let mut slips = Slips::default();
@@ -1850,17 +1858,16 @@ fn main() {
                     mends.note(&look);
                     slips.note(&look);
                     stocks.note(&look);
+                    // Looked at in the same short runs, so that how deep
+                    // the colony went does not hang on the steps it is
+                    // played in.
+                    deepest = look
+                        .dwarves()
+                        .into_iter()
+                        .map(|d| look.walker(d).2)
+                        .fold(deepest, i32::max);
                 }
                 tick += ticks;
-                let look = Look {
-                    world: &world,
-                    words: &words,
-                };
-                deepest = look
-                    .dwarves()
-                    .into_iter()
-                    .map(|d| look.walker(d).2)
-                    .fold(deepest, i32::max);
                 let mut out = format!(
                     "tick {tick} ({}m{:02}s of play)\n",
                     tick / per_second / 60,

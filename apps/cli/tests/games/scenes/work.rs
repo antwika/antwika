@@ -1305,6 +1305,44 @@ fn the_opener_opens_no_way_down_that_parts_the_floor() {
 }
 
 #[test]
+fn the_opener_builds_another_stair_where_the_plan_marks_one() {
+    // The cave mined out, and below it a corridor under it, a stair at its
+    // one end; the plan marks a stair's place at the other, and the opener
+    // carries a stair's blocks. It opens the floor there and builds the
+    // stair (D-276); from the level below too, climbing to it first.
+    let stairs = |level: i32| {
+        let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, 2, true)
+        .work_dig(1, |(x, y)| y == 12 && (16..=22).contains(&x))
+        .work_stair((16, 12))
+        .work_on_level("dwarf-0", level)
+        .work_belt("belt", "dwarf-0")
+        .work_stack("blocks", "stone-block", 2, "backpack-0")
+        .work_add(
+            r#"(id: "stair-mark", at: (22, 12), components: {"Mark": {"kind": Int(8), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}}),"#,
+        );
+        let scene = Scene(scene.0.replacen(
+            r#""Plan": {}"#,
+            r#""Plan": {"active": Bool(true)}"#,
+            1,
+        ));
+        let world = scene.play_with(2400, &["tasks", "think", "dig", "walk", "place", "grasp"]);
+        let mut stairs: Vec<(u32, u32, u32)> = values(&world, "Stair")
+            .iter()
+            .map(|&(stair, _)| {
+                let tile = value(&world, "Tile", stair).unwrap();
+                (tile[0], tile[1], tile[2])
+            })
+            .collect();
+        stairs.sort_unstable();
+        stairs
+    };
+    assert_eq!(stairs(0), vec![(16, 12, 0), (22, 12, 0)]);
+    assert_eq!(stairs(1), vec![(16, 12, 0), (22, 12, 0)]);
+}
+
+#[test]
 fn the_opener_opens_no_way_down_beside_rock_marked_to_dig() {
     // As above, the corridor a tile longer, and rock marked to dig beside
     // its end: a way down there would leave a hole as the only way in to
@@ -1705,4 +1743,179 @@ fn a_miner_beside_a_thing_too_heavy_for_its_hand_digs_on() {
     let scene = by_the_bench("fungus-stalk", &rock);
     let (_, dug) = scene.play_until(600, |world| values(world, "Colony")[0].1[0] > 0);
     assert!(dug, "it dug");
+}
+
+#[test]
+fn a_tool_in_a_full_pack_is_hung_from_the_belt() {
+    // The first miner, its pick lying out of reach, its pack full with
+    // its coins, its waterskin and a joiner's mallet, its belt empty: the
+    // mallet is hung from the belt, and the pack has room (D-277). Before, a mason's pack full of its
+    // trades' tools had no room for the blocks of the doors it was to
+    // build, for good.
+    let scene = Scene::new("barter")
+        .with("pick-0", "Attached", "to", "Signal(None)")
+        .with("pick-0", "Attached", "how", &format!("Int({LOOSE})"))
+        .with("backpack-0", "Container", "capacity", "Int(3)")
+        .work_belt("belt-a", "dwarf-0")
+        .work_stack("mallet", "joiners-mallet", 1, "backpack-0");
+    let world = scene.play_with(60, &["tasks", "think", "walk", "grasp"]);
+    assert_eq!(
+        value(&world, "Attached", scene.slot("mallet")).unwrap()[0],
+        scene.slot("belt-a")
+    );
+}
+
+#[test]
+fn a_dwarf_crafts_at_no_workshop_shut_in_where_it_cannot_stand() {
+    // A miner with no pick, a haft and two stones in its pack to make one
+    // of, a stair in its hall down to a level below, and the carpenter's
+    // bench shut in by rock on its four sides: it cannot stand beside the
+    // bench, so it does not set out to make its pick there (D-278). Before, a workshop on the surface was taken to be in
+    // reach: in iteration 38's run Helvi, the opener, stood for most of
+    // 30,000 ticks on its way to a jeweller's bench between a potter's
+    // wheel, a hearth and rock, and no way down was dug.
+    let scene = Scene::new("craft-shut")
+        .work_stair((17, 14))
+        .with(
+            "pick-0",
+            "Stack",
+            "kind",
+            &format!("Int({})", kind_number("tool-handle")),
+        )
+        .work_stack("haft", "wooden-haft", 1, "backpack-0")
+        .work_stack("stones", "stone", 2, "backpack-0");
+    let world = scene.play_with(2, &["tasks", "think"]);
+    let task = value(&world, "Mind", scene.slot("dwarf-0")).unwrap()[0];
+    assert_ne!(task, word("tasks", "craft"));
+}
+
+#[test]
+fn the_opener_keeps_to_a_way_down_across_a_corner() {
+    // As above, but below the cave only the foot of its stair and a tile
+    // across its corner are dug: the opener, at the foot, opens the way
+    // down at the corner tile and builds its stair there (D-281).
+    // Before, it chose the tile one tick and dropped it the next, as
+    // not beside where it stood, and dug a landing instead; each turn
+    // began its digging anew, and no way was opened.
+    let foot = (16, 11);
+    let scene = Scene::new("work-levels")
+        .work_dig(0, |_| true)
+        .work_level(1, 2, true)
+        .work_dig(1, |at| at == foot || at == (17, 12))
+        .work_stair(foot)
+        .work_on_level("dwarf-0", 1)
+        .work_stack("blocks", "stone-block", 2, "backpack-0");
+    let scene = Scene(scene.0.replacen(
+        r#""Plan": {}"#,
+        r#""Plan": {"active": Bool(true), "open": Bool(true), "toward": Int(2)}"#,
+        1,
+    ));
+    let world = scene.play_with(2400, &["tasks", "think", "dig", "walk", "place", "grasp"]);
+    let below: Vec<(u32, u32)> = values(&world, "Stair")
+        .iter()
+        .map(|&(stair, _)| value(&world, "Tile", stair).unwrap())
+        .filter(|tile| tile[2] == 1)
+        .map(|tile| (tile[0], tile[1]))
+        .collect();
+    assert_eq!(below, vec![(17, 12)]);
+}
+
+#[test]
+fn stone_for_the_blocks_a_mark_waits_on_is_hauled_first() {
+    // The plan in force, a bed marked, which takes two stone blocks, and
+    // none in the mason's store. Two stones lie in the far corner, and a
+    // timber plank, which the carpenter's bench takes, by the miners. The
+    // plan asks for stone blocks as a dwarf would, so the stones go to the
+    // mason's bench first, before the nearer plank (D-286). Before, the
+    // plank went first, and in iteration 48's run the stone mined deep
+    // below stayed there while doors waited on its blocks.
+    let loose = |id: &str, kind: &str, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(2)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let scene = Scene::new("pick-want")
+        .with("workshop-1", "Workshop", "number", "Int(2)")
+        .work_add(&loose("stones", "stone", (20, 13)))
+        .work_add(&loose("plank", "timber-plank", (18, 11)))
+        .work_add(r#"(id: "bed-mark", at: (15, 13), components: {"Mark": {"kind": Int(1), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#);
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let (mason, stones, plank) = (
+        scene.slot("workshop-1"),
+        scene.slot("stones"),
+        scene.slot("plank"),
+    );
+    let (world, stored) = scene.play_until(1500, |world| {
+        value(world, "Attached", stones).is_some_and(|link| link[0] == mason)
+    });
+    assert!(stored, "stones in {:?}", value(&world, "Attached", stones));
+    assert_eq!(
+        value(&world, "Attached", plank).unwrap()[2],
+        LOOSE,
+        "the plank still lying"
+    );
+}
+
+#[test]
+fn a_child_first_of_the_miners_leaves_the_way_to_a_grown_one() {
+    // As above, but the first miner is a child, who may not mine: the
+    // second opens the way (D-287). Before, the child was the opener, as
+    // the first miner with room for blocks, and nobody opened it.
+    let scene = Scene::new("work-pocket")
+        .work_dig(0, |_| true)
+        .work_belt("belt-a", "dwarf-0")
+        .work_belt("belt-b", "dwarf-1")
+        .work_stack("blocks", "stone-block", 2, "workshop-2");
+    let line = scene.line("dwarf-0").to_string();
+    let young = line.replacen(
+        "\"Walker\":",
+        "\"Youth\": {\"until\": Int(36000)}, \"Walker\":",
+        1,
+    );
+    let scene = Scene(scene.0.replacen(&line, &young, 1).replacen(
+        r#""Plan": {}"#,
+        r#""Plan": {"active": Bool(true), "open": Bool(true), "toward": Int(1)}"#,
+        1,
+    ));
+    let world = scene.play_with(2400, &["tasks", "think", "dig", "walk", "place", "grasp"]);
+    assert_eq!(work_levels(&world).1, vec![0]);
+}
+
+#[test]
+fn a_builder_away_from_its_site_keeps_the_work_done_on_it() {
+    // The miner has worked 19,000 of a bed's 20,000 at its mark, and is
+    // away from it, at something else, for a tick: the work done on the
+    // site is kept, a bed half built (D-288). Before, any tick not at the
+    // site started it over, and in iteration 51's run Dorna, called away
+    // to drink or sleep every 80 ticks or so, never finished a bed it
+    // needed 133 for.
+    let scene = Scene::new("work-pocket").work_add(r#"(id: "bed-mark", at: (17, 11), components: {"Mark": {"kind": Int(1), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#);
+    let line = scene.line("dwarf-0").to_string();
+    let away = line.replacen(
+        r#""Crafting": {}"#,
+        r#""Crafting": {"progress": Int(19000), "on": Signal(Entity("bed-mark"))}"#,
+        1,
+    );
+    let scene = Scene(scene.0.replacen(&line, &away, 1));
+    let progress = |scene: &Scene| {
+        let world = scene.play_with(1, &["craft"]);
+        value(&world, "Crafting", scene.slot("dwarf-0")).unwrap()[0]
+    };
+    assert_eq!(progress(&scene), 19000);
+    // At other work, a recipe, the site's work is left: it starts over.
+    let line = scene.line("dwarf-0").to_string();
+    let crafting = line.replacen(
+        r#""Mind": {"#,
+        &format!(
+            r#""Mind": {{"task": Int({}), "working": Bool(true), "make": Int(0), "#,
+            word("tasks", "craft")
+        ),
+        1,
+    );
+    assert!(progress(&Scene(scene.0.replacen(&line, &crafting, 1))) < 19000);
 }

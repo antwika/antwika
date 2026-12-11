@@ -4,7 +4,7 @@
 // how fast a pick of it digs (D-114); `edible`, the energy food of it
 // holds and how fast it grows (D-79); `rots`, the ticks between points
 // it rots once picked (D-113); `worth`, the coins the trader pays
-// (D-121); `cheer`, how it lifts the mood of whoever eats it (D-120);
+// (D-121), one if none is given, but for the coin (D-285); `cheer`, how it lifts the mood of whoever eats it (D-120);
 // `bed`, whether one lying loose is a bed (D-122); `tool`, the workshop
 // it serves and the pace it works at there, in hundredths of bare hands';
 // `decor`, how much one lying where a dwarf sees it lifts its mood;

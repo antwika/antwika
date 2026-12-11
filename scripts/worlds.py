@@ -412,8 +412,10 @@ def does(kind):
         parts.append(f'"Edible": {{"energy": Int({food["energy"]}), "grow": Int({food["grow"]})}}')
     if "rots" in kind:
         parts.append(f'"Rots": {{"every": Int({kind["rots"]})}}')
-    if "worth" in kind:
-        parts.append(f'"Worth": {{"coins": Int({kind["worth"]})}}')
+    # Every thing is worth a coin at least, so that none is taken for
+    # nothing, unfined (D-285); a coin is worth itself, and has none.
+    if kind["name"] != "coin":
+        parts.append(f'"Worth": {{"coins": Int({max(kind.get("worth", 0), 1)})}}')
     # What it holds to drink when full (D-153).
     if "drink" in kind:
         parts.append(f'"Draught": {{"water": Int({kind["drink"]})}}')

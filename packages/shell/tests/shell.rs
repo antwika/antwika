@@ -927,7 +927,13 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     assert!(key(&mut controls, &mut view, "r"));
     draw(&mut view, &controls);
     let roster = view.board().unwrap().clone();
-    assert_eq!(roster.links.iter().flatten().count(), 5, "five dwarves");
+    // Five by then, and a sixth if a newcomer has come: when one comes
+    // follows how the colony's first minute goes, which each change to
+    // the dwarves' habits moves (D-276, D-277).
+    assert!(
+        roster.links.iter().flatten().count() >= 5,
+        "five dwarves or more"
+    );
     controls.handle(Input::Click(row(&roster, 1)), &mut view, screen);
     let brakk = view.picked().unwrap();
     assert_ne!(brakk, dorna);

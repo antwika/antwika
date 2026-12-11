@@ -31,13 +31,14 @@ fn held_in(world: &World, container: u32, kind: u32) -> u32 {
 #[test]
 fn a_dwarf_buys_a_better_pick_from_the_trader_who_keeps_the_stall() {
     // A steel pick in the till; the miner's own is plain. A steel pick
-    // has no worth, so the trader asks a coin for it.
+    // is given no worth, so it is worth a coin, the least (D-285), and
+    // the trader asks two for it.
     let scene = Scene::new("trade").work_stack("ware", "steel-pick", 1, "till");
     let world = scene.play(1200);
     let till = scene.slot("till");
     let pick = value(&world, "Attached", scene.slot("ware")).unwrap();
     assert_ne!(pick[0], till, "out of the till");
-    assert_eq!(coins_in(&world, till), 61, "paid for");
+    assert_eq!(coins_in(&world, till), 62, "paid for");
 }
 
 #[test]
@@ -273,4 +274,17 @@ fn a_buyer_whose_pack_is_full_is_handed_its_ware_into_a_free_hand() {
         value(world, "Attached", scene.slot("hammer")).is_some_and(|link| hands.contains(&link[0]))
     });
     assert!(handed);
+}
+
+#[test]
+fn a_miner_by_the_stall_sells_not_its_own_pick() {
+    // Every thing is worth a coin at least (D-285), a plain pick too: the
+    // miner, gone to the stall to sell a cut gem, keeps its pick, which it
+    // digs with, out of the till. Before the floor the pick fetched nothing and was never sold;
+    // with it, and before what a dwarf keeps by it was kept from sale,
+    // it was put in the till.
+    let scene = Scene::new("trade").work_stack("gem", "cut-gem", 1, "backpack-1");
+    let world = scene.play(1200);
+    let pick = value(&world, "Attached", scene.slot("pick-1")).unwrap();
+    assert_ne!(pick[0], scene.slot("till"));
 }

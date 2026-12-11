@@ -3,8 +3,10 @@
 // it is done or stops; the tick its work `began`; and of the last job it
 // finished, the tick after it did, `done`, how many ticks it `took` from
 // the first work to the last, and the role whose `job` it was, for the
-// colony to learn how long a job takes (D-153).
-(name: "Crafting", version: 2, fields: [
+// colony to learn how long a job takes (D-153). And the site it builds,
+// `on`: work on a site is kept while the builder is away, a building half
+// built, and starts over only when it takes up other work (D-288).
+(name: "Crafting", version: 3, fields: [
     (name: "progress", kind: U32), (name: "began", kind: U32), (name: "done", kind: U32),
-    (name: "took", kind: U32), (name: "job", kind: U32),
+    (name: "took", kind: U32), (name: "job", kind: U32), (name: "on", kind: Entity),
 ])

@@ -678,6 +678,12 @@ impl CpuKernel for Craft {
                     && stands(slot).is_some_and(|(sx, sy, sz)| sz == z && near((sx, sy), (x, y)))
             });
             if let Some(((x, y, z), mark)) = building {
+                // Work on another site, or on something else, is not this
+                // site's (D-288).
+                if craft.on != dwarf.aid {
+                    craft.progress = 0;
+                    craft.on = dwarf.aid;
+                }
                 begin(&mut craft, now);
                 craft.progress = craft
                     .progress
@@ -820,6 +826,14 @@ impl CpuKernel for Craft {
                     && !felled.contains(&dwarf.aid.slot)
                     && stands(slot).is_some_and(|(sx, sy, sz)| sz == z && near((sx, sy), (x, y)))
             });
+            let recipe = recipe_of(dwarf.make).filter(|_| dwarf.working && dwarf.task == CRAFT);
+            // Other work than building, felling or at a recipe, leaves the
+            // site's work, and starts over (D-288).
+            let on_site = |craft: &Crafting| reading.mark.get(craft.on.slot).is_some();
+            if (felling.is_some() || recipe.is_some()) && on_site(&craft) {
+                craft.progress = 0;
+                craft.on = Entity::NONE;
+            }
             if let Some((at, timber)) = felling {
                 begin(&mut craft, now);
                 let pace = tool_pace(&links, &catalogue, reading.tool, slot, FELLING);
@@ -836,9 +850,13 @@ impl CpuKernel for Craft {
                 craft.write(value);
                 continue;
             }
-            let recipe = recipe_of(dwarf.make).filter(|_| dwarf.working && dwarf.task == CRAFT);
             let Some(recipe) = recipe else {
-                craft.progress = 0;
+                // Away from its site, the work on it is kept while the
+                // site is there to build (D-288); other work starts over.
+                if !on_site(&craft) {
+                    craft.progress = 0;
+                    craft.on = Entity::NONE;
+                }
                 craft.write(value);
                 continue;
             };
@@ -898,6 +916,18 @@ impl CpuKernel for Craft {
                     .worn(slot)
                     .into_iter()
                     .find(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT));
+                // Its pack with a place free for what it makes, or a stack
+                // of its kind there to join, of a kind that stacks
+                // (D-279).
+                let pack_with_room = pack.filter(|&pack| {
+                    let inside = links.inside(pack);
+                    let capacity = containers
+                        .get(pack)
+                        .map_or(0, |words| crate::Container::read(words).capacity);
+                    u32::try_from(inside.len()).unwrap_or(u32::MAX) < capacity
+                        || (catalogue.stacks(recipe.makes)
+                            && inside.iter().any(|&item| catalogue.is(item, recipe.makes)))
+                });
                 let found: Option<Vec<Vec<(u32, u32, u32)>>> = inputs.into_iter().collect();
                 if let Some(found) = found {
                     // The food it is made of keeps its energy (D-79), and
@@ -932,7 +962,7 @@ impl CpuKernel for Craft {
                     let into = if recipe.makes == COIN {
                         coffer.or(store)
                     } else if recipe.keeps {
-                        pack.or(store)
+                        pack_with_room.or(store)
                     } else {
                         store
                     };
@@ -990,16 +1020,30 @@ impl CpuKernel for Craft {
                         let used = life(recipe.makes)
                             .filter(|_| !recipe.mends)
                             .map_or(0, |lasts| apart::made_wear(worn_in, lasts));
-                        match stands(slot).filter(|_| decor) {
+                        // Kept, with no room in its pack, it is set down
+                        // where it stands, its own still (D-279): a thing
+                        // that holds no energy nor water, which a thing set
+                        // down does not carry.
+                        let bed = catalogue
+                            .entity(recipe.makes)
+                            .is_some_and(|kind| reading.bed.get(kind).is_some());
+                        let no_room = pack.is_some() && pack_with_room.is_none();
+                        let set_aside = recipe.keeps
+                            && no_room
+                            && recipe.makes != COIN
+                            && energy == 0
+                            && water == 0;
+                        match stands(slot).filter(|_| decor || set_aside) {
                             Some(at) => {
-                                commands.push(worn_as(set_down(recipe.makes, yields, at), used))
+                                let mine = (set_aside
+                                    && for_itself(&recipe, bed, catalogue.stacks(recipe.makes)))
+                                .then(|| entity(generations, slot));
+                                let thing = set_down(recipe.makes, yields, at);
+                                commands.push(worn_as(owned_by(thing, mine), used));
                             }
                             None => commands.extend(into.map(|into| {
                                 // What it makes for itself into its pack is
                                 // its own (D-164).
-                                let bed = catalogue
-                                    .entity(recipe.makes)
-                                    .is_some_and(|kind| reading.bed.get(kind).is_some());
                                 let stacks = catalogue.stacks(recipe.makes);
                                 let mine = (Some(into) == pack && for_itself(&recipe, bed, stacks))
                                     .then(|| entity(generations, slot));
@@ -1388,6 +1432,35 @@ mod tests {
         let (_, _, kept) = craft(true, recipe(true), 0, 2);
         let (_, _, stored) = craft(true, recipe(false), 0, 2);
         assert_eq!((kept, stored), (made(20), made(9)));
+    }
+
+    #[test]
+    fn a_dwarf_with_its_pack_full_sets_down_what_it_keeps_where_it_stands() {
+        // Ore, 21, and six things more in the pack, 20, which holds six:
+        // the thing it makes and keeps is set down at (3, 4), and not put
+        // in the pack, over full (D-279). With a place free, it goes in.
+        let ore = Stack {
+            kind: ORE,
+            count: 2,
+        };
+        let other = Stack { kind: 40, count: 1 };
+        let into = |others: u32| {
+            let mut stacks = vec![(21, ore, 20)];
+            stacks.extend((22..22 + others).map(|slot| (slot, other, 20)));
+            let scene = Scene {
+                stacks,
+                standing: Some((3, 4)),
+                ..Scene::default()
+            };
+            let (_, _, spawned) = run(true, recipe(true), 0, 0, &scene);
+            let made = spawned.first().unwrap();
+            (Attached::read(&made[1].1).to.slot, Tile::read(&made[2].1))
+        };
+        let (pack, _) = into(4);
+        assert_eq!(pack, 20);
+        let (link, at) = into(6);
+        assert_ne!(link, 20);
+        assert_eq!((at.x, at.y), (3, 4));
     }
 
     #[test]
