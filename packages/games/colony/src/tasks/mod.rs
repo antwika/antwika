@@ -200,7 +200,7 @@ enum Piece {
 }
 
 /// Where a builder fetches blocks from: a stack, and its tile.
-type Source = (u32, (i32, i32));
+type Source = (u32, Spot);
 
 /// What `think` and `tasks` work out alike from a frame's frozen world
 /// with the same settings (D-133, D-240): each piece worked out once, by
@@ -656,12 +656,60 @@ fn mind<'a>(
         let book = book(lineage, reading.recipe);
         let (taking, recipes, mending) = (&book.taking, &book.recipes, &book.mending);
         let containers = reading.container;
-        let workshops: BTreeMap<u32, (u32, (i32, i32))> = tiles_of(reading.workshop.slots, tiles)
-            .into_iter()
-            .filter_map(|(slot, at)| {
-                let workshop = Workshop::read(reading.workshop.get(slot)?);
-                Some((workshop.number, (slot, at)))
+        // Each workshop by number: its store and its place, on any level
+        // (D-296); of two of one number while one is moved, the one with
+        // the higher slot, the newer.
+        // Those marked to be taken apart are no longer used (D-296): their
+        // stores are emptied, as loads, and nothing else.
+        let apart: BTreeSet<(u32, Spot)> = entries(reading.mark)
+            .filter_map(|(slot, words)| {
+                let mark = Mark::read(words);
+                let tile = Tile::read(tiles.get(slot)?);
+                (mark.kind == APART_MARK).then_some((mark.what, (tile.x, tile.y, tile.z)))
             })
+            .collect();
+        let mut apart_stores: Vec<(u32, Spot)> = Vec::new();
+        // Every workshop in use, by number, store and place: two or more of
+        // a number, as the colony goes down (D-296).
+        let all_shops: Vec<(u32, u32, Spot)> = reading
+            .workshop
+            .slots
+            .iter()
+            .filter_map(|&slot| {
+                let workshop = Workshop::read(reading.workshop.get(slot)?);
+                let tile = Tile::read(tiles.get(slot)?);
+                let at = (tile.x, tile.y, tile.z);
+                if apart.contains(&(workshop.number, at)) {
+                    apart_stores.push((slot, at));
+                    return None;
+                }
+                Some((workshop.number, slot, at))
+            })
+            .collect();
+        // Of each number, the one nearest `from`: on its level first, then
+        // the fewest tiles off (D-296).
+        let nearest_shops = |from: Spot| -> BTreeMap<u32, (u32, Spot)> {
+            let mut best: BTreeMap<u32, (u32, u32, (u32, Spot))> = BTreeMap::new();
+            for &(number, store, at) in &all_shops {
+                let off = (
+                    at.2.abs_diff(from.2),
+                    at.0.abs_diff(from.0).max(at.1.abs_diff(from.1)),
+                    (store, at),
+                );
+                let kept = best.entry(number).or_insert(off);
+                if (off.0, off.1) < (kept.0, kept.1) {
+                    *kept = off;
+                }
+            }
+            best.into_iter()
+                .map(|(number, (.., shop))| (number, shop))
+                .collect()
+        };
+        // For the colony as a whole, those nearest the first level.
+        let workshops: BTreeMap<u32, (u32, Spot)> = nearest_shops((0, 0, 0));
+        let shop_number: BTreeMap<u32, u32> = all_shops
+            .iter()
+            .map(|&(number, store, _)| (store, number))
             .collect();
         let thing = |slot| entity(generations, slot);
         let links = Links::shared(frame, attached, generations);
@@ -1138,9 +1186,12 @@ fn mind<'a>(
         };
         // The food in the workshops' stores, each on the first level, with
         // the energy it holds and how it cheers (D-120).
-        let stored_food: Vec<(u32, (i32, i32), u32, u32)> = workshops
-            .values()
-            .flat_map(|&(store, at)| {
+        // Those in a store to be taken apart too (D-296).
+        let stored_food: Vec<(u32, Spot, u32, u32)> = all_shops
+            .iter()
+            .map(|&(_, store, at)| (store, at))
+            .chain(apart_stores.iter().copied())
+            .flat_map(|(store, at)| {
                 links
                     .inside(store)
                     .into_iter()
@@ -1537,7 +1588,7 @@ fn mind<'a>(
         };
         let store_for = |kind: u32| {
             if kind == COIN {
-                return coffer;
+                return coffer.map(|(coffer, (x, y))| (coffer, (x, y, 0)));
             }
             taken()
                 .1
@@ -1670,7 +1721,7 @@ fn mind<'a>(
                     && view().all_beds < dwarf_slots.iter().filter(|&&slot| living(slot)).count();
                 let made_by = &book.made_by;
                 let mut in_store: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-                let stored = workshops.values().flat_map(|&(store, _)| {
+                let stored = all_shops.iter().flat_map(|&(_, store, _)| {
                     links
                         .inside(store)
                         .into_iter()
@@ -1821,9 +1872,12 @@ fn mind<'a>(
                             .unwrap_or(0)
                             .saturating_sub(u32::try_from(owned).unwrap_or(u32::MAX))
                     } else {
-                        workshops
-                            .get(&recipe.at)
-                            .map_or(0, |&(store, _)| stored_of(store, recipe.makes))
+                        // In all its workshops' stores (D-296).
+                        all_shops
+                            .iter()
+                            .filter(|&&(number, ..)| number == recipe.at)
+                            .map(|&(_, store, _)| stored_of(store, recipe.makes))
+                            .fold(0, u32::saturating_add)
                     };
                     // A pick only for one who wants one aloud (D-142).
                     (catalogue.pick(recipe.makes).is_none()
@@ -1970,9 +2024,9 @@ fn mind<'a>(
                 // Logs are short while the colony's work wants them and fewer
                 // than a felled tree leaves lie about or in its stores; then a
                 // tree or two is work for a woodcutter.
-                let logs_had = workshops
-                    .values()
-                    .map(|&(store, _)| stored_of(store, LOG))
+                let logs_had = all_shops
+                    .iter()
+                    .map(|&(_, store, _)| stored_of(store, LOG))
                     .fold(
                         lying_about.get(&LOG).copied().unwrap_or(0),
                         u32::saturating_add,
@@ -2170,19 +2224,28 @@ fn mind<'a>(
         // store, where it was made, a load to haul there too (D-266):
         // before, a bar smelted stayed in the smelter's store, and the
         // pick asked for of it was never made.
-        let store_loads: Vec<(u32, Spot, u32)> = workshops
-            .values()
-            .flat_map(|&(store, (x, y))| {
+        let store_loads: Vec<(u32, Spot, u32)> = all_shops
+            .iter()
+            .flat_map(|&(_, store, at)| {
                 links
                     .inside(store)
                     .into_iter()
-                    .map(move |item| (item, (x, y, 0), store))
+                    .map(move |item| (item, at, store))
             })
             .filter_map(|(item, at, store)| {
                 let kind = catalogue.kind(item)?;
                 let (to, _) = asked_store(kind)?;
                 (to != store).then_some((item, at, kind))
             })
+            // All in a store to be taken apart (D-296).
+            .chain(
+                apart_stores
+                    .iter()
+                    .flat_map(|&(store, at)| {
+                        links.inside(store).into_iter().map(move |item| (item, at))
+                    })
+                    .filter_map(|(item, at)| Some((item, at, catalogue.kind(item)?))),
+            )
             .collect();
         let (made_by, suits) = (&book.made_by, &book.suits);
         let role_takes = &book.role_takes;
@@ -2286,14 +2349,9 @@ fn mind<'a>(
             })
             .collect();
         // What is in the workshops' stores, each where its store is.
-        let in_stores: Vec<(u32, Spot)> = workshops
-            .values()
-            .flat_map(|&(store, (x, y))| {
-                links
-                    .inside(store)
-                    .into_iter()
-                    .map(move |item| (item, (x, y, 0)))
-            })
+        let in_stores: Vec<(u32, Spot)> = all_shops
+            .iter()
+            .flat_map(|&(_, store, at)| links.inside(store).into_iter().map(move |item| (item, at)))
             .collect();
         let (provisions, cask_want): (Vec<Provision>, i32) = if !supplies.is_empty() {
             // Those at work on each level: there now, or a miner on its
@@ -2469,6 +2527,8 @@ fn mind<'a>(
                 return None;
             };
             let target_words = target_owned.as_mut_slice();
+            // Of each number, the workshop nearest it (D-296).
+            let workshops = nearest_shops((walker.x, walker.y, walker.z));
             let mut dwarf = Mind::read(value);
             let mut errand = errands_in
                 .get(&slot)
@@ -3268,7 +3328,9 @@ fn mind<'a>(
             // to: not one shut in by others and rock (D-278).
             let to_hand = |recipe: &Recipe, makings: &[(u32, u32)]| {
                 let &(store, tile) = workshops.get(&recipe.at)?;
-                up_to(tile).then_some(())?;
+                // On the first level, not one shut in; below, as the
+                // stairs lead (D-296).
+                (tile.2 != 0 || up_to((tile.0, tile.1))).then_some(())?;
                 makings
                     .iter()
                     .all(|&(kind, count)| {
@@ -3321,7 +3383,7 @@ fn mind<'a>(
                     spare(recipe.takes)
                         && apart::gives(recipe).iter().any(|&(kind, _)| wanted(kind))
                 });
-            let crafts: Vec<(u32, (i32, i32), u32, u32)> = useful
+            let crafts: Vec<(u32, Spot, u32, u32)> = useful
                 .iter()
                 .copied()
                 .filter(|&at| !carried_enough(at))
@@ -3601,6 +3663,18 @@ fn mind<'a>(
                     senses,
                 }
             };
+            // A place on its own level, wherever that is: a workshop or its
+            // store (D-296), with the climb to it.
+            let place_on = |set: u32, (x, y, z): Spot, aid: u32, more: &[(u32, i32)]| {
+                let mut there = place(set, (x, y), false, aid, more);
+                there.level = z;
+                let climb = i32::try_from(level.abs_diff(z))
+                    .unwrap_or(i32::MAX)
+                    .saturating_mul(CLIMB)
+                    .saturating_mul(distance);
+                sense(&mut there.senses, place_sensors::CLIMB, climb);
+                there
+            };
             // Only thinking weighs places; acting skips them (D-131).
             let mut weighed = Weighed {
                 places: vec![Place::NOWHERE],
@@ -3829,7 +3903,7 @@ fn mind<'a>(
                 workshops
                     .get(&MASON)
                     .filter(|_| spare_blocks > 0)
-                    .map(|&(_, at)| place(places::MASON, at, true, u32::MAX, &[])),
+                    .map(|&(_, at)| place_on(places::MASON, at, u32::MAX, &[])),
             );
             // The treasurer's work (D-164): each dwarf the colony owes, to
             // pay; empty-handed, the coffer first, for the coins.
@@ -3937,7 +4011,7 @@ fn mind<'a>(
                         if vessel_kind(makes) { cask_want } else { 0 },
                     ),
                 ];
-                place(places::RECIPES, at, true, recipe, &senses)
+                place_on(places::RECIPES, at, recipe, &senses)
             }));
             // The stall, to keep it, for the dwarf whose job it is, carrying
             // the till's key (D-138).
@@ -3976,7 +4050,7 @@ fn mind<'a>(
                     (place_sensors::JUICE, juice(item)),
                     (place_sensors::LIKING, liked(item)),
                 ];
-                place(places::STORES, at, true, item, &senses)
+                place_on(places::STORES, at, item, &senses)
             }));
             // Ripe mushrooms it knows of, to pick into its pack while a
             // recipe wants them and the pack has room (D-120).
@@ -4512,7 +4586,7 @@ fn mind<'a>(
             // blocks lying loose on the first level, the nearest with as
             // many as it lacks, set down where none would take them up
             // (D-172).
-            let block_source_of = |short: u32| -> Option<(u32, (i32, i32))> {
+            let block_source_of = |short: u32| -> Option<Source> {
                 store_stack(short).zip(mason.map(|(_, at)| at)).or_else(|| {
                     loose
                         .iter()
@@ -4524,14 +4598,14 @@ fn mind<'a>(
                                     .is_some_and(|count| count >= short)
                         })
                         .min_by_key(|&&(stack, (x, y, _), _)| (away((x, y)), stack))
-                        .map(|&(stack, (x, y, _), _)| (stack, (x, y)))
+                        .map(|&(stack, at, _)| (stack, at))
                 })
             };
             // Asked of each site, by how many it lacks: each worked out once
             // (D-239).
             let sources: std::cell::RefCell<BTreeMap<u32, Option<Source>>> =
                 std::cell::RefCell::default();
-            let block_source = |short: u32| -> Option<(u32, (i32, i32))> {
+            let block_source = |short: u32| -> Option<Source> {
                 if let Some(&known) = sources.borrow().get(&short) {
                     return known;
                 }
@@ -4639,21 +4713,26 @@ fn mind<'a>(
                         if short > 0 {
                             // Fetching only with room in its pack for them.
                             let room = pack_room || blocks_held > 0;
-                            let (_, at) = block_source(short).filter(|_| room)?;
+                            let (_, (fx, fy, fz)) = block_source(short).filter(|_| room)?;
+                            let at = (fx, fy);
                             let onward =
                                 i32::try_from(at.0.abs_diff(stand.0).max(at.1.abs_diff(stand.1)))
                                     .unwrap_or(i32::MAX)
                                     .saturating_mul(distance);
+                            // To the store, on whatever level, and from it
+                            // to the site (D-296).
                             let senses = [
                                 suits_mason,
                                 turn_sense,
                                 (place_sensors::AWAY, away(at).saturating_add(onward)),
                                 (
                                     place_sensors::CLIMB,
-                                    climb_between(level, 0).saturating_add(climb_between(0, z)),
+                                    climb_between(level, fz).saturating_add(climb_between(fz, z)),
                                 ),
                             ];
-                            return Some(place(places::SITES, at, true, mark, &senses));
+                            let mut fetch = place(places::SITES, at, true, mark, &senses);
+                            fetch.level = fz;
+                            return Some(fetch);
                         }
                         let senses = [
                             suits_mason,
@@ -4725,14 +4804,22 @@ fn mind<'a>(
             };
             // While a thing asked for waits on a load, only such loads:
             // ranked first, a nearer load would still score higher (D-266).
+            // What a store to be taken apart holds waits as much (D-296):
+            // else it was never carried out, and the move stood still.
+            let emptying = |item: u32| {
+                apart_stores
+                    .iter()
+                    .any(|&(store, _)| links.root(item).0 == store)
+            };
+            let asked = |item: u32, kind: u32| asked_store(kind).is_some() || emptying(item);
             let asked_waits = here_loads
                 .iter()
                 .chain(&there_loads)
-                .any(|&(_, _, kind)| asked_store(kind).is_some());
+                .any(|&(item, _, kind)| asked(item, kind));
             let keep = |loads: Vec<(u32, Spot, u32)>| -> Vec<(u32, Spot, u32)> {
                 loads
                     .into_iter()
-                    .filter(|&(_, _, kind)| !asked_waits || asked_store(kind).is_some())
+                    .filter(|&(item, _, kind)| !asked_waits || asked(item, kind))
                     .collect()
             };
             let here_loads = choice::first_few(keep(here_loads), 3, load_rank);
@@ -4861,7 +4948,7 @@ fn mind<'a>(
                     place_sensors::SUITS,
                     so(trades::holds(role, roles::ARCHITECT)),
                 )];
-                place(places::DRAFTING, at, true, u32::MAX, &suits)
+                place_on(places::DRAFTING, at, u32::MAX, &suits)
             }));
             // A child does no work (D-145): the places only the grown
             // weigh, as the vocabulary lists them (D-156).
@@ -5018,9 +5105,28 @@ fn mind<'a>(
                 }
                 if chosen.task == HAUL {
                     let kind = catalogue.kind(chosen.aid).unwrap_or(u32::MAX);
+                    // Out of a store to be taken apart, with nowhere it
+                    // goes, laid down where the store stands (D-296).
+                    let emptied = apart_stores
+                        .iter()
+                        .find(|&&(store, _)| links.root(chosen.aid).0 == store)
+                        .map(|&(_, at)| at);
                     let (into, (x, y, z)) = haul_to(kind).map_or_else(
-                        || (Entity::NONE, pile_for(kind).unwrap_or((0, 0, 0))),
-                        |(store, (x, y))| (thing(store), (x, y, 0)),
+                        || {
+                            (
+                                Entity::NONE,
+                                pile_for(kind).or(emptied).unwrap_or((0, 0, 0)),
+                            )
+                        },
+                        // Of its number, the one nearest (D-296).
+                        |(store, at)| {
+                            let (store, at) = shop_number
+                                .get(&store)
+                                .and_then(|number| workshops.get(number))
+                                .copied()
+                                .unwrap_or((store, at));
+                            (thing(store), at)
+                        },
                     );
                     errand = Errand {
                         step: FETCH,
@@ -5573,7 +5679,7 @@ fn mind<'a>(
                         // level as far as a climb (D-256).
                         let fetch_from = store
                             .zip(stored)
-                            .map(|((_, (x, y)), stack)| (stack, (x, y, 0)))
+                            .map(|((_, at), stack)| (stack, at))
                             .into_iter()
                             .chain(lying_blocks.iter().copied())
                             .filter(|_| short > 0)
@@ -5706,7 +5812,7 @@ fn mind<'a>(
                 .find(|&&(mark, _, _)| mark == dwarf.aid.slot)
                 .map_or(0, |(_, mark, _)| short_for(mark));
             let source = block_source(short)
-                .filter(|&(_, tile)| target.set && target.z == 0 && at_of(&target) == tile);
+                .filter(|&(_, (x, y, z))| target.set && target.z == z && at_of(&target) == (x, y));
             if dwarf.task == BUILD && short > 0 {
                 opening = source.map(|(stack, _)| Opening::Fetch(stack, short));
             }
@@ -5719,7 +5825,7 @@ fn mind<'a>(
             // The workshop it is headed for, whose store it takes from.
             let store_at = workshops
                 .values()
-                .find(|&&(_, tile)| target.set && target.z == 0 && tile == at)
+                .find(|&&(_, (x, y, z))| target.set && target.z == z && (x, y) == at)
                 .map(|&(store, _)| store);
             let put = |item: u32, into: Entity| Grip {
                 act: PUT,

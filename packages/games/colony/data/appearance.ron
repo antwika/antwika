@@ -160,7 +160,7 @@
         // workshop's site, a stockpile, a well's place, a door's place, a
         // wall's place, a supply (D-270), a stair's place (D-276): each kind
         // its own, in the order of the code's numbers.
-        (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well", "mark-door", "mark-wall", "mark-supply", "mark-stair"]),
+        (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well", "mark-door", "mark-wall", "mark-supply", "mark-stair", "mark-apart"]),
         (component: "Bed", field: "", on: "bed"),
         // A pool by the pools round it, so that its banks show only at
         // its edges (D-241).
@@ -293,7 +293,7 @@
             (component: "Puddle", name: "puddle"),
             (component: "Stair", name: "stair"),
             (component: "Tree", field: "stage", values: ["sapling", "young tree", "tree"]),
-            (component: "Mark", field: "kind", values: ["rock to dig", "a bed's place", "a workshop's site", "a stockpile", "a well's place", "a door's place", "a wall's place", "a supply for the miners below", "a stair's place"]),
+            (component: "Mark", field: "kind", values: ["rock to dig", "a bed's place", "a workshop's site", "a stockpile", "a well's place", "a door's place", "a wall's place", "a supply for the miners below", "a stair's place", "a workshop to take apart"]),
             // A workshop by its number (D-146).
             (component: "Workshop", name: "workshop", field: "number", values: ["forge", "anvil", "mason-bench", "hearth", "still", "jeweller-bench", "drafting-table", "smelter", "kiln", "potters-wheel", "glass-furnace", "sculptors-block", "carpenters-bench", "spinning-wheel", "loom", "dye-vat", "tailors-table", "kitchen", "brewery", "millstone", "apothecary", "toolmakers-bench", "goldsmiths-bench", "tannery", "paper-press", "scriptorium", "mint", "felling"]),
             (component: "Stack", field: "kind", values: [

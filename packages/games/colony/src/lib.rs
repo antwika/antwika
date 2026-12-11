@@ -288,6 +288,10 @@ pub(crate) fn blueprints(column: ColumnRef<'_>) -> Prints {
 /// its blueprint is of; any other mark's blueprint is its kind's alone,
 /// as a door's `what` is the way into its room (D-191).
 pub(crate) fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
+    // Taking apart takes none, and gives its blocks back (D-296).
+    if mark.kind == APART_MARK {
+        return 0;
+    }
     let number = if mark.kind == SITE_MARK { mark.what } else { 0 };
     prints
         .get(&(mark.kind, number))
@@ -302,6 +306,7 @@ pub(crate) fn to_build_at(kind: u32) -> bool {
         || kind == WELL_MARK
         || kind == DOOR_MARK
         || kind == WALL_MARK
+        || kind == APART_MARK
 }
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
@@ -323,6 +328,10 @@ const SUPPLY_MARK: u32 = 7;
 /// below, where the traffic would be spared more walk than its blocks'
 /// fetch takes; built by the opener.
 const STAIR_MARK: u32 = 8;
+/// A workshop to take apart (D-296), `what` its number: its stone blocks
+/// laid down where it stood, and what its store held, as the plan has
+/// built it anew where the dwarves now are.
+const APART_MARK: u32 = 9;
 /// How fast a drink or a fruit fills from the earth, a tick (D-153).
 const FILL_RATE: u32 = 10;
 const DRAFT_WORK: u32 = 60;

@@ -35,3 +35,4 @@ mark-door 5 2
 mark-wall 0 3
 mark-supply 1 3
 mark-stair 2 3
+mark-apart 3 3

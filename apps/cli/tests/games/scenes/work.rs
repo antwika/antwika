@@ -1966,3 +1966,42 @@ fn a_builder_away_from_its_site_keeps_the_work_done_on_it() {
     );
     assert!(progress(&Scene(scene.0.replacen(&line, &crafting, 1))) < 19000);
 }
+
+#[test]
+fn a_dwarf_roasts_at_a_hearth_below_the_surface() {
+    // The hearth and the dwarf by it, a mushroom in its pack, a level
+    // down, nothing above: it roasts there, as on the first level
+    // (D-296). Before, a workshop's place was taken to be on the first.
+    let scene = Scene::new("work-hearth")
+        .work_food("picked", "mushroom", 800, "backpack-0")
+        .work_level(0, 1, false)
+        .work_on_level("dwarf-0", 1);
+    let line = scene.line("workshop-3").to_string();
+    let below = line
+        .replacen(
+            r#""Tile": {"x": X(0), "y": Y(0)}"#,
+            r#""Tile": {"x": X(0), "y": Y(0), "z": Int(1)}"#,
+            1,
+        )
+        .replacen(
+            r#""Position": {"x": X(0), "y": Y(0)}"#,
+            r#""Position": {"x": X(0), "y": Y(0), "z": Int(1)}"#,
+            1,
+        );
+    let scene = Scene(scene.0.replacen(&line, &below, 1));
+    let world = scene.play(600);
+    assert_eq!(work_in(&world, "roast", scene.slot("workshop-3")), 1);
+}
+
+#[test]
+fn of_two_hearths_a_dwarf_roasts_at_the_nearer() {
+    // The hearth beside the dwarf and another of its number five tiles
+    // off: it roasts its mushroom at the one beside it, into its store
+    // (D-296).
+    let scene = Scene::new("work-hearth")
+        .work_food("picked", "mushroom", 800, "backpack-0")
+        .work_add(r#"(id: "far-hearth", at: (21, 13), components: {"Workshop": {"number": Int(3)}, "Container": {"capacity": Int(100)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#);
+    let world = scene.play(600);
+    assert_eq!(work_in(&world, "roast", scene.slot("workshop-3")), 1);
+    assert_eq!(work_in(&world, "roast", scene.slot("far-hearth")), 0);
+}

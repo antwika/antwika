@@ -7040,6 +7040,44 @@ simulated.
   (A/B: it asks for the rib), on the scene `pick-potter`. Played on from
   that run's 108,000th tick, the architect asks for a stone pick.
 
+### D-296 Workshops follow the dwarves down: more of a kind, the unwanted taken apart
+
+- **Date:** 2026-12-11
+- **Decision:** There may be two or more workshops of a number; each
+  dwarf works, fetches and eats at the nearest of each (its level
+  first, then the fewest tiles off), and a load goes to the nearest of
+  the number that takes it. The plan weighs where the dwarves walk from
+  the traffic map (D-245), and a dwarf lives below the surface: on the
+  level below it where they walk most, it sites another workshop of a
+  number in use (its bay walked on) where none of the number stands, the
+  most used first, once the mason's store has its blocks to spare; new
+  workshops the colony lacks are sited there too, once the dwarves walk
+  there. Of a number standing twice or more, one on the surface, once
+  another stands below, or one nobody walks to while another is used,
+  is marked to be taken apart (a mark of kind 9): never the last of a
+  number, nor the drafting table the plan is drawn from, and one at a
+  time. A workshop so marked is used no more; the haulers carry out
+  what its store holds, to the workshops that take it, the stockpile,
+  or else down beside it, and dwarves may eat what food it holds; then a
+  builder takes it apart, its blocks laid down where it stood.
+- **Why:** The owner asked that the colony move underground as its
+  dwarves do, and chose that the dwarves build second workshops as they
+  go deeper, taking apart those proven unused or badly placed, such as
+  on the surface. Moving one workshop at a time, taken apart before it
+  was built anew, left the colony without it, and a move stood still
+  while its store held food nobody hauled. Every workshop was taken to
+  stand on the first level before; the plan's traffic showed the
+  dwarves walking mostly on the surface, among their beds and stores,
+  so the move is down by the dwarves' nature, not by traffic alone.
+- **Consequence:** `plan::tests::a_workshop_follows_the_dwarves_down_and_the_old_one_is_taken_apart`,
+  `scenes::plan::a_workshop_marked_to_take_apart_is_its_store_emptied_first`
+  (A/B: taken apart with things in it),
+  `scenes::work::a_dwarf_roasts_at_a_hearth_below_the_surface` (A/B:
+  the hearth taken to be on the first level) and
+  `scenes::work::of_two_hearths_a_dwarf_roasts_at_the_nearer` (A/B: at
+  the far one). Stockpiles, supplies, beds and the coffer do not yet
+  move; the drafting table stays on the surface.
+
 ## Open questions
 
 - **The license** (D-33).

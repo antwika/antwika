@@ -400,6 +400,13 @@ pub(crate) struct Survey {
     pub(crate) table: Spot,
     /// The workshop to build next, if the mason's store has the blocks.
     pub(crate) to_build: Option<u32>,
+    /// Every workshop built, by number and place, and the numbers sited
+    /// not yet built; the blocks each number's blueprint takes (D-296).
+    pub(crate) shops: Vec<(u32, Spot)>,
+    pub(crate) sited: BTreeSet<u32>,
+    pub(crate) site_blocks: BTreeMap<u32, u32>,
+    /// The stone blocks the mason's store has to spare for a workshop.
+    pub(crate) spare: u32,
     /// The stone blocks in the mason's store.
     pub(crate) blocks: u32,
     /// The level the plan already says to open a way to, if any.
@@ -506,6 +513,106 @@ impl Survey {
             && !self.air.contains(&at)
             && !self.solid.contains(&at)
             && self.knows(at)
+    }
+
+    /// The steps the dwarves take on each level, from the traffic map
+    /// (D-245), and of the level below the surface they take the most
+    /// on, the tile they take the most on.
+    fn traffic(&self) -> (BTreeMap<i32, u64>, Option<Spot>) {
+        let mut steps: BTreeMap<i32, u64> = BTreeMap::new();
+        for &((_, _, z), tile) in &self.footfall {
+            let on = steps.entry(z).or_insert(0);
+            *on = on.saturating_add(u64::from(tile.steps));
+        }
+        let level = |z: i32| steps.get(&z).copied().unwrap_or(0);
+        // Below the surface: a dwarf lives underground (D-296).
+        let busiest = self
+            .footfall
+            .iter()
+            .filter(|&&((_, _, z), tile)| tile.steps > 0 && z > 0)
+            .max_by_key(|&&((x, y, z), tile)| (level(z), tile.steps, std::cmp::Reverse((z, y, x))))
+            .map(|&(at, _)| at);
+        (steps, busiest)
+    }
+
+    /// The steps taken on the nine tiles of the workshop at `at`, as the
+    /// traffic map has them (D-245): how much it is used.
+    fn worked(&self, at: Spot) -> u64 {
+        self.footfall
+            .iter()
+            .filter(|&&(tile, _)| tile.2 == at.2 && square(at, 1).any(|bay| bay == tile))
+            .map(|&(_, tile)| u64::from(tile.steps))
+            .fold(0, u64::saturating_add)
+    }
+
+    /// A workshop of a number there are two or more of, taken apart
+    /// (D-296): one on the surface, once another stands below, where a
+    /// dwarf lives; or else one nobody walks to while another of its
+    /// number is used. Never the last of a number, nor the drafting
+    /// table; one at a time.
+    fn take_apart(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        if self.shops.iter().any(|(_, at)| self.marked.contains(at)) {
+            return None;
+        }
+        let mut by_number: BTreeMap<u32, Vec<Spot>> = BTreeMap::new();
+        for &(number, at) in &self.shops {
+            by_number.entry(number).or_default().push(at);
+        }
+        by_number
+            .into_iter()
+            .filter(|&(number, ref places)| number != DRAFTING_TABLE && places.len() > 1)
+            .find_map(|(number, places)| {
+                let below = places.iter().any(|&(_, _, z)| z > 0);
+                let used = places.iter().any(|&at| self.worked(at) > 0);
+                let gone = places
+                    .into_iter()
+                    .find(|&at| (at.2 == 0 && below) || (used && self.worked(at) == 0))?;
+                Some(vec![(APART_MARK, number, gone)])
+            })
+    }
+
+    /// Another workshop of a number in use, on the level below the
+    /// surface where the dwarves now walk most, where none of its number
+    /// stands (D-296): the most used first, sited in the bay there that
+    /// spares the most walk, once the mason's store has its blocks to
+    /// spare. One at a time: none while any site waits to be built.
+    fn expand(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        if !self.sited.is_empty() {
+            return None;
+        }
+        let (_, anchor) = self.traffic();
+        let anchor = anchor?;
+        let busy = anchor.2;
+        let mut used: BTreeMap<u32, u64> = BTreeMap::new();
+        for &(number, at) in &self.shops {
+            let on = used.entry(number).or_insert(0);
+            *on = on.saturating_add(self.worked(at));
+        }
+        let there: BTreeSet<u32> = self
+            .shops
+            .iter()
+            .filter(|&&(_, (_, _, z))| z == busy)
+            .map(|&(number, _)| number)
+            .collect();
+        let (&number, _) = used
+            .iter()
+            .filter(|&(&number, &steps)| {
+                number != DRAFTING_TABLE
+                    && steps > 0
+                    && !there.contains(&number)
+                    && self
+                        .site_blocks
+                        .get(&number)
+                        .is_some_and(|&blocks| blocks <= self.spare)
+            })
+            .max_by_key(|&(&number, &steps)| (steps, std::cmp::Reverse(number)))?;
+        // Among the bays, nearest the tile they walk most on there.
+        let bay = self.busiest(
+            self.nearest(anchor)
+                .into_iter()
+                .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
+        )?;
+        Some(vec![(SITE_MARK, number, bay)])
     }
 
     /// Whether the colony knows `at` (D-293).
@@ -1262,9 +1369,12 @@ impl Survey {
         // Of the middles of bays of free floor three by three, the one
         // that spares the most walk (D-245, D-292); a room dug for one
         // where there is none.
+        // Below the surface where the dwarves walk most, once they walk
+        // there; till then by the drafting table (D-296).
+        let site_anchor = self.traffic().1.unwrap_or(self.table);
         let site = |number: u32| {
             let spot = self.busiest(
-                self.nearest(self.table)
+                self.nearest(site_anchor)
                     .into_iter()
                     .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
             );
@@ -1358,6 +1468,12 @@ impl Survey {
         {
             return Step::Marks(marks);
         }
+        // Where the dwarves now walk most, the colony's workshops follow
+        // (D-296): one of two of a number taken apart, then another built
+        // below.
+        if let Some(marks) = self.take_apart().or_else(|| self.expand()) {
+            return Step::Marks(marks);
+        }
         if self.to_dig == 0 {
             // Dug for its stone, on the deepest level reached, by the foot
             // of its stair, where there is rock to spare (D-150).
@@ -1434,6 +1550,11 @@ impl CpuKernel for Planner {
             .filter_map(|(slot, words)| {
                 Some((Workshop::read(words).number, (slot, place_of(slot)?)))
             })
+            .collect();
+        // Every workshop, two of one number among them while one is moved
+        // (D-296).
+        let shops: Vec<(u32, Spot)> = entries(reading.workshop)
+            .filter_map(|(slot, words)| Some((Workshop::read(words).number, place_of(slot)?)))
             .collect();
         let table = workshops.get(&DRAFTING_TABLE).map(|&(_, at)| at);
         let active = !architects.is_empty() && table.is_some();
@@ -1547,7 +1668,11 @@ impl CpuKernel for Planner {
             let done = |&(_, mark, at): &(u32, Mark, Spot)| match mark.kind {
                 DIG_MARK => !rock.contains(&at),
                 BED_MARK => beds.contains(&at),
-                SITE_MARK => workshops.values().any(|&(_, built)| built == at),
+                SITE_MARK => shops.iter().any(|&(_, built)| built == at),
+                // Done once no workshop of its number stands there (D-296).
+                APART_MARK => !shops
+                    .iter()
+                    .any(|&(number, built)| number == mark.what && built == at),
                 WELL_MARK => pools.contains(&at),
                 DOOR_MARK => doors.contains(&at),
                 WALL_MARK => walls.contains(&at),
@@ -1872,6 +1997,18 @@ impl CpuKernel for Planner {
                 short_of_beds: all_beds.saturating_add(count(BED_MARK)) < living.len(),
                 table: table.unwrap_or((0, 0, 0)),
                 to_build,
+                shops: shops.clone(),
+                sited: kept
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == SITE_MARK)
+                    .map(|(_, mark, _)| mark.what)
+                    .collect(),
+                site_blocks: prints
+                    .iter()
+                    .filter(|&(&(mark, _), _)| mark == SITE_MARK)
+                    .map(|(&(_, number), print)| (number, print.blocks))
+                    .collect(),
+                spare,
                 blocks,
                 opening: None,
                 // A stockpile while there is none, and another nine tiles
@@ -2083,6 +2220,10 @@ mod tests {
             short_of_beds: false,
             table: (1, 1, 0),
             to_build: None,
+            shops: Vec::new(),
+            sited: BTreeSet::new(),
+            site_blocks: BTreeMap::new(),
+            spare: 0,
             blocks: 10,
             opening: None,
             piled: true,
@@ -2599,6 +2740,76 @@ mod tests {
 
     /// Floor along the top row, (1, 1) to (3, 1).
     const HALL: [(i32, i32); 3] = [(1, 1), (2, 1), (3, 1)];
+
+    #[test]
+    fn a_workshop_follows_the_dwarves_down_and_the_old_one_is_taken_apart() {
+        // D-296: a hall on the first level with the hearth, used, and the
+        // table, the level below open and the dwarves walking there:
+        // another hearth is sited below, once the mason's store has its
+        // blocks; the table stays one.
+        let hall: Vec<(i32, i32)> = (1..=5).flat_map(|y| (1..=7).map(move |x| (x, y))).collect();
+        let mut plan = survey(&hall, &[]);
+        plan.shops = vec![(HEARTH, (2, 2, 0)), (DRAFTING_TABLE, (1, 1, 0))];
+        plan.site_blocks = BTreeMap::from([(HEARTH, 4), (DRAFTING_TABLE, 4)]);
+        plan.spare = 4;
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        let walked = vec![
+            ((4, 3, 1), tread(100)),
+            ((2, 3, 0), tread(10)),
+            ((1, 2, 0), tread(10)),
+        ];
+        plan.footfall = walked.clone();
+        let built = plan.expand().unwrap();
+        assert!(
+            matches!(built[..], [(SITE_MARK, HEARTH, (_, _, 1))]),
+            "{built:?}"
+        );
+        // Short of blocks, with no bay free below, nobody walking below,
+        // nobody using the hearth, or one sited already: none.
+        plan.spare = 3;
+        assert_eq!(plan.expand(), None);
+        plan.spare = 4;
+        let bays = std::mem::take(&mut plan.bays);
+        plan.bays = (0..7)
+            .flat_map(|y| (0..9).map(move |x| (x, y, 1)))
+            .collect();
+        assert_eq!(plan.expand(), None);
+        plan.bays = bays;
+        plan.footfall = vec![((2, 3, 0), tread(10))];
+        assert_eq!(plan.expand(), None);
+        plan.footfall = vec![((4, 3, 1), tread(100))];
+        assert_eq!(plan.expand(), None);
+        plan.footfall = walked.clone();
+        plan.sited.insert(HEARTH);
+        assert_eq!(plan.expand(), None);
+        plan.sited.clear();
+        // Built below: the one on the surface taken apart, one at a time,
+        // and none other built the while.
+        plan.shops.push((HEARTH, (4, 3, 1)));
+        assert_eq!(plan.expand(), None);
+        assert_eq!(
+            plan.next(),
+            Step::Marks(vec![(APART_MARK, HEARTH, (2, 2, 0))])
+        );
+        plan.marked.insert((2, 2, 0));
+        assert_eq!(plan.take_apart(), None);
+        plan.marked.clear();
+        // Two below, one walked to and one not: the one not.
+        plan.shops = vec![(HEARTH, (2, 2, 1)), (HEARTH, (5, 3, 1))];
+        plan.footfall = vec![((5, 3, 1), tread(50))];
+        assert_eq!(
+            plan.take_apart(),
+            Some(vec![(APART_MARK, HEARTH, (2, 2, 1))])
+        );
+        // Neither walked to, or but one: none.
+        plan.footfall.clear();
+        assert_eq!(plan.take_apart(), None);
+        plan.shops.truncate(1);
+        assert_eq!(plan.take_apart(), None);
+    }
 
     #[test]
     fn the_plan_seeks_only_ore_it_knows_and_goes_to_see_what_it_does_not() {
