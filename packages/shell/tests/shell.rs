@@ -564,7 +564,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
     let picked = view.picked().unwrap();
     let inspect = assets.appearance.inspect.as_ref().unwrap();
-    let lines: Vec<String> = sheet(controls.session.world(), inspect, picked)
+    let lines: Vec<String> = sheet(controls.session.world(), inspect, picked, None)
         .unwrap()
         .into_iter()
         .map(|line| line.text)
@@ -576,18 +576,18 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         "hand: steel pick",
         "worn: backpack",
         "  1 waterskin",
-        "With:",
         "Chose: nothing 0",
         "Habit: resting",
     ] {
         assert!(lines.contains(&line.to_string()), "{line:?} in {lines:?}");
     }
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("Energy: 2800/3000")),
-        "{lines:?}"
-    );
+    // Needs as bars, and a row that names nothing left out (D-291).
+    assert!(!lines.contains(&"With:".to_string()), "{lines:?}");
+    let food = sheet(controls.session.world(), inspect, picked, Some("Now"))
+        .unwrap()
+        .into_iter()
+        .find(|line| line.text == "Food");
+    assert_eq!(food.and_then(|line| line.gauge), Some((933, String::new())));
     // Why it does what it does (D-117): nothing thought yet.
     assert!(
         lines.contains(&"Over: nothing 0, nothing 0".to_string()),
@@ -870,7 +870,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     controls.handle(Input::Click(dorna_at), &mut view, screen);
     let carried = view.picked().unwrap();
     assert_ne!(carried, dorna);
-    let lines: Vec<String> = sheet(&world(&controls), &inspect, carried)
+    let lines: Vec<String> = sheet(&world(&controls), &inspect, carried, None)
         .unwrap()
         .into_iter()
         .map(|line| line.text)
@@ -883,16 +883,19 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     // Back to Dorna, by its link and by the key.
     draw(&mut view, &controls);
     let laid = view.panel().unwrap().clone();
-    assert_eq!(laid.links[0], Some(0), "the way back first");
-    controls.handle(Input::Click(row(&laid, 0)), &mut view, screen);
+    let back = laid.links.iter().position(Option::is_some).unwrap();
+    assert_eq!(laid.links[back], Some(0), "the way back first");
+    controls.handle(Input::Click(row(&laid, back)), &mut view, screen);
     assert_eq!(view.picked(), Some(dorna));
     controls.handle(Input::Click(dorna_at), &mut view, screen);
     key(&mut controls, &mut view, "b");
     assert_eq!(view.picked(), Some(dorna));
     // Its sheet: its body, its family and what it carries, which leads on.
-    let lines = sheet(&world(&controls), &inspect, dorna).unwrap();
+    let lines = sheet(&world(&controls), &inspect, dorna, None).unwrap();
     let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
-    for heading in ["Body", "Family", "Children", "Feelings", "Carrying"] {
+    // Sections that list nothing, a newcomer's family, are left out
+    // (D-291).
+    for heading in ["Body", "Needs", "Carrying"] {
         assert!(texts.contains(&heading), "{texts:?}");
     }
     assert!(
@@ -901,9 +904,22 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
             .any(|text| text.starts_with("  neck: 50/50 hp")),
         "{texts:?}"
     );
+    assert!(!texts.contains(&"Family"), "{texts:?}");
+    // Its tabs: a click on one shows it (D-291).
+    draw(&mut view, &controls);
+    let laid = view.panel().unwrap().clone();
+    let &(on, first, _, _) = laid.tabs.iter().find(|tab| tab.3 == 2).unwrap();
+    let tab = (
+        laid.body.x + laid.cell * (first as f32 + 1.5),
+        laid.body.y + laid.row * on as f32 + 2.0,
+    );
+    controls.handle(Input::Click(tab), &mut view, screen);
     draw(&mut view, &controls);
     let laid = view.panel().unwrap().clone();
     let purse_row = laid.links.iter().position(Option::is_some).unwrap();
+    // Over a name, what it names is shown on the map before a click.
+    controls.handle(Input::Hover(row(&laid, purse_row)), &mut view, screen);
+    draw(&mut view, &controls);
     controls.handle(Input::Click(row(&laid, purse_row)), &mut view, screen);
     assert_ne!(view.picked(), Some(dorna), "a link leads to what it names");
     key(&mut controls, &mut view, "b");

@@ -186,6 +186,19 @@ pub struct Inspect {
     /// What the bar along the top counts (D-146).
     #[serde(default)]
     pub status: Vec<Stat>,
+    /// Where what is picked is headed, marked on the map (D-291).
+    #[serde(default)]
+    pub aim: Option<Aim>,
+}
+
+/// Where a thing is headed: the tile `x`, `y` on level `z` of its
+/// `component`, while its field `set` is (D-291).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Aim {
+    /// The component.
+    pub component: String,
+    /// The field that says it is headed there.
+    pub set: String,
 }
 
 /// A sheet for what has one of `select`: its sections, and what a
@@ -390,6 +403,10 @@ pub struct Field {
     /// `values` at its place, to show as a list of them (D-152).
     #[serde(default)]
     pub flags: bool,
+    /// Whether a band shows its number too, as "glad (612)"; the word
+    /// alone if not (D-291).
+    #[serde(default)]
+    pub exact: bool,
 }
 
 /// A line of an entity's own: `label`, then fields of `component`; of
@@ -405,6 +422,10 @@ pub struct Row {
     /// Whether the component is on the thing's kind.
     #[serde(default)]
     pub kind: bool,
+    /// Two fields of the component, shown as a bar filled as far as the
+    /// first is of the second, before the fields (D-291).
+    #[serde(default)]
+    pub gauge: Option<(String, String)>,
 }
 
 /// What a section lists.
@@ -460,6 +481,10 @@ pub enum Rows {
 pub struct Section {
     /// Its heading.
     pub title: String,
+    /// The tab it is shown under; sections of no tab are shown under
+    /// every one (D-291).
+    #[serde(default)]
+    pub tab: String,
     /// What it lists.
     pub rows: Rows,
 }

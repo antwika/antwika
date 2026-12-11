@@ -195,7 +195,7 @@
         kinds: Some((component: "Stack", field: "kind", kind: "Kind", number: "number")),
         // A glance at a dwarf (D-146).
         brief: [
-            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry"]), (field: "working", values: ["", " (at it)"])]),
+            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry"]), (field: "working", values: [" (on the way)", ""])]),
             (label: "mood", component: "Mood", fields: [(field: "level", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
             (label: "", component: "Youth", fields: [(field: "until", values: ["a child"])]),
         ],
@@ -257,12 +257,14 @@
             // The colony's dwarves only, not its goats (D-157).
             ], skip: [(component: "Species", field: "number", values: [1])]),
             (title: "Events", key: "e", select: "Note", columns: [
-                (label: "", component: "Note", fields: [(field: "when", clock: 30, then: "  "), (field: "who", then: " "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped"], then: " "), (field: "other")]),
+                (label: "", component: "Note", fields: [(field: "when", clock: 15, then: "  "), (field: "who", then: " "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped"], then: " "), (field: "other")]),
             ], order: Some(Newest("Note", "when")), skip: [(component: "Note", field: "what", values: [5])], last: 80),
             (title: "Relations", key: "w", select: "Regard", columns: [
                 (label: "", component: "Regard", fields: [(field: "who", then: " -> "), (field: "whom", then: ": "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])]),
             ], order: Some(Strongest("Regard", "warmth")), last: 60),
         ],
+        // Where a picked walker is headed, dotted to on the map (D-291).
+        aim: Some((component: "Destination", set: "set")),
         // The bar along the top (D-146).
         status: [
             // Dwarves, not goats (D-157).
@@ -425,19 +427,27 @@
             ]),
         ],
         sections: [
-            (title: "Vitals", rows: Fields([
-                (label: "Energy", component: "Energy", fields: [(field: "amount", then: "/"), (field: "most")]),
-                (label: "Water", component: "Water", fields: [(field: "amount", then: "/"), (field: "most")]),
-                (label: "Rest", component: "Rest", fields: [(field: "amount", then: "/"), (field: "most", then: " "), (field: "asleep", values: ["", "asleep"])]),
-                (label: "Mood", component: "Mood", fields: [(field: "level", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
-                (label: "Leisure", component: "Leisure", fields: [(field: "amount", then: "/"), (field: "most")]),
-                (label: "Company", component: "Chatter", fields: [(field: "company", then: "/"), (field: "most")]),
+            // At a glance (D-291): what it does and with whom, its needs
+            // as bars, its mood, and any hurt.
+            (title: "Doing", tab: "Now", rows: Fields([
+                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry"], then: " "), (field: "working", values: ["", "(at it)"])]),
+                (label: "With", component: "Mind", fields: [(field: "aid")]),
+                (label: "Telling", component: "Role", fields: [(field: "whom")]),
             ])),
+            (title: "Needs", tab: "Now", rows: Fields([
+                (label: "Mood", component: "Mood", fields: [(field: "level", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
+                (label: "Food", component: "Energy", gauge: Some(("amount", "most")), fields: []),
+                (label: "Water", component: "Water", gauge: Some(("amount", "most")), fields: []),
+                (label: "Rest", component: "Rest", gauge: Some(("amount", "most")), fields: [(field: "asleep", values: ["", "asleep"])]),
+                (label: "Fun", component: "Leisure", gauge: Some(("amount", "most")), fields: []),
+                (label: "Company", component: "Chatter", gauge: Some(("company", "most")), fields: []),
+            ])),
+            (title: "Hurt", tab: "Now", rows: Parts(component: "Health", fields: [(field: "amount", then: "/"), (field: "most")], less: Some(("amount", "most")))),
             // What makes it itself (D-162): its temper, its strength, the
             // trade it has a knack for and the one it fumbles, and its
             // tastes; its lists of roles and kinds kept by
             // `scripts/worlds.py`.
-            (title: "Nature", rows: Fields([
+            (title: "Nature", tab: "Self", rows: Fields([
                 (label: "Drive", component: "Temper", fields: [(field: "work", bands: [(200, "tireless"), (160, "diligent"), (130, "steady"), (0, "idle")])]),
                 (label: "Care", component: "Temper", fields: [(field: "care", bands: [(600, "kind-hearted"), (400, "caring"), (0, "aloof")])]),
                 (label: "Coin", component: "Temper", fields: [(field: "thrift", bands: [(10, "thrifty"), (8, "careful"), (0, "free-handed")])]),
@@ -865,34 +875,29 @@
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop",
                 ])]),
-            ])),
-            (title: "Doing", rows: Fields([
-                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry"], then: " "), (field: "working", values: ["", "(at it)"])]),
-                // Every role it holds, and whom a manager means to tell
-                // what to do (D-152).
+                // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter"])]),
-                (label: "Telling", component: "Role", fields: [(field: "whom")]),
-                (label: "With", component: "Mind", fields: [(field: "aid")]),
-                // Why (D-117): the rule it chose, by what it scored, the two
-                // after it, and the habit its working hand follows.
-                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "first_score")]),
-                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "third_score")]),
-                (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["feeding", "foraging", "stocking", "emptying its mouth", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "helping carry", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "paying wages", "pocketing coins", "dressing", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "hanging a tool on its belt", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "sleeping", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "resting"])]),
             ])),
-            (title: "Injuries", rows: Parts(component: "Health", fields: [(field: "amount", then: "/"), (field: "most")], less: Some(("amount", "most")))),
-            (title: "Carrying", rows: Held),
+            (title: "Carrying", tab: "Things", rows: Held),
+            (title: "Family", tab: "People", rows: Refers(component: "Kin", by: "child", fields: [(field: "parent")])),
+            (title: "Children", tab: "People", rows: Refers(component: "Kin", by: "parent", fields: [(field: "child")])),
+            (title: "Feelings", tab: "People", rows: Refers(component: "Regard", by: "who", fields: [(field: "whom", then: " "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])])),
+            (title: "Heard", tab: "People", rows: Refers(component: "Heard", by: "who", fields: [(field: "speaker", then: ": "), (field: "topic", values: ["", "news of", "help!", "chat", "gossip of", "offers", "wants"], then: " "), (field: "about")], newest: "said", last: 4)),
+            (title: "Said", tab: "People", rows: Refers(component: "Utterance", by: "speaker", fields: [(field: "topic", values: ["", "news of", "help!", "chat", "gossip of", "offers", "wants"], then: " "), (field: "about")], newest: "said", last: 3)),
+            (title: "Story", tab: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped"], then: " "), (field: "other")], newest: "when", last: 20)),
             // Every part of the body, as a tree (D-146).
-            (title: "Body", rows: Body([
+            (title: "Body", tab: "Body", rows: Body([
                 (label: "", component: "Health", fields: [(field: "amount", then: "/"), (field: "most", then: " hp")]),
                 (label: "", component: "Energy", fields: [(field: "amount", then: " en")]),
                 (label: "", component: "Water", fields: [(field: "amount", then: " wa")]),
             ])),
-            (title: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped"], then: " "), (field: "other")], newest: "when", last: 6)),
-            (title: "Family", rows: Refers(component: "Kin", by: "child", fields: [(field: "parent")])),
-            (title: "Children", rows: Refers(component: "Kin", by: "parent", fields: [(field: "child")])),
-            (title: "Feelings", rows: Refers(component: "Regard", by: "who", fields: [(field: "whom", then: " "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])])),
-            (title: "Heard", rows: Refers(component: "Heard", by: "who", fields: [(field: "speaker", then: ": "), (field: "topic", values: ["", "news of", "help!", "chat", "gossip of", "offers", "wants"], then: " "), (field: "about")], newest: "said", last: 4)),
-            (title: "Said", rows: Refers(component: "Utterance", by: "speaker", fields: [(field: "topic", values: ["", "news of", "help!", "chat", "gossip of", "offers", "wants"], then: " "), (field: "about")], newest: "said", last: 3)),
+            // Why (D-117, D-291): the rule it chose, by what it scored, the
+            // two after it, and the habit its working hand follows.
+            (title: "Why", tab: "Mind", rows: Fields([
+                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "first_score")]),
+                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "nothing"], then: " "), (field: "third_score")]),
+                (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["feeding", "foraging", "stocking", "emptying its mouth", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "helping carry", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "paying wages", "pocketing coins", "dressing", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "hanging a tool on its belt", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "sleeping", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "resting"])]),
+            ])),
         ],
     )),
 )

@@ -37,6 +37,18 @@ const TEXT: [u8; 4] = [230, 230, 225, 255];
 const BAR: [u8; 4] = [90, 90, 110, 255];
 const LINK: [u8; 4] = [130, 200, 250, 255];
 const STATUS: [u8; 4] = [18, 18, 26, 215];
+/// A tab not shown, and the one shown (D-291).
+const TAB: [u8; 4] = [44, 44, 60, 255];
+const TAB_SHOWN: [u8; 4] = [80, 66, 30, 255];
+/// A gauge's empty track, and its fill when high, middling and low.
+const TRACK: [u8; 4] = [48, 48, 60, 255];
+const HIGH: [u8; 4] = [96, 186, 96, 255];
+const MIDDLING: [u8; 4] = [220, 176, 60, 255];
+const LOW: [u8; 4] = [214, 80, 64, 255];
+/// The columns a gauge's label takes.
+const LABEL: usize = 9;
+/// The fewest columns a gauge's bar takes.
+const SHORTEST: usize = 4;
 
 /// A box on screen, in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -92,6 +104,19 @@ pub enum Item {
     /// Text that leads somewhere when clicked: to what the number says
     /// (D-146).
     Link(String, usize),
+    /// Tabs, each a word, and the one shown: a click on one answers
+    /// [`Response::Tab`] (D-291).
+    Tabs(Vec<String>, usize),
+    /// A bar filled `fill` thousandths of the way, after its label and
+    /// before its note (D-291).
+    Gauge {
+        /// What it measures.
+        label: String,
+        /// How full, in thousandths.
+        fill: u16,
+        /// What follows it.
+        note: String,
+    },
 }
 
 /// Which side of the screen a panel keeps to, on a screen wider than
@@ -143,6 +168,13 @@ pub struct Laid {
     pub row: f32,
     /// Where each row leads, if anywhere, every row in turn (D-146).
     pub links: Vec<Option<usize>>,
+    /// Each tab: its row, its first column and the column past its last,
+    /// and which tab it is (D-291).
+    pub tabs: Vec<(usize, usize, usize, usize)>,
+    /// A character's width, in pixels.
+    pub cell: f32,
+    /// The first row shown, as it was scrolled.
+    pub first: usize,
     /// What to draw.
     pub paints: Vec<Paint>,
 }
@@ -194,12 +226,43 @@ pub fn wrap(text: &str, columns: usize) -> Vec<String> {
     lines
 }
 
-/// How a row is drawn: heading a part, text, or a link to somewhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How a row is drawn: heading a part, text, a link to somewhere, tabs
+/// (each its first column, the column past its last, and which, and the
+/// one shown), or a gauge (its bar's first column and the one past its
+/// last, and how full).
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Style {
     Heading,
     Text,
     Link(usize),
+    Tabs(Vec<(usize, usize, usize)>, usize),
+    Gauge(usize, usize, u16),
+}
+
+/// Tabs laid in rows of at most `columns`, each word set apart by a
+/// space either side.
+fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style)> {
+    let mut rows = Vec::new();
+    let (mut text, mut spans) = (String::new(), Vec::new());
+    for (index, tab) in tabs.iter().enumerate() {
+        let word: String = tab.chars().take(columns.saturating_sub(2)).collect();
+        let width = word.chars().count() + 2;
+        let at = text.chars().count();
+        if at > 0 && at + 1 + width > columns {
+            rows.push((
+                std::mem::take(&mut text),
+                Style::Tabs(std::mem::take(&mut spans), shown),
+            ));
+        }
+        if !text.is_empty() {
+            text.push(' ');
+        }
+        let first = text.chars().count();
+        text.push_str(&format!(" {word} "));
+        spans.push((first, first + width, index));
+    }
+    rows.push((text, Style::Tabs(spans, shown)));
+    rows
 }
 
 /// One row of a panel's body: its text and how it is drawn; a blank row
@@ -216,8 +279,46 @@ fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
             }
             Item::Text(text) => (text, Style::Text),
             Item::Link(text, to) => (text, Style::Link(*to)),
+            Item::Tabs(tabs, shown) => {
+                rows.extend(tab_rows(tabs, *shown, columns));
+                continue;
+            }
+            Item::Gauge { label, fill, note } => {
+                // The label, the bar, then the note, on one row while
+                // there is room; the note on the next if not.
+                let label: String = label.chars().take(LABEL - 1).collect();
+                let note_width = note.chars().count();
+                let fits = LABEL + SHORTEST + 1 + note_width <= columns;
+                let end = if fits {
+                    columns - note_width - usize::from(note_width > 0)
+                } else {
+                    columns
+                };
+                let start = LABEL.min(end);
+                let mut text = format!("{label:<LABEL$}{}", " ".repeat(end - start));
+                if fits && note_width > 0 {
+                    text.push(' ');
+                    text.push_str(note);
+                }
+                rows.push((text, Style::Gauge(start, end, (*fill).min(1000))));
+                if !fits && note_width > 0 {
+                    rows.extend(
+                        wrap(
+                            &format!("{}{note}", " ".repeat(LABEL.min(columns - 1))),
+                            columns,
+                        )
+                        .into_iter()
+                        .map(|line| (line, Style::Text)),
+                    );
+                }
+                continue;
+            }
         };
-        rows.extend(wrap(text, columns).into_iter().map(|line| (line, style)));
+        rows.extend(
+            wrap(text, columns)
+                .into_iter()
+                .map(|line| (line, style.clone())),
+        );
     }
     rows
 }
@@ -329,12 +430,51 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
         });
     }
     for (index, (text, style)) in body_rows.iter().skip(scroll.row).take(shown).enumerate() {
+        let top = body.y + row * index as f32;
+        let span = |first: usize, past: usize, inset: f32| Rect {
+            x: body.x + cell * first as f32,
+            y: top + inset,
+            w: cell * (past - first) as f32,
+            h: row - inset * 2.0,
+        };
+        match style {
+            Style::Tabs(tabs, chosen) => {
+                for &(first, past, which) in tabs {
+                    paints.push(Paint::Fill {
+                        rect: span(first, past, 0.0),
+                        color: if which == *chosen { TAB_SHOWN } else { TAB },
+                    });
+                }
+            }
+            Style::Gauge(first, past, fill) if past > first => {
+                let track = span(*first, *past, scale * 2.0);
+                let fill = f32::from(*fill) / 1000.0;
+                paints.push(Paint::Fill {
+                    rect: track,
+                    color: TRACK,
+                });
+                if fill > 0.0 {
+                    paints.push(Paint::Fill {
+                        rect: Rect {
+                            w: (track.w * fill).max(scale),
+                            ..track
+                        },
+                        color: match fill {
+                            f if f < 0.25 => LOW,
+                            f if f < 0.5 => MIDDLING,
+                            _ => HIGH,
+                        },
+                    });
+                }
+            }
+            _ => {}
+        }
         paints.push(Paint::Text {
-            at: (body.x, body.y + row * index as f32),
+            at: (body.x, top),
             scale,
             color: match style {
-                Style::Heading => HEADING,
-                Style::Text => TEXT,
+                Style::Heading | Style::Tabs(..) => HEADING,
+                Style::Text | Style::Gauge(..) => TEXT,
                 Style::Link(_) => LINK,
             },
             text: text.clone(),
@@ -366,6 +506,17 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
             _ => None,
         })
         .collect();
+    let tabs = body_rows
+        .iter()
+        .enumerate()
+        .flat_map(|(at, (_, style))| match style {
+            Style::Tabs(tabs, _) => tabs
+                .iter()
+                .map(|&(first, past, which)| (at, first, past, which))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect();
     Laid {
         frame,
         close,
@@ -374,8 +525,22 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
         shown,
         row,
         links,
+        tabs,
+        cell,
+        first: scroll.row,
         paints,
     }
+}
+
+/// Where the link under the pixel `at` of `laid` leads, if one is there:
+/// to show what it names before it is clicked (D-291).
+#[must_use]
+pub fn link_at(laid: &Laid, at: (f32, f32)) -> Option<usize> {
+    if !laid.body.contains(at) || laid.row <= 0.0 {
+        return None;
+    }
+    let row = ((at.1 - laid.body.y) / laid.row).floor() as usize + laid.first;
+    laid.links.get(row).copied().flatten()
 }
 
 impl Rect {
@@ -522,6 +687,8 @@ pub enum Response {
     Close,
     /// A row leading somewhere was clicked: where (D-146).
     Link(usize),
+    /// A tab was clicked: which (D-291).
+    Tab(usize),
 }
 
 /// What the panel `laid` makes of `event`, scrolling `scroll` if it is
@@ -545,6 +712,14 @@ pub fn respond(laid: &Laid, scroll: &mut Scroll, event: Event) -> Response {
             } else {
                 usize::MAX
             };
+            let column = ((at.0 - laid.body.x) / laid.cell.max(1.0)).floor() as usize;
+            if let Some(&(_, _, _, which)) = laid
+                .tabs
+                .iter()
+                .find(|&&(on, first, past, _)| on == row && (first..past).contains(&column))
+            {
+                return Response::Tab(which);
+            }
             laid.links
                 .get(row)
                 .copied()
@@ -805,6 +980,70 @@ mod tests {
             .iter()
             .any(|paint| matches!(paint, Paint::Text { color, text, .. } if *color == LINK && text == "Dorna: friend"));
         assert!(linked, "drawn as a link");
+    }
+
+    #[test]
+    fn tabs_wrap_and_answer_a_click_and_gauges_fill_as_far_as_they_say() {
+        // D-291: tabs on as many rows as they need, the one shown lit; a
+        // gauge's bar coloured by how full, its note after it or, with no
+        // room, under it.
+        let tabs: Vec<String> = ["Now", "Self", "Things", "People", "Story", "Body", "Mind"]
+            .map(String::from)
+            .to_vec();
+        let gauge = |fill: u16, note: &str| Item::Gauge {
+            label: "Water".into(),
+            fill,
+            note: note.into(),
+        };
+        let panel = Panel {
+            title: "Dorna".into(),
+            items: vec![
+                Item::Tabs(tabs, 1),
+                gauge(900, "asleep"),
+                gauge(400, ""),
+                gauge(100, "a long note that cannot fit beside the bar"),
+                gauge(0, ""),
+                Item::Link("Brakk".into(), 3),
+            ],
+            ..Panel::default()
+        };
+        let screen = (800.0, 600.0);
+        let mut scroll = Scroll::default();
+        let laid = lay(&panel, screen, &mut scroll);
+        on_screen(&laid, screen);
+        let rows: Vec<usize> = laid.tabs.iter().map(|tab| tab.0).collect();
+        assert_eq!(rows.first(), Some(&0));
+        assert!(rows.last() > Some(&0), "wrapped: {:?}", laid.tabs);
+        let filled = |color| {
+            laid.paints
+                .iter()
+                .filter(
+                    |paint| matches!(paint, Paint::Fill { color: found, .. } if *found == color),
+                )
+                .count()
+        };
+        assert_eq!(filled(TAB_SHOWN), 1);
+        assert_eq!(filled(TAB), 6);
+        assert_eq!((filled(HIGH), filled(MIDDLING), filled(LOW)), (1, 1, 1));
+        assert_eq!(filled(TRACK), 4);
+        let (on, first, _, which) = laid.tabs[2];
+        let at = (
+            laid.body.x + laid.cell * (first as f32 + 1.0),
+            laid.body.y + laid.row * (on as f32 + 0.5),
+        );
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(at)),
+            Response::Tab(which)
+        );
+        // A link under the pointer says where it leads; elsewhere, nothing.
+        let link = laid.links.iter().position(Option::is_some).unwrap();
+        let over = (
+            laid.body.x + 2.0,
+            laid.body.y + laid.row * (link as f32 + 0.5),
+        );
+        assert_eq!(link_at(&laid, over), Some(3));
+        assert_eq!(link_at(&laid, at), None);
+        assert_eq!(link_at(&laid, (0.0, 0.0)), None);
     }
 
     #[test]

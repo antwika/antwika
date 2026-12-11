@@ -6914,6 +6914,33 @@ simulated.
   its settings and its tests count ticks. The scored run of 216,000
   ticks is four hours of watching at the normal speed.
 
+### D-291 A sheet in tabs, needs as bars, and what is meant shown on the map
+
+- **Date:** 2026-12-11
+- **Decision:** A sheet's sections each name a `tab`; the sheet shows the
+  tabs that have anything in them along its top and one tab at a time,
+  the one chosen kept from sheet to sheet. A section that lists nothing
+  is left out, and so is a labelled row that says nothing. A row with a
+  `gauge` is a bar, filled as far as one field is of another and
+  coloured by how full, its fields after it. A band says its word, and
+  its number only where it is `exact`. On the map, dots lead from what
+  is picked to a frame where it is headed (the appearance's `aim`), and
+  a name in a panel under the pointer has what it names framed, dots
+  leading to it, before it is clicked. The dwarf's sheet is now:
+  Now (its task, with whom, its mood, its needs as bars, any hurt),
+  Self (its nature and roles), Things, People, Story (with the time of
+  each), Body, and Mind (why it chose what it does, with the scores).
+- **Why:** The owner found the sheet crowded: one long list of raw
+  numbers (1248/3000), empty sections shown as "-", and nothing on the
+  map to say what a line meant. A player should see at a glance what a
+  dwarf is doing and how it fares, and look deeper by choice.
+- **Consequence:** `antwika_gui` has `Item::Tabs`, `Item::Gauge`,
+  `Response::Tab` and `link_at`. The Events board's clock and the
+  story's read 15 ticks a second (it still read 30). Covered by
+  `sheet::tests`, the gui's
+  `tabs_wrap_and_answer_a_click_and_gauges_fill_as_far_as_they_say` and
+  the shell's two colony tests.
+
 ## Open questions
 
 - **The license** (D-33).
