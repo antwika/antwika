@@ -1,3 +1,5 @@
+// Where the gold ore lies in the rock.
+//
 // Gold ore in the rock of one chunk (D-84): bit x of `row`y is set where
 // the tile of the chunk at `cx`, `cy` on level `z` has gold in it. Mining
 // it pays the miner (D-75).

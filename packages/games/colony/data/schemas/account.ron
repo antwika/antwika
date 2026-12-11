@@ -1,3 +1,6 @@
+// A dwarf's account with the colony: what it is owed or owes, the work
+// it did since payday, and what it was paid.
+//
 // A dwarf's account with the colony's treasury (D-164): its `balance`,
 // what the colony owes it, or, below nothing, what it owes the colony;
 // the ticks it `worked` for the colony since the last payday, and the

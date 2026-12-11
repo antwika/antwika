@@ -1,3 +1,7 @@
+// A part of a creature's body, or something it is born carrying, as the
+// creature's data lays it out: a limb, an organ, its fat, or a thing it
+// wears or holds.
+//
 // A piece of a creature's body or belongings, as `data/creatures` say
 // (D-157), on an entity of its own, by its `index`, from 1, 0 the body
 // itself: on the piece numbered `on`, `what` it is (0 a part, 1 fat, 2 a

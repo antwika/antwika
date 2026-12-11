@@ -1,3 +1,6 @@
+// One step of a habit: what the hand does, and to what, given what it
+// holds.
+//
 // The `index`th branch of the habit `habit`: when the hand's holding is
 // `holding` and `when` holds, the hand does `act` to `object`, `count` of
 // a stack if that is an expression.

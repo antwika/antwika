@@ -1,3 +1,6 @@
+// What the colony asks of each role: how much of its work is waiting, in
+// how many workshops, and how long a job of it takes.
+//
 // What the colony asks of a role's hands (D-152), on an entity of its
 // own, one for each role: `tasks` counts the `work` waiting for them,
 // the rock marked to dig for a miner's, the trees to fell for a

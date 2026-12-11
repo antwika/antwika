@@ -1,3 +1,6 @@
+// A room: floor walled in by rock and doors, what it is worth, and whose
+// it is.
+//
 // A room (D-168), on an entity of its own, that the society system finds
 // and keeps: floor walled in all round by rock and doors, known by its
 // first `door`; on level `z`, the box round it from `x0`, `y0` to `x1`,

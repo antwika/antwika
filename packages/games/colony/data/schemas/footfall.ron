@@ -1,3 +1,6 @@
+// The colony's maps: where its dwarves walk most, and where their
+// thirst, hunger and tiredness strike them, fading in time.
+//
 // The colony's maps of a tile (D-245): where its dwarves walk and where
 // their needs strike, on the tile at `x`, `y` on level `z`, an entity of
 // its own while any of it is left. `steps`, the traffic: a dwarf's step

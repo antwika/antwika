@@ -1,3 +1,6 @@
+// What the rock of a range of levels is made of: the stones, ores and
+// gems it leaves when dug.
+//
 // What the rock of a level is made of (D-137), an entity of its own: on
 // level `level`, rock leaves stones of `stone`, `stone2` or `stone3`,
 // ore lumps of `ore`, `ore2` or `ore3`, and gems of `gem`, `gem2` or

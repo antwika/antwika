@@ -1,3 +1,6 @@
+// A mark of the colony's plan: rock to dig, or the place of a bed,
+// workshop, stockpile, well, door, wall, supply or stair.
+//
 // A mark of the colony's plan (D-125), where its Tile is: `kind` 0 rock
 // to dig, 1 a bed's place, 2 a workshop's site, for the workshop
 // numbered `what`, 3 a tile of a stockpile (D-128), 4 a well's place

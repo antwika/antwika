@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 mod how;
+mod topics;
 
 /// The texts the wiki is made of, as read from the colony's data folder.
 pub struct Sources {
@@ -35,6 +36,10 @@ pub struct Sources {
     pub minds: Vec<(String, String)>,
     /// The colony's composition, with its systems' settings.
     pub composition: String,
+    /// Each component's schema, by its file's name.
+    pub schemas: Vec<(String, String)>,
+    /// The overviews' topics, `wiki/topics.ron`.
+    pub topics: String,
 }
 
 impl Sources {
@@ -59,6 +64,14 @@ impl Sources {
             let text = read(&format!("minds/{name}.ron"))?;
             minds.push((name, text));
         }
+        let listing = std::fs::read_dir(dir.join("schemas")).map_err(|e| e.to_string())?;
+        let mut schemas = Vec::new();
+        for path in listing.flatten().map(|entry| entry.path()) {
+            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+            let name = name.unwrap_or_default();
+            schemas.push((name.clone(), read(&format!("schemas/{name}.ron"))?));
+        }
+        schemas.sort();
         Ok(Sources {
             kinds,
             recipes: read("content/recipes.ron")?,
@@ -72,6 +85,8 @@ impl Sources {
             vocabulary,
             minds,
             composition: read("../compositions/colony.ron")?,
+            schemas,
+            topics: read("wiki/topics.ron")?,
         })
     }
 }
@@ -97,6 +112,10 @@ pub fn generate(sources: &Sources) -> Result<Site, String> {
     ];
     for mind in &wiki.minds {
         files.push((format!("mind-{}.html", mind.species), wiki.mind(mind)));
+    }
+    wiki.check_topics()?;
+    for topic in &wiki.topics {
+        files.push((format!("topic-{}.html", topic.name), wiki.topic(topic)?));
     }
     for kind in &wiki.kinds {
         files.push((format!("kind-{}.html", kind.name()), wiki.kind(kind)));
@@ -318,6 +337,9 @@ struct Wiki {
     role_notes: BTreeMap<String, String>,
     minds: Vec<how::Mind>,
     composition: String,
+    /// What each component is, by its schema's name.
+    schemas: BTreeMap<String, String>,
+    topics: Vec<topics::Topic>,
 }
 
 impl Wiki {
@@ -389,6 +411,8 @@ impl Wiki {
             role_notes,
             minds,
             composition: sources.composition.clone(),
+            schemas: topics::schema_notes(&sources.schemas),
+            topics: topics::read(&sources.topics)?,
         })
     }
 
@@ -1692,16 +1716,24 @@ mod tests {
         // settings.
         assert_eq!(wiki.roles.len(), 20, "every role of the vocabulary");
         assert_eq!(wiki.minds.len(), 2);
-        let all = pages + wiki.creatures.len() + wiki.minds.len() + 4;
+        let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 4;
         assert_eq!(site.files.len(), all);
         assert!(file(&site, "style.css").contains("url(colony.png)"));
         for (name, text) in &site.files {
-            // Every link is to a page of the wiki.
+            // Every link is to a page of the wiki, and to a place on it
+            // that is there.
             for href in text.split("href=\"").skip(1) {
                 let target = &href[..href.find('"').unwrap()];
+                let (target, place) = target.split_once('#').unwrap_or((target, ""));
+                let found = site.files.iter().find(|(file, _)| file == target);
                 assert!(
-                    site.files.iter().any(|(file, _)| file == target),
+                    found.is_some(),
                     "{name} links to {target}, which is not a page"
+                );
+                let (_, page) = found.unwrap();
+                assert!(
+                    place.is_empty() || page.contains(&format!("id=\"{place}\"")),
+                    "{name} links to {target}#{place}, which is not on it"
                 );
             }
         }
@@ -1851,6 +1883,50 @@ mod tests {
         assert!(index.contains(r#"<input id="q""#));
         assert!(index.contains("<h2>How the colony works</h2>"));
         assert!(index.contains(r#"href="settings.html""#));
+    }
+
+    #[test]
+    fn every_system_and_component_belongs_to_a_topic_whose_page_says_what_they_are() {
+        let sources = colony();
+        let wiki = Wiki::new(&sources).unwrap();
+        let systems = wiki.system_notes().unwrap();
+        for name in systems.keys().chain(wiki.schemas.keys()) {
+            assert!(
+                wiki.topics
+                    .iter()
+                    .any(|topic| topic.systems.contains(name) || topic.schemas.contains(name)),
+                "{name} belongs to no topic in wiki/topics.ron"
+            );
+        }
+        // Every system is described where it is composed.
+        assert!(systems.values().all(|note| !note.is_empty()));
+        let site = generate(&sources).unwrap();
+        let society = file(&site, "topic-society.html");
+        assert!(society.contains("<h1>Society and government</h1>"));
+        assert!(society.contains(r#"<a href="settings.html#society"><b>society</b></a>"#));
+        // A component's plain first paragraph, not the detail below it.
+        assert!(society.contains("<b>Polity</b>: How the colony governs itself: the tax"));
+        assert!(!society.contains("in thousandths"));
+        assert!(society.contains(r#"href="role-manager.html""#));
+        assert!(society.contains(r#"<a href="mind-dwarf.html#rule-steal">Steal</a>"#));
+        assert!(file(&site, "mind-dwarf.html").contains(r#"<div class="rule" id="rule-steal">"#));
+        assert!(file(&site, "settings.html").contains(r#"Part of: <a href="topic-society.html">"#));
+        assert!(file(&site, "index.html").contains(r#"href="topic-water.html""#));
+        // A topic naming what is not there is an error.
+        for (from, to) in [
+            (r#"systems: ["society"]"#, r#"systems: ["gone"]"#),
+            (r#"schemas: ["pool", "soaks"]"#, r#"schemas: ["gone"]"#),
+            (r#"tasks: ["sell""#, r#"tasks: ["gone""#),
+            (r#"roles: ["woodcutter"]"#, r#"roles: ["gone"]"#),
+        ] {
+            let mut stale = colony();
+            stale.topics = stale.topics.replacen(from, to, 1);
+            let error = generate(&stale).err().unwrap();
+            assert!(
+                error.contains("names no") && error.contains("`gone`"),
+                "{error}"
+            );
+        }
     }
 
     #[test]
