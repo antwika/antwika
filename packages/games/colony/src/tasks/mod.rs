@@ -115,6 +115,7 @@ macro_rules! mind_reads {
                 sole: crate::Sole,
                 soaks: crate::Soaks,
                 earth: crate::Earth,
+                known: crate::Known,
                 $($extra: $component,)*
             }
         }
@@ -1460,6 +1461,29 @@ fn mind<'a>(
             .map(|&(_, _, at)| at)
             .collect();
         let table_at = workshops.get(&DRAFTING_TABLE).map(|&(_, at)| at);
+        // What the colony knows of its ground: a dwarf weighs no place
+        // under fog, as it knows nothing there (D-293).
+        let seen: BTreeMap<Spot, &[u32]> = entries(reading.known)
+            .map(|(_, words)| {
+                let at = (
+                    words[0].cast_signed(),
+                    words[1].cast_signed(),
+                    words[2].cast_signed(),
+                );
+                (at, words)
+            })
+            .collect();
+        let knows = |(x, y): (i32, i32), z: i32| {
+            seen.get(&chunk_of((x, y, z)))
+                .and_then(|words| {
+                    words.get(
+                        usize::try_from(y.rem_euclid(SIDE))
+                            .unwrap_or(0)
+                            .saturating_add(3),
+                    )
+                })
+                .is_some_and(|row| row >> x.rem_euclid(SIDE) & 1 == 1)
+        };
         let prints = blueprints(reading.blueprint);
         // The colony's builders, as they were (D-127): each the site of the
         // plan it holds, and the blocks it has still to fetch for it, which
@@ -4834,6 +4858,7 @@ fn mind<'a>(
                     .places
                     .into_iter()
                     .filter(|place| !young || !work(place.set))
+                    .filter(|place| place.at.is_none_or(|at| knows(at, place.level)))
                     .collect(),
             };
             let doing = Choice {

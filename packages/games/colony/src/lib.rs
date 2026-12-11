@@ -82,6 +82,7 @@ mod catalogue;
 /// Crafting at workshops (D-115).
 mod craft;
 mod dig;
+mod discover;
 mod faces;
 mod feel;
 /// Trees on the surface, growing and sowing (D-153).
@@ -114,6 +115,7 @@ mod wear;
 use arrive::{Arrive, ArriveReads, ArriveWrites};
 use craft::{Craft, CraftReads, CraftWrites, makings, supply};
 use dig::{Dig, DigReads, DigWrites};
+use discover::{Discover, DiscoverReads, DiscoverWrites};
 use faces::{Faces, FacesReads, FacesWrites};
 use feel::{Feel, FeelReads, FeelWrites};
 use grove::{Grove, GroveReads, GroveWrites};
@@ -201,10 +203,11 @@ use common_components::{
 use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
     Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draught, Edible, Errand, Face, Fond,
-    Footfall, Garb, Habit, Holds, Hollow, Intent, Kin, Lease, Leisure, Lode, Mark, Market, Mind,
-    Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Polity,
-    Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks, Species, Sprouts, Stratum,
-    Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop, Worth, Youth,
+    Footfall, Garb, Habit, Holds, Hollow, Intent, Kin, Known, Lease, Leisure, Lode, Mark, Market,
+    Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique, Piece, Plan,
+    Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks, Species, Sprouts,
+    Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop, Worth,
+    Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -403,7 +406,7 @@ const TRADE_POSITION: u32 = TradeWrites::position;
 const TRADE_ENERGY: u32 = TradeWrites::energy;
 const TRADE_GROW: u32 = TradeWrites::grow;
 
-static SCHEMAS: [SchemaEntry; 87] = [
+static SCHEMAS: [SchemaEntry; 88] = [
     Footfall::SCHEMA,
     Doing::SCHEMA,
     Soaks::SCHEMA,
@@ -466,6 +469,7 @@ static SCHEMAS: [SchemaEntry; 87] = [
     Position::SCHEMA,
     Lode::SCHEMA,
     Hollow::SCHEMA,
+    Known::SCHEMA,
     Calling::SCHEMA,
     Tree::SCHEMA,
     Renown::SCHEMA,
@@ -492,7 +496,7 @@ static SCHEMAS: [SchemaEntry; 87] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 19] = [
+static SYSTEMS: [SystemEntry; 20] = [
     SystemEntry {
         name: FfiStr::new("maps"),
         reads: FfiSlice::new(&MapsReads::NAMES),
@@ -654,6 +658,15 @@ static SYSTEMS: [SystemEntry; 19] = [
         wgsl: FfiStr::EMPTY,
         split: false,
         cpu: run_kernel::<Grove>,
+    },
+    SystemEntry {
+        name: FfiStr::new("discover"),
+        reads: FfiSlice::new(&DiscoverReads::NAMES),
+        writes: FfiSlice::new(&DiscoverWrites::NAMES),
+        spawns: FfiSlice::new(&DiscoverWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Discover>,
     },
     SystemEntry {
         name: FfiStr::new("society"),
@@ -1381,6 +1394,18 @@ mod tests {
                 rows([(0, Thought::default().to_words())]),
             ),
         ];
+        // The ground known, that it weighs places there (D-293).
+        let known = |cx: u32| {
+            [cx, 0, 0]
+                .into_iter()
+                .chain(std::iter::repeat_n(0xFFFF, 16))
+                .collect::<Vec<u32>>()
+        };
+        columns.push((
+            Known::NAME,
+            Known::WORDS,
+            rows([(70, known(0)), (71, known(1))]),
+        ));
         columns.extend(minds());
         let dwarves = think_then_act(&columns, &[0, 1], 60);
         let dwarf = Mind::read(&dwarves[0].1);

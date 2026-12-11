@@ -319,8 +319,9 @@ def ants():
 # in its `skin`. `meals` the stall's larder holds, `takings` the coins
 # in its till, none unless it says, `below`, whether a
 # level of solid rock lies under the map, and `workshops`, the numbers of
-# its workshops in reading order, if not 0 on. A dwarf's `role` is a
-# miner's unless it says (D-124).
+# its workshops in reading order, if not 0 on, and `known`, whether its
+# colony knows its ground from the start, as it does unless it says not
+# (D-293). A dwarf's `role` is a miner's unless it says (D-124).
 
 
 def scenes(only=None):
@@ -1434,6 +1435,11 @@ def colony(scene=None, crowd=None):
                 if ore != nothing or z <= 1 and scene:
                     entities.append(f'(id: "lode-{name}", components: {{"Lode": {{{at}, {ore}}}}})')
                 entities.append(f'(id: "air-{name}", components: {{"Air": {{{at}, {nothing}}}}})')
+                # A scene's colony knows its ground, unless it says not
+                # (D-293); the colony itself knows none until it looks.
+                if scene and scene.get("known", True):
+                    everything = ", ".join(f'"row{row}": Int(65535)' for row in range(16))
+                    entities.append(f'(id: "known-{name}", components: {{"Known": {{{at}, {everything}}}}})')
                 # Below the surface, the caves' natural floor (D-151).
                 hollow = chunk_rows(level, cx, cy, ".")
                 if z > 0 and not scene and hollow != nothing:

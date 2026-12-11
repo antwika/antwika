@@ -48,6 +48,7 @@ antwika_abi::reads! {
         air: crate::Air,
         stair: crate::Stair,
         solid: crate::Solid,
+        known: crate::Known,
         bed: crate::Bed,
         kind: crate::Kind,
         stack: crate::Stack,
@@ -368,6 +369,10 @@ pub(crate) struct Survey {
     pub(crate) rock: BTreeSet<Spot>,
     pub(crate) ore: BTreeSet<Spot>,
     pub(crate) air: BTreeSet<Spot>,
+    /// What the colony knows of its levels (D-293): the plan builds only
+    /// on floor it knows, digs for ore it knows, and goes to see what it
+    /// does not. All, where it is not told.
+    pub(crate) known: Option<BTreeSet<Spot>>,
     pub(crate) solid: BTreeSet<Spot>,
     pub(crate) stairs: BTreeSet<Spot>,
     /// Where the trader's stall stands, a counter the trader and its
@@ -500,6 +505,49 @@ impl Survey {
             && !self.rock.contains(&at)
             && !self.air.contains(&at)
             && !self.solid.contains(&at)
+            && self.knows(at)
+    }
+
+    /// Whether the colony knows `at` (D-293).
+    fn knows(&self, at: Spot) -> bool {
+        self.known.as_ref().is_none_or(|known| known.contains(&at))
+    }
+
+    /// Whether the colony knows anything of level `z` (D-293).
+    fn knows_level(&self, z: i32) -> bool {
+        self.known
+            .as_ref()
+            .is_none_or(|known| known.iter().any(|&(_, _, at)| at == z))
+    }
+
+    /// With no ore it knows to dig toward, a corridor into the rock it
+    /// does not know, the nearest, to see what is there (D-293): from the
+    /// floor it reaches, through unmarked rock, to the first tile it has
+    /// not seen.
+    fn prospect(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        self.levels().into_iter().find_map(|z| {
+            let starts: Vec<Spot> = self.reached(z).into_iter().collect();
+            let mut came: BTreeMap<Spot, Spot> = starts.iter().map(|&at| (at, at)).collect();
+            let mut queue: VecDeque<Spot> = starts.into_iter().collect();
+            let found = loop {
+                let at = queue.pop_front()?;
+                if !self.knows(at) && self.unmarked_rock(at) {
+                    break at;
+                }
+                for next in around(at) {
+                    if self.unmarked_rock(next) && !came.contains_key(&next) {
+                        came.insert(next, at);
+                        queue.push_back(next);
+                    }
+                }
+            };
+            let mut marks = BTreeSet::new();
+            let mut at = found;
+            while self.unmarked_rock(at) && marks.insert(at) {
+                at = came.get(&at).copied().unwrap_or(at);
+            }
+            Some(marks.into_iter().map(|at| (DIG_MARK, 0, at)).collect())
+        })
     }
 
     /// Rock inside the border not yet marked. A workshop is walked
@@ -1060,15 +1108,26 @@ impl Survey {
             .into_iter()
             .filter(|&z| self.floor_on(z))
             .collect();
-        self.levels().into_iter().find(|&z| {
+        let next_to = |z: i32| {
             !floored.contains(&z)
                 && (floored.contains(&z.saturating_sub(1))
                     || floored.contains(&z.saturating_add(1)))
-                && self
-                    .ore
-                    .iter()
-                    .any(|&at| at.2 == z && self.unmarked_rock(at))
-        })
+        };
+        let ore_on = |z: i32| {
+            self.ore
+                .iter()
+                .any(|&at| at.2 == z && self.unmarked_rock(at))
+        };
+        // A level with ore it knows first; else, below, one it has never
+        // seen, to go and see (D-293).
+        self.levels()
+            .into_iter()
+            .find(|&z| next_to(z) && ore_on(z))
+            .or_else(|| {
+                self.levels()
+                    .into_iter()
+                    .find(|&z| z > 0 && next_to(z) && !self.knows_level(z))
+            })
     }
 
     /// The levels there are, the first first, then by how far from it,
@@ -1230,7 +1289,10 @@ impl Survey {
         }
         // Ore first (D-151): a corridor to the nearest, along a level the
         // colony reaches, while little is marked to dig.
-        if let Some(marks) = (self.to_dig < DIG_LOW).then(|| self.corridor()).flatten() {
+        if let Some(marks) = (self.to_dig < DIG_LOW)
+            .then(|| self.corridor().or_else(|| self.prospect()))
+            .flatten()
+        {
             return Step::Marks(marks);
         }
         // And down: the way to the nearest level with ore it does not yet
@@ -1391,7 +1453,12 @@ impl CpuKernel for Planner {
                 .into_iter()
                 .collect();
             let rock = spots(bits_in(on_levels(reading.chunk, &near), 4));
-            let ore = spots(bits_in(on_levels(reading.lode, &near), 3));
+            // Only the ore the colony has seen is sought (D-293).
+            let known = spots(bits_in(on_levels(reading.known, &near), 3));
+            let ore: BTreeSet<Spot> = spots(bits_in(on_levels(reading.lode, &near), 3))
+                .intersection(&known)
+                .copied()
+                .collect();
             let air = spots(bits_in(on_levels(reading.air, &near), 3));
             let solid: BTreeSet<Spot> = reading
                 .solid
@@ -1815,6 +1882,7 @@ impl CpuKernel for Planner {
                     .map_or(u32::MAX, |print| print.blocks),
                 rock,
                 ore,
+                known: Some(known),
                 air,
                 solid,
                 beds,
@@ -1992,6 +2060,7 @@ mod tests {
             height: 7,
             rock,
             ore: ore.iter().map(|&(x, y)| (x, y, 0)).collect(),
+            known: None,
             air: BTreeSet::new(),
             solid: BTreeSet::new(),
             doorways: BTreeSet::new(),
@@ -2523,6 +2592,28 @@ mod tests {
 
     /// Floor along the top row, (1, 1) to (3, 1).
     const HALL: [(i32, i32); 3] = [(1, 1), (2, 1), (3, 1)];
+
+    #[test]
+    fn the_plan_seeks_only_ore_it_knows_and_goes_to_see_what_it_does_not() {
+        // D-293: the level known but for (3, 3): no ore known, a corridor
+        // to that tile, the nearest unknown, to see what is there.
+        let level = |z: i32| (0..7).flat_map(move |y| (0..9).map(move |x| (x, y, z)));
+        let mut plan = survey(&HALL, &[]);
+        plan.known = Some(level(0).filter(|&at| at != (3, 3, 0)).collect());
+        assert_eq!(plan.next(), digs(&[(3, 2), (3, 3)]));
+        // All of it known: nothing to go and see.
+        plan.known = Some(level(0).collect());
+        assert_eq!(plan.prospect(), None);
+        // A level below no dwarf has seen: a way down to it; once seen,
+        // with no ore known there, none.
+        plan.rock.extend(level(1));
+        assert_eq!(plan.next(), Step::Open(1));
+        plan.known = Some(level(0).chain(level(1)).collect());
+        assert_ne!(plan.next(), Step::Open(1));
+        // Floor it does not know is no floor to build on.
+        plan.known = Some(BTreeSet::new());
+        assert!(!plan.floor((1, 1, 0)));
+    }
 
     #[test]
     fn the_plan_digs_a_corridor_to_the_nearest_ore_and_its_vein() {

@@ -1,0 +1,8 @@
+// What the colony knows of one chunk's ground (D-293): bit x of `row`y is
+// set where the tile of the chunk at `cx`, `cy` on level `z` has been
+// seen by one of its dwarves, rock or floor. What is not known is drawn
+// under fog, and the plan builds and digs for ore only on what is.
+(name: "Known", version: 1, fields: [
+    (name: "cx", kind: I32), (name: "cy", kind: I32), (name: "z", kind: I32),
+    (name: "row0", kind: U32), (name: "row1", kind: U32), (name: "row2", kind: U32), (name: "row3", kind: U32), (name: "row4", kind: U32), (name: "row5", kind: U32), (name: "row6", kind: U32), (name: "row7", kind: U32), (name: "row8", kind: U32), (name: "row9", kind: U32), (name: "row10", kind: U32), (name: "row11", kind: U32), (name: "row12", kind: U32), (name: "row13", kind: U32), (name: "row14", kind: U32), (name: "row15", kind: U32),
+])

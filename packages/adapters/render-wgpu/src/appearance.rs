@@ -136,6 +136,22 @@ pub struct FloorRule {
     pub surface: Option<String>,
 }
 
+/// Fog over what is not known (D-293): on every tile whose bit in
+/// `component`'s chunks is not set, over all else, the tile
+/// `{tile}-{mask}-{variant}`, its mask its neighbours under fog too, as
+/// an autotiled terrain rule's. A level with none of its chunks is all
+/// fog.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct FogRule {
+    /// The start of the names of its tiles.
+    pub tile: String,
+    /// The component whose bits say what is known.
+    pub component: String,
+    /// Tiles a side of the square its variants repeat in; one if 0.
+    #[serde(default)]
+    pub period: u32,
+}
+
 /// A component field that names a signal's source.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct SourceField {
@@ -515,6 +531,10 @@ pub struct Appearance {
     /// (D-147).
     #[serde(default)]
     pub floor: Option<FloorRule>,
+    /// Fog over what is not known, if drawn; only in a dynamic appearance
+    /// (D-293).
+    #[serde(default)]
+    pub fog: Option<FogRule>,
     /// Wires, if drawn.
     #[serde(default)]
     pub wires: Option<WireRule>,
