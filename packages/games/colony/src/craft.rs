@@ -491,9 +491,22 @@ impl CpuKernel for Craft {
                 .map(|(_, words)| Recipe::read(words))
                 .find(|recipe| recipe.number == number)
         };
-        let workshop_of = |number: u32| {
+        // Of the workshops of `number`, the one nearest `from`: two or
+        // more of a number as the colony goes down (D-296).
+        let workshop_of = |number: u32, from: Option<Spot>| {
             entries(workshops)
-                .find(|(_, words)| Workshop::read(words).number == number)
+                .filter(|(_, words)| Workshop::read(words).number == number)
+                .min_by_key(|&(slot, _)| {
+                    let at = reading.tile.get(slot).map(Tile::read);
+                    match (at, from) {
+                        (Some(at), Some((x, y, z))) => (
+                            at.z.abs_diff(z),
+                            at.x.abs_diff(x).max(at.y.abs_diff(y)),
+                            slot,
+                        ),
+                        _ => (u32::MAX, u32::MAX, slot),
+                    }
+                })
                 .map(|(slot, _)| slot)
         };
         let Some(CraftWrites {
@@ -688,6 +701,37 @@ impl CpuKernel for Craft {
                 craft.progress = craft
                     .progress
                     .saturating_add(gifted(slot, roles::MASON, PACE));
+                // A workshop taken apart (D-296), its store emptied: its
+                // blocks laid down where it stood, for the haulers to take
+                // to the mason's.
+                if mark.kind == APART_MARK {
+                    let shop = reading.workshop.slots.iter().copied().find(|&shop| {
+                        reading
+                            .tile
+                            .get(shop)
+                            .map(Tile::read)
+                            .is_some_and(|tile| (tile.x, tile.y, tile.z) == (x, y, z))
+                            && reading
+                                .workshop
+                                .get(shop)
+                                .is_some_and(|words| Workshop::read(words).number == mark.what)
+                    });
+                    // Once its store is emptied by the haulers (D-296).
+                    if let Some(shop) = shop.filter(|&shop| {
+                        craft.progress >= BUILD_WORK.saturating_mul(PACE)
+                            && links.inside(shop).is_empty()
+                    }) {
+                        finish(&mut craft, roles::MASON, now);
+                        commands.push(PluginCommand::Despawn(entity(generations, shop)));
+                        let blocks = prints
+                            .get(&(SITE_MARK, mark.what))
+                            .map_or(0, |print| print.blocks);
+                        commands
+                            .extend((blocks > 0).then(|| set_down(STONE_BLOCK, blocks, (x, y, z))));
+                    }
+                    craft.write(value);
+                    continue;
+                }
                 // Nobody on the site, nor another beside it, who might
                 // step onto it as it is built and be walled in (D-197).
                 let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
@@ -874,7 +918,7 @@ impl CpuKernel for Craft {
             // a thing to mend, from what it carries (D-142).
             // Of a kind, as many stacks as make up the count, its packs'
             // first (D-145).
-            let store = workshop_of(recipe.at);
+            let store = workshop_of(recipe.at, stands(slot));
             let packs: Vec<u32> = links
                 .worn(slot)
                 .into_iter()

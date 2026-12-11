@@ -324,3 +324,36 @@ fn a_full_stockpile_is_given_nine_tiles_more() {
     assert_eq!(piles((17, 11)), 7, "full: six more");
     assert_eq!(piles((19, 13)), 1, "the clay on the ore: not full");
 }
+
+#[test]
+fn a_workshop_marked_to_take_apart_is_its_store_emptied_first() {
+    // The mason's bench marked to be taken apart (D-296), three blocks and
+    // a roast in its store: they are carried out, and it is taken apart.
+    // Unmarked, it stands.
+    let scene = Scene::new("plan-pair")
+        .housed(2)
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_food("roast", "roast", 1200, "workshop-2");
+    let marked = scene.clone().work_add(
+        r#"(id: "apart", at: (17, 13), components: {"Mark": {"kind": Int(9), "what": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}}),"#,
+    );
+    let stands = |world: &World| {
+        values(world, "Workshop")
+            .iter()
+            .any(|(_, shop)| shop[0] == 2)
+    };
+    let (world, gone) = marked.play_until(2400, |world| !stands(world));
+    assert!(gone, "taken apart");
+    // The blocks it held carried out first, not lost with it.
+    let blocks = value(&world, "Attached", marked.slot("blocks")).unwrap();
+    assert_ne!(blocks[0], marked.slot("workshop-2"), "carried out");
+    // And the roast, which no workshop there takes, carried out too.
+    let roast = value(&world, "Attached", marked.slot("roast"));
+    assert!(
+        roast
+            .as_ref()
+            .is_none_or(|roast| roast[0] != marked.slot("workshop-2")),
+        "{roast:?}"
+    );
+    assert!(stands(&scene.play(600)), "unmarked, it stands");
+}

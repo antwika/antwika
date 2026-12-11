@@ -3,5 +3,6 @@
 // numbered `what`, 3 a tile of a stockpile (D-128), 4 a well's place
 // (D-153), 5 a door's, `what` the way into its room (D-168), 6 a
 // wall's (D-172), 7 a supply's, stocked with food, drink and water by
-// the miners at work below (D-235).
+// the miners at work below (D-235), 8 a stair's (D-276), and 9 a
+// workshop to take apart, numbered `what` (D-296).
 (name: "Mark", version: 1, fields: [(name: "kind", kind: U32), (name: "what", kind: U32)])

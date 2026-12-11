@@ -2496,3 +2496,38 @@ run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-86
    pick it does not mine with.
 4. A click under fog still finds what is there; the boards show all.
 5. A goat can be the opener (D-287).
+
+### Iteration 58–59: workshops follow the dwarves down
+
+The owner's ask: the colony moving underground, its architect building,
+moving and removing workshops as its needs change; and then, midway,
+the owner's choice of more than one workshop of a kind, the unused and
+badly placed taken apart (D-296). Iteration 58's run (a move by taking
+apart, then building anew) is in `iter58/`; it moved nothing, as the
+dwarves walk most on the surface and a move waited on blocks to spare.
+Iteration 59's, the design kept, is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter59`.
+
+| | iteration 57 | iteration 59 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 659, 475 | 902, 521 |
+| tiles mined, deepest | 531, 20 | 525, 10 |
+| workshops (surface, below) | 27 (27, 0) | 18 (5, 13) |
+| kinds made | 67 | 50 |
+| thefts, convictions | 36, 32 | 20, 19 |
+
+- **Found:** a workshop's place was read as on the first level wherever
+  it stood, by every task; a move by taking apart first left a store of
+  food nobody hauled, and the move stood still.
+- **Check:** passed.
+
+**Next:**
+
+1. Fewer workshops built (18 of 27) and fewer kinds made: new ones wait
+   for bays dug below; dig bays below sooner, or site the first of a
+   kind where there is room.
+2. Beds, stockpiles, supplies and the coffer move down too; the living
+   below are none at two hours.
+3. Who keeps a pick it does not mine with.
+4. A click under fog still finds what is there; the boards show all.
