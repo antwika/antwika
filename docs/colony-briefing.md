@@ -17,11 +17,10 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## Open problems (the scorecard's latest Next)
 
-1. The games test binary passes 15 GB on 24 threads; 1.5 GB on 6.
-2. Wages fell from 479 to 256.
-3. Beds, supplies and the coffer below; the coffer and stall stay up.
-4. A scribe that never works.
-5. A click under fog still finds what is there; the boards show all.
+1. Wages fell from 479 to 256.
+2. Beds, supplies and the coffer below; the coffer and stall stay up.
+3. A scribe that never works.
+4. A click under fog still finds what is there; the boards show all.
 
 ## How the colony works, in brief
 

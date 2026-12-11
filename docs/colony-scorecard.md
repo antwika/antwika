@@ -2647,3 +2647,25 @@ scored run is in
 3. Beds, supplies and the coffer below; the coffer and stall stay up.
 4. Bjarki, a scribe, never worked a tick: what a scribe's work is.
 5. A click under fog still finds what is there; the boards show all.
+
+### Iteration 63: the games tests no longer run out of memory
+
+The games test binary on all 24 threads passed 15 GB and was killed,
+every time since iteration 62. Scenes alone peaked at 3.2 GB, the
+colony tests alone at 0.9 GB; together, old frames came faster than the
+one freeing thread freed them, and its unbounded channel grew (D-301).
+The channel now holds four; past that, a frame is freed where it is let
+go of. The tests on 24 threads peak at 2.8 GB, and pass in 70 seconds.
+
+- **Score:** not replayed: only where memory is freed changed, not what
+  any system computes; iteration 62's run stands.
+- **Found:** a limit on glibc's arenas (`MALLOC_ARENA_MAX=2`) changed
+  nothing; halving the suite by `--skip` found it in two runs.
+
+**Next:**
+
+1. Wages fell from 479 to 256 in iteration 62: fewer worked ticks, or
+   fewer paydays.
+2. Beds, supplies and the coffer below; the coffer and stall stay up.
+3. Bjarki, a scribe, never worked a tick: what a scribe's work is.
+4. A click under fog still finds what is there; the boards show all.

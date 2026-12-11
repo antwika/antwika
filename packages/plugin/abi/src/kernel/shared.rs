@@ -56,18 +56,22 @@ impl<T: Send + Sync + 'static> Shared<T> {
 /// Lets go of what an old frame kept, on a thread of its own (D-240): a
 /// frame's worth can take 60 µs to free, which the system asking first
 /// for a new frame would otherwise spend. On the web, where nothing runs
-/// side by side, at once.
+/// side by side, at once. The freeing thread holds as many frames waiting
+/// as a `Shared` keeps; past that, the frame is freed here (D-301): with
+/// many worlds run side by side, frames came faster than the one thread
+/// freed them, and those waiting grew without end.
 fn let_go(old: Box<dyn Send>) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        static FREEING: OnceLock<std::sync::mpsc::Sender<Box<dyn Send>>> = OnceLock::new();
+        static FREEING: OnceLock<std::sync::mpsc::SyncSender<Box<dyn Send>>> = OnceLock::new();
         let freeing = FREEING.get_or_init(|| {
-            let (freeing, freed) = std::sync::mpsc::channel::<Box<dyn Send>>();
+            let (freeing, freed) = std::sync::mpsc::sync_channel::<Box<dyn Send>>(FRAMES);
             std::thread::spawn(move || freed.into_iter().for_each(drop));
             freeing
         });
-        // Should the thread be gone, what comes back is freed here.
-        let _ = freeing.send(old);
+        // Should the thread be behind, or gone, what comes back is freed
+        // here.
+        let _ = freeing.try_send(old);
     }
     #[cfg(target_arch = "wasm32")]
     drop(old);
@@ -103,15 +107,55 @@ mod tests {
         assert_eq!(*Shared::<u8>::default().get(3, || 3), 3);
     }
 
+    /// The tests that use the one freeing thread, one at a time.
+    static FREEING_ALONE: Mutex<()> = Mutex::new(());
+
+    /// Says on which thread it was dropped.
+    struct Telling(std::sync::mpsc::Sender<std::thread::ThreadId>);
+    impl Drop for Telling {
+        fn drop(&mut self) {
+            let _ = self.0.send(std::thread::current().id());
+        }
+    }
+
     #[test]
-    fn an_old_frame_is_let_go_of_on_another_thread() {
-        /// Says on which thread it was dropped.
-        struct Telling(std::sync::mpsc::Sender<std::thread::ThreadId>);
-        impl Drop for Telling {
+    fn a_frame_is_freed_where_it_is_let_go_of_while_the_freeing_thread_is_behind() {
+        // The freeing thread held up freeing one frame, with as many
+        // waiting as it holds: the next is freed at once, here (D-301).
+        let _alone = FREEING_ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+        /// Says it is being freed, and waits to be let go on.
+        struct Holding(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>);
+        impl Drop for Holding {
             fn drop(&mut self) {
-                let _ = self.0.send(std::thread::current().id());
+                let _ = self.0.send(());
+                let _ = self.1.recv();
             }
         }
+        let (started, freeing) = std::sync::mpsc::channel();
+        let (go_on, held) = std::sync::mpsc::channel();
+        let_go(Box::new(Holding(started, held)));
+        freeing
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the freeing thread takes it up");
+        let (told, dropped_on) = std::sync::mpsc::channel();
+        for _ in 0..=FRAMES {
+            let_go(Box::new(Telling(told.clone())));
+        }
+        let on = dropped_on
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("one is freed");
+        assert_eq!(on, std::thread::current().id());
+        go_on.send(()).unwrap();
+        for _ in 0..FRAMES {
+            dropped_on
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .expect("those waiting are freed");
+        }
+    }
+
+    #[test]
+    fn an_old_frame_is_let_go_of_on_another_thread() {
+        let _alone = FREEING_ALONE.lock().unwrap_or_else(PoisonError::into_inner);
         let shared: Shared<Telling> = Shared::new();
         let (told, dropped_on) = std::sync::mpsc::channel();
         for frame in 1..=u64::try_from(FRAMES).unwrap_or(0) + 1 {
