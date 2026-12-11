@@ -131,9 +131,46 @@
     // are never taken up nor dropped as the colony's calls ask (D-152).
     heirs: ["architect", "trader"],
     roles: [
-        "miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier",
-        "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe",
-        "trader", "manager", "woodcutter",
+        // Digs the rock the plan marks, and gathers what it leaves. A dwarf with no other role mines, and one miner, the opener, digs the way down to the next level.
+        "miner",
+        // Draws the colony's plan at the drafting table, a step at a time: rock to dig, and where beds, rooms, workshops, stockpiles and stairs go. The role passes only to an heir.
+        "architect",
+        // Dresses stone into blocks at the mason bench, and builds what the plan marks: workshops, beds, doors, walls and stairs.
+        "mason",
+        // Smelts ore into bars, makes picks and the tools of every trade, and mints coins for the colony's coffer.
+        "smith",
+        // Roasts and bakes at the hearth, and cooks dishes at the kitchen, foraging what they take.
+        "cook",
+        // Brews ale from mushrooms at the still, and beer, wine and spirits at the brewery.
+        "brewer",
+        // Cuts rough gems, and makes jewelry of precious metal and cut gems.
+        "jeweller",
+        // Throws clay at the wheel and fires it, and burns lime and charcoal, at the kiln.
+        "potter",
+        // Makes glass of sand and ash, and vessels of glass, at the glass furnace.
+        "glazier",
+        // Carves fine stone into statues, decor that cheers those who see it.
+        "sculptor",
+        // Saws stalk wood into planks and handles, and makes furniture and chests.
+        "carpenter",
+        // Spins moss into thread, weaves cloth and dyes it.
+        "weaver",
+        // Makes what is worn and laid down, of cloth and leather.
+        "tailor",
+        // Grinds grain into flour, and rock into powders, at the millstone.
+        "miller",
+        // Makes tonics, salves and inks of herbs at the apothecary.
+        "herbalist",
+        // Tans hide fungus into leather with salt, and makes leather goods.
+        "tanner",
+        // Makes paper at the paper press, and books, maps and scrolls at the scriptorium.
+        "scribe",
+        // Keeps the stall: buys what dwarves sell from its till, sells wares and meals, and sets its prices by its stock and its coins. The role passes only to an heir.
+        "trader",
+        // Measures how long each trade's work takes, and tells dwarves which roles to take up or drop so that the colony has hands enough for each.
+        "manager",
+        // Fells trees on the surface with an axe, for logs.
+        "woodcutter",
     ],
     // What a habit drives: the hand that works, any as able as another
     // (D-174), the mouth, the waterskin, or the whole body; the mop it

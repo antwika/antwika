@@ -1,0 +1,534 @@
+//! How the colony works, from the data that makes it work (D-302): how
+//! each species makes up its mind, from its rules, senses and habits and
+//! the comment above each (`minds/NAME.ron`); what each role does, from
+//! the vocabulary; and the colony's settings, system by system, from the
+//! composition. As the rest of the wiki, nothing in it is written by
+//! hand: what a page says is what the data's comments say.
+
+use super::{
+    Entry, Value, Wiki, annotations, cap, clean, esc, human, items, page, parse, plain, prose, text,
+};
+use std::collections::BTreeMap;
+
+/// What a species' mind is made of, each with the comment above it.
+pub(super) struct Mind {
+    pub(super) species: String,
+    /// The paragraphs of the comment at the head of its file.
+    paragraphs: Vec<String>,
+    senses: Vec<Entry>,
+    rules: Vec<Entry>,
+    habits: Vec<Entry>,
+}
+
+impl Mind {
+    pub(super) fn read(species: &str, text: &str) -> Result<Mind, String> {
+        let value = parse(text, species)?;
+        Ok(Mind {
+            species: species.to_string(),
+            paragraphs: paragraphs(text),
+            senses: entries_in(text, &value, "senses")?,
+            rules: entries_in(text, &value, "rules")?,
+            habits: entries_in(text, &value, "habits")?,
+        })
+    }
+}
+
+/// The groups a mind page lists its rules in, by the task each offers;
+/// a task named in none is under "Other".
+const GROUPS: &[(&str, &[&str])] = &[
+    (
+        "Its needs",
+        &["drink", "eat", "sleep", "rough", "chat", "unwind"],
+    ),
+    (
+        "Its work",
+        &[
+            "mine", "craft", "build", "draft", "haul", "help", "stock", "forage", "chop",
+            "furnish", "store", "return",
+        ],
+    ),
+    ("Trade", &["sell", "buy", "deal", "tend"]),
+    (
+        "The colony and the others",
+        &["feed", "direct", "settle", "pay", "try", "steal"],
+    ),
+    ("Keeping dry", &["mop", "wring", "wipe"]),
+];
+
+fn group_of(task: &str) -> &'static str {
+    GROUPS
+        .iter()
+        .find(|(_, tasks)| tasks.contains(&task))
+        .map_or("Other", |(group, _)| group)
+}
+
+impl Wiki {
+    fn creature_tile(&self, species: &str) -> &str {
+        self.creatures
+            .iter()
+            .find(|creature| creature.name == species)
+            .map_or("", |creature| creature.tile.as_str())
+    }
+
+    /// The cards of the pages on how the colony works, for the index.
+    pub(super) fn how_cards(&self) -> String {
+        let minds: String = self
+            .minds
+            .iter()
+            .map(|mind| {
+                let species = &mind.species;
+                self.card(
+                    &format!("mind-{species}.html"),
+                    self.creature_tile(species),
+                    &format!("how a {species} decides"),
+                    "mind rules senses habits needs",
+                )
+            })
+            .collect();
+        minds + &self.card("settings.html", "", "the colony's settings", "systems")
+    }
+
+    /// How a species makes up its mind: its rules, by what they are for,
+    /// what it senses, and its habits.
+    pub(super) fn mind(&self, mind: &Mind) -> String {
+        let species = &mind.species;
+        let lead = mind.paragraphs.first().map_or("", String::as_str);
+        let mut body = self.head(
+            self.creature_tile(species),
+            &format!("how a {species} decides"),
+            "Mind",
+            lead,
+        );
+        // How a rule is weighed, and, folded away, how the rest is written.
+        if let Some(rules) = mind.paragraphs.get(1) {
+            body += &format!(r#"<p class="note">{}</p>"#, prose(rules));
+        }
+        let rest: String = mind
+            .paragraphs
+            .iter()
+            .skip(2)
+            .map(|paragraph| format!("<p>{}</p>", prose(paragraph)))
+            .collect();
+        if !rest.is_empty() {
+            body += &format!(
+                r#"<details class="note"><summary>How a mind is written</summary>{rest}</details>"#
+            );
+        }
+        let groups = GROUPS
+            .iter()
+            .map(|(group, _)| *group)
+            .chain(std::iter::once("Other"));
+        for group in groups {
+            let rules: String = mind
+                .rules
+                .iter()
+                .filter(|rule| group_of(text(&rule.fields, "task")) == group)
+                .map(rule)
+                .collect();
+            if !rules.is_empty() {
+                body += &format!("<h2>{group}</h2>{rules}");
+            }
+        }
+        let senses: String = mind
+            .senses
+            .iter()
+            .map(|sense| {
+                format!(
+                    "<tr><th><code>{}</code></th><td>{}</td><td><code>{}</code></td></tr>",
+                    esc(text(&sense.fields, "name")),
+                    prose(&sense.note),
+                    esc(text(&sense.fields, "is"))
+                )
+            })
+            .collect();
+        body += &format!(
+            r#"<h2>What it makes of what it senses</h2><p class="muted">Worked out in order, before it weighs its rules; each may read those above it.</p><table class="facts">{senses}</table>"#
+        );
+        let habits: String = mind.habits.iter().map(habit).collect();
+        body += &format!(
+            r#"<h2>How it goes about it</h2><p class="muted">What each part of its body does while a habit holds: the first of its own that holds.</p><ul>{habits}</ul>"#
+        );
+        page(&format!("how a {species} decides"), &body)
+    }
+
+    /// The colony's settings: its pace, and each system with what it is
+    /// for and the settings it is given.
+    pub(super) fn settings(&self) -> Result<String, String> {
+        let composition = &self.composition;
+        let value = parse(composition, "composition")?;
+        let systems = entries_in(composition, &value, "systems")?;
+        let lines = setting_lines(list_slice(composition, "systems").unwrap_or_default());
+        let mut body = self.head(
+            "",
+            "the colony's settings",
+            "Settings",
+            &header(composition),
+        );
+        let top = field_notes(composition);
+        let rows: String = ["ticks_per_second", "seed"]
+            .iter()
+            .filter_map(|key| {
+                let shown = super::get(&value, key).map(plain)?;
+                let note = top.get(*key).map_or(String::new(), |note| prose(note));
+                Some(format!(
+                    "<tr><th><code>{key}</code></th><td>{shown}</td><td>{note}</td></tr>"
+                ))
+            })
+            .collect();
+        body += &format!(r#"<table class="facts">{rows}</table>"#);
+        body += r#"<p class="muted">The systems, in the order they run each tick. A setting left out is at what the game's code takes for it.</p>"#;
+        for (system, lines) in systems.iter().zip(lines) {
+            let name = system.name();
+            body += &format!(r#"<h2 id="{0}">{0}</h2>"#, esc(name));
+            if !system.note.is_empty() {
+                body += &format!(r#"<p class="note">{}</p>"#, prose(&system.note));
+            }
+            let config = match system.fields.get("config") {
+                Some(Value::Map(map)) => Some(map),
+                _ => None,
+            };
+            let rows: String = lines
+                .iter()
+                .flat_map(|(keys, note)| {
+                    keys.iter().enumerate().map(move |(place, key)| {
+                        let shown = config
+                            .and_then(|map| map.get(&Value::String(key.clone())))
+                            .map(plain)
+                            .unwrap_or_default();
+                        let note = match place {
+                            0 => format!(r#"<td rowspan="{}">{}</td>"#, keys.len(), prose(note)),
+                            _ => String::new(),
+                        };
+                        format!(
+                            "<tr><th><code>{}</code></th><td>{shown}</td>{note}</tr>",
+                            esc(key)
+                        )
+                    })
+                })
+                .collect();
+            if !rows.is_empty() {
+                body += &format!(r#"<table class="facts">{rows}</table>"#);
+            }
+        }
+        Ok(page("the colony's settings", &body))
+    }
+}
+
+/// A rule: what it is called and for, the task it offers and where, and,
+/// folded away, how it is weighed.
+fn rule(entry: &Entry) -> String {
+    let fields = &entry.fields;
+    let mut does = format!("Does: <b>{}</b>", esc(&human(text(fields, "task"))));
+    let places = text(fields, "places");
+    if !places.is_empty() && places != "nowhere" {
+        does += &format!(" · at: {}", esc(&human(places)));
+    }
+    let rows: String = [("when", "When"), ("score", "Scores"), ("pays", "Pays")]
+        .iter()
+        .filter(|(key, _)| !text(fields, key).is_empty())
+        .map(|(key, label)| {
+            format!(
+                "<tr><th>{label}</th><td><code>{}</code></td></tr>",
+                esc(text(fields, key))
+            )
+        })
+        .collect();
+    let note = if entry.note.is_empty() {
+        String::new()
+    } else {
+        format!("<p>{}</p>", prose(&entry.note))
+    };
+    format!(
+        r#"<div class="rule"><h3>{}</h3>{note}<p class="muted">{does}</p><details><summary>Weighed as</summary><table class="facts">{rows}</table></details></div>"#,
+        esc(&cap(entry.name()))
+    )
+}
+
+/// A habit: what it is called, the part it drives, and what it is for.
+fn habit(entry: &Entry) -> String {
+    let part = text(&entry.fields, "part");
+    let part = if part.is_empty() {
+        String::new()
+    } else {
+        format!(r#" <span class="muted">(its {})</span>"#, esc(part))
+    };
+    let note = if entry.note.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", prose(&entry.note))
+    };
+    format!("<li><b>{}</b>{part}{note}</li>", esc(entry.name()))
+}
+
+/// A creature's `holds` or `nature`, in words: a pair of numbers as so
+/// much of the most it holds, or as the bounds it is drawn within.
+pub(super) fn amounts(key: &str, value: &Value) -> String {
+    let words = |value: &Value| -> String {
+        match value {
+            Value::Seq(pair) if pair.len() == 2 => {
+                let (first, second) = (plain(&pair[0]), plain(&pair[1]));
+                match key {
+                    "nature" => format!("{first} to {second}"),
+                    _ => format!("{first} of {second}"),
+                }
+            }
+            Value::Map(map) => map
+                .iter()
+                .map(|(name, value)| match value {
+                    Value::Seq(pair) if pair.len() == 2 => {
+                        let (first, second) = (plain(&pair[0]), plain(&pair[1]));
+                        format!("{} {first} of {second}", plain(name))
+                    }
+                    _ => format!("{} {}", plain(name), plain(value)),
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+            other => plain(other),
+        }
+    };
+    let rows: String = match value {
+        Value::Map(map) => map
+            .iter()
+            .map(|(name, value)| {
+                format!(
+                    "<tr><th>{}</th><td>{}</td></tr>",
+                    esc(&cap(&human(&plain(name)))),
+                    esc(&words(value))
+                )
+            })
+            .collect(),
+        _ => String::new(),
+    };
+    format!(r#"<table class="facts">{rows}</table>"#)
+}
+
+/// The species with a mind, from the vocabulary's `species`.
+pub(super) fn species(vocabulary: &str) -> Result<Vec<String>, String> {
+    let value = parse(vocabulary, "minds/vocabulary.ron")?;
+    match super::get(&value, "species") {
+        Some(Value::Seq(names)) => Ok(names.iter().map(plain).collect()),
+        _ => Err("minds/vocabulary.ron: no list `species`".to_string()),
+    }
+}
+
+/// Each role of the vocabulary, with the comment above it.
+pub(super) fn roles(vocabulary: &str) -> Result<BTreeMap<String, String>, String> {
+    let slice = list_slice(vocabulary, "roles")
+        .ok_or_else(|| "minds/vocabulary.ron: no list `roles`".to_string())?;
+    let mut found = BTreeMap::new();
+    let mut note: Vec<&str> = Vec::new();
+    for line in slice.lines() {
+        if let Some(comment) = line.trim().strip_prefix("//") {
+            note.push(comment.trim());
+            continue;
+        }
+        let names = line.split('"').skip(1).step_by(2);
+        for name in names {
+            found.insert(name.to_string(), clean(&note.join(" ")));
+        }
+        note.clear();
+    }
+    Ok(found)
+}
+
+/// The entries of the list `list` of a file, `value` as parsed from its
+/// `text`, each with the comment above it.
+fn entries_in(text: &str, value: &Value, list: &str) -> Result<Vec<Entry>, String> {
+    let fields = items(value, list)?;
+    let slice = list_slice(text, list).ok_or_else(|| format!("{list}: no list `{list}`"))?;
+    let notes = annotations(slice, "");
+    if notes.len() != fields.len() {
+        return Err(format!(
+            "{list}: {} entries on {} lines; each must be on a line of its own",
+            fields.len(),
+            notes.len()
+        ));
+    }
+    Ok(fields
+        .into_iter()
+        .zip(notes)
+        .map(|(fields, (section, note))| Entry {
+            fields,
+            section,
+            note,
+        })
+        .collect())
+}
+
+/// The lines of the list `list` of a file, a field indented four spaces:
+/// from its opening to its closing bracket.
+fn list_slice<'a>(text: &'a str, list: &str) -> Option<&'a str> {
+    let open = format!("\n    {list}: [\n");
+    let start = text.find(&open)? + open.len();
+    let end = start + text[start..].find("\n    ]")?;
+    Some(&text[start..end])
+}
+
+/// The paragraphs of the comment a file opens with, each without the
+/// decisions it cites.
+fn paragraphs(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut paragraph: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        let Some(comment) = line.trim().strip_prefix("//") else {
+            break;
+        };
+        let comment = comment.trim();
+        if comment.is_empty() {
+            found.push(clean(&paragraph.join(" ")));
+            paragraph.clear();
+        } else {
+            paragraph.push(comment);
+        }
+    }
+    found.push(clean(&paragraph.join(" ")));
+    found.retain(|paragraph| !paragraph.is_empty());
+    found
+}
+
+/// The first paragraph of the comment a file opens with.
+pub(super) fn header(text: &str) -> String {
+    paragraphs(text).into_iter().next().unwrap_or_default()
+}
+
+/// The comment above each field of a file's outer struct, a field
+/// indented four spaces.
+pub(super) fn field_notes(text: &str) -> BTreeMap<String, String> {
+    let mut found = BTreeMap::new();
+    let mut note: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if let Some(comment) = line.trim().strip_prefix("//") {
+            note.push(comment.trim());
+            continue;
+        }
+        let field = line
+            .strip_prefix("    ")
+            .filter(|rest| rest.starts_with(|c: char| c.is_ascii_lowercase()))
+            .and_then(|rest| rest.split_once(':'))
+            .map(|(name, _)| name);
+        if let Some(name) =
+            field.filter(|name| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        {
+            found.insert(name.to_string(), clean(&note.join(" ")));
+        }
+        note.clear();
+    }
+    found
+}
+
+/// The settings of each system of the composition's list, line by line:
+/// the keys on a line, and the comment above them, if inside the
+/// system's settings.
+fn setting_lines(slice: &str) -> Vec<Vec<(Vec<String>, String)>> {
+    let mut systems: Vec<Vec<(Vec<String>, String)>> = Vec::new();
+    let mut note: Vec<&str> = Vec::new();
+    for line in slice.lines() {
+        if let Some(comment) = line.trim().strip_prefix("//") {
+            if line.starts_with("            ") {
+                note.push(comment.trim());
+            } else {
+                note.clear();
+            }
+            continue;
+        }
+        if line.starts_with("        (") {
+            systems.push(Vec::new());
+        }
+        let parts: Vec<&str> = line.split('"').collect();
+        let keys: Vec<String> = (1..parts.len())
+            .step_by(2)
+            .filter(|&at| {
+                parts
+                    .get(at + 1)
+                    .is_some_and(|after| after.trim_start().starts_with(':'))
+            })
+            .map(|at| parts[at].to_string())
+            .collect();
+        if let Some(lines) = systems.last_mut().filter(|_| !keys.is_empty()) {
+            lines.push((keys, clean(&note.join(" "))));
+        }
+        note.clear();
+    }
+    systems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_parts_of_a_file_are_read_with_their_comments() {
+        let text = "// A file.\n//\n// Its second paragraph.\n(\n    // The list.\n    list: [\n        // An entry.\n        (name: \"a\"),\n        (name: \"b\"),\n    ],\n    other: 3,\n)\n";
+        assert_eq!(paragraphs(text), ["A file.", "Its second paragraph."]);
+        assert_eq!(header(text), "A file.");
+        assert_eq!(header("(a: 1)"), "");
+        let notes = field_notes(text);
+        assert_eq!(notes["list"], "The list.");
+        assert_eq!(notes["other"], "");
+        assert!(list_slice(text, "none").is_none());
+        let value = parse(text, "file").unwrap();
+        let entries = entries_in(text, &value, "list").unwrap();
+        assert_eq!(entries[0].note, "An entry.");
+        assert_eq!(entries[1].note, "");
+        assert_eq!(
+            entries_in("(list: [])", &parse("(list: [])", "f").unwrap(), "list")
+                .err()
+                .unwrap(),
+            "list: no list `list`"
+        );
+        let crowded = "(\n    list: [\n        (name: \"a\"), (name: \"b\"),\n    ],\n)";
+        assert!(
+            entries_in(crowded, &parse(crowded, "f").unwrap(), "list")
+                .err()
+                .unwrap()
+                .contains("each must be on a line of its own")
+        );
+    }
+
+    #[test]
+    fn roles_species_and_settings_are_read_with_their_comments() {
+        let vocabulary = "(\n    species: [\"dwarf\"],\n    roles: [\n        // Digs (D-1).\n        \"miner\",\n        \"cook\", \"brewer\",\n    ],\n)";
+        assert_eq!(species(vocabulary).unwrap(), ["dwarf"]);
+        assert!(species("(roles: [])").err().unwrap().contains("species"));
+        assert!(species("(").is_err());
+        let roles = roles(vocabulary).unwrap();
+        assert_eq!(roles["miner"], "Digs.");
+        assert_eq!(roles["brewer"], "");
+        assert!(
+            super::roles("(species: [])")
+                .err()
+                .unwrap()
+                .contains("roles")
+        );
+        let systems = "        // The first.\n        (name: \"a\", config: {\"x\": 1,\n            // The y and z.\n            \"y\": 2, \"z\": 3,\n        }),\n        (name: \"b\"),\n";
+        let lines = setting_lines(systems);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0][0], (vec!["x".to_string()], String::new()));
+        assert_eq!(
+            lines[0][1],
+            (
+                vec!["y".to_string(), "z".to_string()],
+                "The y and z.".to_string()
+            )
+        );
+        assert!(lines[1].is_empty());
+    }
+
+    #[test]
+    fn amounts_read_as_words() {
+        let holds: Value =
+            ron::from_str("(body: (energy: (2, 3), sweat: 1), stomach: 4, fat: (1, 5))").unwrap();
+        let shown = amounts("holds", &holds);
+        assert!(shown.contains("energy 2 of 3; sweat 1"));
+        assert!(shown.contains("<th>Stomach</th><td>4</td>"));
+        assert!(shown.contains("1 of 5"));
+        let nature: Value = ron::from_str("(work: (100, 220))").unwrap();
+        assert!(amounts("nature", &nature).contains("100 to 220"));
+        assert_eq!(
+            amounts("nature", &Value::Unit),
+            r#"<table class="facts"></table>"#
+        );
+        assert_eq!(group_of("mine"), "Its work");
+        assert_eq!(group_of("dance"), "Other");
+    }
+}

@@ -15,6 +15,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod how;
+
 /// The texts the wiki is made of, as read from the colony's data folder.
 pub struct Sources {
     pub kinds: String,
@@ -27,6 +29,12 @@ pub struct Sources {
     pub tileset: String,
     /// Each creature's name and its body, from `creatures/NAME.ron`.
     pub creatures: Vec<(String, String)>,
+    /// The minds' vocabulary: the roles, each with what it does.
+    pub vocabulary: String,
+    /// Each species' name and its mind, from `minds/NAME.ron`.
+    pub minds: Vec<(String, String)>,
+    /// The colony's composition, with its systems' settings.
+    pub composition: String,
 }
 
 impl Sources {
@@ -44,6 +52,13 @@ impl Sources {
             creatures.push((name.clone(), read(&format!("creatures/{name}.ron"))?));
         }
         creatures.sort();
+        let vocabulary = read("minds/vocabulary.ron")?;
+        let species = how::species(&vocabulary)?;
+        let mut minds = Vec::new();
+        for name in species {
+            let text = read(&format!("minds/{name}.ron"))?;
+            minds.push((name, text));
+        }
         Ok(Sources {
             kinds,
             recipes: read("content/recipes.ron")?,
@@ -54,6 +69,9 @@ impl Sources {
             appearance: read("appearance.ron")?,
             tileset: read("tilesets/colony.ron")?,
             creatures,
+            vocabulary,
+            minds,
+            composition: read("../compositions/colony.ron")?,
         })
     }
 }
@@ -75,7 +93,11 @@ pub fn generate(sources: &Sources) -> Result<Site, String> {
         ),
         ("index.html".to_string(), wiki.index()),
         ("rock.html".to_string(), wiki.rock()),
+        ("settings.html".to_string(), wiki.settings()?),
     ];
+    for mind in &wiki.minds {
+        files.push((format!("mind-{}.html", mind.species), wiki.mind(mind)));
+    }
     for kind in &wiki.kinds {
         files.push((format!("kind-{}.html", kind.name()), wiki.kind(kind)));
     }
@@ -194,6 +216,10 @@ struct Creature {
     name: String,
     fields: Fields,
     tile: String,
+    /// The comment at the head of its file.
+    note: String,
+    /// The comment above each of its fields.
+    notes: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -288,6 +314,10 @@ struct Wiki {
     strata: Vec<Stratum>,
     creatures: Vec<Creature>,
     roles: BTreeSet<String>,
+    /// What each role does, from the comment above it in the vocabulary.
+    role_notes: BTreeMap<String, String>,
+    minds: Vec<how::Mind>,
+    composition: String,
 }
 
 impl Wiki {
@@ -329,12 +359,20 @@ impl Wiki {
                 name: name.clone(),
                 fields: fields(&parse(text, name)?).unwrap_or_default(),
                 tile: tile.cloned().unwrap_or_default(),
+                note: how::header(text),
+                notes: how::field_notes(text),
             });
+        }
+        let role_notes = how::roles(&sources.vocabulary)?;
+        let mut minds = Vec::new();
+        for (species, text) in &sources.minds {
+            minds.push(how::Mind::read(species, text)?);
         }
         let roles = workshops
             .iter()
             .map(|workshop| text(&workshop.fields, "role").to_string())
             .chain(crafts.iter().map(|craft| craft.role.clone()))
+            .chain(role_notes.keys().cloned())
             .filter(|role| !role.is_empty())
             .collect();
         Ok(Wiki {
@@ -348,6 +386,9 @@ impl Wiki {
             strata,
             creatures,
             roles,
+            role_notes,
+            minds,
+            composition: sources.composition.clone(),
         })
     }
 
@@ -1005,7 +1046,8 @@ impl Wiki {
     }
 
     fn role(&self, role: &str) -> String {
-        let mut body = self.head("", role, "Role", "");
+        let note = self.role_notes.get(role).map_or("", String::as_str);
+        let mut body = self.head("", role, "Role", note);
         let workshops: Vec<String> = self
             .workshops
             .iter()
@@ -1020,11 +1062,21 @@ impl Wiki {
     }
 
     fn creature(&self, creature: &Creature) -> String {
-        let mut body = self.head(&creature.tile, &creature.name, "Creature", "");
+        let mut body = self.head(&creature.tile, &creature.name, "Creature", &creature.note);
+        if self.minds.iter().any(|mind| mind.species == creature.name) {
+            body += &format!(
+                r#"<p>How it makes up its mind: <a href="mind-{0}.html">how a {0} decides</a>.</p>"#,
+                esc(&creature.name)
+            );
+        }
         for (key, value) in &creature.fields {
             body += &format!("<h2>{}</h2>", esc(&cap(&human(key))));
+            if let Some(note) = creature.notes.get(key).filter(|_| key != "pieces") {
+                body += &format!(r#"<p class="note">{}</p>"#, prose(note));
+            }
             body += &match (key.as_str(), value) {
                 ("pieces", _) => self.body(&items_of(&creature.fields, "pieces"), "body"),
+                ("holds" | "nature", Value::Map(_)) => how::amounts(key, value),
                 (_, Value::Map(_)) => self.facts(&fields(value).unwrap_or_default(), &[]),
                 _ => format!("<p>{}</p>", self.show(value)),
             };
@@ -1087,15 +1139,16 @@ impl Wiki {
 
     fn index(&self) -> String {
         let mut body = format!(
-            r#"<h1>Colony wiki</h1><p class="muted">{} things, {} workshops, {} recipes, {} ways apart, {} creatures, made from the colony's data.</p>
+            r#"<h1>Colony wiki</h1><p class="muted">{} things, {} workshops, {} recipes, {} ways apart, {} creatures, {} roles, made from the colony's data.</p>
 <input id="q" type="search" placeholder="Search" autofocus>"#,
             self.kinds.len(),
             self.workshops.len(),
             self.crafts.iter().filter(|c| !c.apart).count(),
             self.crafts.iter().filter(|c| c.apart).count(),
-            self.creatures.len()
+            self.creatures.len(),
+            self.roles.len()
         );
-        let mut sections: Vec<(&str, String)> = Vec::new();
+        let mut sections: Vec<(&str, String)> = vec![("How the colony works", self.how_cards())];
         for kind in &self.kinds {
             let name = kind.name();
             let search = format!("{} {}", text(&kind.fields, "label"), kind.section);
@@ -1185,7 +1238,7 @@ q.addEventListener("input", () => {
 const STYLE: &str = r#":root { color-scheme: dark; --bg: #2a221c; --panel: #3a2f27; --line: #56463a; --text: #eadfcf; --muted: #b3a491; --link: #f0c26a; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
-header { display: flex; gap: 1.5rem; padding: .75rem 1.5rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+header { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: .75rem 1.5rem; background: var(--panel); border-bottom: 1px solid var(--line); }
 header a { font-weight: 600; }
 main { max-width: 72rem; margin: 0 auto; padding: 1.5rem; }
 footer { color: var(--muted); text-align: center; padding: 2rem; font-size: .85rem; }
@@ -1230,6 +1283,11 @@ th, td { text-align: left; vertical-align: top; padding: .3rem .75rem .3rem 0; b
 .card[hidden], section[hidden] { display: none; }
 ul.body { margin: 0; padding-left: 1.25rem; }
 code { color: var(--muted); }
+.rule { margin: 1rem 0 1.5rem; }
+.rule h3 { margin: 0; }
+.rule p { margin: .25rem 0; max-width: 46rem; }
+details summary { cursor: pointer; color: var(--muted); }
+td code { overflow-wrap: anywhere; }
 "#;
 
 /// A page of the wiki.
@@ -1239,7 +1297,7 @@ fn page(title: &str, body: &str) -> String {
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{} · Colony wiki</title><link rel="stylesheet" href="style.css"></head>
-<body><header><a href="index.html">Colony wiki</a><a href="rock.html">The rock</a></header>
+<body><header><a href="index.html">Colony wiki</a><a href="mind-dwarf.html">How a dwarf decides</a><a href="settings.html">Settings</a><a href="rock.html">The rock</a></header>
 <main>{body}</main>
 <footer>Made by <code>cargo xtask wiki</code> from the colony's data.</footer>
 </body>
@@ -1630,8 +1688,12 @@ mod tests {
                 .all(|c| wiki.atlas.cells.contains_key(&c.tile))
         );
         let pages = wiki.kinds.len() + wiki.workshops.len() + wiki.roles.len();
-        // Besides, the style, the index and the rock.
-        assert_eq!(site.files.len(), pages + wiki.creatures.len() + 3);
+        // Besides, each mind, the style, the index, the rock and the
+        // settings.
+        assert_eq!(wiki.roles.len(), 20, "every role of the vocabulary");
+        assert_eq!(wiki.minds.len(), 2);
+        let all = pages + wiki.creatures.len() + wiki.minds.len() + 4;
+        assert_eq!(site.files.len(), all);
         assert!(file(&site, "style.css").contains("url(colony.png)"));
         for (name, text) in &site.files {
             // Every link is to a page of the wiki.
@@ -1753,6 +1815,33 @@ mod tests {
         assert!(dwarf.contains("<b>hand-1</b>"));
         assert!(dwarf.contains(r#"href="kind-pick.html""#));
         assert!(dwarf.contains("<h2>Nature</h2>"));
+        // What a role does, from the comment above it in the vocabulary;
+        // a role with no workshop has its page too.
+        let manager = file(&site, "role-manager.html");
+        assert!(manager.contains("tells dwarves which roles to take up or drop"));
+        // A creature: what it is, its mind, and what it holds, in words.
+        assert!(dwarf.contains("A dwarf&#x27;s body") || dwarf.contains("A dwarf's body"));
+        assert!(dwarf.contains(r#"href="mind-dwarf.html""#));
+        assert!(dwarf.contains("energy 2000 of 3000"));
+        assert!(dwarf.contains("100 to 220"));
+        // How a dwarf decides: its rules by what they are for, with the
+        // comment above each, its senses and its habits.
+        let mind = file(&site, "mind-dwarf.html");
+        assert!(mind.contains("<h2>Its needs</h2>"));
+        assert!(mind.contains("<h2>Its work</h2>"));
+        assert!(mind.contains("<h3>Steal</h3>"));
+        assert!(mind.contains("Only for a gain"));
+        assert!(mind.contains("<summary>How a mind is written</summary>"));
+        assert!(mind.contains("<code>caught</code>"));
+        assert!(mind.contains("<b>eating</b>"));
+        assert!(file(&site, "mind-goat.html").contains("<h3>Graze</h3>"));
+        // The settings: the pace, each system with its comment, and each
+        // setting with the comment above its line.
+        let settings = file(&site, "settings.html");
+        assert!(settings.contains("<code>ticks_per_second</code></th><td>15</td>"));
+        assert!(settings.contains(r#"<h2 id="society">society</h2>"#));
+        assert!(settings.contains("How far a dwarf sees a theft."));
+        assert!(settings.contains(r#"<td rowspan="2">How many of a kind the trader holds"#));
         let rock = file(&site, "rock.html");
         assert!(rock.contains("<h2>Levels 8 to 39</h2>"));
         let index = file(&site, "index.html");
@@ -1760,6 +1849,8 @@ mod tests {
         assert!(index.contains("<h2>Built where the plan says</h2>"));
         assert!(index.contains("data-search=\"steel pick steel pick the first catalogue\""));
         assert!(index.contains(r#"<input id="q""#));
+        assert!(index.contains("<h2>How the colony works</h2>"));
+        assert!(index.contains(r#"href="settings.html""#));
     }
 
     #[test]
@@ -1807,14 +1898,16 @@ mod tests {
     #[test]
     fn values_read_as_words() {
         let mut sources = colony();
-        sources
-            .creatures
-            .push(("ghost".to_string(), "(pieces: 3, sighs: true)".to_string()));
+        sources.creatures.push((
+            "ghost".to_string(),
+            "(pieces: 3, sighs: true, size: (tall: 3))".to_string(),
+        ));
         let wiki = Wiki::new(&sources).unwrap();
         let ghost = wiki.creatures.iter().find(|c| c.name == "ghost").unwrap();
         assert_eq!(ghost.tile, "");
         let page = wiki.creature(ghost);
         assert!(page.contains("<p>yes</p>"));
+        assert!(page.contains("<th>Tall</th>"));
         assert!(page.contains(r#"class="sprite none""#));
         let value: Value =
             ron::from_str("(a: Some(2), b: None, c: [1, 2], d: \"elsewhere\")").unwrap();

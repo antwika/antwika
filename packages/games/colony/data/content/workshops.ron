@@ -6,12 +6,19 @@
 // in the catalogue, each kind of tool naming the workshop it serves.
 (
     workshops: [
+        // The smith's fire, where bellows are made that speed its work.
         (name: "forge", role: "smith", blocks: 4),
+        // Bars hammered into picks, wire, sheet and springs; worn metal things taken apart for their metal.
         (name: "anvil", role: "smith", blocks: 3),
+        // Stone dressed into blocks to build with, and into beds, stools and jars.
         (name: "mason-bench", role: "mason", blocks: 3),
+        // Roasts and breads: what a cook makes of roots, puffballs and flour.
         (name: "hearth", role: "cook", blocks: 3),
+        // Ale from mushrooms, and spirits from wine and roots, bottled.
         (name: "still", role: "brewer", blocks: 3),
+        // Rough gems cut and polished.
         (name: "jeweller-bench", role: "jeweller", blocks: 3),
+        // Where the architect draws the colony's plan: what to dig, and where beds, workshops and stairs go. Nothing is made here.
         (name: "drafting-table", role: "architect", blocks: 3),
         // Ore and fuel into bars, and bars into alloys.
         (name: "smelter", role: "smith", blocks: 4, look: ("furnace", (120, 100, 90), (240, 140, 50))),

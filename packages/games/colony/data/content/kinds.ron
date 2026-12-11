@@ -40,6 +40,7 @@
         // A mushroom rots once picked; a meal keeps (D-113).
         (name: "mushroom", weight: 150, edible: (energy: 800, grow: 4), rots: 10, sprouts: 40),
         (name: "meal", weight: 500, edible: (energy: 1200, grow: 6)),
+        // The key to the trader's till: the trader carries it, and only it opens the till's lock.
         (name: "key", weight: 20),
         (name: "stone", weight: 2000, stacks: true, tile: "stone-lump"),
         (name: "ore", weight: 2500, stacks: true, tile: "ore-lump", label: "gold ore"),
@@ -605,6 +606,7 @@
 
         // ---- What food made into what is no food leaves: mash, rotting a
         // point a tick back into the earth (D-145) ----
+        // What is left of food made into something that is no food; it rots back into the earth, a point a tick.
         (name: "mash", weight: 100, rots: 1, look: ("powder", (120, 100, 70), (90, 75, 50))),
 
         // ---- Timber (D-153): the wood of the trees on the surface, felled

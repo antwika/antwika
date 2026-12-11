@@ -7199,6 +7199,43 @@ simulated.
   the freeing thread take turns. What a system computes is unchanged:
   only where and when memory is freed.
 
+### D-302 The wiki says how the colony works, from its minds, roles and settings
+
+- **Date:** 2026-12-11
+- **Decision:** The wiki (D-272) also reads the minds, the vocabulary
+  and the composition, and still writes nothing by hand:
+  - **How a species decides**, a page for each species with a mind:
+    its rules grouped by the task each offers (its needs, its work,
+    trade, the colony and the others, keeping dry), each with the
+    comment above it, what it does and where, and, folded away, when it
+    holds and how it scores; its senses with their expressions; and its
+    habits.
+  - **The colony's settings**: the pace and seed, then each system in
+    the order it runs, with the comment above it, and its settings,
+    each line's with the comment above that line.
+  - **Every role** of the vocabulary has a page, with what it does from
+    the comment above it in `roles`, one role a line; the miner,
+    trader and manager, with no workshop of their own, have pages too.
+  - **A creature's page** opens with the comment at the head of its
+    file, links to its mind, and shows what its body holds as so much
+    of the most, and its nature as the bounds it is drawn within, each
+    with the comment above it.
+  - The comments the pages lacked were written: the mash and the key,
+    and the forge, anvil, mason bench, hearth, still, jeweller bench
+    and drafting table.
+- **Why:** The owner asked how complete the wiki is. It catalogued
+  every thing, workshop and recipe, but said nothing of how a dwarf
+  chooses what to do, what a role is for, or what the colony's settings
+  are, though the data's comments already say so. The owner chose pages
+  drawn from the data over hand-written overviews, which would fall
+  behind the game.
+- **Consequence:** A rule's, sense's or setting's comment is now read
+  by players: write it as a description. The vocabulary's role comments
+  must hold no `"` and no `]`, as `scripts/worlds.py` reads the list by
+  a pattern. Society, the economy and the world (levels, fog, spills)
+  have no page of their own; they show only through the rules and
+  settings that make them.
+
 ## Open questions
 
 - **The license** (D-33).
