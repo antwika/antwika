@@ -27,3 +27,4 @@ floor     set    nw     floor floor-b floor-c floor-d floor-f floor-g floor-h fl
 cave      set    nw     cave cave-b cave-c cave-d cave-f cave-g cave-h cave-i cave-j cave-k cave-l cave-m cave-o cave-p cave-q cave-r
 grass     set    nw     grass grass-b grass-c grass-d grass-f grass-g grass-h grass-i grass-j grass-k grass-l grass-m grass-o grass-p grass-q grass-r
 water     open   nesw   water
+fog       open   nesw   fog

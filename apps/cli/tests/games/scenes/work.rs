@@ -62,7 +62,9 @@ impl Scene {
             rest[..rest.find(')')?].parse().ok()
         };
         let layer = |line: &str| {
-            ["Chunk", "Lode", "Air"]
+            // And what its colony knows of it, which a copy of a level
+            // copies, and digging leaves be (D-293).
+            ["Chunk", "Lode", "Air", "Known"]
                 .iter()
                 .any(|name| line.contains(&format!("\"{name}\": {{\"cx\"")))
         };
@@ -85,7 +87,7 @@ impl Scene {
     /// says, but for the border.
     pub(super) fn work_dig(self, z: i32, dug: impl Fn((i32, i32)) -> bool) -> Self {
         self.work_layers(z, |(cx, cy), line| {
-            if line.contains("\"Air\"") {
+            if line.contains("\"Air\"") || line.contains("\"Known\"") {
                 return vec![line.to_string()];
             }
             let mut line = line.to_string();
@@ -1736,6 +1738,47 @@ fn two_dwarves_carry_together_a_load_too_heavy_for_one() {
         value(world, "Attached", load).is_some_and(|link| link[0] == bench)
     });
     assert!(stored);
+}
+
+#[test]
+fn a_dwarf_a_level_away_comes_up_the_stair_to_help_carry() {
+    // As above, the mason already sent for the stalk, but the smith on
+    // the level below, a stair between: it comes up to help carry it
+    // (D-265), the way by the stair.
+    let scene = Scene::new("carry-pair")
+        .work_belt("belt-a", "dwarf-0")
+        .work_belt("belt-b", "dwarf-1")
+        .work_level(0, 1, true)
+        .work_stair((17, 12))
+        .work_on_level("dwarf-1", 1)
+        .work_add(&format!(
+            r#"(id: "load", at: (18, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("fungus-stalk")
+        ));
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    // The mason already sent for the stalk, waiting for a hand.
+    let line = scene.line("dwarf-0").to_string();
+    let sent = line
+        .replacen(
+            r#""Errand": {}"#,
+            r#""Errand": {"step": Int(1), "item": Signal(Entity("load")), "into": Signal(Entity("workshop-12"))}"#,
+            1,
+        )
+        .replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", "haul")),
+            1,
+        );
+    let scene = Scene(scene.0.replacen(&line, &sent, 1));
+    let smith = scene.slot("dwarf-1");
+    let (_, helps) = scene.play_until(600, |world| {
+        value(world, "Mind", smith).is_some_and(|mind| mind[0] == word("tasks", "help"))
+    });
+    assert!(helps);
 }
 
 #[test]

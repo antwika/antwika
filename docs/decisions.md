@@ -6971,6 +6971,39 @@ simulated.
   the plan's unit test of a site in a hall, and the shell's colony
   test of picking the forge by its corner.
 
+### D-293 Fog over what the colony has not seen
+
+- **Date:** 2026-12-11
+- **Decision:** The colony knows only what its dwarves have seen: a
+  `Known` per chunk (as `Air`), bit by bit, set by the system `discover`
+  every `every` ticks for each tile within `sight` of a dwarf, round,
+  that it sees (nothing solid between, as sight goes, D-89), and so the
+  rock faces at the edge of what it sees; and a stair it sees, it sees
+  down or up, the other level round the stair's other end, as if it
+  stood there. Traders and other species add nothing. The renderer draws the appearance's `fog` over all else where
+  nothing is known, drawn by its neighbours like terrain, fading toward
+  what is known; a level with none of its chunks known is all fog. A
+  dwarf weighs no place under fog. The plan builds only on floor it
+  knows and seeks only ore it knows; with none known to dig toward, it
+  prospects, a corridor to the nearest rock it has not seen; and with
+  no level with ore it knows to go to, it opens a way down to one below
+  that no dwarf has seen. A scene's colony knows its ground from the
+  start unless it says `known: false`; the colony itself starts knowing
+  nothing.
+- **Why:** The owner asked for fog of war: the player sees only what the
+  dwarves have found, and the dwarves know nothing of the rest, and
+  should set out to find it.
+- **Consequence:** Ore is found by digging, not known from the start;
+  ways down are opened to see. A first run without the sight down a
+  stair never went below the surface: no dwarf weighs a place under fog,
+  so none went down a stair to a level none had seen, and the plan
+  opened some twenty ways down and prospected every outcrop away. The look viewer and the boards still show
+  everything; a click under fog still finds what is there. Covered by
+  `scenes::fog`, the plan's
+  `the_plan_seeks_only_ore_it_knows_and_goes_to_see_what_it_does_not`,
+  and the renderer's
+  `fog_lies_over_what_is_not_known_drawn_by_its_neighbours`.
+
 ## Open questions
 
 - **The license** (D-33).

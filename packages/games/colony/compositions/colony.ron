@@ -137,6 +137,9 @@
         // (D-101, D-105): heed holds food the more vividly the hungrier it
         // is, and what it saw by what it felt seeing it.
         (name: "perceive", config: {"sight": 6, "turns": 4, "memories": 40, "others_held": 0}),
+        // What the colony's dwarves have seen of the ground is known to it,
+        // and the rest is under fog (D-293).
+        (name: "discover", config: {"sight": 8, "every": 10}),
         (name: "energy"),
         (name: "health"),
         (name: "chronicle", config: {"every": 60, "keep": 36000, "most": 30}),

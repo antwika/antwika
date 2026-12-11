@@ -157,6 +157,15 @@ struct Frame {
     points: BTreeMap<Entity, (f32, f32)>,
 }
 
+/// Fog, resolved (D-293): its tiles by mask and variant, the bits of
+/// what is known, and the period of its variants.
+#[derive(Clone, Debug)]
+struct Fog {
+    tiles: Vec<u16>,
+    known: Bits,
+    period: usize,
+}
+
 /// A signal source and every wire tile it lights, once per wire.
 #[derive(Clone, Debug)]
 struct Source {
@@ -192,6 +201,8 @@ pub struct Scene {
     /// and the floor under that, if any (D-147).
     ground: Vec<Ground>,
     floor: Option<Floor>,
+    /// Over all else, fog where nothing is known (D-293).
+    fog: Option<Fog>,
     drawn: Vec<Drawn>,
     rule_of_slot: Vec<Option<usize>>,
     sources: Vec<Source>,
@@ -425,6 +436,19 @@ impl Scene {
                 })
             })
             .transpose()?;
+        let fog = appearance
+            .fog
+            .as_ref()
+            .filter(|_| appearance.dynamic)
+            .map(|rule| {
+                let period = usize::try_from(rule.period.max(1)).unwrap_or(1);
+                Ok(Fog {
+                    tiles: autotiles(tileset, &rule.tile, period)?,
+                    known: bits(world, &rule.component)?,
+                    period,
+                })
+            })
+            .transpose()?;
         let slots = world.entities().generations().len();
         let mut rule_of_slot = vec![None; slots];
         let mut drawn = Vec::new();
@@ -526,6 +550,7 @@ impl Scene {
                 .max(1)
                 .saturating_add(ground.len())
                 .saturating_add(usize::from(floor.is_some()))
+                .saturating_add(usize::from(fog.is_some()))
         } else {
             1
         };
@@ -543,6 +568,7 @@ impl Scene {
             rules,
             ground,
             floor,
+            fog,
             rule_of_slot,
             wire_tiles,
             lit: vec![0; tiles],
@@ -806,7 +832,9 @@ impl Scene {
             .collect();
         for (rule, slot, at) in drawn {
             let tile = self.tile_of(world, slot, rule);
-            let layer = (self.layers.len().saturating_sub(1)).saturating_sub(rule);
+            let layer = (self.layers.len().saturating_sub(1))
+                .saturating_sub(usize::from(self.fog.is_some()))
+                .saturating_sub(rule);
             let (left, top) = (
                 i64::from(at[x_offset].cast_signed()),
                 i64::from(at[y_offset].cast_signed()),
@@ -871,7 +899,28 @@ impl Scene {
                 }
             }
         }
+        self.draw_fog(world, &mut frame);
         frame
+    }
+
+    /// Fog on the top layer over every tile of the level shown that is
+    /// not known, drawn by its neighbours under fog too (D-293).
+    fn draw_fog(&self, world: &World, frame: &mut Frame) {
+        let Some(fog) = &self.fog else { return };
+        let width = i64::from(self.bounds.width);
+        let fogged: Vec<bool> = self
+            .set_bits(world, fog.known)
+            .into_iter()
+            .map(|known| !known)
+            .collect();
+        let top = self.layers.len().saturating_sub(1);
+        for (cell, _) in fogged.iter().enumerate().filter(|&(_, &set)| set) {
+            let at = i64::try_from(cell).unwrap_or(0);
+            let tile =
+                self.by_neighbours(&fog.tiles, &fogged, fog.period, (at % width, at / width));
+            frame.layers[top][cell] = key(tile);
+            frame.top[cell] = key(tile);
+        }
     }
 
     /// Which tiles within the bounds `bits` sets on the level shown, row
@@ -1280,6 +1329,7 @@ mod tests {
             ],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1385,6 +1435,7 @@ mod tests {
             tiles: vec![marker("Cursor", "wire-on"), marker("Wall", "nand-off")],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1469,6 +1520,7 @@ mod tests {
             }],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1542,6 +1594,73 @@ mod tests {
     }
 
     #[test]
+    fn fog_lies_over_what_is_not_known_drawn_by_its_neighbours() {
+        // D-293: a row of four, the west two known: fog on the east two,
+        // on the top layer, each by which of its neighbours are fog too,
+        // past the edge counting as fog.
+        let mut tiles = String::from(r#"(name: "empty", color: (0, 0, 0, 0)),"#);
+        for mask in 0..16 {
+            tiles.push_str(&format!(r#"(name: "f-{mask}-0", color: (0, 0, 0, 0)),"#));
+        }
+        let tileset = parse_tileset(&format!(
+            "(tile_size: 16, columns: 16, image: \"x.png\", tiles: [{tiles}])"
+        ))
+        .unwrap();
+        let rows: Vec<(String, FieldKind)> = ["cx", "cy", "z"]
+            .into_iter()
+            .map(|name| (name.to_string(), FieldKind::I32))
+            .chain((0..16).map(|row| (format!("row{row}"), FieldKind::U32)))
+            .collect();
+        let fields: Vec<(&str, FieldKind)> = rows
+            .iter()
+            .map(|(name, kind)| (name.as_str(), *kind))
+            .collect();
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Known", &fields),
+            ],
+            0,
+        )
+        .unwrap();
+        let known = world.component_id("Known").unwrap();
+        let mut words = vec![0; 19];
+        words[3] = 0b0011;
+        world.spawn(vec![(known, words)]).unwrap();
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: Vec::new(),
+            terrain: Vec::new(),
+            floor: None,
+            fog: Some(crate::appearance::FogRule {
+                tile: "f".into(),
+                component: "Known".into(),
+                period: 0,
+            }),
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 4, 1)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset).unwrap();
+        scene.update(&world);
+        let top = scene.layers().last().unwrap();
+        let drawn: Vec<u16> = top.iter().map(|&key| crate::index(key)).collect();
+        let fog = |mask: u32| tileset.index(&format!("f-{mask}-0")).unwrap();
+        assert_eq!(drawn, vec![0, 0, fog(1 + 2 + 4), fog(15)]);
+        // Fog of tiles the tileset lacks cannot be drawn.
+        let mut lacking = appearance;
+        lacking.fog = Some(crate::appearance::FogRule {
+            tile: "g".into(),
+            component: "Known".into(),
+            period: 0,
+        });
+        assert!(Scene::new(&world, &lacking, &tileset).is_err());
+    }
+
+    #[test]
     fn a_picture_in_pieces_is_drawn_round_its_tile() {
         // D-292: a rule of three by three in pieces draws `w.0` … `w.8`
         // from the tile up and left of its entity's, row by row.
@@ -1588,6 +1707,7 @@ mod tests {
             }],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1665,6 +1785,7 @@ mod tests {
             }],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1775,6 +1896,7 @@ mod tests {
             ],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1860,6 +1982,7 @@ mod tests {
             }],
             terrain: Vec::new(),
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1949,6 +2072,7 @@ mod tests {
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
             floor: None,
+            fog: None,
             wires: None,
             background: (0, 0, 0),
             dynamic: true,
@@ -1969,6 +2093,7 @@ mod tests {
         let broken = Appearance {
             terrain: vec![ground("Wall", "wire-off")],
             floor: None,
+            fog: None,
             ..appearance.clone()
         };
         assert!(Scene::new(&world, &broken, &tileset()).is_err());

@@ -1,0 +1,40 @@
+# Fog over what the colony does not know (D-293): drawn by its
+# neighbours as the family `fog` (autotiles.txt), each tile fading by an
+# ordered dither toward the sides that are known. Laid out by a throwaway
+# script, then the sheet is the source.
+#
+# The index of fog.png, cells of 32 pixels (scripts/art/README.md).
+size: 32
+
+fog 0 0
+  tags: ground
+fog-n 1 0
+  tags: ground
+fog-e 2 0
+  tags: ground
+fog-s 3 0
+  tags: ground
+fog-w 0 1
+  tags: ground
+fog-ne 1 1
+  tags: ground
+fog-ns 2 1
+  tags: ground
+fog-nw 3 1
+  tags: ground
+fog-es 0 2
+  tags: ground
+fog-ew 1 2
+  tags: ground
+fog-sw 2 2
+  tags: ground
+fog-nes 3 2
+  tags: ground
+fog-new 0 3
+  tags: ground
+fog-nsw 1 3
+  tags: ground
+fog-esw 2 3
+  tags: ground
+fog-nesw 3 3
+  tags: ground

@@ -1,0 +1,13 @@
+// A dwarf in a hall its colony knows nothing of yet, and a pocket of
+// floor beyond a wall of rock (D-293).
+(
+    about: "A dwarf in a hall its colony knows nothing of yet, and a pocket beyond a wall of rock.",
+    map: [
+        "#########",
+        "#d......#",
+        "#########",
+        "#...#####",
+        "#########",
+    ],
+    known: false,
+)

@@ -2377,3 +2377,74 @@ the run to push the iterations so far. The change is in, D-288.
 
 **Next** (for iteration 54): score D-288 with a two-hour replay from
 tick 0, then iteration 53's list above.
+
+### Iteration 54: the owner's asks: follow, pace, sheet, 3x3 workshops
+
+Not one focus: the owner asked, after iterations 36 to 53 were merged,
+for a camera that follows without shaking (D-289), 15 ticks a second
+(D-290), a sheet that is easy to read (D-291), and workshops three by
+three, walked through, their art drawn anew (D-292). Scored with D-288
+and D-292 in; the run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter54`.
+
+| | iteration 51 | iteration 54 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 816, 435 | 464, 80 |
+| tiles mined, deepest | 396, 16 | 811, 32 |
+| workshops, rooms, homes | 27, 7, 6 | 27, 8, 7 |
+| kinds made | 66 | 84 |
+| thefts, convictions | 68, 67 | 33, 30 |
+
+- **Found:** the plan, with no bay of three by three, marked a room for
+  one at every look while no miner dug the first, and the architect
+  drafted for ever; a room is now marked only while nothing else is to
+  dig.
+- **Check:** passed.
+- **Time:** about three hours by the clock, the art by a helper.
+
+**Next:**
+
+1. Mood fell by half: the living below are 4.6 levels from food on
+   average. Food and drink brought down, and the move underground.
+2. The architect's layout: workshops, stockpiles and the like moved,
+   built anew or taken away as the colony's needs change (the owner's
+   ask).
+3. A goat can be the opener (D-287).
+4. Worth set by hand for kinds given none (a steel pick).
+
+### Iteration 55: fog over what the colony has not seen
+
+The owner's ask: fog of war, dwarves who know nothing of what is under
+it, and who set out to see it (D-293). The run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter55`.
+
+| | iteration 54 | iteration 55 |
+|---|---|---|
+| alive, dead | 9, 0 | 8, 0 |
+| mean mood, lowest | 464, 80 | 469, -329 |
+| tiles mined, deepest | 811, 32 | 269, 12 |
+| workshops, rooms, homes | 27, 8, 7 | 27, 5, 5 |
+| kinds made | 84 | 58 |
+| thefts, convictions | 33, 30 | 76, 51 |
+
+- **Found:** a first run never left the surface: no dwarf weighs a place
+  under fog, so none went down a stair to a level none had seen, and the
+  plan opened some twenty ways down and prospected every outcrop away.
+  Now a dwarf that sees a stair sees down it.
+- **Found:** from the 90,000th tick nothing is dug: Dorna, the only
+  miner left, lost its pick, the others' roles went to other trades, and
+  with no ore known nothing calls for miners; no rock was marked.
+- **Check:** passed.
+
+**Next:**
+
+1. Digging dries up under fog: miners and picks while there is rock to
+   see into; the roles weighed by what the plan wants dug, not only by
+   ore known.
+2. Mood: the living below far from food (iteration 54).
+3. The architect's layout: workshops, stockpiles and the like moved,
+   built anew or taken away as the colony's needs change, and moved
+   underground (the owner's asks).
+4. A click under fog still finds what is there; the boards show all.
+5. A goat can be the opener (D-287).

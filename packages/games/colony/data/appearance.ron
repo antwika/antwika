@@ -184,6 +184,8 @@
     // Flagstones under all, shadowed beside the rock (D-147); grass on the
     // surface (D-150).
     floor: Some((tile: "floor", joins: "Chunk", period: 4, surface: Some("grass"))),
+    // Fog over all the colony's dwarves have not seen (D-293).
+    fog: Some((tile: "fog", component: "Known")),
     background: (74, 60, 48),
     // A click on a dwarf or the trader shows its sheet (D-93).
     inspect: Some((

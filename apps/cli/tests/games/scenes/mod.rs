@@ -7,6 +7,7 @@ use common_components::hold::{HELD, INSIDE, LOOSE, WORN};
 
 mod apart;
 mod chest;
+mod fog;
 mod garb;
 mod heirs;
 mod home;
