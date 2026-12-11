@@ -2468,3 +2468,31 @@ in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9
 - **Found:** at the 108,000th tick one pick in the colony; the architect,
   a miner without one, asked for a potter's rib (D-295, iteration 57).
 - **Check:** passed.
+
+### Iteration 57: a pick first for a pickless miner
+
+Focus: one pick in the colony at iteration 56's 108,000th tick, its
+architect, a miner without one, asking for a potter's rib (D-295). The
+run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/70f36c28-8663-57d9-ba2d-575c4679882a/scratchpad/iter57`.
+
+| | iteration 56 | iteration 57 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 825, 495 | 659, 475 |
+| tiles mined, deepest | 429, 8 | 531, 20 |
+| kinds made | 60 | 67 |
+| thefts, convictions | 32, 28 | 36, 32 |
+
+- **Check:** passed.
+
+**Next:**
+
+1. The architect's layout (the owner's ask): a workshop built anew where
+   it spares the most walk, the old one taken apart, its blocks and
+   store carried off; the colony's workshops, stockpiles and supplies
+   following its dwarves underground.
+2. Food and drink kept below, where the dwarves work and live.
+3. A brewer held two picks, one the architect's lost one: who keeps a
+   pick it does not mine with.
+4. A click under fog still finds what is there; the boards show all.
+5. A goat can be the opener (D-287).
