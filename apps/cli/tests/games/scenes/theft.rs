@@ -27,6 +27,18 @@ impl Scene {
         Self(self.0.replacen(&line, &taken, 1))
     }
 
+    /// The scene with the colony's thieves seldom convicted: one of ten,
+    /// so that a theft none sees seldom costs the thief.
+    fn theft_seldom_convicted(self) -> Self {
+        let line = self.line("colony").to_string();
+        let seldom = line.replacen(
+            r#""Polity": {"#,
+            r#""Polity": {"thefts": Int(10), "convictions": Int(1), "#,
+            1,
+        );
+        Self(self.0.replacen(&line, &seldom, 1))
+    }
+
     /// The scene with the first dwarf caring `care` for others.
     fn theft_care(self, care: u32) -> Self {
         self.with("dwarf-0", "Temper", "care", &format!("Int({care})"))
@@ -42,8 +54,10 @@ fn justice(world: &World) -> (u32, u32) {
 #[test]
 fn a_dwarf_with_no_conscience_takes_anothers_thing_where_none_sees_it() {
     // The second's gold goblet lies by the first, out of the second's
-    // sight.
-    let scene = Scene::new("theft").theft_goblet((16, 12));
+    // sight, and thieves are seldom convicted.
+    let scene = Scene::new("theft")
+        .theft_goblet((16, 12))
+        .theft_seldom_convicted();
     let taken = |scene: &Scene| {
         let world = scene.play(300);
         let link = value(&world, "Attached", scene.slot("goblet")).unwrap();
@@ -51,18 +65,21 @@ fn a_dwarf_with_no_conscience_takes_anothers_thing_where_none_sees_it() {
     };
     assert_eq!(
         taken(&scene.clone().theft_care(0)),
-        (true, 1),
+        (true, 11),
         "taken, unseen"
     );
     // Caring for others as most do, it leaves it.
-    assert_eq!(taken(&scene.theft_care(700)), (false, 0));
+    assert_eq!(taken(&scene.theft_care(700)), (false, 10));
 }
 
 #[test]
 fn a_dwarf_with_a_full_pack_steals_nothing() {
     // Its coins and waterskin fill its pack, and the goblet could go only
     // into its hand and down again, a theft each time (D-253).
-    let scene = Scene::new("theft").theft_goblet((16, 12)).theft_care(0);
+    let scene = Scene::new("theft")
+        .theft_goblet((16, 12))
+        .theft_seldom_convicted()
+        .theft_care(0);
     let thefts = |places: u32| {
         let full = scene.clone().with(
             "backpack-0",
@@ -72,7 +89,7 @@ fn a_dwarf_with_a_full_pack_steals_nothing() {
         );
         justice(&full.play(300)).0
     };
-    assert_eq!((thefts(2), thefts(3)), (0, 1));
+    assert_eq!((thefts(2), thefts(3)), (10, 11));
 }
 
 #[test]
@@ -177,4 +194,25 @@ fn a_judge_seen_stealing_is_voted_out_and_tried_by_the_next() {
         .work_add(&fond("dwarf-1", "dwarf-0", 950))
         .work_add(&fond("dwarf-2", "dwarf-0", 950));
     assert_eq!(tried(&kept), (false, true));
+}
+
+#[test]
+fn a_dwarf_seen_leaves_what_it_would_pay_more_for_caught() {
+    // The second's goblet lies by the first, who cares for no one; the
+    // second stands beside it. Caught for sure, it would pay the goblet's
+    // worth and the fine, dearer to it than the goblet: it leaves it
+    // (D-300). Before, the fine of a cheap thing came to nothing, and
+    // what it paid back its owner was not weighed at all.
+    // Thieves are seldom convicted, but one seen is caught for sure.
+    let scene = Scene::new("theft")
+        .theft_goblet((16, 12))
+        .theft_seldom_convicted()
+        .theft_care(0);
+    let near = scene.line("dwarf-1").to_string();
+    let moved = near.replacen("at: (28, 12)", "at: (17, 13)", 1);
+    let seen = Scene(scene.0.replacen(&near, &moved, 1));
+    let world = seen.play(300);
+    let link = value(&world, "Attached", seen.slot("goblet")).unwrap();
+    assert_ne!(link[0], seen.slot("backpack-0"));
+    assert_eq!(justice(&world).0, 10);
 }

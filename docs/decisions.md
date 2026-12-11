@@ -7152,6 +7152,33 @@ simulated.
   (A/B: the miner gathers the colony's stone). What another owns lies
   till its owner, or a hauler for it, takes it up.
 
+### D-300 A thief steals only for a gain; what it has counts wherever it keeps it
+
+- **Date:** 2026-12-11
+- **Decision:** A dwarf weighs a theft by what it would pay if caught:
+  the thing's worth to its owner and the fine on it, together, as
+  likely as it is to be caught. It steals only when the thing is worth
+  more to it than that, in coins; the gain is what the theft adds to its
+  score, less its conscience. Weighing the gain by its `thrift` too made
+  a rich dwarf's every theft outscore all else, and was left out. Besides:
+  how many of a kind a dwarf has counts what it owns kept elsewhere, in
+  its chest or set down, as well as what it carries, when it values one
+  more, to keep, buy, sell or take.
+- **Why:** In iteration 61, Bjarki, a newcomer scribe with no work,
+  made 13 of the 14 thefts between the 162,000th and the 171,000th
+  tick, mostly joiner's mallets, worth a coin each, with four others
+  watching. The fine on a thing worth a coin, a ninth of it, came to
+  nothing in whole coins (`price * fine / 1000`), and what a thief pays
+  back its victim was not weighed at all; with no cost, a theft scored
+  as work. And each mallet it stowed in its chest left it holding none,
+  as it counted only what it carried.
+- **Consequence:** `scenes::theft::a_dwarf_seen_leaves_what_it_would_pay_more_for_caught`
+  (A/B: it takes the goblet). A thing of no use to the thief is worth
+  half its price to it, to sell, so it is stolen only where thieves
+  are seldom convicted: the two theft scenes that steal now start with
+  one theft in ten convicted. While the judge convicts most thieves,
+  hardly any dwarf steals; once thefts go unpunished, they pay again.
+
 ## Open questions
 
 - **The license** (D-33).
