@@ -885,6 +885,19 @@ fn map(look: &Look, args: &[&str]) -> String {
             }
         }
     }
+    // A workshop's bay, three by three about it, under what lies there
+    // (D-292).
+    let bays: Vec<(i32, i32)> = look
+        .column("Workshop")
+        .into_iter()
+        .filter_map(|(slot, _)| look.tile(slot).filter(|&(_, _, tz)| tz == z))
+        .flat_map(|(x, y, _)| (-1..=1).flat_map(move |dy| (-1..=1).map(move |dx| (x + dx, y + dy))))
+        .collect();
+    for at in bays {
+        if grid.get(&at) == Some(&'.') {
+            grid.insert(at, 'w');
+        }
+    }
     let mut put = |slot: u32, ch: char| {
         if let Some((x, y, _)) = look.tile(slot).filter(|&(_, _, tz)| tz == z) {
             grid.insert((x, y), ch);
@@ -952,7 +965,7 @@ fn map(look: &Look, args: &[&str]) -> String {
         }
         out.push('\n');
     }
-    out.push_str("# rock $ ore . floor * thing + plan mark S supply T tree b bed ~ pool , puddle = stair W workshop % wall D door C coffer\n");
+    out.push_str("# rock $ ore . floor * thing + plan mark S supply T tree b bed ~ pool , puddle = stair W workshop w its bay % wall D door C coffer\n");
     out.push_str(&legend.join(" "));
     out.push('\n');
     out

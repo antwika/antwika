@@ -403,8 +403,10 @@ fn a_dwarf_roasts_a_mushroom_it_carries_at_the_hearth_while_its_store_has_room()
             work_count(&world, "mushroom").0,
         )
     };
-    // A: an empty store: it roasts the mushroom, which keeps.
-    assert_eq!(roasted(&scene), (2, 0));
+    // A: an empty store: it roasts the mushroom, which keeps: one roast
+    // of one mushroom. (Two before workshops were walked through, D-292,
+    // which changed where the dwarf stands and digs.)
+    assert_eq!(roasted(&scene), (1, 0));
     // B: six roasts stored, the most the hearth keeps: the mushroom stays
     // in its pack.
     let full = (0..6).fold(scene.clone(), |scene, i| {
@@ -447,7 +449,9 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     };
     // A: it gathers the gems it digs and cuts them, digging the more
     // slowly once its pick wears through (D-142).
-    assert_eq!(cut(&scene), ((0, 0), 1));
+    // (One before workshops were walked through, D-292, which changed
+    // where the dwarf stands and digs.)
+    assert_eq!(cut(&scene), ((0, 0), 2));
     // B: the bench a forge: the gems lie where they turned up.
     let forge = scene
         .clone()
@@ -656,7 +660,7 @@ fn nobody_goes_down_for_a_load_where_no_stair_leads() {
             .work_level(0, 1, true)
             .work_dig(1, move |(x, y)| y == 13 && pocket.contains(&x))
             .work_add(&format!(
-                r#"(id: "stone-below", at: (29, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#,
+                r#"(id: "stone-below", at: (31, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#,
                 kind_number("stone")
             ))
             .work_stair((18, 13))
@@ -666,8 +670,8 @@ fn nobody_goes_down_for_a_load_where_no_stair_leads() {
         let held = |world: &World| values(world, "Errand").iter().any(|(_, it)| it[1] == stone);
         scene.play_until(1500, held).1
     };
-    assert!(!goes(scene(28..=29)), "walled off");
-    assert!(goes(scene(18..=29)), "down a corridor");
+    assert!(!goes(scene(30..=31)), "walled off");
+    assert!(goes(scene(18..=31)), "down a corridor");
 }
 
 #[test]

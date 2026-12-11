@@ -1,7 +1,15 @@
-# The workshops in the oblique perspective (D-243), 32 pixels, each
-# showing its top, lit, and its front, a step darker; left edges catch the
-# light, right edges and the short cast shadow (translucent ink, toward the
-# bottom right) do not, as the furniture's.
+# The workshops in the oblique perspective (D-243), each a picture of 3 by
+# 3 cells, 96 pixels a side (`span: 3 3`): a workshop is walk-through, all
+# nine of its tiles floor, its worker standing at the middle one. So each
+# picture is a small working area: a faint worked floor under all of it
+# (flagstones or planks, translucent, so that it sits on grass and on the
+# caves' floor alike), the main machine at the back, larger than a dwarf,
+# and a few props about it, the middle cell's lower half and the outer
+# edge left mostly floor. Each thing shows its top, lit, and its front, a
+# step darker; left edges catch the light, right edges and the short cast
+# shadow (translucent ink, toward the bottom right) do not, as the
+# furniture's. The compiler cuts each picture into its cells' tiles,
+# `forge.0` to `forge.8`, across then down (scripts/art/README.md).
 #
 # `workshop-{shape}` is the shape of every workshop whose look in
 # data/content/workshops.ron names it (looks.txt): drawn in the stand-in
@@ -9,36 +17,59 @@
 # worked: the glow of a furnace's mouth, the cloth on a loom, a vat's
 # liquor, the sheets in a press), swapped for ramps derived from the
 # look's two colours. Parts that are always one material keep their own
-# ramp: iron hoops and screws, a cook's iron pot. The still, the
-# jeweller's bench and the drafting table are drawn by name, each the
-# only one of its shape.
+# ramp: iron hoops and tools, wood, coal, sacks of linen. The forge, the
+# anvil, the mason's bench, the hearth, the still, the jeweller's bench
+# and the drafting table are drawn by name, each the only one of its shape.
 #
 # Laid out by a throwaway script, then the sheet is the source.
 #
 # The index of workshops.png, cells of 32 pixels (scripts/art/README.md):
-# a sprite is its name and its cell's column and row, if it has
+# a sprite is its name and its top left cell's column and row, if it has
 # pixels of its own, then its fields, indented.
 size: 32
 
 workshop-furnace 0 0
+  span: 3 3
   tags: layer
-workshop-wheel 1 0
+workshop-wheel 3 0
+  span: 3 3
   tags: layer
-workshop-workbench 2 0
+workshop-workbench 6 0
+  span: 3 3
   tags: layer
-workshop-loom 3 0
+workshop-loom 9 0
+  span: 3 3
   tags: layer
-workshop-vat 4 0
+workshop-vat 12 0
+  span: 3 3
   tags: layer
-workshop-stove 5 0
+workshop-stove 15 0
+  span: 3 3
   tags: layer
-workshop-millstone 6 0
+workshop-millstone 18 0
+  span: 3 3
   tags: layer
-workshop-press 7 0
+workshop-press 21 0
+  span: 3 3
   tags: layer
-still 0 1
+forge 0 3
+  span: 3 3
   tags: furniture
-jeweller-bench 1 1
+anvil 3 3
+  span: 3 3
   tags: furniture
-drafting-table 2 1
+mason-bench 6 3
+  span: 3 3
+  tags: furniture
+hearth 9 3
+  span: 3 3
+  tags: furniture
+still 12 3
+  span: 3 3
+  tags: furniture
+jeweller-bench 15 3
+  span: 3 3
+  tags: furniture
+drafting-table 18 3
+  span: 3 3
   tags: furniture

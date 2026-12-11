@@ -152,9 +152,9 @@
         (component: "Tree", field: "stage", values: ["tree-sapling", "tree-young", "tree"]),
         // Stairs down to the level below (D-116).
         (component: "Stair", field: "", on: "stairs-down"),
-        // The workshops (D-115, D-120, D-121, D-125): forge, anvil,
-        // mason's bench, hearth, still, jeweller's bench, drafting table.
-        (component: "Workshop", field: "number", values: ["forge", "anvil", "mason-bench", "hearth", "still", "jeweller-bench", "drafting-table", "smelter", "kiln", "potters-wheel", "glass-furnace", "sculptors-block", "carpenters-bench", "spinning-wheel", "loom", "dye-vat", "tailors-table", "kitchen", "brewery", "millstone", "apothecary", "toolmakers-bench", "goldsmiths-bench", "tannery", "paper-press", "scriptorium", "mint"]),
+        // The workshops (D-115, D-120, D-121, D-125), each a picture three
+        // by three about its middle, walked through (D-292).
+        (component: "Workshop", field: "number", values: ["forge", "anvil", "mason-bench", "hearth", "still", "jeweller-bench", "drafting-table", "smelter", "kiln", "potters-wheel", "glass-furnace", "sculptors-block", "carpenters-bench", "spinning-wheel", "loom", "dye-vat", "tailors-table", "kitchen", "brewery", "millstone", "apothecary", "toolmakers-bench", "goldsmiths-bench", "tannery", "paper-press", "scriptorium", "mint"], size: Some((3, 3)), pieces: true),
         (component: "Market", field: "", on: "market"),
         // The plan's marks (D-125, D-128): rock to dig, a bed's place, a
         // workshop's site, a stockpile, a well's place, a door's place, a
@@ -239,7 +239,7 @@
                 (title: "Where", rows: Holder),
                 (title: "Inside", rows: Inside),
             ]),
-            (select: ["Workshop"], sections: [(title: "Store", rows: Inside)]),
+            (select: ["Workshop"], span: 1, sections: [(title: "Store", rows: Inside)]),
             (select: ["Pool"], brief: [(label: "water", component: "Water", fields: [(field: "amount", then: "/"), (field: "most")])], sections: [
                 (title: "Pool", rows: Fields([(label: "water", component: "Water", fields: [(field: "amount", then: "/"), (field: "most")])])),
             ]),

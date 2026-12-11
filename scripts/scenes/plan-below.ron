@@ -1,13 +1,15 @@
-// An architect in a small hall with its bed, by the mason's bench and
+// An architect in a hall with its bed, by the mason's bench and
 // the drafting table, no ore in reach, over a level of rock.
 (
-    about: "An architect in a small hall with its bed, by the mason's bench and the drafting table, no ore in reach, over a level of rock.",
+    about: "An architect in a hall with its bed, by the mason's bench and the drafting table, no ore in reach, over a level of rock.",
     map: [
-        "#########",
-        "#WW.d..b#",
-        "#.......#",
-        "#.......#",
-        "#########",
+        "###############",
+        "#............b#",
+        "#.W..W..d.....#",
+        "#.............#",
+        "#.............#",
+        "#.............#",
+        "###############",
     ],
     dwarves: [(role: "architect")],
     workshops: [2, 6],

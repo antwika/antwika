@@ -107,12 +107,12 @@ fn food_a_dwarf_relishes_cheers_it_and_food_it_loathes_sours_it() {
         value(&scene.play(30), "Mood", scene.slot("dwarf-0")).unwrap()[0] as i32
     };
     // A: plain: what a roast cheers, less what the hunger before it cost.
-    assert_eq!(mood(&[]), 31);
+    assert_eq!(mood(&[]), 32);
     // B: relished: 150 more.
-    assert_eq!(mood(&[("fare", roast)]), 181);
+    assert_eq!(mood(&[("fare", roast)]), 182);
     // C: loathed: eaten all the same, with nothing else to eat, and 150
     // less, the mood drifting the less back for being lower.
-    assert_eq!(mood(&[("loathes", roast)]), -113);
+    assert_eq!(mood(&[("loathes", roast)]), -114);
 }
 
 #[test]

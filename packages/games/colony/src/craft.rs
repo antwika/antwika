@@ -760,6 +760,8 @@ impl CpuKernel for Craft {
                             (CraftWrites::attached, Attached::default().to_words()),
                         ]
                     } else {
+                        // Three by three, and walked through: its worker
+                        // stands at its middle, its site (D-292).
                         vec![
                             (
                                 CraftWrites::workshop,
@@ -769,7 +771,6 @@ impl CpuKernel for Craft {
                                 CraftWrites::container,
                                 Container { capacity: 100 }.to_words(),
                             ),
-                            (CraftWrites::solid, Solid::default().to_words()),
                         ]
                     };
                     let at = [

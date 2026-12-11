@@ -528,6 +528,13 @@ impl<'a> Reader<'a> {
             .map(|sheet| (&sheet.sections[..], &sheet.brief[..]))
     }
 
+    /// How many tiles each way round its place `slot` is found (D-292).
+    fn span(&self, slot: u32) -> i32 {
+        self.sheet_rank(slot)
+            .and_then(|rank| self.inspect.sheets.get(rank.checked_sub(1)?))
+            .map_or(0, |sheet| i32::try_from(sheet.span).unwrap_or(0))
+    }
+
     /// Which sheet selects `slot`: the first 0, the others in turn.
     fn sheet_rank(&self, slot: u32) -> Option<usize> {
         if self.has_any(slot, &self.inspect.select) {
@@ -569,6 +576,13 @@ pub fn sheet(
         lines.extend(found);
     }
     Some(lines)
+}
+
+/// How many tiles each way round its place `entity` covers, as its sheet
+/// says (D-292).
+#[must_use]
+pub fn span_of(world: &World, inspect: &Inspect, entity: Entity) -> i32 {
+    Reader::new(world, inspect).span(entity.slot)
 }
 
 /// Where `entity` is headed, as the appearance's aim reads it: its tile
@@ -640,20 +654,25 @@ pub fn pick_all(
     let Some(set) = world.component_id(position).and_then(|id| world.set(id)) else {
         return Vec::new();
     };
-    let mut found: Vec<(usize, u32)> = set
+    // What is on the tile first, then what spans it (D-292).
+    let mut found: Vec<(bool, usize, u32)> = set
         .slots()
         .iter()
         .copied()
         .filter_map(|slot| {
             let at = |field| reader.word(position, slot, field).map(u32::cast_signed);
-            let here = (at("x")?, at("y")?) == tile && at("z").unwrap_or(0) == level;
-            here.then(|| Some((reader.sheet_rank(slot)?, slot)))?
+            let (x, y) = (at("x")?, at("y")?);
+            let span = reader.span(slot);
+            let here = (x - tile.0).abs() <= span
+                && (y - tile.1).abs() <= span
+                && at("z").unwrap_or(0) == level;
+            here.then(|| Some(((x, y) != tile, reader.sheet_rank(slot)?, slot)))?
         })
         .collect();
     found.sort_unstable();
     found
         .into_iter()
-        .map(|(_, slot)| reader.entity(slot))
+        .map(|(_, _, slot)| reader.entity(slot))
         .collect()
 }
 

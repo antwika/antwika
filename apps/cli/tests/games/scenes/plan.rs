@@ -76,7 +76,7 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
     // it, and a bedroom for itself (D-168); the gold it strikes the
     // colony's, it crafts to sell between, and it sees to the stone each
     // tile leaves (D-193).
-    assert_eq!(planned(&scene), (true, (2, 5)));
+    assert_eq!(planned(&scene), (true, (2, 4)));
     // B: a miner: no plan; it digs the rock nearest, and not to the ore.
     let miner = scene.clone().with(
         "dwarf-0",
@@ -84,7 +84,7 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
         "held",
         &format!("Int({})", 1 << word("roles", "miner")),
     );
-    assert_eq!(planned(&miner), (false, (2, 11)));
+    assert_eq!(planned(&miner), (false, (2, 10)));
 }
 
 #[test]
@@ -319,6 +319,8 @@ fn a_full_stockpile_is_given_nine_tiles_more() {
             .filter(|(_, mark)| mark[0] == 3)
             .count()
     };
-    assert_eq!(piles((17, 11)), 10, "full: nine more");
+    // Six, of the nine it would: the rest of the hall is the workshops'
+    // bays (D-292).
+    assert_eq!(piles((17, 11)), 7, "full: six more");
     assert_eq!(piles((19, 13)), 1, "the clay on the ore: not full");
 }

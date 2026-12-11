@@ -36,6 +36,11 @@ struct Rule {
     on: u16,
     values: Vec<u16>,
     size: (u32, u32),
+    /// Of one picture its size over, centred on its tile (D-292): each of
+    /// its tiles by its pieces, row by row; and how far its corner is up
+    /// and left of its tile.
+    pieces: BTreeMap<u16, Vec<u16>>,
+    shift: (i64, i64),
     /// Drawn by its neighbours (D-241): its tiles by mask and variant,
     /// and the period of its variants.
     joined: Option<(Vec<u16>, usize)>,
@@ -284,18 +289,36 @@ impl Scene {
                         .get(&rule.group)
                         .ok_or_else(|| SceneError::UnknownGroup(rule.group.clone()))?
                 };
+                let size = rule.size.unwrap_or((1, 1));
+                // A picture in pieces is named by its first (D-292).
+                let mut pieces = BTreeMap::new();
+                let mut drawn_as = |tileset: &Tileset, name: &str| {
+                    if !rule.pieces {
+                        return tile(tileset, name);
+                    }
+                    let all = (0..size.0 * size.1)
+                        .map(|piece| tile(tileset, &format!("{name}.{piece}")))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    pieces.insert(all[0], all.clone());
+                    Ok(all[0])
+                };
                 let values = names
                     .iter()
-                    .map(|name| tile(tileset, name))
+                    .map(|name| drawn_as(tileset, name))
                     .collect::<Result<Vec<_>, _>>()?;
                 let (off, on) = match values.first() {
                     Some(&first) => (first, first),
                     // A marker is always on.
                     None if field.is_none() => {
-                        let on = tile(tileset, &rule.on)?;
+                        let on = drawn_as(tileset, &rule.on)?;
                         (on, on)
                     }
-                    None => (tile(tileset, &rule.off)?, tile(tileset, &rule.on)?),
+                    None => (drawn_as(tileset, &rule.off)?, drawn_as(tileset, &rule.on)?),
+                };
+                let shift = if rule.pieces {
+                    (-i64::from(size.0 / 2), -i64::from(size.1 / 2))
+                } else {
+                    (0, 0)
                 };
                 let period = usize::try_from(rule.period.max(1)).unwrap_or(1);
                 let joined = if rule.autotile {
@@ -347,7 +370,9 @@ impl Scene {
                     off,
                     on,
                     values,
-                    size: rule.size.unwrap_or((1, 1)),
+                    size,
+                    pieces,
+                    shift,
                     joined,
                     without,
                     over,
@@ -441,9 +466,12 @@ impl Scene {
             .iter()
             .map(|&(_, rule, at): &(u32, usize, (i32, i32))| {
                 let (w, h) = rules[rule].size;
+                let (sx, sy) = rules[rule].shift;
                 (
-                    at.0.saturating_add_unsigned(w.saturating_sub(1)),
-                    at.1.saturating_add_unsigned(h.saturating_sub(1)),
+                    at.0.saturating_add_unsigned(w.saturating_sub(1))
+                        .saturating_add(i32::try_from(sx).unwrap_or(0)),
+                    at.1.saturating_add_unsigned(h.saturating_sub(1))
+                        .saturating_add(i32::try_from(sy).unwrap_or(0)),
                 )
             });
         let bounds = appearance.bounds.map_or_else(
@@ -758,10 +786,11 @@ impl Scene {
                 needed(index).then(|| {
                     let mut set = vec![false; tiles];
                     let (w, h) = self.rules[index].size;
+                    let (sx, sy) = self.rules[index].shift;
                     for &(_, _, at) in drawn.iter().filter(|&&(rule, _, _)| rule == index) {
                         let (left, top) = (
-                            i64::from(at[x_offset].cast_signed()),
-                            i64::from(at[y_offset].cast_signed()),
+                            i64::from(at[x_offset].cast_signed()) + sx,
+                            i64::from(at[y_offset].cast_signed()) + sy,
                         );
                         for y in top..top + i64::from(h) {
                             for x in left..left + i64::from(w) {
@@ -800,9 +829,18 @@ impl Scene {
             let moving = from != to || dx != 0 || dy != 0;
             let tile = self.facing(rule, tile, from, to);
             let (w, h) = self.rules[rule].size;
-            for y in top..top + i64::from(h) {
-                for x in left..left + i64::from(w) {
+            // A picture in pieces from its corner, up and left of its tile
+            // (D-292).
+            let (sx, sy) = self.rules[rule].shift;
+            let pieces = self.rules[rule].pieces.get(&tile);
+            for y in top + sy..top + sy + i64::from(h) {
+                for x in left + sx..left + sx + i64::from(w) {
                     if let Some((column, row, cell)) = cell_of(x, y) {
+                        let piece = (y - top - sy) * i64::from(w) + (x - left - sx);
+                        let tile = pieces
+                            .and_then(|pieces| pieces.get(usize::try_from(piece).ok()?))
+                            .copied()
+                            .unwrap_or(tile);
                         let tile = match (&self.rules[rule].joined, &covered[rule]) {
                             (Some((tiles, period)), Some(set)) => {
                                 self.by_neighbours(tiles, set, *period, (column, row))
@@ -1226,6 +1264,7 @@ mod tests {
             values: Vec::new(),
             group: String::new(),
             size,
+            pieces: false,
             autotile: false,
             period: 0,
             without: Vec::new(),
@@ -1333,6 +1372,7 @@ mod tests {
             values: Vec::new(),
             group: String::new(),
             size: None,
+            pieces: false,
             autotile: false,
             period: 0,
             without: Vec::new(),
@@ -1420,6 +1460,7 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                pieces: false,
                 autotile: true,
                 period: 0,
                 without: Vec::new(),
@@ -1501,6 +1542,80 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_in_pieces_is_drawn_round_its_tile() {
+        // D-292: a rule of three by three in pieces draws `w.0` … `w.8`
+        // from the tile up and left of its entity's, row by row.
+        let mut tiles = String::from(r#"(name: "empty", color: (0, 0, 0, 0)),"#);
+        for piece in 0..9 {
+            tiles.push_str(&format!(r#"(name: "w.{piece}", color: (0, 0, 0, 0)),"#));
+        }
+        let tileset = parse_tileset(&format!(
+            "(tile_size: 16, columns: 16, image: \"x.png\", tiles: [{tiles}])"
+        ))
+        .unwrap();
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Shop", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, shop) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Shop").unwrap(),
+        );
+        world
+            .spawn(vec![(pos, vec![2, 2]), (shop, vec![])])
+            .unwrap();
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Shop".into(),
+                field: String::new(),
+                off: "w".into(),
+                on: "w".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: Some((3, 3)),
+                pieces: true,
+                autotile: false,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
+            }],
+            terrain: Vec::new(),
+            floor: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 5, 5)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset).unwrap();
+        scene.update(&world);
+        let drawn = |x: usize, y: usize| crate::index(scene.layers()[0][y * 5 + x]);
+        for piece in 0..9 {
+            let (x, y) = (1 + piece % 3, 1 + piece / 3);
+            assert_eq!(drawn(x, y), tileset.index(&format!("w.{piece}")).unwrap());
+        }
+        assert_eq!(drawn(0, 0), 0);
+        assert_eq!(drawn(4, 4), 0);
+        // Without its pieces, a picture cannot be drawn.
+        let unpieced = Appearance {
+            tiles: vec![TileRule {
+                off: "v".into(),
+                on: "v".into(),
+                ..appearance.tiles[0].clone()
+            }],
+            ..appearance
+        };
+        assert!(Scene::new(&world, &unpieced, &tileset).is_err());
+    }
+
+    #[test]
     fn things_between_tiles_or_moving_are_sprites_drawn_between() {
         let mut world = World::new(
             vec![
@@ -1541,6 +1656,7 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                pieces: false,
                 autotile: false,
                 period: 0,
                 without: Vec::new(),
@@ -1630,6 +1746,7 @@ mod tests {
             values: Vec::new(),
             group: String::new(),
             size: None,
+            pieces: false,
             autotile: false,
             period: 0,
             without: Vec::new(),
@@ -1734,6 +1851,7 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                pieces: false,
                 autotile: false,
                 period: 0,
                 without: Vec::new(),
@@ -1822,6 +1940,7 @@ mod tests {
                 values: Vec::new(),
                 group: String::new(),
                 size: None,
+                pieces: false,
                 autotile: false,
                 period: 0,
                 without: Vec::new(),

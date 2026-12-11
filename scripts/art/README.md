@@ -26,9 +26,10 @@ packages/games/colony/data/art/
   grass.png/.txt     grass on the surface (32 px)
   pits.png/.txt      a hole, stairs down, a puddle (32 px)
   dwarf.png/.txt     the dwarf's parts and its poses (32 px)
-  furniture.png/.txt bed, forge, hearth, anvil, mason's bench, ... (32 px)
-  workshops.png/.txt the workshops' shapes, and the still, the jeweller's
-                     bench and the drafting table (32 px)
+  furniture.png/.txt bed, table, barrel, chest (32 px)
+  workshops.png/.txt the workshops' shapes, and the forge, the anvil, the
+                     mason's bench, the hearth, the still, the jeweller's
+                     bench and the drafting table (3 by 3 cells of 32 px)
   folk.png/.txt      the trader, its stall and the goat (32 px)
   trees.png/.txt     a sapling, a young tree and a tree (32 px)
   interface.png/.txt faces, speech bubbles, a heart and the plan's marks
@@ -109,6 +110,7 @@ its name:
 | `from: A B[x=y]` | layers drawn under the cell's pixels, bottom first; each can swap ramps of its own, `B[x=y,z=w]` |
 | `swap: a=b ...` | every pixel of a step of ramp `a`, in the cell and the layers, takes ramp `b`'s; the step moves to the same place along `b` if the two differ in length, and the pixel keeps its opacity. `b` may be `#rrggbb`, the ramp the palette's `derive:` makes of that colour. A swap to a ramp that is swapped in turn follows on, so a layer's `[stone=main]` and its sprite's `main=#c87846` draw the stone in the derived ramp |
 | `sides: s=A n=B ...` | a tile for every set of these sides, `NAME-{sides}` in "nesw" order: the sprite with the layer of each of those sides over it, in the order given (see "Ground by its neighbours") |
+| `span: C R` | the sprite's picture is `C` cells across and `R` down, its cell the top left one; the compiler cuts it into a tile for each cell, `NAME.0`, `NAME.1`, ... across then down (a workshop of 3 by 3 is `forge.0` to `forge.8`, `forge.4` its middle). Its layers span as it does; a sprite of layers alone, as a look, spans as its first layer |
 | `old: NAME` | the live atlas tile it replaces, for the before/after sheet (default: its own name; `none` to leave it out) |
 
 The loader fails a sheet that is not a whole number of cells, a cell
@@ -140,8 +142,8 @@ content files to read; a sprite drawn by the kind's own name wins over
 its look, as the 16 things approved with the style do. A line `from FILE
 as PATTERN` draws that file's looks by the sprite PATTERN names instead:
 the workshops (`data/content/workshops.ron`) are drawn by
-`workshop-{shape}` of `workshops.png`, whole at 32 pixels, in the
-same stand-in ramps, so that a workshop's shape and a thing's of the same
+`workshop-{shape}` of `workshops.png`, a picture of 3 by 3 cells cut
+into nine tiles (`smelter.0` to `smelter.8`), in the same stand-in ramps, so that a workshop's shape and a thing's of the same
 name (`wheel`, `stove`) differ (D-243). So a new kind
 needs only a look, and a new shape one sprite, `look-{shape}`, in the
 stand-in ramps. The palette's `derive:` line says how a ramp is made of a
@@ -164,9 +166,10 @@ top and glint in its accent. Each shape shows its top, lit from the top
 left, a front a step or two darker below it, an ink outline, and a short
 contact shadow to the bottom right.
 
-**Sizes.** Tiles of 32 (dwarves, furniture, workshops, ground, the
-interface) are drawn whole. Tiles of 16 (things, the font) sit in the
-middle of a 32 tile, as the colony draws its things (D-148).
+**Sizes.** Tiles of 32 (dwarves, furniture, ground, the interface) are
+drawn whole. Tiles of 16 (things, the font) sit in the middle of a 32
+tile, as the colony draws its things (D-148). A workshop is 3 by 3 tiles
+(`span: 3 3`), drawn as one picture of 96 pixels and cut into nine.
 
 **The interface** (D-243) is flat, not oblique, so that it reads at a
 glance, but in the palette's colours and outlined in ink: a face in the
@@ -208,9 +211,16 @@ fits its 32 (or 16) tile, as the engine draws them.
   (D-147, the appearance's `period: 4`), so they join without a seam, and
   repeat only every 128 pixels, too far apart to read as a grid. The
   rock's slabs are of uneven size, some grainy, some cracked.
-- **Furniture** shows its top, lit, and its front, a step darker. The
-  forge's chimney is short and cropped by the tile's top. The bed is seen
-  from its foot, with a low headboard.
+- **Furniture** shows its top, lit, and its front, a step darker. The bed
+  is seen from its foot, with a low headboard.
+- **Workshops** are walk-through areas of 3 by 3 tiles, every tile floor,
+  the worker at the middle one: a faint worked floor under the whole
+  picture (flagstones or planks, translucent, so that it sits on grass
+  and on the caves' floor), the main machine at the back, larger than a
+  dwarf, and a few props beside it (the forge's coal heap, quench barrel
+  and tongs rack; the loom's yarn basket). The middle tile's lower half
+  and the outer edge are left mostly floor, so that the worker and the
+  next workshop read apart.
 - **Dwarves** show the helmet's crown, a short face and body, and stand on
   a shadow. Their poses face south; walking, a dwarf shows `dwarf-walk-n`,
   `-e` or `-w` by the way it walks (the appearance's `facing`, D-243). A
@@ -336,7 +346,9 @@ Any pixel editor that saves 8-bit RGBA PNG and loads a .gpl palette
    The names the inspector's labels quote are not tiles (D-243). A tile a
    rule names that no sprite draws fails `tileset.py`. A sprite in no
    rule is left out of the atlas, as are `barrel-standing`, `chest` and
-   `table`, kept for when placed things are drawn whole.
+   `table`, kept for when placed things are drawn whole. A name the
+   appearance gives that a sprite of several cells draws brings in its
+   cells' tiles, `NAME.0` and on (the workshops' `forge.0` to `forge.8`).
 
    **The atlas** is 32 tiles across, 1,024 pixels, and stores tiles drawn
    alike once (D-243): the floor-like families draw the same tile for

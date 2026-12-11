@@ -377,8 +377,9 @@ pub(crate) struct Survey {
     pub(crate) watered: BTreeSet<i32>,
     /// Every tile marked, of any kind.
     pub(crate) marked: BTreeSet<Spot>,
-    /// The workshops' sites not yet built (D-138).
-    pub(crate) sites: BTreeSet<Spot>,
+    /// The tiles of every workshop, built or a site: three by three about
+    /// its middle, left free of all else (D-292).
+    pub(crate) bays: BTreeSet<Spot>,
     /// The rock marked to dig.
     pub(crate) to_dig: usize,
     /// Where it lies (D-222).
@@ -501,15 +502,14 @@ impl Survey {
             && !self.solid.contains(&at)
     }
 
-    /// Rock inside the border not yet marked, nor beside a workshop's
-    /// site not yet built: dug past, a site could shut away whoever stood
-    /// beyond it once built (D-138).
+    /// Rock inside the border not yet marked. A workshop is walked
+    /// through, and shuts no one away (D-292), so rock beside its site is
+    /// dug as any other (D-138 no more).
     fn unmarked_rock(&self, at: Spot) -> bool {
         self.inner(at)
             && self.rock.contains(&at)
             && !self.marked.contains(&at)
             && !self.kept.contains(&at)
-            && !around(at).iter().any(|side| self.sites.contains(side))
     }
 
     /// Whether `at` is floor free for a bed or a site: no bed, stair,
@@ -524,6 +524,7 @@ impl Survey {
             && !self.marked.contains(&at)
             && !self.doors.contains(&at)
             && !self.kept.contains(&at)
+            && !self.bays.contains(&at)
     }
 
     /// The tiles of `anchor`'s level, nearest it first, then by row and
@@ -1192,26 +1193,20 @@ impl Survey {
             spot.map(|at| vec![(BED_MARK, 0, at)])
                 .or_else(|| self.room(anchor))
         };
-        // Against a wall, but open on two sides at least: never the end of
-        // a corridor, which digging on would shut away (D-138).
-        let walled = |at: Spot| {
-            around(at).into_iter().any(|side| self.rock.contains(&side))
-                && around(at)
-                    .into_iter()
-                    .filter(|&side| self.floor(side))
-                    .count()
-                    >= 2
-        };
-        // Of the places against a wall, where it cuts no way off, the one
-        // that spares the most walk (D-245).
+        // Of the middles of bays of free floor three by three, the one
+        // that spares the most walk (D-245, D-292); a room dug for one
+        // where there is none.
         let site = |number: u32| {
             let spot = self.busiest(
                 self.nearest(self.table)
                     .into_iter()
-                    .filter(|&at| self.free(at) && walled(at) && self.keeps_joined(at)),
+                    .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
             );
+            // A room is dug for one only while no rock is marked to dig:
+            // marked again at each look, rooms were heaped on rooms for a
+            // bay three by three while no miner dug the first (D-292).
             spot.map(|at| vec![(SITE_MARK, number, at)])
-                .or_else(|| self.room(self.table))
+                .or_else(|| (self.to_dig == 0).then(|| self.room(self.table)).flatten())
         };
         // A stockpile, the nine free tiles nearest the drafting table
         // (D-128).
@@ -1783,10 +1778,15 @@ impl CpuKernel for Planner {
                 kept: kept_rock,
                 short_of_rooms,
                 marked: kept.iter().map(|&&(_, _, at)| at).collect(),
-                sites: kept
-                    .iter()
-                    .filter(|(_, mark, _)| mark.kind == SITE_MARK)
-                    .map(|&&(_, _, at)| at)
+                bays: workshops
+                    .values()
+                    .map(|&(_, at)| at)
+                    .chain(
+                        kept.iter()
+                            .filter(|(_, mark, _)| mark.kind == SITE_MARK)
+                            .map(|&&(_, _, at)| at),
+                    )
+                    .flat_map(|middle| square(middle, 1))
                     .collect(),
                 to_dig: count(DIG_MARK),
                 digging: kept
@@ -1999,7 +1999,7 @@ mod tests {
             stalls: BTreeSet::new(),
             watered: BTreeSet::from([0]),
             marked: BTreeSet::new(),
-            sites: BTreeSet::new(),
+            bays: BTreeSet::new(),
             to_dig: 0,
             digging: BTreeSet::new(),
             miners: Vec::new(),
@@ -2722,21 +2722,28 @@ mod tests {
             matches!(&step, Step::Marks(marks) if marks.iter().all(|&(kind, ..)| kind == DIG_MARK)),
             "{step:?}"
         );
-        // A hall five by three, the table against its south wall: the
-        // site goes against the wall beside it, where the floor round it
-        // stays joined.
-        let hall: Vec<(i32, i32)> = (1..=3).flat_map(|y| (1..=5).map(move |x| (x, y))).collect();
+        // A hall seven by three, the table's bay at its west end: the
+        // site is the middle of the free bay three by three beside it, a
+        // workshop walked through (D-292).
+        let hall: Vec<(i32, i32)> = (1..=3).flat_map(|y| (1..=7).map(move |x| (x, y))).collect();
         let mut plan = survey(&hall, &[]);
         plan.to_build = Some(HEARTH);
-        plan.table = (3, 3, 0);
-        plan.solid.insert((3, 3, 0));
+        plan.table = (2, 2, 0);
+        plan.bays = square((2, 2, 0), 1).collect();
         assert_eq!(
             plan.next(),
-            Step::Marks(vec![(SITE_MARK, HEARTH, (2, 3, 0))])
+            Step::Marks(vec![(SITE_MARK, HEARTH, (5, 2, 0))])
         );
-        // Rock beside a site not yet built is never marked to dig.
-        plan.sites.insert((2, 3, 0));
-        assert!(!plan.unmarked_rock((2, 4, 0)));
-        assert!(plan.unmarked_rock((4, 4, 0)));
+        // With that bay taken too, no bay is left: a room is dug, rock
+        // beside a site as any other.
+        plan.bays.extend(square((5, 2, 0), 1));
+        let step = plan.next();
+        assert!(
+            matches!(&step, Step::Marks(marks) if marks.iter().all(|&(kind, ..)| kind == DIG_MARK)),
+            "{step:?}"
+        );
+        assert!(plan.unmarked_rock((5, 4, 0)));
+        // Nothing else goes in a bay.
+        assert!(!plan.free((5, 1, 0)));
     }
 }
