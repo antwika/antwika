@@ -5422,11 +5422,17 @@ fn mind<'a>(
                         joins || count(&inside) < Container::read(words).capacity
                     })
             };
-            // Food only once ripe (D-120).
+            // Food only once ripe (D-120). Nor another's: what another owns
+            // it takes only by choosing to steal it, weighed against the
+            // fine and its conscience (D-170), never in passing (D-299).
             let worth = |item: u32| {
                 catalogue.kind(item).is_some_and(|kind| {
                     (wanted(kind) || keep_to_mend.contains(&kind)) && room_for(kind)
                 }) && (!food(item) || ripe(item))
+                    && reading
+                        .owner
+                        .get(item)
+                        .is_none_or(|words| Owner::read(words).by.slot == slot)
             };
             // It gathers only what leaves it room to bear its pick, or
             // food, should it weaken (D-108); and a body weakened past

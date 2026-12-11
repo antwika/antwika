@@ -7137,6 +7137,21 @@ simulated.
   a stone it dug below; that variant now asks that it never goes up and
   no stair up is built, not where it stands at the end.
 
+### D-299 A miner gathers nothing of another's in passing
+
+- **Date:** 2026-12-11
+- **Decision:** A miner at work gathers what lies loose by it only when
+  no one owns it or it owns it itself. Another's thing, a dwarf's or
+  the colony's, it leaves lying: it takes it only by choosing to steal
+  it, weighing its worth against the fine and its conscience (D-170).
+- **Why:** Thefts rose to 54 in iteration 60. Miners gathered, as stone
+  and food to carry back, the hafts and mallets a carpenter had set down
+  by its bench, each a theft taken from its owner and, when seen, a
+  crime, with no weighing of fine or conscience at all.
+- **Consequence:** `scenes::work::a_miner_gathers_its_own_or_no_ones_but_never_anothers_in_passing`
+  (A/B: the miner gathers the colony's stone). What another owns lies
+  till its owner, or a hauler for it, takes it up.
+
 ## Open questions
 
 - **The license** (D-33).

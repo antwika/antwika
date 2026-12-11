@@ -2010,3 +2010,38 @@ fn of_two_hearths_a_dwarf_roasts_at_the_nearer() {
     assert_eq!(work_in(&world, "roast", scene.slot("workshop-3")), 1);
     assert_eq!(work_in(&world, "roast", scene.slot("far-hearth")), 0);
 }
+
+#[test]
+fn a_miner_gathers_its_own_or_no_ones_but_never_anothers_in_passing() {
+    // A stone lies by a miner at work: its own, or no one's, it gathers;
+    // another's it leaves lying, to be taken only by choosing to steal it
+    // (D-170, D-299). Before, miners gathered the hafts and mallets a
+    // carpenter had set down, a theft and often a crime each.
+    let rock: Vec<(i32, i32)> = (15..=20).flat_map(|x| [(x, 10), (x, 14)]).collect();
+    let gathered = |owner: Option<&str>| {
+        let scene = by_the_bench("stone", &rock);
+        let scene = match owner {
+            Some(owner) => {
+                let line = scene.line("load").to_string();
+                let owned = line.replacen(
+                    r#""Attached":"#,
+                    &format!(r#""Owner": {{"by": Signal(Entity("{owner}"))}}, "Attached":"#),
+                    1,
+                );
+                Scene(scene.0.replacen(&line, &owned, 1))
+            }
+            None => scene,
+        };
+        let load = scene.slot("load");
+        let (world, _) = scene.play_until(600, |world| {
+            value(world, "Attached", load).is_some_and(|link| link[2] != LOOSE)
+        });
+        (
+            value(&world, "Attached", load).is_some_and(|link| link[2] != LOOSE),
+            values(&world, "Polity")[0].1[8],
+        )
+    };
+    assert_eq!(gathered(None), (true, 0), "no one's");
+    assert_eq!(gathered(Some("dwarf-0")), (true, 0), "its own");
+    assert_eq!(gathered(Some("colony")), (false, 0), "another's");
+}
