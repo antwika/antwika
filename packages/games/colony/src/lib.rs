@@ -316,6 +316,10 @@ const WALL_MARK: u32 = 6;
 /// A supply's place (D-235): food, drink and casks of water stocked by
 /// the miners at work below, so that they need not climb for them.
 const SUPPLY_MARK: u32 = 7;
+/// A stair's place (D-276): another stair between a level and the one
+/// below, where the traffic would be spared more walk than its blocks'
+/// fetch takes; built by the opener.
+const STAIR_MARK: u32 = 8;
 /// How fast a drink or a fruit fills from the earth, a tick (D-153).
 const FILL_RATE: u32 = 10;
 const DRAFT_WORK: u32 = 60;

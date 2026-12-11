@@ -6,27 +6,26 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 35 (a way down beside marked rock)", `final`, D-269.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter35/final/`
-  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Iterations
-  19 on are in `iter19/` on beside it; 14 to 18 in
-  `/tmp/claude-1000/s/969177020556/scratchpad/iterations/`. The
-  scratchpad may be cleared; if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mood 749 / 385; 686 tiles,
-  deepest level 28; 23 workshops; 7 rooms; wages 67; 6 picks carried; 76
-  kinds made; 26 thefts.
+- **Run:** "Iteration 51 (a child is never the opener)", `final`, D-287.
+- **Since:** D-288 (iteration 53, not scored) changed the `Crafting`
+  schema, so the snapshots below no longer load: replay from tick 0.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/d7bfc427-bd04-586c-abb3-432d3cab59f8/scratchpad/iter51/final/`
+  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). Earlier
+  iterations' scratchpads may be cleared; if so, replay from tick 0.
+- **Score at two hours:** 8 alive, 0 dead; mean mood 816, lowest 435; 396 tiles, deepest level 16; 27 workshops, 7 rooms, 6 homes, 7 doors; 66 kinds made; 68 thefts, 67 convictions.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 
 ## Open problems (the scorecard's latest Next)
 
-1. The plan's `reached` counts marked rock as reached, the tasks'
-   `joined_regions` only floor: they can disagree about what a stair
-   leads to.
-2. A hole dug and never given its stair stays for good.
-3. A stair's end is not counted as a place to dig from (D-268).
-4. Thefts come and go; the dead still claim rock; haulers do not wait for
-   their helpers.
+1. Since D-276, fewer rooms, workshops and kinds made: the stairs'
+   blocks may starve them. One run; check first.
+2. The colony moving down (the owner's ask): workshops, stockpiles and
+   the coffer below, in steps.
+3. Furniture is set down where its maker stands, heaped on the
+   stockpile.
+4. The plan's `reached` and the tasks' `joined_regions` can disagree;
+   holes never given a stair stay.
 5. Older: no water cask has gone down, the carpenter's bench saws logs
    without end, bedrooms and the stockpile not placed by the maps.
 
@@ -60,6 +59,10 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **Mining elsewhere:** a miner with no rock on its level goes to marked
   rock the stairs lead to, or takes no mining (D-268); no way down is dug
   beside marked rock (D-269).
+- **Stairs by traffic:** the plan marks another stair where the crossings
+  between two levels would be spared more walk than its blocks' fetch;
+  the opener builds it while blocks can be had (D-276). A full stockpile
+  is given nine tiles more (D-275).
 - **Places:** a rule targets a place set (`data/minds/places.ron`);
   some sets `climb` (looked for wherever on another level the stairs
   lead, each a climb away: beds and water, D-224, D-249).

@@ -6590,6 +6590,302 @@ simulated.
   recipes that make things, not taking apart. A use the game's code
   gives a kind, as stone blocks for stairs, shows only where the data
   says it: in `builds.ron` and the workshops' `blocks`.
+### D-275 A full stockpile is given nine tiles more
+
+- **Date:** 2026-12-09
+- **Decision:** The plan marks another stockpile, the nine free tiles
+  nearest the drafting table (D-128), not only while there is none but
+  while the stockpile is full: a load lies loose, of a kind a recipe
+  takes and no built workshop's store does, no food, owned by nobody, on
+  no stockpile tile, and no stockpile tile is free for it, as each holds
+  one kind (`plan::piles_full`).
+- **Why:** The owner asked that a stockpile that fills be expanded, or a
+  new one marked. Before, the plan marked one stockpile and never more.
+- **Consequence:** `plan::tests::a_stockpile_is_full_when_a_load_it_takes_has_no_tile_free`
+  and `scenes::plan::a_full_stockpile_is_given_nine_tiles_more` (A/B: no
+  more tiles), on `carry-pair`, which gained a drafting table. In
+  iteration 35's run the stockpile was never full: two of its nine tiles
+  held stalks. Furniture made at the carpenter's bench piles up on the
+  stockpile tiles beside it, 20 to 30 things on a tile, set down where
+  its maker stands: open.
+
+### D-276 Another stair where the traffic needs one
+
+- **Date:** 2026-12-09
+- **Decision:**
+  - **Where.** The plan marks a stair's place (a new mark, `mark-stair`)
+    between a level and the one below when another stair would spare
+    the dwarves more walk than the fetch of its blocks from the mason's
+    bench takes, weighed as a workshop's site is (D-246): the crossings,
+    the steps on the ends of the stairs between the two levels now, each
+    spared the walk the new stair would save the traffic on those two
+    levels on the average. Its place is free floor the colony reaches on
+    both levels, one over the other, where opening it would part no
+    floor (D-255). One at a time, while the mason's store has a stair's
+    blocks; before the next workshop's site.
+  - **Built.** The opener, with nothing else of the plan's to open,
+    goes to its level, opens the floor there and builds the stair in it,
+    as it opens a way down; that is its work the while, before putting
+    its blocks back, but only while there are blocks for it to be had
+    (D-256). The mark is done once a stair stands there.
+  - **Weighed always.** The plan weighs the places whether it only looks
+    whether a step is wanted or takes it.
+- **Why:** The owner asked that dwarves dig more than one stair between
+  levels as their traffic needs.
+- **Consequence:** `plan::tests::heavy_traffic_far_from_the_only_stair_down_gets_another`
+  and `scenes::work::the_opener_builds_another_stair_where_the_plan_marks_one`
+  (A/B: each fails without its half). The first run without the two
+  last points lost Dorna and dug 477 tiles: a stair marked on level 3
+  held the opener from mining while no blocks could be had, and the plan,
+  only looking, wanted drafting for any place at all. With them: 8 alive,
+  730 tiles against 686, more stairs from the surface, but 3 rooms
+  against 7, the stair's blocks taken from the mason's store the rooms
+  wait on. Only where two levels' floors lie one over the other: a stair
+  needing a new passage dug to it is not weighed. The colony's first
+  minute goes otherwise, and the shell test of it now counts six dwarves.
+
+### D-277 A tool in a full pack is hung from the belt
+
+- **Date:** 2026-12-09
+- **Decision:** A dwarf with a hand free, its pack full, a tool in the
+  pack and room on its belt takes the tool out and hangs it from the
+  belt. It does so before the mining habit, whose hand waits empty for a
+  pick out of reach. A tool in hand that is not its pick goes to the belt
+  by the same habit. The sense `tool_to_belt` and the object `pack_tool`
+  say when, and which.
+- **Why:** In iteration 37's run, from the 27,000th tick on, two doors on
+  level 5 waited past the 162,000th while the mason's store held their
+  blocks. Masa, the only mason, also a weaver and a miller, had its pack
+  full: its waterskin, a joiner's mallet, tool handles, a dye paddle, a
+  stalk shuttle and a drop spindle. A builder fetches blocks only with
+  room for them in its pack (D-257), so no door was offered it, and it
+  hauled and helped carry. Its belt, which holds two, was empty: tools
+  went to the belt only from a hand (D-151). Putting away a tool of
+  another's trade would not have helped: a weaver and a miner each make
+  something at the carpenter's bench, so the mallet serves its trades.
+- **Consequence:**
+  `scenes::work::a_tool_in_a_full_pack_is_hung_from_the_belt` (A/B: the
+  mallet stays in the pack). A pack of tools has two places more before
+  it is full.
+
+### D-278 No work at a workshop shut in where none can stand
+
+- **Date:** 2026-12-10
+- **Decision:** A recipe is offered at a workshop only where a dwarf
+  coming up the stairs can walk to the workshop or a tile beside it on
+  the surface (`up_to`, D-184). One shut in on its four sides by other
+  workshops and rock is not worked at. While there is no stair, the
+  surface is taken to be one, as before.
+- **Why:** In iteration 38's run the plan said to open a way down from
+  the 55,500th tick, and none was dug until the 114,000th. The opener
+  then, Helvi, the only miner with room in its pack (D-257), was seen 45
+  looks in 60 "crafting (on the way)", standing still by the stockpile.
+  It was set for the jeweller's bench at (6, 23), which had the potter's
+  wheel to the north, the hearth to the west and rock to the east and
+  south. The walk system found no tile beside it to stop at and kept the
+  walker where it was, while `tasks` took every workshop on the surface
+  to be in reach.
+- **Consequence:**
+  `scenes::work::a_dwarf_crafts_at_no_workshop_shut_in_where_it_cannot_stand`
+  (A/B: the miner sets out to make its pick there), in a new scene,
+  `craft-shut`. Played on from that run's 81,000th tick, the way is dug
+  down from level 5 to 11 within 6,000 ticks. The shut-in workshop
+  stays, unworked; the plan still places workshops where one can shut in
+  another.
+
+### D-279 A thing that does not stack overfills no container
+
+- **Date:** 2026-12-10
+- **Decision:** What a dwarf makes and keeps goes into its pack only
+  with a place free there, or a stack of its kind to join, of a kind
+  that stacks. Otherwise, if it holds no energy nor water, it is set
+  down where the dwarf stands, its own still; else it goes to the
+  workshop's store, as before. And `grasp` lets a thing into a full
+  container only to join a stack of a kind that stacks.
+- **Why:** In iteration 40's run, at the 108,000th tick, Dorna's pack,
+  with room for six, held eight: hafts, a pan, shuttles and paddles it
+  had made went into its pack whether it was full or not. With its pack
+  over full, Dorna, a miner with no pick and two hafts to make one of,
+  had no room for the stones, and mined by hand. The `grasp` check was
+  tried first: alone it changed nothing in the run, which scored as
+  iteration 40 to the last figure, since the craft system puts what is
+  made in the pack itself. D-250 left the `grasp` case open.
+- **Consequence:**
+  `craft::tests::a_dwarf_with_its_pack_full_sets_down_what_it_keeps_where_it_stands`
+  (A/B: the thing goes into the full pack) and
+  `grasp::tests::a_thing_that_does_not_stack_goes_into_no_full_container_of_its_kind`
+  (A/B: the second thing goes in). Packs already over full stay so until
+  their owners take things out. Kept food and drink into a full pack
+  still go to the workshop's store.
+
+### D-280 How deep the colony went is looked at every ten ticks
+
+- **Date:** 2026-12-10
+- **Decision:** The viewer's score takes the deepest level any dwarf has
+  stood on from looks every ten ticks, as it already looks for mending
+  and slips, not once at the end of each `go`.
+- **Why:** In iteration 42, iteration 41's run played on from its
+  27,000th tick to the 54,000th read deepest level 5 in one step and 10
+  in steps of 3,000, with the same 302 tiles mined: a dwarf that went
+  down and came back between two looks was not counted. The scored runs
+  look every 9,000 ticks, so their depth was low by chance, and
+  iterations 38 to 41 read stalls in it that were partly not there.
+- **Consequence:** The scored depth no longer hangs on the steps a run
+  is played in. Runs before iteration 42 are not comparable with it on
+  depth. A snapshot keeps the deepest level seen, as before.
+
+### D-281 The opener keeps the tile it chose across a corner
+
+- **Date:** 2026-12-10
+- **Decision:** The tile the opener opens a way at, once chosen, is kept
+  while it stands on any of the eight tiles round it, as it was chosen
+  from. Before, a kept tile had to be beside it on one of four sides.
+- **Why:** In iteration 42's run the deepest level stayed 15 from the
+  81,000th tick to the end, the plan asking for a way to 16. Helvi, the
+  opener, stood in a pocket at (6, 9) on level 15 whose four sides were
+  rock, and chose to channel (5, 8), across a corner. The next tick the
+  tile was kept only if beside it, so it was dropped, and Helvi dug a
+  landing in the rock at (6, 8) instead (D-202); the tick after, it chose
+  (5, 8) again. Each change of tile began the digging anew (`dig` keeps
+  progress per tile), so its toil never passed one tick's 30.
+- **Consequence:**
+  `scenes::work::the_opener_keeps_to_a_way_down_across_a_corner` (A/B:
+  no stair is built). Played on from that run's 108,000th tick, the way
+  reaches level 18 by the 126,000th.
+
+### D-282 What a dwarf set down of its own counts as made
+
+- **Date:** 2026-12-10
+- **Decision:** Whether a dwarf has made enough of what it keeps counts,
+  besides what it carries and has put away in its own chests (D-189),
+  what of its own lies loose: what it set down, its pack full (D-279).
+- **Why:** In iteration 43's run 30 brass key blanks were made and
+  opened nothing. Helvi, a smith, with its pack full, made two keys,
+  which were set down by the anvil (D-279); not carried, they did not
+  count, and it made two more, six times in one spell of crafting. D-279
+  brought this on; before it, the same keys went into the full pack.
+- **Consequence:**
+  `scenes::chest::what_a_dwarf_set_down_of_its_own_counts_as_made`
+  (A/B: four hafts and picks made where two were had). A dwarf takes up
+  what it set down of its own when a recipe wants it, as before.
+
+### D-283 A tool of another's trade is put away
+
+- **Date:** 2026-12-10
+- **Decision:** A tool counts among the things of its own a dwarf has no
+  use for now, and puts away in a chest (D-167), when it is a tool of a
+  workshop whose trade is not a role the dwarf holds. A workshop's trade
+  is the role most of its recipes are; the carpenter's bench's is the
+  carpenter's, though a weaver and a miner each make something there.
+  A tool of a trade it holds is kept, as before.
+- **Why:** In iteration 45's run, at the 108,000th tick, three miners had
+  no pick, and each carried wooden hafts to make a stone pick of, and no
+  room in its pack for the two stones it takes. Their packs were full
+  of other trades' tools: drop spindles, stalk paddles, joiners'
+  mallets, potters' ribs, which were never put away, as no tool was.
+  Iteration 38 tried putting away a tool of no workshop where the dwarf
+  makes anything, and found it did not reach a weaver's mallet.
+- **Consequence:**
+  `scenes::chest::a_dwarf_puts_away_the_tool_of_a_trade_not_its_own`
+  (A/B: the miner keeps the mallet). A dwarf that takes up a trade later
+  makes or fetches its tools again.
+
+### D-284 One stack of what its own pick is made of is kept
+
+- **Date:** 2026-12-10
+- **Decision:** Of what a dwarf would make its own pick or stool of
+  (D-189), it keeps the first stack of each kind in its packs; another
+  of that kind, a thing of its own as the kind does not stack, it puts
+  away like anything it has no use for now.
+- **Why:** In iteration 46's run, at the 135,000th tick, Dorna, a miner
+  with no pick, carried three stacks of three tool handles and two hafts,
+  with its coins and waterskin: a full pack, with no room for the two
+  stones a stone pick takes besides its haft. Every stack of a pick's
+  makings was kept, however many there were.
+- **Consequence:**
+  `scenes::chest::a_pickless_dwarf_keeps_one_haft_and_puts_away_another`
+  (A/B: both are kept).
+
+### D-285 Every thing is worth a coin at least
+
+- **Date:** 2026-12-10
+- **Decision:** Every kind but the coin is worth one coin at least:
+  `scripts/worlds.py` gives a kind with no `worth` in its content a
+  worth of one. A dwarf sells none of what it keeps by it, as it never
+  puts it away (D-167): its pick, its waterskin, a pack or purse, food, a
+  key that opens something, a pastime, what it would wear; not from its
+  pack, nor from its hand at the stall.
+- **Why:** The owner's ask, after iteration 44 found the colony's thefts
+  nearly all of things worth 0 coins, whose fine, a share of their
+  worth, was 0. 239 of the 500 kinds had no worth. With the floor, a
+  miner at the stall sold its own pick and waterskin, worth a coin now,
+  as nothing it used in its work kept them from sale.
+- **Consequence:**
+  `scenes::trade::a_miner_by_the_stall_sells_not_its_own_pick` (A/B:
+  the pick goes into the till). A theft of anything is fined. The trader
+  buys and sells every kind; what it asks for a kind with no worth given
+  is two coins, not one. What a dwarf makes for itself costs it a coin
+  for each making with no worth given, and a room's worth counts a coin
+  for each such thing lying in it.
+
+### D-286 The plan asks for the stone blocks its marks wait on
+
+- **Date:** 2026-12-11
+- **Decision:** While a place the plan marks to build at (a workshop's
+  site, a bed, a well, a door, a wall) takes more stone blocks than the
+  mason's store holds, stone blocks count among what is asked for, as if
+  a dwarf had asked for them aloud. So what they are made of, stone
+  lying loose, is a load hauled to the mason's bench first (D-254).
+- **Why:** In iteration 48's run there was one room from the 9,000th
+  tick to the 198,000th, four doors waiting on level 5, and 0 to 4 stone
+  blocks in the mason's store all run, with no stone in it to cut. The
+  stone mined lay where it was dug, on levels 13 and 16, among nearer
+  loads that were hauled first.
+- **Consequence:**
+  `scenes::work::stone_for_the_blocks_a_mark_waits_on_is_hauled_first`
+  (A/B: the nearer plank goes first). While any such load waits,
+  haulers weigh only such loads (D-254). Played on from that run's
+  54,000th tick, 19 workshops by the 76,500th against the 90,000th; the
+  doors still wait, as the blocks go to workshops' sites first, and the
+  store keeps blocks back for the way down (iteration 49's notes).
+
+### D-287 A child is never the opener
+
+- **Date:** 2026-12-11
+- **Decision:** The colony's opener (D-257) is the first grown miner, or
+  architect, with room for a stair's blocks: never a child, who may not
+  mine.
+- **Why:** In iteration 50's run no tile was dug from the 63,000th tick
+  to the 99,000th, the plan asking for a way to level 17. Of its two
+  miners, Odelia was a child; had it held a lower slot than Dorna, as a
+  child born into the slot of a dwarf that died can, it would have been
+  the opener, and no way would have been opened.
+- **Consequence:**
+  `scenes::work::a_child_first_of_the_miners_leaves_the_way_to_a_grown_one`
+  (A/B: no way is opened). In that run the opener was Dorna, the only
+  grown miner, an architect and mason as well, who built on level 14
+  while the way waited; that is not changed (iterations 51 and 52's
+  notes). A goat, whose mind holds no role and so counts as a miner's,
+  can be the opener too when it comes first: not yet mended.
+
+### D-288 Work on a site is kept while its builder is away
+
+- **Date:** 2026-12-11
+- **Decision:** A builder's `Crafting` names the site it builds, `on`.
+  The work done there is kept while the builder is away from it, at its
+  needs or on the way back, as long as the site's mark is there; it
+  starts over when the builder takes up other work (felling, a recipe)
+  or builds at another site.
+- **Why:** Before, any tick a builder was not beside its site set its
+  progress back to nothing. In iteration 51's run Dorna, the only grown
+  miner and also the architect, was called away to drink or sleep about
+  every 80 ticks, while a bed takes 133 ticks of its work: it never
+  finished, and Dorna stayed at it while the way down waited (iteration
+  52's Next). A building half built stays half built; only work begun
+  on something else is lost, as a dwarf's hands are then elsewhere.
+- **Consequence:** The `Crafting` schema is at version 3, and snapshots
+  from before do not load. `scenes::work::a_builder_away_from_its_site_keeps_the_work_done_on_it`
+  (A/B: the work starts over).
 
 ## Open questions
 

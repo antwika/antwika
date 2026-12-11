@@ -1,0 +1,16 @@
+// A miner in a hall with a stair down, by a carpenter's bench shut in
+// by rock on its four sides (D-278).
+(
+    about: "A miner in a hall with a stair down, by a carpenter's bench shut in by rock.",
+    map: [
+        "#######",
+        "#d...##",
+        "#...#W#",
+        "#....##",
+        "#######",
+    ],
+    dwarves: [(role: "miner")],
+    workshops: [12],
+    catalogue: "all",
+    below: 1,
+)

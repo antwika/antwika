@@ -1594,6 +1594,8 @@ fn mind<'a>(
                         || inside.iter().any(|&item| catalogue.is(item, STONE_BLOCK))
                 })
         };
+        // Grown: the young may not mine, and a child the first of the
+        // miners held the way shut (D-287).
         let opener_of = |role: u32| {
             dwarves
                 .slots
@@ -1601,6 +1603,7 @@ fn mind<'a>(
                 .copied()
                 .filter(|&slot| !planning || trades::holds(role_of(slot), role))
                 .filter(|&slot| alive_now.lives(slot))
+                .filter(|&slot| reading.youth.get(slot).is_none())
                 .find(|&slot| stows_blocks(slot))
         };
         let opener = opener_of(roles::MINER).or_else(|| opener_of(roles::ARCHITECT));
@@ -2108,11 +2111,21 @@ fn mind<'a>(
         // (D-254); or else to the first that takes it, as any.
         // What is asked for: heard lately, or what a dwarf would trade for
         // now, which it says only now and then (D-266).
+        // And stone blocks, while a place the plan marks to build at waits
+        // on more of them than the mason's store holds (D-286): the plan
+        // asks for them as a dwarf would.
+        let blocks_awaited = workshops.get(&MASON).is_some_and(|&(store, _)| {
+            marks
+                .iter()
+                .filter(|(_, mark, _)| to_build_at(mark.kind))
+                .any(|(_, mark, _)| blocks_for(mark, &prints) > stored_of(store, STONE_BLOCK))
+        });
         let asked_for: BTreeSet<u32> = barter_of
             .values()
             .map(|barter| barter.want)
             .filter(|&want| want != 0)
             .chain(view.wanted_aloud.iter().copied())
+            .chain(blocks_awaited.then_some(STONE_BLOCK))
             .collect();
         let asked_store = |kind: u32| {
             worth_all
@@ -2744,6 +2757,19 @@ fn mind<'a>(
                     .min(crate::society::treasury::WHOLE)
             };
             // Blocks in its packs it is not building with (D-175).
+            // A tool in its full pack, with room on its belt to hang it
+            // from, to make room in the pack (D-277).
+            let is_tool = |item: u32| {
+                catalogue.digs(item).is_some()
+                    || catalogue
+                        .kind(item)
+                        .is_some_and(|kind| does(reading.tool, kind).is_some())
+            };
+            let pack_tool: Option<u32> = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .find(|&item| is_tool(item))
+                .filter(|_| belt_room && !pack_room);
             let pack_blocks: Option<u32> = packs
                 .iter()
                 .flat_map(|&pack| links.inside(pack))
@@ -3089,7 +3115,7 @@ fn mind<'a>(
             let useful: Vec<usize> = worth_all.0.union(&worth_mine.0).copied().collect();
             let wanted = |kind: u32| worth_all.1.contains(&kind) || worth_mine.1.contains(&kind);
             // What it carries of its own that it has no use for now, to put
-            // away (D-167): not its tool nor a tool at all, its purse, a
+            // away (D-167): not its tool nor a tool of its trade, its purse, a
             // pack, food, a key, its waterskin, a pastime, nor what it would wear; nor what
             // it would make its own pick or stool of (D-189), which it
             // would only make again once put away.
@@ -3099,6 +3125,30 @@ fn mind<'a>(
                 .flat_map(|&at| makings(&recipes[at]))
                 .map(|(kind, _)| kind)
                 .collect();
+            // A tool of another's trade: of a workshop most of whose
+            // recipes are a role it does not hold (D-283).
+            let others_tool = |kind: u32| {
+                tool_of(kind).is_some_and(|tool| {
+                    let mut roles: BTreeMap<u32, u32> = BTreeMap::new();
+                    for recipe in recipes.iter().filter(|recipe| recipe.at == tool.workshop) {
+                        let count = roles.entry(recipe.role).or_insert(0);
+                        *count = count.saturating_add(1);
+                    }
+                    roles
+                        .iter()
+                        .max_by_key(|&(&role, &count)| (count, std::cmp::Reverse(role)))
+                        .is_some_and(|(&trade, _)| !trades::holds(role, trade))
+                })
+            };
+            // Of what it would make its own pick or stool of, the first
+            // stack of each kind in its packs: another of that kind, of a
+            // kind that does not stack, is more than it needs (D-284).
+            let mut first_making: BTreeMap<u32, u32> = BTreeMap::new();
+            for item in packs.iter().flat_map(|&pack| links.inside(pack)) {
+                if let Some(kind) = catalogue.kind(item).filter(|kind| for_mine.contains(kind)) {
+                    first_making.entry(kind).or_insert(item);
+                }
+            }
             let keepsake = |item: u32| {
                 let kind = catalogue.kind(item).unwrap_or(u32::MAX);
                 reading
@@ -3106,7 +3156,7 @@ fn mind<'a>(
                     .get(item)
                     .is_some_and(|words| Owner::read(words).by.slot == slot)
                     && catalogue.digs(item).is_none()
-                    && does(reading.tool, kind).is_none()
+                    && (does(reading.tool, kind).is_none() || others_tool(kind))
                     && containers.get(item).is_none()
                     && !catalogue.edible(item)
                     && reading.opens.get(item).is_none()
@@ -3114,7 +3164,7 @@ fn mind<'a>(
                     && waters.get(item).is_none()
                     && does(reading.pastime, kind).is_none()
                     && Some(item) != to_wear
-                    && !for_mine.contains(&kind)
+                    && first_making.get(&kind).is_none_or(|&first| first != item)
             };
             let keepsakes: Vec<u32> = packs
                 .iter()
@@ -3139,6 +3189,16 @@ fn mind<'a>(
                 .flat_map(|&(chest, ..)| links.inside(chest))
                 .filter_map(|thing| Some(Stack::read(stacks.get(thing)?)))
             {
+                let held = kept.entry(stack.kind).or_insert(0);
+                *held = held.saturating_add(stack.count);
+            }
+            // And what of its own it set down, its pack full (D-279): before,
+            // what it set down was made again, and again (D-282).
+            let set_down = entries(reading.owner)
+                .filter(|&(_, words)| Owner::read(words).by.slot == slot)
+                .filter(|&(item, _)| links.of(item).is_some_and(|link| link.how == LOOSE))
+                .filter_map(|(item, _)| Some(Stack::read(stacks.get(item)?)));
+            for stack in set_down {
                 let held = kept.entry(stack.kind).or_insert(0);
                 *held = held.saturating_add(stack.count);
             }
@@ -3179,9 +3239,12 @@ fn mind<'a>(
                     recipe.yields,
                 )
             };
-            // Its makings in its pack, or in the workshop's store (D-128).
+            // Its makings in its pack, or in the workshop's store (D-128);
+            // at a workshop with a side to stand at that the stairs come up
+            // to: not one shut in by others and rock (D-278).
             let to_hand = |recipe: &Recipe, makings: &[(u32, u32)]| {
                 let &(store, tile) = workshops.get(&recipe.at)?;
+                up_to(tile).then_some(())?;
                 makings
                     .iter()
                     .all(|&(kind, count)| {
@@ -3337,8 +3400,11 @@ fn mind<'a>(
             // blocks for a stair in its packs or hands, in the mason's
             // store, or lying about. With none anywhere it would stand
             // waiting for them, and nothing else (D-256).
+            // Or a stair the plan marks, another between two levels (D-276).
+            let stair_marked =
+                planning && !plan.open && marks.iter().any(|(_, mark, _)| mark.kind == STAIR_MARK);
             let opens_way = Some(slot) == opener
-                && plan.open
+                && (plan.open || stair_marked)
                 && (!lying_blocks.is_empty()
                     || carried.iter().any(|&item| catalogue.is(item, STONE_BLOCK))
                     || workshops
@@ -3926,10 +3992,24 @@ fn mind<'a>(
                         || tool_of(kind).is_some_and(|tool| suited(role, tool.workshop))
                 })
             };
+            // Nor what it keeps by it, as it never puts it away (D-167):
+            // its pick, its waterskin, a pack or purse, food, a key that
+            // opens something, a pastime, what it would wear. Each is worth
+            // a coin at least, and was sold for one (D-285).
+            let keeps_by_it = |item: u32| {
+                let kind = catalogue.kind(item).unwrap_or(u32::MAX);
+                catalogue.digs(item).is_some()
+                    || waters.get(item).is_some()
+                    || containers.get(item).is_some()
+                    || catalogue.edible(item)
+                    || reading.opens.get(item).is_some()
+                    || does(reading.pastime, kind).is_some()
+                    || Some(item) == to_wear
+            };
             let wares: Vec<u32> = carried
                 .iter()
                 .copied()
-                .filter(|&item| fetches(item) > 0 && !uses(item))
+                .filter(|&item| fetches(item) > 0 && !uses(item) && !keeps_by_it(item))
                 .collect();
             let ware_worth = wares
                 .iter()
@@ -5292,7 +5372,18 @@ fn mind<'a>(
                 // Ore it can reach first, then any rock.
                 // With a plan, only rock it marks (D-125); and the opener
                 // opens the way the plan says before it mines.
-                let opening_first = planning && plan.open && Some(slot) == opener;
+                // A stair's place the plan marks, another between two
+                // levels the opener builds (D-276); the way the plan wants
+                // opened comes first.
+                let stair_mark: Option<Spot> = marks
+                    .iter()
+                    .find(|(_, mark, _)| mark.kind == STAIR_MARK)
+                    .map(|&(_, _, at)| at)
+                    // Only while there are blocks for it to be had: it
+                    // never stands waiting for them (D-256).
+                    .filter(|_| planning && !plan.open && opens_way);
+                let opening_first =
+                    planning && (plan.open || stair_mark.is_some()) && Some(slot) == opener;
                 let found = may_mine(level, here)
                     .then(|| {
                         dig(&|tile| ore.contains(&tile) && marked(tile, level))
@@ -5361,6 +5452,7 @@ fn mind<'a>(
                         && if planning {
                             (plan.open && (plan.toward == below || plan.toward == above))
                                 || (further && onward.is_none())
+                                || stair_mark.is_some()
                         } else {
                             rock_left(below) || rock_left(above)
                         };
@@ -5375,8 +5467,11 @@ fn mind<'a>(
                             ..Destination::to(x, y)
                         };
                     } else if opens {
-                        // With a plan, toward the level it says (D-125).
-                        let up = if planning {
+                        // With a plan, toward the level it says (D-125);
+                        // building a stair the plan marks, down (D-276).
+                        let up = if stair_mark.is_some() {
+                            false
+                        } else if planning {
                             plan.toward < level
                         } else {
                             !rock_left(below)
@@ -5453,13 +5548,28 @@ fn mind<'a>(
                                 ..Destination::to(x, y)
                             };
                             opening = Some(Opening::Fetch(stack, short));
+                        } else if let Some((x, y, z)) =
+                            stair_mark.filter(|&(_, _, z)| short == 0 && z != level)
+                        {
+                            // To the level of the stair's place first.
+                            target = Destination {
+                                z,
+                                ..Destination::to(x, y)
+                            };
                         } else if short == 0 && (stool.is_some() || !up) {
                             // The tile it opens: down, a floor with rock
                             // below to channel, or one channelled to build
                             // a stair on; up, one to stand on with rock
                             // above, or the roof channelled above it.
                             let fits = |at: (i32, i32)| {
-                                if up {
+                                if let Some((x, y, _)) = stair_mark {
+                                    // Only the stair's place: floor to open,
+                                    // floor or rock below, or the opening
+                                    // to build the stair in (D-276).
+                                    at == (x, y)
+                                        && ((spare(at) && !stood_on(at))
+                                            || (air.contains(&at) && !stair_at(level, at)))
+                                } else if up {
                                     spare(at)
                                         && (rock_at(above, at)
                                             || (air_at(above, at) && !stair_at(above, at)))
@@ -5485,7 +5595,18 @@ fn mind<'a>(
                                             })
                                             .find(|&at| at != stand && fits(at))
                                     },
-                                    |at| (beside(at, stand) && at != stand).then_some(at),
+                                    // As it was chosen: any of the eight round
+                                    // where it stands. Before, only four were,
+                                    // and a tile chosen across a corner was
+                                    // dropped the next tick, and chosen again
+                                    // the tick after, its digging begun anew
+                                    // each time (D-281).
+                                    |at| {
+                                        (at.0.abs_diff(stand.0) <= 1
+                                            && at.1.abs_diff(stand.1) <= 1
+                                            && at != stand)
+                                            .then_some(at)
+                                    },
                                 )
                             };
                             let chosen = if up {
@@ -5653,6 +5774,15 @@ fn mind<'a>(
                 ),
                 (sensors::GOODS_OWED, so(goods_owed)),
                 (sensors::BELT_ROOM, so(belt_room)),
+                // With a hand free, a tool in its full pack to hang from its
+                // belt; or a tool in hand, not its pick, taken out of it
+                // to hang there (D-277).
+                (
+                    sensors::TOOL_TO_BELT,
+                    so(belt_room
+                        && in_hand
+                            .map_or(pack_tool.is_some(), |held| held != pick && is_tool(held))),
+                ),
                 (sensors::AT_COFFER, so(at_coffer)),
                 (sensors::BESIDE_PAYEE, so(beside_payee)),
                 (sensors::COIN_IN_HAND, so(coin(in_hand).is_some())),
@@ -5728,6 +5858,7 @@ fn mind<'a>(
                     objects::LOOT => (dwarf.task == STEAL).then_some(dwarf.aid.slot),
                     objects::MASON_STORE => workshops.get(&MASON).map(|&(store, _)| store),
                     objects::PACK_BLOCKS => pack_blocks,
+                    objects::PACK_TOOL => pack_tool,
                     // The puddle where it is going, and the earth (D-219).
                     objects::PUDDLE_TARGET => puddles
                         .iter()
@@ -5747,7 +5878,9 @@ fn mind<'a>(
                 holdings::PICK => held == Some(pick),
                 holdings::GATHERED => held.is_some_and(worth),
                 holdings::BLOCK => held.is_some_and(|held| catalogue.is(held, STONE_BLOCK)),
-                holdings::WARE => held.is_some_and(|held| fetches(held) > 0 && !uses(held)),
+                holdings::WARE => {
+                    held.is_some_and(|held| fetches(held) > 0 && !uses(held) && !keeps_by_it(held))
+                }
                 holdings::BED => held.is_some_and(bed_thing),
                 holdings::LOAD => held == Some(errand.item.slot),
                 holdings::BOUGHT => dwarf.task == BUY && held == Some(dwarf.aid.slot),

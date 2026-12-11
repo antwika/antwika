@@ -76,6 +76,9 @@
         "filling", "water_near", "food_near",
         // Helping carry, beside the hauler it helps (D-265).
         "helping",
+        // A tool to hang from its belt, with room there: in hand, or in
+        // its pack while the pack is full (D-277).
+        "tool_to_belt",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -159,6 +162,8 @@
         "mouthful",
         // The load of the hauler it helps carry (D-265).
         "borne",
+        // A tool in its full pack, to hang from its belt (D-277).
+        "pack_tool",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

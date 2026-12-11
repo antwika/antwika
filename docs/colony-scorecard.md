@@ -122,6 +122,19 @@ matters.
 | Iteration 32, after | 2026-12-09 | to D-267 | 9 / 0 | 613 / 354 | 50 / 2 | 710 / 19 | 27 / 8 / 8 | 18 / 0; 6 stalk-spoon | 79 | 29 / 0 | 10 / 10 |
 | Iteration 33, after | 2026-12-09 | to D-268 | 8 / 0 | 953 / 780 | 50 / 0 | 501 / 17 | 18 / 6 / 6 | 2 / 0; 12 wooden-peg | 74 | 28 / 0 | 83 / 78 |
 | Iteration 35, after | 2026-12-09 | to D-269 | 8 / 0 | 749 / 385 | 50 / 2 | 686 / 28 | 23 / 7 / 7 | 3 / 2; 6 brass-spring | 76 | 30 / 0 | 26 / 21 |
+| Iteration 36, after | 2026-12-09 | to D-275 | 8 / 0 | 749 / 385 | 50 / 2 | 686 / 28 | 23 / 7 / 7 | 3 / 2; 6 brass-spring | 76 | 30 / 0 | 26 / 21 |
+| Iteration 37, after | 2026-12-09 | to D-276 | 8 / 0 | 492 / 31 | 50 / 0 | 730 / 24 | 18 / 3 / 3 | 20 / 9; 6 stalk-spoon | 57 | 22 / 0 | 0 / 0 |
+| Iteration 38, after | 2026-12-10 | to D-277 | 8 / 0 | 437 / 41 | 50 / 1 | 606 / 11 | 17 / 5 / 5 | 6 / 2; 6 stalk-spoon | 53 | 16 / 0 | 14 / 8 |
+| Iteration 40, after | 2026-12-10 | to D-278 | 8 / 0 | 725 / 491 | 50 / 0 | 521 / 15 | 24 / 7 / 7 | 5 / 0; 6 stalk-spoon | 72 | 21 / 0 | 13 / 13 |
+| Iteration 41, after | 2026-12-10 | to D-279 | 8 / 0 | 745 / -256 | 56 / 4 | 623 / 15 | 27 / 7 / 7 | 11 / 2; 6 stalk-spoon | 77 | 25 / 0 | 24 / 24 |
+| Iteration 42, after | 2026-12-10 | to D-280 | 8 / 0 | 745 / -256 | 56 / 4 | 623 / 15 | 27 / 7 / 7 | 11 / 2; 6 stalk-spoon | 77 | 25 / 0 | 24 / 24 |
+| Iteration 43, after | 2026-12-10 | to D-281 | 8 / 0 | 304 / -264 | 50 / 0 | 658 / 24 | 21 / 5 / 5 | 3 / 2; 6 brass-spring | 60 | 20 / 0 | 67 / 52 |
+| Iteration 45, after | 2026-12-10 | to D-282 | 8 / 0 | 657 / 0 | 50 / 3 | 629 / 14 | 24 / 6 / 6 | 3 / 2; 6 stalk-spoon | 66 | 21 / 0 | 74 / 61 |
+| Iteration 46, after | 2026-12-10 | to D-283 | 8 / 0 | 653 / 402 | 50 / 4 | 672 / 23 | 21 / 2 / 2 | 5 / 5; 9 tool-handle | 73 | 26 / 0 | 32 / 31 |
+| Iteration 47, after | 2026-12-10 | to D-284 | 8 / 0 | 720 / -130 | 50 / 7 | 514 / 17 | 21 / 4 / 4 | 2 / 2; 12 timber-plank | 76 | 26 / 0 | 58 / 56 |
+| Iteration 48, after | 2026-12-10 | to D-285 | 8 / 0 | 925 / 470 | 50 / 5 | 616 / 24 | 27 / 3 / 2 | 3 / 0; 6 stalk-spoon | 74 | 28 / 0 | 20 / 16 |
+| Iteration 50, after | 2026-12-11 | to D-286 | 8 / 0 | 816 / 435 | 53 / 3 | 396 / 16 | 27 / 7 / 6 | 6 / 0; 6 stalk-spoon | 66 | 34 / 0 | 68 / 67 |
+| Iteration 51, after | 2026-12-11 | to D-287 | 8 / 0 | 816 / 435 | 53 / 3 | 396 / 16 | 27 / 7 / 6 | 6 / 0; 6 stalk-spoon | 66 | 34 / 0 | 68 / 67 |
 
 Iteration 1, compared:
 
@@ -1751,3 +1764,616 @@ Next #1 as narrowed. The run is in `/tmp/claude-1000/-home-antwika-dev-github-an
     holds one of its kind (D-250).
 12. A thing worth 0 coins has no fine (D-253).
 13. Flow fields: dwarves walking by `Field::toward`.
+
+Iteration 36 (stockpiles that grow) had the plan mark nine more
+stockpile tiles while the stockpile is full (D-275), the owner's ask.
+The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter36/final`.
+
+- **The same as iteration 35, tick for tick:** the stockpile was never
+  full in this run (two of nine tiles in use), so nothing more was
+  marked. The change shows in its scene test.
+- **Seen:** furniture made at the carpenter's bench piles up on the
+  stockpile tiles beside it, 20 to 30 things on a tile: what is made is
+  set down where its maker stands.
+- **Time:** about 20 minutes by the clock to the replay, which took 937
+  seconds beside the check.
+
+**Next** (for iteration 37):
+
+1. More than one stair between two levels, where the traffic needs it
+   (the owner's ask; the maps of footfall, D-245).
+2. Furniture set down where its maker stands, heaped on the stockpile.
+3. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+4. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+5. A hole dug and never given its stair stays for good.
+6. A stair's end is not counted as a place to dig from (D-268).
+7. Thefts come and go; the dead still claim rock; haulers do not wait for
+   their helpers (D-265).
+8. The treasurer climbs many levels to pay a coin.
+9. The carpenter's bench saws logs without end.
+10. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+11. A thing worth 0 coins has no fine (D-253).
+
+Iteration 37 (another stair by the traffic) had the plan mark a stair's
+place where the crossings between two levels would be spared more walk
+than its blocks' fetch, and the opener build it (D-276), the owner's
+ask. The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter37/final`.
+
+- **A first run lost Dorna,** with 477 tiles: a stair marked on level 3
+  held the opener from mining with no blocks to be had, and the plan,
+  only looking, wanted drafting for any place. Both mended, the run was
+  played again.
+- **Against iteration 36:** 8 alive, 0 dead in both; 730 tiles against
+  686; deepest level 24 against 28; mean mood 492 against 749, lowest 31
+  against 385; the mean over all the run's scores 572 against 597; **3
+  rooms against 7**; 18 workshops against 23; **57 kinds made against
+  76**; 117 plain stones lying against 42; wages 40 against 67; 0 thefts
+  against 26. Eight
+  stair ends on the surface at the 108,000th tick against the one stair
+  before.
+- **Time:** about an hour by the clock, with the run played twice and
+  the check four times (coverage twice).
+
+**Next** (for iteration 38):
+
+1. Fewer rooms, workshops and kinds made: 3 rooms against 7, 18
+   workshops against 23, 57 kinds against 76. The stairs' blocks come
+   from the mason's store the rooms and workshops wait on (D-223 keeps
+   blocks for marked rooms from workshops, not from stairs); and 117
+   stones lie unhauled. One run: check first whether it holds.
+2. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+3. Furniture set down where its maker stands, heaped on the stockpile.
+4. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+5. A hole dug and never given its stair stays for good.
+6. A stair's end is not counted as a place to dig from (D-268).
+7. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+8. The treasurer climbs many levels to pay a coin.
+9. The carpenter's bench saws logs without end.
+10. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+11. A thing worth 0 coins has no fine (D-253).
+
+### Iteration 38: a full pack's tools hung from the belt
+
+Focus: fewer rooms, workshops and kinds since D-276 (iteration 37's Next
+1). Two doors on level 5 waited from the 27,000th tick past the
+162,000th with their blocks in the mason's store. Masa, the only mason,
+had its pack full of its trades' tools and its belt empty, and a
+builder fetches blocks only with room in its pack (D-257). The tool now
+goes to the belt (D-277). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter38/final`.
+
+- **A first try** made a tool of another's trade a keepsake to put
+  away. A weaver and a miner each make something at the carpenter's
+  bench, so Masa's mallet was of its trades; reverted.
+- **Against iteration 37:** 8 alive, 0 dead in both; **5 rooms against
+  3**, 5 doors against 3; 17 workshops against 18; 53 kinds made against
+  57; 606 tiles against 730; deepest level 11 against 24; mean mood 437
+  against 492, lowest 41 against 31; 89 plain stones lying against 117;
+  wages 67 against 40; 14 thefts and 8 convictions against none.
+- **Check:** the shell test's roster after a minute went back to five
+  dwarves; it now asks for five or more, as a newcomer's arrival moves
+  with every change to the habits.
+- **Time:** about 50 minutes by the clock, the cause found late, and the
+  check run twice.
+
+**Next** (for iteration 39):
+
+1. Kinds made and workshops still below iteration 36 (53 and 17 against
+   76 and 23), and the colony goes less deep (level 11 against 24): look
+   at what the mason's blocks go to now, and at what the miners do.
+2. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+3. Furniture set down where its maker stands, heaped on the stockpile.
+4. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+5. A hole dug and never given its stair stays for good.
+6. A stair's end is not counted as a place to dig from (D-268).
+7. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+8. The treasurer climbs many levels to pay a coin.
+9. The carpenter's bench saws logs without end.
+10. `grasp` lets a thing that does not stack into a full container that
+    holds one of its kind (D-250).
+11. A thing worth 0 coins has no fine (D-253).
+
+Iteration 39 (the way down held shut) was not scored: the cause was
+narrowed, not fixed, and the change tried was taken out. The colony is
+as iteration 38 left it; the viewer's `raw COMPONENT`, with no slot, now
+lists every entity that has it.
+
+- **What was found, from iteration 38's `final/t27000.snap` on:** the
+  deepest level stays 5 from the 18,000th tick to the 114,000th. The
+  plan says to open a way down (`open`, toward level 10, then 11) from
+  the 28,500th tick, and again from the 55,500th, with five to seven
+  blocks in the mason's store, and no way is dug. The opener then is
+  Helvi, the only miner whose pack has room (D-257). Over 6,000 ticks
+  from the 81,000th it is seen 45 times of 60 "crafting (on the way)",
+  standing still near the stockpile at (16 to 19, 11 to 12) on level 0,
+  its destination the jeweller's bench at (6, 23).
+- **Picks:** 5 of the living carry one at the 9,000th tick, 2 from the
+  45,000th, 1 or none after the 117,000th; the two left are a smith's
+  and a brewer's, and no miner has one. Iteration 36 had 4 or 5.
+- **Tried:** the opener only a dwarf that carries a pick. The test of it
+  passed without the change (AB BAD): a miner with no pick opens the way
+  by hand. Taken out with its test.
+- **Time:** about 40 minutes by the clock.
+
+**Next** (for iteration 40):
+
+1. Helvi stands "crafting (on the way)" at (16 to 19, 11 to 12) on level
+   0 for most of 6,000 ticks from `../iter38/final/t81000.snap`, and the
+   way down waits on it as the opener: find why the walk to the
+   jeweller's bench does not go (`raw Walker 110` reads `[16, 11, 4,
+   0, …]`).
+2. Picks are not remade: no miner carries one after the 45,000th tick.
+3. Packs hold more stacks than their capacity (Torgun's 8 in 6; D-250).
+4. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+5. Furniture set down where its maker stands, heaped on the stockpile.
+6. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+7. A hole dug and never given its stair stays for good.
+8. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+9. The treasurer climbs many levels to pay a coin.
+10. A thing worth 0 coins has no fine (D-253).
+
+### Iteration 40: no work at a workshop shut in
+
+Focus: iteration 39's Next 1, the opener standing still on its way to
+craft. The jeweller's bench at (6, 23) was shut in by the potter's
+wheel, the hearth and rock, and `tasks` took every surface workshop to
+be in reach; the walk system kept Helvi where it was, and no way down
+was dug for 60,000 ticks. A recipe is now offered only at a workshop the
+stairs come up to (D-278). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter40/final`.
+
+- **Against iteration 38:** 8 alive, 0 dead in both; **72 kinds made
+  against 53**; **24 workshops against 17**; 7 rooms, 7 homes and 7
+  doors against 5; mean mood 725 against 437, lowest 491 against 41;
+  521 tiles against 606; deepest level 15 against 11 (13 by the 54,000th
+  tick, against 5); 60 plain stones lying against 89; wages 78 against
+  67; 13 thefts and 13 convictions against 14 and 8.
+- **Check:** passed at once.
+- **Time:** about 35 minutes by the clock, with a new scene, `craft-shut`.
+
+**Next** (for iteration 41):
+
+1. Deepest level 15 from the 81,000th tick on, and fewer tiles mined
+   (521 against 686 in iteration 36): picks are few, 1 to 3 of the
+   living carry one from the 54,000th tick, and none is a miner's at
+   times.
+2. The plan places a workshop where it shuts in another; the shut-in one
+   stands unworked (D-278).
+3. Packs hold more stacks than their capacity (Torgun's 8 in 6 in
+   iteration 38's run; D-250).
+4. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+5. Furniture set down where its maker stands, heaped on the stockpile.
+6. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+7. A hole dug and never given its stair stays for good.
+8. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+9. The treasurer climbs many levels to pay a coin.
+10. A thing worth 0 coins has no fine (D-253).
+
+### Iteration 41: no pack filled past its room
+
+Focus: few picks and a stalled depth (iteration 40's Next 1). At the
+108,000th tick Dorna, a miner with no pick and two hafts to make one of,
+had eight stacks in a pack for six, and no room for the stones. What a
+dwarf made and kept went into its pack whether it was full or not, and
+`grasp` let a thing that does not stack into a full pack beside one of
+its kind. Both now need room (D-279). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter41/final`.
+
+- **A first run** with the `grasp` check alone scored as iteration 40
+  to the last figure: the craft system put things in the pack itself.
+- **Against iteration 40:** 8 alive, 0 dead in both; 623 tiles against
+  521; deepest level 15 in both; **77 kinds made against 72**; 27
+  workshops against 24; 7 rooms, homes and doors in both; mean mood 745
+  against 725, **lowest -256 against 491**; 43 plain stones lying
+  against 60; 24 thefts and 24 convictions against 13 and 13; 18 wooden
+  hafts kept in one chest.
+- **Check:** passed.
+- **Time:** about 45 minutes by the clock, with the run played twice.
+
+**Next** (for iteration 42):
+
+1. The way down: deepest level 5 from the 27,000th tick to past the
+   81,000th, then 15 to the end; picks carried by 1 to 4 of the living,
+   most of the run by one.
+2. Wooden hafts made and hoarded (18 in a chest), while miners lack
+   picks.
+3. A dwarf's mood down to -256 by the end; thefts up to 24.
+4. The plan places a workshop where it shuts in another; the shut-in one
+   stands unworked (D-278).
+5. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+6. Furniture set down where its maker stands, heaped on the stockpile.
+7. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+8. A hole dug and never given its stair stays for good.
+9. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+10. The treasurer climbs many levels to pay a coin.
+
+### Iteration 42: depth looked at every ten ticks
+
+Focus: the way down stalling at level 5 (iteration 41's Next 1). Played
+on from iteration 41's 27,000th tick to the 54,000th, the viewer read
+deepest level 5 in one step and 10 in steps of 3,000, with the same 302
+tiles mined: it looked at where the dwarves stood only at the end of
+each `go`. It now looks every ten ticks (D-280). The colony is
+unchanged; the run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter42/final`.
+
+- **Against iteration 41:** every figure the same but depth, as it
+  should be: the deepest level reads 9 at the 27,000th tick against 5,
+  11 at the 54,000th against 5, and 15 from the 81,000th on in both.
+  Depth in rows before this one is low by chance, and the stalls read
+  in it by iterations 38 to 41 were in part not there (iteration 38's
+  plan trace, which showed a way to open waiting, was).
+- **Check:** passed.
+- **Time:** about 25 minutes by the clock.
+
+**Next** (for iteration 43):
+
+1. Depth at 15 from the 81,000th tick to the end, with 1 or 2 picks
+   carried.
+2. Wooden hafts made and hoarded (18 in a chest), while miners lack
+   picks.
+3. A dwarf's mood down to -256 by the end; thefts up to 24.
+4. The plan places a workshop where it shuts in another; the shut-in one
+   stands unworked (D-278).
+5. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+6. Furniture set down where its maker stands, heaped on the stockpile.
+7. The plan's `reached` counts marked rock as reached, the tasks'
+   `joined_regions` only floor.
+8. A hole dug and never given its stair stays for good.
+9. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+10. The treasurer climbs many levels to pay a coin.
+
+### Iteration 43: the opener keeps a tile across a corner
+
+Focus: depth at 15 from the 81,000th tick (iteration 42's Next 1).
+Helvi, the opener, stood in a pocket on level 15 and chose to channel a
+tile across a corner; the next tick the tile was dropped as not beside
+it, and a landing dug instead; the tick after, chosen again. Each change
+of tile began the digging anew, so no way down was opened. A chosen
+tile is now kept on any of the eight round (D-281). The run is in
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter43/final`.
+
+- **Against iteration 42:** 8 alive, 0 dead in both; **deepest level 24
+  against 15**; 658 tiles against 623; but 60 kinds made against 77; 21
+  workshops against 27; 5 rooms against 7; mean mood 304 against 745,
+  lowest -264 against -256, 1 lonely; wages 54 against 77; **67 thefts
+  and 52 convictions against 24 and 24**; 31 keys, 30 of them brass
+  blanks opening nothing, against 5.
+- **Check:** passed.
+- **Time:** about 35 minutes by the clock.
+
+**Next** (for iteration 44):
+
+1. Thefts 67 and mood 304: look at what is stolen and why, and whether
+   the colony's going deep (6 of the living below) leaves them far from
+   what they want.
+2. 30 brass key blanks made and opening nothing.
+3. Fewer kinds and workshops than iteration 42 (60 and 21 against 77 and
+   27): the miners' time below, or the blocks the deeper stairs take.
+4. Wooden hafts hoarded (8 in a chest) while miners lack picks.
+5. The plan places a workshop where it shuts in another (D-278).
+6. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+7. Furniture set down where its maker stands, heaped on the stockpile.
+8. A hole dug and never given its stair stays for good.
+9. The dead still claim rock; haulers do not wait for their helpers
+   (D-265).
+10. The treasurer climbs many levels to pay a coin.
+
+Iteration 44 (thefts) was not scored: the cause was found, and its fix
+is larger than an iteration. Nothing changed since iteration 43.
+
+- **What was found, from iteration 43's `final/t135000.snap` on:** the
+  thefts are nearly all Brakk's, of things worth 0 coins: Dorna's stone
+  pick, two iron hinges, Masa's wooden hafts (twice over in 18,000
+  ticks). A thief weighs the fine as a share of the thing's worth in
+  coins (D-170), and the judge fines by it, so a thing worth nothing is
+  fined nothing, and only conscience keeps a dwarf from it (D-253).
+  239 of the 500 kinds have no worth set, 172 of them kinds the colony
+  makes; and worth derived from what a thing is made of comes to nothing
+  too, as the raw materials (stone, stalks, planks) have none.
+- **Time:** about 20 minutes by the clock.
+
+**Next** (for iteration 45):
+
+1. 30 brass key blanks made and opening nothing.
+2. Worth for the kinds that have none, so that a theft of them is fined:
+   raw materials first, then what is made of them, from their makings
+   and work; in steps, as it moves the trader's prices too.
+3. Mood 304 in iteration 43's run; 6 of the living below.
+4. Fewer kinds and workshops than iteration 42 (60 and 21 against 77 and
+   27).
+5. Wooden hafts hoarded (8 in a chest) while miners lack picks.
+6. The plan places a workshop where it shuts in another (D-278).
+7. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+8. Furniture set down where its maker stands, heaped on the stockpile.
+9. A hole dug and never given its stair stays for good.
+10. The treasurer climbs many levels to pay a coin.
+
+### Iteration 45: what a dwarf set down counts as made
+
+Focus: 30 brass key blanks opening nothing in iteration 43's run.
+Helvi, a smith with a full pack, made two keys, which D-279 set down by
+the anvil; not carried, they did not count, and it made two more, six
+times in one spell. What a dwarf owns lying loose now counts with what
+it carries and has put away (D-282). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter45/final`.
+
+- **Against iteration 43:** 8 alive, 0 dead in both; **5 keys, 4
+  blanks, against 31 and 30**; mean mood 657 against 304, lowest 0
+  against -264; 66 kinds made against 60; 24 workshops against 21; 6
+  rooms against 5; 629 tiles against 658; deepest level 14 against 24;
+  74 thefts and 61 convictions against 67 and 52.
+- **Check:** passed.
+- **Time:** about 40 minutes by the clock, the test reworked twice.
+
+**Next** (for iteration 46):
+
+1. Thefts 74, nearly all of things worth 0 coins, so unfined:
+   worth for the kinds that have none (iteration 44's notes), raw
+   materials first; in steps.
+2. Deepest level 14 against 24: one run, against iteration 43's; look at
+   the opener's time and picks (1 of the living carries one).
+3. The plan places a workshop where it shuts in another (D-278).
+4. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+5. Furniture set down where its maker stands, heaped on the stockpile;
+   things set down with a full pack (D-279) lie by the workshops.
+6. A hole dug and never given its stair stays for good.
+7. The treasurer climbs many levels to pay a coin.
+
+### Iteration 46: another trade's tools put away
+
+Focus: miners with no pick (1 of the living carried one most of
+iteration 45's run). At the 108,000th tick three miners carried hafts
+to make a stone pick of, and no room for its two stones: their packs
+were full of other trades' tools, which were never put away. A tool of a
+workshop whose trade, the role most of its recipes are, the dwarf does
+not hold is now a keepsake (D-283). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter46/final`.
+
+- **Against iteration 45:** 8 alive, 0 dead in both; 672 tiles against
+  629; deepest level 23 against 14; 73 kinds made against 66; mean mood
+  653 against 657, **lowest 402 against 0**; **32 thefts against 74**;
+  but **2 rooms against 6**, 21 workshops against 24; still 1 of the
+  living carries a pick at the end, none at the 135,000th tick; 9 tool
+  handles the largest carried pile.
+- **Check:** passed.
+- **Time:** about 35 minutes by the clock.
+
+**Next** (for iteration 47):
+
+1. Picks are still not made: 0 or 1 carried from the 81,000th tick.
+   Follow a pickless miner with hafts: does it fetch stones and go to the
+   carpenter's bench?
+2. 2 rooms against 6.
+3. Thefts of things worth 0 coins go unfined: worth for the kinds that
+   have none (iteration 44), or a fine on what the thing was worth to
+   the thief; a question for the owner.
+4. The plan places a workshop where it shuts in another (D-278).
+5. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+6. Things set down with a full pack (D-279) lie by the workshops.
+7. A hole dug and never given its stair stays for good.
+8. The treasurer climbs many levels to pay a coin.
+
+### Iteration 47: one stack of a pick's makings kept
+
+Focus: picks still not made (iteration 46's Next 1). At the 135,000th
+tick Dorna, a miner with no pick, carried three stacks of tool handles
+and two hafts: every stack of what its own pick is made of was kept, and
+its pack had no room for the stones. It now keeps the first stack of
+each kind and puts the rest away (D-284). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/b1e48857-f7aa-43f4-be1d-97394ba6335f/scratchpad/iter47/final`.
+
+- **Against iteration 46:** 8 alive, 0 dead in both; 2 of the living
+  carry a pick at the end against 1, 3 at the 162,000th tick; 76 kinds
+  made against 73; 4 rooms against 2; wages 82 against 46, traded 490
+  against 280; mean mood 720 against 653, lowest -130 against 402; but
+  **514 tiles against 672** and deepest level 17 against 23; 58 thefts
+  against 32.
+- **Check:** passed.
+- **Time:** about 30 minutes by the clock.
+
+**Next** (for iteration 48):
+
+1. Fewer tiles mined (514 against 672) with more picks: see where the
+   miners' time goes now (`tally.sh` from `t108000.snap`); dwarves
+   below, 1 of them at the end, 13 levels from food.
+2. Thefts of things worth 0 coins go unfined: worth for the kinds that
+   have none (iteration 44), or a fine on what the thing was worth to
+   the thief; a question for the owner.
+3. Rooms 2 to 7 from run to run: what the blocks go to.
+4. The plan places a workshop where it shuts in another (D-278).
+5. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+6. Things set down with a full pack (D-279) lie by the workshops.
+7. A hole dug and never given its stair stays for good.
+8. The treasurer climbs many levels to pay a coin.
+
+### Iteration 48: every thing worth a coin at least
+
+Focus: the owner's ask, that every thing be worth a coin at least, so
+that no theft goes unfined (iteration 44's notes). `worlds.py` now gives
+a kind with no worth in its content a worth of one, but the coin. With
+it, a miner at the stall sold its own pick and waterskin: what a dwarf
+keeps by it is now kept from sale (D-285). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/d7bfc427-bd04-586c-abb3-432d3cab59f8/scratchpad/iter48/final`.
+
+- **Against iteration 47:** 8 alive, 0 dead in both; **20 thefts and 16
+  convictions against 58 and 56**; **7 of the living carry a pick
+  against 2**, 8 picks sharpened against 3; mean mood 925 against 720,
+  lowest 470 against -130; 616 tiles against 514; deepest level 24
+  against 17; 27 workshops against 21; wages 126 against 82; 74 kinds
+  made against 76; 3 rooms against 4, 2 homes against 4.
+- **Tests:** four trade scene tests moved with the prices; one, the
+  steel pick's price, now two coins, was changed to say so.
+- **Check:** passed.
+
+**Next** (for iteration 49):
+
+1. Rooms and homes few: 3 rooms, 2 homes, from 2 to 7 run to run. What
+   the blocks go to; whether rent, which now counts a coin for each
+   thing lying in a room, keeps dwarves from taking one.
+2. Worth set by hand for the kinds given none, where one coin is too
+   little (a steel pick).
+3. The plan places a workshop where it shuts in another (D-278).
+4. The colony moving down: workshops, stockpiles and the coffer below
+   (the owner's ask; in steps).
+5. Things set down with a full pack (D-279) lie by the workshops.
+6. A hole dug and never given its stair stays for good.
+7. The treasurer climbs many levels to pay a coin.
+
+Iteration 49 (few rooms and homes) was not scored: the cause was found,
+and its fix is larger than an iteration. Nothing in the colony changed
+since iteration 48; the work of iterations 38 to 48 was moved onto the
+latest `main`, its decisions renumbered D-275 to D-285 after the wiki's
+D-272 to D-274.
+
+- **What was found, from iteration 48's `final/t54000.snap` and
+  `t108000.snap`:** one room from the 9,000th tick to the 198,000th,
+  while workshops grew from 5 to 19. Four doors marked on level 5 wait
+  all that while. The mason's store holds no stone, only 2 limestone
+  blocks and 2 slate, and 0 to 4 stone blocks stand in it all run; Masa,
+  the only mason, is seen crafting 9 looks in 90, hauling and helping
+  carry 36. The stone mined lies where it was dug, 12 stones on level 13
+  and more on 16, and a haul up 13 levels never outweighs other work;
+  miners do not gather what they dig, and a crafter fetches makings
+  only from a workshop's store (D-266), not from the floor.
+- **Time:** about 30 minutes by the clock, with the merge onto `main`.
+
+**Next** (for iteration 50):
+
+1. Stone for the mason's blocks lies deep: a crafter fetches its makings
+   lying loose where it can walk to them, weighed as its craft, as it
+   does from other stores (D-266); or the mason's bench sited below
+   (the colony moving down).
+2. Worth set by hand for the kinds given none, where one coin is too
+   little (a steel pick).
+3. The plan places a workshop where it shuts in another (D-278).
+4. Things set down with a full pack (D-279) lie by the workshops.
+5. A hole dug and never given its stair stays for good.
+6. The treasurer climbs many levels to pay a coin.
+
+### Iteration 50: the plan asks for the stone blocks its marks wait on
+
+Focus: few rooms (iteration 49's notes). The stone mined lay deep, among
+nearer loads hauled first, and the mason's store had none to cut. While a
+mark waits on more blocks than the store holds, the plan now asks for
+stone blocks as a dwarf would, and stone is hauled to the mason first
+(D-286). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/d7bfc427-bd04-586c-abb3-432d3cab59f8/scratchpad/iter50/final`.
+
+- **Against iteration 48:** 8 alive, 0 dead in both; **7 rooms against
+  3, 6 homes against 2**; 27 workshops in both; wages 241 against 126;
+  mean mood 816 against 925, lowest 435 against 470; 8 plain stones
+  lying against 36; but **396 tiles against 616**, deepest level 16
+  against 24; 66 kinds made against 74; **68 thefts and 67 convictions
+  against 20 and 16**; 15 joiners' mallets kept in one chest.
+- **Check:** passed.
+- **Time:** about 35 minutes by the clock for iterations 49 and 50, with
+  the merge onto `main`.
+
+**Next** (for iteration 51):
+
+1. Fewer tiles mined (396 against 616): while stone for blocks waits,
+   haulers weigh only such loads (D-254), and miners may be hauling;
+   tally where the miners' time goes from `t108000.snap`.
+2. Thefts up again, 68: what is taken now that everything is worth a
+   coin (D-285).
+3. Doors wait while blocks go to workshops' sites first, and the store
+   keeps blocks back for the way down (iteration 49's notes).
+4. 15 joiners' mallets in one chest: who makes them, and why so many.
+5. Worth set by hand for the kinds given none, where one coin is too
+   little (a steel pick).
+6. The plan places a workshop where it shuts in another (D-278).
+7. A hole dug and never given its stair stays for good.
+
+### Iteration 51: a child is never the opener
+
+Focus: no tile dug from the 63,000th tick to the 99,000th in iteration
+50's run, the plan asking for a way to level 17. Looking for why, the
+opener was found able to be a child, who may not mine; it is now always
+grown (D-287). The run is in `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/d7bfc427-bd04-586c-abb3-432d3cab59f8/scratchpad/iter51/final`; it scores as iteration 50's to the
+last figure, as that run's opener was Dorna.
+
+- **What holds the way in that run:** Dorna, the only grown miner, is
+  an architect and mason too, and builds on level 14 while the way waits.
+  Odelia, the other miner, is a child.
+- **Check:** passed.
+- **Time:** about 40 minutes by the clock.
+
+**Next** (for iteration 52):
+
+1. The opener with other trades builds while the way waits: the miner
+   with the fewest trades as opener, or the opener's mining weighed as
+   its role.
+2. Thefts up again, 68: what is taken now that everything is worth a
+   coin (D-285).
+3. Doors wait while blocks go to workshops' sites first, and the store
+   keeps blocks back for the way down (iteration 49's notes).
+4. 15 joiners' mallets in one chest: who makes them, and why so many.
+5. Worth set by hand for the kinds given none, where one coin is too
+   little (a steel pick).
+6. The plan places a workshop where it shuts in another (D-278).
+7. A hole dug and never given its stair stays for good.
+
+Iteration 52 (the opener that builds) was not scored: the change tried
+was taken out. Nothing changed since iteration 51.
+
+- **Tried:** the opener as the miner with the fewest trades. It chose a
+  goat: a goat's mind holds no role, so it counts as a miner with one
+  trade; and with goats left out, Dorna is the only grown miner there
+  is. Taken out.
+- **Found:** a goat can be the opener whenever it comes before the
+  grown miners in slot order, as it can a child (D-287).
+- **Time:** about 20 minutes by the clock.
+
+**Next** (for iteration 53):
+
+1. Dorna, the opener and the only grown miner, builds on level 14 while
+   the way waits: see whether it is under half fed or watered so far
+   below, which takes its mining's weight away (D-151), or whether the
+   build simply scores alike.
+2. A goat can be the opener: the opener a dwarf only.
+3. Thefts up again, 68: what is taken now that everything is worth a
+   coin (D-285).
+4. Doors wait while blocks go to workshops' sites first, and the store
+   keeps blocks back for the way down (iteration 49's notes).
+5. 15 joiners' mallets in one chest: who makes them, and why so many.
+6. Worth set by hand for the kinds given none, where one coin is too
+   little (a steel pick).
+7. A hole dug and never given its stair stays for good.
+
+Iteration 53 (work on a site kept) was not scored: the owner stopped
+the run to push the iterations so far. The change is in, D-288.
+
+- **Cause:** a bed takes Dorna 133 ticks of work, and Dorna was called
+  away to drink or sleep about every 80; any tick away from the site
+  set its progress back to nothing, so the bed was never finished.
+- **Fix:** a builder's `Crafting` names its site, `on`, and the work on
+  it is kept while the builder is away (D-288), with
+  `a_builder_away_from_its_site_keeps_the_work_done_on_it` (A/B: the
+  work starts over). The `Crafting` schema is at version 3: iteration
+  51's snapshots no longer load.
+- **Check:** passed.
+- **Stopped run, to tick 63,000** (one seed, weak evidence): 298 tiles
+  and level 19 against iteration 51's 220 and level 16 at that tick, 23
+  workshops against 14, but 2 rooms and homes against 4, and 6 alive
+  against 8 so far.
+
+**Next** (for iteration 54): score D-288 with a two-hour replay from
+tick 0, then iteration 53's list above.

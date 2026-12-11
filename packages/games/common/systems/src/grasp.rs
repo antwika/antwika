@@ -276,12 +276,17 @@ impl Scene<'_> {
                 }
                 if let Some(words) = self.containers.get(target) {
                     // Room for one more thing, or a stack of its kind to
-                    // join.
+                    // join, of a kind that stacks: one that does not stays
+                    // a thing of its own, and would overfill it.
                     let inside = self.links.inside(target);
                     let things = inside
                         .len()
                         .saturating_add(self.added.get(&target).copied().unwrap_or(0));
-                    let kind = self.stacks.get(&item).map(|stack| stack.kind);
+                    let kind = self
+                        .stacks
+                        .get(&item)
+                        .map(|stack| stack.kind)
+                        .filter(|&kind| self.kinds.stacks(kind));
                     let joins = kind.is_some_and(|kind| {
                         inside
                             .iter()
@@ -1426,6 +1431,34 @@ mod tests {
             },
         );
         assert!(!Deed::read(writes[2].get(1).unwrap()).done);
+    }
+
+    #[test]
+    fn a_thing_that_does_not_stack_goes_into_no_full_container_of_its_kind() {
+        // Pack 5, room for one, holds 6; hand 2 puts 7, of 6's kind, in
+        // it. Of a kind that stacks, 7 joins 6; of one that does not, it
+        // would be a second thing in a pack for one, and stays in the
+        // hand. Before, any thing of a kind the pack held went in.
+        let one = Stack { kind: 3, count: 1 };
+        let put_in = |stacks: bool| {
+            let (writes, _) = weighed(
+                &[(7, held(2))],
+                &[],
+                &[(2, put(7, item(5)))],
+                &[],
+                &[(6, one), (7, one)],
+                &Heft {
+                    kinds: vec![(3, 10, stacks)],
+                    ..Heft::default()
+                },
+            );
+            writes[0]
+                .get(7)
+                .map(Attached::read)
+                .map(|link| link.to.slot)
+        };
+        assert_eq!(put_in(true), Some(5));
+        assert_ne!(put_in(false), Some(5));
     }
 
     #[test]

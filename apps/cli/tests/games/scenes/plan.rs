@@ -282,3 +282,43 @@ fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
     // B: the pool full: none.
     assert_eq!(pools(&scene), 1);
 }
+
+#[test]
+fn a_full_stockpile_is_given_nine_tiles_more() {
+    // Two dwarves by a carpenter's bench, the plan in force, its drafting
+    // done, and a stockpile of one tile holding copper ore, which no built
+    // workshop takes. Clay lies by them, which none takes either: the
+    // stockpile has no tile free for it, and the plan marks nine more
+    // (D-275). With the clay on the stockpile's tile instead, none.
+    let thing = |id: &str, kind: &str, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let bed = |(x, y): (i32, i32)| {
+        format!(
+            r#"(id: "bed-{x}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(1), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+        )
+    };
+    let piles = |clay_at: (i32, i32)| {
+        let scene = Scene::new("carry-pair")
+            .work_add(
+                r#"(id: "pile", at: (19, 13), components: {"Mark": {"kind": Int(3), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}}),"#,
+            )
+            .work_add(&thing("ore", "copper-ore", (19, 13)))
+            .work_add(&thing("clay", "clay", clay_at))
+            // Their beds' places marked, so that beds come first no more.
+            .work_add(&bed((16, 11)))
+            .work_add(&bed((19, 11)));
+        let planned = r#""Plan": {"active": Bool(true), "progress": Int(100000)}"#;
+        let scene = Scene(scene.0.replacen(r#""Plan": {}"#, planned, 1));
+        let world = scene.play_with(3, &["plan"]);
+        values(&world, "Mark")
+            .iter()
+            .filter(|(_, mark)| mark[0] == 3)
+            .count()
+    };
+    assert_eq!(piles((17, 11)), 10, "full: nine more");
+    assert_eq!(piles((19, 13)), 1, "the clay on the ore: not full");
+}

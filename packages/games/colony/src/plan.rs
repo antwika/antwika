@@ -69,6 +69,7 @@ antwika_abi::reads! {
         walker: crate::Walker,
         destination: crate::Destination,
         footfall: crate::Footfall,
+        owner: crate::Owner,
     }
 }
 
@@ -155,6 +156,27 @@ fn most_wanted(
         .iter()
         .map(|&(number, takes)| (demand(number), number, takes))
         .max_by_key(|&(wanted, number, _)| (wanted, std::cmp::Reverse(number)))
+}
+
+/// Whether the stockpile is full (D-275): a load lies loose, `loose`
+/// each where and of what kind, whose kind `homeless` says no workshop's
+/// store takes, on no tile of the stockpile, `piles`, and no tile there is
+/// free for it, as each holds things of one kind only (D-128).
+pub(crate) fn piles_full(
+    loose: &[(Spot, u32)],
+    piles: &[Spot],
+    homeless: impl Fn(u32) -> bool,
+) -> bool {
+    let free_for = |kind: u32| {
+        piles.iter().any(|&pile| {
+            loose
+                .iter()
+                .all(|&(there, other)| there != pile || other == kind)
+        })
+    };
+    loose
+        .iter()
+        .any(|&(at, kind)| homeless(kind) && !piles.contains(&at) && !free_for(kind))
 }
 
 /// The workshop to build next while the colony is short of rooms
@@ -404,6 +426,8 @@ pub(crate) struct Survey {
     /// The colony's maps (D-245): each tile with a footfall, its steps and
     /// the walk its needs cost.
     pub(crate) footfall: Vec<(Spot, Footfall)>,
+    /// Whether a stair's place is marked, not yet built (D-276).
+    pub(crate) stair_marked: bool,
     /// The places the distance fields are worked out to.
     pub(crate) places: maps::Places,
     /// The mason's bench, where builders fetch the blocks a site takes.
@@ -802,6 +826,95 @@ impl Survey {
         best.map(|(_, place)| vec![(SUPPLY_MARK, 0, place)])
     }
 
+    /// Another stair between a level and the one below, where it would
+    /// spare the dwarves more walk than the fetch of its blocks takes
+    /// (D-276), as a workshop's site is weighed (D-246): the crossings,
+    /// the steps on the ends of the stairs between the two levels now, each
+    /// spared the walk the new stair would save the traffic on the two
+    /// levels on the average, less the walk from the mason's bench to it.
+    /// Of the places one could go, free floor on both levels, one over the
+    /// other, each level's floor the colony reaches. Weighed whether only
+    /// looking or not: else every place there is would want drafting.
+    fn second_stair(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        if self.stair_marked || self.blocks < STAIR_BLOCKS {
+            return None;
+        }
+        let steps: BTreeMap<Spot, u32> = self
+            .footfall
+            .iter()
+            .filter(|(_, tile)| tile.steps > 0)
+            .map(|&(at, tile)| (at, tile.steps))
+            .collect();
+        let tops: BTreeSet<i32> = self.stairs.iter().map(|&(_, _, z)| z).collect();
+        let fields = self.fields();
+        let fetch = self
+            .mason
+            .map(|mason| self.ways().field(&[mason], Self::climb()));
+        let mut best: Option<(u64, Spot)> = None;
+        for top in tops {
+            let below = top.saturating_add(1);
+            let crossings: u64 = self
+                .stairs
+                .iter()
+                .filter(|&&(_, _, z)| z == top)
+                .flat_map(|&(x, y, _)| [(x, y, top), (x, y, below)])
+                .filter_map(|at| steps.get(&at))
+                .map(|&count| u64::from(count))
+                .sum();
+            let traffic: Vec<(Spot, u32)> = steps
+                .iter()
+                .filter(|(at, _)| at.2 == top || at.2 == below)
+                .map(|(&at, &count)| (at, count))
+                .collect();
+            let total: u64 = traffic.iter().map(|&(_, count)| u64::from(count)).sum();
+            if crossings == 0 || total == 0 {
+                continue;
+            }
+            let (upper, lower) = (self.reached(top), self.reached(below));
+            // Not where its opening, before the stair is built, would part
+            // the floor (D-255).
+            let places = upper.iter().filter(|&&(x, y, _)| {
+                self.free((x, y, top))
+                    && lower.contains(&(x, y, below))
+                    && self.free((x, y, below))
+                    && !crate::tasks::parts((x, y), |(sx, sy)| self.floor((sx, sy, top)))
+            });
+            let farthest = traffic
+                .iter()
+                .filter_map(|&(at, _)| fields.stair.at(at))
+                .max()
+                .unwrap_or(0);
+            for &(x, y, _) in places {
+                let from = self.ways().field_within(
+                    &[(x, y, top), (x, y, below)],
+                    Self::climb(),
+                    farthest,
+                );
+                let saving: u64 = traffic
+                    .iter()
+                    .filter_map(|&(at, count)| {
+                        let now = fields.stair.at(at)?;
+                        let then = from.at(at)?;
+                        Some(u64::from(count).saturating_mul(u64::from(now.saturating_sub(then))))
+                    })
+                    .fold(0, u64::saturating_add);
+                let spared = saving
+                    .saturating_mul(crossings)
+                    .checked_div(total)
+                    .unwrap_or(0);
+                let fetched = fetch
+                    .as_ref()
+                    .and_then(|field| field.at((x, y, top)))
+                    .map_or(u64::MAX, u64::from);
+                let worth = spared.saturating_sub(fetched);
+                if worth > best.map_or(0, |(had, _)| had) {
+                    best = Some((worth, (x, y, top)));
+                }
+            }
+        }
+        best.map(|(_, at)| vec![(STAIR_MARK, 0, at)])
+    }
+
     /// Of the places `candidates` a workshop could be sited, nearest the
     /// drafting table first, the one that would spare the dwarves the most
     /// walk (D-245): the steps on each tile of the traffic map, by how
@@ -1143,6 +1256,11 @@ impl Survey {
         if let Some(z) = way {
             return Step::Open(z);
         }
+        // Another stair, where the traffic between two levels would be
+        // spared more walk than it costs (D-276).
+        if let Some(marks) = self.second_stair() {
+            return Step::Marks(marks);
+        }
         let placed = self
             .to_build
             .and_then(site)
@@ -1364,6 +1482,7 @@ impl CpuKernel for Planner {
                 WELL_MARK => pools.contains(&at),
                 DOOR_MARK => doors.contains(&at),
                 WALL_MARK => walls.contains(&at),
+                STAIR_MARK => stairs.contains(&at),
                 _ => false,
             };
             // Where the miners at work below are, and those on their way to
@@ -1610,9 +1729,38 @@ impl CpuKernel for Planner {
                     .flat_map(|&(x, y, z)| [(x, y, z), (x, y, z.saturating_add(1))])
                     .collect(),
             };
+            // What lies loose that is hauled to the stockpile: of a kind a
+            // recipe takes and no built workshop's store does, no food,
+            // owned by nobody (D-128, D-167).
+            let taken: BTreeSet<u32> = recipes
+                .iter()
+                .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
+                .collect();
+            let stored: BTreeSet<u32> = recipes
+                .iter()
+                .filter(|recipe| workshops.contains_key(&recipe.at))
+                .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
+                .collect();
+            let homeless =
+                |kind: u32| kind != COIN && taken.contains(&kind) && !stored.contains(&kind);
+            let loose: Vec<(Spot, u32)> = reading
+                .stack
+                .slots
+                .iter()
+                .copied()
+                .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                .filter(|&thing| !catalogue.edible(thing) && reading.owner.get(thing).is_none())
+                .filter_map(|thing| Some((place_of(thing)?, catalogue.kind(thing)?)))
+                .collect();
+            let pile_at: Vec<Spot> = kept
+                .iter()
+                .filter(|(_, mark, _)| mark.kind == PILE_MARK)
+                .map(|&&(_, _, at)| at)
+                .collect();
             let survey = Survey {
                 supplies: supply_at,
                 footfall,
+                stair_marked: kept.iter().any(|(_, mark, _)| mark.kind == STAIR_MARK),
                 places,
                 mason: workshops.get(&MASON).map(|&(_, at)| at),
                 weights,
@@ -1652,7 +1800,9 @@ impl CpuKernel for Planner {
                 to_build,
                 blocks,
                 opening: None,
-                piled: count(PILE_MARK) > 0,
+                // A stockpile while there is none, and another nine tiles
+                // while it is full (D-275).
+                piled: count(PILE_MARK) > 0 && !piles_full(&loose, &pile_at, homeless),
                 parched: low && count(WELL_MARK) == 0,
                 well_blocks: prints
                     .get(&(WELL_MARK, 0))
@@ -1869,6 +2019,7 @@ mod tests {
             short_of_rooms: false,
             supplies: Vec::new(),
             footfall: Vec::new(),
+            stair_marked: false,
             places: maps::Places::default(),
             mason: None,
             weights: Weights { trips: TRIPS },
@@ -1877,6 +2028,38 @@ mod tests {
             ways: std::cell::OnceCell::new(),
             fields: std::cell::OnceCell::new(),
         }
+    }
+
+    #[test]
+    fn heavy_traffic_far_from_the_only_stair_down_gets_another() {
+        // Two open levels, 9 by 7, one stair between them at (2, 2), and the
+        // traffic on the lower level at its far end: another stair, there,
+        // spares the crossings more walk than the fetch of its blocks
+        // (D-276). With nobody crossing, none.
+        let stair_marked = |crossings: u32| {
+            let mut plan = survey(&HALL, &[]);
+            plan.rock = BTreeSet::from([(0, 0, 1)]);
+            plan.to_dig = DIG_LOW;
+            plan.stairs = BTreeSet::from([(2, 2, 0)]);
+            plan.places.stair = vec![(2, 2, 0), (2, 2, 1)];
+            plan.mason = Some((1, 2, 0));
+            let tread = |steps: u32| Footfall {
+                steps,
+                ..Footfall::default()
+            };
+            plan.footfall = vec![
+                ((2, 2, 0), tread(crossings)),
+                ((2, 2, 1), tread(crossings)),
+                ((7, 5, 1), tread(200)),
+                ((6, 5, 1), tread(200)),
+            ];
+            plan.second_stair()
+                .and_then(|marks| marks.first().copied())
+                .map(|(_, _, at)| at)
+        };
+        let far = stair_marked(40).expect("another stair");
+        assert!(far.0 >= 5 && far.2 == 0, "{far:?}");
+        assert_eq!(stair_marked(0), None);
     }
 
     #[test]
@@ -2486,6 +2669,33 @@ mod tests {
         assert_eq!(plan.next(), Step::Open(-1));
         plan.blocks = 3;
         assert!(matches!(plan.next(), Step::Marks(_)), "a room first");
+    }
+
+    #[test]
+    fn a_stockpile_is_full_when_a_load_it_takes_has_no_tile_free() {
+        let (a, b) = ((1, 1, 0), (2, 1, 0));
+        let homeless = |kind: u32| kind != 9;
+        // Kind 5 lies on tile a, kind 6 on tile b: kind 7 lying off the
+        // stockpile has no tile free, kind 5 has its own.
+        assert!(piles_full(
+            &[(a, 5), (b, 6), ((9, 9, 0), 7)],
+            &[a, b],
+            homeless
+        ));
+        assert!(!piles_full(
+            &[(a, 5), (b, 6), ((9, 9, 0), 5)],
+            &[a, b],
+            homeless
+        ));
+        // A kind a store takes, or one on the stockpile, is no matter.
+        assert!(!piles_full(
+            &[(a, 5), (b, 6), ((9, 9, 0), 9)],
+            &[a, b],
+            homeless
+        ));
+        assert!(!piles_full(&[(a, 5), (b, 6)], &[a, b], homeless));
+        // A tile with nothing on it takes any kind.
+        assert!(!piles_full(&[(a, 5), ((9, 9, 0), 7)], &[a, b], homeless));
     }
 
     #[test]
