@@ -6,12 +6,14 @@
 
 use crate::controls::Input;
 use crate::sheet::{
-    Line, Place, board, brief, frame, frame_in, locate, paint, panel, pick_all, sheet, status,
-    whereabouts,
+    Line, Place, aim, board, brief, frame, frame_in, locate, paint, panel, pick_all, sheet, status,
+    tabs, whereabouts,
 };
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use antwika_gui::{Event, Laid, Panel, Rect, Response, Scroll, Side, bar, lay_in, respond, tip};
+use antwika_gui::{
+    Event, Laid, Panel, Rect, Response, Scroll, Side, bar, lay_in, link_at, respond, tip,
+};
 use antwika_render_wgpu::appearance::Inspect;
 use antwika_render_wgpu::camera::Camera;
 use antwika_render_wgpu::overlay::Overlay;
@@ -19,7 +21,8 @@ use antwika_render_wgpu::overlay::Overlay;
 /// The controls, as help lists them.
 pub const HELP: &[&str] = &[
     "click: look at what is there; again: the next thing there",
-    "names in a sheet or board: look at what they name",
+    "names in a sheet or board: look at what they name (shown on the map)",
+    "tabs at the top of a sheet: what more there is to see",
     "b: back to what you looked at before",
     "f: follow what you look at",
     "drag or arrows: pan; wheel or +/-: zoom; Home: fit",
@@ -75,6 +78,10 @@ pub struct Ui {
     hover: Option<(f32, f32)>,
     sheet: Pane,
     board: Pane,
+    /// The sheet's tab shown, kept from one sheet to the next that has it
+    /// (D-291), and the tabs of the sheet open.
+    tab: Option<String>,
+    tabs: Vec<String>,
 }
 
 impl Ui {
@@ -185,7 +192,7 @@ impl Ui {
                 self.toggle(self.open.unwrap_or(Open::Help));
                 return true;
             }
-            Response::Used => return true,
+            Response::Used | Response::Tab(_) => return true,
             Response::Ignored => {}
         }
         match self.sheet.offer(event) {
@@ -195,6 +202,11 @@ impl Ui {
             }
             Response::Close => {
                 self.unpick();
+                true
+            }
+            Response::Tab(which) => {
+                self.tab = self.tabs.get(which).cloned();
+                self.sheet.scroll = Scroll::default();
                 true
             }
             Response::Used => true,
@@ -278,6 +290,36 @@ impl Ui {
         if let Some((at, _)) = placed {
             frame(&mut overlay, corner(at), camera.zoom);
         }
+        // Where it is headed: dots from it to a frame there (D-291).
+        let headed = inspect
+            .zip(self.picked)
+            .and_then(|(inspect, picked)| aim(world, inspect, picked))
+            .filter(|&(_, z)| z == level);
+        if let Some(((x, y), _)) = headed {
+            let to = (x as f32, y as f32);
+            frame_in(&mut overlay, corner(to), camera.zoom, AIM);
+            placed.into_iter().for_each(|(from, _)| {
+                trail(&mut overlay, corner(from), corner(to), camera.zoom);
+            });
+        }
+        // What a name in a panel under the pointer names, framed where it
+        // is, before it is clicked (D-291).
+        let named = self.hover.and_then(|at| {
+            [&self.sheet, &self.board].iter().find_map(|pane| {
+                let laid = pane.laid.as_ref()?;
+                pane.targets.get(link_at(laid, at)?).copied()
+            })
+        });
+        let shown_at = named
+            .zip(inspect)
+            .and_then(|(named, inspect)| whereabouts(world, inspect, position, named))
+            .filter(|&(_, at)| at == level);
+        if let Some((at, _)) = shown_at {
+            frame_in(&mut overlay, corner(at), camera.zoom, NAMED);
+            placed.into_iter().for_each(|(from, _)| {
+                trail(&mut overlay, corner(from), corner(at), camera.zoom);
+            });
+        }
         // The bar along the top.
         let mut items = vec![session.to_string(), format!("level {level}")];
         if self.follow {
@@ -297,10 +339,24 @@ impl Ui {
             w: size.0,
             h: (size.1 - height).max(0.0),
         };
-        // The sheet at the right; gone, nothing picked.
-        let lines = inspect
+        // The sheet at the right, of the tab shown; gone, nothing picked.
+        self.tabs = inspect
             .zip(self.picked)
-            .and_then(|(inspect, picked)| sheet(world, inspect, picked));
+            .map(|(inspect, picked)| tabs(world, inspect, picked))
+            .unwrap_or_default();
+        let shown = self
+            .tab
+            .as_ref()
+            .and_then(|tab| self.tabs.iter().position(|found| found == tab))
+            .unwrap_or(0);
+        let lines = inspect.zip(self.picked).and_then(|(inspect, picked)| {
+            sheet(
+                world,
+                inspect,
+                picked,
+                self.tabs.get(shown).map(String::as_str),
+            )
+        });
         match lines {
             Some(mut lines) => {
                 if let Some(&before) = self.history.last()
@@ -310,7 +366,7 @@ impl Ui {
                     let back = format!("< back to {}", name.unwrap_or_else(|| "before".into()));
                     lines.insert(1, Line::text(back).leading_to(before));
                 }
-                let (panel, targets) = panel(&lines);
+                let (panel, targets) = panel(&lines, &self.tabs, shown);
                 self.sheet.lay(&panel, targets, area, size);
             }
             None => {
@@ -336,7 +392,7 @@ impl Ui {
         });
         match opened {
             Some(lines) => {
-                let (mut panel, targets) = panel(&lines);
+                let (mut panel, targets) = panel(&lines, &[], 0);
                 panel.side = Side::Left;
                 self.board.lay(&panel, targets, area, size);
             }
@@ -356,6 +412,28 @@ impl Ui {
             paint(&mut overlay, &tip(&lines, at, size));
         }
         overlay
+    }
+}
+
+/// The frame where what is picked is headed, and round what a name
+/// under the pointer names (D-291).
+const AIM: [u8; 4] = [120, 220, 200, 220];
+const NAMED: [u8; 4] = [130, 200, 250, 255];
+
+/// Dots from the middle of the tile at `from` to that at `to`, both
+/// corners on screen, tiles `size` pixels a side: a path drawn straight,
+/// to show what goes where (D-291).
+fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let steps = ((dx.abs().max(dy.abs()) / size) * 3.0).ceil() as usize;
+    let dot = (size / 8.0).max(2.0);
+    for step in 1..steps {
+        let t = step as f32 / steps as f32;
+        let at = (
+            from.0 + dx * t + (size - dot) / 2.0,
+            from.1 + dy * t + (size - dot) / 2.0,
+        );
+        overlay.fill(at, (dot, dot), AIM);
     }
 }
 

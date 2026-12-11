@@ -20,6 +20,9 @@ pub struct Line {
     pub heading: bool,
     /// What it leads to, if anything (D-146).
     pub link: Option<Entity>,
+    /// A bar after `text`, its label: how full, in thousandths, and what
+    /// follows it (D-291).
+    pub gauge: Option<(u16, String)>,
 }
 
 impl Line {
@@ -28,6 +31,7 @@ impl Line {
             text: text.into(),
             heading: true,
             link: None,
+            gauge: None,
         }
     }
 
@@ -36,6 +40,7 @@ impl Line {
             text: text.into().trim_end().to_string(),
             heading: false,
             link: None,
+            gauge: None,
         }
     }
 
@@ -120,7 +125,13 @@ impl<'a> Reader<'a> {
                 .bands
                 .iter()
                 .find(|(least, _)| value >= i64::from(*least))
-                .map(|(_, band)| format!("{band} ({value})"))
+                .map(|(_, band)| {
+                    if field.exact {
+                        format!("{band} ({value})")
+                    } else {
+                        band.clone()
+                    }
+                })
         };
         let mut link = None;
         let text = match kind {
@@ -204,12 +215,45 @@ impl<'a> Reader<'a> {
     fn row(&self, row: &Row, slot: u32) -> Option<(String, Option<Entity>)> {
         let on = if row.kind { self.kind_of(slot)? } else { slot };
         let (shown, link) = self.fields(&row.component, on, &row.fields)?;
+        // A labelled row that says nothing is left out (D-291).
+        if !row.label.is_empty() && shown.trim().is_empty() {
+            return None;
+        }
         let text = if row.label.is_empty() {
             shown
         } else {
             format!("{}: {shown}", row.label)
         };
         Some((text, link))
+    }
+
+    /// A row's line on `slot`: its text, or, if it is a gauge, its
+    /// label and a bar as full as its first field is of its second, the
+    /// fields after it (D-291).
+    fn line(&self, row: &Row, slot: u32) -> Option<Line> {
+        let Some((amount, most)) = &row.gauge else {
+            let (text, link) = self.row(row, slot)?;
+            return Some(Line::text(text).to(link));
+        };
+        let on = if row.kind { self.kind_of(slot)? } else { slot };
+        let number = |field| {
+            let (words, kind) = self.raw(&row.component, on, field)?;
+            let word = *words.first()?;
+            Some(match kind {
+                FieldKind::I32 => i64::from(word.cast_signed()),
+                _ => i64::from(word),
+            })
+        };
+        let (amount, most) = (number(amount)?, number(most)?);
+        let fill = if most > 0 {
+            u16::try_from((amount.clamp(0, most) * 1000) / most).unwrap_or(1000)
+        } else {
+            0
+        };
+        let (note, link) = self.fields(&row.component, on, &row.fields)?;
+        let mut line = Line::text(row.label.clone()).to(link);
+        line.gauge = Some((fill, note.trim().to_string()));
+        Some(line)
     }
 
     /// What an entity is called.
@@ -308,13 +352,7 @@ impl<'a> Reader<'a> {
         let slot = entity.slot;
         let links = &self.inspect.links;
         match rows {
-            Rows::Fields(rows) => rows
-                .iter()
-                .filter_map(|row| {
-                    let (text, link) = self.row(row, slot)?;
-                    Some(Line::text(text).to(link))
-                })
-                .collect(),
+            Rows::Fields(rows) => rows.iter().filter_map(|row| self.line(row, slot)).collect(),
             Rows::Parts {
                 component,
                 fields,
@@ -503,25 +541,69 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// The sheet of `entity`: its name, then each section, with a word for
-/// one that lists nothing; none if it is gone or has no sheet.
+/// The sheet of `entity`: its name, then each section of the tab `tab`,
+/// or of all if none, but those that list nothing (D-291); none if it is
+/// gone or has no sheet.
 #[must_use]
-pub fn sheet(world: &World, inspect: &Inspect, entity: Entity) -> Option<Vec<Line>> {
+pub fn sheet(
+    world: &World,
+    inspect: &Inspect,
+    entity: Entity,
+    tab: Option<&str>,
+) -> Option<Vec<Line>> {
     if !world.entities().is_alive(entity) {
         return None;
     }
     let reader = Reader::new(world, inspect);
     let (sections, _) = reader.sheet_of(entity.slot)?;
     let mut lines = vec![Line::heading(reader.name(entity))];
-    for section in sections {
-        lines.push(Line::heading(section.title.clone()));
+    for section in sections
+        .iter()
+        .filter(|section| tab.is_none_or(|tab| section.tab.is_empty() || section.tab == tab))
+    {
         let found = reader.section(&section.rows, entity);
         if found.is_empty() {
-            lines.push(Line::text("-"));
+            continue;
         }
+        lines.push(Line::heading(section.title.clone()));
         lines.extend(found);
     }
     Some(lines)
+}
+
+/// Where `entity` is headed, as the appearance's aim reads it: its tile
+/// and level, while it is set (D-291).
+#[must_use]
+pub fn aim(world: &World, inspect: &Inspect, entity: Entity) -> Option<((i32, i32), i32)> {
+    let aim = inspect.aim.as_ref()?;
+    let reader = Reader::new(world, inspect);
+    let word = |field| reader.word(&aim.component, entity.slot, field);
+    (word(&aim.set)? != 0).then_some(())?;
+    let signed = |field| word(field).map(u32::cast_signed);
+    Some(((signed("x")?, signed("y")?), signed("z").unwrap_or(0)))
+}
+
+/// The tabs of `entity`'s sheet that show something, in the order its
+/// sections first name them (D-291).
+#[must_use]
+pub fn tabs(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> {
+    if !world.entities().is_alive(entity) {
+        return Vec::new();
+    }
+    let reader = Reader::new(world, inspect);
+    let Some((sections, _)) = reader.sheet_of(entity.slot) else {
+        return Vec::new();
+    };
+    let mut tabs: Vec<String> = Vec::new();
+    for section in sections {
+        if section.tab.is_empty() || tabs.contains(&section.tab) {
+            continue;
+        }
+        if !reader.section(&section.rows, entity).is_empty() {
+            tabs.push(section.tab.clone());
+        }
+    }
+    tabs
 }
 
 /// What a glance at `entity` shows: its name, then each row of its
@@ -793,27 +875,37 @@ pub fn frame(overlay: &mut Overlay, corner: (f32, f32), size: f32) {
     frame_in(overlay, corner, size, [240, 200, 90, 255]);
 }
 
-/// The sheet's lines as a panel: the first its title, the rest its
+/// The sheet's lines as a panel: the first its title, then `tabs` with
+/// `shown` the one shown if there are two or more (D-291), the rest its
 /// headings and text, a line that leads somewhere a link to its place in
 /// the list returned (D-94, D-146).
 #[must_use]
-pub fn panel(lines: &[Line]) -> (Panel, Vec<Entity>) {
+pub fn panel(lines: &[Line], tabs: &[String], shown: usize) -> (Panel, Vec<Entity>) {
     let mut lines = lines.iter();
     let title = lines
         .next()
         .map(|line| line.text.clone())
         .unwrap_or_default();
     let mut targets = Vec::new();
-    let items = lines
-        .map(|line| match (line.heading, line.link) {
-            (true, _) => Item::Heading(line.text.clone()),
-            (false, Some(entity)) => {
+    let mut items = Vec::new();
+    if tabs.len() > 1 {
+        items.push(Item::Tabs(tabs.to_vec(), shown));
+    }
+    items.extend(
+        lines.map(|line| match (line.heading, line.link, &line.gauge) {
+            (false, _, Some((fill, note))) => Item::Gauge {
+                label: line.text.clone(),
+                fill: *fill,
+                note: note.clone(),
+            },
+            (true, _, _) => Item::Heading(line.text.clone()),
+            (false, Some(entity), None) => {
                 targets.push(entity);
                 Item::Link(line.text.clone(), targets.len() - 1)
             }
-            (false, None) => Item::Text(line.text.clone()),
-        })
-        .collect();
+            (false, None, None) => Item::Text(line.text.clone()),
+        }),
+    );
     (
         Panel {
             title,
@@ -1012,9 +1104,11 @@ mod tests {
             ],
             sections: vec![
                 Section {
+                    tab: String::new(),
                     title: "Vitals".into(),
                     rows: Rows::Fields(vec![
                         Row {
+                            gauge: None,
                             label: "Stat".into(),
                             component: "Stat".into(),
                             kind: false,
@@ -1029,6 +1123,35 @@ mod tests {
                             ],
                         },
                         Row {
+                            gauge: Some(("amount".into(), "most".into())),
+                            label: "Bar".into(),
+                            component: "Stat".into(),
+                            kind: false,
+                            fields: vec![field("asleep", &["awake", "asleep"], "")],
+                        },
+                        Row {
+                            gauge: Some(("amount".into(), "level".into())),
+                            label: "Below".into(),
+                            component: "Stat".into(),
+                            kind: false,
+                            fields: Vec::new(),
+                        },
+                        Row {
+                            gauge: Some(("amount".into(), "most".into())),
+                            label: "No bar".into(),
+                            component: "Water".into(),
+                            kind: false,
+                            fields: Vec::new(),
+                        },
+                        Row {
+                            gauge: None,
+                            label: "Empty".into(),
+                            component: "Stat".into(),
+                            kind: false,
+                            fields: vec![field("nothing", &[], "")],
+                        },
+                        Row {
+                            gauge: None,
                             label: "Missing".into(),
                             component: "Water".into(),
                             kind: false,
@@ -1037,6 +1160,7 @@ mod tests {
                     ]),
                 },
                 Section {
+                    tab: String::new(),
                     title: "Injuries".into(),
                     rows: Rows::Parts {
                         component: "Health".into(),
@@ -1045,6 +1169,7 @@ mod tests {
                     },
                 },
                 Section {
+                    tab: String::new(),
                     title: "Body".into(),
                     rows: Rows::Parts {
                         component: "Health".into(),
@@ -1053,10 +1178,12 @@ mod tests {
                     },
                 },
                 Section {
+                    tab: String::new(),
                     title: "Carrying".into(),
                     rows: Rows::Held,
                 },
                 Section {
+                    tab: String::new(),
                     title: "Said".into(),
                     rows: Rows::Refers {
                         component: "Talk".into(),
@@ -1068,6 +1195,7 @@ mod tests {
                     },
                 },
                 Section {
+                    tab: "Talk".into(),
                     title: "All said".into(),
                     rows: Rows::Refers {
                         component: "Talk".into(),
@@ -1079,6 +1207,7 @@ mod tests {
                     },
                 },
                 Section {
+                    tab: "Empty".into(),
                     title: "Nothing".into(),
                     rows: Rows::Refers {
                         component: "Missing".into(),
@@ -1102,7 +1231,7 @@ mod tests {
     #[test]
     fn a_sheet_shows_fields_parts_what_is_held_and_what_refers_to_it() {
         let (world, entities) = world();
-        let lines: Vec<String> = sheet(&world, &inspect(), entities[0])
+        let lines: Vec<String> = sheet(&world, &inspect(), entities[0], None)
             .unwrap()
             .into_iter()
             .map(|line| {
@@ -1119,6 +1248,10 @@ mod tests {
                 "# Dorna",
                 "# Vitals",
                 "Stat: 5/9 -3 2 asleep Brakk",
+                // A bar, its fields after it; a row that says nothing,
+                // left out.
+                "Bar",
+                "Below",
                 "# Injuries",
                 "hand: 3/9",
                 "# Body",
@@ -1138,16 +1271,35 @@ mod tests {
                 "2",
                 "3",
                 "1",
-                "# Nothing",
-                "-",
             ]
         );
+        // The bar, as full as its first field is of its second.
+        let sheet_of = |tab| sheet(&world, &inspect(), entities[0], tab).unwrap();
+        let bar = sheet_of(None).into_iter().find(|line| line.text == "Bar");
+        assert_eq!(bar.unwrap().gauge, Some((555, "asleep".into())));
+        // Of a most below nothing, empty.
+        let below = sheet_of(None).into_iter().find(|line| line.text == "Below");
+        assert_eq!(below.unwrap().gauge, Some((0, String::new())));
+        // A section that lists nothing is left out, and its tab too; a tab
+        // shows its own sections and those of none (D-291).
+        assert_eq!(tabs(&world, &inspect(), entities[0]), vec!["Talk"]);
+        let talk = sheet_of(Some("Talk"));
+        assert!(talk.iter().any(|line| line.text == "All said"));
+        assert!(talk.iter().any(|line| line.text == "Vitals"));
+        assert!(
+            !sheet_of(Some("Else"))
+                .iter()
+                .any(|line| line.text == "All said")
+        );
+        let ghost = Entity::new(entities[0].slot, 9);
+        assert!(tabs(&world, &inspect(), ghost).is_empty());
+        assert!(tabs(&world, &inspect(), entities[1]).is_empty(), "no sheet");
         // Counting nothing, a stack is one thing like any other.
         let uncounted = Inspect {
             count: None,
             ..inspect()
         };
-        let lines: Vec<String> = sheet(&world, &uncounted, entities[0])
+        let lines: Vec<String> = sheet(&world, &uncounted, entities[0], None)
             .unwrap()
             .into_iter()
             .map(|line| line.text)
@@ -1157,16 +1309,16 @@ mod tests {
         // Brakk's name is past the end of the names: the last one; its
         // friend is gone.
         // Brakk is no dwarf: only a sheet that selects what it has shows it.
-        assert_eq!(sheet(&world, &inspect(), entities[1]), None);
+        assert_eq!(sheet(&world, &inspect(), entities[1], None), None);
         let named = Inspect {
             select: vec!["Name".into()],
             ..inspect()
         };
-        let brakk = sheet(&world, &named, entities[1]).unwrap();
+        let brakk = sheet(&world, &named, entities[1], None).unwrap();
         assert_eq!(brakk[0].text, "Brakk");
         assert!(brakk[2].text.ends_with("gone"), "{:?}", brakk[2]);
         let ghost = *entities.last().unwrap();
-        assert_eq!(sheet(&world, &inspect(), ghost), None);
+        assert_eq!(sheet(&world, &inspect(), ghost, None), None);
         let inspected = inspect();
         let reader = Reader::new(&world, &inspected);
         assert_eq!(reader.name(Entity::NONE), "nobody");
@@ -1236,7 +1388,7 @@ mod tests {
             Line::heading("Vitals"),
             Line::text("Energy: 5"),
         ];
-        let (panel, _) = panel(&lines);
+        let (panel, _) = panel(&lines, &[], 0);
         assert_eq!(panel.title, "Dorna");
         assert_eq!(
             panel.items,
@@ -1245,7 +1397,7 @@ mod tests {
                 Item::Text("Energy: 5".into())
             ]
         );
-        assert_eq!(super::panel(&[]).0.title, "");
+        assert_eq!(super::panel(&[], &[], 0).0.title, "");
         let laid = antwika_gui::lay(&panel, (1000.0, 600.0), &mut antwika_gui::Scroll::default());
         let mut overlay = Overlay::default();
         paint(&mut overlay, &laid.paints);
@@ -1266,6 +1418,7 @@ mod tests {
             .spawn(vec![(attached, nothing), (coin, vec![])])
             .unwrap();
         let section = |rows: Rows| Section {
+            tab: String::new(),
             title: "S".into(),
             rows,
         };
@@ -1287,6 +1440,7 @@ mod tests {
             ],
             brief: vec![
                 Row {
+                    gauge: None,
                     label: "is".into(),
                     component: "Stat".into(),
                     fields: vec![field("amount", &[], "")],
@@ -1294,6 +1448,7 @@ mod tests {
                 },
                 // As bits: 5 is the first and third (D-152).
                 Row {
+                    gauge: None,
                     label: "of".into(),
                     component: "Stat".into(),
                     fields: vec![Field {
@@ -1306,7 +1461,7 @@ mod tests {
             ..inspect()
         };
         let texts = |entity: Entity| -> Vec<String> {
-            sheet(&world, &looked, entity)
+            sheet(&world, &looked, entity, None)
                 .unwrap()
                 .into_iter()
                 .filter(|line| !line.heading)
@@ -1356,6 +1511,7 @@ mod tests {
             key: "s".into(),
             select: "Talk".into(),
             columns: vec![Row {
+                gauge: None,
                 label: String::new(),
                 component: "Talk".into(),
                 fields: vec![Field {
@@ -1381,10 +1537,12 @@ mod tests {
         let felt = Board {
             select: "Stat".into(),
             columns: vec![Row {
+                gauge: None,
                 label: String::new(),
                 component: "Stat".into(),
                 fields: vec![Field {
                     bands: vec![(0, "high".into()), (-10, "low".into())],
+                    exact: true,
                     ..field("level", &[], "")
                 }],
                 kind: false,
