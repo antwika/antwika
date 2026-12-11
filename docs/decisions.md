@@ -7179,6 +7179,26 @@ simulated.
   one theft in ten convicted. While the judge convicts most thieves,
   hardly any dwarf steals; once thefts go unpunished, they pay again.
 
+### D-301 The freeing thread holds a few frames; past that, a frame is freed where it is let go of
+
+- **Date:** 2026-12-11
+- **Decision:** What an old frame of a `Shared` kept is sent to the
+  freeing thread (D-240) over a channel that holds as many frames as a
+  `Shared` keeps (`FRAMES`, 4). When it is full, the frame is freed at
+  once by the system that let go of it, as on the web.
+- **Why:** The games test binary, run on all 24 threads, passed 15 GB
+  and was killed, every time since iteration 62 and once before. The
+  scene tests alone peaked at 3.2 GB and the colony tests alone at
+  0.9 GB; together, with whole colonies running beside the scenes, old
+  frames, each a colony's views and levels, came faster than the one
+  freeing thread, sharing the cores with 24 tests, freed them, and the
+  channel, unbounded, grew without end.
+- **Consequence:** The games tests on 24 threads peak at 2.8 GB.
+  `kernel::shared::tests::a_frame_is_freed_where_it_is_let_go_of_while_the_freeing_thread_is_behind`
+  (A/B: with room for a million, none is freed here). The tests that use
+  the freeing thread take turns. What a system computes is unchanged:
+  only where and when memory is freed.
+
 ## Open questions
 
 - **The license** (D-33).
