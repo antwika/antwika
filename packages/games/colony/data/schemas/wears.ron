@@ -1,3 +1,6 @@
+// How long a kind of thing lasts in use, and what it leaves when worn
+// through.
+//
 // What a kind of thing wears out as (D-142), on the kind's entity in the
 // colony's catalogue: a pick or tool of it lasts `lasts` ticks of work,
 // and once worn through leaves `scraps` of the kind `scrap`, the metal

@@ -1,3 +1,6 @@
+// A theft that was seen, waiting for the judge: who stole what from
+// whom, what it was worth, and how many saw it.
+//
 // A theft seen (D-170), on an entity of its own: the `thief`, the
 // `victim` whose thing it took, the `thing` and what it was `worth`, and
 // how many saw it, `seen`. The judge tries the thief, and the crime is

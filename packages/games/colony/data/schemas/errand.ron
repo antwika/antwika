@@ -1,3 +1,6 @@
+// A job done in steps: fetching a thing and carrying it to a store, a
+// stockpile or a supply, or filling a cask at a pool.
+//
 // A job a dwarf carries out in steps (D-128): hauling, `step` 1 fetching
 // the `item`, 2 carrying it to the store `into`, or, if none, to the tile
 // at `x`, `y` on level `z`; 0, none. Stocking a supply (D-235), the same,

@@ -1,3 +1,5 @@
+// One step of working out a mind's sense or rule.
+//
 // One step of the expression numbered `expr`, the `index`th, worked on a
 // stack: `code` an operation of the vocabulary's, `arg` its number, or
 // which sensor, place sensor or setting it reads.

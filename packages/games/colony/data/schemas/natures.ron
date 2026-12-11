@@ -1,3 +1,6 @@
+// The bounds within which each newcomer of a species is drawn: its drive
+// to work, its care, its thrift, its laziness and its strength.
+//
 // The bounds a species' natures are drawn within (D-162), as its file in
 // `data/creatures` says, on its Physique's entity: each of a Temper's
 // drives, `work`, `care`, `thrift` and `sloth`, and a Nature's

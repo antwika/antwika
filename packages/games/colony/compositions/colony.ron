@@ -63,6 +63,9 @@
             // (D-162).
             "knack": 150, "fumble": 70,
         }),
+        // How each dwarf's mood moves, by what it saw, heard, was given and
+        // did, and what it comes to feel for the others; the miserable lash
+        // out.
         (name: "feel", config: {
             "width": 40, "height": 30, "fade": 600, "regards": 12,
             "thirst": 1000, "hunger": 1000, "social": 500, "hard": 400,
@@ -78,6 +81,9 @@
             // Waking on the floor where it chose to sleep rough (D-230).
             "slept_rough": -100,
         }),
+        // How vividly each dwarf holds each memory: food the more the hungrier
+        // it is, and what it saw by what it felt seeing it. Its own tool it
+        // never loses track of.
         (name: "heed", config: {
             "every": 4, "food": 600, "hunger": 1000, "stirred": 500, "fade": 10,
         }),
@@ -128,13 +134,23 @@
         // needs strike, each count halved every `fade_every` ticks, three
         // minutes of play.
         (name: "maps", config: {"fade_every": 5400}),
+        // The trader's stall: meals brought in and priced, and the caravan
+        // that carries off what the till holds too much of, so that a glut's
+        // price recovers.
         (name: "market", config: {"glut": 4}),
+        // What dwarves say: a friend beside it is talked with, and another in
+        // earshot told where food or a coin lies. One spent cries for help.
         (name: "talk"),
+        // What is said is heard by everyone within earshot that nothing
+        // blocks, and remembered a while.
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600, "keep": 6}),
         // With no stall to buy meals at, the cave grows more (D-139).
         (name: "sprout", config: {"width": 40, "height": 30, "every": 100}),
         // Trees grow on the surface, and grown ones sow saplings (D-153).
         (name: "grove", config: {"width": 40, "height": 30, "every": 300}),
+        // Hands take what lies within reach, or from a container not locked
+        // against them, and put it down, into a container, or into another's
+        // hand.
         (name: "grasp"),
         // A dwarf holds forty memories and forgets the least vivid first
         // (D-101, D-105): heed holds food the more vividly the hungrier it
@@ -143,8 +159,15 @@
         // What the colony's dwarves have seen of the ground is known to it,
         // and the rest is under fog (D-293).
         (name: "discover", config: {"sight": 8, "every": 10}),
+        // Energy moves between things and is never made or lost: bodies burn
+        // it, mouths eat, stomachs digest, and what is spent goes into the
+        // earth.
         (name: "energy"),
+        // Parts are hurt, starve when they hold nothing, and mend when they
+        // have energy to spare; a vital part broken, the body is dead.
         (name: "health"),
+        // The story each dwarf's sheet tells: notes of what happened,
+        // forgotten after a while.
         (name: "chronicle", config: {"every": 60, "keep": 36000, "most": 30}),
         // Water on the floor (D-216 to D-219): a step soaks up at most
         // `soak` of what it steps in, and wet feet leave `track` on a dry
@@ -152,10 +175,19 @@
         // a puddle, wet bare feet and boots worn each dry `dry` into the
         // earth.
         (name: "water", config: {"soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10}),
+        // Bodies tire while awake and fall asleep when they lie down or have
+        // no rest left; asleep, they rest until they wake.
         (name: "rest"),
+        // What each dwarf feels, shown over it as a face, and a heart beside
+        // one it is fond of.
         (name: "faces"),
+        // Walkers step toward where they are going, by the shortest way they
+        // know, at half pace when spent.
         (name: "walk", config: {"width": 40, "height": 30, "step": 1}),
+        // Where each thing is drawn: what is held or worn is where its holder
+        // is, and what is inside a container is out of sight.
         (name: "place"),
+        // The numbers shown on the screen.
         (name: "readout"),
     ],
 )

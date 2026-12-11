@@ -16,7 +16,7 @@ pub(super) struct Mind {
     /// The paragraphs of the comment at the head of its file.
     paragraphs: Vec<String>,
     senses: Vec<Entry>,
-    rules: Vec<Entry>,
+    pub(super) rules: Vec<Entry>,
     habits: Vec<Entry>,
 }
 
@@ -85,7 +85,9 @@ impl Wiki {
                 )
             })
             .collect();
-        minds + &self.card("settings.html", "", "the colony's settings", "systems")
+        minds
+            + &self.card("settings.html", "", "the colony's settings", "systems")
+            + &self.topic_cards()
     }
 
     /// How a species makes up its mind: its rules, by what they are for,
@@ -180,9 +182,9 @@ impl Wiki {
         for (system, lines) in systems.iter().zip(lines) {
             let name = system.name();
             body += &format!(r#"<h2 id="{0}">{0}</h2>"#, esc(name));
-            if !system.note.is_empty() {
-                body += &format!(r#"<p class="note">{}</p>"#, prose(&system.note));
-            }
+            body += &self.topics_of(name);
+            // Every system has its comment, as the wiki's test asks.
+            body += &format!(r#"<p class="note">{}</p>"#, prose(&system.note));
             let config = match system.fields.get("config") {
                 Some(Value::Map(map)) => Some(map),
                 _ => None,
@@ -239,7 +241,8 @@ fn rule(entry: &Entry) -> String {
         format!("<p>{}</p>", prose(&entry.note))
     };
     format!(
-        r#"<div class="rule"><h3>{}</h3>{note}<p class="muted">{does}</p><details><summary>Weighed as</summary><table class="facts">{rows}</table></details></div>"#,
+        r#"<div class="rule" id="{}"><h3>{}</h3>{note}<p class="muted">{does}</p><details><summary>Weighed as</summary><table class="facts">{rows}</table></details></div>"#,
+        super::topics::anchor(entry.name()),
         esc(&cap(entry.name()))
     )
 }
@@ -333,7 +336,7 @@ pub(super) fn roles(vocabulary: &str) -> Result<BTreeMap<String, String>, String
 
 /// The entries of the list `list` of a file, `value` as parsed from its
 /// `text`, each with the comment above it.
-fn entries_in(text: &str, value: &Value, list: &str) -> Result<Vec<Entry>, String> {
+pub(super) fn entries_in(text: &str, value: &Value, list: &str) -> Result<Vec<Entry>, String> {
     let fields = items(value, list)?;
     let slice = list_slice(text, list).ok_or_else(|| format!("{list}: no list `{list}`"))?;
     let notes = annotations(slice, "");

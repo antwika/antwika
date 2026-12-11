@@ -7236,6 +7236,34 @@ simulated.
   have no page of their own; they show only through the rules and
   settings that make them.
 
+### D-303 The wiki's overviews, assembled from what each topic names
+
+- **Date:** 2026-12-11
+- **Decision:** `data/wiki/topics.ron` lists the wiki's overviews of how
+  the colony works, each by name and title and what it is about: the
+  systems that run it, the components it keeps, the tasks of the
+  dwarf's rules, and the roles. It holds no prose. Each topic's page
+  says what those say of themselves: each system's comment above it in
+  the composition, linked to its settings; each component's first
+  paragraph of the comment its schema opens with; each role's; and each
+  rule's, linked to its place on the dwarf's mind page. A topic naming
+  what is not there fails the wiki; every system of the composition
+  and every component of `data/schemas` belongs to a topic, or the
+  wiki's test fails; and every system has a comment. Eleven topics:
+  bodies, needs and mood; how minds work; friends, families and
+  newcomers; digging, levels and the plan; workshops, crafting and
+  hauling; society and government; homes and belongings; trade and
+  money; growing things; water and spills; moving, handling and
+  showing.
+- **Why:** The owner asked for overviews sourced from data and
+  configuration rather than written by hand (D-302 left them out),
+  which would fall behind the game.
+- **Consequence:** A component's comment now opens with a plain first
+  paragraph for players, its detail for developers below an empty
+  comment line; 22 of the most technical were given one. The fourteen
+  systems with no comment in the composition were given one. A new
+  system or component must be placed in a topic.
+
 ## Open questions
 
 - **The license** (D-33).

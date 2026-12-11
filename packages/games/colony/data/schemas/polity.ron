@@ -1,3 +1,7 @@
+// How the colony governs itself: the tax, reserve, rent and fine its
+// dwarves voted for, the treasurer and judge they chose, and the thefts
+// and convictions so far.
+//
 // How the colony governs itself (D-164, D-165), on the colony's entity:
 // what its dwarves voted for, in thousandths, each the middle of what
 // they would each have: the `tax` on what one dwarf pays another, the

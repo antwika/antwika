@@ -1,3 +1,6 @@
+// A recipe: what a workshop makes, of what, by which role, in how many
+// ticks of work, and how many of it the colony keeps.
+//
 // A recipe of the colony's (D-115, D-137), an entity of its own in the
 // world: numbered `number`, made at a Workshop of number `at` out of
 // `count` things of the kind `takes`, and, where their counts are not 0,

@@ -1,3 +1,6 @@
+// The colony's plan: how far the architect has drafted, and whether the
+// colony should open a way down to ore.
+//
 // The colony's plan (D-125), on an entity of its own: how far the
 // architect has drafted its next step; whether it is `active`, with a
 // living architect and a drafting table; whether it `wants` drafting,

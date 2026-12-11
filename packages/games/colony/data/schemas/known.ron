@@ -1,3 +1,5 @@
+// What the colony has seen of the ground; the rest lies under fog.
+//
 // What the colony knows of one chunk's ground (D-293): bit x of `row`y is
 // set where the tile of the chunk at `cx`, `cy` on level `z` has been
 // seen by one of its dwarves, rock or floor. What is not known is drawn

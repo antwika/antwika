@@ -1,3 +1,6 @@
+// What a creature is doing: its task, where it is going, its tool, and
+// what it agreed to pay or is making.
+//
 // A mind's work, a dwarf's or any creature's that thinks (D-160),
 // once a dwarf's alone: its task (0 mining, 1 drinking, 2 eating, 3 sleeping,
 // 4 feeding another, 5 talking with a friend, D-92, 6 crafting, D-115)
