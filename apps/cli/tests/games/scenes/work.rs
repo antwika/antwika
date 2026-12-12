@@ -1746,6 +1746,90 @@ fn two_dwarves_carry_together_a_load_too_heavy_for_one() {
 }
 
 #[test]
+fn two_haulers_of_loads_too_heavy_for_one_carry_both_in() {
+    // Two stalks lie by the carpenter's bench, and the two dwarves, caring
+    // for each other, set out for them: one helps, then the other, and
+    // both are stored (D-265). A hauler kept from helping while it hauls
+    // a load too heavy for its own hand waits for ever, as does the other.
+    let stalk = |id: &str, at: (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({}, {}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            at.0,
+            at.1,
+            kind_number("fungus-stalk")
+        )
+    };
+    let scene = Scene::new("carry-pair")
+        .work_belt("belt-a", "dwarf-0")
+        .work_belt("belt-b", "dwarf-1")
+        .work_add(&stalk("load", (18, 13)))
+        .work_add(&stalk("load-2", (14, 13)))
+        // Caring enough that helping the other outweighs keeping on.
+        .with("dwarf-0", "Temper", "care", "Int(700)")
+        .with("dwarf-1", "Temper", "care", "Int(700)");
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let bench = scene.slot("workshop-12");
+    let loads = [scene.slot("load"), scene.slot("load-2")];
+    let (_, stored) = scene.play_until(3600, |world| {
+        loads
+            .iter()
+            .all(|&load| value(world, "Attached", load).is_some_and(|link| link[0] == bench))
+    });
+    assert!(stored);
+}
+
+#[test]
+fn of_two_come_to_help_one_hauler_the_nearer_stays_and_the_load_is_carried() {
+    // The mason is sent for a stalk too heavy for its hand; the smith and
+    // the carpenter, caring, would each help. The smith, nearer, helps;
+    // the carpenter, one more than is needed, goes back to its own work
+    // (D-305). Before, both came, each saw the other there and left, and
+    // both came again, every few ticks: the stalk never moved.
+    let scene = Scene::new("carry-three")
+        .work_belt("belt-a", "dwarf-0")
+        .work_belt("belt-b", "dwarf-1")
+        .work_belt("belt-c", "dwarf-2")
+        .with("dwarf-1", "Temper", "care", "Int(700)")
+        .with("dwarf-2", "Temper", "care", "Int(700)")
+        .work_add(&format!(
+            r#"(id: "load", at: (18, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("fungus-stalk")
+        ));
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let line = scene.line("dwarf-0").to_string();
+    let sent = line
+        .replacen(
+            r#""Errand": {}"#,
+            r#""Errand": {"step": Int(1), "item": Signal(Entity("load")), "into": Signal(Entity("workshop-12"))}"#,
+            1,
+        )
+        .replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", "haul")),
+            1,
+        );
+    let scene = Scene(scene.0.replacen(&line, &sent, 1));
+    // Carried in: off the floor, and out of the mason's hands, into the
+    // bench's store, where the carpenter may take it up to work.
+    let (load, mason) = (scene.slot("load"), scene.slot("dwarf-0"));
+    let (_, carried) = scene.play_until(150, |world| {
+        value(world, "Attached", load).is_some_and(|link| {
+            link[2] != LOOSE
+                && ![scene.slot("dwarf-0-hand-0"), scene.slot("dwarf-0-hand-1")].contains(&link[0])
+        }) && value(world, "Errand", mason).is_some_and(|errand| errand[0] == 0)
+    });
+    assert!(carried);
+}
+
+#[test]
 fn a_dwarf_a_level_away_comes_up_the_stair_to_help_carry() {
     // As above, the mason already sent for the stalk, but the smith on
     // the level below, a stair between: it comes up to help carry it

@@ -7264,6 +7264,173 @@ simulated.
   systems with no comment in the composition were given one. A new
   system or component must be placed in a topic.
 
+### D-304 (not taken) A hauler of a load too heavy for it helps no other
+
+- **Date:** 2026-12-11
+- **Decision:** Tried in iteration 64 and reverted: a dwarf hauling a
+  load too heavy for its own hand offered no help to another hauler.
+- **Why:** Haulers left their own loads to help each other and gave
+  both up, over and over (D-305).
+- **Consequence:** Two such haulers with no one else about each waited
+  for ever for the other: `scenes::work::two_haulers_of_loads_too_heavy_for_one_carry_both_in`
+  fails with it, and guards against it since.
+
+### D-305 Of those come to help one hauler, the nearer stays; of two heavy haulers, the younger helps
+
+- **Date:** 2026-12-11
+- **Decision:** A hauler's help is free to a dwarf while fewer than its
+  load needs help it ahead of that dwarf: nearer the hauler, a level
+  counting before any tiles, or as near and come first, the lower slot.
+  Of two hauling loads too heavy for one hand, only the younger, come
+  later, is offered to help the elder: the elder waits for help with
+  its own.
+- **Why:** In iteration 62's run, from the 189,000th tick, the dwarves
+  were seen walking to mine 125 times in 6,000 ticks and mining 5,
+  hauling 4, helping none. Traced, two haulers chose at once to help a
+  third, each then saw the other there, one more than the load needed,
+  and both went back to their own; and haulers of heavy loads left each
+  its own to help another at once, so that none hauled and every help
+  was dropped (`tasks` sets the task to mining when the one helped hauls
+  no more), every two to four ticks.
+- **Consequence:** `scenes::work::of_two_come_to_help_one_hauler_the_nearer_stays_and_the_load_is_carried`
+  (A/B: both come and go, and the mason gives up), in a new scene,
+  `carry-three`. On the same stretch: helping carry seen 45 times,
+  walking to mine 106. The rule of the elder has no scene of its own
+  yet; the guard of D-304 shows it waits for nothing.
+
+### D-306 A room for a workshop's bay is dug before another corridor to ore
+
+- **Date:** 2026-12-11
+- **Decision:** While fewer than `DIG_LOW` tiles are marked to dig, a
+  workshop waiting for a bay, one the colony lacks or one following the
+  dwarves down (D-296), has the room for its bay marked before the plan
+  marks another corridor to ore. A free bay is still sited where it was,
+  later.
+- **Why:** In iteration 62's run and since, the founders and the
+  carpenter's bench stayed on the surface for two hours: the plan wanted
+  them on level 1, where the dwarves walk most, found no bay free, and
+  would dig a room only while fewer than twelve tiles were marked; but
+  each time so few were, the ore corridor, an earlier step, marked more,
+  and the room never came.
+- **Consequence:** `plan::tests::a_room_for_a_workshops_bay_below_is_dug_before_another_corridor_to_ore`
+  (A/B: the corridor first). Iteration 66 found that most of what the
+  tally calls walking to mine is miners walking from the surface, where
+  the stockpile and the founders are, to rock on level 1, with needs,
+  hauls and helps between: the colony's centre moving down is what
+  would shorten it.
+
+### D-307 The pick a dwarf digs with, taken up again, is no new theft
+
+- **Date:** 2026-12-12
+- **Decision:** A dwarf taking up the thing that is its tool, the pick
+  it digs with, commits no theft, though another owns it: it stole it
+  once, which was counted, and has it still, set down a while.
+- **Why:** In iteration 67's run thefts rose to 32. Traced from the
+  135,000th tick, Masa made six of eleven, two stone picks of Odelia's,
+  one four times: stolen unseen, the pick became the tool it mined
+  with, it set it down to eat, as eating takes a hand, and took it up
+  again to mine, each time a theft, and each, unseen, lowering how often
+  thieves seem convicted, which makes stealing seem the safer.
+- **Consequence:** `scenes::theft::the_pick_a_dwarf_digs_with_taken_up_again_is_not_stolen_again`
+  (A/B: a theft). A pick stolen unseen stays its owner's, and its owner
+  without it; who keeps a pick it does not mine with is still open.
+
+### D-308 A pick another dwarf now owns is no longer one's own
+
+- **Date:** 2026-12-12
+- **Decision:** A dwarf weighing which pick is its own leaves out any
+  that another dwarf now owns, though it was its tool, or its own when
+  it saw it.
+- **Why:** In iteration 68's run, one of eight carried a pick at two
+  hours, while eleven lay about, each owned. Ragna, the one miner, had
+  for its tool the steel pick #69, Bjarki's since and in his pack: it
+  aimed at it, out of its reach, and made do with none, its own stone
+  pick lying forgotten by its chest at 11,2 on level 1.
+- **Consequence:** `scenes::theft::a_pick_another_now_owns_is_no_longer_a_dwarfs_tool`
+  (A/B: it keeps the other's). Picks set down and forgotten, owned and
+  lying, are not yet taken up again by their owners.
+
+### D-309 A door counts as a room only while its room is being made
+
+- **Date:** 2026-12-12
+- **Decision:** The plan counts, against the grown dwarves, the rooms
+  there are, the doors marked, and the doors built that are no room's
+  door only while their room is being made (D-191): on a side of the
+  door, a room three by three of floor or rock marked to dig, closed
+  round by rock, walls or walls marked, but for the door. A door whose
+  room was dug through since counts for none. (Iteration 72 counted a
+  door with any mark within three tiles: corridor marks by Odelia's
+  door kept it counting, and the run did not change.)
+- **Why:** In iteration 69's run, three of eight had no home at two
+  hours, yet the plan marked no bedroom: seven doors, six rooms and
+  seven grown dwarves, and the plan counted the doors. Odelia's door at
+  28,20 on level 1 stood in open floor, its room's walls dug away by the
+  corridors and bays since; it counted as a room for ever.
+- **Consequence:** `scenes::room::a_door_whose_room_is_no_room_and_not_begun_counts_for_none`
+  (A/B: no bedroom marked). The scenes' `housed` doors, which stood for
+  rooms begun, are now rooms begun: a door in the rock north of the
+  hall, out of reach, the room beyond it marked to dig; with it,
+  `two_builders_never_hold_one_site_and_share_the_blocks_in_store` gives
+  its builders seven blocks, the forge's and the anvil's, where a room
+  the plan dug for stone had once given the seventh. The coffer down was
+  tried twice (iterations 70, 71) and not taken: in a scene, no hauler
+  took it up.
+
+### D-310 The rent is voted by those it touches; the homeless would have what their wage pays
+
+- **Date:** 2026-12-12
+- **Decision:** At each vote the rent is the middle of what the grown
+  dwarves it touches would have: one that lets or rents, half its share
+  of what it lives on, as before (D-165); one with no home, as one who
+  would rent, what its last wage pays of the cheapest empty room, in
+  thousandths of the room's worth, never more than half; one with a home
+  that neither lets nor rents says nothing. With no room empty, or none
+  yet known, the homeless would have nothing.
+- **Why:** In iteration 73's run two rooms of the colony's stood empty,
+  each with a bed, and two dwarves had no home. With nobody letting or
+  renting, every dwarf said half of half, so the rent stayed a quarter
+  of a room's worth each payday: three or four coins, against wages of
+  one to three a term. No homeless dwarf's wage paid it (D-169), and
+  with nobody renting the rent could never come down.
+- **Consequence:** `scenes::polity::the_rent_is_voted_by_those_it_touches_and_the_homeless_would_have_it_cheap`
+  and `scenes::home::the_homeless_would_have_the_rent_what_their_wage_pays_of_the_cheapest_empty_room`
+  (A/B: half of half). The first vote, before any room is found, sets
+  the rent at nothing for a term: `scenes::home`'s tenant now rents for
+  that, and a homeless dwarf with no wage takes a room let at nothing.
+
+### D-311 A tenant votes the rent cheap; one in its own as the tax
+
+- **Date:** 2026-12-12
+- **Decision:** At the vote on the rent (D-310) a tenant, paying or
+  not, would have it nothing, as one who rents; and a dwarf living in its
+  own room that neither lets nor rents would have it as the tax (D-165):
+  as much as the share of its living its wages are, never more than
+  half, as the colony's rents pay its wages. The choice is
+  `vote::rent_wanted`, by `vote::Lodging`.
+- **Why:** In iteration 74's run the rent, voted nothing at the start,
+  stayed at nothing all run: a tenant paying nothing counted as neither
+  letting nor renting and said nothing, and with every dwarf housed
+  nobody voted at all. The owner wants rents, and the colony's take of
+  them, to matter.
+- **Consequence:** `society::vote::tests::the_rent_each_would_have_by_what_it_lives_on_and_where`.
+  The colony's tenants pay what the owners living on wages and the
+  homeless together would have.
+
+### D-313 A tenant of the colony's pays what the colony asks now
+
+- **Date:** 2026-12-12
+- **Decision:** At each payday a room of the colony's let to a tenant
+  is let at what the colony asks now, its voted rent of the room's worth
+  (D-169), not what it asked when the room was let. A landlord's lease
+  stands as agreed.
+- **Why:** In iteration 75's run the colony's rooms were let at nothing,
+  as voted at the start before any room was known, and stayed let at
+  nothing whatever the colony voted since: D-169 has the colony ask its
+  rent each payday, but each lease kept the rent it was signed at.
+- **Consequence:** `society::housing::tests::a_tenant_of_the_colonys_pays_what_the_colony_asks_now`
+  (A/B: it pays nothing). `scenes::home`'s tenant let at two and with
+  nothing now pays what the colony asks, nothing at the start, and stays.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -2669,3 +2669,474 @@ go of. The tests on 24 threads peak at 2.8 GB, and pass in 70 seconds.
 2. Beds, supplies and the coffer below; the coffer and stall stay up.
 3. Bjarki, a scribe, never worked a tick: what a scribe's work is.
 4. A click under fog still finds what is there; the boards show all.
+
+### Iteration 64: where the dwarves' time goes (no change scored)
+
+The top Next item, wages down from 479 to 256 in iteration 62, was not
+a problem: the colony owed its dwarves nothing all run (at most 1
+coin), so all that was earned was paid; wages follow the coins that
+pass through the coffer, and the runs had split by the 27,000th tick,
+before thefts could matter. The next, moving beds, supplies and the
+coffer below, led elsewhere: beds are below already (rooms on levels 1,
+2 and 5), but the founders (forge, anvil, mason bench, drafting table,
+mint) and the carpenter's bench stay on the surface. The plan wants a
+carpenter's or mason's bench on level 1, where the dwarves walk most,
+finds no free bay, and digs a room for one only while fewer than
+`DIG_LOW` tiles are marked to dig: thirteen stay marked all the while,
+never dug.
+
+Why they are never dug: from `iter62/t189000.snap`, over 6,000 ticks,
+the dwarves were seen "mining (on the way)" 125 times and mining 5,
+hauling 4, helping carry none. Traced tick by tick, Helvi chose to haul
+(task 12) a load at 25,21; the next tick to help carry (task 30) the
+hauler #38; the tick after, her task was 0, mining, which `tasks` sets
+when the one helped hauls no more (`stop(.., MINE)`); then haul again,
+every two or three ticks. "Mining (on the way)" is mostly that
+fallback, not miners walking to rock.
+
+- **Tried and reverted:** a hauler of a load too heavy for its hand
+  offered no help to another: the run's stretch then had 28 hauls, 24
+  helps and 16 mining against 4, 0 and 5, but two such haulers alone
+  wait for ever, each for the other (the new scene test
+  `two_haulers_of_loads_too_heavy_for_one_carry_both_in` fails with it).
+  The younger leaving its own to help the elder deadlocks nothing but
+  changed little in the run (127 "mining (on the way)").
+- **Kept:** that scene test, as a guard; and the viewer's `workshops`
+  command, each workshop and where, deepest first.
+- **Check:** passed. About 90 minutes: three times the budget, on a
+  loop the scene would not reproduce.
+
+**Next:**
+
+1. The haul and help loop: find what #38 and #231, whom Helvi turned to
+   help, were doing tick by tick (their own task flips too?), and why a
+   help is dropped the tick after it is chosen; reproduce that in a
+   scene before fixing. `stop(.., MINE)` leaves a dwarf shown mining.
+2. Thirteen marks on level 1 never dug keep the plan from digging a
+   room for a workshop's bay below; once dug, see whether the founders
+   follow the dwarves down.
+3. The coffer and the stall stay on the surface.
+4. A scribe that never works.
+
+### Iteration 65: of those come to help, the nearer stays; the younger helps the elder
+
+The loop iteration 64 traced, now seen whole: two haulers chose at once
+to help a third, each then saw the other there, one more than the load
+needed, and both left; and haulers of heavy loads each left its own to
+help another, so that none hauled and every help was dropped (D-305).
+The nearer helper now stays, and of two heavy haulers only the younger
+helps the elder. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter65`
+(894 seconds).
+
+| | iteration 62 | iteration 65 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 831, 510 | 823, 279 |
+| tiles mined, deepest | 679, 8 | 646, 19 |
+| workshops, rooms, homes, doors | 18, 8, 7, 8 | 17, 7, 7, 8 |
+| kinds made | 47 | 52 |
+| thefts, convictions | 4, 3 | 10, 7 |
+| coins in wages, traded | 256, 535 | 361, 449 |
+
+- **On `iter62/t189000.snap`, 6,000 ticks:** helping carry seen 45
+  times (none before), walking to mine 106 (125). On the new run's own
+  `t189000.snap`, walking to mine is still the most seen, 117.
+- **Check:** passed. About 45 minutes.
+
+**Next:**
+
+1. "Mining (on the way)" is still the most seen: of those, how many are
+   the fallback task 0 after a dropped help (`stop(.., MINE)`), how many
+   miners walking to rock they never reach.
+2. Thirteen marks on level 1 never dug keep the plan from digging a
+   room for a workshop below; the founders stay on the surface.
+3. The coffer and the stall stay on the surface.
+4. A scribe that never works.
+
+### Iteration 66: what walking to mine is (no change scored)
+
+From `iter65/t189000.snap`: the dwarves seen "mining (on the way)" have
+the mining task and a destination set; traced, it is `way`, a stair to
+a level with marked rock they can reach, set as the stair's foot on the
+level below. The first stair in the list is the westmost, (2,23) on
+level 1, where the apothecary stands; but the walk takes the nearest
+way down, and once below a miner retargets the nearest rock at once, so
+the far stair costs nothing: taking the nearest instead changed nothing
+in a scene, and was reverted. What remains is real: the dwarves live
+and haul on the surface, where the stockpile, the founders and the
+drafting table are, and mine on level 1, far off, with needs, hauls and
+helps between every few dozen ticks (Ragna changed task every 5 to 20
+ticks).
+
+- **Check:** not run separately; iteration 67's covers it. About 50
+  minutes.
+
+**Next:** as iteration 65's, item 1 answered; the centre moving down
+(item 2) is the lever.
+
+### Iteration 67: a room for a workshop's bay before another corridor
+
+The plan wanted the founders and the carpenter's bench on level 1 and
+would dig a room for a bay only while fewer than twelve tiles were
+marked; the ore corridor, an earlier step, marked more each time, so the
+room never came (D-306). It now comes first. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter67`
+(780 seconds).
+
+| | iteration 65 | iteration 67 |
+|---|---|---|
+| alive, dead | 9, 0 | 8, 0 |
+| mean mood, lowest | 823, 279 | 770, 377 |
+| tiles mined, deepest | 646, 19 | 722, 10 |
+| workshops (surface, below) | 17 (6, 11) | 27 (0, 27) |
+| rooms, homes, doors | 7, 7, 8 | 6, 4, 7 |
+| kinds made | 52 | 66 |
+| thefts, convictions | 10, 7 | 32, 16 |
+| coins in wages, traded | 361, 449 | 378, 609 |
+
+- **The whole colony is below:** all 27 workshops on level 1, the
+  founders and the drafting table with them, every kind built.
+- **Check:** passed. About 35 minutes.
+
+**Next:**
+
+1. Thefts up to 32, half convicted: who steals what, now that stores
+   are emptied and their things laid down as workshops move.
+2. Homes down to 4 of 8: bedrooms, and the beds' places, now that the
+   plan is drawn from level 1.
+3. The coffer and the stall stay on the surface.
+4. A scribe that never works.
+
+### Iteration 68: the pick a dwarf digs with, taken up again, is no new theft
+
+Of the thefts from the 135,000th tick, Masa made six of eleven: two
+stone picks of Odelia's, one four times. Stolen unseen, the pick became
+the tool it mined with; it set it down to eat and took it up again to
+mine, a theft each time, and each, unseen, made thieves seem less often
+convicted (D-307). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter68`
+(792 seconds).
+
+| | iteration 67 | iteration 68 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 770, 377 | 606, -115 |
+| tiles mined, deepest | 722, 10 | 784, 10 |
+| workshops, rooms, homes, doors | 27, 6, 4, 7 | 27, 6, 4, 7 |
+| kinds made | 66 | 64 |
+| thefts, convictions | 32, 16 | 17, 8 |
+| the living carrying a pick | 3 | 1 |
+
+- **Check:** passed. About 30 minutes.
+
+**Next:**
+
+1. Picks going: the living carrying one fell from 6 (iteration 65) to 3
+   and now 1. Where they went (taken apart, worn through, set down and
+   left, stolen and kept), and who keeps one it does not mine with.
+2. The lowest mood at -115 at two hours: whose, and why.
+3. Homes 4 of 8: bedrooms, and beds' places, now that the plan is drawn
+   from level 1.
+4. The coffer and the stall stay on the surface.
+5. A scribe that never works.
+
+### Iteration 69: a pick another dwarf now owns is no longer one's own
+
+The scratchpad had been cleared, so iteration 68's run was replayed for
+its snapshots (`iter68b`, the same score). At two hours eleven picks lay
+about, each owned, and one of eight was carried. Ragna, the one miner,
+had for its tool Bjarki's steel pick, in Bjarki's pack: it aimed at it
+and made do with none, its own stone pick lying forgotten by its chest
+(D-308). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter69`
+(783 seconds).
+
+| | iteration 68 | iteration 69 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 606, -115 | 906, 510 |
+| tiles mined, deepest | 784, 10 | 775, 10 |
+| workshops, rooms, homes, doors | 27, 6, 4, 7 | 27, 6, 5, 7 |
+| kinds made | 64 | 68 |
+| thefts, convictions | 17, 8 | 16, 7 |
+| the living carrying a pick | 1 | 6 |
+
+- **Check:** passed. About 45 minutes, a replay of the baseline
+  included.
+
+**Next:**
+
+1. Picks set down and forgotten, owned and lying: belts are full of
+   other trades' tools (stalk paddles, potter's ribs, shuttles), even on
+   dwarves of other roles; who gathers them, and why a pick goes down
+   in their place.
+2. Homes 5 of 8.
+3. The coffer and the stall stay on the surface.
+4. A scribe that never works.
+
+### Iteration 70: the coffer down (tried, not taken)
+
+The belts' clutter (iteration 69's first Next) looked smaller than what
+the tally showed: from `iter69/t189000.snap`, "paying wages (on the
+way)" 13 of 400 looks, the treasurer climbing from level 1 to the
+coffer on the surface. Tried: the coffer's level read where it stands
+(`tasks` takes it to be on the first level in five places: the coins'
+store, the treasurer's walk, at the coffer, the payees' place), and the
+coffer a load to the stockpile while it lies on a level other than the
+drafting table's. In a scene (the treasury's, a drafting table and a
+nine-tile stockpile below, a stair) it is a load, but in 2,400 ticks
+neither dwarf chose it: they mined, then hauled stones. Its heft read 0
+(a container's load, weighed as a stack?), and the one stockpile tile
+the scene first had was taken by a stone. Reverted; no run scored.
+
+- About 60 minutes.
+
+**Next:**
+
+1. The coffer down: why no hauler chooses it in the scene (its heft of
+   0, the load's rank against stones, the haul rule's score), then the
+   five places above.
+2. Picks set down and forgotten; belts full of other trades' tools.
+3. Homes 5 of 8.
+4. A scribe that never works.
+
+### Iteration 71: the coffer down again (tried, not taken)
+
+The coffer's heft of 0 was the scene's: its catalogue lacked the stone
+coffer's kind. With the whole catalogue it weighs 8,100 g with ten
+coins: more than two hands' grip (4,000 g each) can carry together, so
+the scene took a third dwarf, physically right; and ranked as any load
+it lost to the stones dug, so it was ranked with the asked-for loads, as
+a store emptied for taking apart is (D-296). Still, in the scene the
+three dwarves chose to mine for 600 ticks and never took it up. Reverted
+again; no run scored.
+
+- About 50 minutes.
+
+**Next:**
+
+1. The coffer down, as a larger piece of work: trace one dwarf's
+   weighing of the coffer as a load in the scene (its place, its
+   score against mining), before any change.
+2. Picks set down and forgotten; belts full of other trades' tools.
+3. Homes 5 of 8.
+4. A scribe that never works.
+
+### Iteration 72: a door counts as a room only while its room is made
+
+Three of eight had no home at two hours, yet the plan marked no
+bedroom: seven doors against six rooms and seven grown dwarves, and a
+door counted as a room for ever. Odelia's at 28,20 on level 1 stands in
+open floor, its room's walls dug away since (D-309). A door that is no
+room's now counts only with rock marked to dig, or a wall marked,
+within three tiles. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter72`
+(789 seconds): **the same as iteration 69's**, to the line. Corridor
+marks lie three tiles from Odelia's door (31,19 and on), so it still
+counts as a room begun.
+
+- **Check:** passed. About 45 minutes.
+
+**Next:**
+
+1. A door's room begun: only marks inside the room it opens on, not
+   any within three tiles; then the homeless get their bedrooms.
+2. The coffer down, as a larger piece of work (iterations 70, 71).
+3. Picks set down and forgotten; belts full of other trades' tools.
+4. A scribe that never works.
+
+### Iteration 73: a door's room begun is a room closed round
+
+Iteration 72's rule counted a door with any mark within three tiles,
+and corridor marks by Odelia's broken door kept it counting. Now a door
+that is no room's counts only while, on a side of it, a room three by
+three of floor or rock marked to dig is closed round by rock, walls or
+walls marked (D-309). The scenes' `housed` rooms are now such rooms
+begun, out of the dwarves' reach. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter73`
+(789 seconds).
+
+| | iteration 69 (and 72) | iteration 73 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 906, 510 | 959, 788 |
+| tiles mined, deepest | 775, 10 | 753, 10 |
+| rooms, homes, doors | 6, 5, 7 | 8, 6, 8 |
+| kinds made | 68 | 67 |
+| thefts, convictions | 16, 7 | 11, 5 |
+| the living carrying a pick | 6 | 3 |
+
+- **Check:** passed. About 30 minutes.
+
+**Next:**
+
+1. Homes 6 of 7 grown: the last one, and picks carried down to 3 again
+   (the run's split, or picks set down and forgotten).
+2. The coffer down, as a larger piece of work (iterations 70, 71).
+3. Belts full of other trades' tools.
+4. A scribe that never works.
+
+### Iteration 74: the rent voted by those it touches
+
+The picks carried (iteration 73's first Next) followed roles changing,
+not a fault. The homes did not: two of the colony's rooms stood empty,
+each with a bed, and two dwarves had no home. With nobody letting or
+renting, every dwarf said half of half: a quarter of a room's worth
+each payday, three or four coins against wages of one to three a term,
+so no homeless wage paid it and nobody ever rented to bring it down.
+The rent is now voted only by those it touches, the homeless at what
+their last wage pays of the cheapest empty room (D-310). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter74`
+(806 seconds).
+
+| | iteration 73 | iteration 74 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 959, 788 | 571, 325 |
+| tiles mined, deepest | 753, 10 | 972, 8 |
+| rooms, homes, doors | 8, 6, 8 | 8, 8, 8 |
+| kinds made | 67 | 71 |
+| thefts, convictions | 11, 5 | 10, 7 |
+| the living carrying a pick | 3 | 3 |
+
+- **Every grown dwarf housed**, three renting from the colony.
+- **But the rent stayed at nothing all run:** voted at the start before
+  any room was known, and since then a tenant paying nothing counts as
+  neither letting nor renting and says nothing, and with nobody homeless
+  nobody votes; so the colony lets its rooms for nothing for ever.
+- **Check:** passed. About 60 minutes.
+
+**Next:**
+
+1. The rent stuck at nothing: a tenant, paying or not, is one who rents,
+   and would have it cheap; the colony's take from rooms, which the
+   owner wants to matter.
+2. The mean mood fell from 959 to 571: whose, and why.
+3. The coffer down, as a larger piece of work (iterations 70, 71).
+4. Belts full of other trades' tools.
+
+### Iteration 75: a tenant votes the rent cheap, one in its own as the tax
+
+The rent stayed at nothing in iteration 74's run because tenants paying
+nothing, and everyone else housed, said nothing. Now a tenant would
+have it nothing and a dwarf living in its own as the tax, by how much
+of its living its wages are (D-311, `vote::rent_wanted`). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter75`
+(812 seconds): **the same as iteration 74's**. The rent rose to 150‰
+at one vote and fell back: three tenants say nothing, and the owners,
+living more on what they sell than on wages, little; the middle, the
+lower of two, is nothing. The leases keep the rent they were signed at.
+
+- **Check:** passed. About 30 minutes.
+
+**Next:**
+
+1. The mean mood fell from 959 to 571 in iteration 74's run: whose,
+   and why.
+2. The rent: a lease's rent as the colony asks it now, not when it was
+   signed (D-169 says each payday).
+3. The coffer down, as a larger piece of work (iterations 70, 71).
+4. Belts full of other trades' tools.
+
+### Iteration 76: the mood since the move down (tried, not taken)
+
+The mean mood in iteration 74's run (and 75's) ran 450 to 650 through
+the middle, against 700 to 900 in 73's, the lowest at -500 at the
+162,000th tick: Dorna, the architect, rest 29%, leisure 15%, company
+18%. Dorna never unwound in half an hour of looks. Of the decor lying
+about at the 135,000th tick, 19 were on the surface and one on level 1,
+where the colony lives, and a dwarf admires only decor on its level: at
+24,19, where the carpenter's bench stood before it moved down, its
+store's chairs, tables, benches and carved panels laid down beside it
+(D-296), and the dwarves' own chests. Tried: decor on a level other
+than the drafting table's a load to the stockpile there. In a scene, a
+carved panel and a stalk chair went instead into the carpenter's
+bench's store, as loads already; why those at 24,19 lie there in the
+run is not yet known. Reverted; no run scored.
+
+- About 60 minutes.
+
+**Next:**
+
+1. The decor and chests laid down at 24,19 on the surface when the
+   carpenter's bench moved: why no hauler takes them (a stockpile
+   tile, `piles`, or the store they would go to on the surface).
+2. The dwarves' own chests on the surface while they live on level 1.
+3. A lease's rent as the colony asks it now.
+4. The coffer down, as a larger piece of work (iterations 70, 71).
+
+### Iteration 77: what lies where the carpenter's bench stood (tried, not taken)
+
+From `iter75/t135000.snap`, of the 26 things loose at 24,19 on the
+surface, where the carpenter's bench stood, 5 are loads (planks, blocks,
+salt, chalk: materials recipes take); the dwarves' chests are owned,
+never loads; and the chairs, tables, benches and carved panels, decor no
+recipe there takes, are not loads at all, so they lie on the surface,
+nothing to admire where the colony lives. Retried decor as a load to the
+stockpile on the drafting table's level, with a soapstone figurine,
+which no recipe takes: in the scene a dwarf took it up and set it down
+on the surface again (16,16), and the A/B failed both ways. Reverted;
+no run scored.
+
+- About 30 minutes.
+
+**Next:**
+
+1. Decor down: trace the hauler that sets the figurine down on the way
+   (the errand's destination on the level below, `pile_for`).
+2. A lease's rent as the colony asks it now (D-169: each payday).
+3. The dwarves' own chests on the surface while they live on level 1.
+4. The coffer down, as a larger piece of work (iterations 70, 71).
+
+### Iteration 78: a tenant of the colony's pays what the colony asks now
+
+The colony's rooms let at nothing stayed let at nothing, as each lease
+kept the rent it was signed at; D-169 has the colony ask its rent each
+payday (D-313). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter78`
+(797 seconds).
+
+| | iteration 75 | iteration 78 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 571, 325 | 574, -197 |
+| tiles mined, deepest | 972, 8 | 913, 8 |
+| rooms, homes | 8, 8 | 8, 8 |
+| kinds made | 71 | 72 |
+| thefts, convictions | 10, 7 | 13, 5 |
+| the living carrying a pick | 3 | 5 |
+
+- The rent is still voted nothing but for one term (150‰): three
+  tenants and owners living mostly on what they sell.
+- **Check:** passed. About 35 minutes.
+
+**Next:**
+
+1. The mood, low since the colony moved down (450 to 650 through the
+   middle, lows near -500): leisure, with the decor and the dwarves'
+   own pastimes and chests left on the surface (iterations 76, 77).
+2. Decor down: why the hauler sets it down on the way.
+3. The coffer down, as a larger piece of work (iterations 70, 71).
+4. Belts full of other trades' tools.
+
+### Iteration 79: the mood since the move down, looked at (no change)
+
+From `iter78/t162000.snap`: the lowest, Dorna at -500, was tired (rest
+25-29%) and lonely (company 18%), torn between seeking a friend and
+sleep; slept, it was at 993 within 500 ticks. Mood follows rest closely,
+and the lowest at a look is mostly a dwarf before bed. From
+`t189000.snap`, over 9,000 ticks: hauling seen 116 times on the way and
+19 at it, drinking 41 on the way and 17 at it; no well, the water the
+pools on levels 0 to 2. Nothing changed; no run scored.
+
+- About 20 minutes.
+
+**Next:**
+
+1. Hauling on the way six times as often as hauling: how far loads go
+   (stores on level 1, stockpile, loads on the surface).
+2. Drinking on the way: no well below; the plan's well (`parched`) only
+   while water is low.
+3. Decor down: why the hauler sets it down on the way.
+4. The coffer down, as a larger piece of work (iterations 70, 71).

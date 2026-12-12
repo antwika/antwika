@@ -99,6 +99,13 @@ pub(crate) fn settle(
             home.tenant = None;
             continue;
         }
+        // The colony asks its voted rent each payday (D-169): a room of
+        // its own let at what was asked when it was let, nothing, stayed
+        // let at nothing whatever the colony voted since (D-313). A
+        // landlord's stands as agreed.
+        if home.owner.is_none() {
+            home.rent = share(home.worth, rate);
+        }
         let rent = home.rent;
         pay(
             &mut settled,
@@ -265,6 +272,25 @@ mod tests {
         let mut homes = [home(1, 10)];
         settle(&mut homes, &[means(8, 0, 1)], 200, 0);
         assert_eq!(homes[0].tenant, None);
+    }
+
+    #[test]
+    fn a_tenant_of_the_colonys_pays_what_the_colony_asks_now() {
+        // Let at nothing, the rent since voted a fifth: the tenant pays
+        // two of the room's ten (D-313). A landlord's stands as agreed.
+        let let_free = Home {
+            tenant: Some(8),
+            ..home(1, 10)
+        };
+        let mut homes = [let_free];
+        let settled = settle(&mut homes, &[means(8, 6, 0)], 200, 0);
+        assert_eq!((homes[0].rent, settled.get(&8).unwrap().moves), (2, -2));
+        let mut homes = [Home {
+            owner: Some(7),
+            ..let_free
+        }];
+        let settled = settle(&mut homes, &[means(7, 0, 0), means(8, 6, 0)], 200, 0);
+        assert_eq!((homes[0].rent, settled.get(&8).unwrap().moves), (0, 0));
     }
 
     #[test]

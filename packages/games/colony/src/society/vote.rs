@@ -85,9 +85,58 @@ pub(crate) fn elect(votes: &[u32], incumbent: Option<u32>, may: &[u32]) -> Optio
         .or_else(|| tied.first().copied())
 }
 
+/// Where a dwarf stands to the colony's rooms, for the rent it would
+/// have (D-310, D-311).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lodging {
+    /// It rents one, paying or not.
+    Tenant,
+    /// It lives in its own.
+    Owner,
+    /// It has none: what its last wage would pay of the cheapest empty
+    /// room, in thousandths of its worth, if any.
+    Homeless(u32),
+}
+
+/// The rent a dwarf would have, in thousandths of a room's worth: who
+/// lets or rents, by the share it is paid of it; a tenant, nothing; one
+/// in its own, as the tax, by the share of its living its wages are,
+/// which the colony's rents pay; one with no home, what its wage pays.
+/// Never more than half.
+pub(crate) fn rent_wanted(
+    (lets, rents): (u32, u32),
+    (wages, takings): (u32, u32),
+    lodging: Lodging,
+) -> u32 {
+    let wanted = if lets > 0 || rents > 0 {
+        share_of(lets, rents)
+    } else {
+        match lodging {
+            Lodging::Tenant => 0,
+            Lodging::Owner => share_of(wages, takings),
+            Lodging::Homeless(affords) => affords.saturating_mul(2),
+        }
+    };
+    (wanted / 2).min(WHOLE / 2)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rent_each_would_have_by_what_it_lives_on_and_where() {
+        // A landlord, wholly: half; one who rents, wholly: nothing.
+        assert_eq!(rent_wanted((10, 0), (0, 0), Lodging::Owner), 500);
+        assert_eq!(rent_wanted((0, 10), (0, 0), Lodging::Tenant), 0);
+        // A tenant paying nothing, nothing; one in its own living on its
+        // wages, half; one with no home, what its wage pays, at most half.
+        assert_eq!(rent_wanted((0, 0), (5, 0), Lodging::Tenant), 0);
+        assert_eq!(rent_wanted((0, 0), (5, 0), Lodging::Owner), 500);
+        assert_eq!(rent_wanted((0, 0), (0, 5), Lodging::Owner), 0);
+        assert_eq!(rent_wanted((0, 0), (0, 0), Lodging::Homeless(222)), 222);
+        assert_eq!(rent_wanted((0, 0), (0, 0), Lodging::Homeless(900)), 500);
+    }
 
     #[test]
     fn the_middle_is_what_no_majority_would_overturn() {

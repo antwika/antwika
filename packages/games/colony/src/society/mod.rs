@@ -398,8 +398,11 @@ impl CpuKernel for Society {
             let victim = owned(deed.item.slot)
                 .filter(|&victim| victim != body && minds.contains_key(&victim));
             // Not one it carries already, taken off its own belt or out of
-            // its own pack, nor one it is yet to be tried for (D-258).
+            // its own pack, nor one it is yet to be tried for (D-258); nor
+            // the pick it digs with, stolen once and taken up again after
+            // it set it down to eat, a theft each time (D-307).
             let known = links.root(deed.into.slot).0 == body
+                || minds.get(&body).is_some_and(|mind| mind.tool == deed.item)
                 || crimes.entries().any(|(_, words)| {
                     let crime = Crime::read(words);
                     (crime.thief.slot, crime.thing) == (body, deed.item)
@@ -704,9 +707,67 @@ impl CpuKernel for Society {
                 polity.tax =
                     wants(&|account, _| half(vote::share_of(account.wages, account.takings)))
                         .unwrap_or(polity.tax);
-                polity.rent =
-                    wants(&|account, _| half(vote::share_of(account.lets, account.rents)))
-                        .unwrap_or(polity.rent);
+                // The rent, by what each lives on: who lets or rents, by
+                // that; a tenant, paying or not, as one who rents, the
+                // cheaper the better; who has no home, as one who would
+                // rent, what its last wage pays of the cheapest empty
+                // room, never more than half; who lives in its own and
+                // neither lets nor rents, as the tax, by how much of its
+                // living its wages are, which the colony's rents pay
+                // (D-311). Each saying half, with nobody renting, kept it
+                // so dear that nobody could (D-310); then tenants paying
+                // nothing said nothing, and it stayed at nothing.
+                let tenants: BTreeMap<u32, u32> = lease_column
+                    .entries()
+                    .map(|(door, words)| (door, Lease::read(words).tenant.slot))
+                    .collect();
+                let renting: BTreeSet<u32> = tenants.values().copied().collect();
+                let housed: BTreeSet<u32> = room_column
+                    .entries()
+                    .map(|(_, words)| Room::read(words).door.slot)
+                    .flat_map(|door| [owned(door), tenants.get(&door).copied()])
+                    .flatten()
+                    .collect();
+                let cheapest = room_column
+                    .entries()
+                    .map(|(_, words)| Room::read(words))
+                    .filter(|room| {
+                        owned(room.door.slot).is_none() && !tenants.contains_key(&room.door.slot)
+                    })
+                    .map(|room| room.worth)
+                    .min();
+                let affords = |earned: u32| {
+                    cheapest.map_or(0, |worth| {
+                        u32::try_from(
+                            u64::from(earned)
+                                .saturating_mul(u64::from(treasury::WHOLE))
+                                .checked_div(u64::from(worth))
+                                .unwrap_or(0),
+                        )
+                        .unwrap_or(u32::MAX)
+                    })
+                };
+                polity.rent = vote::middle(
+                    grown
+                        .iter()
+                        .map(|slot| {
+                            let account = book_of.get(slot).copied().unwrap_or_default();
+                            let lodging = if renting.contains(slot) {
+                                vote::Lodging::Tenant
+                            } else if housed.contains(slot) {
+                                vote::Lodging::Owner
+                            } else {
+                                vote::Lodging::Homeless(affords(account.earned))
+                            };
+                            vote::rent_wanted(
+                                (account.lets, account.rents),
+                                (account.wages, account.takings),
+                                lodging,
+                            )
+                        })
+                        .collect(),
+                )
+                .unwrap_or(polity.rent);
                 polity.reserve = wants(&|_, temper| {
                     vote::thrifty(
                         temper.thrift,

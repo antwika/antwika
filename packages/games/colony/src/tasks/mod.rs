@@ -1633,13 +1633,12 @@ fn mind<'a>(
                 Some((slot, Errand::read(value_mut(errands, slot)?).item.slot))
             })
             .collect();
-        // How many help each hauler carry its load (D-265).
-        let mut helpers_of: BTreeMap<u32, u64> = BTreeMap::new();
-        for (_, words) in dwarves.entries() {
+        // Who helps each hauler carry its load (D-265).
+        let mut helpers_of: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        for (slot, words) in dwarves.entries() {
             let mind = Mind::read(words);
             if mind.task == CARRY_HELP {
-                let helping = helpers_of.entry(mind.aid.slot).or_insert(0);
-                *helping = helping.saturating_add(1);
+                helpers_of.entry(mind.aid.slot).or_default().push(slot);
             }
         }
         let builders: Vec<(u32, u32, u32)> = dwarves
@@ -2900,8 +2899,18 @@ fn mind<'a>(
                     .get(what.slot)
                     .is_some_and(|words| Owner::read(words).by == thing(slot))
             };
+            // Not one another dwarf now owns, though it was its tool or
+            // its own when it saw it: passed on, it aimed at it for ever
+            // and made do with none, its own lying forgotten (D-308).
+            let anothers = |what: Entity| {
+                reading
+                    .owner
+                    .get(what.slot)
+                    .is_some_and(|words| Owner::read(words).by.slot != slot)
+            };
             let my_pick = recalled
                 .iter()
+                .filter(|memory| !anothers(memory.what))
                 .filter(|memory| {
                     memory.mine || memory.what == dwarf.tool || (!memory.gone && owns(memory.what))
                 })
@@ -4892,16 +4901,39 @@ fn mind<'a>(
                     // Not the load it hauls itself: two that set out for
                     // one would each help the other.
                     .filter(|&&(_, item)| !(dwarf.task == HAUL && errand.item.slot == item))
+                    // Of two hauling loads too heavy for one hand, the
+                    // younger leaves its own to help the elder, and the
+                    // elder waits for help: each leaving its own to help
+                    // the other at once, neither hauled, and both gave up,
+                    // over and over (D-305). Who came first is the elder.
+                    .filter(|&&(other, _)| {
+                        other < slot || !(dwarf.task == HAUL && heft(errand.item.slot) > grip)
+                    })
                     .filter_map(|&(other, item)| {
                         let needed = heft(item).div_ceil(grip.max(1)).saturating_sub(1);
-                        let mine = u64::from(dwarf.task == CARRY_HELP && dwarf.aid.slot == other);
-                        let helping = helpers_of
-                            .get(&other)
-                            .copied()
-                            .unwrap_or(0)
-                            .saturating_sub(mine);
                         let &(x, y) = others.get(&other)?;
                         let z = level_of(other);
+                        // Those helping it before it: nearer it, or as
+                        // near and come first. Each that came at once
+                        // counting the others, all left and all came
+                        // again (D-305); one more than it needs goes back
+                        // to its own work, and the first stay.
+                        let off = |at: (i32, i32), on: i32| {
+                            (on.abs_diff(z), at.0.abs_diff(x).max(at.1.abs_diff(y)))
+                        };
+                        let me = (off(here, level), slot);
+                        let helping = helpers_of.get(&other).map_or(0, |helpers| {
+                            helpers
+                                .iter()
+                                .filter(|&&helper| helper != slot)
+                                .filter_map(|&helper| {
+                                    let &at = others.get(&helper)?;
+                                    Some((off(at, level_of(helper)), helper))
+                                })
+                                .filter(|&them| them < me)
+                                .count()
+                        });
+                        let helping = u64::try_from(helping).unwrap_or(u64::MAX);
                         let reach = if z == level {
                             reachable((x, y))
                         } else {

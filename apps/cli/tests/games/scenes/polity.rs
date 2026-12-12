@@ -95,3 +95,19 @@ fn the_dwarf_most_think_best_of_is_chosen_treasurer_and_cut_a_key() {
     let world = Scene::new("treasury").play_with(3, &["society"]);
     assert_eq!(polity(&world, "treasurer"), scene.slot("dwarf-0"));
 }
+
+#[test]
+fn the_rent_is_voted_by_those_it_touches_and_the_homeless_would_have_it_cheap() {
+    // Two dwarves with no home, who neither let nor rent, and no room
+    // empty to rent: each, as one who would rent, would have the rent what
+    // its wage pays of one, and of none, nothing (D-310). Before, each
+    // said half, a quarter of a room's worth each payday, and with that
+    // nobody could rent, nor bring the rent down by renting.
+    let rent = |scene: &Scene| polity(&scene.play_with(1, &["society"]), "rent");
+    assert_eq!(rent(&Scene::new("treasury")), 0, "the homeless");
+    // Landlords living on what they let would have half of it.
+    let landlords = Scene::new("treasury")
+        .polity_account("dwarf-0", "lets", 100)
+        .polity_account("dwarf-1", "lets", 100);
+    assert_eq!(rent(&landlords), 500);
+}

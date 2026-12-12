@@ -156,3 +156,32 @@ fn a_wall_is_not_built_beside_another_who_might_step_onto_it() {
     assert!(built(&by_bed));
     assert!(built(&beside), "built only once the architect is gone");
 }
+
+#[test]
+fn a_door_whose_room_is_no_room_and_not_begun_counts_for_none() {
+    // Two doors in the rock north of the hall, one for each grown dwarf.
+    // With the room beyond each marked to dig and closed round by rock,
+    // rooms begun, the plan is not short of rooms and marks no bedroom's
+    // door; with the rooms not marked, as a room dug through since is not
+    // closed, they are no rooms, and the plan marks one (D-309). Before,
+    // a door counted as a room for ever, and the homeless waited for ever.
+    let marks_a_door = |begun: bool| {
+        let scene = if begun {
+            Scene::new("plan-pair").housed(2)
+        } else {
+            (0..2).fold(Scene::new("plan-pair"), |scene, at| {
+                scene.work_add(&format!(
+                    r#"(id: "door-{at}", at: ({}, 5), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Door": {{}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                    at * 6 + 4,
+                    kind_number("stone-door")
+                ))
+            })
+        };
+        let (_, marked) = scene.play_until(900, |world| {
+            values(world, "Mark").iter().any(|(_, mark)| mark[0] == 5)
+        });
+        marked
+    };
+    assert!(!marks_a_door(true), "rooms begun");
+    assert!(marks_a_door(false), "no rooms");
+}
