@@ -174,9 +174,11 @@ mod tests {
         let recording = Recording::read(&text).unwrap();
         assert_eq!((recording.play, recording.ticks), (1, 3));
         let files = recording.files(crate::data()).unwrap();
+        // Its lines as the scene's, a Windows checkout's carriage returns
+        // aside (D-317).
         assert_eq!(
             String::from_utf8(files.read(WORLD).unwrap()).unwrap(),
-            scene
+            scene.replace("\r\n", "\n")
         );
         assert!(files.read(COMPOSITION).is_ok());
         assert!(files.list("games/colony/data").is_ok());

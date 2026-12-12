@@ -7515,6 +7515,21 @@ simulated.
   does not stop at them. Previews, a picture or a short video of each,
   are not made.
 
+### D-317 The wiki reads files checked out with carriage returns as any
+
+- **Date:** 2026-12-12
+- **Decision:** The wiki reads each file with its lines ending in a
+  newline alone (`wiki::lf`), as a Windows checkout ends them in a
+  carriage return too; the web app's scene test compares a scene played
+  back with its lines so ended.
+- **Why:** The Windows test job failed: the wiki finds a list of a file
+  by its lines (`list_slice`, `"\n    roles: [\n"`), which a carriage
+  return before each newline hid, so the vocabulary had "no list
+  `roles`" and nine of its tests failed; and a scene played back, its
+  lines joined by newlines, differed from the checked out scene.
+- **Consequence:** `wiki::tests::files_checked_out_with_carriage_returns_read_as_any`
+  (A/B: no roles found), on Linux too.
+
 ## Open questions
 
 - **The license** (D-33).
