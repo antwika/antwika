@@ -102,6 +102,9 @@
         // it, in thousandths, by the climb each would make for it
         // otherwise.
         "want",
+        // Whether water is clean (D-322): 1 a well's, or a cask's; 0 a
+        // pool as nature has it.
+        "clean",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -114,6 +117,9 @@
         // What a bed is worth over the floor to a dwarf whose tiredness
         // weighs its most, in the walk it would make for one (D-230).
         "comfort",
+        // How much it would rather not eat what nature gives, raw, in the
+        // score of a need (D-321).
+        "wild",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

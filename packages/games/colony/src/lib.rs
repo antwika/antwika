@@ -836,6 +836,7 @@ mod tests {
         HUNGER,
         mind::SOCIAL,
         COMFORT,
+        WILD,
     ];
 
     /// What the colony's own rules (D-117) offer a dwarf sensing `given`
@@ -892,11 +893,15 @@ mod tests {
     }
 
     #[test]
-    fn a_dwarf_would_drink_at_a_pool_wet_enough_by_its_thirst_less_the_way() {
-        let drink = |water| {
+    fn a_dwarf_would_drink_at_a_pool_wet_enough_by_its_thirst_less_the_way_and_its_distaste() {
+        let drink = |water, clean| {
             let pool = place(
                 places::POOLS,
-                &[(place_sensors::WATER, water), (place_sensors::AWAY, 1)],
+                &[
+                    (place_sensors::WATER, water),
+                    (place_sensors::AWAY, 1),
+                    (place_sensors::CLEAN, clean),
+                ],
             );
             offered(
                 &[
@@ -907,7 +912,10 @@ mod tests {
                 pool,
             )
         };
-        assert_eq!((drink(199), drink(200)), (vec![], vec![(DRINK, 2)]));
+        assert_eq!((drink(199, 1), drink(200, 1)), (vec![], vec![(DRINK, 2)]));
+        // Water as nature has it, uncleaned: less what it would rather not
+        // (D-322).
+        assert_eq!(drink(200, 0), vec![(DRINK, 2 - WILD)]);
     }
 
     #[test]
@@ -915,7 +923,11 @@ mod tests {
         // Thirst, with the colony's weight of 1,000: half empty, a quarter
         // of the weight; empty, all of it; the water in a skin counts.
         let thirst = |held, most| {
-            let pool = place(places::POOLS, &[(place_sensors::WATER, 200)]);
+            // A well's, clean (D-322).
+            let pool = place(
+                places::POOLS,
+                &[(place_sensors::WATER, 200), (place_sensors::CLEAN, 1)],
+            );
             offered(
                 &[
                     (sensors::HAS_MOUTH, 1),
@@ -969,7 +981,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dwarf_would_eat_a_ripe_free_mushroom_by_its_hunger_less_the_way() {
+    fn a_dwarf_would_eat_a_ripe_free_mushroom_by_its_hunger_less_the_way_and_its_distaste() {
         let eats = [
             (sensors::HAS_MOUTH, 1),
             (sensors::HAS_WORKER, 1),
@@ -984,7 +996,8 @@ mod tests {
             ];
             offered(&eats, place(places::MUSHROOMS, &sensed))
         };
-        assert_eq!((mushroom(0), mushroom(1)), (vec![], vec![(EAT, 3)]));
+        // Less what it would rather not eat of nature's, raw (D-321).
+        assert_eq!((mushroom(0), mushroom(1)), (vec![], vec![(EAT, 3 - WILD)]));
     }
 
     #[test]

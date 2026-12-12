@@ -84,6 +84,7 @@ antwika_abi::reads! {
         walker: crate::Walker,
         kin: crate::Kin,
         wall: crate::Wall,
+        workshop: crate::Workshop,
     }
 }
 
@@ -390,6 +391,60 @@ impl CpuKernel for Society {
         let mut takings: BTreeMap<u32, u64> = BTreeMap::new();
         // Where each dwarf is, to see a theft from (D-170).
         let standing = |slot: u32| reading.walker.get(slot).map(Walker::read);
+        // Food and drink taken out of a workshop's store to eat, charged to
+        // the eater's account at what the colony asks (D-318), by supply
+        // and demand: its worth, the more the more mouths against the
+        // stock; a child's to its living parents, shared.
+        let stores: BTreeSet<u32> = reading.workshop.slots.iter().copied().collect();
+        let mut stock: BTreeMap<u32, u32> = BTreeMap::new();
+        let stocked = stores
+            .iter()
+            .flat_map(|&store| links.inside(store))
+            .filter_map(|item| Some((item, catalogue.kind(item)?)));
+        for (item, kind) in stocked {
+            let count = catalogue.count(item, kind).unwrap_or(1);
+            let held = stock.entry(kind).or_insert(0);
+            *held = held.saturating_add(count);
+        }
+        let eaters = u32::try_from(minds.keys().filter(|&&slot| living.lives(slot)).count())
+            .unwrap_or(u32::MAX);
+        let eaten = entries(reading.deed)
+            .filter_map(|(hand, words)| Some((links.body(hand)?, Deed::read(words))))
+            .filter(|(body, deed)| {
+                deed.done
+                    && deed.act == TAKE
+                    && stores.contains(&deed.into.slot)
+                    && owned(deed.item.slot).is_none()
+                    && minds.get(body).is_some_and(|mind| mind.task == EAT)
+            })
+            .filter_map(|(body, deed)| {
+                let kind = catalogue.kind(deed.item.slot)?;
+                catalogue.food(kind)?;
+                let worth =
+                    of_kind(reading.worth, kind).map_or(0, |words| Worth::read(&words).coins);
+                let held = stock.get(&kind).copied().unwrap_or(0);
+                Some((body, crate::prices::colony_price(worth, eaters, held)))
+            });
+        for (body, price) in eaten.collect::<Vec<_>>() {
+            let parents: Vec<u32> = if reading.youth.get(body).is_some() {
+                entries(reading.kin)
+                    .map(|(_, words)| Kin::read(words))
+                    .filter(|kin| kin.child.slot == body && living.lives(kin.parent.slot))
+                    .map(|kin| kin.parent.slot)
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let payers = if parents.is_empty() {
+                vec![body]
+            } else {
+                parents
+            };
+            let share = price.div_ceil(u32::try_from(payers.len()).unwrap_or(1).max(1));
+            for payer in payers {
+                move_by(payer, i64::from(share).saturating_neg());
+            }
+        }
         let deeds = entries(reading.deed)
             .filter_map(|(hand, words)| Some((links.body(hand)?, Deed::read(words))));
         for (body, deed) in deeds {

@@ -92,6 +92,7 @@ macro_rules! mind_reads {
                 leisure: crate::Leisure,
                 pastime: crate::Pastime,
                 youth: crate::Youth,
+                kin: crate::Kin,
                 crafting: crate::Crafting,
                 toil: crate::Toil,
                 tree: crate::Tree,
@@ -314,7 +315,7 @@ pub(crate) struct Info<'a> {
 }
 
 /// The settings a dwarf's mind reads.
-const MIND_SETTINGS: [&str; 20] = [
+const MIND_SETTINGS: [&str; 21] = [
     "width",
     "height",
     "inertia",
@@ -335,6 +336,7 @@ const MIND_SETTINGS: [&str; 20] = [
     "comfort",
     "patience",
     "set_aside",
+    "wild",
 ];
 
 impl<'a> Info<'a> {
@@ -618,6 +620,7 @@ fn mind<'a>(
             urges.hunger,
             urges.social,
             setting("comfort", COMFORT.into()),
+            setting("wild", WILD.into()),
         ];
         let TasksReads {
             water: waters,
@@ -1497,6 +1500,13 @@ fn mind<'a>(
             .filter(|(_, mark, _)| to_build_at(mark.kind))
             .map(|&(_, _, at)| at)
             .collect();
+        // Whether a thing at `at` lies beside a place the plan marks to
+        // build at, on its level: blocks set down there for it (D-320).
+        let by_a_site = |at: Spot| {
+            site_spots
+                .iter()
+                .any(|&(x, y, z)| z == at.2 && x.abs_diff(at.0).max(y.abs_diff(at.1)) <= 2)
+        };
         let walled_marks: BTreeSet<u32> = marks
             .iter()
             .filter(|&&(_, kind, (x, y, z))| {
@@ -1620,6 +1630,8 @@ fn mind<'a>(
                     .filter(|&(item, at, kind)| {
                         material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
                     })
+                    // Not the blocks carried to a site for it (D-320).
+                    .filter(|&(_, at, kind)| kind != STONE_BLOCK || !by_a_site(at))
                     .filter(|&(_, _, kind)| store_for(kind).is_some() || pile_for(kind).is_some())
                     .collect()
             })
@@ -2253,6 +2265,66 @@ fn mind<'a>(
                     .filter_map(|(item, at)| Some((item, at, catalogue.kind(item)?))),
             )
             .collect();
+        // Stone blocks asked for by a place the plan marks to build at on
+        // another level than the mason's store (D-320): the first in the
+        // plan's turn with fewer lying beside it than it takes asks for
+        // them, and the store's blocks are a load to carry down (or up)
+        // and set down on a tile beside it, open ground no other site
+        // stands on, where its builder takes them up.
+        let lying_by = |site: Spot| {
+            loose
+                .iter()
+                .filter(|&&(_, at, kind)| {
+                    kind == STONE_BLOCK
+                        && at.2 == site.2
+                        && at.0.abs_diff(site.0).max(at.1.abs_diff(site.1)) <= 2
+                })
+                .filter_map(|&(item, ..)| catalogue.count(item, STONE_BLOCK))
+                .fold(0, u32::saturating_add)
+        };
+        let mason_shop = workshops.get(&MASON).copied();
+        let site_drop: Option<Spot> = mason_shop.and_then(|(_, (_, _, mason_z))| {
+            let mut waiting: Vec<&(u32, Mark, Spot)> = marks
+                .iter()
+                .filter(|&&(_, mark, at)| {
+                    to_build_at(mark.kind) && mark.kind != APART_MARK && at.2 != mason_z
+                })
+                .collect();
+            waiting.sort_by_key(|&&(slot, mark, _)| (build_turn(&mark), slot));
+            let &&(_, _, (x, y, z)) = waiting
+                .iter()
+                .find(|&&&(_, mark, at)| lying_by(at) < blocks_for(&mark, &prints))?;
+            // Ground the stairs lead to from the first level, so that it is
+            // carried where a hauler can walk.
+            let joined = &reach().2;
+            let open = |at: (i32, i32)| {
+                ground.get(&z).is_some_and(|on| on.grid.open(at))
+                    && ground_regions
+                        .get(&z)
+                        .and_then(|regions| regions.of(at))
+                        .is_some_and(|region| joined.contains(&(z, region)))
+            };
+            (-2..=2)
+                .flat_map(|dy| (-2..=2).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy))))
+                .filter(|&(ax, ay)| ax.abs_diff(x).max(ay.abs_diff(y)) == 2)
+                .find(|&at| open(at) && !site_spots.contains(&(at.0, at.1, z)))
+                .map(|(ax, ay)| (ax, ay, z))
+        });
+        let store_loads: Vec<(u32, Spot, u32)> = store_loads
+            .into_iter()
+            .chain(
+                mason_shop
+                    .filter(|_| site_drop.is_some())
+                    .into_iter()
+                    .flat_map(|(store, at)| {
+                        links
+                            .inside(store)
+                            .into_iter()
+                            .filter(|&item| catalogue.is(item, STONE_BLOCK))
+                            .map(move |item| (item, at, STONE_BLOCK))
+                    }),
+            )
+            .collect();
         let (made_by, suits) = (&book.made_by, &book.suits);
         let role_takes = &book.role_takes;
         let kept_for = |at: usize| kept[at];
@@ -2646,17 +2718,41 @@ fn mind<'a>(
                 out.dwarf = value.to_vec();
                 return Some(out);
             }
-            let worker = choice::working_hand(
-                &its_hands,
-                |hand| links.held_by(hand),
-                |item| {
-                    catalogue
-                        .kind(item)
-                        .and_then(|kind| catalogue.food(kind))
-                        .is_some()
-                },
-                dwarf.task == EAT,
-            );
+            // Hauling, the hand that holds its load works (D-320): or part
+            // of a stack taken from a store, as much as its hands lift,
+            // which is the load now. Before, with a pick in its other hand,
+            // the part was in a hand no habit looked at, and the errand
+            // still named the rest in the store: it was set down where it
+            // was taken.
+            let load_hand = its_hands
+                .iter()
+                .copied()
+                .filter(|_| dwarf.task == HAUL)
+                .filter_map(|hand| Some((hand, links.held_by(hand)?)))
+                .find(|&(_, held)| {
+                    held == errand.item.slot
+                        || (errand.step == FETCH
+                            && store_loads
+                                .iter()
+                                .any(|&(load, ..)| load == errand.item.slot)
+                            && catalogue.kind(held) == catalogue.kind(errand.item.slot))
+                });
+            if let Some((_, held)) = load_hand {
+                errand.item = thing(held);
+            }
+            let worker = load_hand.map(|(hand, _)| hand).or_else(|| {
+                choice::working_hand(
+                    &its_hands,
+                    |hand| links.held_by(hand),
+                    |item| {
+                        catalogue
+                            .kind(item)
+                            .and_then(|kind| catalogue.food(kind))
+                            .is_some()
+                    },
+                    dwarf.task == EAT,
+                )
+            });
             let mouth = mouth_of(slot);
             let in_hand = worker.and_then(|hand| links.held_by(hand));
             let in_mouth = mouth.and_then(|part| links.held_by(part));
@@ -3792,6 +3888,12 @@ fn mind<'a>(
                                         .map(Water::read)
                                         .map_or(0, |water| water.most.saturating_sub(water.amount)),
                                 ),
+                                // A well's, or a cask's; not a pool as nature
+                                // has it (D-322).
+                                place_sensors::CLEAN => so(reading
+                                    .pool
+                                    .get(thing)
+                                    .is_none_or(|words| Pool::read(words).clean)),
                                 place_sensors::RIPE => so(ripe(thing)),
                                 place_sensors::JUICE => juice(thing),
                                 place_sensors::FREE => so(open_to_me(at)),
@@ -4083,13 +4185,37 @@ fn mind<'a>(
                     place(places::WARES, stall.tile, true, item, &price)
                 },
             ));
+            // What the colony asks for its food and drink (D-318), by
+            // supply and demand; a child's, a parent living, its parents
+            // pay, nothing to it.
+            let provided = reading.youth.get(slot).is_some()
+                && entries(reading.kin).any(|(_, words)| {
+                    let kin = Kin::read(words);
+                    kin.child.slot == slot && alive_now.lives(kin.parent.slot)
+                });
+            let eaters = u32::try_from(
+                dwarves
+                    .slots
+                    .iter()
+                    .filter(|&&dwarf| alive_now.lives(dwarf))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX);
+            let colony_price = |item: u32| {
+                catalogue.kind(item).map_or(0, |kind| {
+                    let stock = work.stored.get(&kind).copied().unwrap_or(0);
+                    crate::prices::colony_price(coins_for(kind), eaters, stock)
+                })
+            };
             weighed.extend(stored_food.iter().filter(|&&(_, at, ..)| reaches(at)).map(
                 |&(item, at, energy, cheer)| {
+                    let price = if provided { 0 } else { colony_price(item) };
                     let senses = [
                         (place_sensors::EDIBLE, many(energy)),
                         (place_sensors::CHEER, many(cheer)),
                         (place_sensors::JUICE, juice(item)),
                         (place_sensors::LIKING, liked(item)),
+                        (place_sensors::PRICE, many(price)),
                     ];
                     place_on(places::STORES, at, item, &senses)
                 },
@@ -4646,6 +4772,21 @@ fn mind<'a>(
             // blocks lying loose, the nearest with as many as it lacks, its
             // own level first, set down where none would take them up
             // (D-172); on any level, as the colony goes down (D-297).
+            // Blocks set down beside the site for it come first (D-320).
+            let beside_site = |short: u32, site: Spot| -> Option<Source> {
+                loose
+                    .iter()
+                    .filter(|&&(stack, at, kind)| {
+                        kind == STONE_BLOCK
+                            && at.2 == site.2
+                            && at.0.abs_diff(site.0).max(at.1.abs_diff(site.1)) <= 2
+                            && catalogue
+                                .count(stack, STONE_BLOCK)
+                                .is_some_and(|count| count >= short)
+                    })
+                    .map(|&(stack, at, _)| (stack, at))
+                    .min()
+            };
             let block_source_of = |short: u32| -> Option<Source> {
                 store_stack(short).zip(mason.map(|(_, at)| at)).or_else(|| {
                     loose
@@ -4666,7 +4807,7 @@ fn mind<'a>(
             // (D-239).
             let sources: std::cell::RefCell<BTreeMap<u32, Option<Source>>> =
                 std::cell::RefCell::default();
-            let block_source = |short: u32| -> Option<Source> {
+            let stored_source = |short: u32| -> Option<Source> {
                 if let Some(&known) = sources.borrow().get(&short) {
                     return known;
                 }
@@ -4674,19 +4815,13 @@ fn mind<'a>(
                 sources.borrow_mut().insert(short, source);
                 source
             };
+            let block_source =
+                |short: u32, site: Spot| beside_site(short, site).or_else(|| stored_source(short));
             // Beds first, then workshops in order of number, and the walls
             // and doors of rooms last (D-168), each room's door with its
             // walls, in the plan's order, so a room is closed before the
             // next is begun (D-177).
-            let turn = |mark: &Mark| {
-                if mark.kind == BED_MARK || mark.kind == WELL_MARK {
-                    0
-                } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK {
-                    u32::MAX
-                } else {
-                    mark.what.saturating_add(1)
-                }
-            };
+            let turn = build_turn;
             // The ground of a site's level: a site on any level the
             // colony reaches by a stair, its own among them (D-199).
             let ground_on = |z: i32| ground.get(&z).map_or(&no_ground.grid, |on| &on.grid);
@@ -4772,9 +4907,11 @@ fn mind<'a>(
                         let turn_sense = (place_sensors::TURN, turn_of(turn(&kind)));
                         let short = short_for(&kind);
                         if short > 0 {
+                            let site_at = (x, y, z);
                             // Fetching only with room in its pack for them.
                             let room = pack_room || blocks_held > 0;
-                            let (_, (fx, fy, fz)) = block_source(short).filter(|_| room)?;
+                            let (_, (fx, fy, fz)) =
+                                block_source(short, site_at).filter(|_| room)?;
                             let at = (fx, fy);
                             let onward =
                                 i32::try_from(at.0.abs_diff(stand.0).max(at.1.abs_diff(stand.1)))
@@ -5230,23 +5367,34 @@ fn mind<'a>(
                         .iter()
                         .find(|&&(store, _)| links.root(chosen.aid).0 == store)
                         .map(|&(_, at)| at);
-                    let (into, (x, y, z)) = haul_to(kind).map_or_else(
-                        || {
-                            (
-                                Entity::NONE,
-                                pile_for(kind).or(emptied).unwrap_or((0, 0, 0)),
-                            )
-                        },
-                        // Of its number, the one nearest (D-296).
-                        |(store, at)| {
-                            let (store, at) = shop_number
-                                .get(&store)
-                                .and_then(|number| workshops.get(number))
-                                .copied()
-                                .unwrap_or((store, at));
-                            (thing(store), at)
-                        },
-                    );
+                    // Blocks out of the mason's store, to a site that asks
+                    // for them (D-320).
+                    let to_site = site_drop.filter(|_| {
+                        kind == STONE_BLOCK
+                            && mason_shop
+                                .is_some_and(|(store, _)| links.root(chosen.aid).0 == store)
+                    });
+                    let (into, (x, y, z)) = if let Some(drop) = to_site {
+                        (Entity::NONE, drop)
+                    } else {
+                        haul_to(kind).map_or_else(
+                            || {
+                                (
+                                    Entity::NONE,
+                                    pile_for(kind).or(emptied).unwrap_or((0, 0, 0)),
+                                )
+                            },
+                            // Of its number, the one nearest (D-296).
+                            |(store, at)| {
+                                let (store, at) = shop_number
+                                    .get(&store)
+                                    .and_then(|number| workshops.get(number))
+                                    .copied()
+                                    .unwrap_or((store, at));
+                                (thing(store), at)
+                            },
+                        )
+                    };
                     errand = Errand {
                         step: FETCH,
                         item: thing(chosen.aid),
@@ -5932,11 +6080,11 @@ fn mind<'a>(
             }
             // A builder short of blocks fetches them from the mason's store
             // (D-125), or where they lie (D-172).
-            let short = marks
+            let (short, site_at) = marks
                 .iter()
                 .find(|&&(mark, _, _)| mark == dwarf.aid.slot)
-                .map_or(0, |(_, mark, _)| short_for(mark));
-            let source = block_source(short)
+                .map_or((0, (0, 0, 0)), |&(_, mark, at)| (short_for(&mark), at));
+            let source = block_source(short, site_at)
                 .filter(|&(_, (x, y, z))| target.set && target.z == z && at_of(&target) == (x, y));
             if dwarf.task == BUILD && short > 0 {
                 opening = source.map(|(stack, _)| Opening::Fetch(stack, short));
@@ -6039,8 +6187,11 @@ fn mind<'a>(
                 (sensors::TO_STORE, so(errand.into != Entity::NONE)),
                 (
                     sensors::BLOCK_IN_HAND,
+                    // Not a hauler's load, carried in hand to a site
+                    // (D-320).
                     so(in_hand.is_some_and(|item| catalogue.is(item, STONE_BLOCK))
-                        && stows_blocks(slot)),
+                        && stows_blocks(slot)
+                        && dwarf.task != HAUL),
                 ),
                 (sensors::WARES, many(ware_worth)),
                 (
@@ -6598,6 +6749,18 @@ fn spread(
             break;
         };
         kinds.extend(makings(&recipes[at]).into_iter().map(|(kind, _)| kind));
+    }
+}
+
+/// A place's turn in the plan (D-168, D-177): beds and wells first, then
+/// workshops in order of number, and the walls and doors of rooms last.
+fn build_turn(mark: &Mark) -> u32 {
+    if mark.kind == BED_MARK || mark.kind == WELL_MARK {
+        0
+    } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK {
+        u32::MAX
+    } else {
+        mark.what.saturating_add(1)
     }
 }
 

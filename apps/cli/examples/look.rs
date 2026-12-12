@@ -1198,6 +1198,56 @@ impl Slips {
 /// A supply's mark (D-235).
 const SUPPLY_MARK: u32 = 7;
 
+/// How often each rule to eat or drink was chosen this session (D-319):
+/// a dwarf's `Intent`'s rule as it turns to one of them, by the rule's
+/// name in `data/minds/dwarf.ron` (the dwarf's rules come first, from
+/// 0), and how often the hungry had too few coins for any store.
+#[derive(Default)]
+struct Meals {
+    /// Each dwarf's rule when last looked at.
+    rule: BTreeMap<u32, u32>,
+    chosen: BTreeMap<String, u32>,
+    rules: Vec<(String, String)>,
+}
+
+impl Meals {
+    fn note(&mut self, look: &Look) {
+        if self.rules.is_empty() {
+            self.rules = rule_names();
+        }
+        let rules = &self.rules;
+        for d in look.dwarves() {
+            let Some(rule) = look.get("Intent", d).map(|t| t[8]) else {
+                continue;
+            };
+            if self.rule.insert(d, rule) == Some(rule) {
+                continue;
+            }
+            let Some((name, task)) = rules.get(rule as usize) else {
+                continue;
+            };
+            if task == "eat" || task == "drink" {
+                *self.chosen.entry(name.clone()).or_default() += 1;
+            }
+        }
+    }
+
+    fn show(&self) -> String {
+        self.chosen
+            .iter()
+            .map(|(name, n)| format!("  {n:5} {name}\n"))
+            .collect()
+    }
+}
+
+/// The dwarf's rules by number: each one's name and task.
+fn rule_names() -> Vec<(String, String)> {
+    entries(&read("colony/data/minds/dwarf.ron"), "task")
+        .into_iter()
+        .filter(|(_, task)| !task.is_empty())
+        .collect()
+}
+
 /// What the supplies by the miners at work below were stocked with and
 /// gave this session (D-235), as seen every few ticks of a `go`: the
 /// casks and dishes set down at one, the water those casks brought, the
@@ -1858,6 +1908,7 @@ fn main() {
     let mut mends = Mends::default();
     let mut slips = Slips::default();
     let mut stocks = Stocks::default();
+    let mut meals = Meals::default();
     // The dwarves the colony began with; the rest came or were born.
     let mut founders = Look {
         world: &world,
@@ -1897,6 +1948,7 @@ fn main() {
                     mends.note(&look);
                     slips.note(&look);
                     stocks.note(&look);
+                    meals.note(&look);
                     // Looked at in the same short runs, so that how deep
                     // the colony went does not hang on the steps it is
                     // played in.
@@ -2030,6 +2082,18 @@ fn main() {
                     "find" => find(&look, &args.join(" ")),
                     "marks" => marks(&look, args),
                     "made" => made(&look),
+                    "meals" => {
+                        // And the pools: as nature has them, and wells', clean
+                        // (D-322).
+                        let pools = look.column("Pool");
+                        let clean = pools.iter().filter(|(_, p)| p.first() == Some(&1)).count();
+                        format!(
+                            "{}  pools: {} as nature has them, {} clean\n",
+                            meals.show(),
+                            pools.len() - clean,
+                            clean
+                        )
+                    }
                     other => format!("unknown command {other}\n"),
                 }
             }

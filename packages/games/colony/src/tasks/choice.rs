@@ -19,6 +19,9 @@ pub(crate) const TURN: i32 = 10;
 /// its most, in the walk it would make for one (D-230), unless the
 /// settings say: some seven levels' climb.
 pub(crate) const COMFORT: i32 = 300;
+/// How much a dwarf would rather not eat what nature gives, raw, in the
+/// score of a need (D-321).
+pub(crate) const WILD: i32 = 80;
 /// The least water a pool tile must hold to be worth drinking from.
 pub(crate) const WET: u32 = 200;
 /// How much thirst and hunger weigh, in thousandths.

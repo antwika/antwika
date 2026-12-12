@@ -106,14 +106,17 @@
         // Its needs weigh the more the farther below it is, by what the
         // climb back costs, so that it turns back in time, and of two
         // places to eat or drink the nearer still wins (D-151).
+        // Water as nature has it, uncleaned, is poor drink: it would rather
+        // not, by `wild`, as nature's food (D-322).
         (name: "drink", task: "drink", places: "pools",
-            when: "has_mouth && water >= wet", score: "thirst + thirst_reserve - away - climb"),
+            when: "has_mouth && water >= wet", score: "thirst + thirst_reserve - wild + clean * wild - away - climb"),
         (name: "buy a meal", task: "eat", places: "stall",
             when: "eats", score: "hunger + hunger_reserve + liking * hunger / 3 - price * thrift - away - climb", pays: "price"),
         // A mushroom remembered on the surface is a climb away from below,
-        // as a store is (D-198).
+        // as a store is (D-198). What nature gives, raw, is free but
+        // poor fare: it would rather not, by `wild` (D-321).
         (name: "eat a mushroom", task: "eat", places: "mushrooms",
-            when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / 3 - away - climb"),
+            when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / 3 - wild - away - climb"),
         (name: "sleep", task: "sleep", places: "beds", when: "free", score: "weariness + weary_reserve - away - climb"),
         // Or, tired, below half its rest, on the floor where it is, when
         // the walk and the climb to a bed outweigh what a bed is worth to
@@ -135,12 +138,16 @@
         // (D-235).
         (name: "craft", task: "craft", places: "recipes",
             score: "work + eager + suits * role_bonus + liking * role_bonus / 2 + worth + want * care / 1000 - away - climb"),
-        // Food from a workshop's store is free (D-120); ale, the gloomier
-        // it is, the more it wants.
+        // Food from a workshop's store, at what the colony asks, charged to
+        // its account, and only with coins to pay it (D-318), as dear to it
+        // as a meal's price; a child's its parents pay. Ale, the gloomier it
+        // is, the more it wants.
         (name: "eat from a store", task: "eat", places: "stores",
-            when: "eats && edible", score: "hunger + hunger_reserve + liking * hunger / 3 - away - climb"),
+            when: "eats && edible && coins >= price",
+            score: "hunger + hunger_reserve + liking * hunger / 3 - price * thrift - away - climb"),
         (name: "have an ale", task: "eat", places: "stores",
-            when: "eats && cheer > 100", score: "cheer * (500 - mood) / 1000 + liking * 100 - away - climb"),
+            when: "eats && cheer > 100 && coins >= price",
+            score: "cheer * (500 - mood) / 1000 + liking * 100 - price * thrift - away - climb"),
         // Selling what it made, and setting down a bed it made, are work
         // too, and the more a sale fetches the sooner (D-121, D-122).
         (name: "sell", task: "sell", places: "buyer", score: "work + eager + worth - away - climb"),
@@ -221,9 +228,10 @@
         (name: "drink what it carries", task: "eat", places: "nowhere",
             when: "eats && room_to_eat && drink_carried > 0", score: "thirst + thirst_reserve"),
         (name: "eat for the thirst", task: "eat", places: "mushrooms",
-            when: "eats && room_to_eat && juice > 0 && free", score: "thirst + thirst_reserve - away - climb"),
+            when: "eats && room_to_eat && juice > 0 && free", score: "thirst + thirst_reserve - wild - away - climb"),
         (name: "a drink from a store", task: "eat", places: "stores",
-            when: "eats && room_to_eat && juice > 0", score: "thirst + thirst_reserve - away - climb"),
+            when: "eats && room_to_eat && juice > 0 && coins >= price",
+            score: "thirst + thirst_reserve - price * thrift - away - climb"),
         // What it owes the colony, paid into the coffer as a chore, the
         // sooner the more it owes (D-164).
         (name: "pay its dues", task: "settle", places: "coffer",

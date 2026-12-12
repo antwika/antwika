@@ -254,14 +254,16 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     // and the stones it digs are hauled into the store (D-128): 16 of
     // them by now, since a need past hardship breaks a haul (D-204) and
     // it drinks sooner, where before it hauled 15; 18 since its other hand
-    // lends its grip and it carries more at a time (D-314).
+    // lends its grip and it carries more at a time (D-314); 5 since the
+    // mushrooms it eats raw, all the food there is, lower its mood, and
+    // with it its drive to work (D-321).
     assert_eq!(
         dressed(
             &scene
                 .clone()
                 .work_stack("blocks", "stone-block", 20, "workshop-2")
         ),
-        (20, 18)
+        (20, 5)
     );
 }
 
@@ -956,7 +958,9 @@ fn a_miner_deep_below_by_a_pool_on_its_level_drinks_there_only_thirsty() {
             pool.0,
             pool.1,
             offer("pools")
-        ));
+        ))
+        // A well's, clean (D-322).
+        .clean_pools();
     let below = scene.slot("dwarf-0");
     // What it does once its mind is made up, at (16, 11).
     let drinks = |amount: u32| {

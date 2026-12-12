@@ -93,8 +93,9 @@ fn a_lazy_dwarf_goes_to_bed_sooner() {
 
 #[test]
 fn dwarves_digging_side_by_side_warm_to_each_other() {
-    // Two dwarves side by side, a pool two tiles off.
-    let scene = Scene::new("minds-pool");
+    // Two dwarves side by side, a pool two tiles off, a well's, clean
+    // (D-322).
+    let scene = Scene::new("minds-pool").clean_pools();
     let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
     let warmed =
         |scene: &Scene| warmth(&scene.play(60), first, second).is_some_and(|warmth| warmth > 10);
