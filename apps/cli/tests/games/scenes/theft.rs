@@ -253,3 +253,21 @@ fn a_pick_another_now_owns_is_no_longer_a_dwarfs_tool() {
     // price, aid (two words) and make before it.
     assert_eq!(mind[7], scene.slot("pick-0"));
 }
+
+#[test]
+fn the_judge_tries_a_debtor_and_rules_it_work_the_debt_off() {
+    // The first owes the colony 30 past the limit a term, accused; the
+    // second is judge, caring a third of the way from the least to the
+    // most and cool to it: no mercy enough to dismiss it, so it is to work
+    // the debt off (D-330).
+    let crime = r#"(id: "crime", components: {"Crime": {"thief": Signal(Entity("dwarf-0")), "victim": Signal(None), "thing": Signal(None), "worth": Int(30), "seen": Int(1)}}),"#;
+    let scene = Scene::new("theft")
+        .work_add(crime)
+        .with("dwarf-0", "Account", "balance", "Int(-30)")
+        .with("colony", "Polity", "judge", r#"Signal(Entity("dwarf-1"))"#);
+    let (world, tried) = scene.play_until(600, |world| values(world, "Crime").is_empty());
+    assert!(tried);
+    let account = value(&world, "Account", scene.slot("dwarf-0")).unwrap();
+    assert_eq!(account[8], 1, "sentenced to work it off");
+    assert_eq!(justice(&world).1, 1);
+}

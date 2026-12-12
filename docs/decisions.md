@@ -7671,6 +7671,206 @@ simulated.
   charged; a cask is taken as clean wherever it was filled. Both are
   later steps, with an upset stomach.
 
+### D-323 The plan builds a well for clean water
+
+- **Date:** 2026-12-12
+- **Decision:** The plan marks a well (D-153) while the clean water on
+  the level it is drawn on runs low: the wells' water under half what
+  they hold, or no well at all. Nature's pools no longer count, their
+  water poor drink (D-322). One well is marked at a time, and the next
+  only while the wells run low again.
+- **Why:** With nature's water poor drink, the colony's dwarves drank
+  it all the same, there being one well in iteration 86's run against
+  268 tiles of nature's pools: the plan built a well only while the
+  pools ran low, and the pools were deep.
+- **Consequence:** `scenes::plan::with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store`
+  (A/B: nature's deep pool, full, and no well built). A colony with no
+  well builds one before the workshops it lacks; the two plan scenes
+  about siting workshops are given a well (`Scene::well_at`). A well's
+  water is not yet charged.
+
+### D-324 Water drawn from a well is charged by the draught
+
+- **Date:** 2026-12-12
+- **Decision:** A dwarf's account keeps the water it has `drawn` from
+  the colony's wells, a `sip` (25, as `water` has it) each tick its
+  mouth drinks from a clean pool (D-322). Each full `draught` (600, an
+  ale's worth) is charged to it, or a child's to its living parents,
+  at what the colony asks (`prices::colony_price`): `water_worth` (1)
+  by the mouths against the draughts the wells hold, a coin at least.
+  Nature's pools stay free. The rule to drink does not yet weigh the
+  price, nor ask for coins: one without them owes the colony, as rent
+  may be owed.
+- **Why:** The owner decided (2026-12-12) that nothing is free, clean
+  water included, and that dwarves who cannot pay drink nature's
+  uncleaned water. With wells built for clean water (D-323), drawing
+  it cost nothing.
+- **Consequence:** `scenes::needs::water_drawn_from_a_well_is_charged_by_the_draught_and_natures_is_free`
+  (A/B: nothing charged). The account's schema gains `drawn`. Iteration
+  88 found, besides, that the food stores do hold food (the hearth
+  kept six roasts, its most, over fifteen minutes of iteration 87's
+  run), so the starving architect at the run's end was a dwarf caught
+  short, not a colony that cooks too little.
+
+### D-325 A well's water is drawn only with coins for a draught
+
+- **Date:** 2026-12-12
+- **Decision:** The pools a dwarf weighs carry a `price`: a well's, what
+  the colony asks for a draught (D-324), by the mouths against the
+  draughts its wells hold, nothing to a child a living parent provides
+  for; nature's and a cask's, nothing. The rule to drink holds only with
+  `coins >= price`, and weighs the price as a meal's, `price * thrift`.
+  A dwarf without the coins drinks nature's water, or goes without.
+- **Why:** The owner decided (2026-12-12) that coins are required, as
+  for a store's food (D-318), rather than water run up as debt; too
+  much debt is to cost interest, and debt not paid off to be punished
+  (later steps).
+- **Consequence:** `scenes::needs::a_dwarf_draws_from_a_well_only_with_the_coins_for_a_draught`
+  (A/B: it drinks with none). `DRAUGHT` and `WATER_WORTH` move to
+  `prices`, read by `tasks` and `society` alike, and are settings of
+  both.
+
+### D-326 A well has a price tag and a coin box, paid into by hand
+
+- **Date:** 2026-12-12
+- **Decision:** A well (a clean `Pool`) carries a `price` tag, the coins
+  a draught costs, at first `WATER_WORTH` (1), and is built with a box
+  for the coins (a `Container`). The rule to drink pays the price on the
+  tag (`pays: "price"`): at the well, the hand takes the coins from its
+  wallet and puts them into the box, as at the stall's till, and only
+  then do the mouth drink and the waterskin fill (`paid >= agreed`).
+  Coins put into a well's box count as paid. A child a living parent
+  provides for pays nothing. This replaces D-324's charge to the
+  account by the draught, and the account's `drawn`.
+- **Why:** The owner suggested (2026-12-12) a role that updates the
+  price tags on the wells and collects their coins to the coffer:
+  water paid for physically, coins in a box, as the ground rules ask
+  (physical, not magic), rather than a sum on the books.
+- **Consequence:** `scenes::needs::a_drinker_pays_the_price_on_a_wells_tag_into_its_box`
+  (A/B: nothing paid). The tests' wells are `Scene::clean_pools` (free)
+  or `priced_wells` (a coin a draught). The coins stay in the boxes
+  until the role that retags the wells and carries their coins to the
+  coffer comes (next), and the tag keeps its first price till then.
+
+### D-327 The hungrier or thirstier, the less a dwarf minds nature's fare
+
+- **Date:** 2026-12-12
+- **Decision:** What a dwarf would rather not eat or drink of nature's
+  (D-321, D-322) weighs `wild` less a quarter of the need: `max(0, wild
+  - hunger / 4)` in the rules to eat a mushroom, `thirst / 4` in those
+  to drink at nature's pools and to eat a mushroom for its juice.
+  Hungry, it still walks to the stores; starving, or parched, it takes
+  what is nearest.
+- **Why:** In the four seeds' test, seed 3's run had a dwarf at water 0
+  on its long walk to a pool it had chosen late, its thirst weighing
+  `wild` less to the last. One parched does not mind muddy water.
+- **Consequence:** `lib::tests::a_dwarf_would_eat_a_ripe_free_mushroom_by_its_hunger_less_the_way_and_its_distaste`
+  (starving, the mushroom scores its whole hunger; A/B: the distaste
+  stays). The roast-before-a-mushroom scene's dwarf is half fed, and the
+  hearth three tiles off; a miner digs 5 tiles, not 4, and a mason with
+  only mushrooms to eat hauls 8 stones, not 5.
+
+### D-328 The keeper of the wells
+
+- **Date:** 2026-12-12
+- **Decision:** A role, `keeper`, keeps the colony's wells. A well wants
+  keeping while coins lie in its box (D-326) or its tag is behind what a
+  draught of its water fetches now (`prices::well_price`: what water is
+  worth, by the living mouths against the draughts the wells hold). The
+  colony wants a keeper for each well that wants keeping, as many as it
+  has wells, as a trade wants hands. The keeper's rule, `keep a well`,
+  weighs each such well where the stairs lead, a climb away. At the
+  well, while it stands beside it, `society` puts on the tag the price
+  now, and the hand takes the coins out of the box; with the coins in
+  hand, whichever hand took them, it goes to the coffer and puts them
+  in, and is done when the coins are in and the well wants nothing.
+- **Why:** The owner suggested (2026-12-12) a role that updates the
+  price tags on the wells and collects their coins to the coffer. In
+  iteration 90's run, with nobody to empty the boxes, the coins sank
+  into the wells: the coffer held 0 at two hours and 71 coins were paid
+  in wages all run.
+- **Consequence:** `scenes::treasury::the_keeper_carries_the_coins_in_a_wells_box_to_the_coffer_and_retags_it`
+  (A/B: no well weighed; a miner leaves it be). A new task, `keep`, a
+  place set, `wells`, and an object, `well_coins`. The coins a keeper
+  carries are not pocketed. A tag lags between the keeper's visits.
+
+### D-329 The colony votes a debt limit and the interest beyond it
+
+- **Date:** 2026-12-12
+- **Decision:** Each term the colony votes, besides its tax, rent,
+  reserve and fine, the debt it lets a dwarf run up, its `limit` in
+  coins, and the `interest` on what is owed beyond it, in thousandths a
+  payday; each the middle of what the grown would each have. Each would
+  let run up what its own wages this term would pay back; a dwarf in
+  debt would have no interest, the rest by their thrift
+  (`vote::thrifty`), at most `interest_most` (100, a tenth a payday).
+  At each payday the interest on debt beyond the limit is added to what
+  the dwarf owes (`treasury::interest_due`, rounded up). The viewer's
+  `colony` shows both.
+- **Why:** The owner decided (2026-12-12) that running up too much debt
+  costs interest, the limit and rate voted, as the colony votes its
+  other rates.
+- **Consequence:** `society::treasury::tests::debt_beyond_the_limit_costs_the_interest_rounded_up`,
+  `society::vote::tests::a_debtor_would_have_no_interest_and_the_rest_by_their_thrift`.
+  The colony votes at the first tick too, so a scene cannot set the two
+  rates beforehand; with two voters, a debtor's none is the middle. A
+  debt that stays over the limit is to be tried (next).
+
+### D-330 A debt over the limit a term is tried; the judge dismisses it or has it worked off
+
+- **Date:** 2026-12-12
+- **Decision:** An account keeps the tick its debt went `over` the limit
+  the colony voted (D-329), at a payday, and 0 once it is within it.
+  At a payday a dwarf that has owed past the limit a whole term, and is
+  under no sentence, is accused: a `Crime` with no victim but the
+  colony, worth what it owes. The judge goes to it and tries it, as a
+  thief. It rules by its mercy: how much it cares for others, in
+  thousandths of its species' bounds, and how warm it is to the debtor
+  (`vote::debt_ruling`). Two thirds or more dismiss it, to be tried
+  again a term on if it still owes past the limit; less, it is to work
+  the debt off (`sentence` 1): it seeks no friend and takes no leisure
+  (rules `pass the time`, `play a game`, `admire` and `seek a friend`,
+  `!sentenced`), its wages paying what it owes, until it owes nothing,
+  when the sentence ends. A ruling to work counts as a conviction.
+- **Why:** The owner decided (2026-12-12) that failing to pay off debt
+  is punished: one over the limit a term is tried, and the judge rules
+  a cell, work to pay it off, or dismissal.
+- **Consequence:** `scenes::theft::the_judge_tries_a_debtor_and_rules_it_work_the_debt_off`
+  (A/B: dismissed), `scenes::treasury::a_debt_over_the_limit_a_whole_term_is_accused`,
+  `scenes::leisure::a_dwarf_sentenced_to_work_off_its_debt_takes_no_leisure`
+  (A/B: it plays its flute), `society::vote::tests::a_merciful_judge_dismisses_a_debtor_and_the_rest_have_it_work`.
+  The cell, the judge's third ruling, for the least merciful, waits on
+  the plan building one (next).
+
+### D-331 The cell: an inmate chained in it for a time by its debt
+
+- **Date:** 2026-12-12
+- **Decision:** The colony keeps a cell (`Polity.cell`): a room nobody
+  owns or rents, the one it had while it still is, else the first such.
+  While no iron chain lies in it, one in a workshop's store is a load to
+  carry there and set down in its middle; a chain lying in the cell is
+  no load to carry away. The iron chain is now kept in the anvil's
+  store, one at most, the colony's, where its maker's pack had it. The
+  judge's third ruling on a debtor (D-330): a judge with mercy under a
+  third rules the cell, while a chain lies in it; else it is to work the
+  debt off. An inmate (`sentence` 2) is chained in the cell `until` the
+  ticks it owes times `jail_per_coin` (600) on from its trial: wherever
+  it would go outside the cell it is held back in, while the chain lies
+  there, but for a need past hardship, so that none starves or runs dry
+  there. At the payday after its time is served it is let out, still
+  owing what it did.
+- **Why:** The owner decided (2026-12-12) that a judge may rule a cell,
+  work, or dismissal, a jail term by the debt, and that the inmate is
+  chained to the cell.
+- **Consequence:** `scenes::room::a_dwarf_sentenced_to_the_cell_is_held_in_it_by_its_chain`
+  (A/B: not held; with no chain there, not held),
+  `scenes::room::an_iron_chain_in_the_anvils_store_is_a_load_for_the_colonys_cell`,
+  `scenes::treasury::an_inmate_is_let_out_of_the_cell_once_its_time_is_served_still_owing`,
+  `society::vote::tests::a_merciful_judge_dismisses_a_debtor_and_the_rest_have_it_work`
+  (the cell under a third, with a chain). A new scene, `cell`. Food is
+  not yet brought to an inmate: it goes out for it only once its hunger
+  or thirst is past hardship.
+
 ## Open questions
 
 - **The license** (D-33).

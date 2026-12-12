@@ -52,5 +52,8 @@
         // A load too heavy for one hand carried by another with it
         // (D-265).
         (name: "help", doing: "helping carry", look: "dwarf-mine", work: true),
+        // A well kept: its tag put at the price of a draught now, and the
+        // coins in its box carried to the coffer (D-328).
+        (name: "keep", doing: "keeping a well", look: "dwarf-mine", work: true),
     ],
 )

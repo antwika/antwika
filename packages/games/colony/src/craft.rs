@@ -137,6 +137,9 @@ antwika_abi::writes! {
     }
 }
 
+/// What a well's box holds: its coins, in a stack (D-326).
+const WELL_BOX: u32 = 2;
+
 /// `command`, a thing spawned, owned by `by`, if anyone (D-164).
 fn owned_by(command: PluginCommand, by: Option<Entity>) -> PluginCommand {
     match (command, by) {
@@ -760,8 +763,21 @@ impl CpuKernel for Craft {
                         // Empty, the earth seeping into it as into a
                         // spring, as its blueprint says (D-153, D-157).
                         vec![
-                            // Its water drawn clean (D-322).
-                            (CraftWrites::pool, Pool { clean: true }.to_words()),
+                            // Its water drawn clean (D-322), a draught's
+                            // price tagged on it at first what water is
+                            // worth, and a box for the coins (D-326).
+                            (
+                                CraftWrites::pool,
+                                Pool {
+                                    clean: true,
+                                    price: crate::prices::WATER_WORTH,
+                                }
+                                .to_words(),
+                            ),
+                            (
+                                CraftWrites::container,
+                                Container { capacity: WELL_BOX }.to_words(),
+                            ),
                             (CraftWrites::offer, offer(places::POOLS)),
                             (
                                 CraftWrites::water,

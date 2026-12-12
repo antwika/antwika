@@ -1698,19 +1698,28 @@ impl CpuKernel for Planner {
                 .iter()
                 .filter_map(|&slot| place_of(slot))
                 .collect();
+            // Clean water: the wells' (D-322). Nature's pools are poor
+            // drink, so that with no well, or the wells low, one is built.
             let (held, could) = reading
                 .pool
                 .slots
                 .iter()
-                .filter(|&&slot| place_of(slot).is_some_and(|(_, _, z)| z == home))
-                .filter_map(|&slot| reading.water.get(slot).map(Water::read))
+                .copied()
+                .filter(|&slot| {
+                    reading
+                        .pool
+                        .get(slot)
+                        .is_some_and(|words| Pool::read(words).clean)
+                })
+                .filter(|&slot| place_of(slot).is_some_and(|(_, _, z)| z == home))
+                .filter_map(|slot| reading.water.get(slot).map(Water::read))
                 .fold((0_u64, 0_u64), |(held, could), water| {
                     (
                         held.saturating_add(u64::from(water.amount)),
                         could.saturating_add(u64::from(water.most)),
                     )
                 });
-            let low = held.saturating_mul(2) < could;
+            let low = could == 0 || held.saturating_mul(2) < could;
             let marks: Vec<(u32, Mark, Spot)> = entries(reading.mark)
                 .filter_map(|(slot, words)| Some((slot, Mark::read(words), place_of(slot)?)))
                 .collect();
@@ -2342,7 +2351,7 @@ mod tests {
         // traffic on the lower level at its far end: another stair, there,
         // spares the crossings more walk than the fetch of its blocks
         // (D-276). With nobody crossing, none.
-        let stair_marked = |crossings: u32| {
+        let planned = |crossings: u32| {
             let mut plan = survey(&HALL, &[]);
             plan.rock = BTreeSet::from([(0, 0, 1)]);
             plan.to_dig = DIG_LOW;
@@ -2359,11 +2368,21 @@ mod tests {
                 ((7, 5, 1), tread(200)),
                 ((6, 5, 1), tread(200)),
             ];
-            plan.second_stair()
+            plan
+        };
+        let stair_marked = |crossings: u32| {
+            planned(crossings)
+                .second_stair()
                 .and_then(|marks| marks.first().copied())
                 .map(|(_, _, at)| at)
         };
         let far = stair_marked(40).expect("another stair");
+        // And it is the plan's next step, nothing pressing more.
+        let next = planned(40).next();
+        assert!(
+            matches!(&next, Step::Marks(marks) if marks.iter().any(|&(kind, ..)| kind == STAIR_MARK)),
+            "{next:?}"
+        );
         assert!(far.0 >= 5 && far.2 == 0, "{far:?}");
         assert_eq!(stair_marked(0), None);
     }

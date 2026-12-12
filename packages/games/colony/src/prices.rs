@@ -90,6 +90,18 @@ pub(crate) fn value(uses: &Uses) -> (u32, bool) {
     (valued.max(1), used.is_some())
 }
 
+/// What a draught of clean water is worth, before supply and demand:
+/// a well's first price tag (D-324, D-326).
+pub(crate) const WATER_WORTH: u32 = 1;
+/// A draught of water, an ale's worth (D-324).
+pub(crate) const DRAUGHT: u32 = 600;
+
+/// What a draught of a well's water fetches now (D-328): what water is
+/// worth, by the `mouths` against the draughts in the wells' `water`.
+pub(crate) fn well_price(mouths: u32, water: u32) -> u32 {
+    colony_price(WATER_WORTH, mouths, water.checked_div(DRAUGHT).unwrap_or(0))
+}
+
 /// What the colony asks for one of a kind of food or drink in its stores
 /// (D-318), by supply and demand: its worth, the more the more mouths
 /// there are to feed against the stock of it, a coin at least. Short of

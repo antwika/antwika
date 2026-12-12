@@ -76,7 +76,9 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
     // it, and a bedroom for itself (D-168); the gold it strikes the
     // colony's, it crafts to sell between, and it sees to the stone each
     // tile leaves (D-193).
-    assert_eq!(planned(&scene), (true, (2, 4)));
+    // 5 tiles since its distaste for nature's food fades as it hungers
+    // (D-327).
+    assert_eq!(planned(&scene), (true, (2, 5)));
     // B: a miner: no plan; it digs the rock nearest, and not to the ore.
     let miner = scene.clone().with(
         "dwarf-0",
@@ -91,8 +93,9 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
 #[test]
 fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() {
     // The architect's hall, the architect housed, so that no bedroom's
-    // marks keep blocks from the workshops (D-223).
-    let scene = Scene::new("plan-hall").housed(1);
+    // marks keep blocks from the workshops (D-223), and a well in its
+    // corner, so that none is built first (D-322).
+    let scene = Scene::new("plan-hall").housed(1).well_at((28, 16));
     // A: eight blocks in the mason's store: the forge and the anvil,
     // which the colony starts with and the hall lacks, are built first
     // where the plan says (D-297).
@@ -190,8 +193,9 @@ fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
 #[test]
 fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
     // An architect and a mason by the mason's bench, housed, so that no
-    // bedroom's marks keep blocks from the workshops (D-223).
-    let scene = Scene::new("plan-pair").housed(2);
+    // bedroom's marks keep blocks from the workshops (D-223), and a well
+    // in the hall's corner, so that none is built first (D-322).
+    let scene = Scene::new("plan-pair").housed(2).well_at((28, 16));
     let built = |blocks: u32| {
         let scene = scene
             .clone()
@@ -290,16 +294,20 @@ fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
     // water is still low, a third.
     let low = scene.clone().with("pool-0", "Water", "amount", "Int(100)");
     assert_eq!(pools(&low), 3);
-    // B: the pool full, and deep enough for the two of them: none. Two
-    // thousand drunk lower in the time since they drink rather than eat
-    // what nature gives for the thirst (D-321).
+    // B: the pool full, and deep enough for the two of them, but as
+    // nature has it, its water uncleaned: a well is built for clean
+    // water all the same (D-322).
     let deep = scene.with("pool-0", "Water", "amount", "Int(6000)").with(
         "pool-0",
         "Water",
         "most",
         "Int(6000)",
     );
-    assert_eq!(pools(&deep), 1);
+    assert!(pools(&deep) > 1);
+    // C: that pool a well's, clean, and full: none. Two thousand drunk
+    // lower in the time since they drink rather than eat what nature
+    // gives for the thirst (D-321), so it is deep.
+    assert_eq!(pools(&deep.clean_pools()), 1);
 }
 
 #[test]
@@ -375,4 +383,16 @@ fn a_workshop_marked_to_take_apart_is_its_store_emptied_first() {
         "{roast:?}"
     );
     assert!(stands(&scene.play(600)), "unmarked, it stands");
+}
+
+#[test]
+fn a_stairs_place_the_plan_marked_is_rubbed_out_once_the_stair_stands() {
+    // The architect's hall over a level of rock, a stair built in it where
+    // the plan had marked its place (D-276): the mark is done, and gone.
+    let scene = Scene::new("plan-below").work_stair((20, 15)).work_add(
+        r#"(id: "stair-mark", at: (20, 15), components: {"Mark": {"kind": Int(8), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}}),"#,
+    );
+    let marked = |world: &World| values(world, "Mark").iter().any(|(_, mark)| mark[0] == 8);
+    assert!(marked(&scene.play(0)), "marked at first");
+    assert!(!marked(&scene.play(1)), "rubbed out");
 }

@@ -1085,6 +1085,13 @@ fn colony(look: &Look) -> String {
             p[0], p[1], p[2], p[3], look.name(p[4]), look.name(p[6]), p[8], p[9]
         ));
     }
+    // The debt it lets a dwarf run up, and the interest beyond (D-329).
+    if p.len() > 13 {
+        out.push_str(&format!(
+            "  debt: limit {} coins, interest {}‰ a payday beyond it\n",
+            p[12], p[13]
+        ));
+    }
     if let Some(c) = look.coffer() {
         out.push_str(&format!("  coffer: {} coins\n", look.coins_in(c)));
     }

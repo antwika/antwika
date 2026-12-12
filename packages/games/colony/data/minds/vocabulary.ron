@@ -28,6 +28,9 @@
         // A hauler with a load too heavy for its hand alone, to help carry
         // (D-265).
         "helpees",
+        // A well to keep: its tag behind the price, or coins in its box
+        // (D-328).
+        "wells",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -79,6 +82,9 @@
         // A tool to hang from its belt, with room there: in hand, or in
         // its pack while the pack is full (D-277).
         "tool_to_belt",
+        // Sentenced to work off a debt, without leisure, till it is paid
+        // (D-330).
+        "sentenced",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -177,6 +183,8 @@
         "manager",
         // Fells trees on the surface with an axe, for logs.
         "woodcutter",
+        // Keeps the colony's wells: puts on each the price a draught of its water fetches now, and carries the coins paid into its box to the coffer.
+        "keeper",
     ],
     // What a habit drives: the hand that works, any as able as another
     // (D-174), the mouth, the waterskin, or the whole body; the mop it
@@ -207,6 +215,8 @@
         "borne",
         // A tool in its full pack, to hang from its belt (D-277).
         "pack_tool",
+        // The coins in the box of the well it keeps (D-328).
+        "well_coins",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

@@ -2,6 +2,7 @@
 //! D-81). It decides; `dig` digs and `feel` feels, a tick later (D-100).
 
 use super::*;
+use crate::content::kinds::IRON_CHAIN;
 
 mod book;
 mod choice;
@@ -1500,6 +1501,17 @@ fn mind<'a>(
             .filter(|(_, mark, _)| to_build_at(mark.kind))
             .map(|&(_, _, at)| at)
             .collect();
+        // The colony's cell (D-331), the room the colony chose, and whether
+        // a place lies in it.
+        let cell_rect: Option<(i32, i32, i32, i32, i32)> = entries(reading.room)
+            .map(|(_, words)| Room::read(words))
+            .find(|room| room.door == polity.cell && polity.cell != Entity::NONE)
+            .map(|room| (room.x0, room.y0, room.x1, room.y1, room.z));
+        let in_cell = |(x, y, z): Spot| {
+            cell_rect.is_some_and(|(x0, y0, x1, y1, cz)| {
+                z == cz && (x0..=x1).contains(&x) && (y0..=y1).contains(&y)
+            })
+        };
         // Whether a thing at `at` lies beside a place the plan marks to
         // build at, on its level: blocks set down there for it (D-320).
         let by_a_site = |at: Spot| {
@@ -1630,8 +1642,10 @@ fn mind<'a>(
                     .filter(|&(item, at, kind)| {
                         material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
                     })
-                    // Not the blocks carried to a site for it (D-320).
+                    // Not the blocks carried to a site for it (D-320), nor
+                    // the chain lying in the cell (D-331).
                     .filter(|&(_, at, kind)| kind != STONE_BLOCK || !by_a_site(at))
+                    .filter(|&(_, at, kind)| kind != IRON_CHAIN || !in_cell(at))
                     .filter(|&(_, _, kind)| store_for(kind).is_some() || pile_for(kind).is_some())
                     .collect()
             })
@@ -2283,6 +2297,45 @@ fn mind<'a>(
                 .fold(0, u32::saturating_add)
         };
         let mason_shop = workshops.get(&MASON).copied();
+        // The colony's wells (D-328): each, where it stands, the coins in
+        // its box, and whether it wants keeping: coins in its box, or its
+        // tag behind what a draught of its water fetches now, by the
+        // mouths against the draughts the wells hold (D-326).
+        let living_dwarves = u32::try_from(
+            dwarves
+                .slots
+                .iter()
+                .filter(|&&dwarf| alive_now.lives(dwarf))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+        let well_list: Vec<(u32, Spot, Pool)> = reading
+            .pool
+            .slots
+            .iter()
+            .filter_map(|&pool| {
+                let well = Pool::read(reading.pool.get(pool)?);
+                let tile = Tile::read(tiles.get(pool)?);
+                well.clean.then_some((pool, (tile.x, tile.y, tile.z), well))
+            })
+            .collect();
+        let held_clean = well_list
+            .iter()
+            .filter_map(|&(pool, ..)| waters.get(pool).map(Water::read))
+            .fold(0_u32, |held, water| held.saturating_add(water.amount));
+        let water_price = crate::prices::well_price(living_dwarves, held_clean);
+        let box_coins = |well: u32| {
+            links
+                .inside(well)
+                .into_iter()
+                .filter_map(|item| catalogue.count(item, COIN))
+                .fold(0, u32::saturating_add)
+        };
+        let well_due = |well: u32| {
+            well_list.iter().any(|&(pool, _, tag)| {
+                pool == well && (box_coins(pool) > 0 || tag.price != water_price)
+            })
+        };
         let site_drop: Option<Spot> = mason_shop.and_then(|(_, (_, _, mason_z))| {
             let mut waiting: Vec<&(u32, Mark, Spot)> = marks
                 .iter()
@@ -2325,6 +2378,27 @@ fn mind<'a>(
                     }),
             )
             .collect();
+        // Whether an iron chain lies in the cell (D-331), and, while none
+        // does, its middle, where one is carried, out of a workshop's store.
+        let cell_chained = loose
+            .iter()
+            .any(|&(_, at, kind)| kind == IRON_CHAIN && in_cell(at));
+        let cell_drop: Option<Spot> = cell_rect
+            .filter(|_| !cell_chained)
+            .map(|(x0, y0, x1, y1, z)| (halfway(x0, x1), halfway(y0, y1), z));
+        let store_loads: Vec<(u32, Spot, u32)> =
+            store_loads
+                .into_iter()
+                .chain(all_shops.iter().filter(|_| cell_drop.is_some()).flat_map(
+                    |&(_, store, at)| {
+                        links
+                            .inside(store)
+                            .into_iter()
+                            .filter(|&item| catalogue.is(item, IRON_CHAIN))
+                            .map(move |item| (item, at, IRON_CHAIN))
+                    },
+                ))
+                .collect();
         let (made_by, suits) = (&book.made_by, &book.suits);
         let role_takes = &book.role_takes;
         let kept_for = |at: usize| kept[at];
@@ -2740,6 +2814,16 @@ fn mind<'a>(
             if let Some((_, held)) = load_hand {
                 errand.item = thing(held);
             }
+            // Keeping a well, the hand that holds its coins works, to put
+            // them in the coffer (D-328).
+            let load_hand = load_hand.or_else(|| {
+                its_hands
+                    .iter()
+                    .copied()
+                    .filter(|_| dwarf.task == KEEP_WELL)
+                    .filter_map(|hand| Some((hand, links.held_by(hand)?)))
+                    .find(|&(_, held)| catalogue.is(held, COIN))
+            });
             let worker = load_hand.map(|(hand, _)| hand).or_else(|| {
                 choice::working_hand(
                     &its_hands,
@@ -3125,7 +3209,13 @@ fn mind<'a>(
                     && seller_purse.is_some_and(|purse| deed.into.slot == purse))
                 || (dwarf.task == SETTLE
                     && coffer.is_some_and(|(coffer, _)| deed.into.slot == coffer))
-                || (dwarf.task == PAY && payee_purse == Some(deed.into.slot));
+                || (dwarf.task == PAY && payee_purse == Some(deed.into.slot))
+                // A draught's price into a well's box (D-326).
+                || (dwarf.task == DRINK
+                    && reading
+                        .pool
+                        .get(deed.into.slot)
+                        .is_some_and(|words| Pool::read(words).clean));
             if gold && deed.act == PUT && paid_in && dwarf.price > 0 {
                 dwarf.paid = dwarf.paid.saturating_add(deed.count);
             }
@@ -3645,6 +3735,13 @@ fn mind<'a>(
                 (sensors::WORK_DRIVE, many(temper.work)),
                 // Its account with the treasury (D-164).
                 (sensors::DUES, dues),
+                // Working off a debt, as the judge ruled (D-330).
+                (
+                    sensors::SENTENCED,
+                    so(reading.account.get(slot).is_some_and(|words| {
+                        Account::read(words).sentence == crate::society::SENTENCE_WORK
+                    })),
+                ),
                 (sensors::COINS, many(spendable)),
                 (sensors::TREASURER, so(polity.treasurer == thing(slot))),
                 (sensors::KEEPSAKES, many(count(&keepsakes))),
@@ -3814,6 +3911,22 @@ fn mind<'a>(
                 places: vec![Place::NOWHERE],
                 open: intents.is_some(),
             };
+            // What the colony asks for its food and drink (D-318), by
+            // supply and demand; a child's, a parent living, its parents
+            // pay, nothing to it.
+            let provided = reading.youth.get(slot).is_some()
+                && entries(reading.kin).any(|(_, words)| {
+                    let kin = Kin::read(words);
+                    kin.child.slot == slot && alive_now.lives(kin.parent.slot)
+                });
+            let eaters = u32::try_from(
+                dwarves
+                    .slots
+                    .iter()
+                    .filter(|&&dwarf| alive_now.lives(dwarf))
+                    .count(),
+            )
+            .unwrap_or(u32::MAX);
             // The simple sets of places, as `places.ron` declares them
             // (D-159): each thing found of its source, where, and whether
             // a climb to the first level away; the nearest so many, if the
@@ -3894,6 +4007,18 @@ fn mind<'a>(
                                     .pool
                                     .get(thing)
                                     .is_none_or(|words| Pool::read(words).clean)),
+                                // A well's water is sold at the price on its
+                                // tag; nature's, and a cask's, free; nothing
+                                // to a child a parent provides for (D-325,
+                                // D-326).
+                                place_sensors::PRICE => many(
+                                    reading
+                                        .pool
+                                        .get(thing)
+                                        .map(Pool::read)
+                                        .filter(|pool| pool.clean && !provided)
+                                        .map_or(0, |pool| pool.price),
+                                ),
                                 place_sensors::RIPE => so(ripe(thing)),
                                 place_sensors::JUICE => juice(thing),
                                 place_sensors::FREE => so(open_to_me(at)),
@@ -4076,6 +4201,28 @@ fn mind<'a>(
                     })
                 }));
             }
+            // The wells that want keeping, to the keeper (D-328): on any
+            // level the stairs lead to, a climb away; not while it carries
+            // a well's coins to the coffer.
+            let keeps = trades::holds(role, roles::KEEPER);
+            let suits_keeper = (place_sensors::SUITS, so(keeps));
+            weighed.extend(
+                well_list
+                    .iter()
+                    .filter(|_| keeps && worker.is_some())
+                    .filter(|&&(pool, ..)| well_due(pool))
+                    .filter(|&&(_, at, _)| reaches(at))
+                    .map(|&(pool, (x, y, z), _)| {
+                        let climb = i32::try_from(z.abs_diff(level))
+                            .unwrap_or(i32::MAX)
+                            .saturating_mul(CLIMB)
+                            .saturating_mul(distance);
+                        let senses = [suits_keeper, (place_sensors::CLIMB, climb)];
+                        let mut well = place(places::WELLS, (x, y), false, pool, &senses);
+                        well.level = z;
+                        well
+                    }),
+            );
             // Its pastimes (D-143): each it carries to pass the time with
             // alone or play, where it stands; a game, with its friend;
             // and the most beautiful decor on its level.
@@ -4185,22 +4332,6 @@ fn mind<'a>(
                     place(places::WARES, stall.tile, true, item, &price)
                 },
             ));
-            // What the colony asks for its food and drink (D-318), by
-            // supply and demand; a child's, a parent living, its parents
-            // pay, nothing to it.
-            let provided = reading.youth.get(slot).is_some()
-                && entries(reading.kin).any(|(_, words)| {
-                    let kin = Kin::read(words);
-                    kin.child.slot == slot && alive_now.lives(kin.parent.slot)
-                });
-            let eaters = u32::try_from(
-                dwarves
-                    .slots
-                    .iter()
-                    .filter(|&&dwarf| alive_now.lives(dwarf))
-                    .count(),
-            )
-            .unwrap_or(u32::MAX);
             let colony_price = |item: u32| {
                 catalogue.kind(item).map_or(0, |kind| {
                     let stock = work.stored.get(&kind).copied().unwrap_or(0);
@@ -5291,6 +5422,8 @@ fn mind<'a>(
                 || (dwarf.task == STOCK && in_hand == Some(errand.item.slot))
                 // The colony's coins in hand, until they are paid (D-164).
                 || (dwarf.task == PAY && coin(in_hand).is_some())
+                // A well's coins in hand, until they are in the coffer (D-328).
+                || (dwarf.task == KEEP_WELL && coin(in_hand).is_some())
                 // Coins in hand to pay a price agreed, taken from its pack
                 // or purse, until they are paid (D-174).
                 || (dwarf.price > 0
@@ -5345,6 +5478,7 @@ fn mind<'a>(
                     || chosen.task == STEAL
                     || chosen.task == TRY
                     || chosen.task == CARRY_HELP
+                    || chosen.task == KEEP_WELL
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
@@ -5374,6 +5508,8 @@ fn mind<'a>(
                             && mason_shop
                                 .is_some_and(|(store, _)| links.root(chosen.aid).0 == store)
                     });
+                    // An iron chain, to the cell that lacks one (D-331).
+                    let to_site = to_site.or(cell_drop.filter(|_| kind == IRON_CHAIN));
                     let (into, (x, y, z)) = if let Some(drop) = to_site {
                         (Entity::NONE, drop)
                     } else {
@@ -5505,6 +5641,32 @@ fn mind<'a>(
                     ..Destination::to(x, y)
                 };
                 target.set = !there;
+            }
+            // Keeping a well (D-328): to it, and with its coins in hand to the
+            // coffer; done once the coins are in and the well wants nothing.
+            if dwarf.task == KEEP_WELL {
+                let well = well_list
+                    .iter()
+                    .find(|&&(pool, ..)| thing(pool) == dwarf.aid)
+                    .map(|&(pool, at, _)| (pool, at));
+                match (coin(in_hand), well) {
+                    // With no coffer, it stays where it is.
+                    (Some(_), _) => {
+                        let (x, y) = coffer.map_or(here, |(_, at)| at);
+                        target = Destination {
+                            z: if coffer.is_some() { 0 } else { level },
+                            ..Destination::to(x, y)
+                        };
+                        target.set = coffer.is_some() && !at_coffer;
+                    }
+                    (None, Some((pool, (x, y, z)))) if well_due(pool) => {
+                        target = Destination {
+                            z,
+                            ..Destination::to(x, y)
+                        };
+                    }
+                    _ => stop(&mut dwarf, &mut target, MINE),
+                }
             }
             // Feeding: food to the patient's mouth, or a mushroom fetched
             // first; done once the patient has food in its mouth or is up.
@@ -6089,6 +6251,24 @@ fn mind<'a>(
             if dwarf.task == BUILD && short > 0 {
                 opening = source.map(|(stack, _)| Opening::Fetch(stack, short));
             }
+            // Chained in the colony's cell (D-331): wherever it would go
+            // outside it, it is held back in by the chain lying there,
+            // unless a need past hardship presses, so that none starves or
+            // runs dry there.
+            let inmate = reading.account.get(slot).is_some_and(|words| {
+                Account::read(words).sentence == crate::society::SENTENCE_CELL
+            });
+            let going = (target.x, target.y, target.z);
+            let stands = (here.0, here.1, level);
+            let outside = (target.set && !in_cell(going)) || (!target.set && !in_cell(stands));
+            if let Some((x0, y0, x1, y1, z)) =
+                cell_rect.filter(|_| inmate && cell_chained && !pressed && outside)
+            {
+                target = Destination {
+                    z,
+                    ..Destination::to(halfway(x0, x1), halfway(y0, y1))
+                };
+            }
             let at = (target.x, target.y);
             let at_stall =
                 target.set && target.z == 0 && stall.is_some_and(|stall| stall.tile == at);
@@ -6255,6 +6435,12 @@ fn mind<'a>(
                         })
                         .map(|&(pool, _)| pool),
                     objects::SKIN => skin,
+                    // The coins in the box of the well it keeps (D-328).
+                    objects::WELL_COINS => links
+                        .inside(dwarf.aid.slot)
+                        .into_iter()
+                        .find(|&item| catalogue.is(item, COIN))
+                        .filter(|_| dwarf.task == KEEP_WELL),
                     // What it came to the store for.
                     objects::STORE_FOOD => {
                         store_at
@@ -6530,6 +6716,16 @@ fn mind<'a>(
         for (_, words) in callings.into_iter().flat_map(WriteColumn::entries) {
             let mut calling = Calling::read(words);
             (calling.work, calling.shops) = calls.get(&calling.role).copied().unwrap_or((0, 0));
+            // A keeper for each well that wants keeping, as many as there
+            // are wells (D-328).
+            if calling.role == roles::KEEPER {
+                let due = well_list
+                    .iter()
+                    .filter(|&&(pool, ..)| well_due(pool))
+                    .count();
+                calling.work = u32::try_from(due).unwrap_or(u32::MAX);
+                calling.shops = u32::try_from(well_list.len()).unwrap_or(u32::MAX);
+            }
             for &took in finished.get(&calling.role).into_iter().flatten() {
                 calling.time = trades::learned(calling.time, calling.jobs, took);
                 calling.jobs = calling.jobs.saturating_add(1);
@@ -6750,6 +6946,11 @@ fn spread(
         };
         kinds.extend(makings(&recipes[at]).into_iter().map(|(kind, _)| kind));
     }
+}
+
+/// Halfway from `a` to `b`, rounded down: a room's middle (D-331).
+fn halfway(a: i32, b: i32) -> i32 {
+    a.saturating_add(b).checked_div(2).unwrap_or(a)
 }
 
 /// A place's turn in the plan (D-168, D-177): beds and wells first, then

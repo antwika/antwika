@@ -22,6 +22,17 @@ pub(crate) fn wages_pool(coffer: u32, promised: u32, reserve: u32) -> u32 {
     free.saturating_sub(share(free, reserve.min(WHOLE)))
 }
 
+/// The interest on what a dwarf owes the colony, by its `balance`, at a
+/// payday: of what it owes beyond the `limit` the colony voted, the
+/// `interest` in thousandths, rounded up (D-329).
+pub(crate) fn interest_due(balance: i32, limit: u32, interest: u32) -> u32 {
+    let beyond = balance.min(0).unsigned_abs().saturating_sub(limit);
+    let due = u64::from(beyond)
+        .saturating_mul(u64::from(interest))
+        .div_ceil(u64::from(WHOLE));
+    u32::try_from(due).unwrap_or(u32::MAX)
+}
+
 /// Each worker's wage out of `pool`, by the ticks it `worked`, in the
 /// order given: its share of the work, rounded down, and the coins the
 /// rounding leaves over one each to the largest remainders, the earlier
@@ -69,6 +80,14 @@ mod tests {
         assert_eq!(wages_pool(100, 20, 250), 60);
         assert_eq!(wages_pool(10, 20, 0), 0, "owing more than it holds");
         assert_eq!(wages_pool(100, 0, 2000), 0, "a reserve of the whole");
+    }
+
+    #[test]
+    fn debt_beyond_the_limit_costs_the_interest_rounded_up() {
+        assert_eq!(interest_due(-100, 20, 100), 8);
+        assert_eq!(interest_due(-25, 20, 100), 1, "rounded up");
+        assert_eq!(interest_due(-20, 20, 100), 0, "within the limit");
+        assert_eq!(interest_due(50, 20, 100), 0, "owed, not owing");
     }
 
     #[test]

@@ -185,3 +185,53 @@ fn a_door_whose_room_is_no_room_and_not_begun_counts_for_none() {
     assert!(!marks_a_door(true), "rooms begun");
     assert!(marks_a_door(false), "no rooms");
 }
+
+#[test]
+fn a_dwarf_sentenced_to_the_cell_is_held_in_it_by_its_chain() {
+    // The dwarf in the hall, sentenced to the cell, owing 10; the room
+    // below, nobody's, the colony's cell, an iron chain lying in it: the
+    // dwarf goes in and stays (D-331). With no chain there, it is not held.
+    let inmate = |chain: bool| {
+        let mut scene = Scene::new("room").with(
+            "dwarf-0",
+            "Account",
+            "balance",
+            r#"Int(-10), "sentence": Int(2), "until": Int(100000)"#,
+        );
+        if chain {
+            scene = scene.work_add(&format!(
+                r#"(id: "chain", at: (17, 15), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                kind_number("iron-chain")
+            ));
+        }
+        let world = scene.play(600);
+        let walker = value(&world, "Walker", scene.slot("dwarf-0")).unwrap();
+        (16..=18).contains(&walker[0]) && (14..=16).contains(&walker[1])
+    };
+    assert!(inmate(true), "held in the cell");
+    assert!(!inmate(false), "no chain to hold it");
+}
+
+#[test]
+fn an_iron_chain_in_the_anvils_store_is_a_load_for_the_colonys_cell() {
+    // The room below the hall, nobody's, the colony's cell, with no chain;
+    // an iron chain in the anvil's store: carrying it into the cell is the
+    // most the carpenter is offered, the haul rule (16) above its mining,
+    // which inertia keeps it at here; a hauler free of other work carries it
+    // (D-331). With a chain lying in the cell, no such haul.
+    let thought = |scene: &Scene| {
+        let world = scene.play(10);
+        let intent = value(&world, "Intent", scene.slot("dwarf-0")).unwrap();
+        (
+            intent[10],
+            intent[11].cast_signed() > intent[9].cast_signed(),
+        )
+    };
+    let scene = Scene::new("cell").work_stack("chain", "iron-chain", 1, "workshop-1");
+    assert_eq!(thought(&scene), (16, true));
+    let chained = scene.work_add(&format!(
+        r#"(id: "cell-chain", at: (17, 15), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("iron-chain")
+    ));
+    assert_ne!(thought(&chained), (16, true));
+}

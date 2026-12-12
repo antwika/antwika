@@ -256,14 +256,15 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     // it drinks sooner, where before it hauled 15; 18 since its other hand
     // lends its grip and it carries more at a time (D-314); 5 since the
     // mushrooms it eats raw, all the food there is, lower its mood, and
-    // with it its drive to work (D-321).
+    // with it its drive to work (D-321); 8 since it minds them less the
+    // hungrier it is, and eats them sooner (D-327).
     assert_eq!(
         dressed(
             &scene
                 .clone()
                 .work_stack("blocks", "stone-block", 20, "workshop-2")
         ),
-        (20, 5)
+        (20, 8)
     );
 }
 

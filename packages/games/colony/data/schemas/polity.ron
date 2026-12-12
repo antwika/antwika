@@ -11,10 +11,14 @@
 // offices, its `treasurer` and its `judge`; and the `thefts` it knows of
 // and the `convictions` its judge passed; and, for the scorecard, the
 // coins its treasury has paid out in `wages` and those one dwarf has
-// paid another, `traded` (D-186).
-(name: "Polity", version: 2, fields: [
+// paid another, `traded` (D-186); and the debt to the colony it lets a
+// dwarf run up, its `limit` in coins, and the `interest` on what is owed
+// beyond it at each payday, in thousandths (D-329); and its `cell`, the
+// door of the room an inmate is chained in (D-331).
+(name: "Polity", version: 4, fields: [
     (name: "tax", kind: U32), (name: "reserve", kind: U32), (name: "rent", kind: U32),
     (name: "fine", kind: U32), (name: "treasurer", kind: Entity), (name: "judge", kind: Entity),
     (name: "thefts", kind: U32), (name: "convictions", kind: U32),
     (name: "wages", kind: U32), (name: "traded", kind: U32),
+    (name: "limit", kind: U32), (name: "interest", kind: U32), (name: "cell", kind: Entity),
 ])

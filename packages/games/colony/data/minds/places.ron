@@ -20,8 +20,9 @@
     sets: [
         // Water on any level, a pool's or a supply's cask's, that a dwarf
         // below drinks near its work (D-249).
-        // Whether it is clean: a well's, or a cask's (D-322).
-        (set: "pools", source: "offered", climbs: true, senses: ["water", "room", "clean"]),
+        // Whether it is clean: a well's, or a cask's (D-322); and what the
+        // colony asks for a draught of it, a well's (D-325).
+        (set: "pools", source: "offered", climbs: true, senses: ["water", "room", "clean", "price"]),
         (set: "mushrooms", source: "cave_food", senses: ["ripe", "juice", "free", "liking"]),
         (set: "mushrooms", source: "surface_food", senses: ["ripe", "juice", "free", "liking"]),
         // A bed on any level, that a miner below sleeps near its work

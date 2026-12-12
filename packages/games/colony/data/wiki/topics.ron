@@ -16,7 +16,7 @@
         (name: "people", tile: "playing-cards", title: "Friends, families and newcomers", systems: ["talk", "hear", "arrive", "faces"], schemas: ["chatter", "regard", "fond", "kin", "youth", "arrival", "piece", "name"], tasks: ["chat", "feed"], roles: []),
         (name: "digging", tile: "pick", title: "Digging, levels and the plan", systems: ["dig", "plan", "discover"], schemas: ["colony", "plan", "mark", "blueprint", "stratum", "hollow", "lode", "known", "toil", "digs"], tasks: ["mine", "draft", "build"], roles: ["miner", "architect", "mason"]),
         (name: "crafting", tile: "carpenters-bench", title: "Workshops, crafting and hauling", systems: ["craft", "wear", "roles"], schemas: ["workshop", "recipe", "crafting", "tool", "wears", "wear", "role", "calling"], tasks: ["craft", "haul", "help", "stock", "return", "forage"], roles: ["manager", "smith", "carpenter", "cook", "brewer"]),
-        (name: "society", tile: "stone-coffer", title: "Society and government", systems: ["society"], schemas: ["polity", "account", "coffer", "owner", "crime"], tasks: ["settle", "pay", "try", "steal", "direct"], roles: ["manager"]),
+        (name: "society", tile: "stone-coffer", title: "Society and government", systems: ["society"], schemas: ["polity", "account", "coffer", "owner", "crime"], tasks: ["settle", "pay", "try", "steal", "direct", "keep"], roles: ["manager", "keeper"]),
         (name: "homes", tile: "stone-door", title: "Homes and belongings", systems: ["society"], schemas: ["room", "lease", "door", "bed", "holds", "opens", "garb", "decor"], tasks: ["furnish", "store", "sleep"], roles: []),
         (name: "trade", tile: "coin", title: "Trade and money", systems: ["market"], schemas: ["market", "trader", "barter", "worth", "renown"], tasks: ["sell", "buy", "deal", "tend"], roles: ["trader"]),
         (name: "growing", tile: "tree", title: "Growing things", systems: ["sprout", "grove"], schemas: ["sprouts", "tree", "bears", "timber"], tasks: ["forage", "chop"], roles: ["woodcutter"]),
@@ -28,5 +28,6 @@
         (role: "miner", tile: "pick"),
         (role: "trader", tile: "coin"),
         (role: "manager", tile: "ledger"),
+        (role: "keeper", tile: "waterskin"),
     ],
 )
