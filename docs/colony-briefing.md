@@ -78,6 +78,16 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   supplies. Builders each choose a site by its turn and its walk and
   climb (D-228); blocks for marked rooms are kept from workshops
   (D-223).
+- **The weighing architect** (`plan/architect.rs`, `layout.rs`, D-332
+  to D-335; off: the plan's `weigh` is 0): it lists its options, lays
+  out rooms and bays by wave function collapse
+  (`data/content/layout.ron`), prices each in ticks of work, and marks
+  the best worth for its price within the blocks to spare and the share
+  of gold the dwarves vote for building (`Polity.build`); must-haves
+  (beds, a stockpile, the mint) first. Walls and floors of stone are
+  decor (D-333); rooms nobody uses are taken apart when blocks are short
+  (mark kind 11). At 54,000 ticks it had dug deeper and kept moods
+  higher than the ladder, but built fewer rooms.
 - **The maps** (`maps.rs`, D-245): the `maps` system counts, on a
   `Footfall` entity a tile, the dwarves' steps and where thirst, hunger
   and tiredness sent them off and how far; halved every `fade_every`

@@ -1003,6 +1003,27 @@ impl CpuKernel for Society {
                     )
                 })
                 .unwrap_or(polity.reserve);
+                // The share of its free gold the plan's work may come to:
+                // the more the less thrifty, and the more for who has no
+                // home (D-334).
+                polity.build = vote::middle(
+                    grown
+                        .iter()
+                        .map(|slot| {
+                            let temper = reading
+                                .temper
+                                .get(*slot)
+                                .map(Temper::read)
+                                .unwrap_or_default();
+                            let thrift = vote::thrifty(
+                                temper.thrift,
+                                bounds.unwrap_or((temper.thrift, temper.thrift)),
+                            );
+                            vote::build_wanted(thrift, !housed.contains(slot))
+                        })
+                        .collect(),
+                )
+                .unwrap_or(polity.build);
                 // The fine for a theft, of what was stolen: the more the
                 // more it cares for others (D-170).
                 let cares = nature::natures_of(reading.natures)

@@ -139,9 +139,14 @@
         // It sites a workshop where it spares the dwarves' traffic the
         // most walk, weighed as `trips` trips to it against the one fetch
         // of its blocks (D-246).
+        // With `weigh` at 1 its architect weighs its options, laid out by
+        // wave function collapse, priced in ticks of work and bounded by
+        // the share of gold the dwarves vote for building, rather than
+        // walking the ladder of its rungs (D-332); off till it scores as
+        // well. Its other settings, and their defaults, are in `plan.rs`.
         (name: "plan", config: {
             "width": 40, "height": 30, "comfort": 300, "distance": 4,
-            "trips": 10,
+            "trips": 10, "weigh": 0,
         }),
         // The colony's maps (D-245): where the dwarves step and where their
         // needs strike, each count halved every `fade_every` ticks, three

@@ -7870,6 +7870,139 @@ simulated.
   (the cell under a third, with a chain). A new scene, `cell`. Food is
   not yet brought to an inmate: it goes out for it only once its hunger
   or thirst is past hardship.
+### D-332 The architect weighs its options, laid out by wave function collapse
+
+- **Date:** 2026-12-12
+- **Decision:** With the plan's setting `weigh` at 1, the architect no
+  longer walks the ladder of `Survey::next` (a well, else a bed, else a
+  supply, and so on, the first rung with work winning). Each spell of
+  drafting it lists its options, prices each, and marks the one worth
+  the most for its price that the colony can afford; it rests when none
+  is worth its price (`plan/architect.rs`).
+  - **Layouts by wave function collapse** (`layout.rs`): rooms and
+    workshops' bays are patterns of tiles (`data/content/layout.ron`),
+    each tile with a socket on each side and the ground it may stand on;
+    two tiles fit side by side when their sockets are a pair of `fits`.
+    A pattern is laid at the places nearest an anchor that would take
+    it, the cheapest its tiles could be first; its cells cut down by the
+    ground (rock, floor, things), rock round it dug only beside floor the
+    colony reaches, floor it does not reach as good as a thing; then
+    solved, the most decided cell first, a tile drawn by its weight
+    (doors where the dwarves walk), every neighbour cut down, a choice
+    that leaves a cell nothing taken back. `one` keeps exactly one door
+    to a bedroom, in the middle of a side: the plan finds a room from its
+    door as two tiles in (D-168), and a door drawn off the middle of its
+    side left a room half dug uncounted, and a second marked. A solution that shuts floor away or opens onto a dead
+    end is let go. The search is whole (it gives none only when none
+    fits) and integer only, its draws by the counter generator seeded by
+    the world's seed, the tick and the place (not its lineage, which
+    differs between copies of a world: a scene played to different
+    lengths drew different rooms at the same tick).
+  - **Worth and price in ticks of a dwarf's work.** What the dwarves ask
+    for is worth its bids at the wage (the ticks worked for each coin of
+    wages at the last payday); walk spared, the walk, the trips the plan
+    weighs; a home and clean water, the work a better mood brings: a
+    dwarf's drive to work is half as strong again at the best mood and
+    half as strong at the worst (`mood_scale`), so a lift of `m` over
+    `h` ticks is worth `m × h / 2000`. What a layout brings again and
+    again (a home's mood, walk spared) counts over `horizon` ticks, a
+    term between two votes, as a room or a workshop lasts; ore counts
+    once. A layout costs the work to dig it, make its blocks (their
+    recipe's work), fetch them and build.
+  - **The budget**: the blocks the store has to spare (a layout's own
+    rock dug leaves stones, one a tile, D-193, each a block it does not
+    lack: without, a dug bedroom waited for blocks the ladder never
+    waited for, and the first came after half an hour), and the share of
+    the coffer's free gold the dwarves voted for building (D-334), at the
+    wage, less the work the marks not yet done will take. **Must-haves**
+    (a bed's place for a dwarf short of one, a stockpile, the mint while
+    the coffer is empty) come first, the cheapest, whatever they are
+    worth, while the blocks last.
+  - The ladder's places (supplies, wells, corridors to ore, ways down,
+    second stairs, workshops following the dwarves, rock for its stone)
+    are options too, each with its worth.
+  - The architect looks whether it wants drafting every `look_every`
+    ticks (600 while weighing): its plan grows over the colony's life.
+- **Why:** The owner asked (2026-12-12) for an architect that weighs
+  options rather than following a script, laid out by wave function
+  collapse from the maps, the colony's needs, how tiles fit together and
+  a budget for materials and wages; the plan growing and adapting.
+- **Consequence:** `weigh` is 0 in `compositions/colony.ron`: the ladder
+  stays the colony's architect until a scored run shows the weighing one
+  doing as well. `layout::tests` (a bedroom has one door opening onto
+  floor, is walled on open ground and dug in rock, a choice is taken
+  back); `plan::architect::tests` (a bedroom dug short of rooms, walled
+  on open ground only when worth it, a bay for the work wanted most and
+  the mint first while broke, must-haves first, work over budget waits,
+  every option priced); `scenes::plan::the_weighing_architect_lays_out_a_bedroom_and_digs_to_ore`
+  (with no blocks, rock dug for its stone instead). Over two paydays a
+  home was worth less than a corridor to ore at every spell, and the
+  first room came after half an hour of play: hence the term. The first
+  runs showed the plan's look, every 20
+  ticks, taking a quarter of a tick's time: the level's ground is worked
+  out once a look, and a look that only asks whether to draft stops at
+  the first option worth its price.
+
+### D-333 Walls and floors of stone are finer than rock as dug
+
+- **Date:** 2026-12-12
+- **Decision:** A floor of stone is built like a wall: a `floor` build
+  (`builds.ron`, a block), its mark kind 10, laid by the builders as a
+  slab, a `stone-floor` lying where it was laid (too heavy to lift, as a
+  wall is). A `stone-wall` and a `stone-floor` are decor (1) and worth a
+  coin: seen, they lift a dwarf's mood as any decor does (D-137), and a
+  room's worth counts what lies in it. The layouts may build a wall on
+  rock (dug, then built) and lay a room's floor with stone; the
+  architect weighs what they are worth as decor (`finish_mood`, as many
+  as a dwarf takes in, `seen`), so a room gets as many as are worth
+  their block and work.
+- **Why:** The owner said (2026-12-12) that constructing walls and
+  floors is an option too, and that built walls and floors may be more
+  desirable than rock walls as dug.
+- **Consequence:** `layout::tests`; `plan::architect::tests::short_of_rooms_the_architect_lays_out_a_bedroom_with_one_door_and_a_bed`
+  (with finish worth nothing, none). Walls the ladder builds round rooms
+  on open ground are now decor too.
+
+### D-334 The dwarves vote the share of their gold for building
+
+- **Date:** 2026-12-12
+- **Decision:** `Polity.build` (version 3), in thousandths, the share of
+  the coffer's free gold the work the plan marks may come to (D-332). At
+  each term, as the reserve, each grown dwarf would have the share the
+  less thrifty it is (`vote::build_wanted`), and with no home of its own
+  halfway again to the whole; the middle is taken. The founders start
+  at half. Without a polity, the plan's `build_share` setting.
+- **Why:** The owner chose (2026-12-12) that the building share be voted
+  by the dwarves, like the reserve.
+- **Consequence:** `society::vote::tests::the_less_thrifty_and_the_homeless_would_build_more`.
+  The share bounds what the plan commits; the treasury still pays every
+  wage from all its free gold. Buying blocks from the trader with the
+  colony's coins, which the owner also wanted, needs an errand nobody
+  has yet; till then the plan prices blocks at the mason's work.
+
+### D-335 The architect takes apart rooms nobody uses
+
+- **Date:** 2026-12-12
+- **Decision:** A mark of kind 11 marks a thing built to take apart, its
+  `what` the mark it was built at: a wall, a door, a bed or a floor. A
+  builder takes it apart as a workshop is (D-296), in the work of
+  building, and lays its blocks down where it stood; the mark is done
+  once the thing is gone. The weighing architect (D-332) offers to take
+  apart each room nobody owns or rents and nobody has walked in while
+  the maps remember (its door, walls, beds and floors), worth the blocks
+  it gives back: each the work of making one, or, while an option worth
+  its price lacks only blocks, what that option would gain for each.
+  Rooms owned or rented are never taken apart.
+- **Why:** The owner chose (2026-12-12) that the architect may take
+  apart walls, doors, beds and rooms, not only workshops. Paying an
+  owner its room's worth, which the plan proposed, needs coins moved by
+  hand from the coffer, which nothing does yet; till then the architect
+  leaves property alone.
+- **Consequence:** `scenes::room::a_wall_marked_to_take_apart_is_taken_apart_and_its_block_laid_down`;
+  `plan::architect::tests::an_idle_room_is_taken_apart_while_blocks_are_short_for_something_worth_more`.
+  At a block's work, the blocks back are never worth the work of taking
+  a room apart; only a colony short of blocks for something it wants
+  more takes one apart.
 
 ## Open questions
 

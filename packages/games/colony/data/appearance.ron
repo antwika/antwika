@@ -146,7 +146,7 @@
             "wooden-cup", "plum", "plum-juice", "tree", "tree", "tin-scrap",
             "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
-            "leather-scraps", "stone-door", "stone-wall", "mop",
+            "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
         ]),
         // Trees on the surface, by how grown (D-153).
         (component: "Tree", field: "stage", values: ["tree-sapling", "tree-young", "tree"]),
@@ -425,7 +425,7 @@
                 "plum juice", "tree", "plum tree", "tin scrap", "lead scrap",
                 "pewter scrap", "electrum scrap", "bright steel scrap",
                 "offcuts", "cullet", "sherds", "rags", "leather scraps",
-                "stone door", "stone wall", "mop",
+                "stone door", "stone wall", "mop", "stone floor",
             ]),
         ],
         sections: [
@@ -595,7 +595,7 @@
                     "plum tree", "tin scrap", "lead scrap", "pewter scrap",
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
-                    "stone wall", "mop",
+                    "stone wall", "mop", "stone floor",
                 ])]),
                 (label: "Loathes", component: "Nature", fields: [(field: "loathes", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -735,7 +735,7 @@
                     "plum tree", "tin scrap", "lead scrap", "pewter scrap",
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
-                    "stone wall", "mop",
+                    "stone wall", "mop", "stone floor",
                 ])]),
                 (label: "Loves", component: "Nature", fields: [(field: "pastime", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -875,7 +875,7 @@
                     "plum tree", "tin scrap", "lead scrap", "pewter scrap",
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
-                    "stone wall", "mop",
+                    "stone wall", "mop", "stone floor",
                 ])]),
                 // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper"])]),

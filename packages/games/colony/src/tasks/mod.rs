@@ -2340,7 +2340,10 @@ fn mind<'a>(
             let mut waiting: Vec<&(u32, Mark, Spot)> = marks
                 .iter()
                 .filter(|&&(_, mark, at)| {
-                    to_build_at(mark.kind) && mark.kind != APART_MARK && at.2 != mason_z
+                    to_build_at(mark.kind)
+                        && mark.kind != APART_MARK
+                        && mark.kind != RAZE_MARK
+                        && at.2 != mason_z
                 })
                 .collect();
             waiting.sort_by_key(|&&(slot, mark, _)| (build_turn(&mark), slot));
@@ -4962,9 +4965,10 @@ fn mind<'a>(
             // the first of them.
             let open_sites: Vec<&(u32, Mark, Spot)> = marks
                 .iter()
-                // Not one still in rock, as a doorway is till dug (D-168).
-                .filter(|&&(_, _, (x, y, z))| {
-                    ground_on(z).open((x, y))
+                // Not one still in rock, as a doorway is till dug (D-168);
+                // a wall to take apart is worked at from beside it (D-335).
+                .filter(|&&(_, kind, (x, y, z))| {
+                    (ground_on(z).open((x, y)) || kind.kind == RAZE_MARK)
                         && (z == level
                             || (levels_reached.contains(&z) && levels_reached.contains(&level)))
                 })
@@ -6954,11 +6958,12 @@ fn halfway(a: i32, b: i32) -> i32 {
 }
 
 /// A place's turn in the plan (D-168, D-177): beds and wells first, then
-/// workshops in order of number, and the walls and doors of rooms last.
+/// workshops in order of number, and the walls, doors and floors of
+/// rooms last (D-333).
 fn build_turn(mark: &Mark) -> u32 {
     if mark.kind == BED_MARK || mark.kind == WELL_MARK {
         0
-    } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK {
+    } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK || mark.kind == FLOOR_MARK {
         u32::MAX
     } else {
         mark.what.saturating_add(1)

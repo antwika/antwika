@@ -1,0 +1,64 @@
+// The tiles the architect lays its plans out in (D-332), and how they fit
+// together: what its layouts are solved of, by wave function collapse,
+// each a tile on each cell, every two side by side fitting.
+//
+// Each tile says the ground it may stand on, `on`: `rock`, `floor`,
+// `taken` (a thing built or marked, the border, a hole) or `any`; its
+// four sides, `sides`, up, right, down and left, each a socket; the mark
+// it is built at, `mark`, and that mark's `what`; and how much the solver
+// likes it, `weight`, before the maps weigh it more (D-246): a tile that
+// weighs nothing is laid only where nothing else fits, as rock dug for a
+// door's step. A tile one walks on or through (not `x` all round)
+// standing on rock is dug first.
+//
+// Two tiles side by side fit when the sockets they turn to each other are
+// a pair of `fits`, either way round: `o` open floor, `x` solid (rock, a
+// wall, a thing), `r` a room's inside, `i` a door's inside, `s` a door's
+// step. A room's inside faces only more of it, solid, or a door's inside,
+// so that a room is closed but for its door; a door's step faces only
+// floor, so that a door opens onto floor (D-197).
+//
+// Each pattern is a layout's shape round its middle, a letter a cell; each
+// letter says the tiles that may be there, `.` whatever the ground is.
+// `one`: of the pattern's cells, exactly one holds one of those tiles.
+(
+    fits: ["o o", "o x", "o s", "x x", "x r", "r r", "r i"],
+    tiles: [
+        (name: "rock", on: "rock", sides: "xxxx", weight: 8),
+        (name: "dug", on: "rock", sides: "oooo", weight: 0),
+        (name: "floor", on: "floor", sides: "oooo", weight: 8),
+        (name: "taken", on: "taken", sides: "xxxx", weight: 1),
+        // A wall built, on floor or on rock dug for it, finer than rock left
+        // as dug (D-333).
+        (name: "wall", on: "any", sides: "xxxx", mark: "wall", weight: 2),
+        (name: "room", on: "any", sides: "rrrr", weight: 3),
+        // A room's floor laid with stone (D-333).
+        (name: "room-floor", on: "any", sides: "rrrr", mark: "floor", weight: 1),
+        (name: "bed", on: "any", sides: "rrrr", mark: "bed", weight: 1),
+        (name: "door-up", on: "any", sides: "ixsx", mark: "door", what: 0, weight: 1),
+        (name: "door-left", on: "any", sides: "xsxi", mark: "door", what: 1, weight: 1),
+        (name: "door-right", on: "any", sides: "xixs", mark: "door", what: 2, weight: 1),
+        (name: "door-down", on: "any", sides: "sxix", mark: "door", what: 3, weight: 1),
+        (name: "bay", on: "any", sides: "oooo", weight: 1),
+        (name: "bay-middle", on: "any", sides: "oooo", mark: "site", weight: 1),
+    ],
+    letters: [
+        (letter: ".", tiles: ["rock", "dug", "floor", "taken"]),
+        (letter: "+", tiles: ["rock", "wall"]),
+        (letter: "D", tiles: ["rock", "wall", "door-up", "door-left", "door-right", "door-down"]),
+        (letter: "r", tiles: ["room", "room-floor"]),
+        (letter: "B", tiles: ["bed"]),
+        (letter: "b", tiles: ["bay"]),
+        (letter: "M", tiles: ["bay-middle"]),
+    ],
+    patterns: [
+        // A bedroom (D-168): three by three inside, its bed in the middle,
+        // rock or walls round it, and one door, in the middle of a side,
+        // where the plan looks for a room's door; dug where it is rock,
+        // walled where it is floor, or both (D-172, D-222).
+        (name: "bedroom", one: ["door-up", "door-left", "door-right", "door-down"], rows: [".......", ".++D++.", ".+rrr+.", ".DrBrD.", ".+rrr+.", ".++D++.", "......."]),
+        // A workshop's bay (D-292): three by three, walked through, its
+        // site in the middle; dug where it is rock.
+        (name: "bay", rows: [".....", ".bbb.", ".bMb.", ".bbb.", "....."]),
+    ],
+)

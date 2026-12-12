@@ -1213,8 +1213,9 @@ def colony(scene=None, crowd=None):
     # A dwarf has thought nothing yet (D-117).
     NO_THOUGHT = ", ".join(f'"{key}": Int({2**32 - 1})' for key in ["habit", "first", "second", "third"])
     # How the colony governs itself (D-164): its treasurer, at first its
-    # first dwarf, holding the coffer's key.
-    polity = f'"Polity": {{"treasurer": {ref(f"dwarf-{treasurer}") if treasurer is not None else none}, "judge": {none}}}'
+    # first dwarf, holding the coffer's key; and half its free gold for
+    # what its plan marks, till its dwarves first vote (D-334).
+    polity = f'"Polity": {{"treasurer": {ref(f"dwarf-{treasurer}") if treasurer is not None else none}, "judge": {none}, "build": Int(500)}}'
     entities = [
         f'(id: "colony", components: {{"Colony": {{}}, {polity}}})',
     ]
@@ -1489,7 +1490,7 @@ def colony(scene=None, crowd=None):
     # recipes and workshops, and plain rock, as its test expects, unless
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
-    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6}
+    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if workshop.get("blocks"):
             entities.append(

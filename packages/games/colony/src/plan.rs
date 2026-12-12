@@ -20,6 +20,10 @@
 use super::*;
 use std::collections::VecDeque;
 
+/// The architect weighing its options (D-332).
+mod architect;
+pub(crate) use architect::Economy;
+
 /// How far a room the plan digs reaches each way from its middle, and
 /// how often, in ticks, the plan looks whether it wants drafting.
 const ROOM: i32 = 2;
@@ -27,6 +31,34 @@ const LOOK_EVERY: u64 = 20;
 /// The trips to a new workshop its place is weighed by, unless the
 /// settings say (D-246).
 const TRIPS: u32 = 10;
+/// What the architect prices its options by (D-332), unless the settings
+/// say: the ticks what a layout brings, again and again, counts over, a
+/// term between two votes, as a room or a workshop lasts; the work
+/// to dig a tile; the work a coin pays for before any wage is paid; the
+/// ticks from one payday to the next; the share of the coffer's free gold
+/// for building, in thousandths; the mood a home and clean water lift a
+/// dwarf by on the average; what a tile of ore and one of stone are worth;
+/// and how many places, and draws of each, a layout is tried at.
+const HORIZON: u32 = 18000;
+const DIG_TICKS: u32 = 30;
+const COIN_WORK: u32 = 1000;
+const PAYDAY: u32 = 1800;
+const BUILD_SHARE: u32 = 500;
+const HOME_MOOD: u32 = 1000;
+/// The mood a thing built finer than rock as dug, a wall or a floor of
+/// stone, lifts a dwarf by on the average while seen, and how many of the
+/// finest it sees it takes in (D-333), as `feel`'s `DECOR_SEEN`.
+const FINISH_MOOD: u32 = 200;
+const SEEN: u32 = 3;
+const CLEAN_MOOD: u32 = 100;
+const ORE_WORTH: u32 = 400;
+const STONE_WORTH: u32 = 40;
+const ANCHORS: u32 = 3;
+/// How often, in ticks, the weighing architect looks whether it wants
+/// drafting, unless the settings say (`look_every`): its plan grows
+/// slowly, over the colony's life, not tick by tick (D-332).
+const LOOK_SLOWLY: u32 = 600;
+const SEEDS: u32 = 2;
 
 /// The plan kernel. Settings: the cave's `width` and `height`; `comfort`
 /// and `distance`, how far a bed is worth the climb (D-233); and `trips`,
@@ -71,6 +103,9 @@ antwika_abi::reads! {
         destination: crate::Destination,
         footfall: crate::Footfall,
         owner: crate::Owner,
+        account: crate::Account,
+        polity: crate::Polity,
+        lease: crate::Lease,
     }
 }
 
@@ -87,7 +122,7 @@ antwika_abi::writes! {
 }
 
 /// What the plan's next step is.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     /// New marks: each its kind, what, and tile; none, nothing to do.
     Marks(Vec<(u32, u32, Spot)>),
@@ -127,36 +162,41 @@ fn most_wanted(
     recipes: &[Recipe],
     wants: &[(u32, u32)],
 ) -> Option<(u64, u32, u32)> {
-    let demand = |number: u32| {
-        wants
-            .iter()
-            .map(|&(kind, bid)| {
-                let bid = u64::from(bid.max(1));
-                let makes = recipes
-                    .iter()
-                    .any(|recipe| recipe.at == number && recipe.makes == kind);
-                let feeds = recipes
-                    .iter()
-                    .filter(|recipe| recipe.makes == kind)
-                    .any(|wanted| {
-                        makings(wanted).iter().any(|&(making, _)| {
-                            recipes
-                                .iter()
-                                .any(|recipe| recipe.at == number && recipe.makes == making)
-                        })
-                    });
-                if makes {
-                    bid.saturating_mul(2)
-                } else {
-                    u64::from(feeds).saturating_mul(bid)
-                }
-            })
-            .fold(0_u64, u64::saturating_add)
-    };
     missing
         .iter()
-        .map(|&(number, takes)| (demand(number), number, takes))
+        .map(|&(number, takes)| (demand(number, recipes, wants), number, takes))
         .max_by_key(|&(wanted, number, _)| (wanted, std::cmp::Reverse(number)))
+}
+
+/// How much the colony wants the work of the workshop `number` (D-144),
+/// by what its dwarves ask for, `wants`, each a kind and what it bids:
+/// twice the bid for what it makes, the bid for what goes into what is
+/// asked for.
+pub(crate) fn demand(number: u32, recipes: &[Recipe], wants: &[(u32, u32)]) -> u64 {
+    wants
+        .iter()
+        .map(|&(kind, bid)| {
+            let bid = u64::from(bid.max(1));
+            let makes = recipes
+                .iter()
+                .any(|recipe| recipe.at == number && recipe.makes == kind);
+            let feeds = recipes
+                .iter()
+                .filter(|recipe| recipe.makes == kind)
+                .any(|wanted| {
+                    makings(wanted).iter().any(|&(making, _)| {
+                        recipes
+                            .iter()
+                            .any(|recipe| recipe.at == number && recipe.makes == making)
+                    })
+                });
+            if makes {
+                bid.saturating_mul(2)
+            } else {
+                u64::from(feeds).saturating_mul(bid)
+            }
+        })
+        .fold(0_u64, u64::saturating_add)
 }
 
 /// Whether the stockpile is full (D-275): a load lies loose, `loose`
@@ -456,6 +496,29 @@ pub(crate) struct Survey {
     /// The ground and its fields, worked out when first asked for.
     pub(crate) ways: std::cell::OnceCell<maps::Ways>,
     pub(crate) fields: std::cell::OnceCell<std::sync::Arc<maps::Fields>>,
+    /// Whether the architect weighs its options (D-332), as the settings
+    /// say (`weigh`), or walks the ladder of [`Survey::next`].
+    pub(crate) weigh: bool,
+    /// What it prices its options by (D-332).
+    pub(crate) economy: Economy,
+    /// Of the workshops neither built nor sited, each number, how much the
+    /// colony wants its work, in coins, and the blocks it takes (D-144).
+    pub(crate) wanted: Vec<(u32, u64, u32)>,
+    /// The mint, or what makes what it mints of, wanted first while the
+    /// coffer is empty, if the store has its blocks (D-172).
+    pub(crate) mint: Option<u32>,
+    /// The world's seed and the tick, which seed the layouts' draws: not
+    /// the lineage, which differs from one copy of a world to the next.
+    pub(crate) seed: u64,
+    pub(crate) tick: u64,
+    /// The living dwarves.
+    pub(crate) dwarves: u32,
+    /// The stone blocks a bed and a floor take, as their blueprints say.
+    pub(crate) bed_blocks: u32,
+    pub(crate) floor_blocks: u32,
+    /// The rooms nobody owns, rents or walks in, each what taking it
+    /// apart marks (D-335).
+    pub(crate) idle_rooms: Vec<Vec<(u32, u32, Spot)>>,
 }
 
 /// What the plan weighs places by (D-245), as its settings say.
@@ -951,6 +1014,12 @@ impl Survey {
     /// eats on its own level or the first (D-151), and only where at least
     /// one need is remembered, as a supply is kept ([`supplies_left`]).
     fn supply(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        self.supply_worth()
+            .map(|(_, place)| vec![(SUPPLY_MARK, 0, place)])
+    }
+
+    /// [`Survey::supply`]'s place, and the walk it spares, less its trip.
+    pub(crate) fn supply_worth(&self) -> Option<(u64, Spot)> {
         let mut on: BTreeMap<i32, Vec<Need>> = BTreeMap::new();
         for need in needs_below(&self.footfall) {
             on.entry(need.at.2).or_default().push(need);
@@ -1005,7 +1074,7 @@ impl Survey {
                 }
             }
         }
-        best.map(|(_, place)| vec![(SUPPLY_MARK, 0, place)])
+        best
     }
 
     /// Another stair between a level and the one below, where it would
@@ -1018,6 +1087,13 @@ impl Survey {
     /// other, each level's floor the colony reaches. Weighed whether only
     /// looking or not: else every place there is would want drafting.
     fn second_stair(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        self.second_stair_worth()
+            .map(|(_, at)| vec![(STAIR_MARK, 0, at)])
+    }
+
+    /// [`Survey::second_stair`]'s place, and the walk it spares, less the
+    /// fetch of its blocks.
+    pub(crate) fn second_stair_worth(&self) -> Option<(u64, Spot)> {
         if self.stair_marked || self.blocks < STAIR_BLOCKS {
             return None;
         }
@@ -1094,7 +1170,7 @@ impl Survey {
                 }
             }
         }
-        best.map(|(_, at)| vec![(STAIR_MARK, 0, at)])
+        best
     }
 
     /// Of the places `candidates` a workshop could be sited, nearest the
@@ -1112,6 +1188,21 @@ impl Survey {
         if candidates.len() < 2 {
             return candidates.first().copied();
         }
+        let worth = self.site_worth(&candidates);
+        candidates
+            .iter()
+            .zip(worth)
+            .enumerate()
+            .max_by_key(|&(order, (_, worth))| (worth, std::cmp::Reverse(order)))
+            .map(|(_, (&place, _))| place)
+    }
+
+    /// What a workshop sited at each of `places` would spare the dwarves
+    /// (D-245): the steps on each tile of the traffic map, by how much
+    /// nearer the site is than the nearest workshop now, for the trips to
+    /// it the plan weighs (`trips`), less the walk of the one fetch of its
+    /// blocks from the mason's bench.
+    pub(crate) fn site_worth(&self, places: &[Spot]) -> Vec<i64> {
         let traffic: Vec<(Spot, u32)> = self
             .footfall
             .iter()
@@ -1156,11 +1247,7 @@ impl Survey {
                 .unwrap_or(i64::MAX)
                 .saturating_sub(i64::try_from(fetched).unwrap_or(i64::MAX))
         };
-        candidates
-            .iter()
-            .enumerate()
-            .max_by_key(|&(order, &place)| (score(place), std::cmp::Reverse(order)))
-            .map(|(_, &place)| place)
+        places.iter().map(|&place| score(place)).collect()
     }
 
     /// A bedroom built on open ground by `anchor` (D-172), where no rock
@@ -1370,6 +1457,9 @@ impl Survey {
     /// to dig, a room by the deepest stair's foot, whose stone makes more
     /// blocks and keeps the miners busy.
     pub(crate) fn next(&self) -> Step {
+        if self.weigh {
+            return self.weighed();
+        }
         // The beds on the level the plan is drawn on, or the table (D-297).
         let anchor = self
             .beds
@@ -1561,7 +1651,37 @@ impl CpuKernel for Planner {
         let weights = Weights {
             trips: weight("trips", TRIPS),
         };
+        // Whether the architect weighs its options, and the settings it
+        // prices them by (D-332).
+        let weigh = weight("weigh", 0) != 0;
+        let look_every = u64::from(weight(
+            "look_every",
+            if weigh {
+                LOOK_SLOWLY
+            } else {
+                u32::try_from(LOOK_EVERY).unwrap_or(u32::MAX)
+            },
+        ))
+        .max(1);
+        let (payday, build_share) = (weight("payday", PAYDAY), weight("build_share", BUILD_SHARE));
+        let economy = Economy {
+            horizon: weight("horizon", HORIZON),
+            dig: weight("dig", DIG_TICKS),
+            build: BUILD_WORK,
+            coin: weight("coin", COIN_WORK),
+            home_mood: weight("home_mood", HOME_MOOD),
+            finish_mood: weight("finish_mood", FINISH_MOOD),
+            seen: weight("seen", SEEN),
+            clean_mood: weight("clean_mood", CLEAN_MOOD),
+            ore: weight("ore", ORE_WORTH),
+            stone: weight("stone", STONE_WORTH),
+            anchors: weight("anchors", ANCHORS),
+            stone_odds: weight("stone_odds", STONE_ODDS),
+            seeds: weight("seeds", SEEDS),
+            ..Economy::default()
+        };
         let lineage = kernel.lineage();
+        let seed = kernel.seed();
         let generations = kernel.generations();
         let tick = kernel.tick();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -1692,6 +1812,16 @@ impl CpuKernel for Planner {
                 .iter()
                 .filter_map(|&slot| place_of(slot))
                 .collect();
+            // The floors laid (D-333): slabs of stone lying loose.
+            let paved: BTreeSet<Spot> = reading
+                .stack
+                .slots
+                .iter()
+                .copied()
+                .filter(|&thing| catalogue.kind(thing) == Some(content::kinds::STONE_FLOOR))
+                .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                .filter_map(&place_of)
+                .collect();
             let pools: BTreeSet<Spot> = reading
                 .pool
                 .slots
@@ -1740,6 +1870,14 @@ impl CpuKernel for Planner {
                 WELL_MARK => pools.contains(&at),
                 DOOR_MARK => doors.contains(&at),
                 WALL_MARK => walls.contains(&at),
+                FLOOR_MARK => paved.contains(&at),
+                // Done once what it was built at is gone (D-335).
+                RAZE_MARK => match mark.what {
+                    WALL_MARK => !walls.contains(&at),
+                    DOOR_MARK => !doors.contains(&at),
+                    BED_MARK => !beds.contains(&at),
+                    _ => !paved.contains(&at),
+                },
                 STAIR_MARK => stairs.contains(&at),
                 _ => false,
             };
@@ -1866,6 +2004,7 @@ impl CpuKernel for Planner {
                 (count(DOOR_MARK), takes(DOOR_MARK)),
                 (count(BED_MARK), takes(BED_MARK)),
                 (count(WALL_MARK), takes(WALL_MARK)),
+                (count(FLOOR_MARK), takes(FLOOR_MARK)),
             ]));
             // With an empty coffer, the mint first, that wages may be
             // paid (D-172), and what makes what it mints of.
@@ -1913,6 +2052,58 @@ impl CpuKernel for Planner {
             // its walls gone, is none: counted, it kept the plan from
             // digging the rooms the homeless lacked (D-309).
             let room_doors: BTreeSet<u32> = rooms.iter().map(|room| room.door.slot).collect();
+            // The rooms nobody owns, rents or has walked in while the maps
+            // remember, none of them marked already: each what taking it
+            // apart marks, its door, walls, beds and floors (D-335).
+            let walked: BTreeSet<Spot> = entries(reading.footfall)
+                .map(|(_, words)| Footfall::read(words))
+                .filter(|tile| tile.steps > 0)
+                .map(|tile| (tile.x, tile.y, tile.z))
+                .collect();
+            let idle_rooms: Vec<Vec<(u32, u32, Spot)>> = rooms
+                .iter()
+                .filter(|room| {
+                    reading.owner.get(room.door.slot).is_none()
+                        && reading.lease.get(room.door.slot).is_none()
+                })
+                .filter_map(|room| {
+                    let door = place_of(room.door.slot)?;
+                    let z = room.z;
+                    let ring = |(x, y, at): Spot| {
+                        at == z
+                            && (room.x0.saturating_sub(1)..=room.x1.saturating_add(1)).contains(&x)
+                            && (room.y0.saturating_sub(1)..=room.y1.saturating_add(1)).contains(&y)
+                    };
+                    let inside = |(x, y, at): Spot| {
+                        at == z
+                            && (room.x0..=room.x1).contains(&x)
+                            && (room.y0..=room.y1).contains(&y)
+                    };
+                    let idle = !walked.iter().any(|&at| ring(at))
+                        && !marks.iter().any(|&(_, _, at)| ring(at));
+                    idle.then(|| {
+                        std::iter::once((RAZE_MARK, DOOR_MARK, door))
+                            .chain(
+                                walls
+                                    .iter()
+                                    .filter(|&&at| ring(at))
+                                    .map(|&at| (RAZE_MARK, WALL_MARK, at)),
+                            )
+                            .chain(
+                                beds.iter()
+                                    .filter(|&&at| inside(at))
+                                    .map(|&at| (RAZE_MARK, BED_MARK, at)),
+                            )
+                            .chain(
+                                paved
+                                    .iter()
+                                    .filter(|&&at| inside(at))
+                                    .map(|&at| (RAZE_MARK, FLOOR_MARK, at)),
+                            )
+                            .collect()
+                    })
+                })
+                .collect();
             let marked_as = |kind: u32, at: Spot| {
                 kept.iter()
                     .any(|&&(_, mark, there)| mark.kind == kind && there == at)
@@ -2048,7 +2239,68 @@ impl CpuKernel for Planner {
                 .filter(|(_, mark, _)| mark.kind == PILE_MARK)
                 .map(|&&(_, _, at)| at)
                 .collect();
-            let survey = Survey {
+            // The work a block takes at the mason's bench, as its recipe
+            // says; the work a coin of wages paid for at the last payday;
+            // and the work the voted share of the coffer's gold pays for
+            // (D-332).
+            let block = recipes
+                .iter()
+                .find(|recipe| recipe.at == MASON && recipe.makes == STONE_BLOCK)
+                .map_or(0, |recipe| recipe.work);
+            let (earned, paid) = entries(reading.account)
+                .map(|(_, words)| Account::read(words).earned)
+                .filter(|&earned| earned > 0)
+                .fold((0_u64, 0_u64), |(sum, paid), earned| {
+                    (
+                        sum.saturating_add(u64::from(earned)),
+                        paid.saturating_add(1),
+                    )
+                });
+            let coin = u64::from(payday)
+                .saturating_mul(paid)
+                .checked_div(earned)
+                .map_or(economy.coin, |work| u32::try_from(work).unwrap_or(u32::MAX));
+            let gold = reading.coffer.slots.first().map_or(0, |&coffer| {
+                links
+                    .inside(coffer)
+                    .into_iter()
+                    .filter_map(|thing| catalogue.count(thing, COIN))
+                    .fold(0_u64, |sum, count| sum.saturating_add(u64::from(count)))
+            });
+            // The share its dwarves voted for (D-334), or the settings'.
+            let build_share = entries(reading.polity)
+                .next()
+                .map_or(build_share, |(_, words)| Polity::read(words).build);
+            let allowance = (earned > 0).then(|| {
+                gold.saturating_mul(u64::from(build_share))
+                    .checked_div(1000)
+                    .unwrap_or(0)
+                    .saturating_mul(u64::from(coin))
+            });
+            let wanted: Vec<(u32, u64, u32)> = missing
+                .iter()
+                .map(|&(number, takes)| (number, demand(number, &recipes, &wants), takes))
+                .collect();
+            let unfinished_marks: Vec<(u32, u32, Spot)> = kept
+                .iter()
+                .map(|&&(_, mark, at)| (mark.kind, mark.what, at))
+                .collect();
+            let mut survey = Survey {
+                idle_rooms,
+                weigh,
+                economy: Economy {
+                    block,
+                    coin,
+                    allowance,
+                    ..economy
+                },
+                wanted,
+                mint: mint.filter(|_| broke),
+                tick,
+                seed,
+                dwarves: u32::try_from(living.len()).unwrap_or(u32::MAX),
+                bed_blocks: takes(BED_MARK),
+                floor_blocks: takes(FLOOR_MARK),
                 supplies: supply_at,
                 footfall,
                 stair_marked: kept.iter().any(|(_, mark, _)| mark.kind == STAIR_MARK),
@@ -2137,6 +2389,10 @@ impl CpuKernel for Planner {
                     .collect(),
                 watered: pools.iter().map(|&(_, _, z)| z).collect(),
             };
+            // What the marks not yet done will take (D-332).
+            if weigh {
+                survey.economy.committed = survey.price(&unfinished_marks).work;
+            }
             (survey, commands)
         };
         let mut commands: Vec<PluginCommand> = Vec::new();
@@ -2157,7 +2413,7 @@ impl CpuKernel for Planner {
             // It looks again now and then, and when a spell of drafting is
             // done: it wants drafting while a step would change the plan.
             let done = plan.progress >= DRAFT_WORK;
-            if !(done || tick.is_multiple_of(LOOK_EVERY)) {
+            if !(done || tick.is_multiple_of(look_every)) {
                 plan.write(words);
                 continue;
             }
@@ -2199,7 +2455,7 @@ impl CpuKernel for Planner {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     /// Recipe `at` a workshop, making `makes` of `takes`.
@@ -2292,7 +2548,7 @@ mod tests {
 
     /// A cave of 9 by 7, rock but for the floor `open`, ore at `ore`, the
     /// drafting table at (1, 1).
-    fn survey(open: &[(i32, i32)], ore: &[(i32, i32)]) -> Survey {
+    pub(super) fn survey(open: &[(i32, i32)], ore: &[(i32, i32)]) -> Survey {
         let rock = (0..7)
             .flat_map(|y| (0..9).map(move |x| (x, y, 0)))
             .filter(|&(x, y, _)| !open.contains(&(x, y)))
@@ -2342,6 +2598,16 @@ mod tests {
             lineage: 0,
             ways: std::cell::OnceCell::new(),
             fields: std::cell::OnceCell::new(),
+            weigh: false,
+            economy: Economy::default(),
+            wanted: Vec::new(),
+            mint: None,
+            tick: 0,
+            seed: 0,
+            dwarves: 1,
+            bed_blocks: 2,
+            floor_blocks: 1,
+            idle_rooms: Vec::new(),
         }
     }
 
@@ -2678,7 +2944,7 @@ mod tests {
 
     /// A footfall at `at` of `count` thousandths of a thirst, each of a
     /// walk of a hundred tiles.
-    fn thirst(at: Spot, count: u32) -> (Spot, Footfall) {
+    pub(super) fn thirst(at: Spot, count: u32) -> (Spot, Footfall) {
         let tile = Footfall {
             x: at.0,
             y: at.1,
@@ -2720,7 +2986,7 @@ mod tests {
     /// A stair down at (4, 3) to level 1 of a cave 17 by 11, dug from its
     /// foot along row 3 to (12, 3); the surface open, a workshop at (1, 3),
     /// 13 tiles' walk and climb from the foot.
-    fn passage_below(footfall: &[(Spot, Footfall)]) -> Survey {
+    pub(super) fn passage_below(footfall: &[(Spot, Footfall)]) -> Survey {
         let mut plan = survey(&HALL, &[]);
         (plan.width, plan.height) = (17, 11);
         plan.rock = (0..11)

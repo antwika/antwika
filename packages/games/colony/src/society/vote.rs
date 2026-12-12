@@ -125,6 +125,20 @@ pub(crate) enum Lodging {
     Homeless(u32),
 }
 
+/// The share of the colony's free gold a dwarf would have its plan's work
+/// come to (D-334), in thousandths: the less thrifty it is, `thrift` its
+/// thrift within its species' bounds as [`thrifty`] has it, the more; and
+/// with no home of its own, halfway again to the whole, as it lacks what
+/// building would give it.
+pub(crate) fn build_wanted(thrift: u32, homeless: bool) -> u32 {
+    let spend = WHOLE.saturating_sub(thrift.min(WHOLE));
+    if homeless {
+        spend.saturating_add(WHOLE).checked_div(2).unwrap_or(spend)
+    } else {
+        spend
+    }
+}
+
 /// The rent a dwarf would have, in thousandths of a room's worth: who
 /// lets or rents, by the share it is paid of it; a tenant, nothing; one
 /// in its own, as the tax, by the share of its living its wages are,
@@ -150,6 +164,13 @@ pub(crate) fn rent_wanted(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_less_thrifty_and_the_homeless_would_build_more() {
+        assert_eq!(build_wanted(800, false), 200);
+        assert_eq!(build_wanted(800, true), 600);
+        assert_eq!(build_wanted(2000, false), 0, "thrift past the whole");
+    }
 
     #[test]
     fn the_rent_each_would_have_by_what_it_lives_on_and_where() {

@@ -33,7 +33,7 @@
 (
     name: "colony",
     entities: [
-        (id: "colony", components: {"Colony": {}, "Polity": {"treasurer": Signal(None), "judge": Signal(None)}}),
+        (id: "colony", components: {"Colony": {}, "Polity": {"treasurer": Signal(None), "judge": Signal(None), "build": Int(500)}}),
         (id: "recipe-1", components: {"Recipe": {"number": Int(1), "at": Int(1), "takes": Int(11), "count": Int(2), "takes2": Int(0), "count2": Int(0), "takes3": Int(0), "count3": Int(0), "makes": Int(9), "yields": Int(1), "work": Int(180), "keeps": Bool(true), "most": Int(0), "role": Int(3), "mends": Bool(false), "makes2": Int(0), "yields2": Int(0), "makes3": Int(0), "yields3": Int(0), "apart": Bool(false), "wears": Int(0)}}),
         (id: "recipe-7", components: {"Recipe": {"number": Int(7), "at": Int(2), "takes": Int(6), "count": Int(3), "takes2": Int(0), "count2": Int(0), "takes3": Int(0), "count3": Int(0), "makes": Int(18), "yields": Int(1), "work": Int(150), "keeps": Bool(true), "most": Int(0), "role": Int(2), "mends": Bool(false), "makes2": Int(0), "yields2": Int(0), "makes3": Int(0), "yields3": Int(0), "apart": Bool(false), "wears": Int(0)}}),
         (id: "recipe-2", components: {"Recipe": {"number": Int(2), "at": Int(2), "takes": Int(6), "count": Int(1), "takes2": Int(0), "count2": Int(0), "takes3": Int(0), "count3": Int(0), "makes": Int(12), "yields": Int(1), "work": Int(60), "keeps": Bool(false), "most": Int(20), "role": Int(2), "mends": Bool(false), "makes2": Int(0), "yields2": Int(0), "makes3": Int(0), "yields3": Int(0), "apart": Bool(false), "wears": Int(0)}}),
@@ -1948,6 +1948,7 @@
         (id: "blueprint-well", components: {"Blueprint": {"mark": Int(4), "blocks": Int(4), "water": Int(2000), "seep": Int(3)}}),
         (id: "blueprint-door", components: {"Blueprint": {"mark": Int(5), "blocks": Int(2), "water": Int(0), "seep": Int(0)}}),
         (id: "blueprint-wall", components: {"Blueprint": {"mark": Int(6), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
+        (id: "blueprint-floor", components: {"Blueprint": {"mark": Int(10), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
         (id: "kind-leather-belt", components: {"Kind": {"number": Int(19), "weight": Int(300), "stacks": Bool(false)}, "Worth": {"coins": Int(2)}}),
         (id: "kind-limestone", components: {"Kind": {"number": Int(20), "weight": Int(2100), "stacks": Bool(true)}, "Worth": {"coins": Int(1)}}),
         (id: "kind-sandstone", components: {"Kind": {"number": Int(21), "weight": Int(1900), "stacks": Bool(true)}, "Worth": {"coins": Int(1)}}),
@@ -2427,8 +2428,9 @@
         (id: "kind-rags", components: {"Kind": {"number": Int(495), "weight": Int(300), "stacks": Bool(true)}, "Worth": {"coins": Int(1)}}),
         (id: "kind-leather-scraps", components: {"Kind": {"number": Int(496), "weight": Int(300), "stacks": Bool(true)}, "Worth": {"coins": Int(1)}}),
         (id: "kind-stone-door", components: {"Kind": {"number": Int(497), "weight": Int(20000), "stacks": Bool(false)}, "Worth": {"coins": Int(1)}}),
-        (id: "kind-stone-wall", components: {"Kind": {"number": Int(498), "weight": Int(40000), "stacks": Bool(false)}, "Worth": {"coins": Int(1)}}),
+        (id: "kind-stone-wall", components: {"Kind": {"number": Int(498), "weight": Int(40000), "stacks": Bool(false)}, "Worth": {"coins": Int(1)}, "Decor": {"beauty": Int(1)}}),
         (id: "kind-mop", components: {"Kind": {"number": Int(499), "weight": Int(900), "stacks": Bool(false)}, "Worth": {"coins": Int(2)}, "Soaks": {"water": Int(600), "grip": Int(0), "mops": Bool(true)}}),
+        (id: "kind-stone-floor", components: {"Kind": {"number": Int(500), "weight": Int(40000), "stacks": Bool(false)}, "Worth": {"coins": Int(1)}, "Decor": {"beauty": Int(1)}}),
         (id: "recipe-8", components: {"Recipe": {"number": Int(8), "at": Int(7), "takes": Int(35), "count": Int(2), "takes2": Int(43), "count2": Int(1), "takes3": Int(0), "count3": Int(0), "makes": Int(97), "yields": Int(1), "work": Int(100), "keeps": Bool(true), "most": Int(0), "role": Int(3), "mends": Bool(false), "makes2": Int(0), "yields2": Int(0), "makes3": Int(0), "yields3": Int(0), "apart": Bool(false), "wears": Int(0)}}),
         (id: "recipe-9", components: {"Recipe": {"number": Int(9), "at": Int(7), "takes": Int(36), "count": Int(2), "takes2": Int(43), "count2": Int(2), "takes3": Int(0), "count3": Int(0), "makes": Int(99), "yields": Int(1), "work": Int(140), "keeps": Bool(true), "most": Int(0), "role": Int(3), "mends": Bool(false), "makes2": Int(0), "yields2": Int(0), "makes3": Int(0), "yields3": Int(0), "apart": Bool(false), "wears": Int(0)}}),
         (id: "recipe-10", components: {"Recipe": {"number": Int(10), "at": Int(7), "takes": Int(37), "count": Int(2), "takes2": Int(43), "count2": Int(1), "takes3": Int(0), "count3": Int(0), "makes": Int(100), "yields": Int(2), "work": Int(90), "keeps": Bool(true), "most": Int(0), "role": Int(3), "mends": Bool(false), "makes2": Int(0), "yields2": Int(0), "makes3": Int(0), "yields3": Int(0), "apart": Bool(false), "wears": Int(0)}}),

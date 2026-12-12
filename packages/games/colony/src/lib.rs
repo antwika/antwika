@@ -88,6 +88,8 @@ mod feel;
 /// Trees on the surface, growing and sowing (D-153).
 mod grove;
 mod heed;
+/// The architect's layouts, solved by wave function collapse (D-332).
+mod layout;
 /// The colony's maps: distance fields, traffic and needs (D-245).
 pub mod maps;
 mod market;
@@ -292,7 +294,7 @@ pub(crate) fn blueprints(column: ColumnRef<'_>) -> Prints {
 /// as a door's `what` is the way into its room (D-191).
 pub(crate) fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
     // Taking apart takes none, and gives its blocks back (D-296).
-    if mark.kind == APART_MARK {
+    if mark.kind == APART_MARK || mark.kind == RAZE_MARK {
         return 0;
     }
     let number = if mark.kind == SITE_MARK { mark.what } else { 0 };
@@ -309,7 +311,9 @@ pub(crate) fn to_build_at(kind: u32) -> bool {
         || kind == WELL_MARK
         || kind == DOOR_MARK
         || kind == WALL_MARK
+        || kind == FLOOR_MARK
         || kind == APART_MARK
+        || kind == RAZE_MARK
 }
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
@@ -335,6 +339,11 @@ const STAIR_MARK: u32 = 8;
 /// laid down where it stood, and what its store held, as the plan has
 /// built it anew where the dwarves now are.
 const APART_MARK: u32 = 9;
+/// A floor's place (D-333): a floor of stone laid on the ground.
+const FLOOR_MARK: u32 = 10;
+/// A thing built to take apart (D-335), `what` the mark it was built at:
+/// a wall, a door, a bed or a floor; its blocks laid down where it stood.
+const RAZE_MARK: u32 = 11;
 /// How fast a drink or a fruit fills from the earth, a tick (D-153).
 const FILL_RATE: u32 = 10;
 const DRAFT_WORK: u32 = 60;
