@@ -6,20 +6,20 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 86 (water as nature has it is poor drink; a well's is clean)", D-322.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter86/`
+- **Run:** "Iteration 94 (the cell, an inmate chained in it)", D-331.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter94/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mean mood 700, lowest 260; 685 tiles, deepest level 11; 27 workshops; 7 rooms, 7 homes; 61 kinds made; 39 thefts, 20 convictions; 849 coins paid in wages.
+- **Score at two hours:** 8 alive, 0 dead; mean mood 662, lowest 161; 780 tiles, deepest level 26; 27 workshops; 7 rooms, 7 homes; 76 kinds made; 18 thefts, 13 convictions; 782 coins paid in wages.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Nothing is free (the owner's choice, 2026-12-12): food charged (D-318), wages paid whole (D-319), nature's food and water poor fare (D-321, D-322; settings `wild`, `ate_mushroom`, `drinking_wild`; a `Pool` is `clean` if a well). Next: wells built for clean water and their water charged; thefts at 39; an upset stomach; the stall without caravan meals.
-2. Materials carried closer at the maker's asking (the owner's choice, 2026-12-12): done for blocks to sites on other levels (D-320); a workshop's recipe materials next.
-3. Two-handed carrying, part 2.
+1. Debt and the cell (the owner's choices, 2026-12-12): voted limit and interest (D-329), trial and work (D-330), the cell with its chain (D-331). Left: a room dug for the cell when every room is a home; food carried to an inmate.
+2. The mood swings through a run.
+3. Nothing is free: food (D-318), wells (D-326 to D-328). Left: an upset stomach; the stall without caravan meals; thefts.
 
 ## How the colony works, in brief
 

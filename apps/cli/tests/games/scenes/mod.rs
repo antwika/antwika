@@ -79,13 +79,37 @@ impl Scene {
         Self(self.0.replacen(&line, &changed, 1))
     }
 
-    /// The scene with every pool a well's, its water clean (D-322), where
-    /// a test is of another thing than nature's water.
+    /// The scene with every pool a well's, its water clean (D-322) and
+    /// nothing on its tag, where a test is of another thing than nature's
+    /// water or its price.
     fn clean_pools(self) -> Self {
-        Self(
-            self.0
-                .replace(r#""Pool": {}"#, r#""Pool": {"clean": Bool(true)}"#),
-        )
+        self.wells_at(0)
+    }
+
+    /// The scene with every pool a well's, a coin a draught on its tag
+    /// and a box for the coins (D-326).
+    fn priced_wells(self) -> Self {
+        self.wells_at(1)
+    }
+
+    /// The scene with every pool a well's, `price` coins a draught.
+    fn wells_at(self, price: u32) -> Self {
+        Self(self.0.replace(
+            r#""Pool": {}"#,
+            &format!(
+                r#""Pool": {{"clean": Bool(true), "price": Int({price})}}, "Container": {{"capacity": Int(2)}}"#
+            ),
+        ))
+    }
+
+    /// The scene with a well at `(x, y)` on the first level, full of
+    /// clean water (D-322), so that the plan builds no other first.
+    fn well_at(self, (x, y): (i32, i32)) -> Self {
+        let well = format!(
+            r#"(id: "well", at: ({x}, {y}), components: {{"Pool": {{"clean": Bool(true), "price": Int(1)}}, "Container": {{"capacity": Int(2)}}, {}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Solid": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            offer("pools")
+        );
+        self.work_add(&well)
     }
 
     /// The scene without the entity `id`.

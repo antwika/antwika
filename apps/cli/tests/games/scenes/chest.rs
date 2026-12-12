@@ -303,3 +303,22 @@ fn a_miner_with_no_pick_asks_for_a_pick_before_its_other_trades_tools() {
         "{want}"
     );
 }
+
+#[test]
+fn a_full_pack_does_not_keep_a_dwarf_from_making_its_pick() {
+    // The carpenter, its pick worn through, two planks and a haft in its
+    // pack, the pack filled with other things: it makes its stone pick of
+    // the haft all the same, what it makes set down or taken up as its
+    // pack has no room for it (D-279).
+    let scene = ["stone", "shale", "bluecap", "lampnut", "bitterleaf"]
+        .iter()
+        .fold(
+            chest_as("carpenter")
+                .wear_worn("pick-1", 1199)
+                .work_stack("planks", "timber-plank", 2, "backpack-1")
+                .work_stack("haft", "wooden-haft", 1, "backpack-1"),
+            |scene, kind| scene.work_stack(&format!("filler-{kind}"), kind, 1, "backpack-1"),
+        );
+    let world = scene.play(600);
+    assert_eq!(chest_count(&world, "stone-pick"), 1);
+}

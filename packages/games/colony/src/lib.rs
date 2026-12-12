@@ -236,6 +236,9 @@ const DIRECT: u32 = words::tasks::DIRECT;
 const CHOP: u32 = words::tasks::CHOP;
 const SETTLE: u32 = words::tasks::SETTLE;
 const PAY: u32 = words::tasks::PAY;
+/// A well kept: its tag put right and its coins carried to the coffer
+/// (D-328).
+const KEEP_WELL: u32 = words::tasks::KEEP;
 const STORE: u32 = words::tasks::STORE;
 const STEAL: u32 = words::tasks::STEAL;
 const TRY: u32 = words::tasks::TRY;
@@ -996,8 +999,28 @@ mod tests {
             ];
             offered(&eats, place(places::MUSHROOMS, &sensed))
         };
-        // Less what it would rather not eat of nature's, raw (D-321).
-        assert_eq!((mushroom(0), mushroom(1)), (vec![], vec![(EAT, 3 - WILD)]));
+        // Less what it would rather not eat of nature's, raw (D-321), less
+        // a quarter of its hunger, 4 (D-327).
+        assert_eq!(
+            (mushroom(0), mushroom(1)),
+            (vec![], vec![(EAT, 3 - WILD + 1)])
+        );
+        // Starving, it minds nothing: its hunger is all its score.
+        let starving = [
+            (sensors::HAS_MOUTH, 1),
+            (sensors::HAS_WORKER, 1),
+            (sensors::FED, 0),
+            (sensors::FED_MOST, 1000),
+        ];
+        let sensed = [
+            (place_sensors::RIPE, 1),
+            (place_sensors::FREE, 1),
+            (place_sensors::AWAY, 1),
+        ];
+        assert_eq!(
+            offered(&starving, place(places::MUSHROOMS, &sensed)),
+            vec![(EAT, 999)]
+        );
     }
 
     #[test]

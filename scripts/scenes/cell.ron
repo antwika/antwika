@@ -1,0 +1,15 @@
+// A carpenter in a hall by the anvil, and below it a room three by three
+// walled in rock, its door in its doorway: the colony's cell (D-331).
+(
+    about: "A carpenter in a hall by the anvil, and below it a room three by three walled in rock, its door in its doorway.",
+    map: [
+        "W.....",
+        "..d...",
+        "##D###",
+        "#...##",
+        "#...##",
+        "#...##",
+    ],
+    dwarves: [(role: "carpenter")],
+    workshops: [1],
+)

@@ -123,6 +123,12 @@
             "payday": 1800, "term": 18000, "rooms": 60, "floor": 1, "width": 40, "height": 30,
             // How far a dwarf sees a theft (D-170).
             "sight": 6,
+            // The most interest a thrifty dwarf would have on debt beyond
+            // the limit the colony votes, in thousandths a payday (D-329).
+            "interest_most": 100,
+            // The ticks an inmate is chained in the cell for each coin it
+            // owes (D-331).
+            "jail_per_coin": 600,
         }),
         // What each dwarf does best, and the plan its architect draws
         // (D-124, D-125).

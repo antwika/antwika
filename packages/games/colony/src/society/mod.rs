@@ -46,6 +46,18 @@ pub struct Society;
 /// vote to the next: ten.
 const PAYDAY: u32 = 1800;
 const TERM: u32 = 18000;
+/// The most interest a thrifty dwarf would have on debt beyond the
+/// limit, in thousandths a payday (D-329).
+const INTEREST_MOST: u32 = 100;
+/// A sentence for debt not paid off: to work it off, without leisure,
+/// till it is paid (D-330).
+pub(crate) const SENTENCE_WORK: u32 = 1;
+/// A sentence for debt not paid off: chained in the colony's cell, for a
+/// time by the debt (D-331).
+pub(crate) const SENTENCE_CELL: u32 = 2;
+/// The ticks in the cell for each coin owed (D-331).
+const JAIL_PER_COIN: u32 = 600;
+
 /// Ticks from one look for rooms to the next, and what a tile of a
 /// room's floor is worth, in coins.
 const ROOMS: u32 = 60;
@@ -85,6 +97,7 @@ antwika_abi::reads! {
         kin: crate::Kin,
         wall: crate::Wall,
         workshop: crate::Workshop,
+        water: crate::Water,
     }
 }
 
@@ -99,6 +112,7 @@ antwika_abi::writes! {
         room: crate::Room,
         lease: crate::Lease,
         crime: crate::Crime,
+        pool: crate::Pool,
     }
     spawns {
         stack: crate::Stack,
@@ -272,6 +286,12 @@ impl CpuKernel for Society {
         let (payday, term) = (every("payday", PAYDAY), every("term", TERM));
         let looking = kernel.tick().is_multiple_of(every("rooms", ROOMS));
         let floor_worth = u32::try_from(kernel.setting("floor", FLOOR.into())).unwrap_or(FLOOR);
+        // The most interest any would have on debt beyond the limit, in
+        // thousandths a payday (D-329).
+        let interest_most = u32::try_from(kernel.setting("interest_most", INTEREST_MOST.into()))
+            .unwrap_or(INTEREST_MOST);
+        let jail_per_coin = u32::try_from(kernel.setting("jail_per_coin", JAIL_PER_COIN.into()))
+            .unwrap_or(JAIL_PER_COIN);
         let sight = u32::try_from(kernel.setting("sight", SIGHT.into())).unwrap_or(SIGHT);
         let (width, height) = (
             i32::try_from(kernel.setting("width", WIDTH)).unwrap_or(0),
@@ -355,6 +375,7 @@ impl CpuKernel for Society {
             room: room_column,
             lease: lease_column,
             crime: crimes,
+            pool: pools,
             ..
         }) = SocietyWrites::of(kernel)
         else {
@@ -425,7 +446,9 @@ impl CpuKernel for Society {
                 let held = stock.get(&kind).copied().unwrap_or(0);
                 Some((body, crate::prices::colony_price(worth, eaters, held)))
             });
-        for (body, price) in eaten.collect::<Vec<_>>() {
+        // Who pays for what a dwarf eats or drinks: a child's living
+        // parents, shared; else itself.
+        let payers_of = |body: u32| {
             let parents: Vec<u32> = if reading.youth.get(body).is_some() {
                 entries(reading.kin)
                     .map(|(_, words)| Kin::read(words))
@@ -435,11 +458,42 @@ impl CpuKernel for Society {
             } else {
                 Vec::new()
             };
-            let payers = if parents.is_empty() {
+            if parents.is_empty() {
                 vec![body]
             } else {
                 parents
-            };
+            }
+        };
+        let eaten: Vec<(u32, u32)> = eaten.collect();
+        // A well its keeper stands beside is tagged at what a draught of
+        // its water fetches now, by the mouths against the draughts the
+        // wells hold (D-328).
+        let held_clean = pools
+            .entries()
+            .filter(|(_, words)| Pool::read(words).clean)
+            .filter_map(|(pool, _)| reading.water.get(pool).map(Water::read))
+            .fold(0_u32, |held, water| held.saturating_add(water.amount));
+        let price_now = crate::prices::well_price(eaters, held_clean);
+        let keepers: Vec<Walker> = minds
+            .iter()
+            .filter(|&(&slot, mind)| mind.task == KEEP_WELL && living.lives(slot))
+            .filter_map(|(&slot, _)| standing(slot))
+            .collect();
+        for (pool, words) in pools.entries() {
+            let mut well = Pool::read(words);
+            let beside = reading.tile.get(pool).map(Tile::read).is_some_and(|tile| {
+                keepers.iter().any(|keeper| {
+                    keeper.z == tile.z
+                        && keeper.x.abs_diff(tile.x).max(keeper.y.abs_diff(tile.y)) <= 1
+                })
+            });
+            if well.clean && beside {
+                well.price = price_now;
+                well.write(words);
+            }
+        }
+        for (body, price) in eaten {
+            let payers = payers_of(body);
             let share = price.div_ceil(u32::try_from(payers.len()).unwrap_or(1).max(1));
             for payer in payers {
                 move_by(payer, i64::from(share).saturating_neg());
@@ -533,9 +587,70 @@ impl CpuKernel for Society {
             .get(&polity.judge.slot)
             .filter(|judge| judge.task == TRY && judge.working && alive(generations, polity.judge))
             .map(|judge| judge.aid.slot);
+        // A debtor tried (D-330): no victim but the colony. The judge
+        // rules by its mercy, how much it cares for others and how warm it
+        // is to the debtor: the most merciful dismiss it, the rest have it
+        // work the debt off.
+        let cares = nature::natures_of(reading.natures)
+            .map(|natures| (natures.care_least, natures.care_most));
+        let mercy = |debtor: u32| {
+            let care = reading
+                .temper
+                .get(polity.judge.slot)
+                .map(Temper::read)
+                .map_or(0, |temper| {
+                    vote::thrifty(temper.care, cares.unwrap_or((temper.care, temper.care)))
+                });
+            let warm = warmth
+                .get(&(polity.judge.slot, debtor))
+                .copied()
+                .unwrap_or(0);
+            i64::from(care).saturating_add(i64::from(warm))
+        };
+        // The colony's cell (D-331): a room nobody owns or rents, the one
+        // it had while it still is, else the first such; ready while an
+        // iron chain lies in it.
+        let let_out: BTreeSet<u32> = lease_column
+            .entries()
+            .filter(|(_, words)| Lease::read(words).tenant != Entity::NONE)
+            .map(|(door, _)| door)
+            .collect();
+        let empty_rooms: Vec<Room> = room_column
+            .entries()
+            .map(|(_, words)| Room::read(words))
+            .filter(|room| owned(room.door.slot).is_none() && !let_out.contains(&room.door.slot))
+            .collect();
+        let cell = empty_rooms
+            .iter()
+            .find(|room| room.door == polity.cell)
+            .or_else(|| empty_rooms.first())
+            .copied();
+        polity.cell = cell.map_or(Entity::NONE, |room| room.door);
+        let chained = cell.is_some_and(|room| {
+            reading.stack.slots.iter().any(|&item| {
+                catalogue.is(item, content::kinds::IRON_CHAIN)
+                    && links.of(item).is_some_and(|link| link.how == LOOSE)
+                    && reading.tile.get(item).map(Tile::read).is_some_and(|tile| {
+                        tile.z == room.z
+                            && (room.x0..=room.x1).contains(&tile.x)
+                            && (room.y0..=room.y1).contains(&tile.y)
+                    })
+            })
+        });
+        let now_tick = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let mut sentenced: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
         for (slot, words) in crimes.entries() {
             let crime = Crime::read(words);
             if Some(crime.thief.slot) != judging || crime.seen == 0 {
+                continue;
+            }
+            if crime.victim == Entity::NONE {
+                let ruling = vote::debt_ruling(mercy(crime.thief.slot), chained);
+                // In the cell for a time by what it owes (D-331).
+                let until = now_tick.saturating_add(crime.worth.saturating_mul(jail_per_coin));
+                sentenced.insert(crime.thief.slot, (ruling, until));
+                polity.convictions = polity.convictions.saturating_add(u32::from(ruling != 0));
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
                 continue;
             }
             let fine = treasury::share(crime.worth, polity.fine);
@@ -615,11 +730,69 @@ impl CpuKernel for Society {
                 treasury::moved(account.balance, moves.get(slot).copied().unwrap_or(0));
             let took = u32::try_from(takings.get(slot).copied().unwrap_or(0)).unwrap_or(u32::MAX);
             account.takings = account.takings.saturating_add(took);
+            // The judge's ruling on its debt; dismissed, it is tried again
+            // a term on, if it still owes past the limit (D-330).
+            if let Some(&(ruling, until)) = sentenced.get(slot) {
+                account.sentence = ruling;
+                account.until = until;
+                account.over = u32::try_from(tick & u64::from(u32::MAX))
+                    .unwrap_or(0)
+                    .max(1);
+            }
             if minds.get(slot).is_some_and(|mind| at_work(*slot, mind)) {
                 account.worked = account.worked.saturating_add(1);
             }
         }
         if paying {
+            // Debt beyond the limit grows by the interest (D-329).
+            for (_, account) in &mut books {
+                let due = treasury::interest_due(account.balance, polity.limit, polity.interest);
+                account.balance = treasury::moved(account.balance, i64::from(due).saturating_neg());
+            }
+            // Debt over the limit a whole term is tried (D-330): the tick it
+            // went over kept, and once it is paid off, any sentence ended.
+            let now = u32::try_from(tick & u64::from(u32::MAX))
+                .unwrap_or(0)
+                .max(1);
+            let accused: BTreeSet<u32> = crimes
+                .entries()
+                .map(|(_, words)| Crime::read(words))
+                .filter(|crime| crime.victim == Entity::NONE)
+                .map(|crime| crime.thief.slot)
+                .collect();
+            for (slot, account) in &mut books {
+                let owed = account.balance.min(0).unsigned_abs();
+                if owed <= polity.limit {
+                    account.over = 0;
+                }
+                // Worked off once paid; out of the cell once its time is
+                // served, what it owes still owed (D-331).
+                let served = account.sentence == SENTENCE_CELL && now >= account.until;
+                if (account.balance >= 0 && account.sentence == SENTENCE_WORK) || served {
+                    account.sentence = 0;
+                }
+                if owed > polity.limit && account.over == 0 {
+                    account.over = now;
+                }
+                let due = account.over > 0
+                    && u64::from(now.saturating_sub(account.over)) >= term
+                    && account.sentence == 0
+                    && !accused.contains(slot)
+                    && living.lives(*slot);
+                if due {
+                    let crime = Crime {
+                        thief: entity(generations, *slot),
+                        victim: Entity::NONE,
+                        thing: Entity::NONE,
+                        worth: owed,
+                        seen: 1,
+                    };
+                    commands.push(PluginCommand::Spawn(vec![(
+                        SocietyWrites::crime,
+                        crime.to_words(),
+                    )]));
+                }
+            }
             let promised = books
                 .iter()
                 .map(|(_, account)| account.balance.max(0).unsigned_abs())
@@ -838,6 +1011,19 @@ impl CpuKernel for Society {
                     vote::thrifty(temper.care, cares.unwrap_or((temper.care, temper.care)))
                 })
                 .unwrap_or(polity.fine);
+                // The debt it lets a dwarf run up: what each one's wages
+                // this term would pay back; and the interest beyond it, of
+                // a debtor none, of the rest by their thrift, at most
+                // `interest_most` (D-329).
+                polity.limit = wants(&|account, _| account.wages).unwrap_or(polity.limit);
+                polity.interest = wants(&|account, temper| {
+                    let thrifty = vote::thrifty(
+                        temper.thrift,
+                        bounds.unwrap_or((temper.thrift, temper.thrift)),
+                    );
+                    vote::interest_wanted(account.balance, thrifty, interest_most)
+                })
+                .unwrap_or(polity.interest);
                 for (_, account) in &mut books {
                     (account.wages, account.takings, account.lets, account.rents) = (0, 0, 0, 0);
                 }

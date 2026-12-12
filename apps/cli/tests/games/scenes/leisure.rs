@@ -78,3 +78,17 @@ fn a_worn_down_dwarf_passes_the_time_with_a_puzzle_box_alone() {
     let puzzle = worn_down(Some("puzzle-box"), None);
     assert!(unwound(&puzzle, "dwarf-0", 600) > unwound(&plain, "dwarf-0", 600));
 }
+
+#[test]
+fn a_dwarf_sentenced_to_work_off_its_debt_takes_no_leisure() {
+    // The worn-down dwarf with its flute, sentenced to work off a debt: it
+    // plays no more than one without a flute (D-330).
+    let plain = worn_down(None, None);
+    let sentenced = worn_down(Some("stalk-flute"), None).with(
+        "dwarf-0",
+        "Account",
+        "balance",
+        r#"Int(-50), "sentence": Int(1)"#,
+    );
+    assert!(unwound(&sentenced, "dwarf-0", 600) <= unwound(&plain, "dwarf-0", 600));
+}

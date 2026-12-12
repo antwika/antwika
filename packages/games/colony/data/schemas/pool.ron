@@ -1,4 +1,5 @@
 // A pool: nobody walks on it, and dwarves drink its Water from beside it
 // (D-80); `clean`, a well the dwarves built, its water drawn clean, else
-// water as nature has it, uncleaned (D-322).
-(name: "Pool", version: 2, fields: [(name: "clean", kind: Bool)])
+// water as nature has it, uncleaned (D-322); and a well's `price` tag,
+// the coins a draught of it costs, paid into its box (D-326).
+(name: "Pool", version: 3, fields: [(name: "clean", kind: Bool), (name: "price", kind: U32)])

@@ -107,16 +107,22 @@
         // climb back costs, so that it turns back in time, and of two
         // places to eat or drink the nearer still wins (D-151).
         // Water as nature has it, uncleaned, is poor drink: it would rather
-        // not, by `wild`, as nature's food (D-322).
+        // not, by `wild`, as nature's food (D-322), the less the thirstier
+        // (D-327). A well's is sold, and
+        // drawn only with coins to pay a draught, as dear to it as a meal's
+        // price (D-325), paid into its box at the price on its tag (D-326).
         (name: "drink", task: "drink", places: "pools",
-            when: "has_mouth && water >= wet", score: "thirst + thirst_reserve - wild + clean * wild - away - climb"),
+            when: "has_mouth && water >= wet && coins >= price",
+            score: "thirst + thirst_reserve - max(0, wild - thirst / 4) + clean * max(0, wild - thirst / 4) - price * thrift - away - climb",
+            pays: "price"),
         (name: "buy a meal", task: "eat", places: "stall",
             when: "eats", score: "hunger + hunger_reserve + liking * hunger / 3 - price * thrift - away - climb", pays: "price"),
         // A mushroom remembered on the surface is a climb away from below,
         // as a store is (D-198). What nature gives, raw, is free but
-        // poor fare: it would rather not, by `wild` (D-321).
+        // poor fare: it would rather not, by `wild` (D-321), the less the
+        // hungrier it is, none at four times as hungry (D-327).
         (name: "eat a mushroom", task: "eat", places: "mushrooms",
-            when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / 3 - wild - away - climb"),
+            when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / 3 - max(0, wild - hunger / 4) - away - climb"),
         (name: "sleep", task: "sleep", places: "beds", when: "free", score: "weariness + weary_reserve - away - climb"),
         // Or, tired, below half its rest, on the floor where it is, when
         // the walk and the climb to a bed outweigh what a bed is worth to
@@ -128,8 +134,9 @@
             when: "feeds && same_level && not_me && unaided && noticed",
             score: "care + warmth / 2 - away"),
         // A friend on another level is sought a climb away (D-196).
+        // Not while it works off a debt (D-330), as no leisure below.
         (name: "seek a friend", task: "chat", places: "friend",
-            when: "has_mouth", score: "loneliness - away - climb"),
+            when: "has_mouth && !sentenced", score: "loneliness - away - climb"),
         // Crafting is work it would rather do than mine.
         // What it makes to sell, the more it fetches now (D-138); the work
         // it has a knack for sooner, and what it fumbles later (D-162).
@@ -198,11 +205,12 @@
         // Unwinding (D-143): with a pastime it carries, where it stands; at
         // a game with a friend, beside it; or before decor, the more the
         // more each gives.
-        (name: "pass the time", task: "unwind", places: "pastimes", when: "free",
+        // None while it works off a debt the judge ruled it must (D-330).
+        (name: "pass the time", task: "unwind", places: "pastimes", when: "free && !sentenced",
             score: "boredom + liking * boredom / 2 + joy * 10 - away"),
-        (name: "play a game", task: "unwind", places: "games", when: "same_level",
+        (name: "play a game", task: "unwind", places: "games", when: "same_level && !sentenced",
             score: "boredom + liking * boredom / 2 + joy * 10 + warmth / 10 - away"),
-        (name: "admire", task: "unwind", places: "sights", when: "same_level",
+        (name: "admire", task: "unwind", places: "sights", when: "same_level && !sentenced",
             score: "boredom + joy * 10 - away - climb"),
         // Below the surface, what it carries in its pack, before going
         // up to the stores; and anywhere, starving. Last, so that the
@@ -228,7 +236,7 @@
         (name: "drink what it carries", task: "eat", places: "nowhere",
             when: "eats && room_to_eat && drink_carried > 0", score: "thirst + thirst_reserve"),
         (name: "eat for the thirst", task: "eat", places: "mushrooms",
-            when: "eats && room_to_eat && juice > 0 && free", score: "thirst + thirst_reserve - wild - away - climb"),
+            when: "eats && room_to_eat && juice > 0 && free", score: "thirst + thirst_reserve - max(0, wild - thirst / 4) - away - climb"),
         (name: "a drink from a store", task: "eat", places: "stores",
             when: "eats && room_to_eat && juice > 0 && coins >= price",
             score: "thirst + thirst_reserve - price * thrift - away - climb"),
@@ -293,6 +301,11 @@
         // (D-218): the more it cares, and the wetter, the sooner.
         (name: "wipe its feet", task: "wipe", places: "nowhere", when: "feet_wet > 0 && has_worker",
             score: "feet_wet * care_drive / 400"),
+        // The keeper's work: a well whose tag is behind what a draught
+        // fetches now, or with coins in its box (D-328). Last, so that the
+        // rules before it keep their numbers.
+        (name: "keep a well", task: "keep", places: "wells", when: "has_worker && suits",
+            score: "work + eager + role_bonus - away - climb"),
     ],
     habits: [
         // A hand tool, a pick most of all, any habit that would put it
@@ -367,6 +380,14 @@
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "goods"),
+        ]),
+        // At a well, the draught's price on its tag paid into its box
+        // before it drinks (D-326).
+        (name: "paying at a well", when: "task == drink && arrived && paid < agreed", branches: [
+            (holding: "coin", act: "put", object: "pool_target", count: "owed"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "wallet", count: "owed"),
         ]),
         // Beside the seller, the price agreed paid into its purse at once;
         // then a hand free, while the seller hands the thing over (D-139).
@@ -477,7 +498,18 @@
         ]),
         // Coins in hand that it was paid, or kept back from paying, into
         // its purse: not the colony's it carries (D-164).
-        (name: "pocketing coins", when: "coin_in_hand && task != pay && task != haul", branches: [
+        // At a well it keeps, the coins in its box taken out; beside the
+        // coffer, put in (D-328).
+        (name: "emptying a well's box", when: "task == keep && arrived && !at_coffer", branches: [
+            (holding: "coin", act: "idle"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "well_coins"),
+        ]),
+        (name: "a well's coins into the coffer", when: "task == keep && at_coffer", branches: [
+            (holding: "coin", act: "put", object: "coffer"),
+        ]),
+        (name: "pocketing coins", when: "coin_in_hand && task != pay && task != haul && task != keep", branches: [
             (holding: "coin", act: "put", object: "purse"),
         ]),
         // What it has to wear, put on where it wears nothing yet (D-166),
@@ -545,13 +577,13 @@
         // At the pool it drinks, and its waterskin fills; away from it, it
         // sips from the skin while it is low on water and the skin holds
         // some (D-112).
-        (name: "drinking", part: "mouth", when: "task == drink && arrived", branches: [
+        (name: "drinking", part: "mouth", when: "task == drink && arrived && paid >= agreed", branches: [
             (holding: "always", act: "drink", object: "pool_target"),
         ]),
         (name: "sipping", part: "mouth", when: "low && skin_water > 0", branches: [
             (holding: "always", act: "drink", object: "skin"),
         ]),
-        (name: "filling the skin", part: "skin", when: "task == drink && arrived", branches: [
+        (name: "filling the skin", part: "skin", when: "task == drink && arrived && paid >= agreed", branches: [
             (holding: "always", act: "drink", object: "pool_target"),
         ]),
         // At the pool, the cask it carries to a supply fills (D-235).

@@ -1851,7 +1851,7 @@ mod tests {
         let pages = wiki.kinds.len() + wiki.workshops.len() + wiki.roles.len();
         // Besides, each mind, the style, the index, the rock and the
         // settings.
-        assert_eq!(wiki.roles.len(), 20, "every role of the vocabulary");
+        assert_eq!(wiki.roles.len(), 21, "every role of the vocabulary");
         assert_eq!(wiki.minds.len(), 2);
         // Besides, the home page and the catalogue.
         // And the scene tests.
@@ -2179,7 +2179,7 @@ mod tests {
         // (D-317).
         assert_eq!(lf("a\r\nb\n"), "a\nb\n");
         let windows = colony().vocabulary.replace('\n', "\r\n");
-        assert_eq!(how::roles(&lf(&windows)).unwrap().len(), 20);
+        assert_eq!(how::roles(&lf(&windows)).unwrap().len(), 21);
     }
 
     #[test]

@@ -547,10 +547,16 @@ fn a_laden_dwarf_puts_down_no_key_that_opens_a_lock() {
 
 #[test]
 fn a_hungry_dwarf_with_coins_eats_the_hearths_roast_before_a_mushroom_beside_it() {
-    // A hungry dwarf six tiles from the hearth, a roast in its store,
+    // A hungry dwarf three tiles from the hearth, a roast in its store,
     // a ripe mushroom beside it: what nature gives, raw, is poor fare, so
-    // it sets out for the roast, to pay for it (D-321).
-    let scene = Scene::new("wild").work_food("roast", "roast", 1200, "workshop-3");
+    // it sets out for the roast, to pay for it (D-321); how much it minds
+    // nature's food, and less the hungrier, the mind's own unit test shows
+    // (D-327).
+    // Fed half: hungry, not starving, so that it minds what it eats
+    // (D-327).
+    let scene = Scene::new("wild")
+        .work_food("roast", "roast", 1200, "workshop-3")
+        .with("dwarf-0", "Energy", "amount", "Int(1500)");
     let world = scene.play(10);
     let intent = value(&world, "Intent", scene.slot("dwarf-0")).unwrap();
     let hearth = value(&world, "Tile", scene.slot("workshop-3")).unwrap();
@@ -573,4 +579,40 @@ fn water_drunk_at_a_pool_as_nature_has_it_lowers_the_mood_and_a_wells_does_not()
     };
     let (wild, clean) = (mood(&scene), mood(&scene.clone().clean_pools()));
     assert!(wild < 0 && clean > 0, "{wild}, {clean}");
+}
+
+#[test]
+fn a_drinker_pays_the_price_on_a_wells_tag_into_its_box() {
+    // A thirsty dwarf by a well, a coin a draught on its tag: it puts the
+    // coin into the well's box from its pack, then drinks (D-326).
+    let scene = Scene::new("needs-fill")
+        .with("dwarf-0", "Water", "amount", "Int(600)")
+        .priced_wells();
+    let world = scene.play(60);
+    let well = scene.slot("pool-0");
+    let boxed: u32 = values(&world, "Stack")
+        .into_iter()
+        .filter(|(slot, stack)| {
+            stack[0] == kind_number("coin")
+                && value(&world, "Attached", *slot).is_some_and(|link| link[0] == well)
+        })
+        .map(|(_, stack)| stack[1])
+        .sum();
+    assert_eq!(boxed, 1, "a coin in the box");
+    let water = value(&world, "Water", scene.slot("dwarf-0")).unwrap()[0];
+    assert!(water > 600, "and it drank");
+}
+
+#[test]
+fn a_dwarf_draws_from_a_well_only_with_the_coins_for_a_draught() {
+    // A thirsty dwarf by a well: with coins it drinks there, paying the
+    // draught; with none, it leaves the well be (D-325).
+    let scene = Scene::new("needs-fill")
+        .with("dwarf-0", "Water", "amount", "Int(600)")
+        .priced_wells();
+    let drinks = |scene: &Scene| {
+        value(&scene.play(5), "Mind", scene.slot("dwarf-0")).unwrap()[0] == word("tasks", "drink")
+    };
+    assert!(drinks(&scene), "with coins");
+    assert!(!drinks(&scene.without("coin-0")), "with none");
 }

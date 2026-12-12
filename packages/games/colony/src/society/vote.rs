@@ -43,6 +43,33 @@ pub(crate) fn thrifty(thrift: u32, (least, most): (u32, u32)) -> u32 {
         .unwrap_or(WHOLE)
 }
 
+/// The interest a dwarf would have on debt beyond the limit (D-329): in
+/// debt itself, none; else its `thrifty` share of the `most` any would
+/// have.
+pub(crate) fn interest_wanted(balance: i32, thrifty: u32, most: u32) -> u32 {
+    if balance < 0 {
+        0
+    } else {
+        super::treasury::share(most, thrifty)
+    }
+}
+
+/// The judge's ruling on a debtor (D-330), by its `mercy`: how much it
+/// cares for others, in thousandths of its species' bounds, and how warm
+/// it is to the debtor: two thirds or more dismiss it (0); under a
+/// third, the cell, if the colony has one `ready`, a chain in it (D-331);
+/// else it is to work the debt off (`SENTENCE_WORK`).
+pub(crate) fn debt_ruling(mercy: i64, ready: bool) -> u32 {
+    let third = i64::from(WHOLE).checked_div(3).unwrap_or(0);
+    if mercy >= third.saturating_mul(2) {
+        0
+    } else if mercy < third && ready {
+        super::SENTENCE_CELL
+    } else {
+        super::SENTENCE_WORK
+    }
+}
+
 /// Whom each voter, of `voters`, would have in an office: of the
 /// `candidates` but itself, the one it feels warmest to, by `warmth`;
 /// of equals, the first; none, if it feels nothing for any.
@@ -178,5 +205,26 @@ mod tests {
         assert_eq!(elect(&[], Some(2), &all), Some(2));
         assert_eq!(elect(&[], Some(9), &all), Some(1), "a holder gone");
         assert_eq!(elect(&[], None, &[]), None);
+    }
+
+    #[test]
+    fn a_debtor_would_have_no_interest_and_the_rest_by_their_thrift() {
+        assert_eq!(interest_wanted(-5, 1000, 100), 0);
+        assert_eq!(interest_wanted(0, 500, 100), 50);
+        assert_eq!(interest_wanted(30, 1000, 100), 100);
+    }
+
+    #[test]
+    fn a_merciful_judge_dismisses_a_debtor_and_the_rest_have_it_work() {
+        assert_eq!(debt_ruling(900, true), 0);
+        assert_eq!(debt_ruling(600, true), super::super::SENTENCE_WORK);
+        assert_eq!(debt_ruling(400 + 300, true), 0, "warm to it");
+        assert_eq!(
+            debt_ruling(-50, false),
+            super::super::SENTENCE_WORK,
+            "no cell"
+        );
+        assert_eq!(debt_ruling(-50, true), super::super::SENTENCE_CELL);
+        assert_eq!(debt_ruling(200, true), super::super::SENTENCE_CELL);
     }
 }

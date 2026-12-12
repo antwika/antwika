@@ -3390,3 +3390,274 @@ the rule to drink weighs `wild` less at one (D-322). The viewer's
 3. An upset stomach from nature's food and water.
 4. The stall without caravan meals.
 5. Materials for recipes carried closer at the maker's asking.
+
+### Iteration 87: the plan builds a well for clean water
+
+The plan marks a well while the clean water on its level runs low, or
+there is no well; nature's pools no longer count (D-323). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter87`
+(926 seconds).
+
+| | iteration 86 | iteration 87 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 700, 260 | 241, -470 |
+| tiles mined, deepest | 685, 11 | 647, 12 |
+| workshops, rooms, homes | 27, 7, 7 | 27, 8, 8 |
+| kinds made | 61 | 61 |
+| thefts, convictions | 39, 20 | 29, 16 |
+| coins paid in wages, traded | 849, 417 | 762, 541 |
+
+- **Wells:** 11 at two hours (1 in iteration 86).
+- **Mood at two hours caught in a dip:** it swings through the run
+  (lowest 133 to 491 till the 144,000th tick, then -417, back to 466,
+  and -470 at the end). At the end Dorna, the architect, is starving
+  and dry (fed 0%, water 10%) with 12 coins: 417 mushrooms lie about
+  and 2 roasts in the colony. Nature's food weighing `wild` less, a
+  dwarf puts off eating until it is starving, then eats a mushroom
+  anyway, in a colony that cooks little.
+- **The cooks barely cook:** over 3,600 ticks from the end, Brakk
+  crafted in 1 look of 60 (hauling 14, foraging 9); Odelia spent 21
+  walking to food.
+- **Check:** passed, after two tests for lines the seeds' runs no longer
+  reached (a second stair as the plan's next step; a stair's mark
+  rubbed out once it stands).
+
+**Next:**
+
+1. Food made enough: why the cooks do not cook (the hearth's store,
+   the worth of a roast to a crafter, a cook's other work), so that the
+   stores hold food for all; then nature's food is the poor man's, as
+   the owner wants, not everyone's.
+2. A well's water charged: an account's `drawn` water, a draught (600)
+   charged at what the colony asks.
+3. An upset stomach from nature's food and water.
+4. The stall without caravan meals.
+5. Materials for recipes carried closer at the maker's asking.
+
+### Iteration 88: water drawn from a well is charged by the draught
+
+First, iteration 87's starving architect: over fifteen minutes from
+`iter87/t108000.snap` the hearth kept its most, six roasts, and few ate;
+the colony cooks enough, and she was a dwarf caught short. Then: an
+account keeps the water drawn from wells, a sip a tick, and each draught
+(600) is charged at what the colony asks, a child's to its parents;
+nature's pools stay free (D-324). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter88r`
+(814 seconds).
+
+| | iteration 87 | iteration 88 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 241, -470 | 745, 490 |
+| tiles mined, deepest | 647, 12 | 627, 10 |
+| workshops, rooms, homes | 27, 8, 8 | 31, 7, 7 |
+| kinds made | 61 | 59 |
+| thefts, convictions | 29, 16 | 4, 4 |
+| coins paid in wages, traded | 762, 541 | 1,916, 463 |
+
+- **Money goes round:** 1,916 coins paid in wages, what is charged for
+  water and food coming back as dues and out as wages; 17 in the coffer.
+- **Thefts down to 4.**
+- **Mood still swings:** its lowest dips below 0 at times (-92 at the
+  9,000th tick, -190 at the 171,000th) and is 490 at the end; the mean
+  745.
+- **Check:** passed (clippy wanted checked division).
+
+**Next:**
+
+1. The mood's swings: which dwarf dips, and why (a need left late now
+   that nature's food and water weigh `wild` less, or a hardship).
+2. The rule to drink at a well weighing its price, and only with coins
+   for it, as a store's food (D-318).
+3. An upset stomach from nature's food and water.
+4. The stall without caravan meals.
+5. Materials for recipes carried closer at the maker's asking.
+
+### Iteration 89: a well's water drawn only with coins for a draught
+
+The owner decided that coins are required for a well's water, as for a
+store's food; debt to cost interest past a voted limit, and the judge to
+try one that stays over it (later steps). The pools a dwarf weighs carry
+a price, a well's what the colony asks for a draught; the rule to drink
+holds only with the coins and weighs the price by thrift (D-325).
+Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter89`
+(820 seconds).
+
+| | iteration 88 | iteration 89 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 745, 490 | 585, 148 |
+| tiles mined, deepest | 627, 10 | 743, 10 |
+| workshops, rooms, homes | 31, 7, 7 | 27, 7, 7 |
+| kinds made | 59 | 58 |
+| thefts, convictions | 4, 4 | 40, 30 |
+| coins paid in wages, traded | 1,916, 463 | 2,079, 634 |
+
+- **Thefts back up, to 40:** with water paid up front, a dwarf short of
+  coins goes without or steals; the lowest mood dips below 0 once.
+- **Check:** passed.
+
+**Next:**
+
+1. The owner's well-keeper (2026-12-12): a well with a price tag and a
+   coin box; a drinker pays the tag into the box; a role that retags the
+   wells at what the colony asks and carries the coins to the coffer.
+2. Debt: a voted limit and interest rate; one over the limit a term
+   accused and tried; the judge rules a cell, work to pay it off, or
+   dismissal.
+3. What the 40 thefts take.
+4. An upset stomach; the stall without caravan meals.
+
+### Iteration 90: a well's price tag and coin box, paid into by hand
+
+The owner's well-keeper, first half: a well carries a price tag and a
+coin box, and a drinker's hand pays the tag into the box before it
+drinks; D-324's charge to the account goes (D-326). With it, the four
+seeds' test found a dwarf at water 0, its thirst still weighing `wild`
+less on a long walk to nature's pool: the distaste now fades as the
+need grows, none at four times `wild` (D-327). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter90`
+(1,039 seconds).
+
+| | iteration 89 | iteration 90 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 585, 148 | 344, -310 |
+| tiles mined, deepest | 743, 10 | 1,072, 16 |
+| workshops, rooms, homes | 27, 7, 7 | 32, 7, 7 |
+| kinds made | 58 | 75 |
+| thefts, convictions | 40, 30 | 28, 10 |
+| coins paid in wages, traded | 2,079, 634 | 71, 12 |
+
+- **The coins sink into the wells:** with nobody to empty the boxes,
+  the coffer holds 0 at two hours and 71 coins were paid in wages all
+  run; dwarves soon have none, and drink nature's water. The well-keeper
+  is the other half.
+- **Check:** passed, after a test for a crafter with a full pack (a line
+  the seeds' runs no longer reached).
+
+**Next:**
+
+1. The well-keeper: a role that retags the wells at what the colony
+   asks and carries their coins to the coffer.
+2. Debt: a voted limit and interest; trial; a cell, work, or dismissal.
+
+### Iteration 91: the keeper of the wells
+
+The owner's well-keeper, second half: a role, `keeper`, wanted for each
+well with coins in its box or a tag behind what a draught fetches now;
+at the well its tag is put right and the coins taken out, and carried
+to the coffer (D-328). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter91`
+(901 seconds).
+
+| | iteration 90 | iteration 91 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 344, -310 | 370, -421 |
+| tiles mined, deepest | 1,072, 16 | 595, 8 |
+| workshops, rooms, homes | 32, 7, 7 | 30, 7, 7 |
+| kinds made | 75 | 69 |
+| thefts, convictions | 28, 10 | 18, 11 |
+| coins paid in wages, traded | 71, 12 | 1,140, 463 |
+
+- **The money goes round again:** 1,140 coins paid in wages (71 with
+  the coins sunk in the wells).
+- **Mood low:** the mean 370, the lowest -421 at the end; the swings
+  of iteration 88's Next remain to be looked at.
+- **Check:** passed, after the role's wiki page (drawn by a waterskin)
+  and a branch for a colony with no coffer.
+
+**Next:**
+
+1. Debt (the owner's choice): a voted limit and interest rate; one over
+   the limit a term tried; a cell, work to pay it off, or dismissal.
+2. The mood: which dwarf dips, and why.
+3. What the thefts take; an upset stomach; the stall without caravan
+   meals.
+
+### Iteration 92: the colony votes a debt limit and the interest beyond it
+
+Each term the colony votes the debt a dwarf may run up (what each one's
+wages this term would pay back, the middle) and the interest beyond it
+(a debtor none, the rest by their thrift, at most a tenth a payday);
+each payday the interest is added to what is owed (D-329). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter92`
+(825 seconds).
+
+- **The same score as iteration 91:** the colony voted a limit of 7
+  coins and no interest all run. Its dwarves are thriftless (they vote
+  no reserve either), so the middle would charge none; a thriftier
+  colony would. At two hours one dwarf owes 11, over the limit.
+- **Check:** passed.
+
+**Next:**
+
+1. A debt over the limit for a term tried: the judge rules a cell, work
+   to pay it off, or dismissal (the owner's choice).
+2. The mood: which dwarf dips, and why.
+3. What the thefts take; an upset stomach; the stall without caravan
+   meals.
+
+### Iteration 93: a debt over the limit a term is tried
+
+An account keeps when its debt went over the limit; a term on, at a
+payday, it is accused, a crime with no victim but the colony; the judge
+tries it and rules by its mercy (its care for others and its warmth to
+the debtor): dismissed, or to work the debt off, with no leisure and no
+seeking friends till it is paid (D-330). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter93`
+(1,516 seconds, beside three runs of the check).
+
+| | iteration 92 | iteration 93 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 370, -421 | 662, 161 |
+| tiles mined, deepest | 595, 8 | 780, 26 |
+| workshops, rooms, homes | 30, 7, 7 | 27, 7, 7 |
+| kinds made | 69 | 76 |
+| thefts, convictions | 18, 11 | 18, 13 |
+| coins paid in wages, traded | 1,140, 463 | 782, 442 |
+
+- **Convictions 13 of 18 thefts:** two more than thefts alone, the
+  debtors the judge had work off their debts.
+- **Check:** passed, after tests for an accusation made once and a
+  keeper done with a well whose tag alone was behind.
+
+**Next:**
+
+1. The cell (the owner: the inmate chained to it): the least merciful
+   judge's ruling; an empty room the cell, an iron chain put on the
+   inmate, kept within it, fed at the colony's cost, for a time by its
+   debt.
+2. The mood: which dwarf dips, and why.
+3. What the thefts take; an upset stomach; the stall without caravan
+   meals.
+
+### Iteration 94: the cell, an inmate chained in it
+
+The colony keeps a cell, a room nobody owns or rents; an iron chain, now
+kept in the anvil's store, is carried into it; a judge with mercy under
+a third rules the cell while a chain lies there, and the inmate is held
+in it for the ticks it owes times `jail_per_coin`, unless a need past
+hardship presses, and let out still owing (D-331). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter94`
+(1,310 seconds).
+
+- **The same score as iteration 93:** every room is a home, so there is
+  no cell to keep, and no iron chain was made (no iron smelted in this
+  run); the judges ruled work or dismissal as before.
+- **Check:** passed (clippy wanted a halfway function; coverage, the
+  inmate's hold as one condition).
+
+**Next:**
+
+1. A cell the colony can have: the plan to dig a room for it when the
+   colony has a debtor to try and every room is a home.
+2. Food carried to an inmate (feeding, as the fallen are fed), so that
+   it need not wait for hardship to eat.
+3. The mood: which dwarf dips, and why.
+4. What the thefts take; an upset stomach; the stall without caravan
+   meals.

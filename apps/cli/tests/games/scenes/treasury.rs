@@ -402,3 +402,86 @@ fn a_treasurer_thirsty_past_hardship_drinks_before_it_pays() {
         .with("dwarf-0", "Water", "amount", "Int(1500)");
     assert!(!drank_first(&less), "pays first");
 }
+
+#[test]
+fn the_keeper_carries_the_coins_in_a_wells_box_to_the_coffer_and_retags_it() {
+    // A well in the hall, three coins in its box and nothing on its tag,
+    // the second dwarf its keeper: it goes to the well, puts on the tag
+    // what a draught fetches now, and carries the coins to the coffer
+    // (D-328). A miner leaves the well be.
+    let scene = Scene::new("treasury")
+        .well_at((19, 13))
+        .with("well", "Pool", "price", "Int(0)")
+        .work_stack("well-coins", "coin", 3, "well");
+    let keeper = scene.clone().with(
+        "dwarf-1",
+        "Role",
+        "held",
+        &format!("Int({})", 1 << word("roles", "keeper")),
+    );
+    let kept = |scene: &Scene| {
+        let world = scene.play(600);
+        let coins = |id| treasury_coins(&world, scene, id);
+        let tag = value(&world, "Pool", scene.slot("well")).unwrap()[1];
+        (coins("well"), coins("coffer"), tag)
+    };
+    assert_eq!(kept(&keeper), (0, 53, 1));
+    // A well with only its tag behind: retagged, it wants nothing more.
+    let tag_only = Scene::new("treasury")
+        .well_at((19, 13))
+        .with("well", "Pool", "price", "Int(0)")
+        .with(
+            "dwarf-1",
+            "Role",
+            "held",
+            &format!("Int({})", 1 << word("roles", "keeper")),
+        );
+    assert_eq!(kept(&tag_only), (0, 50, 1));
+    // The coins in and the well wanting nothing, it is done keeping.
+    let done = keeper.play(900);
+    assert_ne!(
+        value(&done, "Mind", keeper.slot("dwarf-1")).unwrap()[0],
+        word("tasks", "keep")
+    );
+    assert_eq!(kept(&scene), (3, 50, 0));
+}
+
+#[test]
+fn a_debt_over_the_limit_a_whole_term_is_accused() {
+    // The second dwarf owes the colony 100, over the limit the colony
+    // votes, none having earned wages: from the first payday it is over,
+    // and a term on it is accused, a crime with no victim but the colony
+    // (D-330).
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", -100);
+    let accused = |ticks: u64| {
+        values(&scene.play_with(ticks, &["society"]), "Crime")
+            .iter()
+            .filter(|(_, crime)| crime[0] == scene.slot("dwarf-1") && crime[2] == u32::MAX)
+            .count()
+    };
+    assert_eq!(accused(18_000), 0, "not yet a term over");
+    assert_eq!(accused(19_900), 1, "a term over");
+    // And not again at the next payday, while it waits for the judge.
+    assert_eq!(accused(21_700), 1, "once");
+}
+
+#[test]
+fn an_inmate_is_let_out_of_the_cell_once_its_time_is_served_still_owing() {
+    // The second dwarf in the cell till the 1,000th tick, owing 10: at the
+    // payday after, its time served, it is let out, and still owes the
+    // colony what it did (D-331).
+    let scene = Scene::new("treasury").with(
+        "dwarf-1",
+        "Account",
+        "balance",
+        r#"Int(-10), "sentence": Int(2), "until": Int(1000)"#,
+    );
+    let account = value(
+        &scene.play_with(1801, &["society"]),
+        "Account",
+        scene.slot("dwarf-1"),
+    )
+    .unwrap();
+    assert_eq!(account[8], 0, "let out");
+    assert_eq!(account[0] as i32, -10, "still owing");
+}
