@@ -667,10 +667,14 @@
         (name: "leather-scraps", weight: 300, stacks: true, worth: 1, look: ("hide", (150, 100, 60), (110, 70, 40))),
         // A door, built of stone blocks in a room's doorway (D-168).
         (name: "stone-door", weight: 20000, look: ("door", (180, 175, 165), (90, 90, 95)), label: "stone door"),
-        // A wall, built of a stone block, of a room on open ground (D-172).
-        (name: "stone-wall", weight: 40000, look: ("block", (150, 145, 140), (90, 90, 95)), label: "stone wall"),
+        // A wall, built of a stone block (D-172), finer to look at than rock
+        // dug (D-333).
+        (name: "stone-wall", weight: 40000, decor: 1, worth: 1, look: ("block", (150, 145, 140), (90, 90, 95)), label: "stone wall"),
         // A mop, a head of cloth on a handle, that soaks up a puddle and is
         // wrung out into a pool, or into the earth on the surface (D-219).
         (name: "mop", weight: 900, worth: 2, look: ("mop", (150, 140, 110), (215, 210, 185)), soaks: (600, 0, true)),
+        // A floor of stone laid on the ground, a slab of a stone block,
+        // finer to look at than the ground as dug (D-333).
+        (name: "stone-floor", weight: 40000, decor: 1, worth: 1, look: ("block", (175, 170, 160), (125, 120, 115)), label: "stone floor"),
     ],
 )

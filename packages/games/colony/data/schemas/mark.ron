@@ -1,11 +1,13 @@
 // A mark of the colony's plan: rock to dig, or the place of a bed,
-// workshop, stockpile, well, door, wall, supply or stair.
+// workshop, stockpile, well, door, wall, supply, stair or floor.
 //
 // A mark of the colony's plan (D-125), where its Tile is: `kind` 0 rock
 // to dig, 1 a bed's place, 2 a workshop's site, for the workshop
 // numbered `what`, 3 a tile of a stockpile (D-128), 4 a well's place
 // (D-153), 5 a door's, `what` the way into its room (D-168), 6 a
 // wall's (D-172), 7 a supply's, stocked with food, drink and water by
-// the miners at work below (D-235), 8 a stair's (D-276), and 9 a
-// workshop to take apart, numbered `what` (D-296).
+// the miners at work below (D-235), 8 a stair's (D-276), 9 a
+// workshop to take apart, numbered `what` (D-296), 10 a floor's
+// (D-333), and 11 a thing built to take apart, `what` the kind of mark
+// it was built at (D-335).
 (name: "Mark", version: 1, fields: [(name: "kind", kind: U32), (name: "what", kind: U32)])

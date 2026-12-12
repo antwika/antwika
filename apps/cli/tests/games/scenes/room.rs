@@ -235,3 +235,140 @@ fn an_iron_chain_in_the_anvils_store_is_a_load_for_the_colonys_cell() {
     ));
     assert_ne!(thought(&chained), (16, true));
 }
+
+/// Whether a stack of the kind `kind` lies at (19, 14).
+fn lies_there(world: &World, kind: u32) -> bool {
+    values(world, "Stack").iter().any(|&(slot, ref stack)| {
+        stack[0] == kind && value(world, "Tile", slot).is_some_and(|tile| tile[..2] == [19, 14])
+    })
+}
+
+#[test]
+fn a_mason_lays_a_floor_of_stone_where_the_plan_marks_one() {
+    // D-333: an architect and a mason in a hall, blocks in the mason's
+    // store, a floor marked on open floor: a slab of stone laid there.
+    let mark = r#"(id: "floor-mark", at: (19, 14), components: {"Mark": {"kind": Int(10), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(mark);
+    let floor = kind_number("stone-floor");
+    let (world, laid) = scene.play_until(2000, |world| lies_there(world, floor));
+    assert!(laid);
+    // Its mark rubbed out once laid.
+    let (_, rubbed) = scene.play_until(2200, |world| {
+        lies_there(world, floor) && values(world, "Mark").iter().all(|(_, mark)| mark[0] != 10)
+    });
+    assert!(rubbed, "{:?}", values(&world, "Mark"));
+}
+
+#[test]
+fn a_wall_marked_to_take_apart_is_taken_apart_and_its_block_laid_down() {
+    // D-335: a wall built on open floor in the architect's and mason's
+    // hall, marked to take apart: taken apart, its block laid down there.
+    let walled = Scene::new("walled");
+    let wall = walled
+        .line("wall-0")
+        .replacen("id: \"wall-0\"", "id: \"wall-built\"", 1)
+        .replacen("at: (16, 12)", "at: (19, 14)", 1);
+    let mark = r#"(id: "raze-mark", at: (19, 14), components: {"Mark": {"kind": Int(11), "what": Int(6)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("plan-pair").work_add(&wall).work_add(mark);
+    assert_eq!(values(&scene.play(1), "Wall").len(), 1);
+    let block = kind_number("stone-block");
+    let (_, gone) = scene.play_until(3000, |world| {
+        values(world, "Wall").is_empty() && lies_there(world, block)
+    });
+    assert!(gone);
+}
+
+#[test]
+fn a_door_a_bed_and_a_floor_marked_to_take_apart_are_taken_apart() {
+    // D-335: in the architect's and mason's hall, a door, a bed and a
+    // floor of stone built, each marked to take apart.
+    let walled = Scene::new("walled");
+    let pair = Scene::new("plan-pair");
+    let moved = |line: &str, from: &str, id: &str, at: &str| {
+        let old = line
+            .split("at: (")
+            .nth(1)
+            .unwrap()
+            .split(')')
+            .next()
+            .unwrap();
+        line.replacen(&format!("id: \"{from}\""), &format!("id: \"{id}\""), 1)
+            .replacen(&format!("at: ({old})"), &format!("at: ({at})"), 1)
+    };
+    let door = moved(walled.line("door-0"), "door-0", "door-built", "21, 14");
+    let bed = moved(pair.line("bed-0"), "bed-0", "bed-built", "23, 14");
+    let floor = moved(walled.line("wall-0"), "wall-0", "floor-built", "25, 14")
+        .replacen(
+            &format!("\"kind\": Int({})", kind_number("stone-wall")),
+            &format!("\"kind\": Int({})", kind_number("stone-floor")),
+            1,
+        )
+        .replacen("\"Wall\": {}, \"Solid\": {}, ", "", 1);
+    let raze = |id: &str, what: u32, x: i32| {
+        format!(
+            r#"(id: "{id}", at: ({x}, 14), components: {{"Mark": {{"kind": Int(11), "what": Int({what})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        )
+    };
+    let scene = pair
+        .work_add(&door)
+        .work_add(&bed)
+        .work_add(&floor)
+        .work_add(&raze("raze-door", 5, 21))
+        .work_add(&raze("raze-bed", 1, 23))
+        .work_add(&raze("raze-floor", 10, 25));
+    let at = |world: &World, component: &str, x: u32| {
+        values(world, component)
+            .iter()
+            .any(|&(slot, _)| value(world, "Tile", slot).is_some_and(|tile| tile[..2] == [x, 14]))
+    };
+    let floor_kind = kind_number("stone-floor");
+    let start = scene.play(1);
+    assert!(at(&start, "Door", 21) && at(&start, "Bed", 23));
+    assert!(
+        values(&start, "Stack")
+            .iter()
+            .any(|(_, stack)| stack[0] == floor_kind)
+    );
+    let (world, gone) = scene.play_until(8000, |world| {
+        !at(world, "Door", 21)
+            && !at(world, "Bed", 23)
+            && !values(world, "Stack")
+                .iter()
+                .any(|(_, stack)| stack[0] == floor_kind)
+    });
+    assert!(gone);
+    // Their marks rubbed out once done.
+    let after = scene.play(world.tick() + 30);
+    assert!(values(&after, "Mark").iter().all(|(_, mark)| mark[0] != 11));
+}
+
+#[test]
+fn a_room_nobody_uses_is_not_taken_apart_while_nothing_needs_its_blocks() {
+    // D-335: the room walled on open floor, nobody in it, the plan looking
+    // with its architect weighing: its blocks are not worth taking it
+    // apart for.
+    // A bed and a floor of stone in it.
+    let walled = Scene::new("walled");
+    let bed = Scene::new("plan-pair")
+        .line("bed-0")
+        .replacen("id: \"bed-0\"", "id: \"bed-in\"", 1)
+        .replacen("at: (28, 12)", "at: (18, 14)", 1);
+    let floor = walled
+        .line("wall-0")
+        .replacen("id: \"wall-0\"", "id: \"floor-in\"", 1)
+        .replacen("at: (16, 12)", "at: (17, 14)", 1)
+        .replacen(
+            &format!("\"kind\": Int({})", kind_number("stone-wall")),
+            &format!("\"kind\": Int({})", kind_number("stone-floor")),
+            1,
+        )
+        .replacen("\"Wall\": {}, \"Solid\": {}, ", "", 1);
+    let scene = walled.clone().work_add(&bed).work_add(&floor);
+    assert_eq!(rooms_in(&scene.play_with(1, &["plan", "society"])).len(), 1);
+    let world = scene.play_composed(41, |composition: &str| {
+        composition.replace("\"weigh\": 0", "\"weigh\": 1, \"look_every\": 20")
+    });
+    assert!(values(&world, "Mark").iter().all(|(_, mark)| mark[0] != 11));
+}

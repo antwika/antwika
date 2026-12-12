@@ -396,3 +396,34 @@ fn a_stairs_place_the_plan_marked_is_rubbed_out_once_the_stair_stands() {
     assert!(marked(&scene.play(0)), "marked at first");
     assert!(!marked(&scene.play(1)), "rubbed out");
 }
+
+#[test]
+fn the_weighing_architect_lays_out_a_bedroom_and_digs_to_ore() {
+    // D-332: the architect's hall, the architect weighing its options
+    // rather than walking the ladder, and looking as often as the ladder
+    // does. Short of a room, it lays one out, dug into the rock with one
+    // door, and it digs toward the ore.
+    let scene = Scene::new("plan-hall").work_stack("blocks", "stone-block", 8, "workshop-2");
+    let weighing =
+        |composition: &str| composition.replace("\"weigh\": 0", "\"weigh\": 1, \"look_every\": 20");
+    let world = scene.play_composed(1500, weighing);
+    let marked = |kind: u32| {
+        values(&world, "Mark")
+            .iter()
+            .filter(|(_, mark)| mark[0] == kind)
+            .count()
+    };
+    let doors = values(&world, "Door").len() + marked(5);
+    assert_eq!(doors, 1, "one bedroom's door, marked or built");
+    let (_, mined) = plan_dug(&world);
+    assert!(mined > 0, "dug toward the ore");
+    // With no blocks in the store, the same: the stones its own rock
+    // leaves are its door's and bed's blocks.
+    let bare = Scene::new("plan-hall").play_composed(1500, weighing);
+    let doors = values(&bare, "Door").len()
+        + values(&bare, "Mark")
+            .iter()
+            .filter(|(_, mark)| mark[0] == 5)
+            .count();
+    assert_eq!(doors, 1);
+}

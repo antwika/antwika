@@ -1,5 +1,5 @@
-// How the colony governs itself: the tax, reserve, rent and fine its
-// dwarves voted for, the treasurer and judge they chose, and the thefts
+// How the colony governs itself: the tax, reserve, rent, fine and
+// building share its dwarves voted for, the treasurer and judge they chose, and the thefts
 // and convictions so far.
 //
 // How the colony governs itself (D-164, D-165), on the colony's entity:
@@ -14,11 +14,14 @@
 // paid another, `traded` (D-186); and the debt to the colony it lets a
 // dwarf run up, its `limit` in coins, and the `interest` on what is owed
 // beyond it at each payday, in thousandths (D-329); and its `cell`, the
-// door of the room an inmate is chained in (D-331).
-(name: "Polity", version: 4, fields: [
+// door of the room an inmate is chained in (D-331). `build`, in
+// thousandths, the share of its free gold the work its plan marks may
+// come to (D-334).
+(name: "Polity", version: 5, fields: [
     (name: "tax", kind: U32), (name: "reserve", kind: U32), (name: "rent", kind: U32),
     (name: "fine", kind: U32), (name: "treasurer", kind: Entity), (name: "judge", kind: Entity),
     (name: "thefts", kind: U32), (name: "convictions", kind: U32),
     (name: "wages", kind: U32), (name: "traded", kind: U32),
     (name: "limit", kind: U32), (name: "interest", kind: U32), (name: "cell", kind: Entity),
+    (name: "build", kind: U32),
 ])

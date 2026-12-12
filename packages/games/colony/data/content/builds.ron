@@ -10,5 +10,7 @@
         (name: "door", mark: "door", blocks: 2),
         // A wall of a room built on open ground (D-172).
         (name: "wall", mark: "wall", blocks: 1),
+        // A floor laid of a stone block, on floor or rock dug (D-333).
+        (name: "floor", mark: "floor", blocks: 1),
     ],
 )

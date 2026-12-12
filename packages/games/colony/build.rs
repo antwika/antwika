@@ -40,6 +40,129 @@ fn main() {
         content.push_str(&named(module, &text));
     }
     std::fs::write(out.join("content.rs"), content).expect("OUT_DIR is writable");
+    let layout = root.join("data/content/layout.ron");
+    println!("cargo::rerun-if-changed={}", layout.display());
+    let text = std::fs::read_to_string(&layout).expect("the layout's tiles are there");
+    std::fs::write(out.join("layout.rs"), layout_rules(&text)).expect("OUT_DIR is writable");
+}
+
+/// The strings of a list, `["a", "b"]`, as written between the quotes.
+fn strings(list: &str) -> Vec<String> {
+    list.trim_matches(['[', ']'])
+        .split(',')
+        .map(|item| item.trim().trim_matches('"').to_string())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// Rust for `layout.ron` (D-332): the tiles, each a constant by its place
+/// in `tiles` and a `Rule`; the socket pairs that fit; each pattern's
+/// letters as the tiles they may be, a mask of bits, so that a tile a
+/// letter names that is not there fails to build.
+fn layout_rules(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or("").trim())
+        .collect();
+    let tiles: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| line.starts_with("(name: ") && line.contains("sides: "))
+        .collect();
+    let names: Vec<String> = tiles
+        .iter()
+        .map(|line| {
+            field(line, "name")
+                .expect("a tile is named")
+                .trim_matches('"')
+                .to_string()
+        })
+        .collect();
+    assert!(names.len() <= 64, "at most 64 tiles, one bit each");
+    let number = |name: &str| {
+        names
+            .iter()
+            .position(|known| known == name)
+            .unwrap_or_else(|| panic!("no tile `{name}` in layout.ron"))
+    };
+    let mask = |list: &str| -> u64 {
+        strings(list)
+            .iter()
+            .fold(0, |mask, name| mask | (1_u64 << number(name)))
+    };
+    let mut code = String::from("#[allow(dead_code)]\npub(crate) mod tiles {\n");
+    for (place, name) in names.iter().enumerate() {
+        writeln!(
+            code,
+            "    pub(crate) const {}: u32 = {place};",
+            name.to_uppercase().replace('-', "_")
+        )
+        .unwrap();
+    }
+    code.push_str(
+        "}\n/// The tiles, by their number (D-332).\npub(crate) const RULES: &[Rule] = &[\n",
+    );
+    for line in &tiles {
+        let on = match field(line, "on")
+            .expect("a tile says its ground")
+            .trim_matches('"')
+        {
+            "rock" => "ROCK",
+            "floor" => "FLOOR",
+            "taken" => "TAKEN",
+            "any" => "ROCK | FLOOR",
+            other => panic!("no ground `{other}`"),
+        };
+        let mark = field(line, "mark").map_or("NO_MARK".to_string(), |mark| {
+            format!("crate::{}_MARK", mark.trim_matches('"').to_uppercase())
+        });
+        writeln!(
+            code,
+            "    Rule {{ on: {on}, sides: *b{}, mark: {mark}, what: {}, weight: {} }},",
+            field(line, "sides").expect("a tile says its sides"),
+            field(line, "what").unwrap_or("0"),
+            field(line, "weight").unwrap_or("1"),
+        )
+        .unwrap();
+    }
+    code.push_str("];\n/// The sockets that fit each other (D-332).\npub(crate) const FITS: &[(u8, u8)] = &[\n");
+    let fits = lines
+        .iter()
+        .find_map(|line| field(line, "fits"))
+        .expect("the layout says what fits");
+    for pair in strings(fits) {
+        let pair = pair.as_bytes();
+        writeln!(
+            code,
+            "    (b'{}', b'{}'),",
+            pair[0] as char, pair[2] as char
+        )
+        .unwrap();
+    }
+    code.push_str("];\n/// What each letter of a pattern may be (D-332).\npub(crate) const LETTERS: &[(u8, u64)] = &[\n");
+    for line in lines.iter().filter(|line| line.starts_with("(letter: ")) {
+        let letter = field(line, "letter").expect("a letter").trim_matches('"');
+        let tiles = field(line, "tiles").expect("a letter's tiles");
+        writeln!(code, "    (b'{letter}', {:#x}),", mask(tiles)).unwrap();
+    }
+    code.push_str("];\n");
+    for line in lines
+        .iter()
+        .filter(|line| line.starts_with("(name: ") && line.contains("rows: "))
+    {
+        let name = field(line, "name")
+            .expect("a pattern is named")
+            .trim_matches('"');
+        let rows: Vec<String> = strings(field(line, "rows").expect("a pattern's rows"));
+        writeln!(
+            code,
+            "/// The pattern `{name}` (D-332).\npub(crate) const {}: Pattern = Pattern {{ rows: &{rows:?}, one: {:#x} }};",
+            name.to_uppercase().replace('-', "_"),
+            field(line, "one").map_or(0, mask),
+        )
+        .unwrap();
+    }
+    code
 }
 
 /// Rust for `tasks.ron` (D-156): a constant for each task, by its place,

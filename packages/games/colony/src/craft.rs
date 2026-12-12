@@ -101,6 +101,8 @@ antwika_abi::reads! {
         soaks: crate::Soaks,
         drink: crate::Drink,
         pour: crate::Pour,
+        door: crate::Door,
+        wall: crate::Wall,
     }
 }
 
@@ -735,6 +737,39 @@ impl CpuKernel for Craft {
                     craft.write(value);
                     continue;
                 }
+                // A wall, a door, a bed or a floor taken apart (D-335):
+                // its blocks laid down where it stood.
+                if mark.kind == RAZE_MARK {
+                    let here = |thing: &u32| {
+                        reading
+                            .tile
+                            .get(*thing)
+                            .map(Tile::read)
+                            .is_some_and(|tile| (tile.x, tile.y, tile.z) == (x, y, z))
+                    };
+                    let built = match mark.what {
+                        WALL_MARK => reading.wall.slots.iter().copied().find(here),
+                        DOOR_MARK => reading.door.slots.iter().copied().find(here),
+                        BED_MARK => reading.bed.slots.iter().copied().find(here),
+                        _ => stacks
+                            .slots
+                            .iter()
+                            .copied()
+                            .filter(here)
+                            .find(|&thing| catalogue.is(thing, content::kinds::STONE_FLOOR)),
+                    };
+                    if let Some(built) =
+                        built.filter(|_| craft.progress >= BUILD_WORK.saturating_mul(PACE))
+                    {
+                        finish(&mut craft, roles::MASON, now);
+                        commands.push(PluginCommand::Despawn(entity(generations, built)));
+                        let blocks = prints.get(&(mark.what, 0)).map_or(0, |print| print.blocks);
+                        commands
+                            .extend((blocks > 0).then(|| set_down(STONE_BLOCK, blocks, (x, y, z))));
+                    }
+                    craft.write(value);
+                    continue;
+                }
                 // Nobody on the site, nor another beside it, who might
                 // step onto it as it is built and be walled in (D-197).
                 let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
@@ -805,6 +840,20 @@ impl CpuKernel for Craft {
                             ),
                             (CraftWrites::attached, Attached::default().to_words()),
                         ]
+                    } else if mark.kind == FLOOR_MARK {
+                        // A slab of stone, lying where it was laid, to walk
+                        // on (D-333).
+                        vec![
+                            (
+                                CraftWrites::stack,
+                                Stack {
+                                    kind: content::kinds::STONE_FLOOR,
+                                    count: 1,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                        ]
                     } else if mark.kind == DOOR_MARK {
                         // Of stone, lying where it was built, to walk
                         // through (D-168).
@@ -851,6 +900,7 @@ impl CpuKernel for Craft {
                         && mark.kind != WELL_MARK
                         && mark.kind != DOOR_MARK
                         && mark.kind != WALL_MARK
+                        && mark.kind != FLOOR_MARK
                     {
                         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                         let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);
