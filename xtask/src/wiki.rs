@@ -52,9 +52,9 @@ pub struct Sources {
 impl Sources {
     /// The sources in the colony's data folder `dir`.
     pub fn read(dir: &Path) -> Result<Sources, String> {
-        let read = |path: &str| {
-            std::fs::read_to_string(dir.join(path)).map_err(|error| format!("{path}: {error}"))
-        };
+        // Each file's lines ending in a newline alone, as a Windows
+        // checkout ends them in a carriage return too (D-317).
+        let read = |path: &str| read_text(&dir.join(path), path);
         let kinds = read("content/kinds.ron")?;
         let listing = std::fs::read_dir(dir.join("creatures")).map_err(|e| e.to_string())?;
         let mut creatures = Vec::new();
@@ -88,7 +88,7 @@ impl Sources {
             if name == "mod" || name == "record" {
                 continue;
             }
-            let text = std::fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
+            let text = read_text(&path, &name)?;
             scene_tests.push((name, text));
         }
         scene_tests.sort();
@@ -111,6 +111,21 @@ impl Sources {
             recordings: None,
         })
     }
+}
+
+/// The text of the file at `path`, its lines ending as [`lf`] has them;
+/// an error names it `name`.
+fn read_text(path: &Path, name: &str) -> Result<String, String> {
+    std::fs::read_to_string(path)
+        .map(|text| lf(&text))
+        .map_err(|error| format!("{name}: {error}"))
+}
+
+/// `text` with each line ending in a newline alone: a Windows checkout
+/// ends them in a carriage return too, and the wiki finds lists by their
+/// lines (D-317).
+fn lf(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
 /// The wiki: its files by name, and the atlas image of the tileset, which
@@ -2156,6 +2171,15 @@ mod tests {
         assert_eq!(clean("open (D-4"), "open");
         let entries = entries(text, "list", "First").unwrap();
         assert_eq!(entries[1].name(), "b");
+    }
+
+    #[test]
+    fn files_checked_out_with_carriage_returns_read_as_any() {
+        // As a Windows checkout has them: the roles found all the same
+        // (D-317).
+        assert_eq!(lf("a\r\nb\n"), "a\nb\n");
+        let windows = colony().vocabulary.replace('\n', "\r\n");
+        assert_eq!(how::roles(&lf(&windows)).unwrap().len(), 20);
     }
 
     #[test]
