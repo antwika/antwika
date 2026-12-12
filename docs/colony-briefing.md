@@ -6,21 +6,21 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 74 (the rent voted by those it touches)", D-310.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter74/`
+- **Run:** "Iteration 80 (a body carries with both hands)", D-314.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter80/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 9 alive, 0 dead; mean mood 571, lowest 325; 972 tiles, deepest level 8; 27 workshops, all on level 1; 8 rooms, 8 homes, 8 doors; 71 kinds made; 10 thefts, 7 convictions; 3 of the living carry a pick.
+- **Score at two hours:** 8 alive, 0 dead; mean mood 705, lowest 251; 763 tiles, deepest level 12; 27 workshops, all on level 1; 7 rooms, 7 homes; 62 kinds made; 36 thefts, 11 convictions; 6 of the living carry a pick.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. The rent stuck at nothing: tenants paying nothing say nothing at the vote.
-2. The mean mood fell from 959 to 571.
-3. The coffer down (tried in iterations 70 and 71: no hauler takes it up in a scene).
-4. Belts full of other trades' tools.
+1. Thefts up to 36, few convicted, since dwarves carry with both hands.
+2. Things that need two hands to hold, and the two-handed pick (the owner's choice, 2026-12-12; part 2 of 3).
+3. Kinds made down from 72 to 62.
+4. The coffer down; decor down.
 
 ## How the colony works, in brief
 

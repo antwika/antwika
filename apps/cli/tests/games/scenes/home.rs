@@ -152,3 +152,20 @@ fn the_homeless_would_have_the_rent_what_their_wage_pays_of_the_cheapest_empty_r
     let world = scene.play_with(1, &["society"]);
     assert_eq!(values(&world, "Polity")[0].1[2], 222);
 }
+
+#[test]
+fn a_landlords_tenant_that_cannot_pay_its_rent_is_put_out() {
+    // The first owns the room and lives in its own, known from the start;
+    // it has let it to the second at two a payday, and the second has
+    // nothing: at the payday it is put out (D-169), a landlord's lease
+    // standing as agreed (D-313). At the vote the first, in its own and
+    // letting nothing yet, would have the rent as the tax (D-311).
+    let scene = Scene::new("home")
+        .home_of("dwarf-0")
+        .home_let("dwarf-1", 2)
+        .work_add(
+            r#"(id: "room-0", components: {"Room": {"door": Signal(Entity("door-0")), "z": Int(0), "x0": Int(16), "y0": Int(14), "x1": Int(18), "y1": Int(16), "tiles": Int(9), "worth": Int(9)}}),"#,
+        );
+    let world = scene.play_with(1801, &["society"]);
+    assert!(value(&world, "Lease", scene.slot("door-0")).is_none());
+}

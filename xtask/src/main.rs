@@ -12,7 +12,7 @@ const USAGE: &str = "usage: cargo xtask <task>
   web [--release]                   build the web app into target/web/
   serve [--port N]                  serve target/web/ on http://localhost:N, 8080 if not given
   wiki                              make the colony's wiki into target/wiki/
-  pages                             the web app (release) and the wiki as one site in target/pages/
+  pages                             the web app (release), the wiki and the scene tests' recordings as one site in target/pages/
   check-boundaries                  crates use only what boundaries.ron allows
   check-floats                      state crates hold no floats
   check-art                         the art lints, its tests pass, the atlases are drawn
@@ -269,8 +269,23 @@ fn respond(stream: std::net::TcpStream) {
 /// The colony's wiki (D-272), from its data, into `target/wiki/`: its
 /// pages, and the atlas they draw their sprites from.
 fn build_wiki() -> Result<(), String> {
+    build_wiki_with(None)
+}
+
+/// The wiki, its scene tests linked to each of their plays recorded in
+/// `scenes`, if given (D-316).
+fn build_wiki_with(scenes: Option<&Path>) -> Result<(), String> {
     let data = root().join("packages/games/colony/data");
-    let site = wiki::generate(&wiki::Sources::read(&data)?)?;
+    let mut sources = wiki::Sources::read(&data)?;
+    if let Some(scenes) = scenes {
+        let names = std::fs::read_dir(scenes)
+            .map_err(|e| format!("{}: {e}", scenes.display()))?
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        sources.recordings = Some(names);
+    }
+    let site = wiki::generate(&sources)?;
     let out = root().join("target/wiki");
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
     for (name, text) in &site.files {
@@ -306,15 +321,46 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), String> {
 
 /// The site GitHub Pages publishes (D-273), in `target/pages/`: the web
 /// app, built for release, at its root, and the colony's wiki in `wiki/`.
+/// The scenes the colony's scene tests play, recorded into
+/// `target/scenes/` (D-316): the tests run with `SCENE_RECORD` naming it.
+fn record_scenes() -> Result<PathBuf, String> {
+    let scenes = root().join("target/scenes");
+    if scenes.exists() {
+        std::fs::remove_dir_all(&scenes).map_err(|e| e.to_string())?;
+    }
+    let status = Command::new("cargo")
+        .args([
+            "test",
+            "-q",
+            "-p",
+            "antwika-cli",
+            "--test",
+            "games",
+            "scenes::",
+        ])
+        .env("SCENE_RECORD", &scenes)
+        .current_dir(root())
+        .status()
+        .map_err(|e| format!("cargo: {e}"))?;
+    if !status.success() {
+        return Err("the scene tests failed while recording".into());
+    }
+    Ok(scenes)
+}
+
 fn build_pages() -> Result<(), String> {
     build_web(true)?;
-    build_wiki()?;
+    let scenes = record_scenes()?;
+    build_wiki_with(Some(&scenes))?;
     let out = root().join("target/pages");
     if out.exists() {
         std::fs::remove_dir_all(&out).map_err(|e| e.to_string())?;
     }
     copy_dir(&root().join("target/web"), &out)?;
     copy_dir(&root().join("target/wiki"), &out.join("wiki"))?;
+    // The scene tests' recordings beside the web app, which plays one
+    // for an address `#scene=NAME` (D-316).
+    copy_dir(&scenes, &out.join("scenes"))?;
     eprintln!("site in {}", out.display());
     Ok(())
 }

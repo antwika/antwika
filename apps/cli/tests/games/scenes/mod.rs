@@ -18,6 +18,7 @@ mod nature;
 mod needs;
 mod plan;
 mod polity;
+mod record;
 mod room;
 mod spill;
 mod supply;
@@ -100,6 +101,7 @@ impl Scene {
 
     /// The scene started and played for `ticks`.
     fn play(&self, ticks: u64) -> World {
+        record::record(&self.0, None, ticks);
         let (world, schedule) = start("colony", Some(&self.0));
         run(world, &schedule, vec![], ticks)
     }
@@ -107,6 +109,12 @@ impl Scene {
     /// The scene played for `ticks` with only the systems `keep`, so that
     /// a test runs what it is about and nothing else (D-156).
     fn play_with(&self, ticks: u64, keep: &[&str]) -> World {
+        let colony = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../packages/games/colony/compositions/colony.ron"),
+        )
+        .unwrap();
+        record::record(&self.0, Some(&crate::only_systems(&colony, keep)), ticks);
         let (world, schedule) = start_with("colony", Some(&self.0), Some(keep));
         run(world, &schedule, vec![], ticks)
     }
@@ -119,6 +127,7 @@ impl Scene {
             Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../packages/{path}")),
         )
         .unwrap();
+        record::record(&self.0, Some(&edit(&text)), ticks);
         let data = data()
             .with("games/colony/data/world.ron", self.0.as_str())
             .with(path, edit(&text).as_str());
@@ -130,12 +139,14 @@ impl Scene {
     /// the world then, and whether it came to pass (D-156).
     fn play_until(&self, ticks: u64, done: impl Fn(&World) -> bool) -> (World, bool) {
         let (mut world, schedule) = start("colony", Some(&self.0));
-        for _ in 0..ticks {
+        for played in 0..ticks {
             if done(&world) {
+                record::record(&self.0, None, played);
                 return (world, true);
             }
             world = run(world, &schedule, vec![], 1);
         }
+        record::record(&self.0, None, ticks);
         let reached = done(&world);
         (world, reached)
     }

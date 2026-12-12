@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 antwika-composition.workspace = true
 antwika-engine.workspace = true
+antwika-ports.workspace = true
 antwika-host-static.workspace = true
 antwika-runtime.workspace = true
 antwika-shell.workspace = true
@@ -32,12 +33,14 @@ game-defense.workspace = true
 game-sudoku.workspace = true
 logic-gates-nand.workspace = true
 logic-gates-segment-display.workspace = true
+ron.workspace = true
+serde.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 console_error_panic_hook = "0.1"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["Location", "Performance", "Window", "console"] }
+web-sys = { version = "0.3", features = ["Document", "Location", "Performance", "Response", "Window", "console"] }
 wgpu = { workspace = true, features = ["webgl"] }
 winit.workspace = true
 

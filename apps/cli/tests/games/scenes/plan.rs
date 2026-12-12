@@ -284,9 +284,11 @@ fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
     // An architect and a mason, eight blocks in the mason's store (D-153).
     let scene = Scene::new("plan-well").work_stack("blocks", "stone-block", 8, "workshop-2");
     let pools = |scene: &Scene| values(&scene.play(1500), "Pool").len();
-    // A: the pool low: a well is marked and built, a second pool.
+    // A: the pool low: a well is marked and built, a second pool; and,
+    // the blocks carried two-handed, sooner (D-314), another while the
+    // water is still low, a third.
     let low = scene.clone().with("pool-0", "Water", "amount", "Int(100)");
-    assert_eq!(pools(&low), 2);
+    assert_eq!(pools(&low), 3);
     // B: the pool full: none.
     assert_eq!(pools(&scene), 1);
 }

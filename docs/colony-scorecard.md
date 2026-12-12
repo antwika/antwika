@@ -3140,3 +3140,36 @@ pools on levels 0 to 2. Nothing changed; no run scored.
    while water is low.
 3. Decor down: why the hauler sets it down on the way.
 4. The coffer down, as a larger piece of work (iterations 70, 71).
+
+### Iteration 80: a body carries with both hands
+
+The owner chose (2026-12-12) that dwarves use both hands to carry, that
+some things need two hands to hold, and that the pick is two-handed.
+This first part: a body's free hands lend their grip to what another of
+its hands holds, takes or bears, two hands of four kilograms gripping
+eight; a dwarf weighs loads by its free hands' grip; a hauler needs help
+only for what its own hands lack (D-314). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter80`
+(834 seconds).
+
+| | iteration 78 | iteration 80 |
+|---|---|---|
+| alive, dead | 9, 0 | 8, 0 |
+| mean mood, lowest | 574, -197 | 705, 251 |
+| tiles mined, deepest | 913, 8 | 763, 12 |
+| rooms, homes | 8, 8 | 7, 7 |
+| kinds made | 72 | 62 |
+| thefts, convictions | 13, 5 | 36, 11 |
+| the living carrying a pick | 5 | 6 |
+
+- **Check:** passed. About 50 minutes.
+
+**Next:**
+
+1. Thefts up to 36, few convicted: with two hands, what a thief can
+   lift; who steals what.
+2. Things that need two hands to hold: a `hands` field in `kinds.ron`,
+   the rule in `grasp`, the other hand emptied first; the two-handed
+   pick (the owner's choice).
+3. Kinds made down from 72 to 62: the run's split, or the hauls.
+4. The coffer down; decor down (iterations 70, 71, 76, 77).

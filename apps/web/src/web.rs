@@ -54,8 +54,54 @@ fn run() -> Result<(), String> {
     let hash = web_sys::window()
         .and_then(|window| window.location().hash().ok())
         .unwrap_or_default();
+    // A scene test played back (D-316): its recording fetched beside
+    // the page, then played as the colony.
+    if let Some(name) = hash.strip_prefix("#scene=") {
+        let url = format!("scenes/{name}.ron");
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Err(error) = play_scene(&url).await {
+                log(&error);
+            }
+        });
+        return Ok(());
+    }
     let session = crate::session(crate::composition(&hash))?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
+    launch(session, assets)
+}
+
+/// The text at `url`, beside the page.
+async fn fetch_text(url: &str) -> Result<String, String> {
+    use wasm_bindgen_futures::JsFuture;
+    let window = web_sys::window().ok_or("no window")?;
+    let response: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
+        .await
+        .map_err(|error| format!("{url}: {error:?}"))?
+        .dyn_into()
+        .map_err(|_| format!("{url}: no response"))?;
+    if !response.ok() {
+        return Err(format!("{url}: {}", response.status()));
+    }
+    let text = JsFuture::from(response.text().map_err(|error| format!("{error:?}"))?)
+        .await
+        .map_err(|error| format!("{url}: {error:?}"))?;
+    text.as_string().ok_or_else(|| format!("{url}: no text"))
+}
+
+/// Plays the recording at `url`, the page titled by its test.
+async fn play_scene(url: &str) -> Result<(), String> {
+    let recording = crate::scene::Recording::read(&fetch_text(url).await?)?;
+    if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+        document.set_title(&format!("{} (play {})", recording.test, recording.play));
+    }
+    let session = recording.session(crate::data())?;
+    let files = recording.files(crate::data())?;
+    let assets = load_assets(session.manifest().appearance.as_deref(), &files)?;
+    launch(session, assets)
+}
+
+/// Runs `session` in the page, drawn with `assets`.
+fn launch(session: antwika_shell::Session, assets: Assets) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
     event_loop.spawn_app(App {
         controls: Controls::new(session),
