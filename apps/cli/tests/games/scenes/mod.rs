@@ -142,15 +142,26 @@ impl Scene {
 }
 
 impl Scene {
-    /// The scene with `count` doors lying in the rock of its top row, a
-    /// room begun for each of so many grown dwarves (D-191), so that the
-    /// plan, not short of rooms, digs and builds none (D-192).
+    /// The scene with `count` rooms begun in the rock north of the hall,
+    /// out of the dwarves' reach: each a door, and the room three by three
+    /// beyond it marked to dig, closed round by rock (D-191, D-309), so
+    /// that the plan, not short of rooms, digs and builds none (D-192).
     fn housed(self, count: i32) -> Self {
-        (0..count).fold(self, |scene, at| {
+        (0..count).fold(self, |scene, at| scene.room_begun(at * 6 + 4, at))
+    }
+
+    /// The scene with a room begun in the rock, its door at `(x, 5)` and
+    /// the room above it, rows 2 to 4, marked to dig.
+    fn room_begun(self, x: i32, at: i32) -> Self {
+        let scene = self.work_add(&format!(
+            r#"(id: "door-{at}", at: ({x}, 5), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Door": {{}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("stone-door")
+        ));
+        (0..9).fold(scene, |scene, tile| {
             scene.work_add(&format!(
-                r#"(id: "door-{at}", at: ({}, 1), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Door": {{}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
-                at * 2 + 1,
-                kind_number("stone-door")
+                r#"(id: "door-{at}-dig-{tile}", at: ({}, {}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#,
+                x - 1 + tile % 3,
+                2 + tile / 3
             ))
         })
     }

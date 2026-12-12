@@ -204,9 +204,11 @@ fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
     // A: three blocks, a workshop's worth: the hearth, built once.
     // (The anvil, which the hall lacks, before the hearth, D-297.)
     assert_eq!(built(3), vec![1, 2, 6]);
-    // B: six: the two build the hearth and the still side by side.
-    // B: six: the two build the forge and the anvil side by side.
-    assert_eq!(built(6), vec![0, 1, 2, 6]);
+    // B: seven, the forge's four and the anvil's three: the two build
+    // them side by side. (Six were once enough, a block coming from a
+    // room the plan dug for stone with nothing else marked; the doors it
+    // is housed by have their rock marked to dig since, D-309.)
+    assert_eq!(built(7), vec![0, 1, 2, 6]);
 }
 
 #[test]

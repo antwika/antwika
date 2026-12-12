@@ -1428,6 +1428,27 @@ impl Survey {
         if let Some(marks) = self.supply() {
             return Step::Marks(marks);
         }
+        // A workshop waiting for a bay, new or following the dwarves down,
+        // has the room for it dug before another corridor to ore: the
+        // corridors, marked whenever little was, kept as much marked as
+        // ever, and the room waited for ever (D-306).
+        let only_room = |marks: Vec<(u32, u32, Spot)>| {
+            marks
+                .iter()
+                .all(|&(kind, _, _)| kind == DIG_MARK)
+                .then_some(marks)
+        };
+        if let Some(marks) = (self.to_dig < DIG_LOW)
+            .then(|| {
+                self.to_build
+                    .and_then(site)
+                    .and_then(only_room)
+                    .or_else(|| self.expand().and_then(only_room))
+            })
+            .flatten()
+        {
+            return Step::Marks(marks);
+        }
         // Ore first (D-151): a corridor to the nearest, along a level the
         // colony reaches, while little is marked to dig.
         if let Some(marks) = (self.to_dig < DIG_LOW)
@@ -1876,10 +1897,43 @@ impl CpuKernel for Planner {
             let rooms: Vec<Room> = entries(reading.room)
                 .map(|(_, words)| Room::read(words))
                 .collect();
-            // A door built is a room, or one being dug or walled (D-191).
+            // A door built is a room, or one being dug or walled (D-191):
+            // on a side of it, a room three by three of floor or rock
+            // marked to dig, closed round by rock, walls or walls marked,
+            // but for the door. A door whose room was dug through since,
+            // its walls gone, is none: counted, it kept the plan from
+            // digging the rooms the homeless lacked (D-309).
+            let room_doors: BTreeSet<u32> = rooms.iter().map(|room| room.door.slot).collect();
+            let marked_as = |kind: u32, at: Spot| {
+                kept.iter()
+                    .any(|&&(_, mark, there)| mark.kind == kind && there == at)
+            };
+            let building = |door: Spot| {
+                INTO.iter().any(|&into| {
+                    let middle = room_middle(door, into);
+                    let inside =
+                        square(middle, 1).all(|at| !rock.contains(&at) || marked_as(DIG_MARK, at));
+                    let closed = square(middle, 2)
+                        .filter(|&at| at != door && !square(middle, 1).any(|inner| inner == at))
+                        .all(|at| {
+                            (rock.contains(&at) && !marked_as(DIG_MARK, at))
+                                || walls.contains(&at)
+                                || marked_as(WALL_MARK, at)
+                        });
+                    inside && closed
+                })
+            };
+            let doors_begun = reading
+                .door
+                .slots
+                .iter()
+                .filter(|slot| !room_doors.contains(slot))
+                .filter_map(|&slot| place_of(slot))
+                .filter(|&at| building(at))
+                .count();
             let short_of_rooms = rooms
                 .len()
-                .max(doors.len())
+                .saturating_add(doors_begun)
                 .saturating_add(count(DOOR_MARK))
                 < grown;
             let to_build = mint.filter(|_| broke).or_else(|| {
@@ -2932,6 +2986,43 @@ mod tests {
             (3, 4),
         ];
         assert_eq!(survey(&HALL, &[]).next(), digs(&room));
+    }
+
+    #[test]
+    fn a_room_for_a_workshops_bay_below_is_dug_before_another_corridor_to_ore() {
+        // D-306: ore two tiles below the hall, so a corridor is wanted;
+        // the hearth used, the dwarves walking below in a narrow way with
+        // no bay free: the room for one is dug below first. Before, the
+        // corridor came first, and kept enough marked that the room never
+        // was.
+        let mut plan = survey(&HALL, &[(3, 3), (4, 3)]);
+        plan.rock.extend(
+            (0..7)
+                .flat_map(|y| (0..9).map(move |x| (x, y, 1)))
+                .filter(|&(x, y, _)| !((y == 3 && (2..=6).contains(&x)) || (x == 2 && y < 3))),
+        );
+        // A stair down from the hall to a way joining the narrow one.
+        plan.stairs.insert((2, 1, 0));
+        plan.shops = vec![(HEARTH, (2, 2, 0)), (DRAFTING_TABLE, (1, 1, 0))];
+        plan.site_blocks = BTreeMap::from([(HEARTH, 4), (DRAFTING_TABLE, 4)]);
+        plan.spare = 4;
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = vec![((4, 3, 1), tread(100)), ((2, 2, 0), tread(10))];
+        let Step::Marks(marks) = plan.next() else {
+            panic!("marks")
+        };
+        assert!(
+            marks
+                .iter()
+                .all(|&(kind, _, (_, _, z))| kind == DIG_MARK && z == 1),
+            "{marks:?}"
+        );
+        // With enough marked, neither.
+        plan.to_dig = DIG_LOW;
+        assert_eq!(plan.next(), REST);
     }
 
     #[test]

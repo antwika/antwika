@@ -48,9 +48,11 @@ fn a_dwarf_with_no_home_rents_a_room_its_wage_pays_for_or_buys_one() {
     let scene = Scene::new("home").home_at_work("dwarf-0");
     let world = scene.play_with(1801, &["society"]);
     let door = scene.slot("door-0");
-    // Its room, worth nine, a quarter of that a day: two.
+    // It rents the room, worth nine, at the rent the colony voted at the
+    // start, before any room was known: the homeless, with no room to
+    // price, would have it nothing (D-310).
     let lease = value(&world, "Lease", door).unwrap();
-    assert_eq!((lease[0], lease[2]), (scene.slot("dwarf-0"), 2));
+    assert_eq!((lease[0], lease[2]), (scene.slot("dwarf-0"), 0));
     assert!(value(&world, "Owner", door).is_none(), "the colony's");
     // With fifty coins in the coffer, it is paid enough to buy it.
     let rich = scene.with("treasure", "Stack", "count", "Int(50)");
@@ -81,18 +83,19 @@ fn a_dwarf_sleeps_in_no_bed_in_a_room_another_lives_in() {
 }
 
 #[test]
-fn a_tenant_that_cannot_pay_its_rent_is_put_out_for_one_that_can() {
-    // The second rents the room, and has nothing; the first works.
+fn a_tenant_of_the_colonys_pays_what_the_colony_asks_now_not_what_it_was_let_at() {
+    // The second rents the colony's room, let at two, and has nothing.
+    // The colony asks its rent each payday (D-169, D-313): voted at the
+    // start, with no room known, nothing; so the second pays nothing and
+    // stays. Before, it owed the two it was let at, was put out, and the
+    // first, who works, took the room. A landlord's tenant that cannot
+    // pay is put out still (`society::housing`'s tests).
     let scene = Scene::new("home")
         .home_at_work("dwarf-0")
         .home_let("dwarf-1", 2);
     let world = scene.play_with(1801, &["society"]);
     let lease = value(&world, "Lease", scene.slot("door-0")).unwrap();
-    assert_eq!(lease[0], scene.slot("dwarf-0"));
-    // With nobody earning to rent it after, it stands empty.
-    let idle = Scene::new("home").home_let("dwarf-1", 2);
-    let world = idle.play_with(1801, &["society"]);
-    assert!(value(&world, "Lease", idle.slot("door-0")).is_none());
+    assert_eq!((lease[0], lease[2]), (scene.slot("dwarf-1"), 0));
 }
 
 #[test]
@@ -131,4 +134,21 @@ fn a_dwarf_buys_the_chest_in_its_home_before_another() {
         value(&world, "Attached", scene.slot("goblet")).unwrap()[0],
         scene.slot("home-chest")
     );
+}
+
+#[test]
+fn the_homeless_would_have_the_rent_what_their_wage_pays_of_the_cheapest_empty_room() {
+    // The room, worth nine, known from the start, and both dwarves, with
+    // no home, paid two at the last payday: each would have the rent two
+    // ninths of a room's worth, what two pays of it (D-310).
+    let paid = |scene: Scene, dwarf: &str| {
+        let line = scene.line(dwarf).to_string();
+        let changed = line.replacen(r#""Account": {"#, r#""Account": {"earned": Int(2), "#, 1);
+        Scene(scene.0.replacen(&line, &changed, 1))
+    };
+    let scene = paid(paid(Scene::new("home"), "dwarf-0"), "dwarf-1").work_add(
+        r#"(id: "room-0", components: {"Room": {"door": Signal(Entity("door-0")), "z": Int(0), "x0": Int(16), "y0": Int(14), "x1": Int(18), "y1": Int(16), "tiles": Int(9), "worth": Int(9)}}),"#,
+    );
+    let world = scene.play_with(1, &["society"]);
+    assert_eq!(values(&world, "Polity")[0].1[2], 222);
 }

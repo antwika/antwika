@@ -216,3 +216,40 @@ fn a_dwarf_seen_leaves_what_it_would_pay_more_for_caught() {
     assert_ne!(link[0], seen.slot("backpack-0"));
     assert_eq!(justice(&world).0, 10);
 }
+
+#[test]
+fn the_pick_a_dwarf_digs_with_taken_up_again_is_not_stolen_again() {
+    // The first's hand took the second's goblet up off the floor: a
+    // theft; but not if it is the tool the first digs with, stolen once
+    // and set down to eat, taken up again each time (D-307).
+    let thefts = |tool: &str| {
+        let scene = Scene::new("theft")
+            .theft_goblet((16, 12))
+            .with("dwarf-0", "Mind", "tool", tool)
+            .theft_taken("None");
+        justice(&scene.play_with(1, &["society"])).0
+    };
+    assert_eq!(thefts(r#"Signal(Entity("pick-0"))"#), 1);
+    assert_eq!(thefts(r#"Signal(Entity("goblet"))"#), 0);
+}
+
+#[test]
+fn a_pick_another_now_owns_is_no_longer_a_dwarfs_tool() {
+    // The first holds its own pick, but its tool is the second's, which
+    // it remembers as its own: passed on since, say. It takes the one in
+    // its hand for its tool (D-308). Before, it kept the other's, out of
+    // its reach, and made do with none.
+    let scene = Scene::new("theft")
+        .with("dwarf-0", "Mind", "tool", r#"Signal(Entity("pick-1"))"#)
+        .with(
+            "dwarf-1-knows-pick-1",
+            "Recall",
+            "who",
+            r#"Signal(Entity("dwarf-0"))"#,
+        );
+    let world = scene.play_with(2, &["tasks", "think"]);
+    let mind = value(&world, "Mind", scene.slot("dwarf-0")).unwrap();
+    // Its tool's slot: the Mind's eighth word, the task, working, paid,
+    // price, aid (two words) and make before it.
+    assert_eq!(mind[7], scene.slot("pick-0"));
+}

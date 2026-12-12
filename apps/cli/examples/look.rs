@@ -1026,6 +1026,32 @@ fn tile(look: &Look, args: &[&str]) -> String {
     out
 }
 
+/// Each workshop: what it is and where it stands, by level, deepest
+/// first.
+fn workshops(look: &Look) -> String {
+    let mut found: Vec<(i32, String)> = look
+        .column("Workshop")
+        .iter()
+        .map(|&(slot, ref w)| {
+            let name = Words::of(&look.words.workshops, w[0]);
+            let at = look
+                .tile(slot)
+                .map_or("nowhere".to_string(), |(x, y, z)| format!("{x},{y} L{z}"));
+            (
+                look.tile(slot).map_or(-1, |(_, _, z)| z),
+                format!("  {name} at {at}\n"),
+            )
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let lines: String = found.into_iter().map(|(_, line)| line).collect();
+    if lines.is_empty() {
+        "  none\n".to_string()
+    } else {
+        lines
+    }
+}
+
 fn rooms(look: &Look) -> String {
     let mut out = String::new();
     for (door, z, (x0, y0, x1, y1), tiles, worth, owner, tenant, rent) in look.rooms() {
@@ -1996,6 +2022,7 @@ fn main() {
                     "heat" => heat(&look, args),
                     "tile" => tile(&look, args),
                     "rooms" => rooms(&look),
+                    "workshops" => workshops(&look),
                     "colony" => colony(&look),
                     "crimes" => crimes(&look),
                     "score" => score(&look, deepest, founders, &mends, &slips, &stocks),
