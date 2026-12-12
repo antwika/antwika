@@ -11,14 +11,35 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 
 #[derive(Deserialize)]
-struct Topics {
-    topics: Vec<Topic>,
+pub(super) struct Topics {
+    pub(super) topics: Vec<Topic>,
+    /// What the settings page is drawn by (D-315).
+    pub(super) settings: String,
+    /// What each role that works at no workshop is drawn by.
+    roles: Vec<RoleTile>,
+}
+
+#[derive(Deserialize)]
+struct RoleTile {
+    role: String,
+    tile: String,
+}
+
+impl Topics {
+    pub(super) fn role_tiles(&self) -> BTreeMap<String, String> {
+        self.roles
+            .iter()
+            .map(|role| (role.role.clone(), role.tile.clone()))
+            .collect()
+    }
 }
 
 /// What a topic is about.
 #[derive(Deserialize)]
 pub(super) struct Topic {
     pub(super) name: String,
+    /// The thing or workshop it is drawn by (D-315).
+    pub(super) tile: String,
     pub(super) title: String,
     pub(super) systems: Vec<String>,
     pub(super) schemas: Vec<String>,
@@ -26,9 +47,10 @@ pub(super) struct Topic {
     roles: Vec<String>,
 }
 
-/// The topics of `text`.
-pub(super) fn read(text: &str) -> Result<Vec<Topic>, String> {
-    Ok(parse::<Topics>(text, "wiki/topics.ron")?.topics)
+/// The topics of `text`, and what the pages with nothing of their own
+/// are drawn by.
+pub(super) fn read(text: &str) -> Result<Topics, String> {
+    parse::<Topics>(text, "wiki/topics.ron")
 }
 
 /// The description of each component, from the comment its schema opens
@@ -117,7 +139,12 @@ impl Wiki {
             .map(|name| note(name))
             .find(|note| !note.is_empty())
             .unwrap_or_default();
-        let mut body = self.head("", &topic.title, "How the colony works", lead);
+        let mut body = self.head(
+            self.drawn(&topic.tile),
+            &topic.title,
+            "How the colony works",
+            lead,
+        );
         let item = |link: String, note: &str| match note {
             "" => format!("<li>{link}</li>"),
             _ => format!("<li>{link}: {}</li>", prose(note)),
@@ -196,7 +223,7 @@ impl Wiki {
                 let search = format!("{} {}", topic.systems.join(" "), topic.schemas.join(" "));
                 self.card(
                     &format!("topic-{}.html", topic.name),
-                    "",
+                    self.drawn(&topic.tile),
                     &topic.title,
                     &search,
                 )
@@ -212,10 +239,11 @@ mod tests {
     #[test]
     fn topics_are_read_and_name_their_anchors() {
         let topics = read(
-            r#"(topics: [(name: "a", title: "A", systems: ["s"], schemas: [], tasks: [], roles: [])])"#,
+            r#"(topics: [(name: "a", tile: "t", title: "A", systems: ["s"], schemas: [], tasks: [], roles: [])], settings: "u", roles: [(role: "r", tile: "v")])"#,
         )
         .unwrap();
-        assert_eq!(topics[0].systems, ["s"]);
+        assert_eq!(topics.topics[0].systems, ["s"]);
+        assert_eq!(topics.role_tiles()["r"], "v");
         assert!(read("(").err().unwrap().starts_with("wiki/topics.ron"));
         assert_eq!(anchor("buy a meal"), "rule-buy-a-meal");
         let notes = schema_notes(&[(

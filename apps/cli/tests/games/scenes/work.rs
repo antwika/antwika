@@ -253,14 +253,15 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     // B: twenty blocks stored, as many as it keeps: it dresses no more,
     // and the stones it digs are hauled into the store (D-128): 16 of
     // them by now, since a need past hardship breaks a haul (D-204) and
-    // it drinks sooner, where before it hauled 15.
+    // it drinks sooner, where before it hauled 15; 18 since its other hand
+    // lends its grip and it carries more at a time (D-314).
     assert_eq!(
         dressed(
             &scene
                 .clone()
                 .work_stack("blocks", "stone-block", 20, "workshop-2")
         ),
-        (20, 16)
+        (20, 18)
     );
 }
 
@@ -279,8 +280,9 @@ fn a_dwarf_carrying_more_than_leaves_it_room_for_its_pick_unloads_its_pack() {
     // A: two: it keeps them.
     assert_eq!(packed(2), (2, 0));
     // B: six, twelve kilograms: with its coins, pick, pack and skin it
-    // has less room left than a pick weighs, so it puts two down.
-    assert_eq!(packed(6), (4, 2));
+    // has less room left than a pick weighs, so it puts some down: four,
+    // the most its hand grips, its other hand lending its grip (D-314).
+    assert_eq!(packed(6), (2, 4));
 }
 
 #[test]
@@ -685,14 +687,15 @@ fn nobody_goes_down_for_a_load_where_no_stair_leads() {
 fn a_dwarf_never_drops_its_coins_to_lighten_its_pack() {
     // A dwarf with ten coins and six stones in its pack, the coins the
     // first it would reach for: too heavy to bear its pick, it puts
-    // stones down, never its coins (D-175).
+    // stones down, never its coins (D-175): four, its two hands' grip
+    // (D-314).
     let scene = Scene::new("work-ore")
         .without("coin-0")
         .work_stack("stones", "stone", 6, "backpack-0")
         .work_stack("coins", "coin", 10, "backpack-0");
     let world = scene.play(60);
     assert_eq!(work_count(&world, "coin"), (10, 0), "its coins in its pack");
-    assert_eq!(work_count(&world, "stone").1, 2, "two stones put down");
+    assert_eq!(work_count(&world, "stone").1, 4, "four stones put down");
 }
 
 #[test]
@@ -1703,11 +1706,20 @@ fn by_the_bench(kind: &str, dig: &[(i32, i32)]) -> Scene {
 #[test]
 fn a_dwarf_alone_goes_to_haul_no_load_too_heavy_for_its_hand() {
     // The bench takes logs and stalks. A stalk weighs six kilograms and a
-    // hand grips four (D-107): the miner, alone, does not set out for it
-    // (D-252, D-265). Before, a hauler stood over it with empty hands till
-    // a need drew it off.
-    let hauls = |kind: &str| {
+    // hand grips four (D-107): the miner, its other hand free to lend its
+    // grip, sets out for it (D-314); with a stone in that hand, alone, it
+    // does not (D-252, D-265). Before, a hauler stood over it with empty
+    // hands till a need drew it off.
+    let hauls = |kind: &str, busy: bool| {
         let scene = by_the_bench(kind, &[]);
+        let scene = if busy {
+            scene.work_add(&format!(
+                r#"(id: "busy", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("dwarf-0-hand-0")), "how": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                kind_number("stone")
+            ))
+        } else {
+            scene
+        };
         let load = scene.slot("load");
         let (_, sets_out) = scene.play_until(120, |world| {
             values(world, "Errand")
@@ -1716,31 +1728,53 @@ fn a_dwarf_alone_goes_to_haul_no_load_too_heavy_for_its_hand() {
         });
         sets_out
     };
-    assert!(hauls("log"), "a log");
-    assert!(!hauls("fungus-stalk"), "a stalk");
+    assert!(hauls("log", false), "a log");
+    assert!(hauls("fungus-stalk", false), "a stalk, with both hands");
+    assert!(!hauls("fungus-stalk", true), "a stalk, a hand full");
 }
 
 #[test]
 fn two_dwarves_carry_together_a_load_too_heavy_for_one() {
-    // A stalk, six kilograms, lies by the carpenter's bench, which takes
-    // it; each hand grips four. One sets out to haul it and the other
-    // helps carry it, bearing it beside it, into the bench's store
-    // (D-265). Without the help, it lies where it is.
+    // A stalk, six kilograms, lies by the carpenter's bench, and the
+    // mason is sent to carry it into the bench's store; each hand grips
+    // four, and the mason's other hand holds a stone, so lends nothing
+    // (D-314). The smith helps carry it, bearing it beside it (D-265).
+    // Without the help, it lies where it is.
     let scene = Scene::new("carry-pair")
         .work_belt("belt-a", "dwarf-0")
         .work_belt("belt-b", "dwarf-1")
         .work_add(&format!(
             r#"(id: "load", at: (18, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
             kind_number("fungus-stalk")
+        ))
+        .work_add(&format!(
+            r#"(id: "busy", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("dwarf-0-hand-0")), "how": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("stone")
         ));
     let scene = Scene(
         scene
             .0
             .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
     );
+    let line = scene.line("dwarf-0").to_string();
+    let sent = line
+        .replacen(
+            r#""Errand": {}"#,
+            r#""Errand": {"step": Int(1), "item": Signal(Entity("load")), "into": Signal(Entity("workshop-12"))}"#,
+            1,
+        )
+        .replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", "haul")),
+            1,
+        );
+    let scene = Scene(scene.0.replacen(&line, &sent, 1));
     let (load, bench) = (scene.slot("load"), scene.slot("workshop-12"));
+    // Stored, and the smith, its hauler hauling no more, helps no more.
+    let smith = scene.slot("dwarf-1");
     let (_, stored) = scene.play_until(1800, |world| {
         value(world, "Attached", load).is_some_and(|link| link[0] == bench)
+            && value(world, "Mind", smith).is_some_and(|mind| mind[0] != word("tasks", "help"))
     });
     assert!(stored);
 }
@@ -1795,6 +1829,12 @@ fn of_two_come_to_help_one_hauler_the_nearer_stays_and_the_load_is_carried() {
         .work_belt("belt-c", "dwarf-2")
         .with("dwarf-1", "Temper", "care", "Int(700)")
         .with("dwarf-2", "Temper", "care", "Int(700)")
+        // A stone in the mason's other hand, which so lends no grip
+        // (D-314): the stalk needs one more hand.
+        .work_add(&format!(
+            r#"(id: "busy", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("dwarf-0-hand-0")), "how": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("stone")
+        ))
         .work_add(&format!(
             r#"(id: "load", at: (18, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
             kind_number("fungus-stalk")
@@ -1830,16 +1870,41 @@ fn of_two_come_to_help_one_hauler_the_nearer_stays_and_the_load_is_carried() {
 }
 
 #[test]
+fn a_helper_whose_hauler_hauls_no_more_stops_helping() {
+    // The smith helps carry for the mason, who hauls nothing: it is done
+    // helping, the tick it looks (D-265).
+    let scene = Scene::new("carry-pair");
+    let line = scene.line("dwarf-1").to_string();
+    let helping = line.replacen(
+        r#""Mind": {"aid": Signal(None)"#,
+        &format!(
+            r#""Mind": {{"task": Int({}), "aid": Signal(Entity("dwarf-0"))"#,
+            word("tasks", "help")
+        ),
+        1,
+    );
+    assert_ne!(helping, line, "the smith set to help");
+    let scene = Scene(scene.0.replacen(&line, &helping, 1));
+    let world = scene.play_with(1, &["tasks"]);
+    let mind = value(&world, "Mind", scene.slot("dwarf-1")).unwrap();
+    assert_ne!(mind[0], word("tasks", "help"));
+}
+
+#[test]
 fn a_dwarf_a_level_away_comes_up_the_stair_to_help_carry() {
-    // As above, the mason already sent for the stalk, but the smith on
-    // the level below, a stair between: it comes up to help carry it
-    // (D-265), the way by the stair.
+    // As above, the mason already sent for the stalk, a stone in its other
+    // hand, but the smith on the level below, a stair between: it comes up
+    // to help carry it (D-265), the way by the stair.
     let scene = Scene::new("carry-pair")
         .work_belt("belt-a", "dwarf-0")
         .work_belt("belt-b", "dwarf-1")
         .work_level(0, 1, true)
         .work_stair((17, 12))
         .work_on_level("dwarf-1", 1)
+        .work_add(&format!(
+            r#"(id: "busy", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("dwarf-0-hand-0")), "how": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("stone")
+        ))
         .work_add(&format!(
             r#"(id: "load", at: (18, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
             kind_number("fungus-stalk")

@@ -7431,6 +7431,90 @@ simulated.
   (A/B: it pays nothing). `scenes::home`'s tenant let at two and with
   nothing now pays what the colony asks, nothing at the start, and stays.
 
+### D-314 A body carries with both hands
+
+- **Date:** 2026-12-12
+- **Decision:** Each hand of a body that works and holds, takes and
+  bears nothing lends its grip to what another hand of that body holds,
+  takes or bears (`grasp`), as a helper's bearing hand does (D-265): two
+  hands of four kilograms grip eight. A dwarf weighs a load by its
+  working hand's grip and that of each other hand holding nothing
+  (D-252); whether a hauler needs help, and how many, by what its own
+  hands lack: those holding nothing, the load, or a tool it would hang
+  from its belt first. Carrying together stays for what one body's hands
+  cannot grip; the hauler's body still bears it all.
+- **Why:** The owner chose (2026-12-12) that dwarves use both hands to
+  carry and move things, replacing in part its choice of 2026-12-09
+  that a load one hand cannot grip is carried only together.
+- **Consequence:** `grasp::tests::a_body_carries_with_both_hands_what_one_cannot_grip`
+  (A/B: one hand). A fungus-stalk, six kilograms, is carried alone by a
+  dwarf with a hand free; the carry-together scenes give the hauler's
+  other hand a stone to hold. A hand now takes more of a stack at once:
+  a dwarf lightening its pack puts down four stones, not two, a mason's
+  blocks come sooner, and a hauler moves more stones a trip. Things
+  that need two hands to hold, and the two-handed pick, are the next
+  step.
+
+### D-315 Every page of the wiki has a picture, and a home page
+
+- **Date:** 2026-12-12
+- **Decision:**
+  - **Pictures.** A workshop's picture of three by three cells,
+    `forge.0` to `forge.8` (D-292), is drawn as one, its cells in a grid
+    the size of a sprite; felling, the trees themselves, by its first
+    tool, the axe. A role is drawn by its first workshop, and one that
+    works at none, the miner, the trader and the manager, by what
+    `data/wiki/topics.ron` names for it; each topic and the settings by
+    the thing or workshop the topics name. A test fails on any page or
+    card of the wiki without a picture.
+  - **No telling twice.** A workshop's tables of what is made and taken
+    apart there leave out where and by whom, which its head says; a
+    role's leave out by whom.
+  - **A home page.** `index.html` is a home page: where to start (how a
+    dwarf decides, the rock, the settings, the catalogue), the topics,
+    and things picked from the data by rules: the finest things by what
+    they fetch, the longest in the making by steps of work, what the
+    deepest rock leaves, the workshops with the most recipes, and the
+    creatures. The catalogue, with its search, is `catalogue.html`.
+- **Why:** The owner asked that every thing in the wiki have a picture,
+  as the workshops, roles, topics and settings had none since the
+  workshops were drawn three by three, and for a home page of links to
+  what is interesting in the wiki.
+- **Consequence:** `wiki::tests::every_page_and_card_has_a_picture` and
+  `wiki::tests::the_home_page_links_to_where_to_start_and_things_picked_by_rules`.
+  The home page's picks follow the data: a new dearest thing, a deeper
+  stratum or a busier workshop shows there by itself.
+
+### D-316 The scene tests, recorded, played back in the web app and listed in the wiki
+
+- **Date:** 2026-12-12
+- **Decision:**
+  - **Recorded.** With `SCENE_RECORD` naming a folder, each scene a
+    scene test plays is written there, `scenes.MODULE.TEST.N.ron`, N
+    counting the test's plays: the scene of `data/scenes` it was made
+    from (by its first line), the lines its world and the colony's
+    composition differ from theirs by, as a Myers diff (`Keep`, `Drop`,
+    `Put`), and the ticks it ran. 420 plays, 2.4 MB.
+  - **Played back.** The web app, at `#scene=NAME`, fetches
+    `scenes/NAME.ron` beside it, puts its world and composition back
+    together over the built-in files, and plays the colony from it,
+    titled by the test; deterministic, it plays as the test did.
+  - **Listed.** The wiki's `scenes.html` lists each scene test by its
+    file, with the comment it opens with, and links to watch each of its
+    plays; `cargo xtask pages` records the scenes, builds the wiki
+    knowing them, and puts them in the site's `scenes/`.
+- **Why:** The owner asked that the scene tests be viewable, and linked
+  from the wiki, with free tools. The web app already draws the colony,
+  so a scene is a world it can be given; recording the scenes whole,
+  some with the whole catalogue, would have been near a hundred
+  megabytes.
+- **Consequence:** `scenes::record::tests::a_patch_is_the_fewest_lines_lost_and_gained`,
+  `scene::tests` in the web app (a recording plays its scene over the
+  built-in files), and `wiki::tests::the_scene_tests_are_listed_each_linked_to_its_plays`.
+  The player plays on past the test's ticks, at the colony's pace; it
+  does not stop at them. Previews, a picture or a short video of each,
+  are not made.
+
 ## Open questions
 
 - **The license** (D-33).

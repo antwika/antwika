@@ -2807,11 +2807,23 @@ fn mind<'a>(
                     links.load(item, &weigh)
                 }
             };
+            // Its working hand's grip, and that of each other hand it has
+            // that holds nothing, which lends it (D-314): a body carries
+            // with both hands what one cannot grip.
+            let grip_of = |hand: u32| hands.get(hand).map(|words| Hand::read(words).grip);
             let grip = worker
-                .and_then(|hand| hands.get(hand))
-                .map(|words| Hand::read(words).grip)
+                .and_then(grip_of)
                 .filter(|&grip| grip > 0)
-                .map_or(u64::MAX, u64::from);
+                .map_or(u64::MAX, |grip| {
+                    its_hands
+                        .iter()
+                        .copied()
+                        .filter(|&hand| Some(hand) != worker && links.held_by(hand).is_none())
+                        .filter_map(grip_of)
+                        .fold(u64::from(grip), |all, more| {
+                            all.saturating_add(u64::from(more))
+                        })
+                });
             let grips = |item: u32| heft(item) <= grip;
             let put_down = in_hand
                 .filter(|_| !(tool_in_hand && belt_room))
@@ -4893,11 +4905,31 @@ fn mind<'a>(
             // helping it than it needs, to help carry it, where it can
             // walk to it (D-265).
             let open_to_help = weighed.open && worker.is_some();
+            // What a hauler's own hands grip of its load: each that holds
+            // nothing, the load, or a tool it would hang from its belt
+            // first (D-314).
+            let hauler_grip = |hauler: u32, item: u32| {
+                hands_of(hauler)
+                    .into_iter()
+                    .filter(|&hand| {
+                        links
+                            .held_by(hand)
+                            .is_none_or(|held| held == item || is_tool(held))
+                    })
+                    .filter_map(|hand| {
+                        hands
+                            .get(hand)
+                            .map(|words| u64::from(Hand::read(words).grip))
+                    })
+                    .fold(0, u64::saturating_add)
+            };
             weighed.extend(
                 haulers
                     .iter()
                     .filter(|_| open_to_help)
-                    .filter(|&&(other, item)| other != slot && heft(item) > grip)
+                    .filter(|&&(other, item)| {
+                        other != slot && heft(item) > hauler_grip(other, item)
+                    })
                     // Not the load it hauls itself: two that set out for
                     // one would each help the other.
                     .filter(|&&(_, item)| !(dwarf.task == HAUL && errand.item.slot == item))
@@ -4910,7 +4942,10 @@ fn mind<'a>(
                         other < slot || !(dwarf.task == HAUL && heft(errand.item.slot) > grip)
                     })
                     .filter_map(|&(other, item)| {
-                        let needed = heft(item).div_ceil(grip.max(1)).saturating_sub(1);
+                        // As many as lend what its own hands lack (D-314).
+                        let needed = heft(item)
+                            .saturating_sub(hauler_grip(other, item))
+                            .div_ceil(grip.max(1));
                         let &(x, y) = others.get(&other)?;
                         let z = level_of(other);
                         // Those helping it before it: nearer it, or as

@@ -15,7 +15,9 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod home;
 mod how;
+mod scenes;
 mod topics;
 
 /// The texts the wiki is made of, as read from the colony's data folder.
@@ -40,6 +42,11 @@ pub struct Sources {
     pub schemas: Vec<(String, String)>,
     /// The overviews' topics, `wiki/topics.ron`.
     pub topics: String,
+    /// Each scene test file's name and its text (D-316).
+    pub scene_tests: Vec<(String, String)>,
+    /// The names of the scene tests' recordings, if known: each test
+    /// links to each of its plays, else to its first.
+    pub recordings: Option<Vec<String>>,
 }
 
 impl Sources {
@@ -72,6 +79,19 @@ impl Sources {
             schemas.push((name.clone(), read(&format!("schemas/{name}.ron"))?));
         }
         schemas.sort();
+        let tests_dir = dir.join("../../../../apps/cli/tests/games/scenes");
+        let listing = std::fs::read_dir(&tests_dir).map_err(|e| format!("scene tests: {e}"))?;
+        let mut scene_tests = Vec::new();
+        for path in listing.flatten().map(|entry| entry.path()) {
+            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned());
+            let name = name.unwrap_or_default();
+            if name == "mod" || name == "record" {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{name}: {e}"))?;
+            scene_tests.push((name, text));
+        }
+        scene_tests.sort();
         Ok(Sources {
             kinds,
             recipes: read("content/recipes.ron")?,
@@ -87,6 +107,8 @@ impl Sources {
             composition: read("../compositions/colony.ron")?,
             schemas,
             topics: read("wiki/topics.ron")?,
+            scene_tests,
+            recordings: None,
         })
     }
 }
@@ -106,9 +128,11 @@ pub fn generate(sources: &Sources) -> Result<Site, String> {
             "style.css".to_string(),
             STYLE.replace("ATLAS", &wiki.atlas.image),
         ),
-        ("index.html".to_string(), wiki.index()),
+        ("index.html".to_string(), wiki.home()),
+        ("catalogue.html".to_string(), wiki.index()),
         ("rock.html".to_string(), wiki.rock()),
         ("settings.html".to_string(), wiki.settings()?),
+        ("scenes.html".to_string(), wiki.scenes()),
     ];
     for mind in &wiki.minds {
         files.push((format!("mind-{}.html", mind.species), wiki.mind(mind)));
@@ -305,20 +329,41 @@ impl Atlas {
         }
     }
 
-    /// The tile `tile`, `scale` times its size; an empty square if the
-    /// atlas has no such tile.
+    /// The tile `tile`, `scale` times its size; a picture of three by
+    /// three cells, `tile.0` to `tile.8`, as a workshop's is (D-315), in
+    /// the same square; an empty square if the atlas has neither.
     fn sprite(&self, tile: &str, scale: u32) -> String {
         let side = self.size * scale;
-        let Some(&cell) = self.cells.get(tile) else {
-            return format!(
-                r#"<span class="sprite none" style="width:{side}px;height:{side}px"></span>"#
+        let cell_of = |side: f64, cell: u32| {
+            let (x, y) = (
+                f64::from(cell % self.columns) * side,
+                f64::from(cell / self.columns) * side,
             );
+            let width = f64::from(self.columns) * side;
+            format!(
+                r#"<span class="sprite" style="width:{side:.2}px;height:{side:.2}px;background-size:{width:.2}px auto;background-position:-{x:.2}px -{y:.2}px"></span>"#
+            )
         };
-        let (x, y) = (cell % self.columns * side, cell / self.columns * side);
-        let width = self.columns * side;
-        format!(
-            r#"<span class="sprite" style="width:{side}px;height:{side}px;background-size:{width}px auto;background-position:-{x}px -{y}px"></span>"#
-        )
+        if let Some(&cell) = self.cells.get(tile) {
+            return cell_of(f64::from(side), cell);
+        }
+        let parts: Option<Vec<u32>> = (0..9)
+            .map(|part| self.cells.get(&format!("{tile}.{part}")).copied())
+            .collect();
+        match parts {
+            Some(parts) => {
+                let cells: String = parts
+                    .into_iter()
+                    .map(|cell| cell_of(f64::from(side) / 3.0, cell))
+                    .collect();
+                format!(
+                    r#"<span class="sprite group" style="width:{side}px;height:{side}px">{cells}</span>"#
+                )
+            }
+            None => format!(
+                r#"<span class="sprite none" style="width:{side}px;height:{side}px"></span>"#
+            ),
+        }
     }
 }
 
@@ -337,6 +382,12 @@ struct Wiki {
     role_notes: BTreeMap<String, String>,
     minds: Vec<how::Mind>,
     composition: String,
+    /// What the roles with no workshop are drawn by, and the settings.
+    role_tiles: BTreeMap<String, String>,
+    settings_tile: String,
+    scene_tests: Vec<scenes::SceneTest>,
+    /// How many times each scene test played, if known.
+    recordings: Option<BTreeMap<String, u32>>,
     /// What each component is, by its schema's name.
     schemas: BTreeMap<String, String>,
     topics: Vec<topics::Topic>,
@@ -412,7 +463,15 @@ impl Wiki {
             minds,
             composition: sources.composition.clone(),
             schemas: topics::schema_notes(&sources.schemas),
-            topics: topics::read(&sources.topics)?,
+            topics: topics::read(&sources.topics)?.topics,
+            role_tiles: topics::read(&sources.topics)?.role_tiles(),
+            settings_tile: topics::read(&sources.topics)?.settings,
+            scene_tests: sources
+                .scene_tests
+                .iter()
+                .flat_map(|(module, text)| scenes::tests(module, text))
+                .collect(),
+            recordings: sources.recordings.as_deref().map(scenes::plays),
         })
     }
 
@@ -428,8 +487,46 @@ impl Wiki {
         self.kind_tiles.get(name).map_or("", String::as_str)
     }
 
+    /// A workshop's picture; one with none, as felling, the trees
+    /// themselves, is drawn by the first tool for it (D-315).
     fn workshop_tile(&self, name: &str) -> &str {
-        self.workshop_tiles.get(name).map_or("", String::as_str)
+        self.workshop_tiles.get(name).map_or_else(
+            || {
+                self.kinds
+                    .iter()
+                    .find(|kind| {
+                        kind.fields
+                            .get("tool")
+                            .and_then(pair)
+                            .is_some_and(|(at, _)| at == name)
+                    })
+                    .map_or("", |kind| self.kind_tile(kind.name()))
+            },
+            String::as_str,
+        )
+    }
+
+    /// What `name` is drawn by: a kind's tile, a workshop's picture, or
+    /// the atlas's tile of that name (D-315).
+    fn drawn<'a>(&'a self, name: &'a str) -> &'a str {
+        if self.is_kind(name) {
+            self.kind_tile(name)
+        } else if self.is_workshop(name) {
+            self.workshop_tile(name)
+        } else {
+            name
+        }
+    }
+
+    /// What a role is drawn by: its first workshop's picture, or else
+    /// what the wiki's topics name for it (D-315).
+    fn role_tile(&self, role: &str) -> &str {
+        self.workshops
+            .iter()
+            .find(|workshop| text(&workshop.fields, "role") == role)
+            .map(|workshop| self.workshop_tile(workshop.name()))
+            .or_else(|| self.role_tiles.get(role).map(|tile| self.drawn(tile)))
+            .unwrap_or("")
     }
 
     /// `name` linked to its page, a kind's or a workshop's with its sprite,
@@ -573,6 +670,19 @@ impl Wiki {
     }
 
     fn crafts<'a>(&self, title: &str, crafts: impl Iterator<Item = &'a Craft>) -> String {
+        self.crafts_without(title, crafts, &[])
+    }
+
+    /// The recipes or ways apart of `crafts` as a table, without the
+    /// columns `skip` names: a workshop's page says neither where, nor by
+    /// whom, as its head does, a role's not by whom (D-315).
+    fn crafts_without<'a>(
+        &self,
+        title: &str,
+        crafts: impl Iterator<Item = &'a Craft>,
+        skip: &[&str],
+    ) -> String {
+        let shown = |label: &str| !skip.contains(&label);
         let rows: String = crafts
             .map(|craft| {
                 let amounts = |list: &[(String, i64)]| {
@@ -581,17 +691,22 @@ impl Wiki {
                 };
                 // Each cell labelled, for the narrow screen, where a row
                 // is a card of labelled lines.
+                let cells = [
+                    ("Takes", amounts(&craft.takes)),
+                    ("Gives", amounts(&craft.gives)),
+                    ("At", self.link(&craft.at)),
+                    ("By", self.link(&craft.role)),
+                    ("Ticks", craft.work.to_string()),
+                ];
+                let cells: String = cells
+                    .iter()
+                    .filter(|(label, _)| shown(label))
+                    .map(|(label, cell)| {
+                        format!("<td data-label=\"{label}\"><div>{cell}</div></td>")
+                    })
+                    .collect();
                 format!(
-                    "<tr><td data-label=\"Takes\"><div>{}</div></td>\
-                     <td data-label=\"Gives\"><div>{}</div></td>\
-                     <td data-label=\"At\"><div>{}</div></td>\
-                     <td data-label=\"By\"><div>{}</div></td>\
-                     <td data-label=\"Ticks\"><div>{}</div></td><td class=\"why\">{}</td></tr>",
-                    amounts(&craft.takes),
-                    amounts(&craft.gives),
-                    self.link(&craft.at),
-                    self.link(&craft.role),
-                    craft.work,
+                    "<tr>{cells}<td class=\"why\">{}</td></tr>",
                     prose(&craft.note)
                 )
             })
@@ -599,9 +714,13 @@ impl Wiki {
         if rows.is_empty() {
             return String::new();
         }
+        let heads: String = ["Takes", "Gives", "At", "By", "Ticks"]
+            .iter()
+            .filter(|label| shown(label))
+            .map(|label| format!("<th>{label}</th>"))
+            .collect();
         format!(
-            "<h2>{title}</h2><table class=\"crafts\"><thead><tr><th>Takes</th><th>Gives</th>\
-             <th>At</th><th>By</th><th>Ticks</th><th></th></tr></thead><tbody>{rows}</tbody></table>"
+            "<h2>{title}</h2><table class=\"crafts\"><thead><tr>{heads}<th></th></tr></thead><tbody>{rows}</tbody></table>"
         )
     }
 
@@ -1064,14 +1183,15 @@ impl Wiki {
             .collect();
         body += &list("Tools", &tools);
         let crafts = self.crafts.iter().filter(|craft| craft.at == name);
-        body += &self.crafts("Made here", crafts.clone().filter(|c| !c.apart));
-        body += &self.crafts("Taken apart here", crafts.filter(|c| c.apart));
+        let here = ["At", "By"];
+        body += &self.crafts_without("Made here", crafts.clone().filter(|c| !c.apart), &here);
+        body += &self.crafts_without("Taken apart here", crafts.filter(|c| c.apart), &here);
         page(&human(name), &body)
     }
 
     fn role(&self, role: &str) -> String {
         let note = self.role_notes.get(role).map_or("", String::as_str);
-        let mut body = self.head("", role, "Role", note);
+        let mut body = self.head(self.role_tile(role), role, "Role", note);
         let workshops: Vec<String> = self
             .workshops
             .iter()
@@ -1080,8 +1200,9 @@ impl Wiki {
             .collect();
         body += &list("Works at", &workshops);
         let crafts = self.crafts.iter().filter(|craft| craft.role == role);
-        body += &self.crafts("Makes", crafts.clone().filter(|c| !c.apart));
-        body += &self.crafts("Takes apart", crafts.filter(|c| c.apart));
+        let by = ["By"];
+        body += &self.crafts_without("Makes", crafts.clone().filter(|c| !c.apart), &by);
+        body += &self.crafts_without("Takes apart", crafts.filter(|c| c.apart), &by);
         page(&human(role), &body)
     }
 
@@ -1163,7 +1284,7 @@ impl Wiki {
 
     fn index(&self) -> String {
         let mut body = format!(
-            r#"<h1>Colony wiki</h1><p class="muted">{} things, {} workshops, {} recipes, {} ways apart, {} creatures, {} roles, made from the colony's data.</p>
+            r#"<h1>Catalogue</h1><p class="muted">{} things, {} workshops, {} recipes, {} ways apart, {} creatures, {} roles, made from the colony's data.</p>
 <input id="q" type="search" placeholder="Search" autofocus>"#,
             self.kinds.len(),
             self.workshops.len(),
@@ -1229,7 +1350,7 @@ impl Wiki {
         let roles: String = self
             .roles
             .iter()
-            .map(|role| self.card(&format!("role-{role}.html"), "", role, ""))
+            .map(|role| self.card(&format!("role-{role}.html"), self.role_tile(role), role, ""))
             .collect();
         sections.push(("Workshops", workshops));
         sections.push(("Built where the plan says", builds));
@@ -1242,7 +1363,7 @@ impl Wiki {
             );
         }
         body += SEARCH;
-        page("Colony wiki", &body)
+        page("catalogue", &body)
     }
 }
 
@@ -1275,6 +1396,7 @@ h2 { margin-top: 2rem; border-bottom: 1px solid var(--line); padding-bottom: .25
 .note { max-width: 46rem; }
 .sprite { display: inline-block; vertical-align: middle; background-image: url(ATLAS); background-repeat: no-repeat; image-rendering: pixelated; flex: none; }
 .sprite.none { background: none; }
+.sprite.group { background: none; display: inline-grid; grid-template-columns: repeat(3, 1fr); }
 .head { display: flex; gap: 1.25rem; align-items: center; }
 .head > .sprite { background-color: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
 .ref { white-space: nowrap; }
@@ -1321,7 +1443,7 @@ fn page(title: &str, body: &str) -> String {
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{} · Colony wiki</title><link rel="stylesheet" href="style.css"></head>
-<body><header><a href="index.html">Colony wiki</a><a href="mind-dwarf.html">How a dwarf decides</a><a href="settings.html">Settings</a><a href="rock.html">The rock</a></header>
+<body><header><a href="index.html">Colony wiki</a><a href="catalogue.html">Catalogue</a><a href="mind-dwarf.html">How a dwarf decides</a><a href="settings.html">Settings</a><a href="rock.html">The rock</a></header>
 <main>{body}</main>
 <footer>Made by <code>cargo xtask wiki</code> from the colony's data.</footer>
 </body>
@@ -1716,7 +1838,9 @@ mod tests {
         // settings.
         assert_eq!(wiki.roles.len(), 20, "every role of the vocabulary");
         assert_eq!(wiki.minds.len(), 2);
-        let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 4;
+        // Besides, the home page and the catalogue.
+        // And the scene tests.
+        let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 6;
         assert_eq!(site.files.len(), all);
         assert!(file(&site, "style.css").contains("url(colony.png)"));
         for (name, text) in &site.files {
@@ -1724,6 +1848,10 @@ mod tests {
             // that is there.
             for href in text.split("href=\"").skip(1) {
                 let target = &href[..href.find('"').unwrap()];
+                // The web app beside the wiki, out of it (D-316).
+                if target.starts_with("../") {
+                    continue;
+                }
                 let (target, place) = target.split_once('#').unwrap_or((target, ""));
                 let found = site.files.iter().find(|(file, _)| file == target);
                 assert!(
@@ -1842,6 +1970,12 @@ mod tests {
         let smith = file(&site, "role-smith.html");
         assert!(smith.contains("<h2>Works at</h2>"));
         assert!(smith.contains("<h2>Makes</h2>"));
+        // A workshop's tables say neither where nor by whom, as its head
+        // does; a role's not by whom; a thing's both (D-315).
+        assert!(!smelter.contains("<th>At</th>") && !smelter.contains("<th>By</th>"));
+        assert!(smith.contains("<th>At</th>") && !smith.contains("<th>By</th>"));
+        let pick = file(&site, "kind-steel-pick.html");
+        assert!(pick.contains("<th>At</th>") && pick.contains("<th>By</th>"));
         let dwarf = file(&site, "creature-dwarf.html");
         assert!(dwarf.contains("<h2>Pieces</h2>"));
         assert!(dwarf.contains("<b>hand-1</b>"));
@@ -1876,7 +2010,7 @@ mod tests {
         assert!(settings.contains(r#"<td rowspan="2">How many of a kind the trader holds"#));
         let rock = file(&site, "rock.html");
         assert!(rock.contains("<h2>Levels 8 to 39</h2>"));
-        let index = file(&site, "index.html");
+        let index = file(&site, "catalogue.html");
         assert!(index.contains("<h2>Metal</h2>"));
         assert!(index.contains("<h2>Built where the plan says</h2>"));
         assert!(index.contains("data-search=\"steel pick steel pick the first catalogue\""));
@@ -1911,7 +2045,7 @@ mod tests {
         assert!(society.contains(r#"<a href="mind-dwarf.html#rule-steal">Steal</a>"#));
         assert!(file(&site, "mind-dwarf.html").contains(r#"<div class="rule" id="rule-steal">"#));
         assert!(file(&site, "settings.html").contains(r#"Part of: <a href="topic-society.html">"#));
-        assert!(file(&site, "index.html").contains(r#"href="topic-water.html""#));
+        assert!(file(&site, "catalogue.html").contains(r#"href="topic-water.html""#));
         // A topic naming what is not there is an error.
         for (from, to) in [
             (r#"systems: ["society"]"#, r#"systems: ["gone"]"#),
@@ -1927,6 +2061,83 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    #[test]
+    fn the_home_page_links_to_where_to_start_and_things_picked_by_rules() {
+        let site = generate(&colony()).unwrap();
+        let home = file(&site, "index.html");
+        for section in [
+            "Start here",
+            "How the colony works",
+            "The finest things",
+            "Longest in the making",
+            "Found deepest",
+            "The busiest workshops",
+            "Creatures",
+        ] {
+            assert!(home.contains(&format!("<h2>{section}</h2>")), "{section}");
+        }
+        assert!(home.contains(r#"href="catalogue.html""#));
+        assert!(
+            home.contains(r#"href="kind-ruby-crown.html""#),
+            "the finest"
+        );
+        assert!(home.contains("level 120 and down"));
+        assert!(home.contains(r#"href="workshop-carpenters-bench.html""#));
+        assert!(Wiki::shelf("Nothing", "None", "").is_empty());
+    }
+
+    #[test]
+    fn the_scene_tests_are_listed_each_linked_to_its_plays() {
+        // Without the recordings, each test links to its first play; with
+        // them, to each it played, or none (D-316).
+        let site = generate(&colony()).unwrap();
+        let scenes = file(&site, "scenes.html");
+        assert!(scenes.contains("<h2>Work</h2>"));
+        assert!(scenes.contains(
+            r#"href="../index.html#scene=scenes.work.two_dwarves_carry_together_a_load_too_heavy_for_one.1""#
+        ));
+        assert!(scenes.contains("A stalk, six kilograms"));
+        assert!(file(&site, "index.html").contains(r#"href="scenes.html""#));
+        let mut sources = colony();
+        sources.recordings = Some(vec![
+            "scenes.work.two_dwarves_carry_together_a_load_too_heavy_for_one.1.ron".to_string(),
+            "scenes.work.two_dwarves_carry_together_a_load_too_heavy_for_one.2.ron".to_string(),
+        ]);
+        let recorded = generate(&sources).unwrap();
+        let scenes = file(&recorded, "scenes.html");
+        assert!(scenes.contains("_too_heavy_for_one.2\">play 2</a>"));
+        assert!(scenes.contains("plays no scene"));
+    }
+
+    #[test]
+    fn every_page_and_card_has_a_picture() {
+        // Each page's head and each card drawn from the atlas: a
+        // workshop's picture of three by three cells, felling by its axe,
+        // a role by its workshop or what the topics name for it (D-315).
+        let site = generate(&colony()).unwrap();
+        for (name, text) in site
+            .files
+            .iter()
+            .filter(|(name, _)| name.ends_with(".html"))
+        {
+            assert!(
+                !text.contains("sprite none"),
+                "{name} has a picture missing"
+            );
+        }
+        assert!(file(&site, "workshop-forge.html").contains("sprite group"));
+        let wiki = Wiki::new(&colony()).unwrap();
+        assert_eq!(wiki.drawn("nothing-at-all"), "nothing-at-all");
+        assert!(
+            wiki.atlas
+                .sprite("nothing-at-all", 1)
+                .contains("sprite none")
+        );
+        assert_ne!(wiki.workshop_tile("felling"), "");
+        assert_ne!(wiki.role_tile("trader"), "");
+        assert_eq!(wiki.role_tile("nobody"), "");
     }
 
     #[test]

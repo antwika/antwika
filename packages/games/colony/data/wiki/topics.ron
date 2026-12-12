@@ -1,21 +1,32 @@
 // The wiki's overviews of how the colony works (D-303): for each, the
 // systems that run it, from the composition, the components it keeps,
 // from `data/schemas`, the tasks of the dwarf's rules it is about, and
-// the roles that do it. Nothing else is written here: a page says what
-// the comments of those say. Every system and every component of the
-// colony belongs to a topic at least, as the wiki's test asks.
+// the roles that do it, and the thing or workshop it is drawn by. Nothing
+// else is written here: a page says what the comments of those say. Every
+// system and every component of the colony belongs to a topic at least,
+// as the wiki's test asks.
+//
+// Below them, what the pages with no thing or workshop of their own are
+// drawn by (D-315): the settings, and each role that works at no workshop;
+// a role that does is drawn by its first workshop.
 (
     topics: [
-        (name: "needs", title: "Bodies, needs and mood", systems: ["energy", "health", "rest", "feel", "unwind"], schemas: ["physique", "anatomy", "edible", "draught", "cheer", "mood", "temper", "nature", "natures", "leisure", "pastime", "face"], tasks: ["drink", "eat", "sleep", "rough", "unwind"], roles: []),
-        (name: "minds", title: "How minds work", systems: ["think", "tasks", "perceive", "heed"], schemas: ["mind", "rule", "sense", "habit", "branch", "op", "intent", "thought", "offer", "species", "errand"], tasks: [], roles: []),
-        (name: "people", title: "Friends, families and newcomers", systems: ["talk", "hear", "arrive", "faces"], schemas: ["chatter", "regard", "fond", "kin", "youth", "arrival", "piece", "name"], tasks: ["chat", "feed"], roles: []),
-        (name: "digging", title: "Digging, levels and the plan", systems: ["dig", "plan", "discover"], schemas: ["colony", "plan", "mark", "blueprint", "stratum", "hollow", "lode", "known", "toil", "digs"], tasks: ["mine", "draft", "build"], roles: ["miner", "architect", "mason"]),
-        (name: "crafting", title: "Workshops, crafting and hauling", systems: ["craft", "wear", "roles"], schemas: ["workshop", "recipe", "crafting", "tool", "wears", "wear", "role", "calling"], tasks: ["craft", "haul", "help", "stock", "return", "forage"], roles: ["manager", "smith", "carpenter", "cook", "brewer"]),
-        (name: "society", title: "Society and government", systems: ["society"], schemas: ["polity", "account", "coffer", "owner", "crime"], tasks: ["settle", "pay", "try", "steal", "direct"], roles: ["manager"]),
-        (name: "homes", title: "Homes and belongings", systems: ["society"], schemas: ["room", "lease", "door", "bed", "holds", "opens", "garb", "decor"], tasks: ["furnish", "store", "sleep"], roles: []),
-        (name: "trade", title: "Trade and money", systems: ["market"], schemas: ["market", "trader", "barter", "worth", "renown"], tasks: ["sell", "buy", "deal", "tend"], roles: ["trader"]),
-        (name: "growing", title: "Growing things", systems: ["sprout", "grove"], schemas: ["sprouts", "tree", "bears", "timber"], tasks: ["forage", "chop"], roles: ["woodcutter"]),
-        (name: "water", title: "Water and spills", systems: ["water", "slip"], schemas: ["pool", "soaks"], tasks: ["drink", "mop", "wring", "wipe"], roles: []),
-        (name: "moving", title: "Moving, handling and showing", systems: ["walk", "place", "grasp", "maps", "chronicle", "readout"], schemas: ["footfall", "doing"], tasks: [], roles: []),
+        (name: "needs", tile: "meal", title: "Bodies, needs and mood", systems: ["energy", "health", "rest", "feel", "unwind"], schemas: ["physique", "anatomy", "edible", "draught", "cheer", "mood", "temper", "nature", "natures", "leisure", "pastime", "face"], tasks: ["drink", "eat", "sleep", "rough", "unwind"], roles: []),
+        (name: "minds", tile: "ledger", title: "How minds work", systems: ["think", "tasks", "perceive", "heed"], schemas: ["mind", "rule", "sense", "habit", "branch", "op", "intent", "thought", "offer", "species", "errand"], tasks: [], roles: []),
+        (name: "people", tile: "playing-cards", title: "Friends, families and newcomers", systems: ["talk", "hear", "arrive", "faces"], schemas: ["chatter", "regard", "fond", "kin", "youth", "arrival", "piece", "name"], tasks: ["chat", "feed"], roles: []),
+        (name: "digging", tile: "pick", title: "Digging, levels and the plan", systems: ["dig", "plan", "discover"], schemas: ["colony", "plan", "mark", "blueprint", "stratum", "hollow", "lode", "known", "toil", "digs"], tasks: ["mine", "draft", "build"], roles: ["miner", "architect", "mason"]),
+        (name: "crafting", tile: "carpenters-bench", title: "Workshops, crafting and hauling", systems: ["craft", "wear", "roles"], schemas: ["workshop", "recipe", "crafting", "tool", "wears", "wear", "role", "calling"], tasks: ["craft", "haul", "help", "stock", "return", "forage"], roles: ["manager", "smith", "carpenter", "cook", "brewer"]),
+        (name: "society", tile: "stone-coffer", title: "Society and government", systems: ["society"], schemas: ["polity", "account", "coffer", "owner", "crime"], tasks: ["settle", "pay", "try", "steal", "direct"], roles: ["manager"]),
+        (name: "homes", tile: "stone-door", title: "Homes and belongings", systems: ["society"], schemas: ["room", "lease", "door", "bed", "holds", "opens", "garb", "decor"], tasks: ["furnish", "store", "sleep"], roles: []),
+        (name: "trade", tile: "coin", title: "Trade and money", systems: ["market"], schemas: ["market", "trader", "barter", "worth", "renown"], tasks: ["sell", "buy", "deal", "tend"], roles: ["trader"]),
+        (name: "growing", tile: "tree", title: "Growing things", systems: ["sprout", "grove"], schemas: ["sprouts", "tree", "bears", "timber"], tasks: ["forage", "chop"], roles: ["woodcutter"]),
+        (name: "water", tile: "mop", title: "Water and spills", systems: ["water", "slip"], schemas: ["pool", "soaks"], tasks: ["drink", "mop", "wring", "wipe"], roles: []),
+        (name: "moving", tile: "backpack", title: "Moving, handling and showing", systems: ["walk", "place", "grasp", "maps", "chronicle", "readout"], schemas: ["footfall", "doing"], tasks: [], roles: []),
+    ],
+    settings: "hourglass",
+    roles: [
+        (role: "miner", tile: "pick"),
+        (role: "trader", tile: "coin"),
+        (role: "manager", tile: "ledger"),
     ],
 )

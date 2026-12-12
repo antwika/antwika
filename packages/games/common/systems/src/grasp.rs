@@ -431,6 +431,47 @@ impl CpuKernel for Grasp {
                 *lent = lent.saturating_add(grip_of(hand));
             }
         }
+        // A body's free hands lend their grip too (D-314): each hand that
+        // works and holds, takes and bears nothing, to what another hand
+        // of its body holds, takes or bears, so that a body carries with
+        // both hands what one cannot grip.
+        let acts: BTreeMap<u32, Grip> = grips
+            .slots
+            .iter()
+            .zip(grips.values.chunks(Grip::WORDS))
+            .map(|(&hand, words)| (hand, Grip::read(words)))
+            .collect();
+        let mut free: BTreeMap<u32, u64> = BTreeMap::new();
+        let mut busy: BTreeMap<u32, u32> = BTreeMap::new();
+        let bodied = hands
+            .slots
+            .iter()
+            .filter(|&&hand| works(&scene.links, healths, hand))
+            .filter_map(|&hand| Some((hand, scene.links.body(hand)?)));
+        for (hand, body) in bodied {
+            let act = acts.get(&hand);
+            let on = scene.links.held_by(hand).or_else(|| {
+                act.filter(|grip| grip.act == TAKE || grip.act == BEAR)
+                    .map(|grip| grip.item.slot)
+            });
+            match on {
+                Some(item) => {
+                    busy.entry(body).or_insert(item);
+                }
+                None => {
+                    let lent = free.entry(body).or_insert(0);
+                    *lent = lent.saturating_add(grip_of(hand));
+                }
+            }
+        }
+        for (body, item) in busy {
+            let lent = free.get(&body).copied().unwrap_or(0);
+            let part = scene.links.of(item).is_none_or(|link| link.how == PART);
+            if lent > 0 && !part {
+                let help = scene.help.entry(item).or_insert(0);
+                *help = help.saturating_add(lent);
+            }
+        }
         let mut moved = Vec::new();
         let mut parts: Vec<Part> = Vec::new();
         // Hands in slot order, each seeing what those before it did.
@@ -1303,6 +1344,23 @@ mod tests {
         assert_eq!(Attached::read(together[0].get(7).unwrap()), held(2));
         let left = weighed(&[(7, held(2))], &[], &[], &[], &[(7, coins(1))], &heft).0;
         assert_eq!(Attached::read(left[0].get(7).unwrap()).how, LOOSE);
+    }
+
+    #[test]
+    fn a_body_carries_with_both_hands_what_one_cannot_grip() {
+        // A coin of 60 lies at (5, 6); body 0's hands 1 and 2 grip 40
+        // each. With hand 1 empty, it lends its grip, and hand 2 takes the
+        // coin (D-314); with hand 1 holding the purse, hand 2 cannot.
+        let heft = Heft {
+            kinds: vec![(0, 60, true)],
+            grips: vec![(1, 40), (2, 40)],
+            ..Heft::default()
+        };
+        let empty = [(5, Attached::default())];
+        let both = weighed(&empty, &[], &[(2, take(7))], &[], &[(7, coins(1))], &heft).0;
+        assert_eq!(Attached::read(both[0].get(7).unwrap()), held(2));
+        let one = weighed(&[], &[], &[(2, take(7))], &[], &[(7, coins(1))], &heft).0;
+        assert_eq!(Attached::read(one[0].get(7).unwrap()).how, LOOSE);
     }
 
     #[test]

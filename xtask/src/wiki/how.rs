@@ -63,7 +63,7 @@ fn group_of(task: &str) -> &'static str {
 }
 
 impl Wiki {
-    fn creature_tile(&self, species: &str) -> &str {
+    pub(super) fn creature_tile(&self, species: &str) -> &str {
         self.creatures
             .iter()
             .find(|creature| creature.name == species)
@@ -86,7 +86,12 @@ impl Wiki {
             })
             .collect();
         minds
-            + &self.card("settings.html", "", "the colony's settings", "systems")
+            + &self.card(
+                "settings.html",
+                self.drawn(&self.settings_tile),
+                "the colony's settings",
+                "systems",
+            )
             + &self.topic_cards()
     }
 
@@ -161,7 +166,7 @@ impl Wiki {
         let systems = entries_in(composition, &value, "systems")?;
         let lines = setting_lines(list_slice(composition, "systems").unwrap_or_default());
         let mut body = self.head(
-            "",
+            self.drawn(&self.settings_tile),
             "the colony's settings",
             "Settings",
             &header(composition),

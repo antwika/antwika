@@ -3011,15 +3011,14 @@ mod tests {
             ..Footfall::default()
         };
         plan.footfall = vec![((4, 3, 1), tread(100)), ((2, 2, 0), tread(10))];
-        let Step::Marks(marks) = plan.next() else {
-            panic!("marks")
-        };
-        assert!(
-            marks
+        let below = |step: &Step| match step {
+            Step::Marks(marks) => marks
                 .iter()
                 .all(|&(kind, _, (_, _, z))| kind == DIG_MARK && z == 1),
-            "{marks:?}"
-        );
+            _ => false,
+        };
+        assert!(below(&plan.next()), "{:?}", plan.next());
+        assert!(!below(&Step::Open(1)));
         // With enough marked, neither.
         plan.to_dig = DIG_LOW;
         assert_eq!(plan.next(), REST);
