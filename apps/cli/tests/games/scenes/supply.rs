@@ -259,3 +259,28 @@ fn a_dwarf_stocking_a_supply_no_longer_marked_gives_its_errand_up() {
         word("tasks", "mine")
     );
 }
+
+#[test]
+fn blocks_a_site_below_asks_for_are_carried_down_and_set_beside_it() {
+    // The supply scene's passage below, a kitchen's site marked on it,
+    // and the blocks in the mason's store above: the site asks for
+    // them, and they are carried down and set down beside it (D-320),
+    // not left in the store a climb away from every builder.
+    let (x, y) = (22, 13);
+    let scene = Scene::new("supply")
+        .supply_below()
+        .work_add(&format!(
+            r#"(id: "kitchen-site", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(2), "what": Int(17)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ));
+    let world = scene.play(3600);
+    let block = kind_number("stone-block");
+    let beside: u32 = values(&world, "Stack")
+        .into_iter()
+        .filter(|(_, stack)| stack[0] == block)
+        .filter_map(|(slot, stack)| {
+            let ((sx, sy, sz), _) = lying_at(&world, slot)?;
+            (sz == 1 && sx.abs_diff(x).max(sy.abs_diff(y)) <= 2).then_some(stack[1])
+        })
+        .sum();
+    assert!(beside >= 4, "{beside} blocks beside the site");
+}

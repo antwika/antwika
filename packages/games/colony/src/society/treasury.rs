@@ -23,20 +23,33 @@ pub(crate) fn wages_pool(coffer: u32, promised: u32, reserve: u32) -> u32 {
 }
 
 /// Each worker's wage out of `pool`, by the ticks it `worked`, in the
-/// order given: its share of the work, rounded down, so that no more is
-/// paid than the pool holds.
+/// order given: its share of the work, rounded down, and the coins the
+/// rounding leaves over one each to the largest remainders, the earlier
+/// first, so that the whole pool is paid to those who worked (D-319).
 pub(crate) fn wages(pool: u32, worked: &[u32]) -> Vec<u32> {
     let total: u64 = worked.iter().map(|&ticks| u64::from(ticks)).sum();
-    worked
+    let shares: Vec<(u64, u64)> = worked
         .iter()
         .map(|&ticks| {
-            u64::from(pool)
-                .saturating_mul(u64::from(ticks))
-                .checked_div(total)
-                .and_then(|wage| u32::try_from(wage).ok())
-                .unwrap_or(0)
+            let owed = u64::from(pool).saturating_mul(u64::from(ticks));
+            (
+                owed.checked_div(total).unwrap_or(0),
+                owed.checked_rem(total).unwrap_or(0),
+            )
         })
-        .collect()
+        .collect();
+    let paid: u64 = shares.iter().map(|&(whole, _)| whole).sum();
+    let left = usize::try_from(u64::from(pool).saturating_sub(paid)).unwrap_or(0);
+    let mut order: Vec<usize> = (0..shares.len()).filter(|&i| shares[i].1 > 0).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(shares[i].1));
+    let mut wages: Vec<u32> = shares
+        .iter()
+        .map(|&(whole, _)| u32::try_from(whole).unwrap_or(u32::MAX))
+        .collect();
+    for &i in order.iter().take(left) {
+        wages[i] = wages[i].saturating_add(1);
+    }
+    wages
 }
 
 /// `balance` moved by `by`, either way, as far as it goes.
@@ -61,7 +74,21 @@ mod tests {
     #[test]
     fn a_wage_is_a_share_of_the_pool_by_the_work_done() {
         assert_eq!(wages(60, &[100, 200, 0]), vec![20, 40, 0]);
-        assert_eq!(wages(10, &[1, 1, 1]), vec![3, 3, 3], "rounded down");
+        assert_eq!(
+            wages(10, &[1, 1, 1]),
+            vec![4, 3, 3],
+            "the rest to the first"
+        );
+        assert_eq!(
+            wages(3, &[10, 10, 10, 10, 10, 10, 10, 10]),
+            vec![1, 1, 1, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(wages(3, &[1, 3, 0]), vec![1, 2, 0], "the larger remainder");
+        assert_eq!(
+            wages(2, &[1, 1, 0]),
+            vec![1, 1, 0],
+            "none to who did not work"
+        );
         assert_eq!(wages(10, &[0, 0]), vec![0, 0], "no work, no wage");
     }
 

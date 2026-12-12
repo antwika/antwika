@@ -7530,6 +7530,147 @@ simulated.
 - **Consequence:** `wiki::tests::files_checked_out_with_carriage_returns_read_as_any`
   (A/B: no roles found), on Linux too.
 
+### D-318 The colony's food and drink are charged to the eater's account
+
+- **Date:** 2026-12-12
+- **Decision:** Food and drink taken out of a workshop's store by a
+  dwarf at eating, nobody's but the colony's, are charged to its account
+  (D-164) at what the colony asks, by supply and demand
+  (`prices::colony_price`): the kind's worth, times the mouths there are
+  to feed, over the mouths and the stock of the kind in the stores, a
+  coin at least; short of it, near its worth, with plenty, less. A
+  child's is charged to its living parents, shared; with none living, to
+  itself. A dwarf eats or drinks from a store only with coins to pay it,
+  the price as dear to it as a meal's (`price * thrift`); to a child
+  whose parent lives the price is nothing.
+- **Why:** The owner decided (2026-12-12) that nothing is free: the
+  colony sells its food and drink, charged to accounts, at prices of
+  supply and demand; parents pay for their children till they are grown;
+  a dwarf that cannot pay eats what nature gives, drinks uncleaned
+  water, or steals. Food from a store had been free (D-120), so the
+  colony's money did not go round.
+- **Consequence:** `scenes::needs::food_taken_from_a_store_to_eat_is_charged_to_the_eater_or_a_childs_parent`
+  (A/B: nothing charged; the mason charged for the child) and
+  `a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins`
+  (A/B: eaten without coins). Wages, a coin or three a term, are likely
+  too small to feed a dwarf at these prices, and will need tuning.
+  Supplies, clean water, nature's cost to mood and health, and the
+  stall's caravan meals are later steps.
+
+### D-319 A payday pays out the whole wage pool; the viewer counts meals by rule
+
+- **Date:** 2026-12-12
+- **Decision:** Each worker's wage is still its share of the pool by the
+  ticks it worked, rounded down; the coins the rounding leaves over now
+  go one each to the largest remainders, the earlier in the books
+  first, so that the whole pool is paid to those who worked
+  (`treasury::wages`). The viewer's `meals` command counts how often
+  each rule to eat or drink was chosen in the session, from the dwarves'
+  intents (a dwarf's rule as it turns to one of them).
+- **Why:** With food charged (D-318), a dwarf needs coins to eat from a
+  store, and the coffer holds only the few coins that dues bring back
+  between paydays. Split by work among eight dwarves and rounded down, a
+  pool of three coins paid every one of them nothing: the coins stayed
+  in the coffer, and several dwarves carried none and left the stores'
+  food for the wild. Paid out whole, over thirty minutes from the
+  iteration 81 run's midpoint every dwarf carried 2 to 9 coins, where
+  two had none.
+- **Consequence:** `society::treasury::tests::a_wage_is_a_share_of_the_pool_by_the_work_done`
+  (the rest to the largest remainders, none to who did not work); the
+  four seeds' test passes. The scored run stalled at 7 workshops from
+  the 27,000th tick, and the change was first undone for it; but played
+  on from that tick with the old wages it stays at 7 too. The stall is
+  the plan's, not the wages': twenty sites marked, eighteen of them five
+  levels below the mason's store on the first, each weighed by its
+  builder at some 300 of climb and walk over mining, so none is ever
+  built (iteration 83). Over thirty minutes the dwarves chose the pools
+  302 times, a store's drink 65, a store's food 13 and a mushroom 7:
+  water is the larger thing still free.
+
+### D-320 Blocks a site on another level asks for are carried to it
+
+- **Date:** 2026-12-12
+- **Decision:** A place the plan marks to build at on another level than
+  the mason's store asks for the blocks it takes: the first in the
+  plan's turn with fewer blocks lying beside it (within two tiles) than
+  it takes. While one asks, the stone blocks in the mason's store are a
+  load to haul, and a hauler, the mason among them, carries as many as
+  its hands lift down (or up) the stairs and sets them on a tile two
+  from the site, open ground the stairs lead to that no other site
+  stands on. Blocks lying beside a site are no load to haul back, and a
+  builder takes the blocks beside its site before the store's. Two
+  faults this brought to light are mended with it: a hauler that takes
+  part of a stack out of a store holds that part as its load, in
+  whichever hand took it, and works with that hand (before, the errand
+  still named the rest in the store, and the part, in the hand beside
+  its pick, was set down where it was taken); and a hauler's blocks in
+  hand are not stowed in its pack, where they counted as blocks to
+  return to the mason's store.
+- **Why:** In iteration 82's run the colony stalled at 7 workshops from
+  the 27,000th tick: the plan held twenty sites, eighteen on level 5,
+  and the blocks were in the mason's store on level 0. A builder weighs
+  a site by the walk to the store, on to the site, and the climb: some
+  300 more than mining, so none was ever built. The owner decided
+  (2026-12-12) that haulers, or the maker itself, carry materials
+  closer to the workshop or site, at the maker's asking.
+- **Consequence:** `scenes::supply::blocks_a_site_below_asks_for_are_carried_down_and_set_beside_it`
+  (A/B: no request; the part not held as the load; the blocks stowed).
+  Played on from `iter82/t27000.snap`, 18 workshops by the 54,000th tick
+  where it stayed at 7. A builder still climbs to the site, but no
+  longer weighs the walk to the store and back.
+
+### D-321 What nature gives, raw, is poor fare
+
+- **Date:** 2026-12-12
+- **Decision:** A mushroom eaten raw lowers the eater's mood by 80
+  (`ate_mushroom`, in `feel`'s settings, was +80). And a dwarf would
+  rather not eat what nature gives: the rules to eat a mushroom, for its
+  food or its juice, weigh `wild` less (a setting of `tasks` and
+  `think`, 80, some twenty tiles' walk), so food made by the dwarves
+  and sold from a store wins while it is within reach and the dwarf has
+  the coins. A dwarf with no coins, or none within reach, still eats
+  what nature gives.
+- **Why:** The owner decided (2026-12-12) that nature's food and water
+  are free but undesirable, lowering the mood. Over thirty minutes from
+  the iteration 84 run's midpoint the dwarves chose a mushroom 129
+  times and a store's food 17, most of them with coins: money no longer
+  kept them from the stores, but nature's food was as good to them and
+  cheered them more than a roast.
+- **Consequence:** `scenes::needs::a_hungry_dwarf_with_coins_eats_the_hearths_roast_before_a_mushroom_beside_it`
+  (A/B: `wild` 0, the mushroom outweighs the roast);
+  `lib::tests::a_dwarf_would_eat_a_ripe_free_mushroom_by_its_hunger_less_the_way_and_its_distaste`.
+  Three scenes moved: a mason with only sprouting mushrooms to eat
+  hauls 5 stones, not 18, its mood and its drive lower; a miner digs 11
+  tiles, not 10; two dwarves with no food drink their pool low, rather
+  than eat mushrooms for the thirst, so the well scene's full pool is
+  made deeper. The side effect the owner asked for (an upset stomach)
+  and uncleaned water are later steps.
+
+### D-322 Water as nature has it is poor drink; a well's is clean
+
+- **Date:** 2026-12-12
+- **Decision:** A `Pool` is `clean` or not: a well the dwarves built is,
+  its water drawn clean; a pool as nature has it is not (a field of the
+  pool, 0 in the world as made). Drinking at a pool that is not clean
+  lowers the mood each tick (`drinking_wild`, -2, in `feel`'s settings,
+  where a clean one's lifts it by `drinking`, 1), read from the pool the
+  mouth drinks from (`Drink`). The rule to drink weighs a pool's
+  cleanness, a place sensor `clean` (1 a well's or a cask's, 0 nature's):
+  `- wild + clean * wild`, as nature's food (D-321). A dwarf still
+  drinks at nature's pools when they are all it has; it waits a little
+  longer to.
+- **Why:** The owner decided (2026-12-12) that nature's food and water
+  are free but undesirable, and that this holds for water too. Over
+  thirty minutes of iteration 85's run the dwarves chose a pool 293
+  times and a store's drink 14.
+- **Consequence:** `scenes::needs::water_drunk_at_a_pool_as_nature_has_it_lowers_the_mood_and_a_wells_does_not`
+  (A/B: no difference by the pool; -85 against 26 over sixty ticks);
+  `lib::tests::a_dwarf_would_drink_at_a_pool_wet_enough_by_its_thirst_less_the_way_and_its_distaste`.
+  Four scenes about other things than nature's water have their pools
+  made a well's (`Scene::clean_pools`). Water from a well is not yet
+  charged; a cask is taken as clean wherever it was filled. Both are
+  later steps, with an upset stomach.
+
 ## Open questions
 
 - **The license** (D-33).
@@ -7549,10 +7690,10 @@ simulated.
   and the stack machine are the colony's own; another game with minds
   would want them shared, and the sensors and place sets declared by
   the game rather than fixed in `tasks`.
-- **The colony's money** (D-103, D-121): the trader buys cut gems
-  with what it takes for meals, but with free food from the stores the
-  dwarves seldom buy, so its till runs dry; what else would bring coins
-  back to it, so that money goes round.
+- **The colony's money** (D-103, D-121): being settled (D-318): the
+  owner decided that nothing is free, food and drink charged to
+  accounts by supply and demand, nature free but bad for mood and
+  health, and the caravan's meals removed.
 - **Water's weight** (D-235): the catalogue weighs a thing by its kind,
   so a cask or a waterskin weighs the same full or empty. A cask of
   6,000 water carried down weighs what an empty one does; weighing the

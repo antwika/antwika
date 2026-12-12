@@ -84,7 +84,8 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
         "held",
         &format!("Int({})", 1 << word("roles", "miner")),
     );
-    assert_eq!(planned(&miner), (false, (2, 10)));
+    // 11 since a mushroom eaten raw lowers its mood (D-321).
+    assert_eq!(planned(&miner), (false, (2, 11)));
 }
 
 #[test]
@@ -289,8 +290,16 @@ fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
     // water is still low, a third.
     let low = scene.clone().with("pool-0", "Water", "amount", "Int(100)");
     assert_eq!(pools(&low), 3);
-    // B: the pool full: none.
-    assert_eq!(pools(&scene), 1);
+    // B: the pool full, and deep enough for the two of them: none. Two
+    // thousand drunk lower in the time since they drink rather than eat
+    // what nature gives for the thirst (D-321).
+    let deep = scene.with("pool-0", "Water", "amount", "Int(6000)").with(
+        "pool-0",
+        "Water",
+        "most",
+        "Int(6000)",
+    );
+    assert_eq!(pools(&deep), 1);
 }
 
 #[test]

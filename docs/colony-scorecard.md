@@ -3173,3 +3173,220 @@ only for what its own hands lack (D-314). Scored run:
    pick (the owner's choice).
 3. Kinds made down from 72 to 62: the run's split, or the hauls.
 4. The coffer down; decor down (iterations 70, 71, 76, 77).
+
+### Iteration 81: the colony's food and drink charged to accounts
+
+The owner decided (2026-12-12) that nothing is free. This first step:
+food and drink taken out of a workshop's store to eat are charged to
+the eater's account at what the colony asks, by supply and demand, a
+child's to its parents, and a dwarf takes from a store only with coins
+to pay (D-318). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter81`
+(1,082 seconds).
+
+| | iteration 80 | iteration 81 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 705, 251 | 522, 240 |
+| tiles mined, deepest | 763, 12 | 1,047, 8 |
+| workshops, rooms, homes | 27, 7, 7 | 31, 7, 7 |
+| kinds made | 62 | 71 |
+| thefts, convictions | 36, 11 | 29, 17 |
+| coins paid in wages, traded | 296, 764 | 531, 765 |
+
+- **Money goes round:** wages nearly doubled, as what dwarves are
+  charged for food comes back to the coffer as dues and out as wages.
+  At two hours the colony owes its dwarves 2 and is owed 3.
+- **Mood lower:** dwarves with no coins leave the stores' food.
+- **Check:** passed. About 75 minutes.
+
+**Next:**
+
+1. Wages against prices: how many meals a wage buys, and how often a
+   dwarf goes without stored food for want of coins (the owner expects
+   wages to need tuning).
+2. Clean water: wells and casks in supplies charged; pool water
+   uncleaned; supplies' food charged.
+3. Nature's cost: wild food and uncleaned water lower mood, with a side
+   effect (an upset stomach).
+4. The stall: no caravan meals; the trader sells dwarf-made meals and
+   drinks.
+5. Thefts at 29; two-handed carrying, part 2.
+
+### Iteration 82: paying out the whole wage pool
+
+Focus: wages against prices (iteration 81's Next 1). The cause: wages
+are split by work and rounded down, so a small pool among eight dwarves
+pays each nothing. The leftovers now go to the largest remainders
+(D-319). The viewer gained `meals`. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter82`
+(799 seconds).
+
+| | iteration 81 | iteration 82 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 522, 240 | 545, 219 |
+| tiles mined, deepest | 1,047, 8 | 913, 8 |
+| workshops, rooms, homes | 31, 7, 7 | 7, 3, 3 |
+| kinds made | 71 | 32 |
+| thefts, convictions | 29, 17 | 2, 2 |
+| coins paid in wages, traded | 531, 765 | 187, 208 |
+
+- **Stalled at 7 workshops** from the 27,000th tick. First taken for
+  the wages' doing and undone; iteration 83 found that from
+  `iter82/t27000.snap` the old wages stall alike: the plan marked
+  twenty sites, eighteen on level 5, five levels below the mason's
+  store, and no builder weighs any above mining (about 300 of climb and
+  walk). The wage change was put back.
+- **Meals over thirty minutes from iteration 81's midpoint:** pools
+  chosen 302 times; a store's drink 65, food 13; a mushroom 7.
+- **Check:** passed (four seeds' test included).
+
+### Iteration 83: why the colony stalled (no fix yet)
+
+Traced the stall in `iter82/t54000.snap`: the mason, with 20 blocks in
+its bench's store on level 0, never chose `build` in forty looks; the
+plan held twenty sites (the forge, anvil and others rebuilt below,
+D-297, and the mint, marked first while the coffer was empty), eighteen
+on level 5 in bays dug where the dwarves had walked most. A builder
+weighs a site by the walk to the store and on to the site and by the
+climb, 5 levels × 10 × 4 = 200, plus its turn: some 300 against
+mining's nothing. No run scored.
+
+**Next:**
+
+1. The plan's sites below, out of every builder's reach in its weighing:
+   build where the colony's blocks and builders are, or carry the blocks
+   down, or weigh a site by how long the colony has wanted it. Replay
+   from `iter82/t27000.snap` to test.
+2. Then score the colony again with the whole wage pool paid (D-319).
+3. Clean water charged (pools: 302 choices to 65 from stores).
+4. Nature's cost; the stall without caravan meals.
+5. Thefts; two-handed carrying, part 2.
+
+### Iteration 84: blocks carried to a site on another level
+
+The owner's choice (2026-12-12): haulers, or the maker itself, carry
+materials closer to a site at the maker's asking. A site on another
+level than the mason's store with too few blocks beside it asks for
+them; the store's blocks are a load carried down and set beside it, and
+its builder takes them there (D-320). With it, a hauler holds the part
+of a stack it took from a store as its load, in whichever hand, and
+does not stow its blocks in its pack. Scored run, with the whole wage
+pool paid (D-319):
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter84`
+(1,184 seconds).
+
+| | iteration 81 | iteration 82 | iteration 84 |
+|---|---|---|---|
+| alive, dead | 8, 0 | 9, 0 | 8, 0 |
+| mean mood, lowest | 522, 240 | 545, 219 | 615, 245 |
+| tiles mined, deepest | 1,047, 8 | 913, 8 | 1,166, 21 |
+| workshops, rooms, homes | 31, 7, 7 | 7, 3, 3 | 27, 7, 7 |
+| kinds made | 71 | 32 | 72 |
+| thefts, convictions | 29, 17 | 2, 2 | 24, 9 |
+| coins paid in wages, traded | 531, 765 | 187, 208 | 406, 530 |
+
+- **The stall is gone:** from `iter82/t27000.snap`, 18 workshops by the
+  54,000th tick where it stayed at 7; scored from tick 0, 27 workshops
+  and 72 kinds, the most kinds yet.
+- **Wages:** 46 of the 50 coins in purses at two hours, 0 to 9 a dwarf;
+  two carry none (one with an account of -12). The coffer holds 2.
+- **Check:** passed (clippy wanted the turn function before the tests;
+  coverage, a cache keyed by site that never hit).
+
+**Next:**
+
+1. Wages against prices, measured: with `meals`, how often a dwarf
+   leaves a store's food for want of coins now the whole pool is paid;
+   whether the coffer's few coins (2 at two hours) are enough to keep
+   wages coming.
+2. Clean water charged (pools 302 choices to 65 from stores in
+   iteration 82's measure).
+3. Nature's cost: wild food and uncleaned water lower mood, with an
+   upset stomach.
+4. The stall without caravan meals.
+5. Materials for a workshop's recipes, carried closer at its maker's
+   asking, as blocks now are for sites (the owner's choice covers both).
+
+### Iteration 85: what nature gives, raw, is poor fare
+
+Focus: wages against prices (iteration 84's Next 1), measured first.
+Over thirty minutes from `iter84/t108000.snap` the dwarves chose a
+mushroom 129 times and a store's food 17, while six of the eight carried
+3 to 11 coins: money was not what kept them from the stores. Nature's
+food cheered them (+80) and weighed nothing against a roast. The owner
+decided that it is free but undesirable: a mushroom eaten raw now lowers
+the mood by 80, and the rules to eat one weigh `wild` (80) less, so the
+stores' food wins within reach for one with coins (D-321). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter85r`
+(809 seconds).
+
+| | iteration 84 | iteration 85 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 615, 245 | 772, 483 |
+| tiles mined, deepest | 1,166, 21 | 787, 9 |
+| workshops, rooms, homes | 27, 7, 7 | 27, 7, 7 |
+| kinds made | 72 | 62 |
+| thefts, convictions | 24, 9 | 16, 7 |
+| coins paid in wages, traded | 406, 530 | 654, 674 |
+
+- **Meals over thirty minutes from the midpoint:** a mushroom 37 times
+  (129 before), a store's food 36 (17), a store's drink 14 (1). Mood rose
+  with it: a meal cheers, nature's food no longer does.
+- **Money goes round faster:** wages 654, what is paid for food coming
+  back as dues.
+- **Fewer tiles and kinds:** the walk to the stores and the cooking take
+  time once spent mining.
+- **Check:** passed. Three scenes moved and are noted in D-321.
+
+**Next:**
+
+1. Clean water: pools are still free and chosen 293 times to a store's
+   drink 14; the owner wants uncleaned water undesirable too, and clean
+   water (wells, casks) charged.
+2. Nature's side effect: an upset stomach after raw food or uncleaned
+   water.
+3. The stall without caravan meals.
+4. Materials for recipes carried closer at the maker's asking.
+5. Thefts; two-handed carrying, part 2.
+
+### Iteration 86: water as nature has it is poor drink; a well's is clean
+
+A pool is clean (a well the dwarves built) or as nature has it; drinking
+at nature's lowers the mood each tick (-2, a well's lifts it by 1), and
+the rule to drink weighs `wild` less at one (D-322). The viewer's
+`meals` lists the pools of each kind too. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter86`
+(843 seconds).
+
+| | iteration 85 | iteration 86 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 772, 483 | 700, 260 |
+| tiles mined, deepest | 787, 9 | 685, 11 |
+| workshops, rooms, homes | 27, 7, 7 | 27, 7, 7 |
+| kinds made | 62 | 61 |
+| thefts, convictions | 16, 7 | 39, 20 |
+| coins paid in wages, traded | 654, 674 | 849, 417 |
+
+- **Drink over thirty minutes from the midpoint:** a store's drink 83
+  times (14 before), ale 7; a pool still 406, as there is one well
+  (`meals`: 268 pool tiles as nature has them, 1 clean).
+- **Mood lower, thefts up:** most water is still nature's, now a cost;
+  more dwarves short of coins for the stores' drink steal it.
+- **Check:** passed. Four scenes about other things have their pools
+  made a well's.
+
+**Next:**
+
+1. Wells for clean water: the plan builds one only while a pool runs
+   low (D-153); with nature's water poor drink, a well where the
+   dwarves live and work, and its water charged as the stores' drink is
+   (the owner: clean water is not free).
+2. Thefts at 39: what is stolen, and whether wages keep up with what
+   drink now costs.
+3. An upset stomach from nature's food and water.
+4. The stall without caravan meals.
+5. Materials for recipes carried closer at the maker's asking.

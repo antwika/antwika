@@ -6,21 +6,20 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 80 (a body carries with both hands)", D-314.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter80/`
+- **Run:** "Iteration 86 (water as nature has it is poor drink; a well's is clean)", D-322.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter86/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mean mood 705, lowest 251; 763 tiles, deepest level 12; 27 workshops, all on level 1; 7 rooms, 7 homes; 62 kinds made; 36 thefts, 11 convictions; 6 of the living carry a pick.
+- **Score at two hours:** 8 alive, 0 dead; mean mood 700, lowest 260; 685 tiles, deepest level 11; 27 workshops; 7 rooms, 7 homes; 61 kinds made; 39 thefts, 20 convictions; 849 coins paid in wages.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Thefts up to 36, few convicted, since dwarves carry with both hands.
-2. Things that need two hands to hold, and the two-handed pick (the owner's choice, 2026-12-12; part 2 of 3).
-3. Kinds made down from 72 to 62.
-4. The coffer down; decor down.
+1. Nothing is free (the owner's choice, 2026-12-12): food charged (D-318), wages paid whole (D-319), nature's food and water poor fare (D-321, D-322; settings `wild`, `ate_mushroom`, `drinking_wild`; a `Pool` is `clean` if a well). Next: wells built for clean water and their water charged; thefts at 39; an upset stomach; the stall without caravan meals.
+2. Materials carried closer at the maker's asking (the owner's choice, 2026-12-12): done for blocks to sites on other levels (D-320); a workshop's recipe materials next.
+3. Two-handed carrying, part 2.
 
 ## How the colony works, in brief
 

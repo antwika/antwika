@@ -17,8 +17,10 @@ const MOOD: i32 = 1000;
 
 /// How a mood moves on events (D-82).
 pub const ATE_MEAL: i32 = 150;
-pub const ATE_MUSHROOM: i32 = 80;
+pub const ATE_MUSHROOM: i32 = -80;
 pub const DRINKING: i32 = 1;
+/// Each tick of drinking water as nature has it, uncleaned (D-322).
+pub const DRINKING_WILD: i32 = -2;
 pub const WOKE_RESTED: i32 = 100;
 pub const FOUND_GOLD: i32 = 10;
 pub const FED_BY_ANOTHER: i32 = 200;
@@ -71,6 +73,7 @@ pub struct Feelings {
     pub ate_meal: i32,
     pub ate_mushroom: i32,
     pub drinking: i32,
+    pub drinking_wild: i32,
     pub woke_rested: i32,
     pub found_gold: i32,
     pub fed_by_another: i32,
@@ -105,6 +108,7 @@ impl Feelings {
             ate_meal: get("ate_meal", ATE_MEAL),
             ate_mushroom: get("ate_mushroom", ATE_MUSHROOM),
             drinking: get("drinking", DRINKING),
+            drinking_wild: get("drinking_wild", DRINKING_WILD),
             woke_rested: get("woke_rested", WOKE_RESTED),
             found_gold: get("found_gold", FOUND_GOLD),
             fed_by_another: get("fed_by_another", FED_BY_ANOTHER),

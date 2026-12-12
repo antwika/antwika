@@ -760,7 +760,8 @@ impl CpuKernel for Craft {
                         // Empty, the earth seeping into it as into a
                         // spring, as its blueprint says (D-153, D-157).
                         vec![
-                            (CraftWrites::pool, Pool::default().to_words()),
+                            // Its water drawn clean (D-322).
+                            (CraftWrites::pool, Pool { clean: true }.to_words()),
                             (CraftWrites::offer, offer(places::POOLS)),
                             (
                                 CraftWrites::water,

@@ -90,6 +90,18 @@ pub(crate) fn value(uses: &Uses) -> (u32, bool) {
     (valued.max(1), used.is_some())
 }
 
+/// What the colony asks for one of a kind of food or drink in its stores
+/// (D-318), by supply and demand: its worth, the more the more mouths
+/// there are to feed against the stock of it, a coin at least. Short of
+/// it, near its worth; with plenty, less.
+pub(crate) fn colony_price(worth: u32, mouths: u32, stock: u32) -> u32 {
+    let mouths = u64::from(mouths.max(1));
+    let asked = u64::from(worth.max(1))
+        .saturating_mul(mouths)
+        .div_ceil(mouths.saturating_add(u64::from(stock)));
+    u32::try_from(asked).unwrap_or(u32::MAX).max(1)
+}
+
 /// What a coin is worth to a dwarf with `coins` (D-141), in hundredths
 /// of what it is to one with ten: twice with none, half with thirty.
 pub(crate) fn coin_weight(coins: u32) -> u32 {
@@ -126,6 +138,16 @@ pub(crate) fn met(ask: u32, bid: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_colony_asks_by_supply_and_demand() {
+        // Worth 4, eight mouths: none in stock, its worth; as many as the
+        // mouths, half; a glut, a coin.
+        assert_eq!(colony_price(4, 8, 0), 4);
+        assert_eq!(colony_price(4, 8, 8), 2);
+        assert_eq!(colony_price(4, 8, 100), 1);
+        assert_eq!(colony_price(0, 0, 0), 1);
+    }
 
     const AT_PURSE: Trader = Trader {
         glut: 4,

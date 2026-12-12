@@ -62,6 +62,8 @@ antwika_abi::reads! {
         garb: crate::Garb,
         sole: crate::Sole,
         film: crate::Film,
+        pool: crate::Pool,
+        drink: crate::Drink,
     }
 }
 
@@ -512,8 +514,22 @@ impl CpuKernel for Feel {
                 }
             }
             // At the pool it drinks; woken rested in its bed, it is glad.
+            // At a pool as nature has it, the water uncleaned, it is
+            // not (D-322).
             if dwarf.task == DRINK && dwarf.working {
-                feeling = feeling.saturating_add(felt.drinking);
+                let from = reading
+                    .drink
+                    .get(slot)
+                    .map_or(Entity::NONE, |words| Drink::read(words).from);
+                let wild = reading
+                    .pool
+                    .get(from.slot)
+                    .is_some_and(|words| !Pool::read(words).clean);
+                feeling = feeling.saturating_add(if wild {
+                    felt.drinking_wild
+                } else {
+                    felt.drinking
+                });
             }
             if dwarf.task == SLEEP && rest.amount >= rest.most {
                 feeling = feeling.saturating_add(felt.woke_rested);

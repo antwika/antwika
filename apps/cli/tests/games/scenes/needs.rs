@@ -170,7 +170,8 @@ fn a_dwarf_with_one_hand_left_pays_with_it_and_a_handless_one_takes_nothing() {
 fn the_most_pressing_need_comes_first_and_the_next_after_it() {
     // A dwarf nearly dry and nearly spent with tiredness, its waterskin
     // empty, between the pool and a bed.
-    let scene = Scene::new("needs-pressing");
+    // The pool a well's, clean (D-322).
+    let scene = Scene::new("needs-pressing").clean_pools();
     let dwarf = scene.slot("dwarf-0");
     let task = |world: &World| value(world, "Mind", dwarf).unwrap()[0];
     // What it does at once and why, as its sheet shows it (D-117): the
@@ -255,7 +256,8 @@ fn a_dwarf_low_on_water_sips_from_its_waterskin() {
 #[test]
 fn a_dwarf_drinking_at_the_pool_fills_its_waterskin() {
     // A thirsty dwarf by the pool, its waterskin half full.
-    let scene = Scene::new("needs-fill");
+    // The pool a well's, clean (D-322).
+    let scene = Scene::new("needs-fill").clean_pools();
     let skin =
         |scene: &Scene| value(&scene.play(30), "Water", scene.slot("waterskin-0")).unwrap()[0];
     // A: it drinks, and the skin fills.
@@ -312,13 +314,57 @@ fn a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins() {
             till(&world, scene),
         )
     };
-    // A: a roast in the hearth's store: it eats that, free.
+    // A: a roast in the hearth's store: it eats that, charged to its
+    // account, not paid at the stall (D-318).
     let roast = scene
         .clone()
         .work_food("roast", "roast", 1200, "workshop-3");
     assert_eq!(ate(&roast), (false, 0));
     // B: none: it buys a meal at the stall.
     assert_eq!(ate(&scene), (false, 3));
+    // C: the roast, but no coins to pay for it: it leaves it.
+    assert!(ate(&roast.without("coin-0")).0, "left");
+}
+
+#[test]
+fn food_taken_from_a_store_to_eat_is_charged_to_the_eater_or_a_childs_parent() {
+    // The mason's hand took a roast out of the carpenter's bench's store
+    // to eat it: the colony charges it what it asks, the roast's worth, the
+    // store holding no more of it, to its account; a child, the smith its
+    // parent, to the smith's (D-318).
+    let scene = Scene::new("carry-pair").work_food("roast", "roast", 1200, "workshop-12");
+    let line = scene.line("dwarf-0-hand-1").to_string();
+    let taken = line.replacen(
+        r#""Deed": {"item": Signal(None), "into": Signal(None)}"#,
+        r#""Deed": {"act": Int(1), "item": Signal(Entity("roast")), "into": Signal(Entity("workshop-12")), "done": Bool(true), "count": Int(1), "kind": Int(0)}"#,
+        1,
+    );
+    assert_ne!(taken, line, "the deed set");
+    let eating = Scene(scene.0.replacen(&line, &taken, 1));
+    let line = eating.line("dwarf-0").to_string();
+    let hungry = line.replacen(
+        r#""Mind": {"#,
+        &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", "eat")),
+        1,
+    );
+    let eating = Scene(eating.0.replacen(&line, &hungry, 1));
+    let balances = |scene: &Scene| {
+        let world = scene.play_with(1, &["society"]);
+        let balance = |id: &str| value(&world, "Account", scene.slot(id)).unwrap()[0] as i32;
+        (balance("dwarf-0"), balance("dwarf-1"))
+    };
+    let (mason, smith) = balances(&eating);
+    assert!(mason < 0 && smith == 0, "{mason}, {smith}");
+    let child = eating
+        .work_add(r#"(id: "kin", components: {"Kin": {"parent": Signal(Entity("dwarf-1")), "child": Signal(Entity("dwarf-0"))}}),"#);
+    let line = child.line("dwarf-0").to_string();
+    let young = line.replacen(
+        r#""Mind": {"#,
+        r#""Youth": {"until": Int(100000)}, "Mind": {"#,
+        1,
+    );
+    let child = Scene(child.0.replacen(&line, &young, 1));
+    assert_eq!(balances(&child), (0, mason));
 }
 
 #[test]
@@ -497,4 +543,34 @@ fn a_laden_dwarf_puts_down_no_key_that_opens_a_lock() {
     };
     assert!(kept(r#""Opens": {"lock": Signal(Entity("chest"))}, "#));
     assert!(!kept(""));
+}
+
+#[test]
+fn a_hungry_dwarf_with_coins_eats_the_hearths_roast_before_a_mushroom_beside_it() {
+    // A hungry dwarf six tiles from the hearth, a roast in its store,
+    // a ripe mushroom beside it: what nature gives, raw, is poor fare, so
+    // it sets out for the roast, to pay for it (D-321).
+    let scene = Scene::new("wild").work_food("roast", "roast", 1200, "workshop-3");
+    let world = scene.play(10);
+    let intent = value(&world, "Intent", scene.slot("dwarf-0")).unwrap();
+    let hearth = value(&world, "Tile", scene.slot("workshop-3")).unwrap();
+    assert_eq!(intent[1], word("tasks", "eat"));
+    assert_eq!((intent[3], intent[4]), (hearth[0], hearth[1]));
+    // And weighs it above the mushroom, its next choice, not only kept
+    // to by the choice it made before it knew of the mushroom.
+    let (score, next) = (intent[9].cast_signed(), intent[11].cast_signed());
+    assert!(score > next, "{score} over {next}");
+}
+
+#[test]
+fn water_drunk_at_a_pool_as_nature_has_it_lowers_the_mood_and_a_wells_does_not() {
+    // A dwarf nearly dry by the pool, so that it drinks either way:
+    // drinking there, uncleaned, as nature has it, its mood falls; at a
+    // well's, clean, it does not (D-322).
+    let scene = Scene::new("needs-fill").with("dwarf-0", "Water", "amount", "Int(600)");
+    let mood = |scene: &Scene| {
+        value(&scene.play(60), "Mood", scene.slot("dwarf-0")).unwrap()[0].cast_signed()
+    };
+    let (wild, clean) = (mood(&scene), mood(&scene.clone().clean_pools()));
+    assert!(wild < 0 && clean > 0, "{wild}, {clean}");
 }

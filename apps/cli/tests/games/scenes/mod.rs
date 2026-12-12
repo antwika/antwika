@@ -79,6 +79,15 @@ impl Scene {
         Self(self.0.replacen(&line, &changed, 1))
     }
 
+    /// The scene with every pool a well's, its water clean (D-322), where
+    /// a test is of another thing than nature's water.
+    fn clean_pools(self) -> Self {
+        Self(
+            self.0
+                .replace(r#""Pool": {}"#, r#""Pool": {"clean": Bool(true)}"#),
+        )
+    }
+
     /// The scene without the entity `id`.
     #[allow(dead_code)]
     fn without(self, id: &str) -> Self {
