@@ -8685,6 +8685,21 @@ simulated.
   place in `recipes.ron`: a recipe added or moved moves the plays after
   it, as the recordings are made anew by `cargo xtask pages`.
 
+### D-377 What follows a speaker kept between ticks where it stands
+
+- **Date:** 2026-12-14
+- **Decision:** The point the renderer keeps of each entity drawn, to move
+  its sprites from at the next tick, is where it stands, not lifted; each
+  rule following another entity lifts both ends of its move by its own
+  `up`.
+- **Why:** The owner: the bubbles jittered up and down over the dwarves. A
+  bubble, its sign and its thing are rules drawn over one entity, each
+  lifted its own way (D-374, D-375), and the point kept was the last
+  one's: each tick the others moved from its height to theirs.
+- **Consequence:** `scene::tests::what_follows_a_speaker_at_two_heights_moves_with_it_steadily`.
+  A camera following an entity looks at where it stands, as before for
+  all but what follows.
+
 ## Open questions
 
 - **The license** (D-33).

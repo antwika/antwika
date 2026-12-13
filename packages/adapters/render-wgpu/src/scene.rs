@@ -1042,17 +1042,27 @@ impl Scene {
             let fraction = |bits: i32| bits as f32 / 65536.0;
             // A rule drawn where another is, so many thirty-seconds of a
             // tile above it, between rows as need be (D-374).
-            let lift = up as f32 / 32.0 - Self::rows(up) as f32;
-            let to = (left as f32 + fraction(dx), top as f32 + fraction(dy) - lift);
+            // Where it stands, kept between ticks unlifted: the rules drawn
+            // over one entity are lifted each its own way, and the point
+            // the last of them kept moved the others from its height,
+            // so a bubble jittered up and down over its speaker.
+            let raise = up as f32 / 32.0;
+            let stands = (
+                left as f32 + fraction(dx),
+                top as f32 + Self::rows(up) as f32 + fraction(dy),
+            );
+            let to = (stands.0, stands.1 - raise);
             let generation = generations.get(slot as usize).copied().unwrap_or(0);
             let entity = Entity::new(slot, generation);
-            frame.points.insert(entity, to);
+            frame.points.insert(entity, stands);
             let from = self
                 .before
                 .get(&entity)
                 .copied()
-                .filter(|from| (from.0 - to.0).abs() <= SNAP && (from.1 - to.1).abs() <= SNAP)
-                .unwrap_or(to);
+                .filter(|from| {
+                    (from.0 - stands.0).abs() <= SNAP && (from.1 - stands.1).abs() <= SNAP
+                })
+                .map_or(to, |from| (from.0, from.1 - raise));
             let moving = from != to || dx != 0 || dy != 0 || self.rules[rule].follow.is_some();
             let tile = self.facing(rule, tile, from, to);
             let (w, h) = self.rules[rule].size;
@@ -2031,6 +2041,85 @@ mod tests {
         let mut bad = appearance.clone();
         bad.tiles[0].only.as_mut().unwrap().field = "nope".into();
         assert!(Scene::new(&world, &bad, &tiles).is_err());
+    }
+
+    #[test]
+    fn what_follows_a_speaker_at_two_heights_moves_with_it_steadily() {
+        // A speaker at (1, 1), a thing it said drawn by two rules over it,
+        // a quarter and a tile and a quarter above; the speaker steps a
+        // tile south: each moves a tile from where it was drawn. Before,
+        // the point kept between ticks was the last rule's, lifted its
+        // way, and the other moved from that height: a bubble jittered.
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Said", &[("speaker", FieldKind::Entity)]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, said) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Said").unwrap(),
+        );
+        let speaker = world.spawn(vec![(pos, vec![1, 1])]).unwrap();
+        world
+            .spawn(vec![
+                (pos, vec![0, 0]),
+                (said, vec![speaker.slot, speaker.generation]),
+            ])
+            .unwrap();
+        let rule = |up: u32| TileRule {
+            component: "Said".into(),
+            field: String::new(),
+            off: String::new(),
+            on: "wire-on".into(),
+            values: Vec::new(),
+            group: String::new(),
+            size: None,
+            pieces: false,
+            autotile: false,
+            joins: Vec::new(),
+            through: None,
+            follow: Some(crate::appearance::Follow {
+                field: "speaker".into(),
+                up,
+                newest: String::new(),
+            }),
+            only: None,
+            sign: false,
+            fit: None,
+            period: 0,
+            without: Vec::new(),
+            over: Vec::new(),
+            facing: None,
+        };
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![rule(8), rule(40)],
+            terrain: Vec::new(),
+            floor: None,
+            fog: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 4, 4)),
+        };
+        let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
+        scene.update(&world);
+        world.sets_mut()[pos as usize].values_mut()[1] = 2;
+        world.set_tick(world.tick() + 1);
+        scene.update(&world);
+        let mut moved: Vec<(f32, f32)> = scene
+            .sprites()
+            .iter()
+            .flatten()
+            .map(|sprite| (sprite.to.1, sprite.to.1 - sprite.from.1))
+            .collect();
+        moved.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(moved, vec![(2.0 - 1.25, 1.0), (2.0 - 0.25, 1.0)]);
     }
 
     #[test]
