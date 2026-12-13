@@ -831,7 +831,9 @@ def art_tileset(folder, text, groups):
     every thing by its kind, and the workshops' every workshop), each with
     the tiles of its cells if it spans several (`forge.0` to `forge.8`),
     and the members of its groups; then every tile of its families drawn by their
-    neighbours. Names the inspector's labels quote are not tiles. A tile
+    neighbours; and a bubble with a thing in it, `bubble-{thing}`, for any
+    such name, composed (D-373); and a coin with a price, `sign-coin-{n}`, or a
+    question mark, `sign-coin-q` (D-375). Names the inspector's labels quote are not tiles. A tile
     named that the art does not draw is an error, as one way to draw a
     tile is all there is."""
     drawn, families = sprites.atlas_tiles(folder)
@@ -845,6 +847,13 @@ def art_tileset(folder, text, groups):
     for name in named:
         if name in known or (name in starts and name not in drawn):
             continue
+        # A bubble with a thing in it, for every thing the appearance
+        # names one of (D-373).
+        if name.startswith("bubble-") and name not in drawn and name[len("bubble-"):] in drawn:
+            drawn[name] = sprites.bubbled(drawn["bubble-frame"], drawn[name[len("bubble-"):]])
+        # A coin with a price beside it, or a question mark (D-375).
+        if name.startswith("sign-coin-") and name not in drawn:
+            drawn[name] = sprites.priced(drawn["sign-offer"], name[len("sign-coin-"):])
         # A picture of several cells is a tile of each, `forge.0` to
         # `forge.8` (sprites.pieces), drawn with its name.
         parts = list(itertools.takewhile(lambda part: part in drawn, (f"{name}.{k}" for k in itertools.count())))
@@ -910,6 +919,16 @@ def shared(tiles):
     return own + alias
 
 
+def bounds(tile):
+    """The box round the pixels of `tile` not clear: its first and last
+    column and row, or None if all are clear (D-375)."""
+    filled = [(x, y) for y, row in enumerate(tile) for x, pixel in enumerate(row) if pixel[3]]
+    if not filled:
+        return None
+    xs, ys = [x for x, _ in filled], [y for _, y in filled]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def rendered(name, tiles, groups, size=SIZE, columns=COLUMNS, share=False):
     """A tileset's atlas, as PNG bytes, and its RON index, as text: a
     cell of the atlas for each tile; with `share`, one for tiles drawn
@@ -940,6 +959,11 @@ def rendered(name, tiles, groups, size=SIZE, columns=COLUMNS, share=False):
                       "// and has no cell of its own in the atlas (D-243)."]
     for tile_name, tile, cell in entries:
         also = "" if cell is None else f", cell: Some({cell})"
+        # Where its picture is in its square, if not all of it (D-375), for
+        # a rule that fits a tile into a box, with art's tiles.
+        box = bounds(tile) if share else None
+        if box is not None and box != (0, 0, size - 1, size - 1):
+            also += f", bounds: Some({box})"
         lines.append(f'        (name: "{tile_name}", color: {average(tile)}{also}),')
     lines.append("    ],")
     if groups:

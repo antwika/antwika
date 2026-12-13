@@ -11,7 +11,7 @@ use crate::tileset::Tileset;
 /// The largest chunk side, in tiles. WebGL2 guarantees 2048 texels.
 const CHUNK: u32 = 2048;
 /// Bytes a sprite instance: its corner, two floats, and its tile.
-const INSTANCE: u64 = 12;
+const INSTANCE: u64 = 16;
 
 /// An RGBA8 image, row by row.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -389,7 +389,7 @@ fn sprite_parts(
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
-    let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Uint32];
+    let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Uint32, 2 => Float32];
     let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("sprites"),
         layout: Some(&pipeline_layout),
@@ -437,6 +437,7 @@ fn instances(sprites: &[Vec<Sprite>], blend: f32) -> (Vec<u8>, Vec<std::ops::Ran
             bytes.extend(x.to_le_bytes());
             bytes.extend(y.to_le_bytes());
             bytes.extend(u32::from(sprite.tile).to_le_bytes());
+            bytes.extend(sprite.scale.to_le_bytes());
         }
         let end = start + u32::try_from(layer.len()).unwrap_or(0);
         ranges.push(start..end);

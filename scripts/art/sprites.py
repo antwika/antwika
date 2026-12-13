@@ -699,6 +699,85 @@ def atlas_tiles(art=ART):
     return drawn, families
 
 
+def bubbled(frame, item):
+    """A bubble with `item` in it (D-373): the item's picture, at half size
+    if it fills more than half a tile, else as it is, centred in the
+    bubble `frame`'s inside, rows 2 to 16 and columns 5 to 26, over it."""
+    size = len(item)
+    opaque = [(x, y) for y in range(size) for x in range(size) if item[y][x][3]]
+    if not opaque:
+        return [list(row) for row in frame]
+    xs, ys = [x for x, _ in opaque], [y for _, y in opaque]
+    if max(xs) - min(xs) >= 16 or max(ys) - min(ys) >= 16:
+        # Half size: of each two by two, the first pixel not clear.
+        half = size // 2
+        item = [[next((item[2 * y + dy][2 * x + dx] for dy, dx in ((0, 0), (0, 1), (1, 0), (1, 1))
+                       if item[2 * y + dy][2 * x + dx][3]), (0, 0, 0, 0))
+                 for x in range(half)] for y in range(half)]
+        opaque = [(x, y) for y in range(half) for x in range(half) if item[y][x][3]]
+        xs, ys = [x for x, _ in opaque], [y for _, y in opaque]
+    out = [list(row) for row in frame]
+    left = 16 - (min(xs) + max(xs) + 1) // 2
+    top = 9 - (min(ys) + max(ys) + 1) // 2
+    for x, y in opaque:
+        at_x, at_y = x + left, y + top
+        if 5 <= at_x <= 26 and 2 <= at_y <= 16:
+            out[at_y][at_x] = item[y][x]
+    return out
+
+
+# Digits, and a question mark, three pixels by five, for the price beside
+# a coin (D-375).
+DIGITS = {
+    "0": ["###", "#.#", "#.#", "#.#", "###"],
+    "1": [".#.", "##.", ".#.", ".#.", "###"],
+    "2": ["###", "..#", "###", "#..", "###"],
+    "3": ["###", "..#", ".##", "..#", "###"],
+    "4": ["#.#", "#.#", "###", "..#", "..#"],
+    "5": ["###", "#..", "###", "..#", "###"],
+    "6": ["###", "#..", "###", "#.#", "###"],
+    "7": ["###", "..#", ".#.", ".#.", ".#."],
+    "8": ["###", "#.#", "###", "#.#", "###"],
+    "9": ["###", "#.#", "###", "..#", "###"],
+    "q": ["##.", "..#", ".#.", "...", ".#."],
+}
+INK = (26, 18, 24, 255)
+PAPER = (251, 244, 226, 255)
+
+
+def priced(coin, text):
+    """The sign of a coin with `text` beside it (D-375): the coin moved left
+    of the middle, and each character of `text`, a digit or `q` for a
+    question mark, in light paper outlined in ink, level with the coin."""
+    size = len(coin)
+    opaque = [(x, y) for y in range(size) for x in range(size) if coin[y][x][3]]
+    xs, ys = [x for x, _ in opaque], [y for _, y in opaque]
+    width = len(text) * 4 - 1
+    shift = (max(xs) - min(xs) + 2 + width) // 2 - (max(xs) - min(xs) + 1) // 2
+    out = [[(0, 0, 0, 0)] * size for _ in range(size)]
+    for x, y in opaque:
+        if 0 <= x - shift < size:
+            out[y][x - shift] = coin[y][x]
+    left = max(xs) - shift + 2
+    top = (min(ys) + max(ys)) // 2 - 2
+    marked = set()
+    for at, char in enumerate(text):
+        for dy, row in enumerate(DIGITS[char]):
+            for dx, cell in enumerate(row):
+                if cell == "#":
+                    marked.add((left + at * 4 + dx, top + dy))
+    for x, y in marked:
+        if 0 <= x < size and 0 <= y < size:
+            out[y][x] = PAPER
+    for x, y in marked:
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                at_x, at_y = x + dx, y + dy
+                if (at_x, at_y) not in marked and 0 <= at_x < size and 0 <= at_y < size and not out[at_y][at_x][3]:
+                    out[at_y][at_x] = INK
+    return out
+
+
 def write_atlas(tiles, out, name="art", columns=16):
     """The tiles as an atlas of 32-pixel tiles, those of 16 in the middle
     of theirs as the colony draws its things (D-148), and its RON index."""

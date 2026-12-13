@@ -1583,6 +1583,24 @@ def appearance():
     lists[2] = listed([kind.get("tile", kind["name"]) for kind in kinds], " " * 12)
     lists[6] = listed([kind.get("label", kind["name"].replace("-", " ")) for kind in kinds], " " * 16)
     text = "".join(lists)
+    # Each kind's picture, for its bubble, read through what is said of: a
+    # thing by its stack's kind, or a kind wanted by its number (D-373,
+    # D-375).
+    bubbles = re.split(r'(\(component: "Utterance", field: "(?:kind|number)", values: \[\n)(.*?)(\n\s*\], through: [^\n]*\),)', text, flags=re.S)
+    assert len(bubbles) == 9, "two lists of bubbles"
+    for at in (2, 6):
+        bubbles[at] = listed([kind.get("tile", kind["name"]) for kind in kinds], " " * 12)
+    text = "".join(bubbles)
+    # By the task of the one said of (D-374): what one crying for help
+    # lacks, water, food or rest; and the one gossiped of, as it looks
+    # at its task.
+    _, task_list = vocabulary("packages/games/colony/data/minds")
+    lacks = {"drink": "bubble-waterskin", "eat": "bubble-meal", "sleep": "bubble-timber-bed"}
+    by_task = re.split(r'(\(component: "Utterance", field: "task", values: \[\n)(.*?)(\n\s*\], through: [^\n]*\),)', text, flags=re.S)
+    assert len(by_task) == 9, "two lists by task"
+    by_task[2] = listed([lacks.get(task["name"], "bubble-help") for task in task_list], " " * 12)
+    by_task[6] = listed(["bubble-" + task["look"] for task in task_list], " " * 12)
+    text = "".join(by_task)
     # The minds' names (D-117, D-127): each rule's, then "nothing", each
     # habit's, then "resting"; each task's word on a sheet and the tile a
     # dwarf at it is drawn with; each role's.

@@ -46,6 +46,30 @@ pub struct TileRule {
     /// Tiles a side of the square its variants repeat in; one if 0.
     #[serde(default)]
     pub period: u32,
+    /// The entity its `field` is read from, if not its own (D-373): its
+    /// component's entity field `field` names, read in that entity's
+    /// `component`; an entity without it, or gone, is not drawn by the
+    /// rule. A bubble so shows what is said of.
+    #[serde(default)]
+    pub through: Option<Through>,
+    /// Drawn where another entity is, its component's entity field
+    /// `field` names, `up` thirty-seconds of a tile above it (D-374): a
+    /// bubble over its speaker as it walks, a sign over the bubble. Not
+    /// drawn while that one is gone or on another level.
+    #[serde(default)]
+    pub follow: Option<Follow>,
+    /// Drawn only while its component's `field` is one of `values`
+    /// (D-374): a rule for one topic of what is said.
+    #[serde(default)]
+    pub only: Option<Only>,
+    /// Its value read by its sign (D-374): below nothing the first of its
+    /// `values`, nothing the second, above it the third.
+    #[serde(default)]
+    pub sign: bool,
+    /// Its tile's picture fitted into a box (D-375): a thing's picture in a
+    /// bubble, small ones as they are, large ones made smaller.
+    #[serde(default)]
+    pub fit: Option<Fit>,
     /// With `autotile`, the components of other rules whose entities
     /// count as its own neighbours too (D-350): a wall runs into a door
     /// beside it as into another wall.
@@ -78,6 +102,54 @@ pub struct Over {
     pub rule: String,
     /// The tile drawn instead, over the other rule's.
     pub draws: String,
+}
+
+/// Where a rule draws its entity (D-374): at the entity its component's
+/// entity field `field` names, `up` thirty-seconds of a tile above.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Follow {
+    /// The entity field of the rule's own component.
+    pub field: String,
+    /// The thirty-seconds of a tile above it.
+    #[serde(default)]
+    pub up: u32,
+    /// Of the entities drawn over one by rules giving this, only the one
+    /// this field of its component is the highest in, if given (D-375): of
+    /// what a speaker said, only the latest.
+    #[serde(default)]
+    pub newest: String,
+}
+
+/// A box a rule's tile is fitted into (D-375), in thirty-seconds of a tile:
+/// as wide and high as `size` at most, its middle at `x` and `y` from the
+/// corner the tile is drawn at; a picture is never drawn larger than it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Fit {
+    /// The most width and height.
+    pub size: u32,
+    /// Where its middle is, across and down.
+    pub x: u32,
+    pub y: u32,
+}
+
+/// When a rule draws (D-374): while its component's `field` is one of
+/// `values`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Only {
+    /// The field of the rule's own component.
+    pub field: String,
+    /// The values it draws for.
+    pub values: Vec<u32>,
+}
+
+/// Where a rule reads its field (D-373): through its component's entity
+/// field `field`, in the `component` of the entity that names.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Through {
+    /// The entity field of the rule's own component.
+    pub field: String,
+    /// The component of the entity it names, whose field the rule reads.
+    pub component: String,
 }
 
 /// The tiles drawn while an entity walks north, east or west, in place
