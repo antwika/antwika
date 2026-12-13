@@ -8582,6 +8582,75 @@ simulated.
 - **Consequence:** The same choices. 537 ticks a second from the
   162,000th tick; a whole run 420 seconds.
 
+### D-373 A bubble shows the thing said of
+
+- **Date:** 2026-12-13
+- **Decision:** A bubble of news, an offer or a want shows the thing it
+  is of: the thing's own picture, by its stack's kind, or the kind
+  wanted, by its number, in an empty bubble, with a badge in the corner
+  of what is said of it: "!" news, a coin an offer, "?" a want. Talk of
+  no thing keeps its bubble as before. A tile rule may read its field
+  through an entity field of its component, in the entity that names
+  (`through`, in `render-wgpu`); `tileset.py` composes `bubble-{thing}`
+  of the empty bubble and the thing's picture, half size if it fills
+  more than half a tile, for every such name the appearance has, and
+  `worlds.py` lists one for each kind.
+- **Why:** The owner: speech bubbles showing the item talked of, wanted
+  or offered, as the Sims did. What was said of was known (`about`), and
+  drawn as a mark of the topic only.
+- **Consequence:** `scene::tests::a_rule_through_another_entity_draws_by_that_ones_field`.
+  The things' bubbles, one composed for each kind, filled the atlas past
+  what WebGL 2 promises; since D-375 a thing's own picture is fitted
+  into an empty bubble instead.
+
+### D-374 A bubble follows its speaker, a sign over it; gossip and help shown
+
+- **Date:** 2026-12-13
+- **Decision:** Every bubble is drawn just above its speaker's head as it
+  walks, not where it was said: drawn, not moved, so who hears what is
+  as before. What is said of it is a sign over the bubble, stacked as
+  signs on a post, larger than a badge would be: "!" news, "?" a want, a
+  coin an offer, a red heart warm gossip, a grey cloud cold. Gossip
+  shows the dwarf gossiped of, as it looks at its task; a cry for help
+  what the one crying lacks by its task: a waterskin drinking, a meal
+  eating, a bed sleeping, else the bubble of help. Talk for its own sake
+  keeps its bubble. A tile rule may be drawn where another entity is,
+  thirty-seconds of a tile above it, between rows as need be (`follow`),
+  only for some values of a field of its own (`only`), and read a value
+  by its sign (`sign`), in `render-wgpu`; `worlds.py` lists the bubbles
+  by task.
+- **Why:** The owner: bubbles following the speaker, close over its
+  head; the sign apart from the thing, above it, larger, room for other
+  signs; and gossip and help shown as offers and wants are (D-373). A
+  bubble left where it was said while its speaker walked on read as said
+  by nobody, and a row above it left a gap over the head.
+- **Consequence:** `scene::tests::a_rule_follows_another_entity_and_draws_only_for_some_values_by_sign`.
+  The bubble is lifted 23 thirty-seconds, its sign 54.
+
+### D-375 A sign of the price; what is said, the newest, fitted in its bubble
+
+- **Date:** 2026-12-13
+- **Decision:** An offer's sign is a small stack of coins with the price
+  asked beside it, in small digits outlined in ink, to 30 (more shows
+  30); a want's, the stack with a small "?"; `tileset.py` composes
+  `sign-coin-{n}` and `sign-coin-q` of the coins and a font three pixels
+  by five. Of all a speaker has said that lingers, only the latest is
+  drawn (`follow`'s `newest`, by `said`). A thing in its bubble is the
+  thing's own picture fitted into it (`fit`: the most size, and the
+  box's middle, in thirty-seconds of a tile), small pictures as they
+  are, large ones smaller: a sprite has a `scale`, in its instance and
+  `sprites.wgsl`, and a tileset says where each tile's picture is in its
+  square (`bounds`), written by `tileset.py` for art.
+- **Why:** The owner: a coin smaller, a stack of coins, with the amount
+  offered, and the want a coin and a question mark. Following its
+  speaker (D-374), what a dwarf said last and what it says now stood on
+  one another, a "!" over a coin. A bubble composed for each kind (D-373)
+  took a cell of the atlas each, 500 of them, past the 2,048 WebGL 2
+  promises once the prices came.
+- **Consequence:** `scene::tests::of_what_is_said_over_one_only_the_newest_is_drawn_fitted_into_its_box`.
+  The atlas 1,574 cells, from 2,063; a kind added takes none for its
+  bubble.
+
 ## Open questions
 
 - **The license** (D-33).

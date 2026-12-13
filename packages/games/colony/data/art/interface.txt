@@ -3,7 +3,10 @@
 # glance, but in the palette's colours, outlined in ink. Doors' marks
 # are wood, walls' iron and supplies' emerald (D-270). A face sits in
 # the top right corner of its dwarf's tile, a heart in the top left, a
-# bubble above. The marks are a bracket in each corner over a faint
+# bubble above; an empty bubble a thing said of is drawn in, and a sign
+# over the bubble of what is said of it, news, a want, an offer, warm or
+# cold, in the lower half of its cell, stacked as signs on a post
+# (D-373, D-374). The marks are a bracket in each corner over a faint
 # tint of their colour, so that a marked area reads as one over grass,
 # floor and rock, and its tiles still show through.
 # Laid out once from the old drawings by a throwaway script; the sheet
@@ -26,6 +29,11 @@ bubble-chat 2 1
 bubble-gossip 3 1
 bubble-offer 4 1
 bubble-want 5 1
+bubble-frame 6 1
+sign-tell 12 1
+sign-offer 14 1
+sign-warm 15 1
+sign-cold 16 1
 mark-dig 0 2
 mark-bed 1 2
 mark-site 2 2

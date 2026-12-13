@@ -14,6 +14,10 @@ pub struct TileInfo {
     /// shares (D-243); its own, at its index, if unset.
     #[serde(default)]
     pub cell: Option<u16>,
+    /// Where its picture is in its square, if not all of it: its first and
+    /// last column and row of pixels not clear (D-375).
+    #[serde(default)]
+    pub bounds: Option<(u8, u8, u8, u8)>,
 }
 
 /// A tileset: a PNG atlas `columns` tiles wide, and its tiles in index
