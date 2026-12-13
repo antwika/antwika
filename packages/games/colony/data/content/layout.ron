@@ -3,7 +3,8 @@
 // each a tile on each cell, every two side by side fitting.
 //
 // Each tile says the ground it may stand on, `on`: `rock`, `floor`,
-// `taken` (a thing built or marked, the border, a hole) or `any`; its
+// `taken` (a thing built or marked, the border, a hole), `wall` (a wall
+// built or marked, D-353) or `any`; its
 // four sides, `sides`, up, right, down and left, each a socket; the mark
 // it is built at, `mark`, and that mark's `what`; and how much the solver
 // likes it, `weight`, before the maps weigh it more (D-246): a tile that
@@ -28,6 +29,9 @@
         (name: "dug", on: "rock", sides: "oooo", weight: 0),
         (name: "floor", on: "floor", sides: "oooo", weight: 8),
         (name: "taken", on: "taken", sides: "xxxx", weight: 1),
+        // A wall built or marked, left standing: a room beside it shares
+        // it, its own wall there (D-353).
+        (name: "standing", on: "wall", sides: "xxxx", weight: 8),
         // A wall built, on floor or on rock dug for it, finer than rock left
         // as dug (D-333).
         (name: "wall", on: "any", sides: "xxxx", mark: "wall", weight: 2),
@@ -43,9 +47,9 @@
         (name: "bay-middle", on: "any", sides: "oooo", mark: "site", weight: 1),
     ],
     letters: [
-        (letter: ".", tiles: ["rock", "dug", "floor", "taken"]),
-        (letter: "+", tiles: ["rock", "wall"]),
-        (letter: "D", tiles: ["rock", "wall", "door-up", "door-left", "door-right", "door-down"]),
+        (letter: ".", tiles: ["rock", "dug", "floor", "taken", "standing"]),
+        (letter: "+", tiles: ["rock", "wall", "standing"]),
+        (letter: "D", tiles: ["rock", "wall", "standing", "door-up", "door-left", "door-right", "door-down"]),
         (letter: "r", tiles: ["room", "room-floor"]),
         (letter: "B", tiles: ["bed"]),
         (letter: "b", tiles: ["bay"]),
@@ -57,6 +61,16 @@
         // where the plan looks for a room's door; dug where it is rock,
         // walled where it is floor, or both (D-172, D-222).
         (name: "bedroom", one: ["door-up", "door-left", "door-right", "door-down"], rows: [".......", ".++D++.", ".+rrr+.", ".DrBrD.", ".+rrr+.", ".++D++.", "......."]),
+        // Bedrooms of other shapes and sizes (D-347), every pattern named
+        // `bedroom...` one the architect weighs: the common small ones,
+        // two by two and three by two either way, a door anywhere along a
+        // side; and finer ones, four by three, and an L, eleven tiles, for
+        // a colony whose richest can pay for more floor.
+        (name: "bedroom-small", one: ["door-up", "door-left", "door-right", "door-down"], rows: ["......", ".+DD+.", ".DBrD.", ".DrrD.", ".+DD+.", "......"]),
+        (name: "bedroom-wide", one: ["door-up", "door-left", "door-right", "door-down"], rows: [".......", ".+DDD+.", ".DrBrD.", ".DrrrD.", ".+DDD+.", "......."]),
+        (name: "bedroom-tall", one: ["door-up", "door-left", "door-right", "door-down"], rows: ["......", ".+DD+.", ".DrrD.", ".DBrD.", ".DrrD.", ".+DD+.", "......"]),
+        (name: "bedroom-large", one: ["door-up", "door-left", "door-right", "door-down"], rows: ["........", ".+DDDD+.", ".DrrrrD.", ".DrBrrD.", ".DrrrrD.", ".+DDDD+.", "........"]),
+        (name: "bedroom-ell", one: ["door-up", "door-left", "door-right", "door-down"], rows: ["........", ".+DDD+..", ".DrrB++.", ".DrrrrD.", ".DrrrrD.", ".+DDDD+.", "........"]),
         // A workshop's bay (D-292): three by three, walked through, its
         // site in the middle; dug where it is rock.
         (name: "bay", rows: [".....", ".bbb.", ".bMb.", ".bbb.", "....."]),

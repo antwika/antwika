@@ -6261,6 +6261,23 @@ fn mind<'a>(
             if dwarf.task == BUILD && short > 0 {
                 opening = source.map(|(stack, _)| Opening::Fetch(stack, short));
             }
+            // A thing lying on the site it builds, to take up and set
+            // down beside before it builds: no wall is raised, nor a bed
+            // made, over a mushroom (D-348). Not what was built there, nor
+            // a floor laid.
+            let site_litter = known(
+                &|thing: u32| {
+                    solids.get(thing).is_none()
+                        && reading.door.get(thing).is_none()
+                        && !catalogue.is(thing, content::kinds::STONE_FLOOR)
+                        && grips(thing)
+                },
+                LOOSE,
+                Entity::NONE,
+            )
+            .into_iter()
+            .find(|&(_, (x, y))| dwarf.task == BUILD && (x, y, level) == site_at)
+            .map(|(thing, _)| thing);
             // Chained in the colony's cell (D-331): wherever it would go
             // outside it, it is held back in by the chain lying there,
             // unless a need past hardship presses, so that none starves or
@@ -6402,6 +6419,7 @@ fn mind<'a>(
                 (sensors::AT_COFFER, so(at_coffer)),
                 (sensors::BESIDE_PAYEE, so(beside_payee)),
                 (sensors::COIN_IN_HAND, so(coin(in_hand).is_some())),
+                (sensors::SITE_LITTER, so(arrived && site_litter.is_some())),
                 (sensors::DRESSING, so(dressing)),
             ] {
                 sense(&mut senses, sensor, value);
@@ -6446,6 +6464,7 @@ fn mind<'a>(
                         .map(|&(pool, _)| pool),
                     objects::SKIN => skin,
                     // The coins in the box of the well it keeps (D-328).
+                    objects::SITE_LITTER => site_litter,
                     objects::WELL_COINS => links
                         .inside(dwarf.aid.slot)
                         .into_iter()

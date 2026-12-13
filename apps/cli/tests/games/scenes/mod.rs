@@ -132,23 +132,52 @@ impl Scene {
             .unwrap() as u32
     }
 
+    /// The scene played under the plan's ladder (D-332), not the
+    /// weighing architect the colony plays (D-349): for the cases the
+    /// ladder's own rungs are about.
+    fn ladder(self) -> Self {
+        Self(format!("{LADDER}{}", self.0))
+    }
+
+    /// The colony's composition text, the plan's ladder if the scene
+    /// says so.
+    fn composition(&self, keep: Option<&[&str]>) -> String {
+        let text = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../packages/games/colony/compositions/colony.ron"),
+        )
+        .unwrap();
+        let text = if self.0.starts_with(LADDER) {
+            text.replace("\"weigh\": 1", "\"weigh\": 0")
+        } else {
+            text
+        };
+        keep.map_or(text.clone(), |keep| crate::only_systems(&text, keep))
+    }
+
+    /// The scene and its composition, started.
+    fn start(&self, keep: Option<&[&str]>) -> (World, antwika_use_cases::wiring::Schedule) {
+        let path = "games/colony/compositions/colony.ron";
+        let composition = self.composition(keep);
+        let data = data()
+            .with("games/colony/data/world.ron", self.0.as_str())
+            .with(path, composition.as_str());
+        let instance = compose(path, &data, &mut antwika_cli::host()).unwrap();
+        (instance.world, instance.schedule)
+    }
+
     /// The scene started and played for `ticks`.
     fn play(&self, ticks: u64) -> World {
-        record::record(&self.0, None, ticks);
-        let (world, schedule) = start("colony", Some(&self.0));
+        record::record(&self.0, Some(&self.composition(None)), ticks);
+        let (world, schedule) = self.start(None);
         run(world, &schedule, vec![], ticks)
     }
 
     /// The scene played for `ticks` with only the systems `keep`, so that
     /// a test runs what it is about and nothing else (D-156).
     fn play_with(&self, ticks: u64, keep: &[&str]) -> World {
-        let colony = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../packages/games/colony/compositions/colony.ron"),
-        )
-        .unwrap();
-        record::record(&self.0, Some(&crate::only_systems(&colony, keep)), ticks);
-        let (world, schedule) = start_with("colony", Some(&self.0), Some(keep));
+        record::record(&self.0, Some(&self.composition(Some(keep))), ticks);
+        let (world, schedule) = self.start(Some(keep));
         run(world, &schedule, vec![], ticks)
     }
 
@@ -156,14 +185,11 @@ impl Scene {
     /// its text changed by `edit`, a setting say (D-245).
     fn play_composed(&self, ticks: u64, edit: impl Fn(&str) -> String) -> World {
         let path = "games/colony/compositions/colony.ron";
-        let text = std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../packages/{path}")),
-        )
-        .unwrap();
-        record::record(&self.0, Some(&edit(&text)), ticks);
+        let text = edit(&self.composition(None));
+        record::record(&self.0, Some(&text), ticks);
         let data = data()
             .with("games/colony/data/world.ron", self.0.as_str())
-            .with(path, edit(&text).as_str());
+            .with(path, text.as_str());
         let instance = compose(path, &data, &mut antwika_cli::host()).unwrap();
         run(instance.world, &instance.schedule, vec![], ticks)
     }
@@ -171,19 +197,23 @@ impl Scene {
     /// The scene played a tick at a time until `done`, at most `ticks`:
     /// the world then, and whether it came to pass (D-156).
     fn play_until(&self, ticks: u64, done: impl Fn(&World) -> bool) -> (World, bool) {
-        let (mut world, schedule) = start("colony", Some(&self.0));
+        let composition = self.composition(None);
+        let (mut world, schedule) = self.start(None);
         for played in 0..ticks {
             if done(&world) {
-                record::record(&self.0, None, played);
+                record::record(&self.0, Some(&composition), played);
                 return (world, true);
             }
             world = run(world, &schedule, vec![], 1);
         }
-        record::record(&self.0, None, ticks);
+        record::record(&self.0, Some(&composition), ticks);
         let reached = done(&world);
         (world, reached)
     }
 }
+
+/// The line a scene played under the plan's ladder starts with.
+const LADDER: &str = "// played under the plan's ladder\n";
 
 impl Scene {
     /// The scene with `count` rooms begun in the rock north of the hall,

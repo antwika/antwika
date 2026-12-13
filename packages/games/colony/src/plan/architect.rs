@@ -64,7 +64,35 @@ pub(crate) struct Economy {
     /// How many places a layout is drawn at, and how many draws each.
     pub(crate) anchors: u32,
     pub(crate) seeds: u32,
+    /// What a tile of a room's floor is worth, in coins, and what the
+    /// richest grown dwarf has to pay for a room with (D-347).
+    pub(crate) floor: u32,
+    pub(crate) means: u32,
+    /// What a bay is worth for each workshop of its own kind near it, a
+    /// tile apart at most, as their hands and loads are shared; and what
+    /// it costs for each of another kind whose bay it touches, whose
+    /// traffic walks through its work (D-352). In ticks of work.
+    pub(crate) kin: u32,
+    pub(crate) crowd: u32,
+    /// How much more a room is worth for each of its edges in line with
+    /// a room's beside it, in thousandths of its worth (D-355, D-362).
+    pub(crate) order: u32,
+    /// What a step on a passage one wide is worth widening it by, in ticks
+    /// of work (D-370); none, never.
+    pub(crate) widen: u32,
 }
+
+/// Halfway from `a` to `b`, rounded down.
+fn halfway(a: i32, b: i32) -> i32 {
+    a.saturating_add(b).div_euclid(2)
+}
+
+/// How a main hall is chosen among others (D-365): its tiles, its start's
+/// distance from a stair, its start and its way.
+type HallKey = (usize, u32, Spot, (i32, i32));
+
+/// A layout's marks: each its kind, what, and tile.
+type Marks = Vec<(u32, u32, Spot)>;
 
 /// The mood that halves or doubles half again a dwarf's drive to work, as
 /// `mood_scale` has it: from the worst mood to the best is two thousand.
@@ -85,7 +113,7 @@ type Cell = (Spot, u64, u8, bool);
 /// A level as layouts see it (D-332): each tile's ground and whether a
 /// layout's own cell may stand there, and the floor the colony reaches,
 /// worked out once a look.
-struct Level {
+pub(crate) struct Level {
     width: i32,
     height: i32,
     grounds: Vec<(u8, bool)>,
@@ -244,11 +272,15 @@ impl Survey {
     }
 
     /// The ground of `at` as a layout sees it, and whether a layout's
-    /// own cells may stand there: rock to dig or free floor, both known;
-    /// else, round them, floor still walked on, or a thing.
+    /// own cells may stand there: a wall, rock to dig or free floor, all
+    /// known; else, round them, floor still walked on, or a thing.
     fn ground(&self, at: Spot) -> (u8, bool) {
         if !self.inner(at) || !self.knows(at) {
             return (TAKEN, false);
+        }
+        // A wall, built or marked, that a room's wall may be (D-353).
+        if self.walls.contains(&at) {
+            return (layout::WALL, true);
         }
         if self.unmarked_rock(at) {
             return (ROCK, true);
@@ -263,6 +295,17 @@ impl Survey {
             && !self.doors.contains(&at)
             && (!self.marked.contains(&at) || self.digging.contains(&at));
         (if walked { FLOOR } else { TAKEN }, false)
+    }
+
+    /// Level `z` as layouts see it, worked out once a survey, for every
+    /// pattern laid out on it (D-358).
+    fn level_kept(&self, z: i32) -> std::rc::Rc<Level> {
+        std::rc::Rc::clone(
+            self.levels
+                .borrow_mut()
+                .entry(z)
+                .or_insert_with(|| std::rc::Rc::new(self.level(z))),
+        )
     }
 
     /// Level `z` as layouts see it.
@@ -286,13 +329,25 @@ impl Survey {
     /// colony does not reach, `reached`, is as good as a thing, and rock
     /// is dug only beside floor it reaches, not the layout's own: so that
     /// a door opens onto a way in (D-197).
+    #[cfg(test)]
     fn cells(&self, pattern: &Pattern, middle: Spot, level: &Level) -> Option<Vec<Cell>> {
+        self.cells_of(pattern, &pattern.letters(), middle, level)
+    }
+
+    /// As [`Self::cells`], with the pattern's `letters` worked out once
+    /// for all its places (D-358).
+    fn cells_of(
+        &self,
+        pattern: &Pattern,
+        letters: &[u64],
+        middle: Spot,
+        level: &Level,
+    ) -> Option<Vec<Cell>> {
         let (width, height) = pattern.size();
         let (x0, y0) = (
             middle.0.saturating_sub(width.checked_div(2).unwrap_or(0)),
             middle.1.saturating_sub(height.checked_div(2).unwrap_or(0)),
         );
-        let letters = pattern.letters();
         let margin = margin_tiles();
         let inside = |(x, y, _): Spot| {
             (x0..x0.saturating_add(width)).contains(&x)
@@ -337,7 +392,7 @@ impl Survey {
 
     /// The marks of a layout, its cells `cells` each holding a tile of
     /// `layout`: rock dug where a tile walked on stands on it, and each
-    /// tile's own mark.
+    /// tile's own mark, but a wall's on rock, which the rock is.
     fn marks_of(cells: &[Cell], layout: &[u32]) -> Vec<(u32, u32, Spot)> {
         let mut digs = Vec::new();
         let mut built = Vec::new();
@@ -348,7 +403,11 @@ impl Survey {
             if ground == ROCK && rule.open() {
                 digs.push((DIG_MARK, 0, at));
             }
-            if rule.mark != NO_MARK {
+            // A wall on rock is the rock, left standing: marked, it was
+            // never built, as no mason builds on rock; dug first, it opened
+            // a room's ring for dwarves to be walled in (D-367).
+            let wall_on_rock = ground == ROCK && rule.mark == WALL_MARK;
+            if rule.mark != NO_MARK && !wall_on_rock {
                 built.push((rule.mark, rule.what, at));
             }
         }
@@ -470,14 +529,31 @@ impl Survey {
         stream: u32,
         floor_only: bool,
     ) -> Vec<Vec<(u32, u32, Spot)>> {
+        self.placed(pattern, anchors, stream, floor_only)
+            .into_iter()
+            .map(|(_, marks)| marks)
+            .collect()
+    }
+
+    /// As [`Self::layouts`], each with the middle its pattern was laid
+    /// about (D-355).
+    fn placed(
+        &self,
+        pattern: &Pattern,
+        anchors: &[Spot],
+        stream: u32,
+        floor_only: bool,
+    ) -> Vec<(Spot, Marks)> {
         let steps: BTreeMap<Spot, u32> = self
             .footfall
             .iter()
             .map(|&(at, tile)| (at, tile.steps))
             .collect();
-        let mut drawn: Vec<Vec<(u32, u32, Spot)>> = Vec::new();
-        let mut tried: BTreeSet<Spot> = BTreeSet::new();
-        let mut levels: BTreeMap<i32, Level> = BTreeMap::new();
+        let mut drawn: Vec<(Spot, Marks)> = Vec::new();
+        // The places a layout was drawn at, for one anchor, not looked at
+        // again for the next: each anchor has its own nearest (D-352).
+        let mut used: BTreeSet<Spot> = BTreeSet::new();
+        let mut levels: BTreeMap<i32, std::rc::Rc<Level>> = BTreeMap::new();
         // As many places as the settings say that some layout fits, or,
         // only looking whether one is wanted, the first.
         let wanted = if self.scoring {
@@ -486,35 +562,48 @@ impl Survey {
             1
         };
         let (width, height) = pattern.size();
+        // Every place on a level it fits, its cells and the least its
+        // tiles could cost, worked out once for all the anchors there
+        // (D-357).
+        let mut fitting: BTreeMap<i32, Vec<(u64, Spot, Vec<Cell>)>> = BTreeMap::new();
+        let letters = pattern.letters();
         for (number, &anchor) in anchors.iter().enumerate() {
             let mut found = 0_u32;
+            let z = anchor.2;
+            if let std::collections::btree_map::Entry::Vacant(vacant) = fitting.entry(z) {
+                let level = levels.entry(z).or_insert_with(|| self.level_kept(z));
+                vacant.insert(
+                    self.nearest(anchor)
+                        .into_iter()
+                        .filter_map(|middle| {
+                            let cells = self.cells_of(pattern, &letters, middle, level)?;
+                            let on_rock = cells
+                                .iter()
+                                .any(|&(_, _, ground, own)| ground == ROCK && own);
+                            (!(floor_only && on_rock)).then(|| (self.least(&cells), middle, cells))
+                        })
+                        .collect(),
+                );
+            }
             // The places it may go, the cheapest its tiles could be first,
             // then the nearest.
-            let mut places: Vec<(u64, Spot, Vec<Cell>)> = Vec::new();
-            for middle in self.nearest(anchor) {
-                if !tried.insert(middle) {
-                    continue;
-                }
-                let level = levels
-                    .entry(middle.2)
-                    .or_insert_with(|| self.level(middle.2));
-                let Some(cells) = self.cells(pattern, middle, level) else {
-                    continue;
-                };
-                let on_rock = cells
-                    .iter()
-                    .any(|&(_, _, ground, own)| ground == ROCK && own);
-                if floor_only && on_rock {
-                    continue;
-                }
-                places.push((self.least(&cells), middle, cells));
-            }
-            places.sort_by_key(|&(least, ..)| least);
-            let levels = &levels;
-            let places = places
+            let mut places: Vec<&(u64, Spot, Vec<Cell>)> = fitting
+                .get(&z)
                 .into_iter()
-                .filter_map(|(_, middle, cells)| Some((cells, levels.get(&middle.2)?)));
-            for (cells, level) in places {
+                .flatten()
+                .filter(|(_, middle, _)| !used.contains(middle))
+                .collect();
+            places.sort_by_key(|&&(least, (x, y, _), _)| {
+                (least, x.abs_diff(anchor.0).max(y.abs_diff(anchor.1)), y, x)
+            });
+            let levels = &levels;
+            let places: Vec<(Spot, &Vec<Cell>, &Level)> = places
+                .into_iter()
+                .filter_map(|(_, middle, cells)| {
+                    Some((*middle, cells, levels.get(&middle.2)?.as_ref()))
+                })
+                .collect();
+            for (middle, cells, level) in places {
                 if found >= wanted {
                     break;
                 }
@@ -568,14 +657,17 @@ impl Survey {
                     let Some(layout) = layout::solve(&region, draw) else {
                         continue;
                     };
-                    if !self.fits(&cells, &layout, reached) {
+                    if !self.fits(cells, &layout, reached) {
                         continue;
                     }
                     fitted = true;
-                    let marks = Self::marks_of(&cells, &layout);
-                    if !marks.is_empty() && !drawn.contains(&marks) {
-                        drawn.push(marks);
+                    let marks = Self::marks_of(cells, &layout);
+                    if !marks.is_empty() && !drawn.iter().any(|(_, other)| *other == marks) {
+                        drawn.push((middle, marks));
                     }
+                }
+                if fitted {
+                    used.insert(middle);
                 }
                 found = found.saturating_add(u32::from(fitted));
             }
@@ -602,14 +694,96 @@ impl Survey {
             .collect();
         feet.sort_by_key(|&(x, y, z)| (z, y, x));
         anchors.extend(feet);
+        // And by the rooms there are, their doors, that a room may lean on
+        // another's wall, in a row (D-353); and beside each, past a wall,
+        // each way, that one in line is among the options (D-356).
+        anchors.extend(self.doors.iter().copied());
+        for &(x0, y0, x1, y1, z) in &self.rooms {
+            let (mid_x, mid_y) = (halfway(x0, x1), halfway(y0, y1));
+            anchors.extend([
+                (x1.saturating_add(3), mid_y, z),
+                (x0.saturating_sub(3), mid_y, z),
+                (mid_x, y1.saturating_add(3), z),
+                (mid_x, y0.saturating_sub(3), z),
+            ]);
+        }
         let home = self.mood_worth(self.economy.home_mood, 1);
-        self.layouts(&layout::BEDROOM, &anchors, 1, false)
-            .into_iter()
-            .map(|marks| {
-                let worth = home.saturating_add(self.finish_worth(&marks));
-                Self::offer(marks, worth, false)
+        let mut offers = Vec::new();
+        for (number, pattern) in layout::BEDROOMS.iter().enumerate() {
+            let floor = self.floor_worth(pattern);
+            let stream = u32::try_from(number)
+                .map_or(1, |number| number.saturating_mul(16).saturating_add(1));
+            for (middle, marks) in self.placed(pattern, &anchors, stream, false) {
+                let worth = home
+                    .saturating_add(floor)
+                    .saturating_add(self.finish_worth(&marks));
+                // Its order, a share of its worth for each edge in line
+                // (D-355, D-362).
+                let worth = worth
+                    .saturating_mul(
+                        self.in_line(pattern, middle)
+                            .saturating_mul(u64::from(self.economy.order))
+                            .saturating_add(1000),
+                    )
+                    .checked_div(1000)
+                    .unwrap_or(worth);
+                offers.push(Self::offer(marks, worth, false));
+            }
+        }
+        offers
+    }
+
+    /// How many edges of a room of `pattern` laid about `middle` are in
+    /// line (D-355): for each room there is on its level a wall from it,
+    /// side by side or one above the other, each of the two edges across
+    /// that run in line with that room's. A room is worth `order`
+    /// thousandths of its worth more for each (D-362): so rooms stand in
+    /// rows, even, rather than scattered, the owner's taste.
+    fn in_line(&self, pattern: &Pattern, middle: Spot) -> u64 {
+        let Some((x0, y0, x1, y1)) = pattern.inside_box() else {
+            return 0;
+        };
+        let (width, height) = pattern.size();
+        let (left, top) = (
+            middle.0.saturating_sub(width.checked_div(2).unwrap_or(0)),
+            middle.1.saturating_sub(height.checked_div(2).unwrap_or(0)),
+        );
+        let (x0, y0, x1, y1) = (
+            left.saturating_add(x0),
+            top.saturating_add(y0),
+            left.saturating_add(x1),
+            top.saturating_add(y1),
+        );
+        self.rooms
+            .iter()
+            .filter(|&&(_, _, _, _, z)| z == middle.2)
+            .map(|&(ox0, oy0, ox1, oy1, _)| {
+                let beside = x0 == ox1.saturating_add(2) || x1 == ox0.saturating_sub(2);
+                let below = y0 == oy1.saturating_add(2) || y1 == oy0.saturating_sub(2);
+                let overlaps_y = y0 <= oy1 && oy0 <= y1;
+                let overlaps_x = x0 <= ox1 && ox0 <= x1;
+                if beside && overlaps_y {
+                    u64::from(y0 == oy0).saturating_add(u64::from(y1 == oy1))
+                } else if below && overlaps_x {
+                    u64::from(x0 == ox0).saturating_add(u64::from(x1 == ox1))
+                } else {
+                    0
+                }
             })
-            .collect()
+            .fold(0, u64::saturating_add)
+    }
+
+    /// What a room of `pattern` is worth over its home (D-347): its floor,
+    /// at what a tile is worth, as far as the richest grown dwarf could pay
+    /// for it, at the work a coin pays for; so that the small rooms the
+    /// many can pay for are most often drawn, and finer ones as the
+    /// colony grows richer.
+    fn floor_worth(&self, pattern: &Pattern) -> u64 {
+        let tiles = u32::try_from(pattern.inside()).unwrap_or(u32::MAX);
+        let paid = tiles
+            .saturating_mul(self.economy.floor)
+            .min(self.economy.means);
+        u64::from(paid).saturating_mul(u64::from(self.economy.coin))
     }
 
     /// The options for a workshop (D-144, D-296, D-332): of those the
@@ -639,9 +813,26 @@ impl Survey {
             return Vec::new();
         }
         let anchor = self.traffic().1.unwrap_or(self.table);
-        let mut layouts = self.layouts(&layout::BAY, &[anchor], 2, true);
+        // By the traffic, and in line with the workshops on its level:
+        // beside one of a kind wanted, or a tile from one of another, along
+        // its row or its column (D-352).
+        let mut anchors = vec![anchor];
+        for &(number, (x, y, z)) in self.shops.iter().filter(|&&(_, at)| at.2 == anchor.2) {
+            let like = chosen.iter().any(|&(wanted, _)| wanted == number);
+            let step: i32 = if like { 3 } else { 4 };
+            anchors.extend(
+                [
+                    (step, 0),
+                    (step.saturating_neg(), 0),
+                    (0, step),
+                    (0, step.saturating_neg()),
+                ]
+                .map(|(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy), z)),
+            );
+        }
+        let mut layouts = self.layouts(&layout::BAY, &anchors, 2, true);
         if layouts.is_empty() && self.to_dig < DIG_LOW {
-            layouts = self.layouts(&layout::BAY, &[anchor], 3, false);
+            layouts = self.layouts(&layout::BAY, &anchors, 3, false);
         }
         let middles: Vec<Spot> = layouts
             .iter()
@@ -654,21 +845,26 @@ impl Survey {
             .collect();
         let spared = self.site_worth(&middles);
         let mut offers = Vec::new();
-        for (marks, spared) in layouts.into_iter().zip(spared) {
-            let spared = u64::try_from(spared.max(0)).unwrap_or(0);
-            let worth = |demand: u64| {
-                demand
-                    .saturating_mul(u64::from(self.economy.coin))
+        for ((marks, spared), &middle) in layouts.into_iter().zip(spared).zip(&middles) {
+            let worth = |demand: u64, number: u32| {
+                let worth = i64::try_from(demand.saturating_mul(u64::from(self.economy.coin)))
+                    .unwrap_or(i64::MAX)
                     .saturating_add(spared)
+                    .saturating_add(self.neighbours(middle, number));
+                u64::try_from(worth.max(0)).unwrap_or(0)
             };
             if marks.iter().any(|&(kind, _, _)| kind == DIG_MARK) {
                 // Dug first, for whichever is wanted most; sited once dug.
-                let demand = chosen.iter().map(|&(_, demand)| demand).max().unwrap_or(0);
+                let (number, demand) = chosen
+                    .iter()
+                    .copied()
+                    .max_by_key(|&(number, demand)| (demand, std::cmp::Reverse(number)))
+                    .unwrap_or((0, 0));
                 let dug = marks
                     .into_iter()
                     .filter(|&(kind, _, _)| kind == DIG_MARK)
                     .collect();
-                offers.push(Self::offer(dug, worth(demand), must));
+                offers.push(Self::offer(dug, worth(demand, number), must));
                 continue;
             }
             for &(number, demand) in &chosen {
@@ -676,10 +872,32 @@ impl Survey {
                     .iter()
                     .map(|&(kind, _, at)| (kind, number, at))
                     .collect();
-                offers.push(Self::offer(sited, worth(demand), must));
+                offers.push(Self::offer(sited, worth(demand, number), must));
             }
         }
         offers
+    }
+
+    /// What its neighbours make a bay with its middle at `middle` worth to
+    /// a workshop of `number` (D-352): for each built of the same number
+    /// on its level, its bay a tile from this one at most, `kin`; less,
+    /// for each of another whose bay touches this one, `crowd`. So like
+    /// workshops gather, and unlike ones keep a tile between them.
+    fn neighbours(&self, middle: Spot, number: u32) -> i64 {
+        self.shops
+            .iter()
+            .filter(|&&(_, at)| at.2 == middle.2)
+            .map(|&(other, at)| {
+                let apart = at.0.abs_diff(middle.0).max(at.1.abs_diff(middle.1));
+                if other == number && apart <= 4 {
+                    i64::from(self.economy.kin)
+                } else if other != number && apart <= 3 {
+                    i64::from(self.economy.crowd).saturating_neg()
+                } else {
+                    0
+                }
+            })
+            .sum()
     }
 
     /// An option of marks.
@@ -755,6 +973,366 @@ impl Survey {
             .collect()
     }
 
+    /// A vein of ore dug out as a chamber (D-363): of the levels as the
+    /// corridors go (D-151), the vein nearest the floor reached, all of
+    /// it, its notches and the slivers of rock within it dug too, so that
+    /// its outline is even; and a passage to it, two wide, straight or
+    /// with one turn, from the nearest floor; one wide by the shortest
+    /// way where no straight way runs through rock alone.
+    fn chamber(&self) -> Option<Marks> {
+        let mut levels = self.levels();
+        levels.sort_by_key(|&z| (!self.watered.contains(&z), std::cmp::Reverse(z)));
+        levels.into_iter().find_map(|z| self.chamber_on(z))
+    }
+
+    /// [`Self::chamber`] on level `z`.
+    fn chamber_on(&self, z: i32) -> Option<Marks> {
+        let reached = self.reached(z);
+        // The ore nearest the floor, through rock not marked.
+        let mut came: BTreeMap<Spot, Spot> = reached.iter().map(|&at| (at, at)).collect();
+        let mut queue: std::collections::VecDeque<Spot> = reached.iter().copied().collect();
+        let found = loop {
+            let at = queue.pop_front()?;
+            if self.ore.contains(&at) && self.unmarked_rock(at) {
+                break at;
+            }
+            for next in around(at) {
+                if self.unmarked_rock(next) && !came.contains_key(&next) {
+                    came.insert(next, at);
+                    queue.push_back(next);
+                }
+            }
+        };
+        // The vein, all of it.
+        let mut chamber: BTreeSet<Spot> = BTreeSet::from([found]);
+        let mut vein = vec![found];
+        while let Some(at) = vein.pop() {
+            for next in around(at) {
+                if self.ore.contains(&next) && self.unmarked_rock(next) && chamber.insert(next) {
+                    vein.push(next);
+                }
+            }
+        }
+        // Its outline evened: rock with three sides in it, or two
+        // opposite, a notch or a sliver, dug with it, till none is left;
+        // and a sliver between it and floor dug before, so that veins side
+        // by side open into one hall, not stripes (D-364).
+        loop {
+            let open = |at: &Spot| chamber.contains(at) || reached.contains(at);
+            let even: Vec<Spot> = chamber
+                .iter()
+                .flat_map(|&at| around(at))
+                .filter(|&at| self.unmarked_rock(at) && !chamber.contains(&at))
+                .filter(|&at| {
+                    let [north, west, east, south] = around(at).map(|side| chamber.contains(&side));
+                    let sides = [north, west, east, south]
+                        .into_iter()
+                        .filter(|&side| side)
+                        .count();
+                    let [n, w, e, s] = around(at).map(|side| open(&side));
+                    sides >= 3 || (n && s) || (e && w)
+                })
+                .collect();
+            if even.is_empty() {
+                break;
+            }
+            chamber.extend(even);
+        }
+        let passage = self.straight_way(&reached, &chamber).unwrap_or_else(|| {
+            // The shortest way, one wide.
+            let mut way = BTreeSet::new();
+            let mut at = came.get(&found).copied().unwrap_or(found);
+            while self.unmarked_rock(at) && way.insert(at) {
+                at = came.get(&at).copied().unwrap_or(at);
+            }
+            way
+        });
+        Some(
+            chamber
+                .into_iter()
+                .chain(passage)
+                .collect::<BTreeSet<Spot>>()
+                .into_iter()
+                .map(|at| (DIG_MARK, 0, at))
+                .collect(),
+        )
+    }
+
+    /// A main hall into rock not yet seen (D-365), in place of a tunnel
+    /// one wide to it: straight, three wide, from the floor the colony
+    /// reaches and knows, till its middle row comes to a tile not seen,
+    /// through rock not marked alone, keeping two rows of rock from any
+    /// floor along its sides past its first two tiles, so that halls do
+    /// not run side by side. Of all, the shortest, then the nearest a
+    /// stair; on the levels in the order a prospect takes them.
+    fn hall(&self) -> Option<Marks> {
+        self.levels().into_iter().find_map(|z| self.hall_on(z))
+    }
+
+    /// [`Self::hall`] on level `z`.
+    fn hall_on(&self, z: i32) -> Option<Marks> {
+        let reached = self.reached(z);
+        let floor = |at: Spot| reached.contains(&at) || self.floor(at);
+        let stairs: Vec<Spot> = self
+            .stairs
+            .iter()
+            .flat_map(|&(x, y, on)| [(x, y, on), (x, y, on.saturating_add(1))])
+            .filter(|&(_, _, on)| on == z)
+            .collect();
+        let near_stair = |(x, y, _): Spot| {
+            stairs
+                .iter()
+                .map(|&(sx, sy, _)| sx.abs_diff(x).saturating_add(sy.abs_diff(y)))
+                .min()
+                .unwrap_or(u32::MAX)
+        };
+        let starts: Vec<Spot> = reached
+            .iter()
+            .copied()
+            .filter(|&at| self.floor(at) && self.knows(at))
+            .collect();
+        // The best so far: how many tiles, how far from a stair, where
+        // from and which way; and its tiles.
+        let mut best: Option<(HallKey, Vec<Spot>)> = None;
+        for &start in &starts {
+            for (dx, dy) in [(0_i32, -1_i32), (1, 0), (0, 1), (-1, 0)] {
+                let (px, py) = (dy, dx);
+                let mut tiles = Vec::new();
+                let mut seen_new = false;
+                for k in 1_i32.. {
+                    let middle = (
+                        start.0.saturating_add(dx.saturating_mul(k)),
+                        start.1.saturating_add(dy.saturating_mul(k)),
+                        z,
+                    );
+                    let row = [-1_i32, 0, 1].map(|side| {
+                        (
+                            middle.0.saturating_add(px.saturating_mul(side)),
+                            middle.1.saturating_add(py.saturating_mul(side)),
+                            z,
+                        )
+                    });
+                    if !row.iter().all(|&at| self.unmarked_rock(at)) {
+                        break;
+                    }
+                    let apart = k <= 2
+                        || [-3_i32, -2, 2, 3].iter().all(|&side| {
+                            !floor((
+                                middle.0.saturating_add(px.saturating_mul(side)),
+                                middle.1.saturating_add(py.saturating_mul(side)),
+                                z,
+                            ))
+                        });
+                    if !apart {
+                        break;
+                    }
+                    tiles.extend(row);
+                    if !self.knows(middle) {
+                        seen_new = true;
+                        break;
+                    }
+                }
+                if !seen_new {
+                    continue;
+                }
+                let key = (tiles.len(), near_stair(start), start, (dx, dy));
+                if best.as_ref().is_none_or(|(other, _)| key < *other) {
+                    best = Some((key, tiles));
+                }
+            }
+        }
+        best.map(|(_, tiles)| tiles.into_iter().map(|at| (DIG_MARK, 0, at)).collect())
+    }
+
+    /// A passage two wide from the floor `reached` to `chamber` (D-363),
+    /// straight or with one turn, through rock not marked alone: from the
+    /// floor and the chamber's tile nearest each other, across then down,
+    /// or down then across, the first that runs through rock; with a
+    /// second row beside it, south of a run across and east of one down,
+    /// where there is rock to dig. None if neither does.
+    fn straight_way(
+        &self,
+        reached: &BTreeSet<Spot>,
+        chamber: &BTreeSet<Spot>,
+    ) -> Option<BTreeSet<Spot>> {
+        let distance = |a: Spot, b: Spot| a.0.abs_diff(b.0).saturating_add(a.1.abs_diff(b.1));
+        let (from, to) = reached
+            .iter()
+            .flat_map(|&floor| chamber.iter().map(move |&inside| (floor, inside)))
+            .min_by_key(|&(floor, inside)| (distance(floor, inside), floor, inside))?;
+        let step = |a: i32, b: i32| (b.saturating_sub(a)).signum();
+        let leg = |start: Spot, across_first: bool| -> Vec<Spot> {
+            let (mut x, mut y, z) = start;
+            let mut tiles = Vec::new();
+            let mut walk = |horizontal: bool, tiles: &mut Vec<Spot>| loop {
+                let (target, now) = if horizontal { (to.0, x) } else { (to.1, y) };
+                if now == target {
+                    break;
+                }
+                if horizontal {
+                    x = x.saturating_add(step(x, to.0));
+                } else {
+                    y = y.saturating_add(step(y, to.1));
+                }
+                tiles.push((x, y, z));
+            };
+            walk(across_first, &mut tiles);
+            walk(!across_first, &mut tiles);
+            tiles
+        };
+        [true, false].into_iter().find_map(|across_first| {
+            let tiles: Vec<Spot> = leg(from, across_first)
+                .into_iter()
+                .take_while(|at| !chamber.contains(at))
+                .collect();
+            tiles.iter().all(|&at| self.unmarked_rock(at)).then(|| {
+                // A second row beside it, south of a run across and
+                // east of one down, where there is rock.
+                let mut way: BTreeSet<Spot> = tiles.iter().copied().collect();
+                let starts = std::iter::once(from).chain(tiles.iter().copied());
+                for ((_, ay, _), (bx, by, z)) in starts.zip(tiles.iter().copied()) {
+                    let beside = if ay == by {
+                        (bx, by.saturating_add(1), z)
+                    } else {
+                        (bx.saturating_add(1), by, z)
+                    };
+                    if self.unmarked_rock(beside) && !chamber.contains(&beside) {
+                        way.insert(beside);
+                    }
+                }
+                way
+            })
+        })
+    }
+
+    /// What digging `dug` into rock not yet seen is worth (D-368): the ore
+    /// it would likely uncover, the tiles not seen beside it as many in a
+    /// hundred ore as of the rock seen on its level, at what a tile of ore
+    /// is worth; and, while the colony wants blocks, short of rooms or with
+    /// none to spare, the stone it digs. A level whose rock seen holds
+    /// little ore is not dug through to see the rest once the colony has
+    /// the blocks it wants.
+    fn explore_worth(&self, dug: &[(u32, u32, Spot)]) -> u64 {
+        let Some(&(_, _, (_, _, z))) = dug.first() else {
+            return 0;
+        };
+        let seen = |at: &Spot| at.2 == z && self.knows(*at);
+        let rock = self.rock.iter().filter(|at| seen(at)).count();
+        let ore = self.ore.iter().filter(|at| seen(at)).count();
+        let unseen: BTreeSet<Spot> = dug
+            .iter()
+            .flat_map(|&(_, _, at)| around(at))
+            .filter(|&at| self.inner(at) && !self.knows(at))
+            .collect();
+        let ore = u64::try_from(unseen.len())
+            .unwrap_or(u64::MAX)
+            .saturating_mul(u64::try_from(ore).unwrap_or(u64::MAX))
+            .saturating_mul(u64::from(self.economy.ore))
+            .checked_div(u64::try_from(rock).unwrap_or(u64::MAX))
+            .unwrap_or(0);
+        let stone = if self.short_of_rooms || self.spare == 0 {
+            u64::try_from(dug.len())
+                .unwrap_or(u64::MAX)
+                .saturating_mul(u64::from(self.economy.stone))
+        } else {
+            0
+        };
+        ore.saturating_add(stone)
+    }
+
+    /// A passage one wide the dwarves walk, widened by a row of the rock
+    /// along it (D-370): of the floor walked with rock on both sides
+    /// across the way, the run with the most steps, the rock along one
+    /// side of it, the side with rock beyond, so that no sliver is left;
+    /// worth `widen` ticks of work for each step on the run. So the ways
+    /// walked most grow into halls, a row at a time, and those seldom
+    /// walked stay narrow: the architect's taste, weighed by the traffic.
+    fn widened(&self, _: Spot) -> Vec<Offer> {
+        if self.economy.widen == 0 {
+            return Vec::new();
+        }
+        let steps: BTreeMap<Spot, u32> = self
+            .footfall
+            .iter()
+            .filter(|(_, tile)| tile.steps > 0)
+            .map(|&(at, tile)| (at, tile.steps))
+            .collect();
+        let rock = |at: Spot| self.unmarked_rock(at) && self.knows(at);
+        // A narrow tile and the way it runs: rock to its north and south
+        // runs across; to its east and west, down.
+        let runs_across = |(x, y, z): Spot| {
+            self.floor((x, y, z))
+                && rock((x, y.saturating_sub(1), z))
+                && rock((x, y.saturating_add(1), z))
+        };
+        let runs_down = |(x, y, z): Spot| {
+            self.floor((x, y, z))
+                && rock((x.saturating_sub(1), y, z))
+                && rock((x.saturating_add(1), y, z))
+        };
+        let mut best: Option<(u64, Marks)> = None;
+        for &start in steps.keys() {
+            for across in [true, false] {
+                let narrow = |at: Spot| {
+                    if across {
+                        runs_across(at)
+                    } else {
+                        runs_down(at)
+                    }
+                };
+                if !narrow(start) {
+                    continue;
+                }
+                let along = |at: Spot, way: i32| {
+                    if across {
+                        (at.0.saturating_add(way), at.1, at.2)
+                    } else {
+                        (at.0, at.1.saturating_add(way), at.2)
+                    }
+                };
+                // Only from its first tile, west or north, each run once.
+                if narrow(along(start, -1)) {
+                    continue;
+                }
+                let mut run = vec![start];
+                while let Some(&last) = run.last() {
+                    let next = along(last, 1);
+                    if !narrow(next) {
+                        break;
+                    }
+                    run.push(next);
+                }
+                let walked: u64 = run
+                    .iter()
+                    .map(|at| u64::from(steps.get(at).copied().unwrap_or(0)))
+                    .fold(0, u64::saturating_add);
+                // The side with rock beyond the row, no sliver left.
+                let side = |at: Spot, way: i32| {
+                    if across {
+                        (at.0, at.1.saturating_add(way), at.2)
+                    } else {
+                        (at.0.saturating_add(way), at.1, at.2)
+                    }
+                };
+                let row = [1_i32, -1].into_iter().find_map(|way| {
+                    run.iter()
+                        .all(|&at| rock(side(at, way.saturating_mul(2))))
+                        .then(|| run.iter().map(|&at| side(at, way)).collect::<Vec<Spot>>())
+                });
+                let Some(row) = row else {
+                    continue;
+                };
+                let worth = walked.saturating_mul(u64::from(self.economy.widen));
+                if best.as_ref().is_none_or(|(other, _)| worth > *other) {
+                    best = Some((worth, row.into_iter().map(|at| (DIG_MARK, 0, at)).collect()));
+                }
+            }
+        }
+        best.map(|(worth, marks)| Self::offer(marks, worth, false))
+            .into_iter()
+            .collect()
+    }
+
     /// What `tiles` of ore are worth, one at least.
     fn ore_worth(&self, tiles: usize) -> u64 {
         u64::try_from(tiles.max(1))
@@ -768,14 +1346,20 @@ impl Survey {
         if self.to_dig >= DIG_LOW {
             return Vec::new();
         }
-        self.corridor()
+        self.chamber()
+            .or_else(|| self.hall())
             .or_else(|| self.prospect())
             .map(|dug| {
                 let ore = dug
                     .iter()
                     .filter(|&&(_, _, at)| self.ore.contains(&at))
                     .count();
-                Self::offer(dug, self.ore_worth(ore), false)
+                let worth = if ore > 0 {
+                    self.ore_worth(ore)
+                } else {
+                    self.explore_worth(&dug)
+                };
+                Self::offer(dug, worth, false)
             })
             .into_iter()
             .collect()
@@ -884,7 +1468,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 12] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 13] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -897,6 +1481,7 @@ impl Survey {
         |plan, _| plan.workshops(),
         Self::bedrooms,
         Self::razed,
+        Self::widened,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -1047,6 +1632,7 @@ mod tests {
             anchors: ANCHORS,
             seeds: SEEDS,
             stone_odds: STONE_ODDS,
+            floor: FLOOR_WORTH,
             ..Economy::default()
         };
         plan.to_dig = DIG_LOW;
@@ -1074,15 +1660,19 @@ mod tests {
         assert_eq!(count(&marks, DOOR_MARK), 1, "{marks:?}");
         assert_eq!(count(&marks, BED_MARK), 1);
         // Dug into the rock beside the hall, cheaper than walling one on
-        // its floor; with walls or floors of stone where their finer look
-        // is worth the blocks, worth as many as a dwarf takes in (D-333).
-        let finish = count(&marks, WALL_MARK) + count(&marks, FLOOR_MARK);
-        assert!(finish >= 1, "{marks:?}");
+        // its floor; floors of stone where their finer look is worth the
+        // blocks, worth as many as a dwarf takes in (D-333); its walls the
+        // rock (D-367).
+        assert_eq!(count(&marks, WALL_MARK), 0, "{marks:?}");
+        let finish = count(&marks, FLOOR_MARK);
+        let seen = u32::try_from(finish.min(3)).unwrap();
         assert_eq!(
             plan.finish_worth(&marks),
-            plan.mood_worth(FINISH_MOOD * 3, 1)
+            plan.mood_worth(FINISH_MOOD * seen, 1)
         );
-        assert!(count(&marks, DIG_MARK) >= 10, "nine inside and its door");
+        // The smallest, two by two, nobody having the coins to pay for
+        // more floor (D-347).
+        assert!(count(&marks, DIG_MARK) >= 5, "four inside and its door");
         // Worth nothing to look at, none.
         let mut plain = hall();
         plain.short_of_rooms = true;
@@ -1093,7 +1683,7 @@ mod tests {
             0,
             "{bare:?}"
         );
-        assert_eq!(count(&bare, DIG_MARK), 10);
+        assert_eq!(count(&bare, DIG_MARK), 5);
         // The same survey, the same plan.
         assert_eq!(plan.weighed(), step);
         // Without the blocks for its door and bed, the stones its own
@@ -1106,7 +1696,8 @@ mod tests {
 
     #[test]
     fn a_bedroom_on_open_ground_is_walled_and_shuts_no_floor_away() {
-        // All open, no rock to dig: walled round, fifteen walls.
+        // All open, no rock to dig: walled round, eleven walls, the
+        // smallest room's twelve less its door (D-347).
         let open: Vec<(i32, i32)> = (1..=13)
             .flat_map(|y| (1..=13).map(move |x| (x, y)))
             .collect();
@@ -1124,8 +1715,329 @@ mod tests {
         plan.economy.home_mood = HOME_MOOD;
         plan.economy.finish_mood = FINISH_MOOD;
         let marks = marks(&plan.weighed());
-        assert_eq!(count(&marks, WALL_MARK), 15, "{marks:?}");
+        assert_eq!(count(&marks, WALL_MARK), 11, "{marks:?}");
         assert_eq!(count(&marks, DIG_MARK), 0);
+    }
+
+    #[test]
+    fn a_bedroom_beside_a_wall_shares_it() {
+        // D-353: all open, as above, and a wall standing along x 7: the
+        // room leans on it, its own wall there, and marks fewer walls than
+        // the eleven of one standing alone.
+        let mut plan = hall();
+        plan.rock = BTreeSet::new();
+        (plan.width, plan.height) = (15, 15);
+        plan.short_of_rooms = true;
+        plan.walls = (2..=12).map(|y| (7, y, 0)).collect();
+        plan.solid.extend(plan.walls.iter().copied());
+        let marks = marks(&plan.weighed());
+        let walls = count(&marks, WALL_MARK);
+        assert!((1..11).contains(&walls), "{marks:?}");
+        assert!(
+            marks
+                .iter()
+                .filter(|&&(kind, _, _)| kind == WALL_MARK)
+                .all(|&(_, _, at)| !plan.walls.contains(&at)),
+            "none on the wall there"
+        );
+    }
+
+    #[test]
+    fn a_rooms_edges_in_line_with_the_room_beside_it_are_counted() {
+        // D-355: a room whose floor is x 3 to 4, y 1 to 2. A two by two
+        // laid about (7, 2), its floor x 6 to 7, y 1 to 2: a wall from it,
+        // both edges in line. About (7, 3), a row down: neither. About
+        // (4, 5), below it, a wall between, in line. About (12, 12), far.
+        let mut plan = hall();
+        plan.economy.order = ORDER;
+        plan.rooms = vec![(3, 1, 4, 2, 0)];
+        let small = &layout::BEDROOM_SMALL;
+        assert_eq!(small.inside_box(), Some((2, 2, 3, 3)));
+        let edges = |at: (i32, i32)| plan.in_line(small, (at.0, at.1, 0));
+        assert_eq!(edges((7, 2)), 2);
+        assert_eq!(edges((7, 3)), 0);
+        assert_eq!(edges((4, 5)), 2);
+        assert_eq!(edges((12, 12)), 0);
+        assert_eq!(plan.in_line(&layout::BAY, (7, 2, 0)), 0, "no room inside");
+    }
+
+    #[test]
+    fn the_next_room_is_dug_in_line_with_the_room_beside_it() {
+        // D-356: a room dug south of the hall, its floor x 3 to 4, y 8 to
+        // 9, its door at (3, 7). The next is dug beside it, a column of
+        // rock between, its floor the same two rows.
+        let mut plan = hall();
+        plan.economy.order = ORDER;
+        plan.short_of_rooms = true;
+        for at in [(3, 8, 0), (4, 8, 0), (3, 9, 0), (4, 9, 0), (3, 7, 0)] {
+            plan.rock.remove(&at);
+        }
+        plan.rooms = vec![(3, 8, 4, 9, 0)];
+        plan.doors = BTreeSet::from([(3, 7, 0)]);
+        plan.beds = vec![(4, 8, 0)];
+        let marks = marks(&plan.weighed());
+        let door = marks
+            .iter()
+            .find(|&&(kind, _, _)| kind == DOOR_MARK)
+            .map(|&(_, _, at)| at);
+        // Its floor: the rock dug but where a door or a wall goes (D-367).
+        let built: BTreeSet<Spot> = marks
+            .iter()
+            .filter(|&&(kind, _, _)| kind == WALL_MARK || kind == DOOR_MARK)
+            .map(|&(_, _, at)| at)
+            .collect();
+        let inside: Vec<Spot> = marks
+            .iter()
+            .filter(|&&(kind, _, at)| kind == DIG_MARK && Some(at) != door && !built.contains(&at))
+            .map(|&(_, _, at)| at)
+            .collect();
+        let rows: BTreeSet<i32> = inside.iter().map(|&(_, y, _)| y).collect();
+        assert_eq!(rows, BTreeSet::from([8, 9]), "{marks:?}");
+        assert!(inside.iter().all(|&(x, _, _)| x >= 6), "{marks:?}");
+    }
+
+    #[test]
+    fn a_vein_is_dug_out_as_a_chamber_reached_by_a_straight_passage() {
+        // D-363: ore at x 6 to 8, y 10 and 12, and (6, 11), four rows below
+        // the hall: rock at (7, 11) and (8, 11) between, a notch and a
+        // sliver, dug with it; a passage two wide straight down from the
+        // hall's floor, not a tunnel one wide.
+        let mut plan = hall();
+        plan.ore = [
+            (6, 10),
+            (7, 10),
+            (8, 10),
+            (6, 11),
+            (6, 12),
+            (7, 12),
+            (8, 12),
+        ]
+        .into_iter()
+        .map(|(x, y)| (x, y, 0))
+        .collect();
+        let dug: BTreeSet<Spot> = plan
+            .chamber()
+            .unwrap()
+            .into_iter()
+            .map(|(_, _, at)| at)
+            .collect();
+        for at in [(7, 11, 0), (8, 11, 0)] {
+            assert!(dug.contains(&at), "the outline evened: {at:?} in {dug:?}");
+        }
+        // The passage from the hall's last row, 6, to the chamber's first,
+        // 10: rows 7 to 9, two wide.
+        let passage: Vec<Spot> = dug
+            .iter()
+            .copied()
+            .filter(|&(_, y, _)| (7..=9).contains(&y))
+            .collect();
+        assert_eq!(passage.len(), 6, "{passage:?}");
+        let columns: BTreeSet<i32> = passage.iter().map(|&(x, _, _)| x).collect();
+        assert_eq!(columns.len(), 2, "straight: {passage:?}");
+        // None marked twice, and nothing else.
+        assert_eq!(dug.len(), 9 + 6);
+    }
+
+    #[test]
+    fn a_vein_a_sliver_from_the_floor_opens_onto_it() {
+        // D-364: ore along row 8, x 4 to 8, one row of rock, 7, below the
+        // hall's last row, 6: the row between dug too, one open hall, not
+        // a stripe of rock between.
+        let mut plan = hall();
+        plan.ore = (4..=8).map(|x| (x, 8, 0)).collect();
+        let dug: BTreeSet<Spot> = plan
+            .chamber()
+            .unwrap()
+            .into_iter()
+            .map(|(_, _, at)| at)
+            .collect();
+        for x in 4..=8 {
+            assert!(dug.contains(&(x, 7, 0)), "({x}, 7) in {dug:?}");
+        }
+    }
+
+    #[test]
+    fn rock_not_seen_is_reached_by_a_main_hall_three_wide() {
+        // D-365: the hall's cave, all seen to row 8, nothing below: a main
+        // hall from the hall's floor, straight down, three wide, till its
+        // middle row comes to row 9, unseen. A floor two columns from where
+        // a hall would run keeps it off that way.
+        let mut plan = hall();
+        plan.known = Some(
+            (0..15)
+                .flat_map(|y| (0..15).map(move |x| (x, y, 0)))
+                .filter(|&(_, y, _)| y <= 8)
+                .collect(),
+        );
+        let dug: Vec<Spot> = plan
+            .hall()
+            .unwrap()
+            .into_iter()
+            .map(|(_, _, at)| at)
+            .collect();
+        assert_eq!(dug.len(), 9, "{dug:?}");
+        let columns: BTreeSet<i32> = dug.iter().map(|&(x, _, _)| x).collect();
+        let rows: BTreeSet<i32> = dug.iter().map(|&(_, y, _)| y).collect();
+        assert_eq!(columns.len(), 3);
+        assert_eq!(rows, BTreeSet::from([7, 8, 9]));
+        // Floor dug alongside every way down, two columns off: the halls
+        // that would pass it end before they see anything new.
+        let mut beside = hall();
+        beside.known = plan.known.clone();
+        beside
+            .rock
+            .retain(|&(x, y, _)| !((y == 8 || y == 9) && x % 2 == 1));
+        assert!(beside.hall().is_none_or(|marks| marks.len() < 9));
+    }
+
+    #[test]
+    fn a_hall_into_rock_not_seen_is_worth_the_ore_it_would_likely_find() {
+        // D-368: the hall's cave seen to row 8; no ore in the rock seen:
+        // worth nothing; short of rooms, its stone. Ore in some of it:
+        // the tiles not seen beside the hall, as many in a hundred as ore
+        // in the rock seen.
+        let mut plan = hall();
+        plan.known = Some(
+            (0..15)
+                .flat_map(|y| (0..15).map(move |x| (x, y, 0)))
+                .filter(|&(_, y, _)| y <= 8)
+                .collect(),
+        );
+        let dug = plan.hall().unwrap();
+        assert_eq!(plan.explore_worth(&dug), 0);
+        assert_eq!(plan.explore_worth(&[]), 0);
+        plan.short_of_rooms = true;
+        assert_eq!(
+            plan.explore_worth(&dug),
+            u64::try_from(dug.len()).unwrap() * u64::from(plan.economy.stone)
+        );
+        plan.short_of_rooms = false;
+        plan.ore = (1..=13).map(|x| (x, 2, 0)).collect();
+        let unseen: BTreeSet<Spot> = dug
+            .iter()
+            .flat_map(|&(_, _, at)| around(at))
+            .filter(|&at| plan.inner(at) && !plan.knows(at))
+            .collect();
+        let rock = plan.rock.iter().filter(|&&(_, y, _)| y <= 8).count();
+        let expected = u64::try_from(unseen.len() * 13).unwrap() * u64::from(ORE_WORTH)
+            / u64::try_from(rock).unwrap();
+        assert!(expected > 0);
+        assert_eq!(plan.explore_worth(&dug), expected);
+    }
+
+    #[test]
+    fn a_passage_walked_most_is_widened_by_a_row_of_rock() {
+        // D-370: a passage one wide along row 10, x 3 to 9, rock either
+        // side, walked 50 steps a tile: widened by the row south of it, as
+        // rock lies beyond; worth its steps at `widen`. Not walked: none.
+        let mut plan = hall();
+        plan.economy.widen = WIDEN;
+        for x in 3..=9 {
+            plan.rock.remove(&(x, 10, 0));
+        }
+        assert!(plan.widened(plan.table).is_empty(), "nobody walks it");
+        plan.footfall = (3..=9)
+            .map(|x| {
+                (
+                    (x, 10, 0),
+                    Footfall {
+                        x,
+                        y: 10,
+                        steps: 50,
+                        ..Footfall::default()
+                    },
+                )
+            })
+            .collect();
+        let offers = plan.widened(plan.table);
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].worth, 7 * 50 * u64::from(WIDEN));
+        let dug: BTreeSet<Spot> = marks(&offers[0].step)
+            .into_iter()
+            .map(|(_, _, at)| at)
+            .collect();
+        assert_eq!(dug, (3..=9).map(|x| (x, 11, 0)).collect());
+        // With floor two rows south, a sliver would be left: the north row.
+        for x in 3..=9 {
+            plan.rock.remove(&(x, 12, 0));
+        }
+        let dug: BTreeSet<Spot> = marks(&plan.widened(plan.table)[0].step)
+            .into_iter()
+            .map(|(_, _, at)| at)
+            .collect();
+        assert_eq!(dug, (3..=9).map(|x| (x, 9, 0)).collect());
+        // Not at all, as the settings may say.
+        plan.economy.widen = 0;
+        assert!(plan.widened(plan.table).is_empty());
+    }
+
+    #[test]
+    fn with_no_straight_way_a_vein_is_reached_the_shortest_way() {
+        // As above, a single ore at (6, 10), but (6, 8) and the rock beside
+        // it marked already: no straight way runs through rock alone; the
+        // shortest way round, one wide.
+        let mut plan = hall();
+        plan.ore = BTreeSet::from([(6, 10, 0)]);
+        plan.marked.extend([(5, 8, 0), (6, 8, 0), (7, 8, 0)]);
+        let dug: BTreeSet<Spot> = plan
+            .chamber()
+            .unwrap()
+            .into_iter()
+            .map(|(_, _, at)| at)
+            .collect();
+        assert!(dug.contains(&(6, 10, 0)));
+        assert!(!dug.contains(&(6, 8, 0)));
+        assert!(dug.len() > 4, "round the marks: {dug:?}");
+    }
+
+    #[test]
+    fn a_wall_laid_on_rock_is_the_rock_left_standing() {
+        // D-367: a wall of stone on rock, rock kept, and a wall on floor:
+        // the wall on rock is the rock, unmarked; the one on floor marked.
+        let cells = [
+            ((1, 1, 0), 0, ROCK, true),
+            ((2, 1, 0), 0, ROCK, true),
+            ((3, 1, 0), 0, FLOOR, true),
+        ];
+        let marks = Survey::marks_of(&cells, &[tiles::WALL, tiles::ROCK, tiles::WALL]);
+        assert_eq!(marks, vec![(WALL_MARK, 0, (3, 1, 0))]);
+    }
+
+    #[test]
+    fn a_richer_colony_draws_finer_rooms() {
+        // Nobody with coins: the smallest room, four tiles inside. The
+        // richest able to pay for twelve tiles of floor: a larger one, its
+        // floor worth what it would pay (D-347).
+        let inside = |plan: &Survey| {
+            let marks = marks(&plan.weighed());
+            let door = marks
+                .iter()
+                .find(|&&(kind, _, _)| kind == DOOR_MARK)
+                .map(|&(_, _, at)| at);
+            let walls: BTreeSet<Spot> = marks
+                .iter()
+                .filter(|&&(kind, _, _)| kind == WALL_MARK || kind == DIG_MARK)
+                .map(|&(_, _, at)| at)
+                .collect();
+            (door, walls.len())
+        };
+        let mut plan = hall();
+        plan.short_of_rooms = true;
+        let (door, poor) = inside(&plan);
+        assert!(door.is_some());
+        plan.economy.means = 12;
+        let (door, rich) = inside(&plan);
+        assert!(door.is_some());
+        assert!(rich > poor, "{rich} > {poor}");
+        assert_eq!(
+            plan.floor_worth(&layout::BEDROOM_LARGE),
+            12 * u64::from(plan.economy.coin)
+        );
+        plan.economy.means = 9;
+        assert_eq!(
+            plan.floor_worth(&layout::BEDROOM_LARGE),
+            9 * u64::from(plan.economy.coin)
+        );
     }
 
     #[test]
@@ -1193,6 +2105,32 @@ mod tests {
         plan.mint = None;
         plan.spare = 2;
         assert_eq!(plan.weighed(), REST);
+    }
+
+    #[test]
+    fn a_workshop_goes_beside_its_own_kind_and_a_tile_from_another() {
+        // D-352: a workshop of number 3 built in the hall, its bay x 4 to
+        // 6; another wanted. Of its own kind, its bay beside it; of
+        // another, a tile between them at least.
+        let site = |number: u32| {
+            let mut plan = hall();
+            plan.economy.kin = KIN_BAY;
+            plan.economy.crowd = CROWD_BAY;
+            plan.shops = vec![(3, (5, 5, 0))];
+            plan.solid.insert((5, 5, 0));
+            plan.wanted = vec![(number, 5, 3)];
+            plan.site_blocks = BTreeMap::from([(number, 3)]);
+            let marks = marks(&plan.weighed());
+            let (_, what, at) = marks[0];
+            assert_eq!(what, number, "{marks:?}");
+            (plan.neighbours(at, number), at.0.abs_diff(5))
+        };
+        let (worth, apart) = site(3);
+        assert_eq!(worth, i64::from(KIN_BAY));
+        assert!(apart <= 4, "beside: {apart}");
+        let (worth, apart) = site(4);
+        assert_eq!(worth, 0);
+        assert!(apart >= 4, "a tile apart: {apart}");
     }
 
     #[test]

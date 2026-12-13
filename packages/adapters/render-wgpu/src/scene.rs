@@ -44,6 +44,8 @@ struct Rule {
     /// Drawn by its neighbours (D-241): its tiles by mask and variant,
     /// and the period of its variants.
     joined: Option<(Vec<u16>, usize)>,
+    /// The other rules whose entities count as its neighbours (D-350).
+    joins: Vec<usize>,
     /// The components whose entities it does not draw (D-243).
     without: Vec<u32>,
     /// Its tiles drawn otherwise over another rule's: its tile, the other
@@ -375,6 +377,17 @@ impl Scene {
                     }
                     None => [None; 3],
                 };
+                let joins = rule
+                    .joins
+                    .iter()
+                    .map(|name| {
+                        appearance
+                            .tiles
+                            .iter()
+                            .position(|other| &other.component == name)
+                            .ok_or_else(|| SceneError::UnknownComponent(name.clone()))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(Rule {
                     component,
                     field,
@@ -385,6 +398,7 @@ impl Scene {
                     pieces,
                     shift,
                     joined,
+                    joins,
                     without,
                     over,
                     facing,
@@ -802,6 +816,7 @@ impl Scene {
         // each rule another's tiles are drawn otherwise over (D-243).
         let needed = |index: usize| {
             self.rules[index].joined.is_some()
+                || self.rules.iter().any(|rule| rule.joins.contains(&index))
                 || self
                     .rules
                     .iter()
@@ -828,6 +843,23 @@ impl Scene {
                     }
                     set
                 })
+            })
+            .collect();
+        // Each autotiled rule's neighbours: its own, and those of the
+        // rules it joins (D-350).
+        let joined: Vec<Option<Vec<bool>>> = (0..self.rules.len())
+            .map(|index| {
+                let own = covered[index].clone()?;
+                let theirs = self.rules[index]
+                    .joins
+                    .iter()
+                    .filter_map(|&other| covered[other].as_ref());
+                Some(theirs.fold(own, |set, theirs| {
+                    set.iter()
+                        .zip(theirs)
+                        .map(|(&mine, &on)| mine || on)
+                        .collect()
+                }))
             })
             .collect();
         for (rule, slot, at) in drawn {
@@ -869,7 +901,7 @@ impl Scene {
                             .and_then(|pieces| pieces.get(usize::try_from(piece).ok()?))
                             .copied()
                             .unwrap_or(tile);
-                        let tile = match (&self.rules[rule].joined, &covered[rule]) {
+                        let tile = match (&self.rules[rule].joined, &joined[rule]) {
                             (Some((tiles, period)), Some(set)) => {
                                 self.by_neighbours(tiles, set, *period, (column, row))
                             }
@@ -1315,6 +1347,7 @@ mod tests {
             size,
             pieces: false,
             autotile: false,
+            joins: Vec::new(),
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
@@ -1424,6 +1457,7 @@ mod tests {
             size: None,
             pieces: false,
             autotile: false,
+            joins: Vec::new(),
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
@@ -1471,13 +1505,15 @@ mod tests {
             vec![
                 schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
                 schema("Pool", &[]),
+                schema("Gate", &[]),
             ],
             0,
         )
         .unwrap();
-        let (pos, pool) = (
+        let (pos, pool, gate) = (
             world.component_id("Position").unwrap(),
             world.component_id("Pool").unwrap(),
+            world.component_id("Gate").unwrap(),
         );
         // Water at tiles 0 and 1 of a row of three, and past the bounds.
         for x in [0, 1, 7] {
@@ -1513,6 +1549,7 @@ mod tests {
                 size: None,
                 pieces: false,
                 autotile: true,
+                joins: Vec::new(),
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
@@ -1541,6 +1578,29 @@ mod tests {
             ..tiles.clone()
         };
         assert!(Scene::new(&world, &appearance, &short).is_err());
+        // A gate at tile 2, its rule joined by the water's (D-350): tile 1
+        // now has a neighbour east, and is drawn closed all round.
+        world
+            .spawn(vec![(pos, vec![2, 0]), (gate, vec![])])
+            .unwrap();
+        let mut joining = appearance.clone();
+        joining.tiles[0].joins = vec!["Gate".into()];
+        joining.tiles.push(TileRule {
+            component: "Gate".into(),
+            on: "empty".into(),
+            autotile: false,
+            joins: Vec::new(),
+            ..joining.tiles[0].clone()
+        });
+        let mut scene = Scene::new(&world, &joining, &tiles).unwrap();
+        scene.update(&world);
+        assert_eq!(
+            scene.keys()[..2],
+            [named("water-15-0"), named("water-15-0")]
+        );
+        // Joining a rule there is none of, it cannot draw it.
+        joining.tiles[0].joins = vec!["Nope".into()];
+        assert!(Scene::new(&world, &joining, &tiles).is_err());
     }
 
     #[test]
@@ -1700,6 +1760,7 @@ mod tests {
                 size: Some((3, 3)),
                 pieces: true,
                 autotile: false,
+                joins: Vec::new(),
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
@@ -1778,6 +1839,7 @@ mod tests {
                 size: None,
                 pieces: false,
                 autotile: false,
+                joins: Vec::new(),
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
@@ -1869,6 +1931,7 @@ mod tests {
             size: None,
             pieces: false,
             autotile: false,
+            joins: Vec::new(),
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
@@ -1975,6 +2038,7 @@ mod tests {
                 size: None,
                 pieces: false,
                 autotile: false,
+                joins: Vec::new(),
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
@@ -2065,6 +2129,7 @@ mod tests {
                 size: None,
                 pieces: false,
                 autotile: false,
+                joins: Vec::new(),
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),

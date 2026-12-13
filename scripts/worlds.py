@@ -1578,7 +1578,7 @@ def appearance():
         lines.append(indent + line)
         return "\n".join(lines)
 
-    lists = re.split(r'(\(component: "Stack", field: "kind", values: \[\n)(.*?)(\n\s*\]\))', text, flags=re.S)
+    lists = re.split(r'(\(component: "Stack", field: "kind", values: \[\n)(.*?)(\n\s*\](?:, without: \[[^\]]*\])?\))', text, flags=re.S)
     assert len(lists) == 9, "two lists of kinds"
     lists[2] = listed([kind.get("tile", kind["name"]) for kind in kinds], " " * 12)
     lists[6] = listed([kind.get("label", kind["name"].replace("-", " ")) for kind in kinds], " " * 16)

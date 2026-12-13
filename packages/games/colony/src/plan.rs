@@ -54,6 +54,24 @@ const CLEAN_MOOD: u32 = 100;
 const ORE_WORTH: u32 = 400;
 const STONE_WORTH: u32 = 40;
 const ANCHORS: u32 = 3;
+/// What a tile of a room's floor is worth, in coins, as `society`'s
+/// `floor` setting (D-169): a room the richest could pay for more of is
+/// worth its floor to the architect (D-347).
+const FLOOR_WORTH: u32 = 1;
+/// What a bay is worth for each workshop of its kind beside it, and costs
+/// for each of another kind it touches, in ticks of work, unless the
+/// settings say (`kin_bay`, `crowd_bay`, D-352): two coins of work each,
+/// a little against the walk a site spares.
+const KIN_BAY: u32 = 2000;
+const CROWD_BAY: u32 = 2000;
+/// How much more a room is worth for each edge in line with a room's
+/// beside it, in thousandths of its worth, unless the settings say
+/// (`order`, D-355, D-362): a quarter, so that two edges in line make it
+/// worth half again, enough to choose it over a cheaper room astray.
+const ORDER: u32 = 250;
+/// What a step on a passage one wide is worth widening it by, in ticks of
+/// work, unless the settings say (`widen`, D-370).
+const WIDEN: u32 = 2;
 /// How often, in ticks, the weighing architect looks whether it wants
 /// drafting, unless the settings say (`look_every`): its plan grows
 /// slowly, over the colony's life, not tick by tick (D-332).
@@ -106,6 +124,7 @@ antwika_abi::reads! {
         account: crate::Account,
         polity: crate::Polity,
         lease: crate::Lease,
+        worth: crate::Worth,
     }
 }
 
@@ -465,6 +484,12 @@ pub(crate) struct Survey {
     pub(crate) door_blocks: u32,
     /// The doors built (D-168).
     pub(crate) doors: BTreeSet<Spot>,
+    /// The walls built and marked (D-172): a room laid out beside one
+    /// may stand its own wall there, sharing it (D-353).
+    pub(crate) walls: BTreeSet<Spot>,
+    /// The rooms there are, each the box of its floor and its level:
+    /// `x0`, `y0`, `x1`, `y1`, `z` (D-355).
+    pub(crate) rooms: Vec<(i32, i32, i32, i32, i32)>,
     /// The doors built and marked: the tiles beside them are kept free,
     /// that each opens onto floor (D-197).
     pub(crate) doorways: BTreeSet<Spot>,
@@ -496,6 +521,9 @@ pub(crate) struct Survey {
     /// The ground and its fields, worked out when first asked for.
     pub(crate) ways: std::cell::OnceCell<maps::Ways>,
     pub(crate) fields: std::cell::OnceCell<std::sync::Arc<maps::Fields>>,
+    /// Its levels as layouts see them, worked out when first asked for
+    /// (D-358).
+    pub(crate) levels: std::cell::RefCell<BTreeMap<i32, std::rc::Rc<architect::Level>>>,
     /// Whether the architect weighs its options (D-332), as the settings
     /// say (`weigh`), or walks the ladder of [`Survey::next`].
     pub(crate) weigh: bool,
@@ -542,6 +570,103 @@ pub(crate) fn room_middle((x, y, z): Spot, (dx, dy): (i32, i32)) -> Spot {
         y.saturating_add(dy.saturating_mul(2)),
         z,
     )
+}
+
+/// What a workshop `number` would add to the colony, in coins, of what it
+/// has lying unused (D-361): of its recipes, the one that adds the most,
+/// each making worth what it yields less what it takes, by the kinds'
+/// worth, as many times as the colony's own `stock` of what it takes
+/// allows. An educated guess where no dwarf asks for its work: copper ore
+/// lying with no smelter is worth the bars it would be.
+pub(crate) fn stock_worth(
+    number: u32,
+    recipes: &[Recipe],
+    stock: &BTreeMap<u32, u32>,
+    worth: &dyn Fn(u32) -> u32,
+) -> u64 {
+    recipes
+        .iter()
+        .filter(|recipe| recipe.at == number)
+        .map(|recipe| {
+            let takes = makings(recipe);
+            let times = takes
+                .iter()
+                .map(|&(kind, count)| {
+                    stock
+                        .get(&kind)
+                        .copied()
+                        .unwrap_or(0)
+                        .checked_div(count)
+                        .unwrap_or(0)
+                })
+                .min()
+                .unwrap_or(0);
+            let made =
+                u64::from(worth(recipe.makes)).saturating_mul(u64::from(recipe.yields.max(1)));
+            let used = takes
+                .iter()
+                .map(|&(kind, count)| u64::from(worth(kind)).saturating_mul(u64::from(count)))
+                .fold(0, u64::saturating_add);
+            u64::from(times).saturating_mul(made.saturating_sub(used))
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// The work the architect may mark beyond what is marked (D-334, D-354):
+/// the share its dwarves voted for building, `share` in thousandths, of
+/// what the treasury handles over the horizon, the `gold` it holds and the
+/// wages it pays out, `earned` at the last payday each payday of the
+/// horizon, as the coins come back to it in what the dwarves pay it; at
+/// the work a coin pays for, `coin`. None while no wage was paid.
+pub(crate) fn allowance(
+    gold: u64,
+    earned: u64,
+    (horizon, payday): (u32, u32),
+    share: u32,
+    coin: u32,
+) -> Option<u64> {
+    let paid_out = earned
+        .saturating_mul(u64::from(horizon))
+        .checked_div(u64::from(payday))
+        .unwrap_or(0);
+    (earned > 0).then(|| {
+        gold.saturating_add(paid_out)
+            .saturating_mul(u64::from(share))
+            .checked_div(1000)
+            .unwrap_or(0)
+            .saturating_mul(u64::from(coin))
+    })
+}
+
+/// The floor of the room a door at `door` opens into, `into` it (D-347):
+/// the tiles reached from the one beside it that way through those `open`
+/// says, the door aside; none if that one is not open, or more than
+/// `most` are reached, as no room of the plan's is so large: the door
+/// opens onto more than a room.
+pub(crate) fn room_floor(
+    door: Spot,
+    (dx, dy): (i32, i32),
+    open: &dyn Fn(Spot) -> bool,
+    most: usize,
+) -> Option<BTreeSet<Spot>> {
+    let first = (door.0.saturating_add(dx), door.1.saturating_add(dy), door.2);
+    if !open(first) {
+        return None;
+    }
+    let mut seen = BTreeSet::from([first]);
+    let mut queue = VecDeque::from([first]);
+    while let Some(at) = queue.pop_front() {
+        for next in around(at) {
+            if next != door && open(next) && seen.insert(next) {
+                if seen.len() > most {
+                    return None;
+                }
+                queue.push_back(next);
+            }
+        }
+    }
+    Some(seen)
 }
 
 /// The tiles within `reach` of `(x, y, z)` each way, on its level.
@@ -801,19 +926,32 @@ impl Survey {
             .flat_map(|&at| around(at))
             .filter(|&at| open(at))
             .collect();
+        // Flooded from one side, till every side and a side of every
+        // solid thing is reached, or the floor joined to it is all seen
+        // (D-359).
+        let mut sides_left = sides.clone();
+        let mut solids_left = solid_beside;
+        let mut reach = |at: Spot, sides_left: &mut BTreeSet<Spot>| {
+            sides_left.remove(&at);
+            solids_left.retain(|&solid| !around(solid).contains(&at));
+            sides_left.is_empty() && solids_left.is_empty()
+        };
         let mut seen: BTreeSet<Spot> = sides.first().copied().into_iter().collect();
         let mut queue: VecDeque<Spot> = seen.iter().copied().collect();
+        if seen.iter().any(|&at| reach(at, &mut sides_left)) {
+            return true;
+        }
         while let Some(at) = queue.pop_front() {
             for next in around(at) {
                 if open(next) && seen.insert(next) {
+                    if reach(next, &mut sides_left) {
+                        return true;
+                    }
                     queue.push_back(next);
                 }
             }
         }
-        sides.is_subset(&seen)
-            && solid_beside
-                .iter()
-                .all(|&solid| around(solid).into_iter().any(|side| seen.contains(&side)))
+        sides_left.is_empty() && solids_left.is_empty()
     }
 
     /// Whether the floor beside `site` stays joined with `site` solid:
@@ -1678,6 +1816,11 @@ impl CpuKernel for Planner {
             anchors: weight("anchors", ANCHORS),
             stone_odds: weight("stone_odds", STONE_ODDS),
             seeds: weight("seeds", SEEDS),
+            floor: weight("floor", FLOOR_WORTH),
+            kin: weight("kin_bay", KIN_BAY),
+            crowd: weight("crowd_bay", CROWD_BAY),
+            order: weight("order", ORDER),
+            widen: weight("widen", WIDEN),
             ..Economy::default()
         };
         let lineage = kernel.lineage();
@@ -2108,29 +2251,37 @@ impl CpuKernel for Planner {
                 kept.iter()
                     .any(|&&(_, mark, there)| mark.kind == kind && there == at)
             };
-            let building = |door: Spot| {
-                INTO.iter().any(|&into| {
-                    let middle = room_middle(door, into);
-                    let inside =
-                        square(middle, 1).all(|at| !rock.contains(&at) || marked_as(DIG_MARK, at));
-                    let closed = square(middle, 2)
-                        .filter(|&at| at != door && !square(middle, 1).any(|inner| inner == at))
-                        .all(|at| {
-                            (rock.contains(&at) && !marked_as(DIG_MARK, at))
-                                || walls.contains(&at)
-                                || marked_as(WALL_MARK, at)
-                        });
-                    inside && closed
-                })
+            // A room's floor: not rock, or rock marked to dig, and no wall
+            // built or marked; a door begun counts as its room while the
+            // floor it opens onto is closed round, of any of the plan's
+            // rooms' shapes (D-347).
+            let room_open = |at: Spot| {
+                (!rock.contains(&at) || marked_as(DIG_MARK, at))
+                    && !walls.contains(&at)
+                    && !marked_as(WALL_MARK, at)
             };
+            let most_inside = crate::layout::most_inside();
+            let building = |door: Spot| {
+                INTO.iter()
+                    .any(|&into| room_floor(door, into, &room_open, most_inside).is_some())
+            };
+            // Each door begun once, by its tile, and none where a room's
+            // door stands: a door built twice there is no room more
+            // (D-369).
+            let room_door_tiles: BTreeSet<Spot> = room_doors
+                .iter()
+                .filter_map(|&slot| place_of(slot))
+                .collect();
             let doors_begun = reading
                 .door
                 .slots
                 .iter()
                 .filter(|slot| !room_doors.contains(slot))
                 .filter_map(|&slot| place_of(slot))
+                .filter(|at| !room_door_tiles.contains(at))
                 .filter(|&at| building(at))
-                .count();
+                .collect::<BTreeSet<Spot>>()
+                .len();
             // And a cell (D-331): while a debtor owes past the limit and the
             // colony has none, a room more than its grown dwarves (D-336).
             let no_cell = entries(reading.polity)
@@ -2167,7 +2318,13 @@ impl CpuKernel for Planner {
                     .get(usize::try_from(mark.what).unwrap_or(0))
                     .copied()
                     .unwrap_or_default();
-                kept_rock.extend(square(room_middle(at, into), 2).filter(|&tile| tile != at));
+                // Round the floor it opens onto, of whatever shape (D-347).
+                for tile in room_floor(at, into, &room_open, most_inside)
+                    .into_iter()
+                    .flatten()
+                {
+                    kept_rock.extend(square(tile, 1).filter(|&tile| tile != at));
+                }
             }
             // The places the distance fields are worked out to (D-245):
             // the pools and the supplies for water; for food, the stall,
@@ -2251,7 +2408,7 @@ impl CpuKernel for Planner {
             // The work a block takes at the mason's bench, as its recipe
             // says; the work a coin of wages paid for at the last payday;
             // and the work the voted share of the coffer's gold pays for
-            // (D-332).
+            // (D-332), and of the wages it pays out (D-354).
             let block = recipes
                 .iter()
                 .find(|recipe| recipe.at == MASON && recipe.makes == STONE_BLOCK)
@@ -2280,15 +2437,64 @@ impl CpuKernel for Planner {
             let build_share = entries(reading.polity)
                 .next()
                 .map_or(build_share, |(_, words)| Polity::read(words).build);
-            let allowance = (earned > 0).then(|| {
-                gold.saturating_mul(u64::from(build_share))
-                    .checked_div(1000)
-                    .unwrap_or(0)
-                    .saturating_mul(u64::from(coin))
-            });
+            let allowance = allowance(gold, earned, (economy.horizon, payday), build_share, coin);
+            // What the richest grown dwarf has (D-347): the coins in all it
+            // owns and what the colony owes it, less what it owes, as the
+            // housing market reckons a dwarf's means (D-169).
+            let mut held: BTreeMap<u32, i64> = BTreeMap::new();
+            for (thing, words) in entries(reading.owner) {
+                let coins = links
+                    .inside(thing)
+                    .into_iter()
+                    .filter_map(|coin| catalogue.count(coin, COIN))
+                    .fold(0_i64, |sum, count| sum.saturating_add(i64::from(count)));
+                let by = held.entry(Owner::read(words).by.slot).or_insert(0);
+                *by = by.saturating_add(coins);
+            }
+            for (slot, words) in entries(reading.account) {
+                let by = held.entry(slot).or_insert(0);
+                *by = by.saturating_add(i64::from(Account::read(words).balance));
+            }
+            let means = held
+                .iter()
+                .filter(|&(&slot, _)| living.contains(&slot) && reading.youth.get(slot).is_none())
+                .map(|(_, &wealth)| wealth)
+                .max()
+                .map_or(0, |wealth| u32::try_from(wealth.max(0)).unwrap_or(u32::MAX));
+            // The colony's own stock, nobody's, by kind, and what each kind
+            // is worth: where nobody asks for a workshop's work, a guess at
+            // what it would make of what lies unused (D-361).
+            let mut stock: BTreeMap<u32, u32> = BTreeMap::new();
+            let unowned = reading
+                .stack
+                .slots
+                .iter()
+                .filter(|&&thing| reading.owner.get(thing).is_none())
+                .filter_map(|&thing| {
+                    let kind = catalogue.kind(thing)?;
+                    Some((kind, catalogue.count(thing, kind).unwrap_or(1)))
+                });
+            for (kind, count) in unowned {
+                let held = stock.entry(kind).or_insert(0);
+                *held = held.saturating_add(count);
+            }
+            let worth_of = |kind: u32| {
+                catalogue
+                    .entity(kind)
+                    .and_then(|entity| reading.worth.get(entity))
+                    .map_or(0, |words| Worth::read(words).coins)
+            };
             let wanted: Vec<(u32, u64, u32)> = missing
                 .iter()
-                .map(|&(number, takes)| (number, demand(number, &recipes, &wants), takes))
+                .map(|&(number, takes)| {
+                    let asked = demand(number, &recipes, &wants);
+                    let wanted = if asked > 0 {
+                        asked
+                    } else {
+                        stock_worth(number, &recipes, &stock, &worth_of)
+                    };
+                    (number, wanted, takes)
+                })
                 .collect();
             let unfinished_marks: Vec<(u32, u32, Spot)> = kept
                 .iter()
@@ -2301,6 +2507,7 @@ impl CpuKernel for Planner {
                     block,
                     coin,
                     allowance,
+                    means,
                     ..economy
                 },
                 wanted,
@@ -2320,6 +2527,7 @@ impl CpuKernel for Planner {
                 lineage,
                 ways: std::cell::OnceCell::new(),
                 fields: std::cell::OnceCell::new(),
+                levels: std::cell::RefCell::default(),
                 width,
                 height,
                 doorways: doors
@@ -2332,6 +2540,19 @@ impl CpuKernel for Planner {
                     )
                     .collect(),
                 doors: doors.clone(),
+                rooms: rooms
+                    .iter()
+                    .map(|room| (room.x0, room.y0, room.x1, room.y1, room.z))
+                    .collect(),
+                walls: walls
+                    .iter()
+                    .copied()
+                    .chain(
+                        kept.iter()
+                            .filter(|(_, mark, _)| mark.kind == WALL_MARK)
+                            .map(|&&(_, _, at)| at),
+                    )
+                    .collect(),
                 kept: kept_rock,
                 short_of_rooms,
                 marked: kept.iter().map(|&&(_, _, at)| at).collect(),
@@ -2595,6 +2816,8 @@ pub(super) mod tests {
             wall_blocks: 1,
             door_blocks: 2,
             doors: BTreeSet::new(),
+            walls: BTreeSet::new(),
+            rooms: Vec::new(),
             kept: BTreeSet::new(),
             short_of_rooms: false,
             supplies: Vec::new(),
@@ -2607,6 +2830,7 @@ pub(super) mod tests {
             lineage: 0,
             ways: std::cell::OnceCell::new(),
             fields: std::cell::OnceCell::new(),
+            levels: std::cell::RefCell::default(),
             weigh: false,
             economy: Economy::default(),
             wanted: Vec::new(),
@@ -3418,6 +3642,64 @@ pub(super) mod tests {
             matches!(&step, Step::Marks(marks) if !marks.is_empty() && marks.iter().all(|&(_, _, (_, _, z))| z == 1)),
             "{step:?}"
         );
+    }
+
+    #[test]
+    fn a_workshop_nobody_asks_for_is_worth_what_it_would_make_of_the_stock() {
+        // D-361: workshop 7 smelts two of ore 70, worth 2 each, into a bar
+        // 71 worth 10; nine of the ore lie unused: four makings, each
+        // adding 6, 24. With none lying, or none at all, nothing.
+        let mut smelt = making(7, 70, 71);
+        smelt.count = 2;
+        let worth = |kind: u32| if kind == 71 { 10 } else { 2 };
+        let stock = BTreeMap::from([(70, 9)]);
+        assert_eq!(stock_worth(7, &[smelt], &stock, &worth), 24);
+        assert_eq!(stock_worth(7, &[smelt], &BTreeMap::new(), &worth), 0);
+        assert_eq!(stock_worth(8, &[smelt], &stock, &worth), 0);
+        // A making worth less than what it takes adds nothing.
+        let cheap = |kind: u32| if kind == 70 { 20 } else { 1 };
+        assert_eq!(stock_worth(7, &[smelt], &stock, &cheap), 0);
+    }
+
+    #[test]
+    fn the_budget_is_a_share_of_the_gold_held_and_the_wages_paid_out() {
+        // Six coins held, twelve paid out each payday, ten paydays a
+        // horizon, half for building, a thousand ticks a coin: half of 126
+        // coins' work. Before, half of the six held.
+        assert_eq!(allowance(6, 12, (18_000, 1800), 500, 1000), Some(63_000));
+        assert_eq!(allowance(6, 0, (18_000, 1800), 500, 1000), None);
+        assert_eq!(allowance(6, 12, (18_000, 0), 500, 1000), Some(3000));
+    }
+
+    #[test]
+    fn a_footprint_with_one_side_of_floor_and_nothing_solid_beside_keeps_it_joined() {
+        // D-359: the west end of a corridor one wide: one side of floor,
+        // found at once.
+        let corridor: Vec<(i32, i32)> = (1..=5).map(|x| (x, 1)).collect();
+        let plan = survey(&corridor, &[]);
+        assert!(plan.joined_round(&BTreeSet::from([(1, 1, 0)])));
+    }
+
+    #[test]
+    fn with_no_ore_and_no_rock_to_dig_a_room_in_the_plan_rests() {
+        // The hall with no rock round it at all: no room for stone to dig,
+        // and nothing else to do.
+        let mut plan = survey(&HALL, &[]);
+        plan.ore.clear();
+        plan.rock.clear();
+        plan.to_dig = 0;
+        assert_eq!(plan.next(), REST);
+    }
+
+    #[test]
+    fn a_site_that_would_shut_a_solid_thing_off_from_the_floor_keeps_nothing_joined() {
+        // A corridor one wide, a solid thing at its west end: a site beside
+        // it leaves it no side of floor to be reached from.
+        let corridor: Vec<(i32, i32)> = (1..=5).map(|x| (x, 1)).collect();
+        let mut plan = survey(&corridor, &[]);
+        plan.solid.insert((1, 1, 0));
+        assert!(!plan.keeps_joined((2, 1, 0)));
+        assert!(plan.keeps_joined((5, 1, 0)));
     }
 
     #[test]

@@ -110,6 +110,7 @@ fn layout_rules(text: &str) -> String {
             "rock" => "ROCK",
             "floor" => "FLOOR",
             "taken" => "TAKEN",
+            "wall" => "WALL",
             "any" => "ROCK | FLOOR",
             other => panic!("no ground `{other}`"),
         };
@@ -162,6 +163,21 @@ fn layout_rules(text: &str) -> String {
         )
         .unwrap();
     }
+    // Every bedroom's pattern, which the architect weighs alike (D-347).
+    let bedrooms: Vec<String> = lines
+        .iter()
+        .filter(|line| line.starts_with("(name: ") && line.contains("rows: "))
+        .filter_map(|line| field(line, "name"))
+        .map(|name| name.trim_matches('"'))
+        .filter(|name| name.starts_with("bedroom"))
+        .map(|name| name.to_uppercase().replace('-', "_"))
+        .collect();
+    writeln!(
+        code,
+        "/// Every bedroom's pattern (D-347).\npub(crate) const BEDROOMS: &[Pattern] = &[{}];",
+        bedrooms.join(", ")
+    )
+    .unwrap();
     code
 }
 

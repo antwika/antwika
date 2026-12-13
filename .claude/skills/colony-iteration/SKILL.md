@@ -97,6 +97,13 @@ without the change), or `AB VOID`: the swap did not compile, often a
 function left unused when its call is toggled away; toggle the call so
 it still compiles (`.filter(|_| false)`), never take it out.
 
+`scripts/trend.sh DIR [DIR...]` sums up whole runs from their
+`scores.txt`: the mean mood over the run, the lowest on average, and the
+worst and when. Compare runs by it, not by the score at two hours alone:
+that is one moment, and the mood swings by hundreds from one to the next
+(iteration 112 found a run that ended at 807 had fallen to -500, and
+one that ended at 687 never fell below 236).
+
 `scripts/tally.sh $S [TICKS] [STEP]` plays on and counts what each
 dwarf is seen doing every STEP ticks: the quickest way to see where the
 colony's time goes. Many "mining (on the way)" and few "mining" is a

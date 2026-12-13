@@ -1,0 +1,77 @@
+# Built walls in the oblique perspective, 32 pixels, in the ramp `stone`
+# (D-346): drawn by their neighbours as the family `wall` (autotiles.txt),
+# so that a run of walls reads as one, seen from above,
+# with a coursed front face (`wall-face-s`, the bottom 14 rows, as rock's)
+# and rims only where no wall stands beside it; the top a smooth
+# capstone. And a built door (D-350, D-351), drawn by the walls it
+# joins as the family `door`: `door-across` in a run east and west,
+# `door-upright` in one north and south; a tile for each set of sides.
+# Laid out by a throwaway
+# script, then the sheet is the source.
+#
+# The index of walls.png, cells of 32 pixels (scripts/art/README.md).
+size: 32
+
+wall 0 0
+  tags: ground
+  sides: s=wall-face-s n=wall-edge-n e=wall-edge-e w=wall-edge-w
+wall-face-s 1 0
+  tags: layer
+wall-edge-n 2 0
+  tags: layer
+wall-edge-e 3 0
+  tags: layer
+wall-edge-w 4 0
+  tags: layer
+door-across 5 0
+  tags: layer
+door-upright 6 0
+  tags: layer
+door
+  tags: ground
+  from: door-across
+door-e
+  tags: ground
+  from: door-across
+door-n
+  tags: ground
+  from: door-upright
+door-s
+  tags: ground
+  from: door-upright
+door-w
+  tags: ground
+  from: door-across
+door-es
+  tags: ground
+  from: door-across
+door-ew
+  tags: ground
+  from: door-across
+door-ne
+  tags: ground
+  from: door-across
+door-ns
+  tags: ground
+  from: door-upright
+door-nw
+  tags: ground
+  from: door-across
+door-sw
+  tags: ground
+  from: door-across
+door-esw
+  tags: ground
+  from: door-across
+door-nes
+  tags: ground
+  from: door-across
+door-new
+  tags: ground
+  from: door-across
+door-nsw
+  tags: ground
+  from: door-across
+door-nesw
+  tags: ground
+  from: door-across

@@ -28,3 +28,5 @@ cave      set    nw     cave cave-b cave-c cave-d cave-f cave-g cave-h cave-i ca
 grass     set    nw     grass grass-b grass-c grass-d grass-f grass-g grass-h grass-i grass-j grass-k grass-l grass-m grass-o grass-p grass-q grass-r
 water     open   nesw   water
 fog       open   nesw   fog
+wall      open   nesw   wall
+door      set    nesw   door
