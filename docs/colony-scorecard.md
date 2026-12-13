@@ -3661,3 +3661,321 @@ hardship presses, and let out still owing (D-331). Scored run:
 3. The mood: which dwarf dips, and why.
 4. What the thefts take; an upset stomach; the stall without caravan
    meals.
+
+### Iteration 95: the plan digs a room for the cell while a debtor waits
+
+Main gained the architect weighing its options (D-332 to D-335) since
+iteration 94, so the baseline was replayed first:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/base95`.
+The fix: while a dwarf owes past the limit and the colony has no cell,
+the plan counts itself a room short, and the room it digs is the cell
+(D-336). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter95`
+(1,087 seconds, beside the baseline's).
+
+| | main (baseline) | iteration 95 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 603, -240 | 266, -461 |
+| tiles mined, deepest | 807, 25 | 1,072, 28 |
+| workshops, rooms, homes | 24, 6, 6 | 32, 9, 8 |
+| kinds made | 73 | 75 |
+| thefts, convictions | 16, 10 | 7, 4 |
+| coins paid in wages, traded | 957, 555 | 815, 386 |
+
+- **A room to spare:** 9 rooms and 8 homes at two hours, one free for
+  the cell, where the baseline's 6 rooms were all homes.
+- **Mood low at the end:** the mean 266, the lowest -461; runs split
+  early, so one run is weak evidence, but the mood's swings stay the
+  open question.
+- **Check:** passed.
+
+**Next:**
+
+1. The mood: which dwarf dips, and why (now the lowest of two runs).
+2. Food carried to an inmate; whether a judge ever ruled the cell (a
+   chain needs iron smelted).
+3. What the thefts take; an upset stomach; the stall without caravan
+   meals.
+
+### Iteration 96: the treasury asks for the colony's coins lying loose
+
+At the end of iteration 95's run 47 of the colony's 50 coins lay loose,
+nobody's; the coffer held 1 and the dwarves 2 between them, so they
+bought no food or water and drank and ate nature's. A load asked for was
+nearly always waiting, and haulers then weigh only such loads. The
+colony's loose coins now count as asked for, by the treasury (D-337).
+Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter96`
+(897 seconds).
+
+| | iteration 95 | iteration 96 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 266, -461 | 546, -83 |
+| tiles mined, deepest | 1,072, 28 | 1,015, 11 |
+| workshops, rooms, homes | 32, 9, 8 | 31, 8, 8 |
+| kinds made | 75 | 76 |
+| thefts, convictions | 7, 4 | 17, 6 |
+| coins paid in wages, traded | 815, 386 | 1,339, 742 |
+
+- **The coins go round:** 36 carried and 13 in the coffer at two hours,
+  where 47 lay loose; wages 1,339.
+- **Check:** passed.
+
+**Next:**
+
+1. Why coins fall loose at all: a carrier of the colony's coins
+   interrupted, the next habit putting down what its hand holds.
+2. Food carried to an inmate; whether a judge rules the cell.
+3. What the thefts take; an upset stomach; the stall without caravan
+   meals.
+
+### Iteration 97: a seller hands a thing over with a free hand
+
+Why the colony's coins fell loose: traced in iteration 95's run, the
+well's keeper, carrying two of a box's coins to the coffer, was a seller
+in another's deal, and its last hand, holding the coins, handed the sold
+thing over, putting the coins down first while its other hand was empty.
+A seller now uses a free hand before its last (D-338). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter97`
+(854 seconds).
+
+| | iteration 96 | iteration 97 |
+|---|---|---|
+| alive, dead | 9, 0 | 8, 0 |
+| mean mood, lowest | 546, -83 | 506, 152 |
+| tiles mined, deepest | 1,015, 11 | 779, 9 |
+| workshops, rooms, homes | 31, 8, 8 | 28, 7, 7 |
+| kinds made | 76 | 54 |
+| thefts, convictions | 17, 6 | 10, 5 |
+| coins paid in wages, traded | 1,339, 742 | 1,004, 589 |
+
+- **Coins with the dwarves:** 42 carried and 8 in the coffer; the
+  lowest mood 152, above 0 all through the last half hour.
+- **Kinds made fell to 54:** runs split early; to watch.
+- **Check:** passed.
+
+**Next:**
+
+1. The stall without the caravan's meals (the owner's choice): the
+   caravan brings meals from nowhere; only food the dwarves make should
+   be sold.
+2. Food carried to an inmate; whether a judge rules the cell.
+3. What the thefts take; an upset stomach.
+
+### Iteration 98: no caravan brings meals
+
+The owner's choice: only food the dwarves make is sold. The caravan no
+longer brings a meal to the stall's larder; it still carries off a ware
+of a glut (D-339). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter98`
+(1,016 seconds).
+
+- **The same score as iteration 97:** the caravan's meals played no
+  part in this colony's two hours; the change keeps food from nowhere
+  out of colonies where they would.
+- **Check:** passed (coverage: the market test's count of what it
+  spawns).
+
+**Next:**
+
+1. An upset stomach from nature's food and water (the owner's choice):
+   harm to the stomach, as a slip harms a part.
+2. Food carried to an inmate; whether a judge rules the cell.
+3. What the thefts take; why kinds made fell to 54.
+
+### Iteration 99: nature's food and water upset the stomach
+
+The owner's choice: nature's food and water have bad side effects. A
+mushroom eaten raw does the stomach 10 harm, water as nature has it 3
+every 60 ticks of drinking, which the health system mends (D-340).
+Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter99`
+(909 seconds).
+
+| | iteration 98 | iteration 99 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 506, 152 | 561, 348 |
+| tiles mined, deepest | 779, 9 | 945, 15 |
+| workshops, rooms, homes | 28, 7, 7 | 27, 7, 7 |
+| kinds made | 54 | 72 |
+| thefts, convictions | 10, 5 | 15, 8 |
+| coins paid in wages, traded | 1,004, 589 | 1,184, 606 |
+
+- **Nobody dies of it:** a stomach mends; the harm is a cost, not a
+  danger.
+- **The lowest mood 348,** the best in some time.
+- **Check:** passed.
+
+**Next:**
+
+1. Food carried to an inmate; whether a judge rules the cell.
+2. A cell's chain needs iron: whether the colony smelts any.
+3. What the thefts take.
+
+### Iteration 100: the keeper goes to a well for its coins
+
+The keeper was seen 37 times in ten minutes walking to a well and never
+at one; the cause supposed, a tag a coin behind sending it again. A
+well now wants keeping only for coins in its box or no price at all,
+retagged when its coins are taken (D-341). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter100`
+(901 seconds).
+
+- **The same score as iteration 99:** every walk there was for coins;
+  the wells are drunk from often and the keeper is busy at its work.
+  The supposed cause was not the one; the change stands as a sounder
+  rule, with no effect here.
+- **Check:** passed.
+
+**Next:**
+
+1. Haulers: seen 75 times on the way to 11 at a load in iteration 99's
+   run; where they walk, and whether loads are far or given up.
+2. The cell is never used here (no iron, every room a home, no debtor
+   tried).
+3. Thefts.
+
+### Iteration 101: some things are held in both hands
+
+Two-handed carrying, part 2, first half (the owner's choice): a kind's
+`hands`, 2 for furniture, the barrel and the cask, the coffer, the log
+and the stalk; such a thing is taken only with the other hand free, and
+while it is held the other hand takes nothing (D-342). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter101`
+(914 seconds).
+
+| | iteration 100 | iteration 101 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 561, 348 | 473, 306 |
+| tiles mined, deepest | 945, 15 | 904, 15 |
+| workshops, rooms, homes | 27, 7, 7 | 27, 7, 7 |
+| kinds made | 72 | 72 |
+| thefts, convictions | 15, 8 | 12, 6 |
+| coins paid in wages, traded | 1,184, 606 | 1,221, 640 |
+
+- **Nothing waits on a two-handed load:** the colony much as before;
+  the seeds' test passes.
+- **Check:** passed (a cast in a test).
+
+**Next:**
+
+1. The two-handed pick (the owner's choice): mining with the other hand
+   free, what it holds put on the belt or in the pack first.
+2. The cell is never used here.
+3. Thefts.
+
+### Iteration 102: the pick is held in both hands
+
+Two-handed carrying, part 2, second half (the owner's choice): every
+digging pick is held in both hands (D-343). The colony's test of a child
+born to two fond dwarves now finds the birth at the 170th look, not
+within the 120th: its window is four minutes. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter102`
+(1,144 seconds).
+
+| | iteration 101 | iteration 102 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 473, 306 | 471, -158 |
+| tiles mined, deepest | 904, 15 | 920, 25 |
+| workshops, rooms, homes | 27, 7, 7 | 27, 8, 8 |
+| kinds made | 72 | 84 |
+| thefts, convictions | 12, 6 | 16, 5 |
+| coins paid in wages, traded | 1,221, 640 | 1,278, 772 |
+
+- **Miners dig with both hands,** none stuck: 84 kinds made, the most
+  yet; a dip in the lowest mood at the end.
+- **Check:** passed, after the seller's grip was made a function of its
+  own (`choice::handing`) with a unit test for each case; a scene meant
+  to reach its last case did not.
+
+**Next:**
+
+1. The mood's dips (the lowest -158 here): which dwarf, and why.
+2. The cell is never used.
+3. Thefts.
+
+### Iteration 103: a dwarf asks for what mends its tool only if it can be come by
+
+The unhappiest dwarf at the end of iteration 102's run, the architect
+(mood -158, leisure 2%), asked aloud for a steel bar to mend its worn
+steel pick, in a colony with no iron: for good, so never for a pastime,
+which comes after. What mends a tool is now asked for only if it can be
+come by (D-344). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter103`
+(1,029 seconds).
+
+| | iteration 102 | iteration 103 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 471, -158 | 354, -24 |
+| tiles mined, deepest | 920, 25 | 956, 29 |
+| workshops, rooms, homes | 27, 8, 8 | 32, 8, 8 |
+| kinds made | 84 | 74 |
+| thefts, convictions | 16, 5 | 21, 11 |
+| coins paid in wages, traded | 1,278, 772 | 1,095, 745 |
+
+- **The lowest mood -24, the mean 354:** mixed; runs split early.
+- **Check:** passed.
+
+**Next:**
+
+1. The mood's mean: what lowers most of them (boredom and loneliness
+   in iteration 102's architect; a pastime asked for now).
+2. Thefts at 21.
+3. The cell is never used.
+
+### Iteration 104: worn down, a dwarf asks for a pastime before a better tool
+
+The architect's leisure stayed under a seventh all of iteration 103's
+run, its mood down to -500: it carried no pastime and asked for a
+joiner's mallet, as a tool still to come by always came before a
+pastime. Worn down below half, a dwarf now asks for a pastime first,
+but a pickless miner for a pick (D-345). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter104`
+(944 seconds).
+
+| | iteration 103 | iteration 104 |
+|---|---|---|
+| alive, dead | 9, 0 | 9, 0 |
+| mean mood, lowest | 354, -24 | 818, 198 |
+| tiles mined, deepest | 956, 29 | 853, 11 |
+| workshops, rooms, homes | 32, 8, 8 | 28, 8, 8 |
+| kinds made | 74 | 68 |
+| thefts, convictions | 21, 11 | 12, 11 |
+| coins paid in wages, traded | 1,095, 745 | 1,187, 658 |
+
+- **The mean mood 818,** the best yet; leisure higher for most.
+- **Check:** passed.
+
+**Next:**
+
+1. One dwarf's leisure still at 0 at two hours: who, and whether its
+   pastime came.
+2. Thefts.
+3. The cell is never used.
+
+### Iteration 105: water's weight, tried and undone
+
+An open question (D-235): a cask or waterskin weighs the same full or
+empty. Weighing the water held, a gram a drop, in `grasp` and in
+`tasks`, made every dwarf's full waterskin 1.2 kilograms more in its
+pack, and that tipped choices of what to carry: blocks no longer taken
+back to the mason's store, fewer stones put down, a stair's blocks
+left. Five scenes moved; it was undone, the open question noting it.
+No run scored; the baseline stays iteration 104's.
+
+Before it, from iteration 104's run: the dwarf with leisure at 0, the
+treasurer, had a mood of 1,000 (busy, not unhappy); the haulers walk
+more than they handle by the nature of a haul; the colony plays at 310
+ticks a second at the midpoint.
+
+**Next:**
+
+1. Thefts.
+2. The cell is never used (no iron, every room a home, no debtor tried).
+3. Water's weight, with the carrying choices it tips recalibrated.

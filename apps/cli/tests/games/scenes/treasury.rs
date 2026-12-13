@@ -437,6 +437,19 @@ fn the_keeper_carries_the_coins_in_a_wells_box_to_the_coffer_and_retags_it() {
             &format!("Int({})", 1 << word("roles", "keeper")),
         );
     assert_eq!(kept(&tag_only), (0, 50, 1));
+    // A well with a price on its tag, if not what a draught fetches now,
+    // and no coins in its box: not worth the walk; its tag is put right
+    // when its coins are taken out (D-341).
+    let stale = Scene::new("treasury")
+        .well_at((19, 13))
+        .with("well", "Pool", "price", "Int(5)")
+        .with(
+            "dwarf-1",
+            "Role",
+            "held",
+            &format!("Int({})", 1 << word("roles", "keeper")),
+        );
+    assert_eq!(kept(&stale), (0, 50, 5));
     // The coins in and the well wanting nothing, it is done keeping.
     let done = keeper.play(900);
     assert_ne!(
@@ -484,4 +497,35 @@ fn an_inmate_is_let_out_of_the_cell_once_its_time_is_served_still_owing() {
     .unwrap();
     assert_eq!(account[8], 0, "let out");
     assert_eq!(account[0] as i32, -10, "still owing");
+}
+
+#[test]
+fn the_colonys_coins_lying_loose_are_carried_to_the_coffer_while_blocks_are_asked_for() {
+    // The coffer's hall with a mason's bench, the plan in force and a bed
+    // marked that waits on blocks, stones lying to make them of, asked
+    // for (D-286), and three of the colony's coins lying loose: they are
+    // carried to the coffer all the same, asked for by the treasury
+    // (D-337). Before, while the stones waited, the coins lay where they
+    // fell; in iteration 95's run 47 of the colony's 50 lay so, and the
+    // dwarves had none to buy their food and water with.
+    let loose = |id: &str, kind: &str, count: u32, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int({count})}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let scene = Scene::new("treasury")
+        .work_add(r#"(id: "mason", at: (18, 12), components: {"Workshop": {"number": Int(2)}, "Container": {"capacity": Int(100)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#)
+        .work_add(&loose("stones", "stone", 2, (20, 13)))
+        .work_add(&loose("lost", "coin", 3, (16, 13)))
+        .work_add(r#"(id: "bed-mark", at: (15, 13), components: {"Mark": {"kind": Int(1), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#);
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    // In by the 100th tick, while the stones are still asked for; before,
+    // only once they were in the mason's store.
+    let world = scene.play(100);
+    assert_eq!(treasury_coins(&world, &scene, "coffer"), 53);
 }

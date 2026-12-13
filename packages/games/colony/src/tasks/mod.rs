@@ -2297,18 +2297,7 @@ fn mind<'a>(
                 .fold(0, u32::saturating_add)
         };
         let mason_shop = workshops.get(&MASON).copied();
-        // The colony's wells (D-328): each, where it stands, the coins in
-        // its box, and whether it wants keeping: coins in its box, or its
-        // tag behind what a draught of its water fetches now, by the
-        // mouths against the draughts the wells hold (D-326).
-        let living_dwarves = u32::try_from(
-            dwarves
-                .slots
-                .iter()
-                .filter(|&&dwarf| alive_now.lives(dwarf))
-                .count(),
-        )
-        .unwrap_or(u32::MAX);
+        // The colony's wells (D-328): each, where it stands, and its tag.
         let well_list: Vec<(u32, Spot, Pool)> = reading
             .pool
             .slots
@@ -2319,11 +2308,6 @@ fn mind<'a>(
                 well.clean.then_some((pool, (tile.x, tile.y, tile.z), well))
             })
             .collect();
-        let held_clean = well_list
-            .iter()
-            .filter_map(|&(pool, ..)| waters.get(pool).map(Water::read))
-            .fold(0_u32, |held, water| held.saturating_add(water.amount));
-        let water_price = crate::prices::well_price(living_dwarves, held_clean);
         let box_coins = |well: u32| {
             links
                 .inside(well)
@@ -2331,10 +2315,14 @@ fn mind<'a>(
                 .filter_map(|item| catalogue.count(item, COIN))
                 .fold(0, u32::saturating_add)
         };
+        // A well wants keeping while coins lie in its box, or it carries
+        // no price; its tag is put right as its coins are taken out
+        // (D-341). Before, a tag behind by a coin sent the keeper too, and
+        // as the wells' water rose and fell it walked from well to well.
         let well_due = |well: u32| {
-            well_list.iter().any(|&(pool, _, tag)| {
-                pool == well && (box_coins(pool) > 0 || tag.price != water_price)
-            })
+            well_list
+                .iter()
+                .any(|&(pool, _, tag)| pool == well && (box_coins(pool) > 0 || tag.price == 0))
         };
         let site_drop: Option<Spot> = mason_shop.and_then(|(_, (_, _, mason_z))| {
             let mut waiting: Vec<&(u32, Mark, Spot)> = marks
@@ -4625,13 +4613,17 @@ fn mind<'a>(
                         std::cmp::Reverse(kind),
                     )
                 });
-            // What mends what it carries worn, that it lacks (D-142).
+            // What mends what it carries worn, that it lacks (D-142), and
+            // that there is or could be made (D-344): steel to mend a steel
+            // pick, in a colony with no iron, it asked for for good, and
+            // never asked for a pastime after.
             let mend_lacks = mends.iter().flat_map(|recipe| {
                 makings(recipe)
                     .into_iter()
                     .skip(1)
                     .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
                     .map(|(kind, _)| kind)
+                    .filter(|&kind| at_hand(kind))
             });
             // Unwound less than half, with nothing to pass the time with,
             // the pastime it can come by that gives the most joy (D-143).
@@ -4672,10 +4664,19 @@ fn mind<'a>(
                 && !puddles.is_empty()
                 && at_hand(content::kinds::MOP))
             .then_some(content::kinds::MOP);
-            let want = better
+            // Worn down, with nothing to pass the time with, a pastime
+            // before a better tool (D-345), but for a miner with no pick:
+            // asked for after the tools, it was never asked for by one with
+            // a tool still to come by, and its leisure ran out.
+            let (first, later) = if pickless {
+                (better, pastime_wanted)
+            } else {
+                (pastime_wanted, better)
+            };
+            let want = first
                 .into_iter()
+                .chain(later)
                 .chain(mend_lacks)
-                .chain(pastime_wanted)
                 .chain(finery_wanted)
                 .chain(purse_wanted)
                 .chain(mop_wanted)
@@ -5144,7 +5145,12 @@ fn mind<'a>(
                     .iter()
                     .any(|&(store, _)| links.root(item).0 == store)
             };
-            let asked = |item: u32, kind: u32| asked_store(kind).is_some() || emptying(item);
+            // And the colony's coins lying loose, which its treasury asks
+            // for as the plan asks for blocks (D-337): else, with any other
+            // load asked for waiting, they lay where they fell.
+            let asked = |item: u32, kind: u32| {
+                asked_store(kind).is_some() || emptying(item) || (kind == COIN && coffer.is_some())
+            };
             let asked_waits = here_loads
                 .iter()
                 .chain(&there_loads)
@@ -6792,25 +6798,16 @@ fn mind<'a>(
             Some((hand, item, pack))
         });
         for (hand, item, pack) in sellers {
-            let grip = match links.held_by(hand) {
-                Some(held) if held == item => Grip {
-                    act: PUT,
-                    item: thing(item),
-                    into: thing(pack),
-                    count: 0,
+            let (act, what, into) = choice::handing(links.held_by(hand), item, pack);
+            let grip = Grip {
+                act,
+                item: thing(what),
+                into: if into == u32::MAX {
+                    Entity::NONE
+                } else {
+                    thing(into)
                 },
-                Some(held) => Grip {
-                    act: PUT,
-                    item: thing(held),
-                    into: Entity::NONE,
-                    count: 0,
-                },
-                None => Grip {
-                    act: TAKE,
-                    item: thing(item),
-                    into: Entity::NONE,
-                    count: 0,
-                },
+                count: 0,
             };
             served.push((hand, grip));
         }

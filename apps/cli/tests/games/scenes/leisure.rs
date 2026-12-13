@@ -92,3 +92,23 @@ fn a_dwarf_sentenced_to_work_off_its_debt_takes_no_leisure() {
     );
     assert!(unwound(&sentenced, "dwarf-0", 600) <= unwound(&plain, "dwarf-0", 600));
 }
+
+#[test]
+fn a_worn_down_dwarf_asks_for_a_pastime_before_a_better_tool() {
+    // A carpenter by its bench and the mason's, worn down, nothing in its
+    // pack to pass the time with, a flute lying in the hall and a joiner's
+    // mallet, a tool of its bench it lacks: what it asks for aloud is the
+    // flute, before the mallet (D-345).
+    let lying = |id: &str, kind: &str, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let scene = Scene::new("supply")
+        .with("dwarf-0", "Leisure", "amount", "Int(0)")
+        .work_add(&lying("flute", "stalk-flute", (20, 11)))
+        .work_add(&lying("mallet", "joiners-mallet", (19, 11)));
+    let want = value(&scene.play(30), "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    assert_eq!(want, kind_number("stalk-flute"));
+}

@@ -294,9 +294,11 @@ fn two_dwarves_fond_of_each_other_have_a_child_who_plays_and_grows_up() {
     // for each other parents (D-145).
     let (mut world, schedule) = welcoming("-100000");
     let mut child = None;
-    // Within two minutes: dwarves felling trees see less of each other,
-    // and grow fond later (D-153).
-    for _ in 0..120 {
+    // Within four minutes: dwarves felling trees see less of each other,
+    // and grow fond later (D-153); two-handed picks, set aside for other
+    // work, later still (D-343): born at the 170th look, where it was
+    // within the 120th.
+    for _ in 0..240 {
         world = run(world, &schedule, vec![], 60);
         if let Some((slot, _)) = values(&world, "Youth").into_iter().next() {
             child = Some(slot);

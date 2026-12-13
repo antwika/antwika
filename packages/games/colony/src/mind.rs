@@ -21,6 +21,11 @@ pub const ATE_MUSHROOM: i32 = -80;
 pub const DRINKING: i32 = 1;
 /// Each tick of drinking water as nature has it, uncleaned (D-322).
 pub const DRINKING_WILD: i32 = -2;
+/// The harm to its stomach of a mushroom eaten raw, and of water as
+/// nature has it, every `UPSET_EVERY` ticks it drinks it (D-340).
+pub const UPSET_FOOD: i32 = 10;
+pub const UPSET_WATER: i32 = 3;
+pub const UPSET_EVERY: i32 = 60;
 pub const WOKE_RESTED: i32 = 100;
 pub const FOUND_GOLD: i32 = 10;
 pub const FED_BY_ANOTHER: i32 = 200;
@@ -74,6 +79,9 @@ pub struct Feelings {
     pub ate_mushroom: i32,
     pub drinking: i32,
     pub drinking_wild: i32,
+    pub upset_food: i32,
+    pub upset_water: i32,
+    pub upset_every: i32,
     pub woke_rested: i32,
     pub found_gold: i32,
     pub fed_by_another: i32,
@@ -109,6 +117,9 @@ impl Feelings {
             ate_mushroom: get("ate_mushroom", ATE_MUSHROOM),
             drinking: get("drinking", DRINKING),
             drinking_wild: get("drinking_wild", DRINKING_WILD),
+            upset_food: get("upset_food", UPSET_FOOD),
+            upset_water: get("upset_water", UPSET_WATER),
+            upset_every: get("upset_every", UPSET_EVERY),
             woke_rested: get("woke_rested", WOKE_RESTED),
             found_gold: get("found_gold", FOUND_GOLD),
             fed_by_another: get("fed_by_another", FED_BY_ANOTHER),

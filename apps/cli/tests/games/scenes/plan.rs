@@ -427,3 +427,24 @@ fn the_weighing_architect_lays_out_a_bedroom_and_digs_to_ore() {
             .count();
     assert_eq!(doors, 1);
 }
+
+#[test]
+fn with_a_debtor_owing_past_the_limit_and_no_cell_the_plan_marks_a_room_more() {
+    // An architect and a mason, each with a room begun: no room short.
+    // The mason owes the colony past the limit, and the colony has no
+    // cell: the plan marks a room's door more, for the cell (D-336).
+    let scene = Scene::new("plan-pair").housed(2);
+    let doors = |scene: &Scene| {
+        values(&scene.play(300), "Mark")
+            .iter()
+            .filter(|(_, mark)| mark[0] == 5)
+            .count()
+    };
+    let debtor = scene.clone().with(
+        "dwarf-1",
+        "Account",
+        "balance",
+        r#"Int(-50), "over": Int(1)"#,
+    );
+    assert!(doors(&debtor) > doors(&scene));
+}

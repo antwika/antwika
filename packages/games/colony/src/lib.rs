@@ -423,13 +423,11 @@ const ACCIDENT: u32 = 500;
 const CUT: u32 = 12;
 /// How often a miserable dwarf may lash out at one beside it.
 const LASH_EVERY: u64 = 120;
-/// The components `market` spawns meals with.
+/// The components `market` spawns what is left of a ware with.
 const TRADE_MEAL: u32 = TradeWrites::stack;
 const TRADE_ATTACHED: u32 = TradeWrites::attached;
 const TRADE_TILE: u32 = TradeWrites::tile;
 const TRADE_POSITION: u32 = TradeWrites::position;
-const TRADE_ENERGY: u32 = TradeWrites::energy;
-const TRADE_GROW: u32 = TradeWrites::grow;
 
 static SCHEMAS: [SchemaEntry; 88] = [
     Footfall::SCHEMA,
@@ -716,7 +714,6 @@ export_plugin!(PluginDescriptor {
 #[allow(clippy::as_conversions)]
 mod tests {
     use super::*;
-    use antwika_domain::command::Command;
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
     use antwika_test_kit::{Run, run_system, spawned};
@@ -1631,20 +1628,19 @@ mod tests {
             .with(Market::NAME, Market::WORDS, &rows([(0, market.to_vec())]))
             .run(10, &BTreeMap::new())
             .unwrap();
-        let brought = ran
-            .commands
-            .iter()
-            .filter(|command| matches!(command, Command::Spawn(_)))
-            .count();
+        // Nothing in the till to carry off: any command is a meal brought.
+        let brought = ran.commands.len();
         (Market::read(ran.value(Market::NAME, 0).unwrap()), brought)
     }
 
     #[test]
-    fn the_trader_brings_a_meal_into_its_larder_when_it_is_time_to() {
+    fn the_trader_brings_no_meal_from_nowhere_when_it_is_time_to() {
+        // The caravan's time comes round, but it brings no meal: what
+        // the stall sells is what the dwarves made (D-339).
         let (waiting, none) = trade(2, 9, 0);
-        let (restocked, one) = trade(1, 9, 0);
+        let (restocked, brought) = trade(1, 9, 0);
         assert_eq!((waiting.restock, none), (1, 0));
-        assert_eq!((restocked.restock, one), (RESTOCK, 1));
+        assert_eq!((restocked.restock, brought), (RESTOCK, 0));
     }
 
     #[test]
@@ -1654,9 +1650,9 @@ mod tests {
     }
 
     #[test]
-    fn the_trader_counts_a_meal_it_brings_in_the_price() {
+    fn the_price_is_the_larders_at_the_caravans_time() {
         let (market, _) = trade(1, 9, 2);
-        assert_eq!(market.price, price(3));
+        assert_eq!(market.price, price(2));
     }
 
     #[test]

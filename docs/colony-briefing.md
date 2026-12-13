@@ -6,20 +6,20 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 94 (the cell, an inmate chained in it)", D-331.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter94/`
+- **Run:** "Iteration 104 (worn down, a dwarf asks for a pastime before a better tool)", D-345.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter104/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; mean mood 662, lowest 161; 780 tiles, deepest level 26; 27 workshops; 7 rooms, 7 homes; 76 kinds made; 18 thefts, 13 convictions; 782 coins paid in wages.
+- **Score at two hours:** 9 alive, 0 dead; mean mood 818, lowest 198; 853 tiles, deepest level 11; 28 workshops; 8 rooms, 8 homes; 68 kinds made; 12 thefts, 11 convictions; 1,187 coins paid in wages.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Debt and the cell (the owner's choices, 2026-12-12): voted limit and interest (D-329), trial and work (D-330), the cell with its chain (D-331). Left: a room dug for the cell when every room is a home; food carried to an inmate.
-2. The mood swings through a run.
-3. Nothing is free: food (D-318), wells (D-326 to D-328). Left: an upset stomach; the stall without caravan meals; thefts.
+1. One dwarf's leisure at 0 at two hours in iteration 104.
+2. Thefts.
+3. The cell is never used (no iron, every room a home, no debtor tried).
 
 ## How the colony works, in brief
 

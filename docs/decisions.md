@@ -8004,6 +8004,168 @@ simulated.
   a room apart; only a colony short of blocks for something it wants
   more takes one apart.
 
+### D-336 The plan digs a room for the cell while a debtor waits
+
+- **Date:** 2026-12-13
+- **Decision:** The plan counts itself short of rooms while it has fewer
+  than its grown dwarves, and one more while a dwarf owes the colony
+  past the limit (its account `over`, under no sentence) and the colony
+  has no cell (`Polity.cell`). The room it digs, a home nobody takes,
+  becomes the cell (D-331).
+- **Why:** In iteration 94's run every room was a home, so the colony
+  never had a cell, and no judge could rule one.
+- **Consequence:** `scenes::plan::with_a_debtor_owing_past_the_limit_and_no_cell_the_plan_marks_a_room_more`
+  (A/B: no door more). A cell still needs an iron chain in it before a
+  judge may rule it.
+
+### D-337 The treasury asks for the colony's coins lying loose
+
+- **Date:** 2026-12-13
+- **Decision:** The colony's coins lying loose, nobody's, count among
+  the loads asked for (D-266, D-286), while it has a coffer: so a
+  hauler carries them to the coffer even while another load asked for
+  waits, when haulers weigh only such loads.
+- **Why:** At the end of iteration 95's run 47 of the colony's 50 coins
+  lay loose, nobody's, the coffer held 1, and the dwarves carried 2
+  between them: they had nothing to buy food and water with, drank and
+  ate nature's, and their mood fell (the lowest -461). A load asked for
+  was nearly always waiting, so the coins were never hauled. Played on
+  two minutes from that snapshot, 30 reached the coffer, where none had.
+- **Consequence:** `scenes::treasury::the_colonys_coins_lying_loose_are_carried_to_the_coffer_while_blocks_are_asked_for`
+  (A/B: not till the stones are in). Why so many coins came to lie loose
+  is not yet known.
+
+### D-338 A seller hands a thing over with a free hand
+
+- **Date:** 2026-12-13
+- **Decision:** The hand a seller hands a thing over with is the one
+  that holds it; else one that holds nothing; and only else its last,
+  whose hold it puts down first (`choice::handing_hand`).
+- **Why:** In iteration 95's run the colony's coins came to lie loose
+  between the 108,000th and the 135,000th tick, 11 to 27. Traced: the
+  well's keeper, carrying two of the coins from a well's box to the
+  coffer, was a seller in another dwarf's deal; its last hand, which
+  held the coins, was the one to hand the sold thing over, and it put
+  the coins down on the floor to free it, its other hand empty.
+- **Consequence:** `tasks::choice::tests::a_seller_hands_a_thing_over_with_the_hand_that_holds_it`
+  (its last hand full and the other free; A/B: the last);
+  `tasks::choice::tests::a_seller_hands_its_ware_over_and_sets_down_another_hold_first`
+  (what the hand does: `choice::handing`, made a function of its own in
+  iteration 102, that every case be tested).
+
+### D-339 No caravan brings meals; the colony sells what its dwarves make
+
+- **Date:** 2026-12-13
+- **Decision:** The caravan no longer brings a meal to the stall's
+  larder when its time comes round (D-75); it still carries off a ware
+  of a glut (D-138). The larder's meals are those the world began with;
+  the price is still the larder's. Food is sold from the workshops'
+  stores, at what the colony asks (D-318), of what the cooks make.
+- **Why:** The owner decided (2026-12-12) that the caravan's meals go:
+  only real meals and drinks the dwarves make are sold. A meal brought
+  from nowhere was free food made by nobody, against the ground rules
+  (physical, not magic) and against nothing being free.
+- **Consequence:** `scenes::needs::the_trader_brings_no_meal_from_nowhere_into_a_larder_short_of_full`,
+  `lib::tests::the_trader_brings_no_meal_from_nowhere_when_it_is_time_to`.
+  The `meal` kind is left to what the world began with; the rule to buy
+  a meal at the stall holds only while the larder has one.
+
+### D-340 Nature's food and water upset the stomach
+
+- **Date:** 2026-12-13
+- **Decision:** A mushroom eaten raw does its eater's stomach
+  `upset_food` (10) harm, and water drunk at a pool as nature has it
+  `upset_water` (3) every `upset_every` (60) ticks of drinking, both
+  settings of `feel`, which writes the harm to the stomach (`Harm`,
+  summed with any other, D-90) and the health system takes and mends,
+  as a slip's (D-217). A stomach has 50 of health.
+- **Why:** The owner decided (2026-12-12) that nature's food and water
+  are free but undesirable: they lower the mood (D-321, D-322) and have
+  bad side effects.
+- **Consequence:** `scenes::needs::a_mushroom_eaten_raw_upsets_the_stomach_and_a_bought_meal_does_not`
+  (A/B: no harm). At 2 a raw mushroom, the first value tried, the harm
+  mended within sixty ticks.
+
+### D-341 The keeper goes to a well for its coins, and retags it there
+
+- **Date:** 2026-12-13
+- **Decision:** A well wants keeping while coins lie in its box, or it
+  carries no price (a tag of 0); no longer whenever its tag is behind
+  what a draught fetches now. Its tag is still put right while its
+  keeper stands beside it (D-328), as it takes the coins out.
+- **Why:** Over ten minutes of iteration 99's run its keeper was seen
+  37 times walking to a well and never at one: the price moves with the
+  water the wells hold, a coin either way as they fill and are drunk
+  from, and each move sent the keeper to every well again.
+- **Consequence:** `scenes::treasury::the_keeper_carries_the_coins_in_a_wells_box_to_the_coffer_and_retags_it`
+  (a well tagged 5 with an empty box left be; A/B: the keeper goes). A
+  tag lags while nobody pays into its box. Iteration 100's run scored as
+  iteration 99's: there each walk was for coins in a box, the wells
+  being drunk from often, so the keeper's walking is its work, not
+  stale tags.
+
+### D-342 Some things are held in both hands
+
+- **Date:** 2026-12-13
+- **Decision:** A kind's `hands` (a field of `Kind`, from `kinds.ron`,
+  1 if not given) is 2 for a thing held in both hands: furniture (beds,
+  tables, chairs, benches, chests, the cabinet, the crate, the stone
+  door), the barrel and the water cask, the stone coffer, the log and
+  the fungus stalk. A hand takes such a thing only while its body's
+  other hands hold nothing; and while a body holds one, its other hands
+  take nothing (`grasp`). The two-handed pick is the next step.
+- **Why:** The owner chose (2026-12-12) that some items need two hands
+  to hold, the two-handed kinds Claude's choice (furniture, casks, the
+  coffer, logs and stalks, large tools), and the pick two-handed.
+- **Consequence:** `grasp::tests::a_thing_held_in_both_hands_is_taken_only_with_the_other_hand_free`
+  (A/B: taken with the purse in the other hand). Every scene test
+  passes unchanged; whether a dwarf with something in its other hand
+  waits on a two-handed load is for the run to show.
+
+### D-343 The pick is held in both hands
+
+- **Date:** 2026-12-13
+- **Decision:** Every pick that digs (the pick, the stone, copper,
+  bronze, iron, steel, bright steel and deepsilver picks) is held in
+  both hands (`hands: 2`, D-342): a miner digs with no other thing in
+  hand, and puts its pick on its belt or in its pack for other work, as
+  it did. The millstone's pick, a tool worked with at the millstone, is
+  not.
+- **Why:** The owner chose (2026-12-12) that the pick is two-handed.
+- **Consequence:** `scenes::work::a_pick_is_held_in_both_hands` (A/B:
+  the stone pick one-handed). In the colony's own test of a child born
+  to two fond dwarves the birth comes at the 170th look, not within the
+  120th: the window is four minutes now.
+
+### D-344 A dwarf asks for what mends its tool only if it can be come by
+
+- **Date:** 2026-12-13
+- **Decision:** What mends a worn tool a dwarf carries, and that it
+  lacks (D-142), is asked for only if there is one or it could be made
+  (`at_hand`), as a better tool, a pastime and finery already are.
+- **Why:** At the end of iteration 102's run the architect, the
+  unhappiest dwarf (mood -158, leisure 2%, company 18%), asked aloud for
+  a steel bar to mend its worn steel pick, in a colony with no iron: it
+  asked for it for good, and so never for a pastime, which comes after
+  in what a dwarf asks for.
+- **Consequence:** `scenes::wear::a_smith_mends_a_pick_worn_half_through_with_a_bar_and_wants_one_without`
+  (a bar lying in the hall, it asks for one; none anywhere, it does not;
+  A/B: it asks for one all the same).
+
+### D-345 Worn down, a dwarf asks for a pastime before a better tool
+
+- **Date:** 2026-12-13
+- **Decision:** A dwarf less than half unwound, with nothing to pass the
+  time with, asks aloud for the pastime it can come by before a better
+  tool for its work (D-143, D-180); a miner with no pick still asks for
+  a pick first (D-295). What mends its tools comes after both.
+- **Why:** In iteration 103's run the architect's leisure stayed under a
+  seventh all run, at 0 by its end, its mood down to -500 at the
+  162,000th tick. It carried no pastime and asked for a joiner's mallet:
+  a tool still to come by always came first, and so a pastime never.
+- **Consequence:** `scenes::leisure::a_worn_down_dwarf_asks_for_a_pastime_before_a_better_tool`
+  (a flute and a joiner's mallet lying; A/B: the mallet).
+
 ## Open questions
 
 - **The license** (D-33).
@@ -8023,11 +8185,17 @@ simulated.
   and the stack machine are the colony's own; another game with minds
   would want them shared, and the sensors and place sets declared by
   the game rather than fixed in `tasks`.
-- **The colony's money** (D-103, D-121): being settled (D-318): the
-  owner decided that nothing is free, food and drink charged to
-  accounts by supply and demand, nature free but bad for mood and
-  health, and the caravan's meals removed.
+- **The colony's money** (D-103, D-121): settled (D-318 to D-341):
+  food and drink sold by supply and demand, wells by tag and box kept
+  by a keeper, wages paid whole, debt voted, tried and jailed, nature's
+  food and water poor fare that upsets the stomach, and no caravan
+  meals.
 - **Water's weight** (D-235): the catalogue weighs a thing by its kind,
   so a cask or a waterskin weighs the same full or empty. A cask of
   6,000 water carried down weighs what an empty one does; weighing the
-  water held would limit how much a dwarf carries down at once.
+  water held would limit how much a dwarf carries down at once. Tried
+  in iteration 105, a gram a drop in `grasp` and in `tasks`: every
+  dwarf's full waterskin, 1.2 kilograms in its pack, then tipped its
+  choices of what to carry (blocks not taken back to the mason, fewer
+  stones put down, a stair's blocks), five scenes moved, and it was
+  undone; it wants those choices recalibrated with it.

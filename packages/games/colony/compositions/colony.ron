@@ -76,6 +76,10 @@
             // Water drunk at a pool as nature has it, uncleaned, lowers it
             // each tick (D-322).
             "drinking_wild": -2,
+            // The harm to its stomach of a mushroom eaten raw, and of water
+            // as nature has it, every `upset_every` ticks it drinks it
+            // (D-340).
+            "upset_food": 10, "upset_water": 3, "upset_every": 60,
             "ate_meal": 150, "ate_mushroom": -80, "drinking": 1, "woke_rested": 100,
             "found_gold": 10, "fed_by_another": 200, "hardship": -1, "loss": -1,
             "distress": -1, "grief": -3, "chatted": 20, "warm_chat": 5,
