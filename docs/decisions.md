@@ -8166,6 +8166,386 @@ simulated.
 - **Consequence:** `scenes::leisure::a_worn_down_dwarf_asks_for_a_pastime_before_a_better_tool`
   (a flute and a joiner's mallet lying; A/B: the mallet).
 
+### D-346 Built walls are drawn by the walls beside them
+
+- **Date:** 2026-12-13
+- **Decision:** A built wall is drawn as the autotiled family `wall`
+  (`data/art/walls.png`, `autotiles.txt`), by which of its four
+  neighbours are walls too, as rock is (D-147): a capstone seen from
+  above, smooth, with a coursed face of dressed stone to the south and
+  rims to the north, east and west only where no wall stands. Its
+  stone-wall item look is no longer drawn on it (`without: ["Wall"]` on
+  the Stack rule). `worlds.py` reads a rule's `without` after its list.
+- **Why:** The owner: walls stood as separate stones, not one wall; and
+  the top of a wall is no place for bricks.
+- **Consequence:** A run of walls reads as one; the renderer's own
+  autotiling, no code. The bricks are on the face only.
+
+### D-347 Bedrooms of many shapes, the finer as the richest can pay
+
+- **Date:** 2026-12-13
+- **Decision:** Every pattern in `layout.ron` named `bedroom...` is a
+  bedroom the weighing architect (D-332) draws and prices: two by two,
+  three by two either way, three by three, four by three and an L of
+  eleven tiles, a door anywhere along a side. Each is worth a home's
+  mood and its finish (D-333), and its floor: as many tiles as it has, at
+  what a tile is worth (`floor`, as the housing market's, D-169), as far
+  as the richest grown dwarf's means go (the coins in all it owns and
+  its balance), at the work a coin pays for. The plan's checks of a room
+  begun and the rock kept round a marked room follow the floor a door
+  opens onto, by a fill no larger than the largest bedroom, not a square
+  three by three about a point two in.
+- **Why:** The owner: rooms other than three by three, common bedrooms
+  two by two or three by two, finer ones larger. A larger room is worth
+  more only to a dwarf who can pay for it (D-169), so the small are
+  common and the large come with wealth.
+- **Consequence:** `plan::architect::tests::a_richer_colony_draws_finer_rooms`;
+  the bedroom tests draw the two by two. The architect is still off in
+  the colony (`weigh` 0); the ladder's rooms are three by three.
+
+### D-348 Nothing lies under a wall, nor sprouts under a tree
+
+- **Date:** 2026-12-13
+- **Decision:** A builder beside the site of what it builds takes up a
+  thing lying on it and sets it down where it stands, off the site
+  (habit "clearing a site", sensor and object `site_litter`); `craft`
+  raises no wall, well or door, nor makes a bed, over a thing lying
+  there. Sprouts take no tile a tree stands on.
+- **Why:** The owner saw a mushroom and a leaf on walls, a thing in a
+  bed, and mushrooms on trees. Sprouts already kept off solid tiles; the things on walls
+  had lain on the grass before the wall was built over them, and a tree
+  is no solid.
+- **Consequence:** `scenes::room::a_mason_clears_a_walls_site_of_what_lies_on_it_before_it_builds`
+  (A/B: both the habit and the wait; either alone clears it);
+  `scenes::work::nothing_sprouts_under_a_tree_nor_in_a_bed` (A/B).
+
+### D-349 The weighing architect plans the colony
+
+- **Date:** 2026-12-13
+- **Decision:** The colony's plan weighs its options (D-332): `weigh` is
+  1 in `colony.ron`. The ladder stays, as the plan's own code when
+  `weigh` is 0, and the scene tests about its rungs play under it
+  (`Scene::ladder`). The test that what systems keep between ticks never
+  changes what happens plays till the first tile is dug, as the
+  architect drafts only every so often.
+- **Why:** The owner's asks are of the architect: room shapes, order,
+  workshops apart. Scored with D-346 to D-348, the architect's run had a
+  mean mood of 881 and a lowest of 702, against the ladder's 718 and
+  409, with no deaths; it built 16 workshops to the ladder's 27, and dug
+  to the 32nd level to its 11th.
+- **Consequence:** Fewer workshops; deeper. The next iterations: the
+  architect's order (aligned, symmetric), and workshops of a kind
+  together, of different kinds apart.
+
+### D-350 A built door is a whole tile in its wall
+
+- **Date:** 2026-12-13
+- **Decision:** A built door is drawn as the tile `door`
+  (`data/art/walls.png`): a plain door of planks, with iron bands
+  and a ring, covering the whole tile, not its item's small look. The
+  walls beside it run into it as into another wall: a sprite rule may
+  name the components of other rules it `joins`, whose entities count
+  as its neighbours when it is drawn by them (`render-wgpu`'s
+  `TileRule::joins`, as a terrain rule's `joins`). The stone door's
+  item look stays for the door as a thing carried or in a store.
+- **Why:** The owner: the door looked strange so small; a door
+  constructed should be a full tile, a smaller look for other uses; and
+  a plain door, no wall drawn in its tile.
+- **Consequence:** `scene::tests::a_marker_drawn_by_its_neighbours_joins_the_others_of_its_rule`
+  (a gate joined by the water beside it). The door faces south whatever
+  its wall's run.
+
+### D-351 A door is drawn by the walls it joins
+
+- **Date:** 2026-12-13
+- **Decision:** A built door is the autotiled family `door`, joining
+  the walls beside it (`joins: ["Wall"]`), seen as the walls are: in a
+  run north and south, `door-upright`, "I", its leaf edge on through the
+  tile; otherwise, in a run east and west or alone, `door-across`, "ㅡ",
+  the thin top of its leaf at the wall's height and its face of planks
+  below, set back halfway into the wall's depth, the floor before it.
+  It replaces D-350's whole-tile door.
+- **Why:** The owner: draw the door in the walls' perspective, its way
+  by the walls it is set in; the across door not flush with the walls'
+  faces.
+- **Consequence:** Art and appearance only (`walls.png`, `walls.txt`,
+  `autotiles.txt`); the renderer's joins (D-350) serve it.
+
+### D-352 Workshops of a kind together, of other kinds a tile apart
+
+- **Date:** 2026-12-13
+- **Decision:** The weighing architect lays out a workshop's bay also
+  in line with each workshop on its level, along its row or its column:
+  beside one of a kind wanted, three tiles from its middle, bay to bay;
+  a tile from one of another kind, four. A bay is worth `kin_bay` (2,000
+  ticks of work) more for each built workshop of its own kind whose bay
+  is a tile from it at most, and `crowd_bay` (2,000) less for each of
+  another kind whose bay it touches. A layout's anchors each have their
+  own nearest places: a place is passed over for the next anchor only
+  once a layout was drawn at it, not once looked at, which had left every
+  anchor after the first none.
+- **Why:** The owner: different kinds of workshops apart a little,
+  similar ones in clusters. Bays are walked through (D-292): another
+  kind's traffic walks through a bay's work, while a like one's hands
+  and loads are shared. In line, they make rows and columns: some order.
+- **Consequence:** `plan::architect::tests::a_workshop_goes_beside_its_own_kind_and_a_tile_from_another`
+  (A/B: each term). The bedrooms' later anchors, the miners' face and
+  the stairs' feet, now find places of their own.
+
+### D-353 A room leans on the walls beside it
+
+- **Date:** 2026-12-13
+- **Decision:** A wall built or marked is ground of its own to the
+  architect's layouts, `wall`, on which the tile `standing` keeps it: a
+  room's wall, a door's side or its margin may be it, so that a room
+  laid out beside a wall shares it, marking no wall there. Bedrooms are
+  laid out by the doors of the rooms there are too.
+- **Why:** The owner: order, aligned rooms. A wall was a thing taken,
+  which no room's wall could stand on: every room walled itself apart,
+  a gap between. Shared, a wall costs nothing, so rooms in a row, side by
+  side, are the cheapest.
+- **Consequence:** `plan::architect::tests::a_bedroom_beside_a_wall_shares_it`
+  (A/B).
+
+### D-354 The building budget counts the wages the treasury pays out
+
+- **Date:** 2026-12-13
+- **Decision:** The work the architect may mark (D-334) is the voted
+  share of what the treasury handles over the plan's horizon: the gold
+  in the coffer and the wages it pays out, the sum of the last payday's
+  each payday of the horizon (`plan::allowance`), at the work a coin
+  pays for.
+- **Why:** In iteration 108's run the colony stopped at 15 workshops by
+  the 54,000th tick: the coffer held 6 coins, its dwarves carried 53. The
+  coins circulate, paid out as wages and paid back for food, drink, tax
+  and rent; a budget of the coins lying in the coffer at one moment was
+  near nothing, though the treasury pays out many times that a term.
+- **Consequence:** `plan::tests::the_budget_is_a_share_of_the_gold_held_and_the_wages_paid_out`.
+
+### D-355 The architect leans to rooms in line
+
+- **Date:** 2026-12-13
+- **Decision:** A bedroom the architect lays out is worth `order` (500
+  ticks of work) more for each edge of its floor in line with a room's
+  a wall from it: beside it, its top or its bottom row the other's;
+  above or below it, its first or its last column. Layouts carry the
+  middle their pattern was laid about (`placed`), and a pattern knows the
+  box round its inside (`Pattern::inside_box`); the survey, the rooms
+  there are.
+- **Why:** The owner: lean to an even, aligned layout, some order. Unlike
+  sharing a wall (D-353) it is a taste of the architect's, no saving of
+  work, and so a lean: half a coin against a room's home.
+- **Consequence:** `plan::architect::tests::a_rooms_edges_in_line_with_the_room_beside_it_are_counted` (renamed by D-362).
+  Iteration 110 looked first at the lowest mood of iteration 109's run,
+  a keeper's, 343: a hand cut by its pick, half fed and rested; nothing
+  amiss.
+
+### D-356 A bedroom's options include places in line with each room
+
+- **Date:** 2026-12-13
+- **Decision:** Bedrooms are laid out also by four places round each
+  room there is, past a wall from its floor, east, west, south and
+  north, at the middle of its side: so that a room in line with it is
+  among the options the order lean (D-355) weighs.
+- **Why:** Iteration 110's lean changed no choice: the places drawn were
+  the cheapest few round the anchors, none in line with a room.
+- **Consequence:** `plan::architect::tests::the_next_room_is_dug_in_line_with_the_room_beside_it`
+  (A/B: the lean; in its small hall the place in line is among the
+  nearest even so).
+
+### D-357 The places a layout fits are worked out once a level
+
+- **Date:** 2026-12-13
+- **Decision:** In laying out a pattern, every place on a level that it
+  fits, its cells and the least its tiles could cost, is worked out once
+  for all the anchors on that level, and ordered for each anchor, the
+  cheapest first, then the nearest: as before, without working each
+  place out again for every anchor.
+- **Why:** Since D-352 every anchor looks at every place, and the
+  bedrooms have six patterns and an anchor for each door and four round
+  each room. The plan took a fifth of the colony's time early in a run.
+- **Consequence:** The same choices: iteration 114's run scored line
+  for line as 111's. The plan's time from the 27,000th tick of that run
+  7.9 seconds in 3,600 ticks to 7.1; the whole run 709 seconds beside
+  the check, 991 before.
+
+### D-358 What layouts see of a level is worked out once a draft
+
+- **Date:** 2026-12-13
+- **Decision:** A level as layouts see it (its grounds, and what the
+  colony reaches there, a flood) is kept on the survey for all the
+  patterns laid out in one draft; the tiles each ground takes are a
+  table worked out once; a pattern's letters, once a layout's search.
+- **Why:** Timed inside a draft at the 27,000th tick (iteration 115):
+  of a draft's 0.63 seconds, the bedrooms took 0.56, and of those 0.41
+  went on working out every place on every level the 92 anchors are on,
+  for each of six patterns, each pattern working out every level again.
+- **Consequence:** The same choices. From that tick the plan took 4.0
+  seconds of 3,600 ticks, 7.1 before; the colony played 371 ticks a
+  second, 282 before.
+
+### D-359 The flood round a footprint stops once all is found
+
+- **Date:** 2026-12-13
+- **Decision:** Whether the floor round a footprint stays joined
+  (D-192) is flooded from one side of it only till every side, and a
+  side of every solid thing beside it, is reached, not over all the
+  floor joined to it.
+- **Why:** It is asked of every layout the architect draws, and flooded
+  the whole level each time: 0.14 seconds of a draft at the 27,000th
+  tick (iteration 115).
+- **Consequence:** The same answers. From that tick the plan took 3.2
+  seconds of 3,600 ticks, 4.0 before; the colony played 401 ticks a
+  second, 371 before.
+
+### D-361 A workshop nobody asks for, on what it would make of the stock
+
+- **Date:** 2026-12-13
+- **Decision:** Where no dwarf asks for a workshop's work (D-144, D-178),
+  the architect weighs it by an educated guess from the colony's books:
+  what it would add of the colony's own stock lying unused, nobody's,
+  the recipe there that adds the most, each making worth what it yields
+  less what it takes, by the kinds' worth, as many times as the stock
+  allows (`plan::stock_worth`). A workshop asked for weighs by its asks
+  alone, as before.
+- **Why:** The owner: build workshops nobody asks for, but on educated
+  guesses or conclusions from the colony's facts, not without reason.
+  The ladder built the first missing for breadth; the architect built
+  none (46 kinds made to the ladder's 82).
+- **Consequence:** `plan::tests::a_workshop_nobody_asks_for_is_worth_what_it_would_make_of_the_stock`.
+  The plan reads `Worth`.
+
+### D-362 The order lean, a share of a room's worth
+
+- **Date:** 2026-12-13
+- **Decision:** A bedroom is worth `order` (250) thousandths of its
+  worth more for each edge of its floor in line with a room's a wall
+  from it (D-355), not half a coin's work: two edges in line, half again.
+- **Why:** The owner asked for the lean stronger: half a coin tipped no
+  choice, as the architect weighs gain by price, and the cheapest
+  options' prices differ by twice.
+- **Consequence:** `plan::architect::tests::a_rooms_edges_in_line_with_the_room_beside_it_are_counted`
+  and `the_next_room_is_dug_in_line_with_the_room_beside_it`.
+
+### D-363 An ore vein is dug out as a chamber, by a straight passage
+
+- **Date:** 2026-12-13
+- **Decision:** The weighing architect's way to ore is a chamber: the
+  vein nearest the floor reached, all of it, with every tile of rock
+  beside it that has three sides in it or two opposite, a notch or a
+  sliver, dug too till none is left, so that its outline is even; and a
+  passage to it two wide, straight or with one turn, from the floor and
+  the chamber's tile nearest each other, its second row south of a run
+  across and east of one down. Where no straight way runs through rock
+  alone, the shortest way, one wide, as before. The ladder digs as
+  before.
+- **Why:** The owner: the levels looked like mazes, tunnels one wide to
+  each vein, staircase-shaped, thin walls of rock left between; veins
+  should become chambers reached from hallways, the layout something to
+  admire. Not all rock need be dug.
+- **Consequence:** `plan::architect::tests::a_vein_is_dug_out_as_a_chamber_reached_by_a_straight_passage`
+  (A/B: the outline) and `with_no_straight_way_a_vein_is_reached_the_shortest_way`.
+  Main halls from the stairs, and prospecting, are the next steps.
+
+### D-364 A sliver between a chamber and the floor is dug with it
+
+- **Date:** 2026-12-13
+- **Decision:** In evening a chamber's outline (D-363), a tile of rock
+  between it and floor the colony reaches, opposite sides, is dug with
+  it, as one between two of its own tiles is.
+- **Why:** The ore lies in thin veins across a level; dug each as its
+  own chamber, they left a row of rock between each and the last,
+  stripes, a maze still (iteration 119's level 1).
+- **Consequence:** `plan::architect::tests::a_vein_a_sliver_from_the_floor_opens_onto_it`
+  (A/B). Veins side by side open into one hall.
+
+### D-365 Rock not seen is reached by a main hall, three wide
+
+- **Date:** 2026-12-13
+- **Decision:** With no vein to dig out (D-363), the weighing architect
+  reaches rock not yet seen by a main hall: straight, three wide, from
+  floor the colony reaches and knows, till its middle row comes to a
+  tile not seen, through rock not marked alone, and two rows of rock
+  kept from any floor along its sides past its first two tiles. Of all
+  such, the shortest, then the one starting nearest a stair. A tunnel
+  one wide to the nearest tile not seen (D-293) only where no hall
+  runs.
+- **Why:** The owner: levels like mazes; main halls three wide from
+  the stairs. A tunnel one wide to the nearest tile not seen sees a row
+  or two either side, and the next runs beside it: stripes, iteration
+  120's level 1.
+- **Consequence:** `plan::architect::tests::rock_not_seen_is_reached_by_a_main_hall_three_wide`.
+  A hall's end is floor, and the next shortest hall goes on from it:
+  halls run on straight.
+
+### D-367 A wall laid on rock is the rock, left standing
+
+- **Date:** 2026-12-13
+- **Decision:** Where the architect's layout puts a wall of stone on rock
+  (D-333), it marks nothing there: the rock is the wall.
+- **Why:** A wall marked on rock was never dug, as only open tiles were,
+  and no mason builds on rock: it waited for ever, counted as work
+  promised (iteration 122's frozen colony, four on level 1). Tried
+  first: dig the rock under it. That opened a room's ring before its
+  walls stood: in iteration 124's run the dwarves walked into the pocket
+  dug, a wall went up at its mouth, and all six died of thirst there.
+- **Consequence:** `plan::architect::tests::a_wall_laid_on_rock_is_the_rock_left_standing`
+  (A/B). A wall of stone stands only on floor; a room dug in rock has
+  the rock for walls. `scenes::room::short_of_rooms_the_architect_plans_a_bedroom_and_it_is_dug_its_door_and_bed_built`
+  asks a room of two by two, the smallest bedroom (D-347).
+
+### D-368 Digging into rock not seen is worth the ore it would likely find
+
+- **Date:** 2026-12-13
+- **Decision:** A hall or tunnel into rock not yet seen (D-293, D-365)
+  is worth the ore it would likely uncover, the tiles not seen beside
+  it times the share of ore in the rock seen on its level, at what a
+  tile of ore is worth; and, while the colony wants blocks, short of
+  rooms or with none to spare, the stone it digs. No longer a tile of
+  ore's worth whatever it finds.
+- **Why:** The owner: not all rock need be dug; rock left unseen about a
+  level is well; the dwarves do not mean to clear the fog. At a tile of
+  ore's worth against thirty ticks a tile dug, seeing more always paid:
+  iteration 121's level 1 was dug out nearly whole. Tried in iteration
+  122, the colony froze; the walls marked on rock that froze it are now
+  the rock (D-367).
+- **Consequence:** `plan::architect::tests::a_hall_into_rock_not_seen_is_worth_the_ore_it_would_likely_find`.
+  Iteration 124's run dug 362 tiles, not 967: rock stands about each
+  level.
+
+### D-369 Nothing built twice where it stands; a door counted once
+
+- **Date:** 2026-12-13
+- **Decision:** `craft` builds no wall, door or bed where one already
+  stands. The plan counts the doors begun each once by its tile, and
+  none on a tile where a room's door stands.
+- **Why:** Iteration 124's run ended with three doors on one tile of
+  level 1, and before it iteration 116's with three tiles of two doors
+  and two rooms of two beds (iteration 117). Each door begun counted as
+  a room, so a door built twice could leave a dwarf without a home.
+  How they came to be built twice was not reproduced: neither one mason
+  with the mark lingering, nor two masons, built a second (iterations
+  117 and 125). The guards hold whatever the way.
+- **Consequence:** No test shows either (both scenes passed without
+  them). The homeless at iteration 124's end were newcomers: at the
+  162,000th tick, 7 grown and 7 rooms.
+
+### D-370 A passage walked most is widened, a row at a time
+
+- **Date:** 2026-12-13
+- **Decision:** The weighing architect may widen a passage one wide:
+  of the floor walked (the maps' steps, D-245) with rock on both sides
+  across the way, the run with the most steps, by a row of the rock
+  along one side, the side with rock beyond it, so that no sliver is
+  left; worth `widen` (2) ticks of work a step on the run. A run widened
+  and walked again is widened again.
+- **Why:** The owner: hallways grown by use, big and small, not halls
+  scripted at each stair; the architect to weigh its inputs, when and
+  what to plan. Walking is not slowed in a narrow way, so the worth is
+  the architect's taste, weighed by the traffic, as its lean to order
+  (D-362).
+- **Consequence:** `plan::architect::tests::a_passage_walked_most_is_widened_by_a_row_of_rock`.
+
 ## Open questions
 
 - **The license** (D-33).

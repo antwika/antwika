@@ -46,6 +46,11 @@ pub struct TileRule {
     /// Tiles a side of the square its variants repeat in; one if 0.
     #[serde(default)]
     pub period: u32,
+    /// With `autotile`, the components of other rules whose entities
+    /// count as its own neighbours too (D-350): a wall runs into a door
+    /// beside it as into another wall.
+    #[serde(default)]
+    pub joins: Vec<String>,
     /// Components whose entities this rule does not draw, though they
     /// have its own (D-243): a goat has a mind, but is drawn as a goat
     /// and not as a dwarf as well.

@@ -6,20 +6,23 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 104 (worn down, a dwarf asks for a pastime before a better tool)", D-345.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/iter104/`
+- **Run:** "Iteration 127 (a passage walked most widened, a row at a time)", D-370.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r127/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 9 alive, 0 dead; mean mood 818, lowest 198; 853 tiles, deepest level 11; 28 workshops; 8 rooms, 8 homes; 68 kinds made; 12 thefts, 11 convictions; 1,187 coins paid in wages.
+- **Score at two hours:** 9 alive, 0 dead; 399 tiles, deepest level 12; 21 workshops; 9 rooms, 9 homes; 29 thefts.
+- **Over the run** (`trend.sh`): mean mood 936, lowest on average 824,
+  worst 405 at the 27,000th tick. Judge runs by this, not the score at
+  two hours alone.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. One dwarf's leisure at 0 at two hours in iteration 104.
-2. Thefts.
-3. The cell is never used (no iron, every room a home, no debtor tried).
+1. Caves: the plan knows none; exploring weighs only ore (D-368).
+2. Thefts: the idle steal (iteration 126).
+3. Doors built twice on a tile: guarded (D-369), cause not found.
 
 ## How the colony works, in brief
 
@@ -79,15 +82,19 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   climb (D-228); blocks for marked rooms are kept from workshops
   (D-223).
 - **The weighing architect** (`plan/architect.rs`, `layout.rs`, D-332
-  to D-335; off: the plan's `weigh` is 0): it lists its options, lays
+  to D-335; on since D-349, `weigh` 1; scene tests of the ladder's rungs
+  play under it with `Scene::ladder`): it lists its options, lays
   out rooms and bays by wave function collapse
   (`data/content/layout.ron`), prices each in ticks of work, and marks
   the best worth for its price within the blocks to spare and the share
   of gold the dwarves vote for building (`Polity.build`); must-haves
   (beds, a stockpile, the mint) first. Walls and floors of stone are
   decor (D-333); rooms nobody uses are taken apart when blocks are short
-  (mark kind 11). At 54,000 ticks it had dug deeper and kept moods
-  higher than the ladder, but built fewer rooms.
+  (mark kind 11). Bedrooms are every `bedroom...` pattern, two by two
+  to an L of eleven, each worth its floor as far as the richest dwarf
+  could pay (D-347). Room checks in the plan follow the floor a door
+  opens onto (`room_floor`), of any shape. Walls are drawn joined
+  (D-346); builders clear a wall's site first (D-348).
 - **The maps** (`maps.rs`, D-245): the `maps` system counts, on a
   `Footfall` entity a tile, the dwarves' steps and where thirst, hunger
   and tiredness sent them off and how far; halved every `fade_every`

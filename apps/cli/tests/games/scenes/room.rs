@@ -38,12 +38,12 @@ fn floor_walled_in_by_rock_and_a_door_is_a_room_worth_its_floor_and_things() {
 fn short_of_rooms_the_architect_plans_a_bedroom_and_it_is_dug_its_door_and_bed_built() {
     // An architect and a mason in a hall, with blocks in the mason's store.
     let scene = Scene::new("plan-pair").work_stack("blocks", "stone-block", 30, "workshop-2");
-    // A room three by three at least, its door built, and a bed in it.
-    // Its door may be built before it is all dug, so it is looked for
-    // once the bed is in.
+    // A room two by two at least, the smallest bedroom (D-347), its door
+    // built, and a bed in it. Its door may be built before it is all dug,
+    // so it is looked for once the bed is in.
     let bedded = |world: &World| {
         values(world, "Room").iter().any(|(_, room)| {
-            room[7] >= 9
+            room[7] >= 4
                 && values(world, "Bed").iter().any(|(slot, _)| {
                     value(world, "Tile", *slot).is_some_and(|tile| {
                         (room[3]..=room[5]).contains(&tile[0])
@@ -79,6 +79,27 @@ fn a_mason_builds_a_wall_where_the_plan_marks_one() {
     assert!(built);
     let wall = values(&world, "Wall")[0].0;
     assert_eq!(value(&world, "Tile", wall).unwrap()[..2], [19, 14]);
+}
+
+#[test]
+fn a_mason_clears_a_walls_site_of_what_lies_on_it_before_it_builds() {
+    // D-348: as above, a stone lying where the wall is marked. The mason
+    // takes it up and sets it down off the site before the wall stands
+    // there: no wall is raised over a thing.
+    let mark = r#"(id: "wall-mark", at: (19, 14), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let stone = format!(
+        r#"(id: "litter", at: (19, 14), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone")
+    );
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(mark)
+        .work_add(&stone);
+    let (world, built) = scene.play_until(3000, |world| !values(world, "Wall").is_empty());
+    assert!(built);
+    // Wherever it is now, in a hand or set down, not where the wall is.
+    let tile = value(&world, "Tile", scene.slot("litter")).unwrap();
+    assert_ne!(tile[..2], [19, 14], "not under the wall");
 }
 
 #[test]
@@ -285,7 +306,7 @@ fn a_door_a_bed_and_a_floor_marked_to_take_apart_are_taken_apart() {
     // D-335: in the architect's and mason's hall, a door, a bed and a
     // floor of stone built, each marked to take apart.
     let walled = Scene::new("walled");
-    let pair = Scene::new("plan-pair");
+    let pair = Scene::new("plan-pair").ladder();
     let moved = |line: &str, from: &str, id: &str, at: &str| {
         let old = line
             .split("at: (")
@@ -368,7 +389,7 @@ fn a_room_nobody_uses_is_not_taken_apart_while_nothing_needs_its_blocks() {
     let scene = walled.clone().work_add(&bed).work_add(&floor);
     assert_eq!(rooms_in(&scene.play_with(1, &["plan", "society"])).len(), 1);
     let world = scene.play_composed(41, |composition: &str| {
-        composition.replace("\"weigh\": 0", "\"weigh\": 1, \"look_every\": 20")
+        composition.replace("\"weigh\": 1", "\"weigh\": 1, \"look_every\": 20")
     });
     assert!(values(&world, "Mark").iter().all(|(_, mark)| mark[0] != 11));
 }

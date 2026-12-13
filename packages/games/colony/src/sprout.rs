@@ -38,6 +38,9 @@ antwika_abi::reads! {
         chunk: crate::Chunk,
         size: crate::Size,
         edible: crate::Edible,
+        tree: crate::Tree,
+        bed: crate::Bed,
+        door: crate::Door,
         digs: crate::Digs,
         sprouts: crate::Sprouts,
         stair: crate::Stair,
@@ -105,6 +108,18 @@ impl CpuKernel for Sprout {
                 (tile.z == 0).then_some((tile.x, tile.y, 0))
             })
             .collect();
+        // The trees standing on the surface, the beds made and the doors
+        // built, where nothing sprouts (D-348).
+        let trees: BTreeSet<(i32, i32)> = reading
+            .tree
+            .slots
+            .iter()
+            .chain(reading.bed.slots)
+            .chain(reading.door.slots)
+            .filter_map(|&tree| reading.tile.get(tree).map(Tile::read))
+            .filter(|tile| tile.z == 0)
+            .map(|tile| (tile.x, tile.y))
+            .collect();
         let mut commands: Vec<PluginCommand> = Vec::new();
         for attempt_of in 0..tries {
             // The one that sprouts this try, by its odds; with no crops,
@@ -122,8 +137,11 @@ impl CpuKernel for Sprout {
                 .map_or(MUSHROOM, |&(kind, _)| kind);
             // A crop that is food starts empty, and grows.
             let food = catalogue.food(crop);
-            let taken =
-                |(x, y): (i32, i32)| !ground.open((x, y, 0)) || crowded((x, y, 0), &growing);
+            // Not under a tree's crown, in a bed or a doorway either
+            // (D-348).
+            let taken = |(x, y): (i32, i32)| {
+                !ground.open((x, y, 0)) || crowded((x, y, 0), &growing) || trees.contains(&(x, y))
+            };
             // A few tries at a tile inside the border, open and bare.
             let spot = (0..8).find_map(|attempt| {
                 let random = random_u32(

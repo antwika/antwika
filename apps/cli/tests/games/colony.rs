@@ -59,15 +59,21 @@ fn what_systems_keep_between_ticks_never_changes_what_happens() {
     let (world, schedule) = start("colony", None);
     let mut kept = world.clone();
     let mut cold = world;
-    // Long enough to dig the first tile, with the workshops in their bays
-    // (D-292).
-    for tick in 0..1100 {
+    // Till the first tile is dug, with the workshops in their bays
+    // (D-292), and a while after, the ground changed under the cache; the
+    // weighing architect drafts every so often (D-349).
+    let mut dug_at = None;
+    for tick in 0..4000 {
         kept = run(kept, &schedule, vec![], 1);
         cold = run(cold.clone(), &schedule, vec![], 1);
         assert!(kept == cold, "they parted at tick {tick}");
+        let mined = values(&kept, "Colony")[0].1[0];
+        dug_at = dug_at.or((mined > 0).then_some(tick));
+        if dug_at.is_some_and(|at| tick >= at + 100) {
+            break;
+        }
     }
-    let mined = values(&kept, "Colony")[0].1[0];
-    assert!(mined > 0, "the ground changed under the cache");
+    assert!(dug_at.is_some(), "the ground changed under the cache");
 }
 
 /// The colony, sown from `seed` instead of its own.

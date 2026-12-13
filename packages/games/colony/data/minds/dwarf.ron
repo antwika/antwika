@@ -617,5 +617,13 @@
         (name: "wiping its feet", part: "feet", when: "task == wipe", branches: [
             (holding: "always", act: "pour", object: "floor"),
         ]),
+        // Beside the site it builds, a thing lying on it taken up, and
+        // set down where it stands, off the site, before it builds
+        // (D-348).
+        (name: "clearing a site", when: "site_litter", branches: [
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "site_litter"),
+        ]),
     ],
 )

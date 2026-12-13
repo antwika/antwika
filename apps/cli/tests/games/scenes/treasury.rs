@@ -529,3 +529,19 @@ fn the_colonys_coins_lying_loose_are_carried_to_the_coffer_while_blocks_are_aske
     let world = scene.play(100);
     assert_eq!(treasury_coins(&world, &scene, "coffer"), 53);
 }
+
+#[test]
+fn the_colony_asks_a_keeper_for_each_well_whose_box_holds_coins() {
+    // D-328: a well in the manager's hall, coins in its box: the keeper's
+    // calling asks for one hand, of one well; its box empty and its price
+    // set, none.
+    let well =
+        Scene::new("roles-manager")
+            .well_at((19, 13))
+            .work_stack("well-coins", "coin", 3, "well");
+    let keeper = |world: &World| value(world, "Calling", well.slot("calling-keeper")).unwrap();
+    assert_eq!(keeper(&well.play_with(1, &["tasks"]))[1..3], [1, 1]);
+    let empty = Scene::new("roles-manager").well_at((19, 13));
+    let keeper = |world: &World| value(world, "Calling", empty.slot("calling-keeper")).unwrap();
+    assert_eq!(keeper(&empty.play_with(1, &["tasks"]))[1..3], [0, 1]);
+}

@@ -2213,3 +2213,25 @@ fn a_pick_is_held_in_both_hands() {
     };
     assert_eq!((hands("pick"), hands("stone-pick")), (Some(2), Some(2)));
 }
+
+#[test]
+fn nothing_sprouts_under_a_tree_nor_in_a_bed() {
+    // D-348: the meadow, its tree at (19, 14) and a bed made on every
+    // other tile of it, mushrooms sprouting for a long while: none, as
+    // nothing sprouts under a tree or in a bed.
+    let scene = (12..=16)
+        .flat_map(|y| (16..=22).map(move |x| (x, y)))
+        .filter(|&at| at != (19, 14))
+        .fold(Scene::new("grove-fruit"), |scene, (x, y)| {
+            scene.work_add(&format!(
+                r#"(id: "bed-{x}-{y}", at: ({x}, {y}), components: {{"Bed": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+            ))
+        });
+    let world = scene.play_with(20000, &["sprout"]);
+    assert!(values(&world, "Bed").len() >= 34);
+    assert!(
+        values(&world, "Stack").is_empty(),
+        "{:?}",
+        values(&world, "Stack")
+    );
+}

@@ -64,7 +64,7 @@ fn work_that_suits_a_dwarfs_role_it_does_first() {
 #[test]
 fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
     // A dwarf in a small hall, a vein of ore two tiles into the rock.
-    let scene = Scene::new("plan-hall");
+    let scene = Scene::new("plan-hall").ladder();
     let planned = |scene: &Scene| {
         let early = scene.play(300);
         (
@@ -95,7 +95,7 @@ fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() 
     // The architect's hall, the architect housed, so that no bedroom's
     // marks keep blocks from the workshops (D-223), and a well in its
     // corner, so that none is built first (D-322).
-    let scene = Scene::new("plan-hall").housed(1).well_at((28, 16));
+    let scene = Scene::new("plan-hall").ladder().housed(1).well_at((28, 16));
     // A: eight blocks in the mason's store: the forge and the anvil,
     // which the colony starts with and the hall lacks, are built first
     // where the plan says (D-297).
@@ -111,7 +111,10 @@ fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() 
 fn with_its_ore_dug_the_plan_opens_a_way_to_the_level_below_with_ore() {
     // The architect's hall, no ore in reach, over a level of rock; the
     // two blocks a stair takes in the mason's store.
-    let scene = Scene::new("plan-below").work_stack("blocks", "stone-block", 2, "workshop-2");
+    let scene =
+        Scene::new("plan-below")
+            .ladder()
+            .work_stack("blocks", "stone-block", 2, "workshop-2");
     let stairs = |scene: &Scene| values(&scene.play(1500), "Stair").len();
     // A: ore on the level below: it opens a way down.
     let ore = scene
@@ -195,7 +198,7 @@ fn two_builders_never_hold_one_site_and_share_the_blocks_in_store() {
     // An architect and a mason by the mason's bench, housed, so that no
     // bedroom's marks keep blocks from the workshops (D-223), and a well
     // in the hall's corner, so that none is built first (D-322).
-    let scene = Scene::new("plan-pair").housed(2).well_at((28, 16));
+    let scene = Scene::new("plan-pair").ladder().housed(2).well_at((28, 16));
     let built = |blocks: u32| {
         let scene = scene
             .clone()
@@ -287,7 +290,10 @@ fn the_manager_tells_a_dwarf_to_take_up_a_trade_the_colony_wants_hands_for() {
 #[test]
 fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
     // An architect and a mason, eight blocks in the mason's store (D-153).
-    let scene = Scene::new("plan-well").work_stack("blocks", "stone-block", 8, "workshop-2");
+    let scene =
+        Scene::new("plan-well")
+            .ladder()
+            .work_stack("blocks", "stone-block", 8, "workshop-2");
     let pools = |scene: &Scene| values(&scene.play(1500), "Pool").len();
     // A: the pool low: a well is marked and built, a second pool; and,
     // the blocks carried two-handed, sooner (D-314), another while the
@@ -405,7 +411,7 @@ fn the_weighing_architect_lays_out_a_bedroom_and_digs_to_ore() {
     // door, and it digs toward the ore.
     let scene = Scene::new("plan-hall").work_stack("blocks", "stone-block", 8, "workshop-2");
     let weighing =
-        |composition: &str| composition.replace("\"weigh\": 0", "\"weigh\": 1, \"look_every\": 20");
+        |composition: &str| composition.replace("\"weigh\": 1", "\"weigh\": 1, \"look_every\": 20");
     let world = scene.play_composed(1500, weighing);
     let marked = |kind: u32| {
         values(&world, "Mark")

@@ -3979,3 +3979,510 @@ ticks a second at the midpoint.
 1. Thefts.
 2. The cell is never used (no iron, every room a home, no debtor tried).
 3. Water's weight, with the carrying choices it tips recalibrated.
+
+### Iteration 106: walls joined, rooms of many shapes, the architect on
+
+The owner's asks: built walls that join up, rooms other than three by
+three (bedrooms two by two or three by two, finer ones larger), order
+in the architect's layouts; then: no things lying on walls or
+mushrooms on trees, no bricks on a wall's top; workshops of a kind
+together, others apart.
+
+Done here: walls autotiled as one, a smooth capstone over a coursed
+face (D-346); five bedroom patterns, each worth its floor as far as the
+richest dwarf could pay, and the plan's room checks by the floor a door
+opens onto rather than a three by three square (D-347); builders clear a
+wall's site, and sprouts keep off trees (D-348); the weighing architect
+switched on, as it scored the better mood (D-349). Scored runs:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r106a`
+(the ladder, 678 seconds) and `r106b` (the architect, 648 seconds),
+played side by side.
+
+| | iteration 104 | 106, ladder | 106, architect |
+|---|---|---|---|
+| alive, dead | 9, 0 | 9, 0 | 8, 0 |
+| mean mood, lowest | 818, 198 | 718, 409 | 881, 702 |
+| tiles mined, deepest | 853, 11 | 985, 11 | 950, 32 |
+| workshops, rooms, homes | 28, 8, 8 | 27, 8, 8 | 16, 8, 8 |
+| kinds made | 68 | 82 | 61 |
+| thefts, convictions | 12, 11 | 21, 17 | 16, 13 |
+| coins paid in wages, traded | 1,187, 658 | 1,637, 599 | 1,219, 610 |
+
+- **The architect's mood the best yet,** its lowest 702; but 16
+  workshops and 61 kinds made, to the ladder's 27 and 82.
+- Longer than an iteration: the owner's asks came in as it went. After
+  the scored runs: built doors drawn by the walls they join, "I" or
+  "ㅡ", walls running into them (D-350, D-351); beds and doors waited for a bare site, and nothing
+  sprouts in a bed or a doorway (D-348). Those change the run; the
+  next iteration's replay scores them.
+- **Check:** passed (before the door's final picture, art only since).
+
+**Next:**
+
+1. The architect's order: aligned rooms and corridors, symmetry,
+   consistent curves (the owner's ask).
+2. Workshops of a kind together, of different kinds slightly apart (the
+   owner's ask).
+3. Why the architect builds fewer workshops.
+4. Thefts; the cell never used.
+
+### Iteration 107: workshops of a kind together, of other kinds apart
+
+The owner's ask. The architect now also lays a bay in line with each
+workshop on its level, beside one of its own kind or a tile from
+another's, and weighs a bay by its neighbours: 2,000 ticks of work more
+for each of its kind a tile away at most, 2,000 less for each of
+another kind it touches (D-352). Its search gave every anchor after the
+first no place at all, as the first had looked at every tile; now only
+places used are passed over. Also scored here: D-348's beds and doors
+on a bare site, nothing sprouting in a bed, and the doors drawn by
+their walls (D-350, D-351). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r107`
+(569 seconds).
+
+| | iteration 106 (architect) | iteration 107 |
+|---|---|---|
+| alive, dead | 8, 0 | 8, 0 |
+| mean mood, lowest | 881, 702 | 807, 472 |
+| tiles mined, deepest | 950, 32 | 926, 30 |
+| workshops, rooms, homes | 16, 8, 8 | 15, 8, 8 |
+| kinds made | 61 | 54 |
+| thefts, convictions | 16, 13 | 6, 6 |
+| coins paid in wages, traded | 1,219, 610 | 1,049, 643 |
+
+- Mood lower, thefts far fewer; one run each, so weak evidence either
+  way.
+- **Check:** passed.
+
+**Next:**
+
+1. The architect's order: aligned, symmetric rooms and corridors.
+2. Why the architect builds fewer workshops and fewer kinds are made.
+3. The mood's lowest at 472: whose, and why.
+
+### Iteration 108: a room leans on the walls beside it
+
+Order in the architect's rooms: a wall built or marked was a thing
+taken to its layouts, which no room's wall could stand on, so every room
+walled itself apart. Now it is ground of its own, `wall`, a room's wall
+may be it, and bedrooms are also laid out by the doors there are
+(D-353). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r108`
+(922 seconds, beside the check).
+
+- **The run scored exactly as iteration 107's,** to the coin: its eight
+  rooms are dug in rock, no wall beside any; the change waits for rooms
+  walled on open ground. Its test shows it (A/B).
+- **Check:** passed.
+
+**Next:**
+
+1. Why the architect builds fewer workshops and fewer kinds are made.
+2. The mood's lowest at 472: whose, and why.
+3. Order below: rooms dug in rock in rows along a corridor.
+
+### Iteration 109: the building budget counts the wages paid out
+
+Why the architect built 15 workshops, the ladder 27: at the 162,000th
+tick of iteration 108's run the coffer held 6 coins, the dwarves 53, and
+the budget was a share of the coffer's coins alone. Now it is a share of
+the gold held and the wages paid out over the horizon (D-354). Scored
+run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r109`
+(917 seconds, beside the check).
+
+| | iteration 108 | iteration 109 |
+|---|---|---|
+| alive, dead | 8, 0 | 9, 0 |
+| mean mood, lowest | 807, 472 | 687, 343 |
+| tiles mined, deepest | 926, 30 | 962, 11 |
+| workshops, rooms, homes | 15, 8, 8 | 16, 8, 8 |
+| kinds made | 54 | 46 |
+| thefts, convictions | 6, 6 | 11, 5 |
+| coins paid in wages, traded | 1,049, 643 | 1,357, 530 |
+
+- **Not the cause:** 16 workshops. The architect offers only the
+  workshops whose work the dwarves ask for aloud (`demand > 0`); the
+  ladder builds the one wanted most even so.
+- Mood lower; one run.
+- **Check:** passed.
+
+**Next:**
+
+1. Workshops nobody asks for aloud: whether the architect should weigh
+   them, as the ladder builds them.
+2. The mood's lowest at 343: whose, and why.
+3. Order below: rooms dug in rock in rows along a corridor.
+
+### Iteration 110: the architect leans to rooms in line
+
+The lowest mood of iteration 109's run, 343, was its keeper's: a hand
+cut by its pick, half fed, half rested; nothing amiss. So the next
+item: order. A bedroom is worth half a coin's work more for each edge of
+its floor in line with a room's a wall from it (D-355). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r110`.
+
+- **The run scored exactly as iteration 109's:** the lean changed no
+  choice in it. Its eight rooms are laid out early, each the cheapest
+  of a few places, and none of those in line was among them.
+- **Check:** passed.
+
+**Next:**
+
+1. Workshops nobody asks for aloud: the architect offers none; kinds
+   made 46, the ladder 82.
+2. In-line places among a bedroom's options: anchors beside each room,
+   as the workshops have (D-352).
+3. The mood's mean down from 881 to 687 since iteration 106.
+
+### Iteration 111: a bedroom's options include places in line
+
+Iteration 110's lean changed no choice. Bedrooms are now laid out also
+by four places round each room, past a wall from it, so that one in line
+is among the options (D-356). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r111`
+(991 seconds, beside the check).
+
+- **Scored exactly as iterations 109 and 110.** Rooms are laid out all
+  run (2 at 9,000 ticks to 8 at the end), but half a coin's lean an
+  edge is small against how much the options' prices differ (often
+  twice): it tips none here. The test shows it where prices are even.
+- **Check:** passed.
+
+**Next:**
+
+1. Workshops nobody asks for aloud: the architect offers none; kinds
+   made 46, the ladder 82.
+2. The mood's mean down from 881 to 687 since iteration 106.
+3. Whether the order lean should be stronger (the owner's call).
+
+### Iteration 112: whole runs, not their last moment
+
+The mood's mean "down from 881 to 687" was the score at two hours, one
+moment. Over the run, every 9,000 ticks, iteration 109's never fell
+below 236 while 108's fell to -500. A tool, `scripts/trend.sh`, now sums
+a run up from its `scores.txt`:
+
+| run | mean mood over the run | lowest on average | worst, at |
+|---|---|---|---|
+| 106, ladder | 679 | 337 | -141, 72,000 |
+| 106, architect | 764 | 352 | -455, 171,000 |
+| 107, 108 | 679 | 240 | -500, 162,000 |
+| 109 to 111 | 787 | 466 | 223, 9,000 |
+
+- **Iteration 109's budget (D-354) was the best change of these,** not
+  the worst, as its score at two hours had it.
+- No code changed; no run scored.
+
+**Next:**
+
+1. Workshops nobody asks for aloud: the architect offers none; kinds
+   made 46, the ladder 82.
+2. Whether the order lean should be stronger (the owner's call).
+3. Thefts: 11 in iteration 109's run.
+
+### Iteration 113: workshops nobody asks for, and thefts: findings
+
+- **Workshops:** D-178 already has a dwarf whose trade has no workshop
+  bid a coin for one. The workshops the architect leaves are those no
+  dwarf asks for and no idle hand wants; the ladder builds them for
+  breadth (82 kinds made to 46), no dwarf the better. Not a defect by
+  the ground rules (choices from the dwarves); put to the owner.
+- **Thefts:** 11 over iteration 111's run, 7 known, 5 convicted; none
+  waits for a trial. The others were not seen (D-170).
+- No code changed; no run scored.
+
+### Iteration 114: the places a layout fits worked out once a level
+
+The plan took a fifth of the colony's time early in a run (`profile`
+from the 27,000th tick: 266 ticks a second). Each anchor worked out
+every place on the level again; now once a level (D-357). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r114`:
+line for line as 111's, in 709 seconds beside the check (991 before).
+
+- The plan's time there, 7.9 seconds in 3,600 ticks to 7.1: most of it
+  is elsewhere, still to find.
+
+**Next:**
+
+1. Where the rest of the plan's time goes early in a run.
+2. Whether the order lean should be stronger (the owner's call).
+3. Workshops nobody asks for (the owner's call).
+
+### Iteration 115: what layouts see of a level, worked out once a draft
+
+Where the rest of the plan's time went: timed inside a draft at the
+27,000th tick, a draft took 0.63 seconds, the bedrooms 0.56 of it, and
+of those 0.41 working out every place on each level the 92 anchors are
+on, each of the six patterns working out every level again. Now a level
+is kept on the survey for the draft, and the tiles each ground takes and
+a pattern's letters are worked out once (D-358). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r115`:
+line for line as 111's.
+
+- From the 27,000th tick: 371 ticks a second, 282 before (266 at
+  iteration 113); the plan's time 4.0 seconds in 3,600 ticks, 7.9 two
+  iterations ago. The run's wall time beside the check, 955 seconds,
+  says little: the check takes the cores.
+- **Check:** passed.
+
+**Next:**
+
+1. The `fits` checks, 0.14 seconds a draft: a flood each layout.
+2. Whether the order lean should be stronger (the owner's call).
+3. Workshops nobody asks for (the owner's call).
+
+### Iteration 116: the flood round a footprint stops once all is found
+
+The `fits` checks flooded the whole level for each layout drawn. Now
+the flood stops once every side of the footprint and a side of each
+solid thing beside it is reached (D-359). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r116`:
+line for line as 111's.
+
+- From the 27,000th tick: 401 ticks a second (282 three iterations
+  ago); the plan 3.2 seconds in 3,600 ticks (7.9).
+- **Check:** passed.
+
+**Next:**
+
+1. A dwarf without a home at two hours: nine grown, eight rooms.
+2. Whether the order lean should be stronger (the owner's call).
+3. Workshops nobody asks for (the owner's call).
+
+### Iteration 117: doors built twice: findings
+
+A dwarf without a home at two hours: nine grown, eight rooms, two or
+three homeless most of iteration 116's run. At its end, 14 doors and 8
+rooms: three tiles hold two doors each, (16, 13) and (12, 19) on level
+2 and (5, 13) on level 1, all built (`Door`), and two rooms hold two
+beds. Doors without a room count as rooms begun, so the plan lays out
+none for the homeless.
+
+- **Not the cause:** a mark lingering after its door is built (the plan
+  rubs done marks out only when it looks, every 600 ticks with the
+  architect). A scene with the plan not looking again built the door
+  once; a guard against building where a door stands showed nothing
+  (A/B), and was taken back.
+- No code changed; no run scored.
+
+**Next:**
+
+1. Doors and beds built twice on one tile: find the tick in iteration
+   116's run (`find stone-door` between snapshots; `panic.sh`'s way of
+   narrowing), and what marked the second.
+2. Whether the order lean should be stronger (the owner's call).
+3. Workshops nobody asks for (the owner's call).
+
+### Iteration 118: workshops on an educated guess; the order lean stronger
+
+The owner's answers to iteration 117's questions. A workshop nobody asks
+for is weighed by what it would add of the colony's own stock lying
+unused (D-361); the order lean is a quarter of a room's worth for each
+edge in line, not half a coin (D-362). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r118`.
+
+| | iteration 116 | iteration 118 |
+|---|---|---|
+| mean mood over the run, lowest on average | 787, 466 | 888, 597 |
+| worst lowest, at | 223, 9,000 | 310, 36,000 |
+| alive, dead | 9, 0 | 9, 0 |
+| tiles mined, deepest | 962, 11 | 860, 17 |
+| workshops, rooms, homes | 16, 8, 8 | 19, 9, 9 |
+| kinds made | 46 | 66 |
+| thefts, convictions | 11, 5 | 17, 12 |
+
+- **The best run yet** over its length; nobody without a home at its
+  end. The workshops added: goldsmith's and jeweller's benches, potter's
+  wheel, kiln, spinning wheel, tannery: the stock's gems, clay, wool and
+  hides.
+- Thefts up, with more to steal.
+- **Check:** passed.
+
+**Next:**
+
+1. Doors and beds built twice on one tile (iteration 117).
+2. Thefts: 17.
+3. Whether rooms now stand in line: look at the layout below.
+
+### Iteration 119: ore veins dug out as chambers
+
+The owner: the levels look like mazes. Ore was reached by tunnels one
+wide, shortest ways, staircase-shaped, thin rock between. Now a vein is
+dug out as a chamber, its outline evened, by a straight passage two
+wide (D-363). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r119`.
+
+- Over the run: mean mood 915, lowest on average 729 (888, 597 at
+  iteration 118); 9 alive, 9 homes; 18 workshops; 66 kinds made; 770
+  tiles, deepest level 23; 12 thefts, 9 convictions.
+- **Still striped:** the ore lies in thin veins across a level; each
+  dug as a chamber of its own leaves a row of rock between it and the
+  last.
+- **Check:** passed.
+
+**Next:**
+
+1. A sliver of rock between a chamber and floor dug before, dug with it:
+   striped veins one open hall.
+2. Main halls three wide from each stair, side passages to rooms.
+3. Prospecting into the fog, one wide: only as needed, straight.
+
+### Iteration 120: a sliver between a chamber and the floor dug with it
+
+Veins side by side were dug as chambers each, a row of rock between:
+now a sliver between a chamber and the floor is dug with it (D-364).
+Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r120`.
+
+- Over the run: mean mood 883, lowest on average 587 (915, 729); 9
+  alive, 8 homes; 21 thefts, 18 convictions. One run.
+- Level 2 at two hours: a compact core, two small chambers, rock left
+  standing. Level 1's east half still in stripes: prospecting, tunnels
+  one wide each to the nearest tile unseen, each seeing a row or two
+  aside, the next one beside it.
+- **Check:** passed.
+
+**Next:**
+
+1. Prospecting as main halls three wide, straight, from the stairs.
+2. Side passages to rooms.
+3. Thefts: 21.
+
+### Iteration 121: rock not seen reached by main halls
+
+Prospecting dug tunnels one wide to the nearest tile not seen, stripes.
+Now a main hall three wide, straight, two rows of rock kept from any
+floor beside it (D-365). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r121`.
+
+- Over the run: mean mood 806, lowest on average 484 (883, 587); 9
+  alive, 8 homes; 19 workshops, 68 kinds; 11 thefts.
+- **No maze, but level 1 dug out nearly whole:** one cavern, pillars
+  about. Seeing more was worth a tile of ore whatever it found, against
+  thirty ticks a tile dug.
+- **Check:** passed.
+
+**Next:**
+
+1. Digging into rock not seen worth only the ore it would likely find.
+2. Side passages to rooms; rooms off the halls.
+
+### Iteration 122: digging into rock not seen by the ore it would find: tried and undone
+
+Iteration 121's level 1 was dug out nearly whole: seeing more was worth
+a tile of ore whatever it found. Tried: worth the ore it would likely
+uncover, the tiles not seen beside it times the share of ore in the rock
+seen on its level; then also its stone while the colony wanted blocks.
+Both runs froze: 241 tiles and 5 rooms for 9 dwarves by the 99,000th
+tick, then nothing (`r122`); 393 tiles and 7 rooms by the 126,000th
+(`r122b`). In the frozen colony four walls stood marked on level 1, two
+masons and the store's blocks idle, nothing marked to dig, 41 thefts by
+the 162,000th tick. Undone; the plan as iteration 121's.
+
+**Next:**
+
+1. Why marked walls wait unbuilt with masons and blocks idle (iteration
+   122's frozen colony, `r122b/t162000.snap`): heavy digging hid it.
+2. Then how much to dig: rock left standing, as the owner wants, without
+   leaving the colony nothing to do.
+3. Side passages to rooms; rooms off the halls.
+
+### Iteration 123: a wall laid on rock has its rock dug first
+
+The frozen colony of iteration 122: four walls marked on level 1, on
+rock, never dug, as only open tiles were; no mason builds on rock. Now
+the rock under a wall is marked to dig too (D-367). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r123`:
+line for line as iteration 121's, no wall laid on rock in it.
+
+- **Check:** passed.
+
+**Next:**
+
+1. Digging into rock not seen by the ore it would find, tried again now
+   walls on rock are built.
+
+### Iteration 124: rock left standing, and walls on rock the rock
+
+Digging into rock not seen, worth the ore it would likely find and its
+stone while blocks are wanted (D-368). Its first run (`r124`) killed
+every dwarf: a wall marked on rock was now dug first (iteration 123's
+D-367), which opened a room's ring; the dwarves walked into the pocket,
+a wall went up at its mouth, and all six died of thirst by the 63,000th
+tick. Now a wall the layout puts on rock is the rock, unmarked (D-367
+as it stands). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r124b`
+(463 seconds).
+
+- Over the run: mean mood 872, lowest on average 606, worst -609 at the
+  81,000th tick. 9 alive, 0 dead; 362 tiles (967 at iteration 121),
+  deepest level 21; 20 workshops; 7 rooms for 9: two newcomers without
+  a home, and nothing marked from the 108,000th tick.
+- Level 1 at two hours: compact, rooms walled with stone on their dug
+  floor, rock all round. No maze, no cavern.
+- 36 thefts, 29 convictions.
+
+**Next:**
+
+1. Two without a home and nothing marked: doors without a room count as
+   rooms begun (iteration 117's doors built twice).
+2. Thefts: 36.
+3. Side passages and rooms off the main halls.
+
+### Iteration 125: nothing built twice; a door counted once
+
+Iteration 124's end: three doors on one tile of level 1, two dwarves
+without a home. Each door begun counted as a room; the homeless,
+though, were newcomers (7 grown and 7 rooms at the 162,000th tick). Now
+a door begun counts once by its tile, none where a room's door stands,
+and nothing is built where it already stands (D-369). How the doors
+came twice was not reproduced. Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r125`.
+
+- Over the run: mean mood 892, lowest on average 659, worst -119 at the
+  end; 8 alive, 9 rooms, 8 homes; 22 workshops; 389 tiles; 24 thefts.
+- **Check:** passed.
+
+**Next:**
+
+1. Thefts: the steal rule scores by the work drive, `work + eager`; with
+   less digging, more idle dwarves steal as their work (11 at iteration
+   121, 36 at 124).
+2. Side passages and rooms off the main halls.
+
+### Iteration 126: thefts: the work drive in stealing, tried and undone
+
+The steal rule scores by the work drive; with less digging, idle dwarves
+steal as their work. Tried: stealing without it. A dwarf with no
+conscience then left a gold goblet unseen (`scenes::theft`, D-170's
+intent), and one with a full pack never came to the case. Undone. Thefts
+are mostly caught (29 of 36 at iteration 124): justice works; idleness
+is the cause, more work the cure.
+
+**Next:**
+
+1. Side passages and rooms off the main halls (the owner's).
+2. Work for the idle: what a colony with rock left standing does.
+
+### Iteration 127: a passage walked most widened, a row at a time
+
+The owner: no halls scripted at each stair; hallways grown by use, the
+architect weighing its inputs. A passage one wide walked most is widened
+by a row of rock along it, worth `widen` (2) ticks of work a step on it
+(D-370). Scored run:
+`/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r127`.
+
+- **The best run yet over its length:** mean mood 936, lowest on
+  average 824, worst 405 at the 27,000th tick; 9 alive, 9 rooms, 9
+  homes; 21 workshops; 399 tiles, deepest level 12; 29 thefts.
+- Level 1 at two hours: halls two and three wide between its parts,
+  workshops along them, rooms off them by their doors, rock standing
+  between.
+- **Check:** passed.
+
+**Next:**
+
+1. Caves: the plan knows none; exploring weighs only ore.
+2. Thefts: 29, the idle.
+

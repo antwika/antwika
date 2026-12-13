@@ -775,6 +775,34 @@ impl CpuKernel for Craft {
                 let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
                     sz == z && ((sx, sy) == (x, y) || (other != slot && near((sx, sy), (x, y))))
                 });
+                // Nothing lying loose where a wall, a well, a door or a bed
+                // is to stand: the builder clears it off first (D-348).
+                let bare = ![WALL_MARK, WELL_MARK, DOOR_MARK, BED_MARK].contains(&mark.kind)
+                    || !stacks.slots.iter().any(|&thing| {
+                        links.of(thing).is_some_and(|link| link.how == LOOSE)
+                            && reading.door.get(thing).is_none()
+                            && !catalogue.is(thing, content::kinds::STONE_FLOOR)
+                            && reading
+                                .tile
+                                .get(thing)
+                                .map(Tile::read)
+                                .is_some_and(|tile| (tile.x, tile.y, tile.z) == (x, y, z))
+                    });
+                // Not built again where it already stands (D-369).
+                let at_site = |thing: &u32| {
+                    reading
+                        .tile
+                        .get(*thing)
+                        .map(Tile::read)
+                        .is_some_and(|tile| (tile.x, tile.y, tile.z) == (x, y, z))
+                };
+                let standing = match mark.kind {
+                    WALL_MARK => reading.wall.slots.iter().any(at_site),
+                    DOOR_MARK => reading.door.slots.iter().any(at_site),
+                    BED_MARK => reading.bed.slots.iter().any(at_site),
+                    _ => false,
+                };
+                let clear = clear && bare && !standing;
                 let bed = mark.kind == BED_MARK;
                 let takes = blocks_for(&mark, &prints);
                 let blocks = supply(&links, stacks, containers, slot, STONE_BLOCK, takes);

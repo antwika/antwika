@@ -85,6 +85,9 @@
         // Sentenced to work off a debt, without leisure, till it is paid
         // (D-330).
         "sentenced",
+        // A thing lying on the site of what it builds, where it stands
+        // beside it, to clear off before it builds (D-348).
+        "site_litter",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -217,6 +220,8 @@
         "pack_tool",
         // The coins in the box of the well it keeps (D-328).
         "well_coins",
+        // A thing lying on the site it builds (D-348).
+        "site_litter",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

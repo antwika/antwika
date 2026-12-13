@@ -8,11 +8,13 @@
 //! the draws by the counter generator: the same region, weights and seed
 //! give the same layout everywhere.
 
-/// What ground a tile may stand on, as bits: rock, floor, or a thing
-/// there already (built, marked, the border, a hole).
+/// What ground a tile may stand on, as bits: rock, floor, a thing there
+/// already (built, marked, the border, a hole), or a wall.
 pub(crate) const ROCK: u8 = 1;
 pub(crate) const FLOOR: u8 = 2;
 pub(crate) const TAKEN: u8 = 4;
+/// A wall built or marked, which a room's wall may be (D-353).
+pub(crate) const WALL: u8 = 8;
 
 /// No mark: a tile built at none.
 pub(crate) const NO_MARK: u32 = u32::MAX;
@@ -74,13 +76,63 @@ impl Pattern {
     }
 }
 
-/// The tiles that may stand on ground of the kind `ground`.
+impl Pattern {
+    /// How many of its cells are a room's inside, its bed's among them
+    /// (D-347).
+    pub(crate) fn inside(&self) -> usize {
+        self.rows
+            .iter()
+            .flat_map(|row| row.bytes())
+            .filter(|&letter| letter == b'r' || letter == b'B')
+            .count()
+    }
+}
+
+impl Pattern {
+    /// The box round its room's inside, its first and last column and
+    /// row, if it has one (D-355).
+    pub(crate) fn inside_box(&self) -> Option<(i32, i32, i32, i32)> {
+        let cells: Vec<(i32, i32)> = self
+            .rows
+            .iter()
+            .enumerate()
+            .flat_map(|(y, row)| {
+                row.bytes()
+                    .enumerate()
+                    .filter(|&(_, letter)| letter == b'r' || letter == b'B')
+                    .map(move |(x, _)| (x, y))
+            })
+            .filter_map(|(x, y)| Some((i32::try_from(x).ok()?, i32::try_from(y).ok()?)))
+            .collect();
+        Some((
+            cells.iter().map(|&(x, _)| x).min()?,
+            cells.iter().map(|&(_, y)| y).min()?,
+            cells.iter().map(|&(x, _)| x).max()?,
+            cells.iter().map(|&(_, y)| y).max()?,
+        ))
+    }
+}
+
+/// The most tiles inside any bedroom's pattern: no room of the plan's is
+/// larger (D-347).
+pub(crate) fn most_inside() -> usize {
+    BEDROOMS.iter().map(Pattern::inside).max().unwrap_or(0)
+}
+
+/// The tiles that may stand on ground of the kind `ground`: for each of
+/// the sixteen grounds, worked out once (D-358).
 pub(crate) fn on_ground(ground: u8) -> u64 {
-    RULES
-        .iter()
-        .enumerate()
-        .filter(|(_, rule)| rule.on & ground != 0)
-        .fold(0, |mask, (number, _)| mask | (1 << number))
+    static TABLE: std::sync::OnceLock<[u64; 16]> = std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        std::array::from_fn(|ground| {
+            RULES
+                .iter()
+                .enumerate()
+                .filter(|(_, rule)| usize::from(rule.on) & ground != 0)
+                .fold(0, |mask, (number, _)| mask | (1 << number))
+        })
+    });
+    table.get(usize::from(ground)).copied().unwrap_or(0)
 }
 
 /// Whether socket `a` may face socket `b`.
