@@ -4486,3 +4486,33 @@ by a row of rock along it, worth `widen` (2) ticks of work a step on it
 1. Caves: the plan knows none; exploring weighs only ore.
 2. Thefts: 29, the idle.
 
+### Iterations 128 and 129: the colony faster, playing the same
+
+The owner asked for speed. Timed inside `think` and `tasks`, each spent
+about three seconds of 3,600 ticks on pieces both share and a dwarf's
+turn about fifty microseconds, spread thin. Kept between ticks while what
+they are worked out of is the same: `work` and `reach` (D-371); each
+dwarf looks only at the things to take apart it could want (D-372).
+Replays score line for line as iteration 127's.
+
+- 537 ticks a second from the 162,000th tick, 502 before; a whole run
+  420 seconds, 453 before. Early in a run, no faster: the stock changes
+  more often there.
+- **A thread pool would not help:** the colony plays as fast on 8 cores
+  as on 24 (536 and 540 ticks a second); what bounds a tick is `think`'s
+  and `tasks`' chain.
+- **Tried and undone: `think_every` 4.** 11% faster early, none late; and
+  over the run mean mood 718, lowest on average 115 (936, 824), one
+  dead, 114 thefts (29), 6 rooms (9): the minds count on choosing every
+  tick (`r128`).
+- **Not tried: `energy` every few ticks.** It runs beside `think` and
+  `tasks`, not on their chain, so a tick would be no shorter; and the
+  exertion other systems write each tick would be lost between its runs,
+  the energy the engine counts no longer kept.
+- **Check:** passed.
+
+**Next:**
+
+1. Caves: the plan knows none; exploring weighs only ore (D-368).
+2. Thefts: the idle steal.
+

@@ -8546,6 +8546,42 @@ simulated.
   (D-362).
 - **Consequence:** `plan::architect::tests::a_passage_walked_most_is_widened_by_a_row_of_rock`.
 
+### D-371 What `work` and `reach` are worked out of, kept between ticks
+
+- **Date:** 2026-12-13
+- **Decision:** `think` and `tasks` keep their shared `work` (the
+  recipes worth working, D-137) and `reach` (the levels reached and the
+  regions beside rock, D-126) from tick to tick, for each world, with a
+  hash of what each is worked out of: for `work`, the stacks and links,
+  owners, roles, workshops, marks, plan, trees and containers, the
+  things in use and being made, the dwarves and who lives, the things
+  lying loose, what is asked for aloud, the beds, the chests, the coffer
+  and the till; for `reach`, the rock, ore, air and solid things, the
+  stairs and the rock marked. While the hash is last tick's, last tick's
+  is used. One pass over the stacks counts both what there is and what
+  is not in use.
+- **Why:** The owner asked for the colony to run faster. Timed, `think`
+  and `tasks` each spent about three seconds of 3,600 ticks working out
+  pieces shared by both, `work` the dearest; the stacks change on one
+  tick in twenty or thirty, the links on one in ten.
+- **Consequence:** Replays score line for line as before. From the
+  162,000th tick of iteration 127's run: 529 ticks a second, 502 before;
+  a whole run 424 seconds, 453 before. A thread pool would not help:
+  the colony plays as fast on 8 cores as on 24.
+
+### D-372 Each dwarf looks only at the things to take apart it could want
+
+- **Date:** 2026-12-13
+- **Decision:** `work` keeps, of the recipes taking apart what the
+  colony has spare, those giving a kind its work wants, and those giving
+  each kind; each dwarf looks at those and the ones giving what it wants
+  for itself, not at all of them, with the same checks, in the same
+  order.
+- **Why:** Timed per dwarf, looking through every spare thing to take
+  apart was a quarter of a dwarf's turn.
+- **Consequence:** The same choices. 537 ticks a second from the
+  162,000th tick; a whole run 420 seconds.
+
 ## Open questions
 
 - **The license** (D-33).

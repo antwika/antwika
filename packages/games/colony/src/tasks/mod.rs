@@ -220,14 +220,36 @@ pub(crate) struct Common {
     /// What any recipe takes, and the first workshop built taking each.
     taken: OnceLock<(BTreeSet<u32>, BTreeMap<u32, u32>)>,
     loads: OnceLock<Vec<(u32, Spot, u32)>>,
-    work: OnceLock<Work>,
+    work: OnceLock<Arc<Work>>,
     /// The decor lying loose on each level, each with its beauty, and
     /// where (D-137).
     decor: OnceLock<DecorOn>,
     /// The levels reached, and on each the regions beside rock a miner
     /// may dig.
-    reach: OnceLock<Reach>,
+    reach: OnceLock<Arc<Reach>>,
 }
+
+/// The reach kept from tick to tick, for each world, while what it is
+/// worked out of is the same (D-371).
+#[derive(Default)]
+pub(crate) struct KeptReach {
+    key: u64,
+    reach: Option<Arc<Reach>>,
+}
+
+/// The reach `think` and `tasks` keep between ticks, for each world.
+static REACHES: antwika_abi::kernel::Memo<KeptReach> = antwika_abi::kernel::Memo::new();
+
+/// The work kept from tick to tick, for each world, while what it is worked
+/// out of is the same (D-371).
+#[derive(Default)]
+pub(crate) struct KeptWork {
+    key: u64,
+    work: Option<Arc<Work>>,
+}
+
+/// The work `think` and `tasks` keep between ticks, for each world.
+static WORKS: antwika_abi::kernel::Memo<KeptWork> = antwika_abi::kernel::Memo::new();
 
 /// The decor lying loose on each level: its beauty, the thing, and where.
 type DecorOn = BTreeMap<i32, Vec<(u32, u32, (i32, i32))>>;
@@ -258,9 +280,13 @@ pub(crate) struct Work {
     /// those recipes make (D-137).
     need: BTreeMap<u32, u32>,
     made_now: BTreeSet<u32>,
-    /// The recipes taking apart a thing of a kind no dwarf's work wants
-    /// nor makes, the colony keeps past its most of (D-163), in order.
-    spare_apart: Vec<usize>,
+    /// Of the recipes taking apart a thing of a kind no dwarf's work wants
+    /// nor makes, the colony keeps past its most of (D-163), those giving a
+    /// kind the colony's work wants; and, by each kind given, those giving
+    /// it: so that each dwarf need look only at those giving what it or
+    /// the colony wants (D-372).
+    apart_wanted: BTreeSet<usize>,
+    apart_giving: BTreeMap<u32, Vec<usize>>,
     /// What the colony can come by that there is or could be made from
     /// what there is (D-172, D-180), in order.
     handy: Vec<u32>,
@@ -1745,8 +1771,42 @@ fn mind<'a>(
         // of each kind, and what lies about of each; and those worth their
         // work whoever works them, with all they take, and all that make
         // that, in turn.
-        let work = || {
-            common.work.get_or_init(|| {
+        // What `work` is worked out of, but for what never changes in a
+        // world (its recipes' book, kinds and strata), hashed: while it is
+        // the same as last tick's, last tick's work is this tick's (D-371).
+        let work_key = || {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            for column in [
+                stacks,
+                attached,
+                reading.owner,
+                reading.role,
+                reading.workshop,
+                reading.mark,
+                reading.plan,
+                reading.tree,
+                containers,
+            ] {
+                column.slots.hash(&mut hash);
+                column.values.hash(&mut hash);
+            }
+            in_use.hash(&mut hash);
+            being_made.hash(&mut hash);
+            dwarf_slots.hash(&mut hash);
+            for &slot in dwarf_slots {
+                living(slot).hash(&mut hash);
+            }
+            let seen = view();
+            seen.loose.hash(&mut hash);
+            seen.wanted_aloud.hash(&mut hash);
+            seen.all_beds.hash(&mut hash);
+            rooms().0.hash(&mut hash);
+            (in_coffer, in_till, planning).hash(&mut hash);
+            hash.finish()
+        };
+        let work_out = || {
+            {
                 // Whether the colony has fewer beds than living dwarves (D-122).
                 // With a plan, beds are built where it marks (D-125).
                 let needs_bed = !planning
@@ -1771,12 +1831,21 @@ fn mind<'a>(
                         stacks.get(item).map_or(1, |words| Stack::read(words).count),
                     );
                 }
-                // What there is of anything.
-                let there: BTreeSet<u32> = stacks
-                    .values
-                    .chunks(Stack::WORDS)
-                    .map(|words| Stack::read(words).kind)
-                    .collect();
+                // What there is of anything; and how many there are of each
+                // kind not in use, in the same pass over the stacks.
+                let mut kinds: Vec<u32> = Vec::with_capacity(stacks.slots.len());
+                let mut have_there: BTreeMap<u32, u32> = BTreeMap::new();
+                for (slot, words) in stacks.slots.iter().zip(stacks.values.chunks(Stack::WORDS)) {
+                    let stack = Stack::read(words);
+                    kinds.push(stack.kind);
+                    if !in_use.contains(slot) {
+                        let count = have_there.entry(stack.kind).or_insert(0);
+                        *count = count.saturating_add(stack.count);
+                    }
+                }
+                kinds.sort_unstable();
+                kinds.dedup();
+                let there: BTreeSet<u32> = kinds.into_iter().collect();
                 // What the colony can come by (D-137): what there is of anything,
                 // what its rock leaves and its crops, the trader's meals, and what
                 // the recipes of its workshops make of those, in turn.
@@ -1817,17 +1886,7 @@ fn mind<'a>(
                 // whose makings there are enough of, or could be made, one more
                 // than those. The pick or tool another works with is not there to
                 // be had: it is never offered (D-175, D-180).
-                let mut have_there: BTreeMap<u32, u32> = BTreeMap::new();
-                for (_, words) in stacks
-                    .slots
-                    .iter()
-                    .zip(stacks.values.chunks(Stack::WORDS))
-                    .filter(|(slot, _)| !in_use.contains(slot))
-                {
-                    let stack = Stack::read(words);
-                    let count = have_there.entry(stack.kind).or_insert(0);
-                    *count = count.saturating_add(stack.count);
-                }
+
                 let made_in = book.steps(|at| workshops.contains_key(&at), &have_there);
                 // And what a thing there is would give taken apart (D-163).
                 let from_apart: Vec<u32> = taking
@@ -2084,7 +2143,7 @@ fn mind<'a>(
                 }
                 let made_now: BTreeSet<u32> =
                     worth_all.0.iter().map(|&at| recipes[at].makes).collect();
-                let spare_apart = (0..taking.len())
+                let spare_apart: Vec<usize> = (0..taking.len())
                     .filter(|&at| {
                         let kind = taking[at].takes;
                         !worth_all.1.contains(&kind)
@@ -2092,6 +2151,16 @@ fn mind<'a>(
                             && book.past_stock(kind, &stored, &lying_about)
                     })
                     .collect();
+                let mut apart_wanted: BTreeSet<usize> = BTreeSet::new();
+                let mut apart_giving: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+                for &at in &spare_apart {
+                    for (kind, _) in apart::gives(&taking[at]) {
+                        if worth_all.1.contains(&kind) {
+                            apart_wanted.insert(at);
+                        }
+                        apart_giving.entry(kind).or_default().push(at);
+                    }
+                }
                 let handy = obtainable
                     .iter()
                     .copied()
@@ -2102,7 +2171,8 @@ fn mind<'a>(
                     stored,
                     need,
                     made_now,
-                    spare_apart,
+                    apart_wanted,
+                    apart_giving,
                     handy,
                     lying_about,
                     have_there,
@@ -2116,6 +2186,23 @@ fn mind<'a>(
                     calls,
                     logs_had,
                 }
+            }
+        };
+        let work = || {
+            common.work.get_or_init(|| {
+                let key = work_key();
+                if let Some(kept) = WORKS
+                    .with(lineage, |kept| (kept.key == key).then(|| kept.work.clone()))
+                    .flatten()
+                {
+                    return kept;
+                }
+                let work = Arc::new(work_out());
+                WORKS.with(lineage, |kept| {
+                    kept.key = key;
+                    kept.work = Some(Arc::clone(&work));
+                });
+                work
             })
         };
         // Each level's regions, and those with marked rock beside them, so
@@ -2133,8 +2220,8 @@ fn mind<'a>(
                 decor
             })
         };
-        let reach = || {
-            common.reach.get_or_init(|| {
+        let reach_out = || {
+            {
                 // Only the levels reached are looked at: the first, and those
                 // a stair or a hole joins to one above (D-150); any other
                 // might have rock.
@@ -2157,8 +2244,46 @@ fn mind<'a>(
                     .collect();
                 let joined = joined_regions(ground_regions, &stairs);
                 (levels_reached, beside_rock, joined)
+            }
+        };
+        // What `reach` is worked out of, hashed: the rock, ore and air, the
+        // solid things, the stairs and the rock marked to dig. While it is
+        // as last tick's, last tick's reach is this tick's (D-371).
+        let reach_key = || {
+            use std::hash::{Hash, Hasher};
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            for column in [chunks, lodes, reading.air, solids] {
+                column.slots.hash(&mut hash);
+                column.values.hash(&mut hash);
+            }
+            for &slot in solids.slots {
+                place_of(slot).hash(&mut hash);
+            }
+            stairs.hash(&mut hash);
+            to_dig.hash(&mut hash);
+            planning.hash(&mut hash);
+            hash.finish()
+        };
+        let reach = || {
+            common.reach.get_or_init(|| {
+                let key = reach_key();
+                if let Some(kept) = REACHES
+                    .with(lineage, |kept| {
+                        (kept.key == key).then(|| kept.reach.clone())
+                    })
+                    .flatten()
+                {
+                    return kept;
+                }
+                let reach = Arc::new(reach_out());
+                REACHES.with(lineage, |kept| {
+                    kept.key = key;
+                    kept.reach = Some(Arc::clone(&reach));
+                });
+                reach
             })
         };
+
         // Each system works out first the pieces they share that the
         // other does not start with, and then takes the rest, each worked
         // out once (D-240): `think` the recipes worth working, `tasks`
@@ -2200,7 +2325,7 @@ fn mind<'a>(
             |at: (i32, i32)| surface_regions.is_none_or(|regions| up_to(regions, &tops, at));
         let rock_left = |z: i32| rock_levels.contains(&z);
         let loads = loads();
-        let work = work();
+        let work: &Work = work();
         let Work {
             kept,
             pick_recipes,
@@ -2408,7 +2533,7 @@ fn mind<'a>(
                 .any(|&(of, at)| at == workshop && trades::holds(held, of))
         };
         let past_stock = |kind: u32| book.past_stock(kind, &work.stored, lying_about);
-        let (levels_reached, beside_rock, joined) = reach();
+        let (levels_reached, beside_rock, joined): &Reach = reach();
         let decor = decor();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
@@ -3580,14 +3705,16 @@ fn mind<'a>(
                 to_hand(recipe, &makings[1..])
             };
             // Of those the colony has spare, as any dwarf would.
-            let takes_apart = work
-                .spare_apart
-                .iter()
-                .map(|&at| &taking[at])
-                .filter(|recipe| {
-                    spare(recipe.takes)
-                        && apart::gives(recipe).iter().any(|&(kind, _)| wanted(kind))
-                });
+            // Only those giving what the colony's work or its own wants:
+            // the same, in the same order, as all looked through (D-372).
+            let mut giving_wanted = work.apart_wanted.clone();
+            for kind in &worth_mine.1 {
+                giving_wanted.extend(work.apart_giving.get(kind).into_iter().flatten());
+            }
+            let takes_apart = giving_wanted
+                .into_iter()
+                .map(|at| &taking[at])
+                .filter(|recipe| spare(recipe.takes));
             let crafts: Vec<(u32, Spot, u32, u32)> = useful
                 .iter()
                 .copied()
