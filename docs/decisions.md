@@ -8651,6 +8651,40 @@ simulated.
   The atlas 1,574 cells, from 2,063; a kind added takes none for its
   bubble.
 
+### D-376 Each recipe watched made, from the wiki; a thing asked for made first
+
+- **Date:** 2026-12-13
+- **Decision:** A scene test plays each of the colony's recipes, but the
+  ways apart and the mending, in a scene of its own (`scenes/recipe.ron`,
+  `catalogue: "all"`): the recipe's workshop, its makings in the
+  workshop's store, a dwarf of its trade beside it, and what it makes
+  wanted aloud for ten coins; the test passes once the thing is made. Its
+  plays, recorded with `SCENE_RECORD`, are one a recipe in the recipes'
+  order, and the wiki links each recipe's row, on the pages of its
+  workshop, its role and the kinds it takes and makes, to its play
+  ("watch it made"); the scenes page lists the first three plays of a
+  test of more than twenty. Two changes to what a dwarf makes came of
+  it. A craft's worth is what the trader pays for the thing or the most
+  bid for it aloud, whichever is more: `wanted_aloud` keeps the most bid
+  heard for each kind. And a thing kept by its maker that is asked for
+  aloud is worth making, decor too.
+- **Why:** The owner asked for the recipes' test scenes to be played from
+  the wiki. The first run of the test found 39 recipes never made when
+  asked for. Of two recipes at a bench with makings in common, a dwarf
+  made the one the trader paid more for, so a glazier asked for a vial
+  made bottles, a cook asked for dried caps made roasts. And an
+  instrument, decor kept by its maker with no most to lie about, was made
+  only for its maker's own pastime. The asker's bid was said aloud
+  (D-139) but never weighed.
+- **Consequence:** `scenes::recipes::every_recipe_is_made_by_a_dwarf_of_its_trade`,
+  all 457 recipes in under a minute, and without either change 39 or 7
+  unmade; `wiki::tests::each_recipe_links_to_its_play_watched_made`. A
+  dwarf asked for its joiner's mallet makes it first, and works faster
+  with it (`a_dwarf_turning_to_another_recipe_at_its_bench_makes_that_one`
+  counts the pegs gone into chairs). A recipe's play is found by its
+  place in `recipes.ron`: a recipe added or moved moves the plays after
+  it, as the recordings are made anew by `cargo xtask pages`.
+
 ## Open questions
 
 - **The license** (D-33).

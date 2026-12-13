@@ -186,9 +186,9 @@ pub(crate) struct View {
     minds: BTreeMap<u32, Vec<Recall>>,
     bonds: BTreeMap<(u32, u32), i32>,
     /// The offers and wants each dwarf heard lately, and every kind any
-    /// dwarf was heard to want (D-139).
+    /// dwarf was heard to want (D-139), with the most bid for it (D-376).
     deals: BTreeMap<u32, Vec<Heard>>,
-    wanted_aloud: BTreeSet<u32>,
+    wanted_aloud: BTreeMap<u32, u32>,
 }
 
 /// A piece of a [`View`], each worked out side by side (D-136).
@@ -198,7 +198,7 @@ enum Piece {
     Minds(BTreeMap<u32, Vec<Recall>>),
     Bonds(BTreeMap<(u32, u32), i32>),
     Loose(Vec<(u32, Spot, u32)>),
-    Deals(BTreeMap<u32, Vec<Heard>>, BTreeSet<u32>),
+    Deals(BTreeMap<u32, Vec<Heard>>, BTreeMap<u32, u32>),
 }
 
 /// Where a builder fetches blocks from: a stack, and its tile.
@@ -1092,7 +1092,7 @@ fn mind<'a>(
                 let deals = || {
                     let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                     let mut heard: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
-                    let mut wanted = BTreeSet::new();
+                    let mut wanted: BTreeMap<u32, u32> = BTreeMap::new();
                     let recent =
                         heards
                             .values
@@ -1103,13 +1103,14 @@ fn mind<'a>(
                                     && now.wrapping_sub(heard.said) <= DEAL_HEARD
                             });
                     for one in recent {
-                        if one.topic == WANT {
-                            wanted.extend(
-                                reading
-                                    .kind
-                                    .get(one.about.slot)
-                                    .map(|words| Kind::read(words).number),
-                            );
+                        if let Some(kind) = reading
+                            .kind
+                            .get(one.about.slot)
+                            .map(|words| Kind::read(words).number)
+                            .filter(|_| one.topic == WANT)
+                        {
+                            let bid = wanted.entry(kind).or_insert(0);
+                            *bid = (*bid).max(u32::try_from(one.feeling).unwrap_or(0));
                         }
                         heard.entry(one.who.slot).or_default().push(one);
                     }
@@ -1921,7 +1922,7 @@ fn mind<'a>(
                     .iter()
                     .zip(&built)
                     .filter(|&(recipe, &built)| {
-                        view().wanted_aloud.contains(&recipe.makes) && built
+                        view().wanted_aloud.contains_key(&recipe.makes) && built
                     })
                     .flat_map(|(recipe, _)| makings(recipe))
                     .map(|(kind, _)| kind)
@@ -1972,10 +1973,14 @@ fn mind<'a>(
                     };
                     // A pick only for one who wants one aloud (D-142).
                     (catalogue.pick(recipe.makes).is_none()
-                        || view().wanted_aloud.contains(&recipe.makes))
-                        && if recipe.keeps && !is_decor(recipe.makes) {
+                        || view().wanted_aloud.contains_key(&recipe.makes))
+                        // What one asked for aloud, kept for them, decor
+                        // too: before, an instrument was made only for its
+                        // maker's own pastime (D-376).
+                        && if recipe.keeps && view().wanted_aloud.contains_key(&recipe.makes) {
+                            true
+                        } else if recipe.keeps && !is_decor(recipe.makes) {
                             (offer(recipe.makes) > 0 && in_till > 0)
-                                || view().wanted_aloud.contains(&recipe.makes)
                                 || (is_bed(recipe.makes) && needs_bed)
                         } else {
                             stored < recipe.most
@@ -2359,7 +2364,7 @@ fn mind<'a>(
             .values()
             .map(|barter| barter.want)
             .filter(|&want| want != 0)
-            .chain(view.wanted_aloud.iter().copied())
+            .chain(view.wanted_aloud.keys().copied())
             .chain(blocks_awaited.then_some(STONE_BLOCK))
             .collect();
         let asked_store = |kind: u32| {
@@ -4406,10 +4411,12 @@ fn mind<'a>(
             }));
             weighed.extend(crafts.iter().filter(|&&(_, at, ..)| reaches(at)).map(
                 |&(recipe, at, suits, makes)| {
-                    // What it makes fetches now, if it sells (D-138).
+                    // What it makes fetches now, if it sells (D-138), or
+                    // the most bid for it aloud, if more (D-376).
+                    let bid = view.wanted_aloud.get(&makes).copied().unwrap_or(0);
                     let senses = [
                         (place_sensors::SUITS, so(trades::holds(role, suits))),
-                        (place_sensors::WORTH, many(offer(makes))),
+                        (place_sensors::WORTH, many(offer(makes).max(bid))),
                         (place_sensors::LIKING, nature::taste_for(nature, suits)),
                         (place_sensors::BLUNT, blunt(recipe)),
                         (

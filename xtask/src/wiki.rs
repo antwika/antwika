@@ -248,7 +248,14 @@ struct Craft {
     gives: Vec<(String, i64)>,
     work: i64,
     note: String,
+    /// Which of the recipe test's plays makes it, a recipe's place in
+    /// the recipes counted from one (D-376).
+    demo: Option<usize>,
 }
+
+/// The scene test that plays each recipe made, one play a recipe in the
+/// recipes' order (D-376).
+const RECIPE_DEMOS: &str = "scenes.recipes.every_recipe_is_made_by_a_dwarf_of_its_trade";
 
 /// A kind and a count of it, as a recipe takes or gives them.
 type Amount = (String, i64);
@@ -418,6 +425,11 @@ impl Wiki {
         let mut crafts: Vec<Craft> = entries(&sources.recipes, "recipes", "")?
             .iter()
             .map(made)
+            .enumerate()
+            .map(|(at, craft)| Craft {
+                demo: Some(at + 1),
+                ..craft
+            })
             .collect();
         crafts.extend(entries(&sources.apart, "apart", "")?.iter().map(parted));
         let strata = items(&parse(&sources.strata, "strata")?, "strata")?
@@ -684,6 +696,23 @@ impl Wiki {
         )
     }
 
+    /// A link to watch the recipe made, in the web app, if its play was
+    /// recorded, or if the recordings are not known (D-376).
+    fn demo(&self, craft: &Craft) -> String {
+        let recorded = |play: usize| {
+            self.recordings.as_ref().is_none_or(|known| {
+                known
+                    .get(RECIPE_DEMOS)
+                    .is_some_and(|&plays| usize::try_from(plays).unwrap_or(0) >= play)
+            })
+        };
+        craft.demo.filter(|&play| recorded(play)).map_or_else(String::new, |play| {
+            format!(
+                r#" <a class="watch" href="../index.html#scene={RECIPE_DEMOS}.{play}">watch it made</a>"#
+            )
+        })
+    }
+
     fn crafts<'a>(&self, title: &str, crafts: impl Iterator<Item = &'a Craft>) -> String {
         self.crafts_without(title, crafts, &[])
     }
@@ -721,8 +750,9 @@ impl Wiki {
                     })
                     .collect();
                 format!(
-                    "<tr>{cells}<td class=\"why\">{}</td></tr>",
-                    prose(&craft.note)
+                    "<tr>{cells}<td class=\"why\">{}{}</td></tr>",
+                    prose(&craft.note),
+                    self.demo(craft)
                 )
             })
             .collect();
@@ -1578,6 +1608,7 @@ fn made(entry: &Entry) -> Craft {
         )],
         work: entry.int("work").unwrap_or(0),
         note: format!("{kept} {}", entry.note).trim().to_string(),
+        demo: None,
     }
 }
 
@@ -1598,6 +1629,7 @@ fn parted(entry: &Entry) -> Craft {
         gives: entry.fields.get("gives").map(pairs).unwrap_or_default(),
         work: entry.int("work").unwrap_or(0),
         note: format!("{wears} {}", entry.note).trim().to_string(),
+        demo: None,
     }
 }
 
@@ -2124,6 +2156,32 @@ mod tests {
         let scenes = file(&recorded, "scenes.html");
         assert!(scenes.contains("_too_heavy_for_one.2\">play 2</a>"));
         assert!(scenes.contains("plays no scene"));
+    }
+
+    #[test]
+    fn each_recipe_links_to_its_play_watched_made() {
+        // A recipe's row links to the recipe test's play of it, the
+        // recipe's place counted from one; with the recordings, only
+        // those played; the scenes page lists a few of many (D-376).
+        let link = |play: usize| format!("#scene={RECIPE_DEMOS}.{play}\">watch it made</a>");
+        let site = generate(&colony()).unwrap();
+        assert!(file(&site, "kind-steel-pick.html").contains(&link(1)));
+        let mut sources = colony();
+        sources.recordings = Some(
+            (1..=25)
+                .map(|play| format!("{RECIPE_DEMOS}.{play}.ron"))
+                .collect(),
+        );
+        let recorded = generate(&sources).unwrap();
+        let workshop = file(&recorded, "workshop-smelter.html");
+        assert!(workshop.contains(&link(8)));
+        let made_late = recorded
+            .files
+            .iter()
+            .filter(|(name, _)| name.ends_with(".html"))
+            .any(|(_, text)| text.contains(&link(26)));
+        assert!(!made_late, "a recipe past the plays recorded links to none");
+        assert!(file(&recorded, "scenes.html").contains("and 22 more"));
     }
 
     #[test]

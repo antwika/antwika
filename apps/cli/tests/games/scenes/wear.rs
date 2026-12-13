@@ -318,10 +318,14 @@ fn a_dwarf_turning_to_another_recipe_at_its_bench_makes_that_one() {
     // has the twelve that work takes, it turns to another recipe at the
     // same bench, and makes that, not more pegs (D-185); before, any
     // craft at the bench it worked at counted as what it was doing, and
-    // it made pegs of every plank, 72 of them.
+    // it made pegs of every plank, 72 of them. The mallet, asked for,
+    // is made first since bids count (D-376), and the work it speeds
+    // turns the twelve pegs into chairs: still one plank of pegs.
     let scene = Scene::new("pick-want")
         .work_stack("planks", "timber-plank", 6, "backpack-1")
         .work_stack("haft", "wooden-haft", 1, "backpack-1");
     let world = scene.play(900);
-    assert_eq!(super::work::work_count(&world, "wooden-peg").0, 12);
+    let count = |kind: &str| super::work::work_count(&world, kind).0;
+    assert_eq!(count("joiners-mallet"), 1);
+    assert_eq!(count("wooden-peg") + 6 * count("timber-chair"), 12);
 }

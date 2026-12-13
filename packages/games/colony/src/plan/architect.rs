@@ -1966,6 +1966,11 @@ mod tests {
             .map(|(_, _, at)| at)
             .collect();
         assert_eq!(dug, (3..=9).map(|x| (x, 9, 0)).collect());
+        // Floor two rows north too: a sliver either side, so neither.
+        for x in 3..=9 {
+            plan.rock.remove(&(x, 8, 0));
+        }
+        assert!(plan.widened(plan.table).is_empty(), "slivers both sides");
         // Not at all, as the settings may say.
         plan.economy.widen = 0;
         assert!(plan.widened(plan.table).is_empty());

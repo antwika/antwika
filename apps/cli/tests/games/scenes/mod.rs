@@ -18,6 +18,7 @@ mod nature;
 mod needs;
 mod plan;
 mod polity;
+mod recipes;
 mod record;
 mod room;
 mod spill;
