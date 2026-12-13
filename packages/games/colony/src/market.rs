@@ -1,5 +1,6 @@
-//! The trader's market: meals into the larder, and their price (D-75);
-//! and the caravan that brings them, which carries off one of the wares
+//! The trader's market: the price of the meals in its larder (D-75); no
+//! caravan brings meals any longer, the colony selling only what its
+//! dwarves make (D-339); and the caravan carries off one of the wares
 //! the till holds more of than a glut, the most first, so that a glut
 //! drains away and its price recovers, and the trader keeps a few of
 //! each to sell (D-138). Setting: `glut`, as `tasks` has it.
@@ -30,8 +31,6 @@ antwika_abi::writes! {
         attached: crate::Attached,
         tile: crate::Tile,
         position: crate::Position,
-        energy: crate::Energy,
-        grow: crate::Grow,
     }
 }
 
@@ -41,8 +40,6 @@ impl CpuKernel for Trade {
         let glut = u32::try_from(kernel.setting("glut", GLUT.into())).unwrap_or(GLUT);
         let attached = reading.attached;
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
-        // A meal, as the catalogue has it.
-        let food = catalogue.food(MEAL);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), attached, generations);
         let Some(TradeWrites {
@@ -54,7 +51,7 @@ impl CpuKernel for Trade {
         let mut commands = Vec::new();
         for (_, value) in markets.entries() {
             let mut market = Market::read(value);
-            let mut stock = count(&links.inside(market.larder.slot));
+            let stock = count(&links.inside(market.larder.slot));
             market.restock = market.restock.saturating_sub(1);
             if market.restock == 0 {
                 market.restock = RESTOCK;
@@ -100,37 +97,8 @@ impl CpuKernel for Trade {
                         ])
                     }));
                 }
-                let brought =
-                    food.filter(|_| stock < MAX_STOCK && alive(generations, market.larder));
-                if let Some(food) = brought {
-                    stock = stock.saturating_add(1);
-                    let into = Attached {
-                        to: market.larder,
-                        how: INSIDE,
-                    };
-                    commands.push(PluginCommand::Spawn(vec![
-                        (
-                            TRADE_MEAL,
-                            Stack {
-                                kind: MEAL,
-                                count: 1,
-                            }
-                            .to_words(),
-                        ),
-                        (TRADE_ATTACHED, into.to_words()),
-                        (TRADE_TILE, Tile::default().to_words()),
-                        (TRADE_POSITION, Position::hidden().to_words()),
-                        (
-                            TRADE_ENERGY,
-                            Energy {
-                                amount: 0,
-                                most: food.energy,
-                            }
-                            .to_words(),
-                        ),
-                        (TRADE_GROW, Grow { rate: food.grow }.to_words()),
-                    ]));
-                }
+                // No meals brought from nowhere: what the stall sells is what
+                // the dwarves made (D-339).
             }
             market.price = price(stock);
             market.write(value);

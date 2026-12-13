@@ -70,23 +70,26 @@ mod tests {
     #[test]
     fn a_thing_weighs_and_stacks_as_its_kind_says() {
         let kinds = SparseSet::from_parts(
-            3,
+            u32::try_from(Kind::WORDS).unwrap(),
             vec![10, 11, 12],
             [
                 Kind {
                     number: 0,
                     weight: 10,
                     stacks: true,
+                    hands: 1,
                 },
                 Kind {
                     number: 1,
                     weight: 100,
                     stacks: false,
+                    hands: 1,
                 },
                 Kind {
                     number: 1,
                     weight: 7,
                     stacks: true,
+                    hands: 1,
                 },
             ]
             .iter()

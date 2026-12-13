@@ -483,7 +483,30 @@ impl CpuKernel for Grasp {
                 .of(grip.item.slot)
                 .filter(|link| grip.act == TAKE && link.how != LOOSE)
                 .map_or(grip.into, |link| link.to);
-            let asked = scene.grip(hand, &grip, &lying);
+            // A thing held in both hands (D-342): taken into a hand only
+            // while the body's other hands hold nothing; and while a body
+            // holds one, its other hands take nothing into them.
+            let asked = scene.grip(hand, &grip, &lying).filter(|&(item, link, _)| {
+                if grip.act != TAKE || link.how != HELD {
+                    return true;
+                }
+                let both = |thing: u32| {
+                    scene
+                        .stacks
+                        .get(&thing)
+                        .and_then(|stack| scene.kinds.get(stack.kind))
+                        .is_some_and(|(_, kind)| kind.hands >= 2)
+                };
+                let body = scene.links.body(hand);
+                let others: Vec<Option<u32>> = hands
+                    .slots
+                    .iter()
+                    .filter(|&&other| other != hand && scene.links.body(other) == body)
+                    .map(|&other| scene.links.held_by(other))
+                    .collect();
+                let held_both = others.iter().flatten().any(|&held| both(held));
+                !held_both && (!both(item) || others.iter().all(Option::is_none))
+            });
             let (mut count, mut kind, mut done) = (0, 0, false);
             if let Some((item, link, ground)) = asked {
                 // Of a stack, as many as asked, all at 0, and as can be
@@ -785,6 +808,8 @@ mod tests {
         brawns: Vec<(u32, u32)>,
         /// Things lying on the level below, not the bodies' own.
         below: Vec<u32>,
+        /// The kinds, by number, held in both hands (D-342).
+        both: Vec<u32>,
     }
 
     /// As [`world`], things weighing and bodies bearing as `heft` has it.
@@ -901,6 +926,7 @@ mod tests {
                                 number,
                                 weight,
                                 stacks,
+                                hands: if heft.both.contains(&number) { 2 } else { 1 },
                             }
                             .to_words(),
                         )
@@ -1361,6 +1387,30 @@ mod tests {
         assert_eq!(Attached::read(both[0].get(7).unwrap()), held(2));
         let one = weighed(&[], &[], &[(2, take(7))], &[], &[(7, coins(1))], &heft).0;
         assert_eq!(Attached::read(one[0].get(7).unwrap()).how, LOOSE);
+    }
+
+    #[test]
+    fn a_thing_held_in_both_hands_is_taken_only_with_the_other_hand_free() {
+        // A thing of kind 1, held in both hands, lies at (5, 6); body 0's
+        // hands are 1 and 2. With hand 1 holding the purse, hand 2 cannot
+        // take it; with hand 1 empty, it does (D-342). And with hand 1
+        // holding such a thing, hand 2 takes no coin.
+        let heft = Heft {
+            kinds: vec![(0, 10, true), (1, 50, false)],
+            both: vec![1],
+            ..Heft::default()
+        };
+        let thing = Stack { kind: 1, count: 1 };
+        // Hand 1 holds the purse, slot 5, as the world has it.
+        let refused = weighed(&[], &[], &[(2, take(7))], &[], &[(7, thing)], &heft).0;
+        assert_eq!(Attached::read(refused[0].get(7).unwrap()).how, LOOSE);
+        let empty = [(5, Attached::default())];
+        let taken = weighed(&empty, &[], &[(2, take(7))], &[], &[(7, thing)], &heft).0;
+        assert_eq!(Attached::read(taken[0].get(7).unwrap()), held(2));
+        let laden = [(5, Attached::default()), (8, held(1))];
+        let stacks = [(7, coins(1)), (8, thing)];
+        let no_coin = weighed(&laden, &[], &[(2, take(7))], &[], &stacks, &heft).0;
+        assert_eq!(Attached::read(no_coin[0].get(7).unwrap()).how, LOOSE);
     }
 
     #[test]

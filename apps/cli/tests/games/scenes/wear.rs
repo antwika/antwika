@@ -83,15 +83,19 @@ fn a_smith_mends_a_pick_worn_half_through_with_a_bar_and_wants_one_without() {
         0,
         "the bar spent"
     );
-    // Without a bar, it wants one. Belted, so that the stone it digs,
-    // which it keeps to sharpen a pick on (D-203), is taken up with its
-    // pick hung from its belt, not put down.
+    // Without a bar, it wants one, while there is one to come by: one
+    // lying in the hall; with none anywhere and none to be made, it asks
+    // for none, and for what it can come by instead (D-344). Belted, so
+    // that the stone it digs, which it keeps to sharpen a pick on
+    // (D-203), is taken up with its pick hung from its belt, not put
+    // down.
     let belted = scene.clone().work_belt("belt", "dwarf-0");
-    let wanting = belted.play(60);
-    assert_eq!(
-        value(&wanting, "Barter", belted.slot("dwarf-0")).unwrap()[3],
-        bar
-    );
+    let want = |scene: &Scene| value(&scene.play(60), "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    let lying = belted.clone().work_add(&format!(
+        r#"(id: "lying-bar", at: (20, 13), components: {{"Stack": {{"kind": Int({bar}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+    ));
+    assert_eq!(want(&lying), bar);
+    assert_ne!(want(&belted), bar);
 }
 
 #[test]

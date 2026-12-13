@@ -409,7 +409,9 @@ pub(crate) fn working_hand(
 }
 
 /// The hand a seller hands a thing over with (D-139, D-179): the one that
-/// holds it, if one does, as hands are alike (D-174); else the last.
+/// holds it, if one does, as hands are alike (D-174); else one that holds
+/// nothing, so that what the other holds, a well's coins its keeper
+/// carries, is not put down on the floor for it (D-338); else the last.
 pub(crate) fn handing_hand(
     hands: &[u32],
     held_by: impl Fn(u32) -> Option<u32>,
@@ -419,7 +421,26 @@ pub(crate) fn handing_hand(
         .iter()
         .copied()
         .find(|&hand| held_by(hand) == Some(item))
+        .or_else(|| {
+            hands
+                .iter()
+                .copied()
+                .rev()
+                .find(|&hand| held_by(hand).is_none())
+        })
         .or_else(|| hands.last().copied())
+}
+
+/// What a seller's hand does with the ware it hands over (D-139): with
+/// the ware in hand, puts it into the buyer's `pack`; holding another
+/// thing, puts that down first (D-338), `into` `u32::MAX` for nowhere;
+/// empty, takes the ware.
+pub(crate) fn handing(held: Option<u32>, ware: u32, pack: u32) -> (u32, u32, u32) {
+    match held {
+        Some(held) if held == ware => (PUT, ware, pack),
+        Some(held) => (PUT, held, u32::MAX),
+        None => (TAKE, ware, u32::MAX),
+    }
 }
 
 #[cfg(test)]
@@ -473,6 +494,8 @@ mod tests {
         // From its pack, with the last.
         assert_eq!(handing_hand(&[5, 6], held, 7), Some(6));
         assert_eq!(handing_hand(&[], held, 9), None);
+        // Its last hand full, with the one free: its coins stay in hand.
+        assert_eq!(handing_hand(&[4, 5], held, 7), Some(4));
     }
 
     #[test]
@@ -533,5 +556,12 @@ mod tests {
         assert!(!carried_enough_for_me(11, 12));
         assert!(carried_enough_for_me(12, 12));
         assert!(carried_enough_for_me(48, 12));
+    }
+
+    #[test]
+    fn a_seller_hands_its_ware_over_and_sets_down_another_hold_first() {
+        assert_eq!(handing(Some(9), 9, 4), (PUT, 9, 4), "into the pack");
+        assert_eq!(handing(Some(8), 9, 4), (PUT, 8, u32::MAX), "down first");
+        assert_eq!(handing(None, 9, 4), (TAKE, 9, u32::MAX), "taken up");
     }
 }

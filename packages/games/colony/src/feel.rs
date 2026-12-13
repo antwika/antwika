@@ -73,6 +73,7 @@ antwika_abi::writes! {
         mood: crate::Mood,
         regard: crate::Regard,
         shove: crate::Shove,
+        harm: crate::Harm,
     }
     spawns {
         note: crate::Note,
@@ -257,6 +258,7 @@ impl CpuKernel for Feel {
             mood: moods,
             regard: regards,
             shove: shoves,
+            harm: harms,
             ..
         }) = FeelWrites::of(kernel)
         else {
@@ -439,6 +441,7 @@ impl CpuKernel for Feel {
                     warms,
                     noted,
                     shove: None,
+                    upset: None,
                 };
             }
             // Miserable, it now and then shoves one beside it, living and
@@ -513,6 +516,14 @@ impl CpuKernel for Feel {
                     feeling = feeling.saturating_add(joy);
                 }
             }
+            // A mushroom eaten raw upsets its stomach (D-340).
+            let stomach = links
+                .parts_of(slot)
+                .iter()
+                .copied()
+                .find(|&part| reading.stomach.get(part).is_some());
+            let raw = deed.done && deed.act == PUT && deed.into == own_mouth && carried(MUSHROOM);
+            let mut sick = if raw { felt.upset_food } else { 0 };
             // At the pool it drinks; woken rested in its bed, it is glad.
             // At a pool as nature has it, the water uncleaned, it is
             // not (D-322).
@@ -530,7 +541,15 @@ impl CpuKernel for Feel {
                 } else {
                     felt.drinking
                 });
+                // And upsets its stomach now and then (D-340).
+                let every = u64::try_from(felt.upset_every.max(1)).unwrap_or(1);
+                if wild && tick.wrapping_add(u64::from(slot)).is_multiple_of(every) {
+                    sick = sick.saturating_add(felt.upset_water);
+                }
             }
+            let upset = stomach
+                .filter(|_| sick > 0)
+                .map(|part| (part, u32::try_from(sick).unwrap_or(0)));
             if dwarf.task == SLEEP && rest.amount >= rest.most {
                 feeling = feeling.saturating_add(felt.woke_rested);
             }
@@ -587,6 +606,7 @@ impl CpuKernel for Feel {
                 warms,
                 noted,
                 shove,
+                upset,
             }
         };
         let felts = crate::tasks::side_by_side(&others, felt_by);
@@ -595,6 +615,12 @@ impl CpuKernel for Feel {
                 warm(&mut warming, key, change);
             }
             noted.extend(felt.noted);
+            // The harm to its stomach (D-340), added to any other (D-90).
+            if let Some((part, amount)) = felt.upset {
+                value_mut(harms, part)
+                    .into_iter()
+                    .for_each(|words| Harm { amount }.write(words));
+            }
             if let Some((other, shove)) = felt.shove {
                 value_mut(shoves, other)
                     .into_iter()
@@ -624,6 +650,8 @@ pub(crate) struct Felt {
     warms: Vec<((u32, u32), i32)>,
     noted: Vec<Note>,
     shove: Option<(u32, Shove)>,
+    /// Its stomach, and the harm nature's food and water did it (D-340).
+    upset: Option<(u32, u32)>,
 }
 
 /// How regards are kept (D-101): the ticks one takes to fade a point

@@ -2199,3 +2199,17 @@ fn a_miner_gathers_its_own_or_no_ones_but_never_anothers_in_passing() {
     assert_eq!(gathered(Some("dwarf-0")), (true, 0), "its own");
     assert_eq!(gathered(Some("colony")), (false, 0), "another's");
 }
+
+#[test]
+fn a_pick_is_held_in_both_hands() {
+    // The pick and the stone pick, as the catalogue has them: held in
+    // both hands (D-343), so that a miner digs with no other thing in hand.
+    let world = Scene::new("supply").play(1);
+    let hands = |id: &str| {
+        values(&world, "Kind")
+            .into_iter()
+            .find(|(_, kind)| kind[0] == kind_number(id))
+            .map(|(_, kind)| kind[3])
+    };
+    assert_eq!((hands("pick"), hands("stone-pick")), (Some(2), Some(2)));
+}

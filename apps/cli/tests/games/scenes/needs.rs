@@ -127,24 +127,15 @@ fn a_meal_costs_two_coins_more_for_each_the_larder_is_short() {
 }
 
 #[test]
-fn the_trader_brings_a_meal_every_600_ticks_into_a_larder_short_of_full() {
-    // The stall, and nobody to buy.
-    let scene = Scene::new("needs-stall");
-    // The meals in the larder a tick before 600 and at it, and the price.
-    let meals = |scene: &Scene| {
-        let larder = scene.slot("larder");
-        let world = scene.play(600);
-        let price = value(&world, "Market", scene.slot("market")).unwrap()[0];
-        (
-            needs_inside(&scene.play(599), 4, larder),
-            needs_inside(&world, 4, larder),
-            price,
-        )
-    };
-    // A: full: no more.
-    assert_eq!(meals(&scene), (6, 6, 3));
-    // B: a meal short: one is brought, and the price falls to 3.
-    assert_eq!(meals(&scene.without("meal-5")), (5, 6, 3));
+fn the_trader_brings_no_meal_from_nowhere_into_a_larder_short_of_full() {
+    // The stall, and nobody to buy, a meal short: none is brought, the
+    // colony selling only what its dwarves make (D-339); the price is
+    // the larder's, of five.
+    let scene = Scene::new("needs-stall").without("meal-5");
+    let larder = scene.slot("larder");
+    let world = scene.play(600);
+    let price = value(&world, "Market", scene.slot("market")).unwrap()[0];
+    assert_eq!((needs_inside(&world, 4, larder), price), (5, 5));
 }
 
 #[test]
@@ -615,4 +606,24 @@ fn a_dwarf_draws_from_a_well_only_with_the_coins_for_a_draught() {
     };
     assert!(drinks(&scene), "with coins");
     assert!(!drinks(&scene.without("coin-0")), "with none");
+}
+
+#[test]
+fn a_mushroom_eaten_raw_upsets_the_stomach_and_a_bought_meal_does_not() {
+    // The dwarf by the stall, a mushroom three tiles off: a coin short of
+    // the price, it eats the mushroom, and its stomach is the worse for
+    // it; with the price, it buys a meal and is not (D-340).
+    let scene = Scene::new("meal");
+    let stomach = |coins: u32| {
+        let scene = scene
+            .clone()
+            .with("coin-0", "Stack", "count", &format!("Int({coins})"));
+        value(&scene.play(60), "Health", scene.slot("dwarf-0-stomach")).unwrap()[0]
+    };
+    assert!(
+        stomach(2) < stomach(3),
+        "{} under {}",
+        stomach(2),
+        stomach(3)
+    );
 }

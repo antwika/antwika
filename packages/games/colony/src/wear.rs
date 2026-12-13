@@ -341,6 +341,7 @@ mod tests {
             number: 2,
             weight: 100,
             stacks: false,
+            hands: 1,
         };
         let walker = |(x, y)| Walker {
             x,

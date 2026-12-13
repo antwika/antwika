@@ -149,6 +149,7 @@ mod tests {
             number,
             weight,
             stacks: true,
+            hands: 1,
         }
     }
 

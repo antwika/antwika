@@ -1357,6 +1357,7 @@ mod tests {
             number: 11,
             weight: 100,
             stacks: false,
+            hands: 1,
         };
         let set = |size: usize, mut values: Vec<(u32, Vec<u32>)>| {
             values.sort_by_key(|(slot, _)| *slot);
@@ -1729,6 +1730,7 @@ mod tests {
             number,
             weight: 100,
             stacks: false,
+            hands: 1,
         };
         let slow = Recipe {
             work: 2,

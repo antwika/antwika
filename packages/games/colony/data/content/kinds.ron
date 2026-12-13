@@ -8,7 +8,8 @@
 // `bed`, whether one lying loose is a bed (D-122); `tool`, the workshop
 // it serves and the pace it works at there, in hundredths of bare hands';
 // `decor`, how much one lying where a dwarf sees it lifts its mood;
-// `sprouts`, the odds it sprouts on open floor, as a crop (D-137); and,
+// `sprouts`, the odds it sprouts on open floor, as a crop (D-137);
+// `hands`, 2 for a thing held in both hands (D-342); and,
 // for a pick or a tool, the ticks of work it `lasts`, the `scrap` it
 // leaves worn through, if any, and what it is mended with, if it can be
 // (D-142), and, for a pick, what it is ground on at the forge to be
@@ -36,7 +37,7 @@
         (name: "coin", weight: 10, stacks: true, label: "coins"),
         // Made, and kept to carry coins in, rather than one's pack (D-174).
         (name: "purse", weight: 100, holds: (1000, false), worth: 2),
-        (name: "pick", weight: 2500, digs: 100, lasts: 1200, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], sharpen: [("stone", 1)], tile: "mining-pick"),
+        (name: "pick", hands: 2, weight: 2500, digs: 100, lasts: 1200, scrap: ("iron-scrap", 1), mend: [("iron-bar", 1)], sharpen: [("stone", 1)], tile: "mining-pick"),
         // A mushroom rots once picked; a meal keeps (D-113).
         (name: "mushroom", weight: 150, edible: (energy: 800, grow: 4), rots: 10, sprouts: 40),
         (name: "meal", weight: 500, edible: (energy: 1200, grow: 6)),
@@ -45,7 +46,7 @@
         (name: "stone", weight: 2000, stacks: true, tile: "stone-lump"),
         (name: "ore", weight: 2500, stacks: true, tile: "ore-lump", label: "gold ore"),
         (name: "waterskin", weight: 200),
-        (name: "steel-pick", weight: 2000, digs: 150, lasts: 2400, scrap: ("steel-scrap", 2), mend: [("steel-bar", 1)], sharpen: [("stone", 1)], label: "steel pick"),
+        (name: "steel-pick", hands: 2, weight: 2000, digs: 150, lasts: 2400, scrap: ("steel-scrap", 2), mend: [("steel-bar", 1)], sharpen: [("stone", 1)], label: "steel pick"),
         (name: "backpack", weight: 800),
         (name: "steel-bar", weight: 1000, stacks: true, label: "steel bars"),
         (name: "stone-block", weight: 1800, stacks: true, label: "stone blocks"),
@@ -59,7 +60,7 @@
         (name: "roast", weight: 400, edible: (energy: 1200, grow: 6), cheer: 60),
         (name: "ale", weight: 500, edible: (energy: 800, grow: 4), drink: 600, cheer: 300),
         // A stone bed a dwarf sets down is a bed where it lies (D-122).
-        (name: "stone-bed", weight: 3000, bed: true, offers: "beds", label: "stone bed"),
+        (name: "stone-bed", hands: 2, weight: 3000, bed: true, offers: "beds", label: "stone bed"),
         // A belt worn to hang a hand tool from, so that the hand is free
         // without the tool put down (D-151).
         (name: "leather-belt", weight: 300, worth: 2, look: ("belt", (150, 100, 60), (210, 180, 90))),
@@ -123,7 +124,7 @@
         (name: "bitterleaf", weight: 30, edible: (energy: 100, grow: 1), rots: 20, sprouts: 5, look: ("leaf", (70, 120, 60), (40, 80, 40))),
         (name: "emberroot", weight: 60, edible: (energy: 200, grow: 2), sprouts: 4, look: ("root", (200, 70, 40), (240, 140, 60))),
         // Crops that are not food: wood, fibre, hide, light and dye.
-        (name: "fungus-stalk", weight: 6000, sprouts: 8, label: "stalk", look: ("log", (200, 190, 160), (150, 140, 110))),
+        (name: "fungus-stalk", hands: 2, weight: 6000, sprouts: 8, label: "stalk", look: ("log", (200, 190, 160), (150, 140, 110))),
         (name: "spinner-moss", weight: 200, stacks: true, sprouts: 8, look: ("tuft", (170, 190, 140), (230, 235, 210))),
         (name: "hide-fungus", weight: 800, sprouts: 5, look: ("cap", (150, 110, 70), (110, 80, 50))),
         (name: "glowmoss", weight: 100, stacks: true, sprouts: 4, look: ("tuft", (90, 220, 170), (200, 255, 230))),
@@ -200,11 +201,11 @@
 
         // ---- Tools (D-137) ----
         // Picks of every metal, each digging faster than the last.
-        (name: "copper-pick", weight: 2600, digs: 110, worth: 2, lasts: 900, scrap: ("copper-scrap", 2), mend: [("copper-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (200, 120, 70), (140, 100, 60))),
-        (name: "bronze-pick", weight: 2500, digs: 125, worth: 3, lasts: 1500, scrap: ("bronze-scrap", 2), mend: [("bronze-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (190, 140, 70), (140, 100, 60))),
-        (name: "iron-pick", weight: 2600, digs: 135, worth: 3, lasts: 1800, scrap: ("iron-scrap", 2), mend: [("iron-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (120, 120, 125), (140, 100, 60))),
-        (name: "bright-steel-pick", weight: 1900, digs: 170, worth: 6, lasts: 3000, scrap: ("steel-scrap", 2), mend: [("bright-steel-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (200, 215, 230), (90, 60, 40))),
-        (name: "deepsilver-pick", weight: 1500, digs: 210, worth: 20, lasts: 5400, scrap: ("deepsilver-scrap", 1), mend: [("deepsilver-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (150, 200, 235), (60, 50, 70))),
+        (name: "copper-pick", hands: 2, weight: 2600, digs: 110, worth: 2, lasts: 900, scrap: ("copper-scrap", 2), mend: [("copper-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (200, 120, 70), (140, 100, 60))),
+        (name: "bronze-pick", hands: 2, weight: 2500, digs: 125, worth: 3, lasts: 1500, scrap: ("bronze-scrap", 2), mend: [("bronze-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (190, 140, 70), (140, 100, 60))),
+        (name: "iron-pick", hands: 2, weight: 2600, digs: 135, worth: 3, lasts: 1800, scrap: ("iron-scrap", 2), mend: [("iron-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (120, 120, 125), (140, 100, 60))),
+        (name: "bright-steel-pick", hands: 2, weight: 1900, digs: 170, worth: 6, lasts: 3000, scrap: ("steel-scrap", 2), mend: [("bright-steel-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (200, 215, 230), (90, 60, 40))),
+        (name: "deepsilver-pick", hands: 2, weight: 1500, digs: 210, worth: 20, lasts: 5400, scrap: ("deepsilver-scrap", 1), mend: [("deepsilver-bar", 1)], sharpen: [("stone", 1)], look: ("pick", (150, 200, 235), (60, 50, 70))),
         // The smith's: tongs at the smelter, hammers at the anvil, bellows
         // at the forge, and the toolmaker's file and vise.
         (name: "bronze-tongs", weight: 900, tool: ("smelter", 130), lasts: 2400, scrap: ("bronze-scrap", 1), mend: [("bronze-bar", 1)], look: ("tongs", (190, 140, 70), (150, 105, 50))),
@@ -283,30 +284,30 @@
         (name: "stalk-pulp", weight: 500, stacks: true, look: ("powder", (225, 220, 200), (195, 190, 170))),
         // Furniture: what a dwarf sees about the hall lifts it a little;
         // the trader buys the rest.
-        (name: "stalk-chair", weight: 4000, decor: 1, worth: 2, look: ("chair", (200, 190, 160), (150, 140, 110))),
-        (name: "stalk-table", weight: 9000, decor: 1, worth: 3, look: ("table", (200, 190, 160), (150, 140, 110))),
-        (name: "stalk-bench", weight: 7000, decor: 1, worth: 2, look: ("bench", (200, 190, 160), (150, 140, 110))),
-        (name: "stalk-cabinet", weight: 12000, decor: 2, worth: 4, look: ("cabinet", (200, 190, 160), (120, 120, 125)), holds: (16, false)),
-        (name: "stalk-chest", weight: 6000, decor: 1, worth: 3, look: ("chest", (200, 190, 160), (120, 120, 125)), holds: (10, true)),
+        (name: "stalk-chair", hands: 2, weight: 4000, decor: 1, worth: 2, look: ("chair", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-table", hands: 2, weight: 9000, decor: 1, worth: 3, look: ("table", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-bench", hands: 2, weight: 7000, decor: 1, worth: 2, look: ("bench", (200, 190, 160), (150, 140, 110))),
+        (name: "stalk-cabinet", hands: 2, weight: 12000, decor: 2, worth: 4, look: ("cabinet", (200, 190, 160), (120, 120, 125)), holds: (16, false)),
+        (name: "stalk-chest", hands: 2, weight: 6000, decor: 1, worth: 3, look: ("chest", (200, 190, 160), (120, 120, 125)), holds: (10, true)),
         (name: "bookshelf", weight: 11000, decor: 2, worth: 4, look: ("cabinet", (180, 165, 130), (160, 60, 50))),
         (name: "carved-panel", weight: 3000, decor: 3, worth: 4, look: ("frame", (200, 190, 160), (120, 100, 70))),
         (name: "stalk-totem", weight: 8000, decor: 3, worth: 3, look: ("pillar", (200, 190, 160), (200, 70, 50))),
         (name: "cradle", weight: 5000, decor: 2, worth: 3, look: ("bed", (200, 190, 160), (230, 210, 220))),
-        (name: "barrel", weight: 5000, worth: 2, look: ("barrel", (170, 130, 80), (120, 120, 125))),
+        (name: "barrel", hands: 2, weight: 5000, worth: 2, look: ("barrel", (170, 130, 80), (120, 120, 125))),
         // A jar hollowed from stone, that holds water for a supply below as
         // a cask does (D-235).
         (name: "stone-jar", weight: 5000, offers: "pools", soaks: (6000, 0, false), label: "stone jar", look: ("jug", (170, 165, 150), (90, 140, 200))),
         // A cask of stalk staves, that holds water for a supply below
         // (D-235): carried to a pool and filled, then down to the supply,
         // where a dwarf drinks from it as from a pool.
-        (name: "water-cask", weight: 4000, offers: "pools", soaks: (6000, 0, false), label: "water cask", look: ("barrel", (150, 115, 75), (90, 140, 200))),
+        (name: "water-cask", hands: 2, weight: 4000, offers: "pools", soaks: (6000, 0, false), label: "water cask", look: ("barrel", (150, 115, 75), (90, 140, 200))),
         (name: "bucket", weight: 1500, worth: 1, look: ("bucket", (180, 140, 90), (120, 120, 125))),
-        (name: "stalk-crate", weight: 4000, worth: 1, look: ("chest", (190, 160, 110), (150, 120, 80))),
+        (name: "stalk-crate", hands: 2, weight: 4000, worth: 1, look: ("chest", (190, 160, 110), (150, 120, 80))),
         (name: "stalk-bowl", weight: 300, worth: 1, look: ("bowl", (200, 190, 160), (160, 150, 120))),
         (name: "stalk-spoon", weight: 50, tool: ("kitchen", 115), lasts: 1200, look: ("spoon", (200, 190, 160), (160, 150, 120))),
         // Beds of wood and cloth (D-122).
-        (name: "stalk-bed", weight: 15000, bed: true, offers: "beds", worth: 3, look: ("bed", (200, 190, 160), (220, 215, 200))),
-        (name: "canopy-bed", weight: 22000, bed: true, offers: "beds", decor: 3, worth: 9, look: ("bed", (170, 140, 100), (130, 50, 140))),
+        (name: "stalk-bed", hands: 2, weight: 15000, bed: true, offers: "beds", worth: 3, look: ("bed", (200, 190, 160), (220, 215, 200))),
+        (name: "canopy-bed", hands: 2, weight: 22000, bed: true, offers: "beds", decor: 3, worth: 9, look: ("bed", (170, 140, 100), (130, 50, 140))),
         (name: "bedroll", weight: 2500, bed: true, offers: "beds", worth: 2, look: ("bedroll", (190, 180, 150), (150, 60, 50))),
         // Toys and music, for the trader and for the hall.
         (name: "wooden-top", weight: 100, worth: 1, look: ("toy", (200, 70, 50), (200, 190, 160))),
@@ -551,12 +552,12 @@
         (name: "amber-figurine", weight: 200, decor: 2, worth: 14, look: ("figurine", (220, 140, 40), (255, 210, 120))),
         (name: "stone-chess-set", weight: 3000, decor: 1, worth: 16, pastime: ("together", 6), look: ("chess", (230, 228, 220), (40, 38, 45))),
         // The mason's furniture.
-        (name: "granite-table", weight: 20000, decor: 2, worth: 4, look: ("table", (165, 150, 150), (120, 105, 110))),
-        (name: "granite-chair", weight: 9000, decor: 1, worth: 3, look: ("chair", (165, 150, 150), (120, 105, 110))),
+        (name: "granite-table", hands: 2, weight: 20000, decor: 2, worth: 4, look: ("table", (165, 150, 150), (120, 105, 110))),
+        (name: "granite-chair", hands: 2, weight: 9000, decor: 1, worth: 3, look: ("chair", (165, 150, 150), (120, 105, 110))),
         (name: "granite-throne", weight: 18000, decor: 4, worth: 14, look: ("throne", (165, 150, 150), (180, 40, 40))),
-        (name: "marble-table", weight: 20000, decor: 3, worth: 7, look: ("table", (230, 228, 220), (190, 190, 200))),
-        (name: "marble-bench", weight: 15000, decor: 2, worth: 5, look: ("bench", (230, 228, 220), (190, 190, 200))),
-        (name: "stone-coffer", weight: 8000, decor: 1, worth: 3, look: ("chest", (200, 195, 170), (160, 155, 130)), holds: (8, false)),
+        (name: "marble-table", hands: 2, weight: 20000, decor: 3, worth: 7, look: ("table", (230, 228, 220), (190, 190, 200))),
+        (name: "marble-bench", hands: 2, weight: 15000, decor: 2, worth: 5, look: ("bench", (230, 228, 220), (190, 190, 200))),
+        (name: "stone-coffer", hands: 2, weight: 8000, decor: 1, worth: 3, look: ("chest", (200, 195, 170), (160, 155, 130)), holds: (8, false)),
         (name: "soapstone-bowl", weight: 900, worth: 2, look: ("bowl", (150, 165, 150), (115, 130, 115))),
         (name: "basalt-urn", weight: 7000, decor: 2, worth: 5, look: ("urn", (70, 70, 75), (45, 45, 50))),
 
@@ -614,7 +615,7 @@
         // colony over until it strikes ore ----
         // A short length of trunk, its bark dark, its cut end pale: light
         // enough to carry a felled tree's three at once.
-        (name: "log", weight: 2500, stacks: true, look: ("log", (115, 80, 50), (215, 175, 120))),
+        (name: "log", hands: 2, weight: 2500, stacks: true, look: ("log", (115, 80, 50), (215, 175, 120))),
         (name: "timber-plank", weight: 600, stacks: true, label: "plank", look: ("plank", (190, 140, 90), (150, 105, 65))),
         // Pegs for joints, where the stalk's furniture takes nails.
         (name: "wooden-peg", weight: 20, stacks: true, label: "pegs", look: ("peg", (205, 160, 105), (150, 105, 65))),
@@ -622,14 +623,14 @@
         // A stone head lashed to a haft: an axe for felling, and a pick
         // for one whose pick wore through, slower than iron's.
         (name: "stone-axe", weight: 1800, tool: ("felling", 160), lasts: 900, look: ("axe", (150, 145, 135), (160, 115, 70))),
-        (name: "stone-pick", weight: 2200, digs: 70, lasts: 700, look: ("pick", (150, 145, 135), (160, 115, 70))),
+        (name: "stone-pick", hands: 2, weight: 2200, digs: 70, lasts: 700, look: ("pick", (150, 145, 135), (160, 115, 70))),
         (name: "joiners-mallet", weight: 700, tool: ("carpenters-bench", 125), lasts: 1500, look: ("mallet", (185, 135, 85), (215, 175, 120))),
-        (name: "timber-chair", weight: 3500, decor: 1, worth: 2, label: "wooden chair", look: ("chair", (185, 135, 85), (140, 95, 60))),
-        (name: "timber-table", weight: 8000, decor: 1, worth: 3, label: "wooden table", look: ("table", (185, 135, 85), (140, 95, 60))),
-        (name: "timber-bench", weight: 6000, decor: 1, worth: 2, label: "wooden bench", look: ("bench", (185, 135, 85), (140, 95, 60))),
-        (name: "timber-chest", weight: 5000, decor: 1, worth: 2, label: "wooden chest", look: ("chest", (185, 135, 85), (110, 80, 50)), holds: (8, false)),
+        (name: "timber-chair", hands: 2, weight: 3500, decor: 1, worth: 2, label: "wooden chair", look: ("chair", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-table", hands: 2, weight: 8000, decor: 1, worth: 3, label: "wooden table", look: ("table", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-bench", hands: 2, weight: 6000, decor: 1, worth: 2, label: "wooden bench", look: ("bench", (185, 135, 85), (140, 95, 60))),
+        (name: "timber-chest", hands: 2, weight: 5000, decor: 1, worth: 2, label: "wooden chest", look: ("chest", (185, 135, 85), (110, 80, 50)), holds: (8, false)),
         // A frame of pegged planks over a straw pallet (D-122).
-        (name: "timber-bed", weight: 12000, bed: true, offers: "beds", worth: 3, label: "wooden bed", look: ("bed", (185, 135, 85), (215, 190, 120))),
+        (name: "timber-bed", hands: 2, weight: 12000, bed: true, offers: "beds", worth: 3, label: "wooden bed", look: ("bed", (185, 135, 85), (215, 190, 120))),
         (name: "wooden-bowl", weight: 250, worth: 1, look: ("bowl", (195, 150, 100), (150, 105, 65))),
         (name: "wooden-cup", weight: 150, worth: 1, look: ("cup", (195, 150, 100), (150, 105, 65))),
 
@@ -666,7 +667,7 @@
         // Leather cut away, cut again into thongs.
         (name: "leather-scraps", weight: 300, stacks: true, worth: 1, look: ("hide", (150, 100, 60), (110, 70, 40))),
         // A door, built of stone blocks in a room's doorway (D-168).
-        (name: "stone-door", weight: 20000, look: ("door", (180, 175, 165), (90, 90, 95)), label: "stone door"),
+        (name: "stone-door", hands: 2, weight: 20000, look: ("door", (180, 175, 165), (90, 90, 95)), label: "stone door"),
         // A wall, built of a stone block (D-172), finer to look at than rock
         // dug (D-333).
         (name: "stone-wall", weight: 40000, decor: 1, worth: 1, look: ("block", (150, 145, 140), (90, 90, 95)), label: "stone wall"),

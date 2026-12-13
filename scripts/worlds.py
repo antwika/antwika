@@ -471,7 +471,7 @@ def does(kind):
 # what it does; each recipe's number, workshop, makings and product.
 WORKSHOPS = content("workshops")
 WORKSHOP = {workshop["name"]: number for number, workshop in enumerate(WORKSHOPS)}
-KINDS = [(number, kind["name"], kind["weight"], kind.get("stacks", False), does(kind))
+KINDS = [(number, kind["name"], kind["weight"], kind.get("stacks", False), does(kind), kind.get("hands", 1))
          for number, kind in enumerate(content("kinds"))]
 KIND = {name: number for number, name, *_ in KINDS}
 assert len(KIND) == len(KINDS), "each kind named once"
@@ -1246,11 +1246,11 @@ def colony(scene=None, crowd=None):
     if not scene and 2 in numbers:
         mason = workshops[numbers.index(2)]
         entities.append(thing("supplies", mason, "stone-block", "workshop-2", 3, count=8))
-    def kind_entity(number, name, weight, stacks, does):
+    def kind_entity(number, name, weight, stacks, does, hands):
         more = f", {does}" if does else ""
         return (
             f'(id: "kind-{name}", components: {{"Kind": {{"number": Int({number}), "weight": Int({weight}), '
-            f'"stacks": Bool({str(stacks).lower()})}}{more}}})'
+            f'"stacks": Bool({str(stacks).lower()}), "hands": Int({hands})}}{more}}})'
         )
 
     entities += [kind_entity(*kind) for kind in KINDS[:OLDEST_KINDS]]

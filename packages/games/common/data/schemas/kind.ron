@@ -4,7 +4,10 @@
 // colony's is the gram); things of a kind that `stacks` merge into one
 // stack where they lie together (D-106). What a kind does besides is in
 // other components on the same entity. A Stack of a kind with no entity
-// weighs nothing and stacks.
-(name: "Kind", version: 1, fields: [
+// weighs nothing and stacks. The `hands` it takes to hold one: 2 for a
+// thing held in both hands, furniture, a cask, a log; 0 or 1 for one
+// (D-342).
+(name: "Kind", version: 2, fields: [
     (name: "number", kind: U32), (name: "weight", kind: U32), (name: "stacks", kind: Bool),
+    (name: "hands", kind: U32),
 ])

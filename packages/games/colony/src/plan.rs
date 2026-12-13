@@ -2131,11 +2131,20 @@ impl CpuKernel for Planner {
                 .filter_map(|&slot| place_of(slot))
                 .filter(|&at| building(at))
                 .count();
+            // And a cell (D-331): while a debtor owes past the limit and the
+            // colony has none, a room more than its grown dwarves (D-336).
+            let no_cell = entries(reading.polity)
+                .next()
+                .is_none_or(|(_, words)| Polity::read(words).cell == Entity::NONE);
+            let debtor = entries(reading.account).any(|(_, words)| {
+                let account = Account::read(words);
+                account.over > 0 && account.sentence == 0
+            });
             let short_of_rooms = rooms
                 .len()
                 .saturating_add(doors_begun)
                 .saturating_add(count(DOOR_MARK))
-                < grown;
+                < grown.saturating_add(usize::from(no_cell && debtor));
             let to_build = mint.filter(|_| broke).or_else(|| {
                 if short_of_rooms {
                     wanted_aloud(&missing, spare, &recipes, &aloud)
