@@ -44,6 +44,10 @@ pub(super) fn tests(module: &str, text: &str) -> Vec<SceneTest> {
     found
 }
 
+/// Past how many plays a test's are not all linked, but the first few.
+const MANY: u32 = 20;
+const FEW: u32 = 3;
+
 /// How many times each test played a scene, by `scenes.MODULE.NAME`,
 /// from the recordings' file names, `TEST.N.ron`.
 pub(super) fn plays(names: &[String]) -> BTreeMap<String, u32> {
@@ -85,7 +89,11 @@ impl Wiki {
                     .recordings
                     .as_ref()
                     .map_or(1, |known| known.get(&key).copied().unwrap_or(0));
-                let links: Vec<String> = (1..=plays)
+                // Of a test of many plays, the first few: each recipe's
+                // is watched from its recipe (D-376).
+                let more = plays.saturating_sub(MANY);
+                let shown = if more > 0 { FEW } else { plays };
+                let mut links: Vec<String> = (1..=shown)
                     .map(|play| {
                         let label = if play == 1 {
                             "watch".to_string()
@@ -95,6 +103,9 @@ impl Wiki {
                         format!(r#"<a href="../index.html#scene={key}.{play}">{label}</a>"#)
                     })
                     .collect();
+                if more > 0 {
+                    links.push(format!("and {} more", plays - FEW));
+                }
                 let links = if links.is_empty() {
                     r#"<span class="muted">plays no scene</span>"#.to_string()
                 } else {

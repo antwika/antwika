@@ -6,13 +6,13 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 127 (a passage walked most widened, a row at a time)", D-370.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r127/`
+- **Run:** "Iteration 130 (each recipe watched made; a thing asked for made first)", D-376.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r130/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 9 alive, 0 dead; 399 tiles, deepest level 12; 21 workshops; 9 rooms, 9 homes; 29 thefts.
-- **Over the run** (`trend.sh`): mean mood 936, lowest on average 824,
-  worst 405 at the 27,000th tick. Judge runs by this, not the score at
+- **Score at two hours:** 9 alive, 0 dead; 402 tiles, deepest level 20; 22 workshops; 8 rooms, 8 homes; 22 thefts.
+- **Over the run** (`trend.sh`): mean mood 957, lowest on average 847,
+  worst 456 at the 18,000th tick. Judge runs by this, not the score at
   two hours alone.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
@@ -23,6 +23,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 1. Caves: the plan knows none; exploring weighs only ore (D-368).
 2. Thefts: the idle steal (iteration 126).
 3. Doors built twice on a tile: guarded (D-369), cause not found.
+4. A crafter carrying one of a thing makes none for another who asks.
+
+- **Recipes' demonstrations** (D-376): `scenes::recipes` plays every
+  recipe in a scene of its own (a minute); a recipe never made shows
+  there first. A craft is worth the trader's offer or the most bid
+  aloud, the more; a kept thing asked for aloud is worth making.
 
 ## How the colony works, in brief
 

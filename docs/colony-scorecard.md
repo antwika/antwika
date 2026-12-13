@@ -4516,3 +4516,28 @@ Replays score line for line as iteration 127's.
 1. Caves: the plan knows none; exploring weighs only ore (D-368).
 2. Thefts: the idle steal.
 
+### Iteration 130: each recipe watched made; a thing asked for made first
+
+The owner asked for the recipes' test scenes to be played from the wiki.
+A scene test plays each of the 457 recipes in a scene of its own and the
+wiki links each recipe's row to its play (D-376). Its first run found 39
+recipes never made when asked for: the dwarf made what the trader paid
+more for at the same bench, and an instrument asked for was never worth
+making. A craft is now worth the most bid for it aloud if more, and a
+kept thing asked for is worth making, decor too.
+
+- **Score at two hours:** 9 alive, 0 dead; 402 tiles, deepest level 20
+  (12); 22 workshops (21); 8 rooms, 8 homes (9, 9); 22 thefts (29).
+- **Over the run:** mean mood 957, lowest on average 847, worst 456 at
+  the 18,000th tick (936, 824, 405): the best run yet.
+- **Run:** `r130` (990 seconds, beside the check).
+- **Check:** passed after a test for the widening that finds slivers
+  both sides, which a scene had reached by chance before.
+
+**Next:**
+
+1. Caves: the plan knows none; exploring weighs only ore (D-368).
+2. Thefts: the idle steal.
+3. A crafter carrying one of a thing makes none for another who asks
+   (the waterskin's demonstration sets its own down).
+

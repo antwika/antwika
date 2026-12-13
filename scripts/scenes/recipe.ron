@@ -1,0 +1,14 @@
+// A dwarf by a workshop, with the colony's whole catalogue: each recipe's
+// demonstration, the workshop its own, its makings in the store, the
+// dwarf of its trade, and the thing asked for (D-376).
+(
+    about: "A dwarf by a workshop, with the colony's whole catalogue: each recipe made in turn.",
+    map: [
+        "......",
+        "Wd....",
+        "......",
+    ],
+    dwarves: [(role: "miner")],
+    workshops: [0],
+    catalogue: "all",
+)
