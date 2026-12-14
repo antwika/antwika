@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use wasm_bindgen::prelude::*;
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{Key, NamedKey};
-use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys};
+use winit::platform::web::{EventLoopExtWebSys, WindowAttributesExtWebSys, WindowExtWebSys};
 use winit::window::{Window, WindowId};
 
 struct Gpu {
@@ -29,6 +29,33 @@ struct App {
     view: Option<View>,
     last: f64,
     pointer: Pointer,
+    touches: crate::touch::Touches,
+}
+
+thread_local! {
+    /// Presses and releases of the page's buttons, for the next frame.
+    static PRESSES: RefCell<Vec<(String, bool)>> = const { RefCell::new(Vec::new()) };
+    /// The buttons the page draws for a phone, as (key, label).
+    static PAD: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A button of the page's pad goes down, or up: as if `key` were pressed
+/// or released.
+#[wasm_bindgen]
+pub fn press(key: &str, down: bool) {
+    PRESSES.with(|presses| presses.borrow_mut().push((key.to_string(), down)));
+}
+
+/// The pad's buttons for the game being played, as key and label pairs,
+/// one after another.
+#[wasm_bindgen]
+pub fn pad() -> Vec<String> {
+    PAD.with(|pad| {
+        pad.borrow()
+            .iter()
+            .flat_map(|(key, label)| [key.clone(), label.clone()])
+            .collect()
+    })
 }
 
 fn now() -> f64 {
@@ -102,6 +129,8 @@ async fn play_scene(url: &str) -> Result<(), String> {
 
 /// Runs `session` in the page, drawn with `assets`.
 fn launch(session: antwika_shell::Session, assets: Assets) -> Result<(), String> {
+    let buttons = crate::touch::pad(&session.manifest().inputs);
+    PAD.with(|pad| *pad.borrow_mut() = buttons);
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
     event_loop.spawn_app(App {
         controls: Controls::new(session),
@@ -111,6 +140,7 @@ fn launch(session: antwika_shell::Session, assets: Assets) -> Result<(), String>
         view: None,
         last: now(),
         pointer: Pointer::default(),
+        touches: crate::touch::Touches::default(),
     });
     Ok(())
 }
@@ -161,9 +191,24 @@ async fn open(window: Arc<Window>) -> Result<Gpu, String> {
     })
 }
 
+/// The key a pad's button names.
+fn named(key: &str) -> KeyName {
+    match key {
+        "Space" => KeyName::Space,
+        "Escape" => KeyName::Escape,
+        "Home" => KeyName::Home,
+        "ArrowLeft" => KeyName::Left,
+        "ArrowRight" => KeyName::Right,
+        "ArrowUp" => KeyName::Up,
+        "ArrowDown" => KeyName::Down,
+        key => KeyName::Char(key.to_string()),
+    }
+}
+
 fn key_name(key: &Key) -> Option<KeyName> {
     Some(match key {
         Key::Named(NamedKey::Space) => KeyName::Space,
+        Key::Named(NamedKey::Escape) => KeyName::Escape,
         Key::Named(NamedKey::F5) => KeyName::F5,
         Key::Named(NamedKey::F9) => KeyName::F9,
         Key::Named(NamedKey::F10) => KeyName::F10,
@@ -178,6 +223,24 @@ fn key_name(key: &Key) -> Option<KeyName> {
 }
 
 impl App {
+    /// A position winit gives, in the screen's physical pixels, as a
+    /// pixel of the canvas drawn to, which may be sized in CSS pixels.
+    fn canvas_point(&self, position: winit::dpi::PhysicalPosition<f64>) -> (f32, f32) {
+        let (Some(window), Some(gpu)) = (
+            &self.window,
+            self.gpu.borrow().as_ref().map(|gpu| gpu.config.width),
+        ) else {
+            return (position.x as f32, position.y as f32);
+        };
+        let css = window.canvas().map_or(0, |canvas| canvas.client_width());
+        let scale = if css > 0 {
+            f64::from(gpu) / f64::from(css) / window.scale_factor()
+        } else {
+            1.0
+        };
+        ((position.x * scale) as f32, (position.y * scale) as f32)
+    }
+
     fn input(&mut self, input: Input) {
         let gpu = self.gpu.borrow();
         if let (Some(view), Some(gpu)) = (self.view.as_mut(), gpu.as_ref()) {
@@ -187,6 +250,14 @@ impl App {
     }
 
     fn frame(&mut self) {
+        for (key, down) in PRESSES.with(|presses| std::mem::take(&mut *presses.borrow_mut())) {
+            let name = named(&key);
+            self.input(if down {
+                Input::Key(name)
+            } else {
+                Input::KeyUp(name)
+            });
+        }
         let time = now();
         let elapsed = Duration::from_secs_f64(((time - self.last) / 1000.0).max(0.0));
         self.last = time;
@@ -296,7 +367,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let now = (position.x as f32, position.y as f32);
+                let now = self.canvas_point(position);
                 if let Some(input) = self.pointer.moved(now) {
                     self.input(input);
                 }
@@ -310,6 +381,18 @@ impl ApplicationHandler for App {
                     lines,
                     at: self.pointer.at(),
                 });
+            }
+            WindowEvent::Touch(touch) => {
+                let at = self.canvas_point(touch.location);
+                let input = match touch.phase {
+                    TouchPhase::Started => self.touches.start(touch.id, at),
+                    TouchPhase::Moved => self.touches.moved(touch.id, at),
+                    TouchPhase::Ended => self.touches.end(touch.id, false),
+                    TouchPhase::Cancelled => self.touches.end(touch.id, true),
+                };
+                if let Some(input) = input {
+                    self.input(input);
+                }
             }
             WindowEvent::RedrawRequested => self.frame(),
             _ => {}
