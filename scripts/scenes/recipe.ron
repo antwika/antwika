@@ -1,12 +1,18 @@
 // A dwarf by a workshop, with the colony's whole catalogue: each recipe's
-// demonstration, the workshop its own, its makings in the store, the
-// dwarf of its trade, and the thing asked for (D-376).
+// demonstration, the workshop its own, its makings on a stockpile a few
+// tiles east, the dwarf of its trade beside them, and the thing asked
+// for; walled round, with no rock in reach to mine before it (D-376,
+// D-378).
 (
     about: "A dwarf by a workshop, with the colony's whole catalogue: each recipe made in turn.",
     map: [
-        "......",
-        "Wd....",
-        "......",
+        "XXXXXXXXXXXXXX",
+        "X............X",
+        "X............X",
+        "X..W...d.....X",
+        "X............X",
+        "X............X",
+        "XXXXXXXXXXXXXX",
     ],
     dwarves: [(role: "miner")],
     workshops: [0],

@@ -443,9 +443,66 @@ pub(crate) fn handing(held: Option<u32>, ware: u32, pack: u32) -> (u32, u32, u32
     }
 }
 
+/// Whether there are fewer of `kind`, of what there is (`have`), than a
+/// thing asked for aloud takes, by `asked` (D-378).
+pub(crate) fn short_of(
+    kind: u32,
+    asked: &BTreeMap<(u32, u32), u32>,
+    have: &BTreeMap<u32, u32>,
+) -> bool {
+    asked
+        .iter()
+        .filter(|&(&(_, of), _)| of == kind)
+        .any(|(_, &need)| have.get(&kind).copied().unwrap_or(0) < need)
+}
+
+/// Whether a recipe at the workshop numbered `at`, taking `makings`,
+/// would leave its store, which holds `stored` of a kind, too few for a
+/// thing asked for aloud there, taking the most of each kind `asked` says
+/// by workshop and kind (D-378).
+pub(crate) fn spends_asked(
+    at: u32,
+    makings: &[(u32, u32)],
+    asked: &BTreeMap<(u32, u32), u32>,
+    stored: impl Fn(u32) -> u32,
+) -> bool {
+    // Only what the store holds is held back: of a kind it holds none
+    // of, what is made comes from elsewhere.
+    makings.iter().any(|&(kind, count)| {
+        asked.get(&(at, kind)).is_some_and(|&need| {
+            let held = stored(kind);
+            held > 0 && held < need.saturating_add(count)
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_thing_asked_for_is_short_of_what_it_takes_while_too_few_are_there() {
+        // D-378: six pegs asked for; with five there, short; with six, not;
+        // of what nothing asked for takes, never.
+        let asked = BTreeMap::from([((12, 9), 6)]);
+        assert!(short_of(9, &asked, &BTreeMap::from([(9, 5)])));
+        assert!(!short_of(9, &asked, &BTreeMap::from([(9, 6)])));
+        assert!(!short_of(8, &asked, &BTreeMap::new()));
+    }
+
+    #[test]
+    fn a_recipe_spends_what_a_thing_asked_for_takes_only_if_too_few_are_left() {
+        // D-378: two clear glass asked for at workshop 10: a bottle of one
+        // there spends them, with two in the store; with three, not; with
+        // none, it is made of glass from elsewhere; at another workshop, or
+        // of what nothing asked for takes, never.
+        let asked = BTreeMap::from([((10, 7), 2)]);
+        assert!(spends_asked(10, &[(7, 1)], &asked, |_| 2));
+        assert!(!spends_asked(10, &[(7, 1)], &asked, |_| 3));
+        assert!(!spends_asked(10, &[(7, 1)], &asked, |_| 0));
+        assert!(!spends_asked(11, &[(7, 1)], &asked, |_| 1));
+        assert!(!spends_asked(10, &[(8, 1)], &asked, |_| 1));
+    }
 
     #[test]
     fn the_first_few_are_those_sorting_would_put_first() {

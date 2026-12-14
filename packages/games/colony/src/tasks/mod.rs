@@ -299,6 +299,12 @@ pub(crate) struct Work {
     tool_recipes: Vec<(usize, Tool)>,
     worth_all: (BTreeSet<usize>, BTreeSet<u32>),
     alone: BTreeSet<usize>,
+    /// What the things asked for aloud take, at workshops built: made
+    /// into nothing else meanwhile (D-189, D-378).
+    /// What the things asked for aloud take, at workshops built: of each
+    /// kind, the most one of them takes at each workshop, by the
+    /// workshop's number (D-189, D-378).
+    aloud_at: BTreeMap<(u32, u32), u32>,
     held_for_work: BTreeMap<u32, u32>,
     calls: BTreeMap<u32, (u32, u32)>,
     logs_had: u32,
@@ -1767,6 +1773,25 @@ fn mind<'a>(
             .filter(|dwarf| dwarf.task == CRAFT)
             .map(|dwarf| dwarf.make)
             .collect();
+        // And those of them worked at already: work begun is seen through
+        // (D-378). Before, a harp asked for, 520 ticks in the making, was
+        // dropped when the asking lapsed, and its planks made a cask.
+        // Begun before last tick: a job taken up on last tick's reckoning,
+        // as the one before it was done, is weighed afresh.
+        let tick_now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let begun: BTreeSet<u32> = dwarves
+            .entries()
+            .filter(|&(slot, _)| {
+                reading
+                    .crafting
+                    .get(slot)
+                    .map(Crafting::read)
+                    .is_some_and(|job| job.progress > 0 && tick_now.wrapping_sub(job.began) > 1)
+            })
+            .map(|(_, words)| Mind::read(words))
+            .filter(|dwarf| dwarf.task == CRAFT)
+            .map(|dwarf| dwarf.make)
+            .collect();
         // The recipes as every dwarf weighs them alike, worked out once
         // (D-137): those making each kind; what each workshop's store holds
         // of each kind, and what lies about of each; and those worth their
@@ -1794,6 +1819,7 @@ fn mind<'a>(
             }
             in_use.hash(&mut hash);
             being_made.hash(&mut hash);
+            begun.hash(&mut hash);
             dwarf_slots.hash(&mut hash);
             for &slot in dwarf_slots {
                 living(slot).hash(&mut hash);
@@ -1918,20 +1944,33 @@ fn mind<'a>(
                 let kept_for = |at: usize| kept[at];
                 // What the things asked for aloud are made of, at a workshop
                 // built: a bar one of them takes is not minted (D-189).
-                let aloud_takes: BTreeSet<u32> = recipes
+                // With the most of each one of them takes at each workshop.
+                let mut aloud_at: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+                for (at, (kind, count)) in recipes
                     .iter()
                     .zip(&built)
                     .filter(|&(recipe, &built)| {
                         view().wanted_aloud.contains_key(&recipe.makes) && built
                     })
-                    .flat_map(|(recipe, _)| makings(recipe))
-                    .map(|(kind, _)| kind)
-                    .collect();
+                    .flat_map(|(recipe, _)| {
+                        makings(recipe)
+                            .into_iter()
+                            .map(|making| (recipe.at, making))
+                    })
+                {
+                    let most = aloud_at.entry((at, kind)).or_insert(0);
+                    *most = (*most).max(count);
+                }
+                let aloud_takes: BTreeSet<u32> = aloud_at.keys().map(|&(_, kind)| kind).collect();
                 let worth_alone = |at: usize| {
                     let recipe = &recipes[at];
                     // Not of a workshop built, or what the colony cannot come by.
                     if !built[at] {
                         return false;
+                    }
+                    // Kept for one who asked, or to sell, once begun (D-378).
+                    if recipe.keeps && begun.contains(&recipe.number) {
+                        return true;
                     }
                     // Coins, while the coffer holds fewer than the most (D-172), of
                     // what nothing asked for aloud takes (D-189).
@@ -1939,6 +1978,29 @@ fn mind<'a>(
                         && makings(recipe)
                             .iter()
                             .any(|(kind, _)| aloud_takes.contains(kind))
+                    {
+                        return false;
+                    }
+                    // Nor anything else not itself asked for, at the workshop
+                    // of a thing asked for, of what its store would then
+                    // hold too few of for that thing (D-378): before, a
+                    // glazier asked for smoky glass made bottles of the two
+                    // clear glass in its store while the black pigment was
+                    // being fetched. What such a thing takes is made all the
+                    // same, while there are too few of it.
+                    let in_its_store = |kind: u32| {
+                        workshops
+                            .get(&recipe.at)
+                            .map_or(0, |&(store, _)| stored_of(store, kind))
+                    };
+                    if !view().wanted_aloud.contains_key(&recipe.makes)
+                        && !choice::short_of(recipe.makes, &aloud_at, &have_there)
+                        && choice::spends_asked(
+                            recipe.at,
+                            &makings(recipe),
+                            &aloud_at,
+                            in_its_store,
+                        )
                     {
                         return false;
                     }
@@ -2187,6 +2249,7 @@ fn mind<'a>(
                     tool_recipes,
                     worth_all,
                     alone,
+                    aloud_at,
                     held_for_work,
                     calls,
                     logs_had,
@@ -2407,6 +2470,19 @@ fn mind<'a>(
                         links.inside(store).into_iter().map(move |item| (item, at))
                     })
                     .filter_map(|(item, at)| Some((item, at, catalogue.kind(item)?))),
+            )
+            // And what lies on a stockpile, of what a thing asked for is
+            // made of and its workshop's store holds too few (D-378):
+            // before, nothing set on a stockpile was ever taken off it.
+            .chain(
+                loose
+                    .iter()
+                    .filter(|&&(item, at, kind)| {
+                        piles.contains(&at)
+                            && asked_store(kind).is_some()
+                            && reading.owner.get(item).is_none()
+                    })
+                    .copied(),
             )
             .collect();
         // Stone blocks asked for by a place the plan marks to build at on
@@ -3531,7 +3607,29 @@ fn mind<'a>(
                 .map(|(kind, _)| kind)
                 .collect();
             // The recipes worth working, for any or for it, in order.
-            let useful: Vec<usize> = worth_all.0.union(&worth_mine.0).copied().collect();
+            // Not of what a store holds toward a thing asked for aloud, as
+            // above: else a dwarf's own want spent it (D-378).
+            let useful: Vec<usize> = worth_all
+                .0
+                .union(&worth_mine.0)
+                .copied()
+                .filter(|&at| {
+                    let recipe = &recipes[at];
+                    let in_its_store = |kind: u32| {
+                        workshops
+                            .get(&recipe.at)
+                            .map_or(0, |&(store, _)| stored_of(store, kind))
+                    };
+                    view.wanted_aloud.contains_key(&recipe.makes)
+                        || choice::short_of(recipe.makes, &work.aloud_at, have_there)
+                        || !choice::spends_asked(
+                            recipe.at,
+                            &makings(recipe),
+                            &work.aloud_at,
+                            in_its_store,
+                        )
+                })
+                .collect();
             let wanted = |kind: u32| worth_all.1.contains(&kind) || worth_mine.1.contains(&kind);
             // What it carries of its own that it has no use for now, to put
             // away (D-167): not its tool nor a tool of its trade, its purse, a

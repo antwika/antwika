@@ -121,6 +121,22 @@ fn pauses_and_steps() {
 }
 
 #[test]
+fn halts_once_at_the_tick_asked_then_plays_on() {
+    // D-378: a recorded scene pauses where its test stopped, even within
+    // one frame's ticks; toggled on, it plays past it.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    session.halt_at(Some(10));
+    assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 10);
+    assert!(session.paused());
+    assert!(session.status().contains("tick 10"));
+    assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 0);
+    assert_eq!(session.act(Action::TogglePause).unwrap(), "running");
+    assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 30);
+    assert!(!session.paused());
+}
+
+#[test]
 fn saves_loads_replays_and_swaps_plugins_and_the_engine() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path());

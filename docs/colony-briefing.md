@@ -6,13 +6,13 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 130 (each recipe watched made; a thing asked for made first)", D-376.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r130/`
+- **Run:** "Iteration 131 (recipes fetched from a stockpile, paused when made)", D-378.
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r131/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 9 alive, 0 dead; 402 tiles, deepest level 20; 22 workshops; 8 rooms, 8 homes; 22 thefts.
-- **Over the run** (`trend.sh`): mean mood 957, lowest on average 847,
-  worst 456 at the 18,000th tick. Judge runs by this, not the score at
+- **Score at two hours:** 8 alive, 0 dead; 507 tiles, deepest level 22; 20 workshops; 7 rooms, 7 homes; 21 thefts.
+- **Over the run** (`trend.sh`): mean mood 865, lowest on average 623,
+  worst -339 at the 144,000th tick (iteration 130: 957, 847). Judge runs by this, not the score at
   two hours alone.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
@@ -29,6 +29,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   recipe in a scene of its own (a minute); a recipe never made shows
   there first. A craft is worth the trader's offer or the most bid
   aloud, the more; a kept thing asked for aloud is worth making.
+  Makings on a stockpile are hauled to the workshop of a thing asked
+  for; what its store holds toward it is not spent on other recipes
+  there; a kept thing begun is finished (D-378).
 
 ## How the colony works, in brief
 

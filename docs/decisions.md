@@ -8700,6 +8700,44 @@ simulated.
   A camera following an entity looks at where it stands, as before for
   all but what follows.
 
+### D-378 Recipes watched fetched from a stockpile, paused when made; what is asked for kept for it
+
+- **Date:** 2026-12-14
+- **Decision:** In each recipe's demonstration (D-376) the makings lie
+  on a stockpile, a tile of it each kind, four tiles east of the
+  workshop's bay, the dwarf beside it; a thing worn or a bed goes in the
+  store, as on a stockpile it would be worn or slept in. The scene is
+  walled round and its plan active, so its one dwarf opens no way down
+  and has no rock to mine before it fetches. The web app pauses a
+  recorded scene at the tick its test stopped, the thing made
+  (`Session::halt_at`); the pause toggled, it plays on. Four changes to
+  the colony came of it:
+  - **Off a stockpile.** What lies on a stockpile, of what a thing asked
+    for aloud is made of and its workshop's store holds too few, is a
+    load to haul there. Before, nothing set on a stockpile was ever
+    taken off it.
+  - **Kept for what is asked.** At the workshop of a thing asked for,
+    nothing else is made, not itself asked for, of what the store holds
+    toward it while it would leave too few (`choice::spends_asked`),
+    but what that thing takes while there are too few of it
+    (`choice::short_of`); a dwarf's own wants likewise. Coins are minted
+    of nothing such a thing takes, as before (D-189).
+  - **Work begun is seen through.** A kept thing a dwarf worked at
+    since before last tick stays worth its work until it is done.
+- **Why:** The owner asked for more walking in the demonstrations,
+  from a stockpile a few tiles off to the workshop, and for a
+  demonstration to stop when its thing is made. With the makings on a
+  stockpile 439 of 457 recipes were never made: stockpiles were never
+  emptied, the lone dwarf mined first, a load brought in part was made
+  into something else (bottles of the clear glass for smoky glass, a
+  bust of the marble for a pillar), and a harp 520 ticks in the making
+  was dropped when its asking lapsed, after 600.
+- **Consequence:** `scenes::recipes::every_recipe_is_made_by_a_dwarf_of_its_trade`,
+  all 457 in two minutes; `choice::tests` for the two checks;
+  `shell::halts_once_at_the_tick_asked_then_plays_on`. A chest begun as
+  the colony's second for sale was done is finished, one more than
+  before (`chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned`).
+
 ## Open questions
 
 - **The license** (D-33).

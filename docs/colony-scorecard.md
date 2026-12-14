@@ -4541,3 +4541,30 @@ kept thing asked for is worth making, decor too.
 3. A crafter carrying one of a thing makes none for another who asks
    (the waterskin's demonstration sets its own down).
 
+### Iteration 131: recipes fetched from a stockpile, paused when made
+
+The owner asked for more walking in the recipes' demonstrations, the
+makings on a stockpile a few tiles from the workshop, and for a
+demonstration to stop when its thing is made (D-378). With the makings
+on a stockpile 439 of 457 recipes were never made; four changes to the
+colony later, all are: a stockpile emptied toward a thing asked for,
+the lone dwarf walled in under an active plan, what a store holds
+toward a thing asked for kept for it, and work begun seen through.
+
+- **Score at two hours:** 8 alive, 0 dead; 507 tiles, deepest level 22
+  (402, 20); 20 workshops (22); 7 rooms, 7 homes (8, 8); 21 thefts (22).
+- **Over the run:** mean mood 865, lowest on average 623, worst -339 at
+  the 144,000th tick (957, 847, 456): worse, nearly all one dwarf,
+  Brakk, a carpenter, low from the 126,000th to the 144,000th tick at
+  varied work; the cause not found.
+- **Run:** `r131` (771 seconds, beside the check).
+- **Check:** passed.
+
+**Next:**
+
+1. Brakk's low (r131, 126,000 to 144,000): load `t135000.snap` and look
+   whether the kept makings or work begun hold a carpenter from what it
+   needs.
+2. Caves: the plan knows none; exploring weighs only ore (D-368).
+3. Thefts: the idle steal.
+
