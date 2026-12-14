@@ -116,7 +116,12 @@ fn launch(session: antwika_shell::Session, assets: Assets) -> Result<(), String>
 }
 
 async fn open(window: Arc<Window>) -> Result<Gpu, String> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    // WebGPU only where the browser can hand out an adapter, WebGL 2
+    // otherwise: a phone may show `navigator.gpu` and give no adapter.
+    let instance = wgpu::util::new_instance_with_webgpu_detection(
+        wgpu::InstanceDescriptor::new_without_display_handle(),
+    )
+    .await;
     let surface = instance
         .create_surface(Arc::clone(&window))
         .map_err(|e| e.to_string())?;
