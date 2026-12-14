@@ -163,7 +163,8 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
     // A carpenter at its bench with planks and pegs enough for all it
     // makes of them. The colony makes wooden chests while fewer than two
     // lie about for sale: with two lying, none; with both owned, two more
-    // (D-259).
+    // (D-259), and the one begun as the second was done, seen through
+    // (D-378).
     let chests = |owner: Option<&str>| {
         let scene = chest_as("carpenter")
             .work_stack("planks", "timber-plank", 60, "workshop-12")
@@ -172,7 +173,7 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
             .chest_lying("chest-b", "timber-chest", (18, 13), owner);
         chest_count(&scene.play(3000), "timber-chest")
     };
-    assert_eq!((chests(None), chests(Some("dwarf-0"))), (2, 4));
+    assert_eq!((chests(None), chests(Some("dwarf-0"))), (2, 5));
 }
 
 #[test]

@@ -78,6 +78,9 @@ pub struct Session {
     paused: bool,
     speed: usize,
     backlog: Duration,
+    /// The tick to pause at, once, if any: where a recorded scene ended
+    /// (D-378).
+    halt: Option<u64>,
 }
 
 fn decoded(snapshot: &[u8]) -> Result<World, String> {
@@ -128,6 +131,7 @@ impl Session {
             paused: false,
             speed: NORMAL,
             backlog: Duration::ZERO,
+            halt: None,
         })
     }
 
@@ -169,6 +173,12 @@ impl Session {
         };
         self.engine.push_input(&event);
         self.log.push(event);
+    }
+
+    /// Pauses once the world reaches `tick`, if it is given: playing on
+    /// after needs only the pause toggled (D-378).
+    pub fn halt_at(&mut self, tick: Option<u64>) {
+        self.halt = tick;
     }
 
     /// Whether ticking is paused.
@@ -249,8 +259,15 @@ impl Session {
         if due == MAX_TICKS_PER_FRAME {
             self.backlog = Duration::ZERO;
         }
+        if let Some(halt) = self.halt {
+            let left = halt.saturating_sub(self.world.tick());
+            due = due.min(u32::try_from(left).unwrap_or(u32::MAX));
+        }
         if due > 0 {
             self.run(u64::from(due))?;
+        }
+        if self.halt.is_some_and(|halt| self.world.tick() >= halt) {
+            (self.paused, self.halt, self.backlog) = (true, None, Duration::ZERO);
         }
         Ok(due)
     }

@@ -1,10 +1,18 @@
 //! Each recipe of the catalogue made, in a scene of its own (D-376): the
-//! recipe's workshop, its makings in the workshop's store, a dwarf of its
-//! trade beside it, and the thing it makes asked for, heard by the dwarf.
+//! recipe's workshop, its makings on a stockpile a few tiles off, a dwarf
+//! of its trade beside it, and the thing it makes asked for, heard by the
+//! dwarf (D-378): it fetches them, then makes the thing.
 //! Recorded, each play is the recipe's demonstration, watched from the
 //! wiki's page of what it makes.
 
 use super::*;
+
+/// The stockpile's first tile, four east of the workshop's bay, which
+/// runs from 17 to 19 on the scene's row 14, the dwarf beside it.
+const PILE: (i32, i32) = (23, 14);
+
+/// A mark's kind for a tile of a stockpile (D-128).
+const PILE_MARK: u32 = 3;
 
 /// The catalogue's kinds' names, by number.
 fn kind_names() -> Vec<String> {
@@ -43,13 +51,32 @@ fn demonstration(base: &Scene, recipe: &[u32], names: &[String]) -> Scene {
     .filter(|&(_, count)| count > 0)
     .enumerate()
     {
-        scene = scene.work_stack(
-            &format!("making-{making}"),
-            &names[kind as usize],
-            count,
-            "workshop-0",
-        );
+        // A thing worn or slept in, in the workshop's store: on the
+        // stockpile it would be worn, or slept in where it lay.
+        let name = &names[kind as usize];
+        let line = base.line(&format!("kind-{name}"));
+        if line.contains(r#""Garb": {"#) || line.contains(r#""Bed": {"#) {
+            scene = scene.work_stack(&format!("making-{making}"), name, count, "workshop-0");
+            continue;
+        }
+        // Each kind on a tile of its own of a stockpile, four tiles east of
+        // the workshop's bay: the dwarf walks to fetch it (D-378).
+        let x = PILE.0 + i32::try_from(making).unwrap_or(0);
+        let y = PILE.1;
+        scene = scene.work_add(&format!(
+            r#"(id: "making-{making}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({kind}), "count": Int({count})}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ));
+        scene = scene.work_add(&format!(
+            r#"(id: "pile-{making}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int({PILE_MARK}), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+        ));
     }
+    // The plan active, so that a crafter opens no way down: with none,
+    // the one dwarf would, and mine before it fetched (D-378).
+    scene = Scene(scene.0.replacen(
+        r#"(id: "plan", components: {"Plan": {}}),"#,
+        r#"(id: "plan", components: {"Plan": {"active": Bool(true)}}),"#,
+        1,
+    ));
     // Its own waterskin set down in the store: one carrying a thing has
     // enough of it to make another.
     if names[makes as usize] == "waterskin" {
@@ -75,6 +102,9 @@ fn held(world: &World, kind: u32) -> u32 {
         .sum()
 }
 
+/// Long enough for the heaviest makings, fetched a load at a time.
+const MOST_TICKS: u64 = 3600;
+
 #[test]
 fn every_recipe_is_made_by_a_dwarf_of_its_trade() {
     // D-376: each recipe, but the ways apart and the mending, in a scene
@@ -93,7 +123,7 @@ fn every_recipe_is_made_by_a_dwarf_of_its_trade() {
         // The count at the start, read on the first look, so that the
         // demonstration is the scene's one recording.
         let before = std::cell::Cell::new(None);
-        let (_, made) = scene.play_until(1800, |world| {
+        let (_, made) = scene.play_until(MOST_TICKS, |world| {
             let now = held(world, makes);
             let start = before.get().unwrap_or(now);
             before.set(Some(start));

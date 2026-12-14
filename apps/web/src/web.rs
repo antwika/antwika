@@ -121,7 +121,9 @@ async fn play_scene(url: &str) -> Result<(), String> {
     if let Some(document) = web_sys::window().and_then(|window| window.document()) {
         document.set_title(&format!("{} (play {})", recording.test, recording.play));
     }
-    let session = recording.session(crate::data())?;
+    let mut session = recording.session(crate::data())?;
+    // Paused where the test stopped, its thing made (D-378).
+    session.halt_at(Some(recording.ticks));
     let files = recording.files(crate::data())?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &files)?;
     launch(session, assets)
