@@ -509,6 +509,28 @@ pub struct Field {
     /// alone if not (D-291).
     #[serde(default)]
     pub exact: bool,
+    /// The component the field is of, if not the row's (D-410).
+    #[serde(default)]
+    pub component: String,
+    /// Shown only while each of these components' fields is one of its
+    /// values: the component, the field, the values; read where the field
+    /// is read, through what `through` names if it says (D-410).
+    #[serde(default)]
+    pub when: Vec<(String, String, Vec<u32>)>,
+    /// Read not on the thing but on the entity its component's field
+    /// names: the component, the field; nothing if it names nothing
+    /// (D-410).
+    #[serde(default)]
+    pub through: Option<(String, String)>,
+    /// The value the number of an entity of a component, shown as that
+    /// entity's field instead: the component, its field with the number,
+    /// the field shown (D-410).
+    #[serde(default)]
+    pub via: Option<(String, String, String)>,
+    /// Words by value taken from how the things of this component are
+    /// named, if `values` lists none (D-410).
+    #[serde(default)]
+    pub named: String,
 }
 
 /// A line of an entity's own: `label`, then fields of `component`; of

@@ -592,7 +592,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         .collect();
     assert_eq!(lines[0], "Dorna");
     for line in [
-        "Task: mining",
+        "Task: mining rock",
         "  10 coins",
         "hand: steel pick",
         "worn: backpack",

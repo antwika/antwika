@@ -9479,6 +9479,25 @@ simulated.
   Snapshots before this do not load: Temper and Natures have a field
   more.
 
+### D-410 A task says what it is of
+
+- **Date:** 2026-12-16
+- **Decision:** A sheet's field may be read from another component than
+  its row's (`component`), only while fields say (`when`: a component,
+  a field and the values it must have, all of them), on the entity a
+  field names (`through`), by a number looked up among the entities of
+  a component (`via`: the component, its field with the number, the
+  field shown), and named as the things of a component are (`named`).
+  A field that shows nothing shows nothing after it. The colony's Task
+  line, under Now, says with them what a dwarf's task is of: the rock it
+  mines (or the floor, roof or stair it cuts), what it crafts, by its
+  recipe's product ("crafting plank"), the thing it hauls or stocks a
+  supply with ("hauling log"), and what it builds, read on the mark it
+  works ("building a bed", "building a forge", a workshop by its
+  number).
+- **Why:** The owner, following a dwarf, saw "crafting", "building" and
+  "hauling" and not what: the panel should say doing and what.
+
 ## Open questions
 
 - **The license** (D-33).
