@@ -19,6 +19,8 @@
 //! marks           the plan's marks, by kind and level
 //! heat [Z]        the colony's maps on level Z: its traffic, and each
 //!                 level's needs (D-245)
+//! spikes N        play N ticks timing each: how slow the slowest are, and
+//!                 what took the time in them
 //! save FILE       the world as a snapshot, and the session's own counts
 //!                 beside it in FILE.look
 //! load FILE       play on from a snapshot saved with `save`, under the code
@@ -2243,6 +2245,69 @@ fn main() {
                         "  {name:<28} {:>8.3}s {:>5.1}% {runs:>8} runs\n",
                         took.as_secs_f64(),
                         100.0 * took.as_secs_f64() / total.as_secs_f64().max(1e-9)
+                    ));
+                }
+                out
+            }
+            // Plays N ticks timing each, and says how far the slowest
+            // stand above the rest, and what took the time in them: the
+            // spikes a player feels as stutter.
+            "spikes" => {
+                type Spent = Vec<(String, std::time::Duration)>;
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(1800);
+                let mut each: Vec<(std::time::Duration, u64, Spent)> = Vec::new();
+                for _ in 0..ticks {
+                    let mut timings = Timings::default();
+                    let began = std::time::Instant::now();
+                    tick_timed(&mut world, &schedule, None, &mut timings).expect("the colony runs");
+                    let took = began.elapsed();
+                    tick += 1;
+                    let top = timings
+                        .ranked()
+                        .into_iter()
+                        .take(4)
+                        .map(|(name, spent, _)| (name.to_string(), spent))
+                        .collect();
+                    each.push((took, tick, top));
+                }
+                let mut sorted: Vec<std::time::Duration> = each.iter().map(|e| e.0).collect();
+                sorted.sort();
+                let at =
+                    |q: f64| sorted[((sorted.len() as f64 - 1.0) * q) as usize].as_secs_f64() * 1e3;
+                let mut out = format!(
+                    "{ticks} ticks: median {:.2}ms, p90 {:.2}ms, p99 {:.2}ms, max {:.2}ms\n",
+                    at(0.5),
+                    at(0.9),
+                    at(0.99),
+                    at(1.0)
+                );
+                // Which systems are in the slow ticks, and how often.
+                let mut by: BTreeMap<String, (u32, std::time::Duration)> = BTreeMap::new();
+                each.sort_by_key(|a| std::cmp::Reverse(a.0));
+                let slow = each.len().div_ceil(100).max(5);
+                for (_, _, top) in each.iter().take(slow) {
+                    if let Some((name, spent)) = top.first() {
+                        let entry = by.entry(name.clone()).or_default();
+                        entry.0 += 1;
+                        entry.1 += *spent;
+                    }
+                }
+                out.push_str(&format!("the slowest {slow}, by what took most in each:\n"));
+                for (name, (count, spent)) in &by {
+                    out.push_str(&format!(
+                        "  {name:<28} {count:>4} ticks, {:.2}ms each\n",
+                        spent.as_secs_f64() * 1e3 / f64::from(*count)
+                    ));
+                }
+                for (took, at, top) in each.iter().take(8) {
+                    let parts: Vec<String> = top
+                        .iter()
+                        .map(|(name, spent)| format!("{name} {:.1}", spent.as_secs_f64() * 1e3))
+                        .collect();
+                    out.push_str(&format!(
+                        "  tick {at}: {:.2}ms ({})\n",
+                        took.as_secs_f64() * 1e3,
+                        parts.join(", ")
                     ));
                 }
                 out

@@ -156,10 +156,13 @@ pub(crate) struct Level {
     grounds: Vec<(u8, bool)>,
     reached: BTreeSet<Spot>,
     reaching: Vec<bool>,
+    /// Each tile's whether it is floor no mark stands on, a way through
+    /// round what is built (D-411).
+    pub(crate) open: Vec<bool>,
 }
 
 impl Level {
-    fn index(&self, (x, y, _): Spot) -> Option<usize> {
+    pub(crate) fn index(&self, (x, y, _): Spot) -> Option<usize> {
         ((0..self.width).contains(&x) && (0..self.height).contains(&y))
             .then(|| usize::try_from(y.saturating_mul(self.width).saturating_add(x)).ok())
             .flatten()
@@ -345,7 +348,7 @@ impl Survey {
 
     /// Level `z` as layouts see it, worked out once a survey, for every
     /// pattern laid out on it (D-358).
-    fn level_kept(&self, z: i32) -> std::rc::Rc<Level> {
+    pub(crate) fn level_kept(&self, z: i32) -> std::rc::Rc<Level> {
         std::rc::Rc::clone(
             self.levels
                 .borrow_mut()
@@ -365,6 +368,10 @@ impl Survey {
             height: self.height,
             grounds: tiles.iter().map(|&at| self.ground(at)).collect(),
             reaching: tiles.iter().map(|at| reached.contains(at)).collect(),
+            open: tiles
+                .iter()
+                .map(|&at| self.floor(at) && !self.marked.contains(&at))
+                .collect(),
             reached,
         }
     }
@@ -617,6 +624,13 @@ impl Survey {
             let mut found = 0_u32;
             let z = anchor.2;
             if let std::collections::btree_map::Entry::Vacant(vacant) = fitting.entry(z) {
+                // On a level the colony reaches nothing of, nothing fits:
+                // no door's step nor bay is reached (D-411). Not drawn up,
+                // as there may be many, a stair of a cave on each.
+                if self.reached_kept(z).is_empty() {
+                    vacant.insert(Vec::new());
+                    continue;
+                }
                 let level = levels.entry(z).or_insert_with(|| self.level_kept(z));
                 vacant.insert(
                     self.nearest(anchor)
@@ -1604,13 +1618,19 @@ impl Survey {
                 .unwrap_or(REST);
         }
         let options = self.options();
+        // Each priced once (D-411): what an option is worth does not
+        // change its price.
+        let prices: Vec<Price> = options
+            .iter()
+            .map(|offer| self.price_of(&offer.step))
+            .collect();
         // While an option worth its price lacks only blocks, a block is
         // worth to it what it would gain for each it takes: what taking
         // a room apart gives back is worth that much (D-335).
         let short: u64 = options
             .iter()
-            .filter_map(|offer| {
-                let price = self.price_of(&offer.step);
+            .zip(&prices)
+            .filter_map(|(offer, &price)| {
                 let enough = Price {
                     blocks: price.blocks.min(self.spare),
                     ..price
@@ -1625,18 +1645,19 @@ impl Survey {
             })
             .max()
             .unwrap_or(0);
-        let options: Vec<Offer> = options
+        let priced: Vec<(Offer, Price)> = options
             .into_iter()
-            .map(|mut offer| {
+            .zip(prices)
+            .map(|(mut offer, price)| {
                 let back = match &offer.step {
                     Step::Marks(marks) => self.given_back(marks),
                     Step::Open(_) => 0,
                 };
                 offer.worth = offer.worth.max(u64::from(back).saturating_mul(short));
-                offer
+                (offer, price)
             })
+            .filter(|(offer, price)| self.affords(*price, offer.must))
             .collect();
-        let priced = self.priced(options);
         let must = priced
             .iter()
             .enumerate()
