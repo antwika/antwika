@@ -150,12 +150,13 @@ fn a_heart_shows_over_a_dwarf_beside_one_it_is_fond_of() {
 
 #[test]
 fn a_lonely_dwarf_talks_with_another() {
-    // Two dwarves side by side.
+    // Two dwarves side by side, watched long enough for a word between
+    // friends, said every third turn (D-408).
     let scene = Scene::new("minds-pair");
     let second = scene.slot("dwarf-1");
     let talked = |scene: &Scene| {
         let mut heard = false;
-        scene.minds_watch(60, |world| {
+        scene.minds_watch(150, |world| {
             heard |= values(world, "Heard")
                 .iter()
                 .any(|(_, heard)| heard[0] == second && heard[4] == CHAT_TOPIC);

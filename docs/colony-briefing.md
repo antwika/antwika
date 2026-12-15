@@ -22,6 +22,10 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   workshop** (D-406), and another workshop of a number all of whose are
   busy (D-407, `busy_share`; `workshops` in the viewer shows each one's
   ticks worked).
+- **Dwarves say what is news to those who hear it** (D-408), one thing at
+  a time, when the urge comes (D-409): `talk`, a new trait of the
+  Temper, scales the urge and the want of company; `talk` in the viewer
+  counts the bubbles.
 - **Needs run at a third of the pace** (D-401): `sweat_slow`, `burn_slow`,
   `wear_every`, `toil_every` 3 and `lonely_every` 12.
 - **Tuning is data** (D-390): every weight is a setting in

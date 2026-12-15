@@ -64,5 +64,5 @@
     // its strength, in hundredths of what its limbs say. Each also has a
     // knack and a fumble among the roles, a food it relishes and one it
     // loathes, and a pastime it loves best.
-    nature: (work: (100, 220), care: (250, 700), thrift: (6, 12), sloth: (600, 1000), strength: (80, 125)),
+    nature: (work: (100, 220), care: (250, 700), thrift: (6, 12), sloth: (600, 1000), strength: (80, 125), talk: (300, 1700)),
 )

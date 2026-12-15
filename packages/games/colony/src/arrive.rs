@@ -472,6 +472,8 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fil
                 most: 1000,
                 spoke: 0,
                 last: Entity::NONE,
+                bargain: Entity::NONE,
+                bargained: 0,
             }
             .to_words(),
         ),

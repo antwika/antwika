@@ -59,8 +59,13 @@
             "upset_food": 10, "upset_water": 3, "upset_every": 60,
             "ate_meal": 150, "ate_mushroom": -80, "drinking": 1, "woke_rested": 100,
             "found_gold": 10, "fed_by_another": 200, "hardship": -1, "loss": -1,
-            "distress": -1, "grief": -3, "chatted": 20, "warm_chat": 5,
-            "hearsay": 10, "worked_beside": 1, "fed_me": 400, "wronged": -150,
+            // A word from a friend, or gossip: what it lifts the hearer,
+            // what it warms it to the speaker, and the share of the
+            // speaker's feeling gossip moves it by, one in `hearsay`; three
+            // times what they were when friends talked every turn, as they
+            // now talk every third (D-408).
+            "distress": -1, "grief": -3, "chatted": 60, "warm_chat": 15,
+            "hearsay": 3, "worked_beside": 1, "fed_me": 400, "wronged": -150,
             "lash_every": 120, "unwinding": 2, "music": 1, "played_with": 2,
             // The food a dwarf relishes, and the food it loathes (D-162).
             "relished": 150, "loathed": -150,
@@ -200,13 +205,27 @@
         (name: "market", config: {"larder": 6, "restock": 600, "meal_price": 3, "scarcity": 2}),
         // What dwarves say: a friend beside it is talked with, and another in
         // earshot told where food or a coin lies. One spent cries for help.
-        // A dwarf may speak every `speak_every` ticks; its company runs
-        // down by one every `lonely_every`; talk, said or heard, gives
-        // `cheer` of company.
-        (name: "talk", config: {"speak_every": 30, "lonely_every": 12, "cheer": 80}),
+        // A dwarf says one thing at a time, each taking as long as it
+        // lingers (in the tuning), and only what one in earshot has not
+        // heard from it (D-408); the same offer or want again once
+        // `remind_every` ticks have passed, as long as those who heard it
+        // remember. Whether it speaks it weighs (D-409): the urge of what
+        // it would say, in thousandths (a cry for help, `urge_help`; an
+        // offer or a want, `urge_bargain`; news, `urge_tell`; a word with
+        // a friend, `urge_chat`), and `urge_silence` more for each tick it
+        // has been silent, less `hush_at_work` while it works, times how
+        // talkative it is, must come to `speak_at`. Its company runs down
+        // by one every `lonely_every`; talk, said or heard, gives `cheer`
+        // of company, three times what it gave when friends talked every
+        // turn, as they talk a third as often.
+        (name: "talk", config: {
+            "remind_every": 600, "lonely_every": 12, "cheer": 240,
+            "urge_help": 5000, "urge_bargain": 500, "urge_tell": 300, "urge_chat": 500,
+            "urge_silence": 1, "hush_at_work": 300, "speak_at": 600,
+        }),
         // What is said is heard by everyone within earshot that nothing
         // blocks, and remembered a while.
-        (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600, "keep": 6}),
+        (name: "hear", config: {"hearing": 10, "remember": 600, "keep": 6}),
         // With no stall to buy meals at, the cave grows more (D-139).
         // A try a run for each `try_odds` of the odds its crops have.
         (name: "sprout", config: {"every": 100, "try_odds": 40}),

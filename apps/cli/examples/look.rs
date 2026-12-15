@@ -640,8 +640,8 @@ fn dwarf(look: &Look, who: &str, slips: &Slips) -> String {
     ));
     if let Some(t) = look.get("Temper", d) {
         out.push_str(&format!(
-            "  temper: work {} care {} thrift {} sloth {}\n",
-            t[0], t[1], t[2], t[3]
+            "  temper: work {} care {} thrift {} sloth {} talk {}\n",
+            t[0], t[1], t[2], t[3], t[4]
         ));
     }
     let pct = |name: &str| look.get(name, d).map_or(0, |v| v[0] * 100 / v[1].max(1));
@@ -1852,6 +1852,22 @@ fn overlaps(look: &Look) -> String {
         .collect()
 }
 
+/// What is being said now, each a bubble on the screen: how many, by
+/// topic.
+fn talk(look: &Look) -> String {
+    const TOPICS: [&str; 7] = ["?", "tell", "help", "chat", "gossip", "offer", "want"];
+    let mut by: BTreeMap<u32, u32> = BTreeMap::new();
+    for (_, u) in look.column("Utterance") {
+        *by.entry(u[2]).or_default() += 1;
+    }
+    let total: u32 = by.values().sum();
+    let parts: Vec<String> = by
+        .into_iter()
+        .map(|(topic, n)| format!("{n} {}", TOPICS.get(topic as usize).unwrap_or(&"?")))
+        .collect();
+    format!("  {total} said now: {}\n", parts.join(", "))
+}
+
 /// The plan's marks (D-125, D-168, D-172), counted by kind and level.
 fn marks(look: &Look, args: &[&str]) -> String {
     const KINDS: [&str; 9] = [
@@ -2324,6 +2340,7 @@ fn main() {
                     "colony" => colony(&look),
                     "crimes" => crimes(&look),
                     "overlaps" => overlaps(&look),
+                    "talk" => talk(&look),
                     "score" => score(&look, deepest, founders, &mends, &slips, &stocks),
                     "raw" => raw(&look, args),
                     "find" => find(&look, &args.join(" ")),

@@ -350,7 +350,7 @@ pub(crate) struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 53] = [
+const MIND_SETTINGS: [&str; 54] = [
     "width",
     "height",
     "inertia",
@@ -386,6 +386,7 @@ const MIND_SETTINGS: [&str; 53] = [
     "even_care",
     "even_thrift",
     "even_sloth",
+    "even_talk",
     "rich_purses",
     "dear_most",
     "resale_share",

@@ -178,23 +178,23 @@ fn a_smith_pays_for_a_hammer_with_stone_the_mason_wants() {
         })
     });
     assert!(in_goods, "paid in goods");
-    let world = scene.play(600);
-    let root = |mut at: u32| {
-        while let Some(link) = value(&world, "Attached", at).filter(|link| link[2] != 0) {
+    // The moment they have swapped: the hammer the smith's, its stones
+    // the mason's; trades after may move the stones on.
+    let root = |world: &World, mut at: u32| {
+        while let Some(link) = value(world, "Attached", at).filter(|link| link[2] != 0) {
             at = link[0];
         }
         at
     };
-    assert_eq!(
-        root(scene.slot("hammer")),
+    let (smith, hammer, stones) = (
         scene.slot("dwarf-1"),
-        "the smith's"
+        scene.slot("hammer"),
+        scene.slot("stones"),
     );
-    assert_ne!(
-        root(scene.slot("stones")),
-        scene.slot("dwarf-1"),
-        "its stones the mason's"
-    );
+    let (world, swapped) = scene.play_until(1800, |world| {
+        root(world, hammer) == smith && root(world, stones) != smith
+    });
+    assert!(swapped, "the hammer the smith's, its stones the mason's");
     let (mason, smith) = (
         coins_in(&world, scene.slot("backpack-0")),
         coins_in(&world, scene.slot("backpack-1")),
@@ -211,9 +211,15 @@ fn a_dwarf_never_offers_what_another_owns() {
             kind_number("bronze-hammer")
         )
     };
+    // Offered at some tick of the first sixty: once said at once, as one
+    // that never spoke has long been silent (D-409), it may be sold by then.
     let offer = |scene: &Scene| {
-        let world = scene.play(60);
-        value(&world, "Barter", scene.slot("dwarf-0")).unwrap()[0] == scene.slot("hammer")
+        let (dwarf, hammer) = (scene.slot("dwarf-0"), scene.slot("hammer"));
+        scene
+            .play_until(60, |world| {
+                value(world, "Barter", dwarf).unwrap()[0] == hammer
+            })
+            .1
     };
     // A: owned by none, it offers it.
     assert!(offer(&Scene::new("barter").work_add(&hammer(""))));

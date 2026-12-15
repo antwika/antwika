@@ -70,6 +70,30 @@ pub fn run_system_in(
     run_at(lineage, 0, system, reads, writes, slots, config)
 }
 
+/// Runs a system as [`run_system`] does, on tick `tick`.
+///
+/// # Errors
+///
+/// The kernel's error.
+pub fn run_system_at(
+    tick: u64,
+    system: &dyn System,
+    reads: &[SparseSet],
+    writes: &mut [SparseSet],
+    slots: u32,
+    config: &BTreeMap<String, i64>,
+) -> Result<Vec<Command>, KernelError> {
+    run_at(
+        Lineage::new().get(),
+        tick,
+        system,
+        reads,
+        writes,
+        slots,
+        config,
+    )
+}
+
 /// Runs a system as [`run_system_in`] does, on tick `tick`.
 fn run_at(
     lineage: u64,

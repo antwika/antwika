@@ -90,6 +90,10 @@
     // The temper of a dwarf that has none of its own (D-81): work 150,
     // care 400, a coin 6, tiredness weighing seven tenths.
     "even_work": 150, "even_care": 400, "even_thrift": 6, "even_sloth": 700,
+    "even_talk": 1000,
+    // The ticks an utterance lingers, to be seen: as long as it takes to
+    // say, a mouth saying nothing else till then (D-409).
+    "linger": 60,
     // A mood drifts back toward nothing a tick by a `mood_fade`th of
     // itself and, every `ebb_every`th tick, by one more, so that even a
     // slight one fades.
