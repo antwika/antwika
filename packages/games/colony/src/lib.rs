@@ -1359,7 +1359,11 @@ mod tests {
     }
 
     #[test]
-    fn gossip_moves_a_dwarf_a_tenth_of_the_way_the_speaker_feels_unless_it_thinks_ill_of_it() {
+    fn gossip_moves_a_dwarf_part_of_the_way_the_speaker_feels_unless_it_thinks_ill_of_it() {
+        // One `hearsay`th of the way (D-408: a third, friends talking
+        // every third turn).
+        let hearsay =
+            i32::try_from(crate::tuning::given::setting("feel", "hearsay").unwrap()).unwrap();
         let (_, _, believed) = feel(&[said(GOSSIP, 500)], &[feels(0)]);
         let (_, _, doubted) = feel(&[said(GOSSIP, 500)], &[feels(-1)]);
         let about = |regards: Vec<Regard>| {
@@ -1368,7 +1372,10 @@ mod tests {
                 .map(|regard| (regard.whom.slot, regard.warmth))
                 .collect::<Vec<_>>()
         };
-        assert_eq!((about(believed), about(doubted)), (vec![(2, 50)], vec![]));
+        assert_eq!(
+            (about(believed), about(doubted)),
+            (vec![(2, 500 / hearsay)], vec![])
+        );
     }
 
     /// Dwarf 0 at (1, 1) holds mushroom 6 in hand 5; dwarf 1 lies spent

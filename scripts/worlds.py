@@ -314,7 +314,8 @@ def ants():
 # a small map drawn from the cavern's corner into solid rock, in the
 # colony's letters, with what it says of its dwarves, in reading order:
 # `needs`, thirst, hunger and tiredness as the colony's dwarves have
-# them; `temper`, work, care, thrift and sloth; `coins` in its purse,
+# them; `temper`, work, care, thrift, sloth and, if it says, how
+# talkative (D-409), else as an even dwarf; `coins` in its purse,
 # none for no stack; its `pick`, of the catalogue's kinds; and the water
 # in its `skin`. `meals` the stall's larder holds, `takings` the coins
 # in its till, none unless it says, `below`, whether a
@@ -1046,7 +1047,8 @@ def colony(scene=None, crowd=None):
     dwarves = [(18, 15), (19, 15), (20, 15), (21, 15), (22, 15)]
     needs = [(300, 200, 900), (800, 1100, 200), (100, 600, 1500), (1000, 400, 600), (500, 1300, 1800)]
     # Each dwarf's temper (D-82): diligent, kind, thrifty, lazy, even.
-    tempers = [(220, 300, 6, 600), (140, 700, 6, 700), (170, 250, 12, 700), (100, 400, 6, 1000), (150, 400, 6, 700)]
+    # Work, care, thrift, sloth, and how talkative (D-409).
+    tempers = [(220, 300, 6, 600, 1300), (140, 700, 6, 700, 600), (170, 250, 12, 700, 900), (100, 400, 6, 1000, 400), (150, 400, 6, 700, 1100)]
     pool = [(16, 12), (17, 12), (16, 13), (17, 13)]
     beds = [(23, 12), (23, 14), (23, 16)]
     mushrooms = [(17, 17), (19, 17), (21, 17)]
@@ -1266,7 +1268,7 @@ def colony(scene=None, crowd=None):
             f'"Rest": {{"amount": Int({most_rest - r}), "most": Int({most_rest})}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Leisure": {{"amount": Int({LEISURE[i % 5]}), "most": Int(6000)}}, '
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
-            f'"sloth": Int({tempers[i][3]})}}, {nature_component(natures[i])}"Mood": {{}}, '
+            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Mood": {{}}, '
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
             f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'

@@ -5209,3 +5209,33 @@ run 895/884/908 (791/922/817), lowest on average 772/634/712
 D-407 to build a second workshop, and if not whether `busy_share` should
 be lower.
 
+### Iteration 163: dwarves say what is news
+
+The owner found every dwarf talking all the time, the bubbles noise. A
+dwarf now says its offer, want, news or cry only to one in earshot that
+has not heard it from it (D-408), the same bargain again after 600
+ticks, and talks with a friend every third turn, each word worth three
+times as much. Bubbles up at once: 0.4 to 3.4 on average (5.7 and 13.2
+before). Whole runs `su1` to `su3`: none dead, the mood over the run
+889/896/869 (895/884/908); thinning the talk without making friends'
+words worth more first gave 696/628/853.
+
+**Next:** as iteration 162's; whether the deals struck later (the swap
+test's from 600 ticks to 1,800) matter to the colony's trade (82/147/143
+traded at two hours, 156/184/117 before).
+
+### Iteration 164: one thing at a time, when the urge comes
+
+The owner: one mouth says one thing, an utterance takes time, and no
+being talks every time it can; with a new trait for how talkative a
+dwarf is. An utterance now takes its linger to say (60 ticks), and a
+dwarf speaks when the urge of what it would say and of its silence,
+times its talkativeness (300 to 1,700 thousandths of an even dwarf's),
+less a hush at work, reaches `speak_at` (D-409); a quiet dwarf misses
+company the slower. Whole runs `sw1` to `sw3`: none dead, the mood over
+the run 884/939/890 (895/884/908); bubbles up 0.7 to 1.8. Without the
+slower loneliness: 830/701/869.
+
+**Next:** as iteration 163's; trade at two hours 103/94/190
+(156/184/117 before D-408).
+

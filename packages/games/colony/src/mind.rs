@@ -4,8 +4,8 @@
 use crate::components::Temper;
 
 /// The temper of a dwarf that has none of its own (D-81), as `setting`
-/// gives it: its `even_work`, `even_care`, `even_thrift` and
-/// `even_sloth`; `UNTUNED` if one is missing (D-390).
+/// gives it: its `even_work`, `even_care`, `even_thrift`, `even_sloth`
+/// and `even_talk` (D-409); `UNTUNED` if one is missing (D-390).
 pub(crate) fn even(setting: impl Fn(&str) -> Option<i64>) -> Result<Temper, u32> {
     let get = |key: &str| {
         setting(key)
@@ -17,6 +17,7 @@ pub(crate) fn even(setting: impl Fn(&str) -> Option<i64>) -> Result<Temper, u32>
         care: get("even_care")?,
         thrift: get("even_thrift")?,
         sloth: get("even_sloth")?,
+        talk: get("even_talk")?,
     })
 }
 

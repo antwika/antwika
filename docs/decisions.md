@@ -9390,6 +9390,95 @@ simulated.
   the anvil) and the plan's
   `a_workshop_follows_the_dwarves_down_and_the_old_one_is_taken_apart`.
 
+### D-408 Dwarves say what is news to those who hear it
+
+- **Date:** 2026-12-15
+- **Decision:** A dwarf says its offer, its want, its news of a thing
+  lying loose, or its cry for help only if one in earshot does not
+  remember hearing that from it (a Heard of the same speaker, topic and
+  thing); news, too, only to one that does not remember the thing
+  itself, seen or told of. The same offer or want it says again once
+  `remind_every` ticks (600, as long as those who heard it remember) have
+  passed, kept on its Chatter (`bargain`, `bargained`). Spent, with
+  nobody in earshot, it still cries: hearing reaches farther than
+  earshot. Talking with a friend beside it, it speaks every `chat_every`
+  turns (3), not every turn (D-409 replaces this, and the pace of turns,
+  with an utterance's length and an urge), and what a word from a friend gives three
+  times what it gave: `cheer` 240 of company, `chatted` 60 and
+  `warm_chat` 15 of feeling and warmth, and gossip moves the hearer a
+  third of the way, `hearsay` 3; so that friends fare as they did.
+- **Why:** The owner: every dwarf talked, called out, asked and offered
+  all the time, and the bubbles were noise; the visual feedback should be
+  useful. A dwarf could speak every two seconds and a bubble lingers
+  four, and it said its offer, its want or its news again to those who
+  had just heard it: from a snapshot at an hour, 13 bubbles were up on
+  average among ten dwarves, most of them news, wants and offers.
+- **Consequence:** Bubbles up at once, sampled every 90 ticks over 3,600:
+  0.4 to 3.4 on average in whole runs on seeds 1 and 2 at an hour and at
+  three, where 5.7 and 13.2 were up on seed 1 before. Whole runs `su1` to
+  `su3`: none dead; the mood over the run 889/896/869 (895/884/908
+  before). With only the talk itself thinned, before friends' words were
+  made worth three times as much, the mood fell to 696/628/853: a word
+  from a friend lifts the hearer, warms it, and fills its company.
+  `talk::tests::a_dwarf_tells_none_what_it_heard_from_it_or_knows_already`,
+  `a_dwarf_says_its_offer_to_one_that_has_not_heard_it_once_every_so_often`;
+  the test kit gains `run_system_at`, to run a system at a tick. A deal
+  is struck later, its offer said once: the swap test watches 1,800 ticks
+  where it watched 600; the lonely dwarf's word with its friend, 150
+  where 60; the stone pick asked for aloud is made sooner, and the test
+  waits for it rather than counting at the end. The viewer's `talk`
+  counts the bubbles up, by topic.
+
+### D-409 One thing at a time, said when the urge to say it comes
+
+- **Date:** 2026-12-15
+- **Decision:** An utterance takes as long to say as it lingers to be
+  seen (`linger`, 60 ticks, now in the tuning, as `hear` and `talk` both
+  read it): till then the mouth says nothing else, so no dwarf has two
+  bubbles up at once. Whether it says what it could, it weighs: the urge
+  of what it is, in thousandths (a cry for help `urge_help` 5000, an
+  offer or a want `urge_bargain` 500, news `urge_tell` 300, a word with a
+  friend `urge_chat` 500), `urge_silence` (1) more for each tick it has
+  been silent, less `hush_at_work` (300) while it works at anything but
+  talking, times how talkative it is, must come to `speak_at` (600). How
+  talkative is a new trait of a dwarf's Temper, `talk`, in thousandths
+  of an even dwarf's, drawn for newcomers from 300 to 1,700
+  (`data/creatures/dwarf.ron`), the founders' set in `worlds.py`
+  (1,300, 600, 900, 400, 1,100), a scene's dwarf even (1,000), and shown
+  on its sheet as quiet, sociable or chatty. An even dwarf idle says news
+  after 300 ticks of silence, a bargain after 100, and beside a friend
+  speaks about every 100 ticks; at work, 300 ticks later; a quiet one
+  (300) waits more than five times as long; a chatty one (1,700) speaks
+  as soon as its last word is said. A dwarf that has never spoken has
+  been silent long (`spoke` none; one speaking at the first tick notes
+  it as the next). The fixed `speak_every` and `chat_every` go, and so
+  does saying a bargain only every other turn: the same bargain waits
+  `remind_every`, which lets news through. And as talkative as a dwarf
+  is, it misses company: its company runs down every `lonely_every`
+  ticks times an even dwarf's talk over its own, a quiet one the slower.
+- **Why:** The owner: one mouth cannot say two things at once, and
+  utterances take time; a dwarf should not talk every time it can, as no
+  real being does; with a new trait for how talkative it is. Before, a
+  dwarf spoke whenever its turn came and it had anything new, every two
+  seconds, a bubble lingering four, so one dwarf could have two up.
+- **Consequence:** Whole runs `sw1` to `sw3`: none dead; the mood over
+  the run 884/939/890 (895/884/908 before D-408); bubbles up at once
+  0.7 to 1.8 on average. Before company ran down by talkativeness, the
+  mood fell to 830/701/869, a quiet dwarf talking a fifth as often
+  beside its friends while missing them as much, and an architect alone
+  on level 16 down to -863. Trade slows: 103/94/190 traded at two hours.
+  `talk::tests::a_dwarf_says_one_thing_at_a_time_and_notes_when`,
+  `a_quiet_dwarf_misses_company_the_slower`,
+  `a_dwarf_speaks_when_its_urge_outweighs_its_silence_as_talkative_as_it_is`
+  (an even dwarf, a quiet one, one at work). Scenes start their dwarves
+  long silent, so that what they have to say is said at once: deals in
+  them come sooner, and two tests look for the moment it happens rather
+  than at their end (`a_dwarf_never_offers_what_another_owns`, the swap);
+  `stone_for_the_blocks_a_mark_waits_on_is_hauled_first` silences its
+  dwarves, who at once asked aloud for what its plank is hauled for.
+  Snapshots before this do not load: Temper and Natures have a field
+  more.
+
 ## Open questions
 
 - **The license** (D-33).

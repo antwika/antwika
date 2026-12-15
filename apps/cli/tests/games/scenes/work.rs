@@ -822,7 +822,9 @@ fn stone_for_a_pick_asked_for_aloud_is_hauled_to_the_bench_that_makes_it() {
             r#"(id: "stones", at: (15, 11), components: {{"Stack": {{"kind": Int({}), "count": Int(2)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
             kind_number("stone")
         ));
-    assert_eq!(work_count(&scene.play(1500), "stone-pick").0, 1);
+    // Made, whenever it is: once made, the dwarf takes it up.
+    let (_, made) = scene.play_until(1500, |world| work_count(world, "stone-pick").0 == 1);
+    assert!(made);
 }
 
 #[test]
@@ -2086,7 +2088,12 @@ fn stone_for_the_blocks_a_mark_waits_on_is_hauled_first() {
             kind_number(kind)
         )
     };
+    // Neither dwarf talks, so nothing is asked for aloud that a plank
+    // goes into (D-409): talking, each asks at once for what its worn pick
+    // wants, and that plank is hauled to its bench (D-254).
     let scene = Scene::new("pick-want")
+        .with("dwarf-0", "Temper", "talk", "Int(0)")
+        .with("dwarf-1", "Temper", "talk", "Int(0)")
         .with("workshop-1", "Workshop", "number", "Int(2)")
         .work_add(&loose("stones", "stone", (20, 13)))
         .work_add(&loose("plank", "timber-plank", (18, 11)))

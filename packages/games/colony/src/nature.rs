@@ -65,6 +65,9 @@ pub(crate) fn draw(
         care: within(bounds.care_least, bounds.care_most, roll(1)),
         thrift: within(bounds.thrift_least, bounds.thrift_most, roll(2)),
         sloth: within(bounds.sloth_least, bounds.sloth_most, roll(3)),
+        // How talkative, by a roll of its own after the others, so that
+        // they draw as they did (D-409).
+        talk: within(bounds.talk_least, bounds.talk_most, roll(10)),
     };
     let (knack, fumble) = talents(choices, comes, &|salt| roll(salt.saturating_add(4)));
     let fare = one_of(&choices.foods, roll(6));
@@ -177,6 +180,8 @@ mod tests {
             sloth_most: 1000,
             strength_least: 80,
             strength_most: 125,
+            talk_least: 300,
+            talk_most: 1700,
         }
     }
 

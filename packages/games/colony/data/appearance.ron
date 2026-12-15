@@ -739,6 +739,7 @@
                 (label: "Care", component: "Temper", fields: [(field: "care", bands: [(600, "kind-hearted"), (400, "caring"), (0, "aloof")])]),
                 (label: "Coin", component: "Temper", fields: [(field: "thrift", bands: [(10, "thrifty"), (8, "careful"), (0, "free-handed")])]),
                 (label: "Ease", component: "Temper", fields: [(field: "sloth", bands: [(900, "lazy"), (750, "easygoing"), (0, "hardy")])]),
+                (label: "Talk", component: "Temper", fields: [(field: "talk", bands: [(1300, "chatty"), (700, "sociable"), (0, "quiet")])]),
                 (label: "Build", component: "Nature", fields: [(field: "strength", bands: [(115, "strong"), (95, "sturdy"), (0, "slight")])]),
                 (label: "Good at", component: "Nature", fields: [(field: "knack", values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper"])]),
                 (label: "Poor at", component: "Nature", fields: [(field: "fumble", values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper"])]),
