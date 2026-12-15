@@ -80,6 +80,7 @@ antwika_abi::writes! {
     /// The components `plan` writes, and those it spawns with.
     pub struct PlanWrites {
         plan: crate::Plan,
+        draft: crate::Draft,
     }
     spawns {
         mark: crate::Mark,
@@ -659,7 +660,7 @@ impl Survey {
     /// the rock on it marked to dig, the walls built on it to take apart,
     /// what is not marked so yet (D-385). None while it can walk to one,
     /// when its level has none, or all its way is marked.
-    fn way_out(&self, from: Spot) -> Option<Vec<(u32, u32, Spot)>> {
+    pub(crate) fn way_out(&self, from: Spot) -> Option<Vec<(u32, u32, Spot)>> {
         let z = from.2;
         let water = &self.places.water;
         let outs: BTreeSet<Spot> = water
@@ -1890,6 +1891,203 @@ impl Survey {
     }
 }
 
+/// A draft's marks as the plan spawns them: each a Draft of `set`.
+fn drafts_of(set: u32, marks: &[(u32, u32, Spot)]) -> Vec<PluginCommand> {
+    marks
+        .iter()
+        .enumerate()
+        .map(|(index, &(kind, what, (x, y, z)))| {
+            PluginCommand::Spawn(vec![(
+                PlanWrites::draft,
+                Draft {
+                    set,
+                    index: u32::try_from(index).unwrap_or(u32::MAX),
+                    kind,
+                    what,
+                    x,
+                    y,
+                    z,
+                }
+                .to_words(),
+            )])
+        })
+        .collect()
+}
+
+/// Marks as the plan sets them down.
+fn marks_of(marks: Vec<(u32, u32, Spot)>) -> impl Iterator<Item = PluginCommand> {
+    marks.into_iter().map(|(kind, what, (x, y, z))| {
+        PluginCommand::Spawn(vec![
+            (PlanWrites::mark, Mark { kind, what }.to_words()),
+            (PlanWrites::tile, Tile { x, y, z }.to_words()),
+            (
+                PlanWrites::position,
+                Position {
+                    z,
+                    ..Position::at(x, y)
+                }
+                .to_words(),
+            ),
+        ])
+    })
+}
+
+/// A tick of the architect's sweep of its options (D-412): a spell of
+/// drafting done, the step its last whole sweep chose set down, if it
+/// still may be, its marks where none stands since nor anything solid,
+/// rock still where it digs; then a piece of its options weighed against
+/// the best so far, as [`Survey::weighed`] weighs them all: a must-have
+/// first, the cheapest, else the most worth for its work; and its sweep
+/// ended, the best of it chosen; a spell done, it waits for that, and
+/// drafted nothing if nothing is worth its price. A dwarf shut in is let
+/// out at once, as before all else (D-385). It wants drafting while it
+/// has a step chosen.
+fn sweep(
+    plan: &mut Plan,
+    survey: &Survey,
+    drafted: &[(u32, Draft)],
+    done: bool,
+    generations: &[u32],
+) -> Vec<PluginCommand> {
+    let mut commands = Vec::new();
+    let of_set = |set: u32| {
+        let mut marks: Vec<&(u32, Draft)> = drafted
+            .iter()
+            .filter(|(_, draft)| draft.set == set)
+            .collect();
+        marks.sort_by_key(|(_, draft)| draft.index);
+        marks
+    };
+    let rub_out = |set: u32| -> Vec<PluginCommand> {
+        of_set(set)
+            .into_iter()
+            .map(|&(slot, _)| PluginCommand::Despawn(entity(generations, slot)))
+            .collect()
+    };
+    let shut = survey.stood.iter().find_map(|&at| survey.way_out(at));
+    let mut restart = false;
+    if done {
+        if let Some(marks) = shut.clone() {
+            commands.extend(marks_of(marks));
+            plan.progress = 0;
+            restart = true;
+        } else if plan.chosen == 2 {
+            (plan.open, plan.toward) = (true, plan.chosen_z);
+            plan.progress = 0;
+            restart = true;
+        } else if plan.chosen == 1 {
+            let marks: Vec<(u32, u32, Spot)> = of_set(1)
+                .into_iter()
+                .map(|(_, draft)| (draft.kind, draft.what, (draft.x, draft.y, draft.z)))
+                .collect();
+            let still = marks.iter().all(|&(kind, _, at)| {
+                !survey.marked.contains(&at)
+                    && !survey.solid.contains(&at)
+                    && (kind != DIG_MARK || survey.rock.contains(&at))
+            });
+            commands.extend(rub_out(1));
+            if still {
+                commands.extend(marks_of(marks));
+                plan.progress = 0;
+                restart = true;
+            }
+        }
+        // Nothing chosen yet, it waits for the sweep it is at to end.
+        plan.chosen = 0;
+    }
+    if restart {
+        // What it weighed is of the colony before these marks.
+        commands.extend(rub_out(0));
+        (plan.kind, plan.part) = (0, 0);
+        plan.order = 0;
+        plan.short = 0;
+        plan.best = 0;
+        plan.wants = false;
+        return commands;
+    }
+    // A piece of the sweep.
+    if plan.kind >= Survey::kinds() {
+        (plan.kind, plan.part) = (0, 0);
+    }
+    let mut short = u64::from(plan.short);
+    let options = survey.piece(plan.kind, plan.part, &mut short);
+    plan.short = u32::try_from(short).unwrap_or(u32::MAX);
+    let mut found: Option<Step> = None;
+    for (offer, price) in options {
+        let order = plan.order;
+        plan.order = plan.order.saturating_add(1);
+        let work = u32::try_from(price.work).unwrap_or(u32::MAX);
+        let gain = u32::try_from(
+            offer
+                .worth
+                .saturating_sub(price.work)
+                .saturating_mul(1000)
+                .checked_div(price.work.max(1))
+                .unwrap_or(0),
+        )
+        .unwrap_or(u32::MAX);
+        let better = if offer.must {
+            plan.best != 1 || (work, order) < (plan.best_work, plan.best_order)
+        } else {
+            offer.worth > price.work
+                && (plan.best == 0 || (plan.best == 2 && gain > plan.best_gain))
+        };
+        if better {
+            plan.best = if offer.must { 1 } else { 2 };
+            (plan.best_work, plan.best_gain, plan.best_order) = (work, gain, order);
+            (plan.best_open, plan.best_z) = match offer.step {
+                Step::Open(z) => (true, z),
+                Step::Marks(_) => (false, 0),
+            };
+            found = Some(offer.step);
+        }
+    }
+    plan.part = plan.part.saturating_add(1);
+    if plan.part >= survey.parts(plan.kind) {
+        plan.kind = plan.kind.saturating_add(1);
+        plan.part = 0;
+    }
+    let ended = plan.kind >= Survey::kinds();
+    // The best of the sweep so far drawn, of the whole sweep once it
+    // ends, set 1, in place of the step chosen before.
+    if found.is_some() {
+        commands.extend(rub_out(0));
+    }
+    if let Some(Step::Marks(marks)) = &found {
+        commands.extend(drafts_of(u32::from(ended), marks));
+    }
+    if ended {
+        commands.extend(rub_out(1));
+        if found.is_none() {
+            commands.extend(
+                of_set(0)
+                    .into_iter()
+                    .map(|&(slot, draft)| PluginCommand::Insert {
+                        entity: entity(generations, slot),
+                        write: PlanWrites::draft,
+                        value: Draft { set: 1, ..draft }.to_words(),
+                    }),
+            );
+        }
+        plan.chosen = match plan.best {
+            0 => 0,
+            _ if plan.best_open => 2,
+            _ => 1,
+        };
+        plan.chosen_z = plan.best_z;
+        // A spell done and nothing worth its price: it drafted nothing.
+        if done && plan.chosen == 0 {
+            plan.progress = 0;
+        }
+        (plan.kind, plan.part) = (0, 0);
+        plan.order = 0;
+        plan.short = 0;
+        plan.best = 0;
+    }
+    plan.wants = plan.chosen != 0 || shut.is_some();
+    commands
+}
+
 impl CpuKernel for Planner {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
@@ -2834,9 +3032,18 @@ impl CpuKernel for Planner {
             (survey, commands)
         };
         let mut commands: Vec<PluginCommand> = Vec::new();
-        let Some(PlanWrites { plan: plans, .. }) = PlanWrites::of(kernel) else {
+        let Some(PlanWrites {
+            plan: plans,
+            draft: drafts,
+            ..
+        }) = PlanWrites::of(kernel)
+        else {
             return Err(1);
         };
+        let drafted: Vec<(u32, Draft)> = drafts
+            .entries()
+            .map(|(slot, words)| (slot, Draft::read(words)))
+            .collect();
         for (_, words) in plans.entries() {
             let mut plan = Plan::read(words);
             // A new stair opens a level to dig.
@@ -2848,9 +3055,21 @@ impl CpuKernel for Planner {
             if active && drafting {
                 plan.progress = plan.progress.saturating_add(1);
             }
+            let done = plan.progress >= economy.draft_work;
+            // The weighing architect weighs a piece of its options a tick,
+            // never all at once (D-412).
+            if weigh {
+                let (mut survey, rubbed_out) = survey_now();
+                commands.extend(rubbed_out);
+                survey.opening = plan.open.then_some(plan.toward);
+                survey.scoring = true;
+                commands.extend(sweep(&mut plan, &survey, &drafted, done, generations));
+                plan.wants = active && plan.wants;
+                plan.write(words);
+                continue;
+            }
             // It looks again now and then, and when a spell of drafting is
             // done: it wants drafting while a step would change the plan.
-            let done = plan.progress >= economy.draft_work;
             if !(done || tick.is_multiple_of(look_every)) {
                 plan.write(words);
                 continue;

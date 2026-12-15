@@ -8,7 +8,21 @@
 // levels the colony reaches, so that a way should be `open`ed to the
 // level `toward`, which has some; and the `stairs` there were when it
 // last looked.
-(name: "Plan", version: 1, fields: [
+//
+// And its sweep of its options (D-412), a piece a tick: the kind it
+// weighs next, `kind`, and the piece of it, `part`; how many options it
+// has weighed in it, `order`, and the most a block is worth so far,
+// `short`; the best so far, `best` (0 none, 1 a must-have, 2 worth its
+// price), its work, its gain for its work, its order, and the level it
+// opens a way to, `best_z`, if `best_open`, its marks Drafts of set 0;
+// and the step its last whole sweep chose, `chosen` (0 none, 1 marks,
+// Drafts of set 1, 2 a way opened to the level `chosen_z`).
+(name: "Plan", version: 2, fields: [
     (name: "progress", kind: U32), (name: "active", kind: Bool), (name: "wants", kind: Bool),
     (name: "open", kind: Bool), (name: "toward", kind: I32), (name: "stairs", kind: U32),
+    (name: "kind", kind: U32), (name: "part", kind: U32), (name: "order", kind: U32),
+    (name: "short", kind: U32), (name: "best", kind: U32), (name: "best_work", kind: U32),
+    (name: "best_gain", kind: U32), (name: "best_order", kind: U32),
+    (name: "best_open", kind: Bool), (name: "best_z", kind: I32),
+    (name: "chosen", kind: U32), (name: "chosen_z", kind: I32),
 ])

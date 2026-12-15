@@ -516,7 +516,8 @@ fn a_dwarf_too_laden_to_take_its_food_puts_down_its_blocks() {
             .clone()
             .work_stack("blocks", "stone-block", blocks, "backpack-0");
         let world = scene.play(120);
-        value(&world, "Attached", scene.slot("mushroom-0")).unwrap()[0] != u32::MAX
+        // Held, or eaten up and gone.
+        value(&world, "Attached", scene.slot("mushroom-0")).is_none_or(|link| link[0] != u32::MAX)
     };
     // A: six blocks: it bears the mushroom besides, and eats.
     assert!(eaten(6));

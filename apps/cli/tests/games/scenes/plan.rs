@@ -246,7 +246,9 @@ fn a_loose_stone_is_hauled_to_the_workshop_that_takes_it_or_else_the_stockpile()
     // too (D-192).
     let scene = Scene::new("plan-pair").housed(2).work_add(stone);
     let hauled = |scene: &Scene| {
-        let world = scene.play(1500);
+        // Long enough for the architect's first sweep of its options, a
+        // piece a tick, before it drafts (D-412).
+        let world = scene.play(2500);
         let slot = scene.slot("stone");
         // Where the stone lies loose, if it does, and whether on the
         // stockpile.
@@ -365,7 +367,9 @@ fn a_full_stockpile_is_given_nine_tiles_more() {
             .work_add(&bed((19, 11)));
         let planned = r#""Plan": {"active": Bool(true), "progress": Int(100000)}"#;
         let scene = Scene(scene.0.replacen(r#""Plan": {}"#, planned, 1));
-        let world = scene.play_with(3, &["plan"]);
+        // A whole sweep of the architect's options, a piece a tick
+        // (D-412).
+        let world = scene.play_with(90, &["plan"]);
         values(&world, "Mark")
             .iter()
             .filter(|(_, mark)| mark[0] == 3)

@@ -1,0 +1,12 @@
+// A mark the architect would set, as yet only drawn (D-412).
+//
+// A mark of the architect's draft (D-412), on an entity of its own: of
+// the step it chose in its last whole sweep of its options, `set` 1, or
+// of the best so far in the sweep it is at, `set` 0; its place in the
+// step, `index`, the mark's `kind` and `what`, and its tile, `x`, `y` on
+// level `z`. Set down as a Mark when a spell of drafting is done.
+(name: "Draft", version: 1, fields: [
+    (name: "set", kind: U32), (name: "index", kind: U32),
+    (name: "kind", kind: U32), (name: "what", kind: U32),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+])
