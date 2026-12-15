@@ -146,6 +146,12 @@ struct Drawn {
 /// that jumps farther is drawn where it is now.
 const SNAP: f32 = 2.0;
 
+/// How high, of a tile, what walks rises at each step (D-404).
+const BOB: f32 = 0.06;
+
+/// The steps what walks takes to cross a tile (D-404).
+const STEPS_PER_TILE: f32 = 2.0;
+
 /// One tile of an entity drawn between tiles: its tile, and its top left
 /// corner, in tiles, at the last tick and now.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -170,6 +176,26 @@ impl Sprite {
             self.from.0 + (self.to.0 - self.from.0) * blend,
             self.from.1 + (self.to.1 - self.from.1) * blend,
         )
+    }
+
+    /// How far above where it is it is drawn, `blend` of the way from the
+    /// tick before to now (D-404): moving, it steps, rising and falling
+    /// twice a tile it crosses, by the distance it has walked, so that a
+    /// slow walker steps slowly; standing, not at all. The step goes by
+    /// the tiles it crosses along its way: along a row, a column, or
+    /// either diagonal.
+    #[must_use]
+    pub fn bob(&self, blend: f32) -> f32 {
+        let (dx, dy) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
+        if dx == 0.0 && dy == 0.0 {
+            return 0.0;
+        }
+        let (x, y) = self.at(blend);
+        // Along its way, a tile a tile crossed: on a diagonal, a row and a
+        // column at once.
+        let along = if dx * dy < 0.0 { x - y } else { x + y };
+        let walked = along * dx.abs().max(dy.abs()) / (dx.abs() + dy.abs());
+        BOB * (std::f32::consts::PI * STEPS_PER_TILE * walked).sin().abs()
     }
 }
 
@@ -2511,6 +2537,15 @@ mod tests {
             scale: 1.0,
         };
         assert_eq!(scene.sprites(), &[vec![sprite((1.5, 0.0), (1.5, 0.0))]]);
+        // D-404: standing, it does not step; walking, it rises at the
+        // quarter of a tile, a step's middle, and is down at the half, in
+        // any direction.
+        assert!(sprite((1.5, 0.0), (1.5, 0.0)).bob(0.5).abs() < f32::EPSILON);
+        for to in [(2.0, 0.0), (1.0, 1.0), (2.0, 1.0), (2.0, -1.0)] {
+            let walking = sprite((1.0, 0.0), to);
+            assert!((walking.bob(0.25) - BOB).abs() < 1e-4, "{to:?}");
+            assert!(walking.bob(0.5) < 1e-4, "{to:?}");
+        }
         // Every wall counts on its tile; only the resting ones are on the
         // grid.
         assert_eq!(crate::index(scene.keys()[1]), gate);

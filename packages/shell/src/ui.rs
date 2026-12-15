@@ -85,8 +85,9 @@ pub struct Ui {
     /// (D-291), and the tabs of the sheet open.
     tab: Option<String>,
     tabs: Vec<String>,
-    /// What watches have said over what (D-403), shown over each.
-    pub said: Vec<(Entity, String)>,
+    /// What watches have said (D-403), and where on the shown level what
+    /// it was said of is drawn: shown over it.
+    pub said: Vec<((f32, f32), String)>,
 }
 
 impl Ui {
@@ -417,16 +418,14 @@ impl Ui {
                 paint(&mut overlay, &laid.paints);
             }
         }
-        // What watches have said, over what it was said of, on this level
-        // (D-403).
-        for (entity, text) in &self.said {
-            let placed = inspect
-                .and_then(|inspect| whereabouts(world, inspect, position, *entity))
-                .filter(|&(_, at)| at == level);
-            if let Some(((x, y), _)) = placed {
-                let lines = antwika_gui::wrap(text, SAID_COLUMNS);
-                paint(&mut overlay, &tip(&lines, corner((x + 0.5, y)), size));
-            }
+        // What watches have said, over what it was said of (D-403): each
+        // line it begins, wrapped.
+        for &((x, y), ref text) in &self.said {
+            let lines: Vec<String> = text
+                .split('\n')
+                .flat_map(|line| antwika_gui::wrap(line, SAID_COLUMNS))
+                .collect();
+            paint(&mut overlay, &tip(&lines, corner((x + 0.5, y)), size));
         }
         // A glance at what is under the pointer.
         if let Some(((at, here), inspect)) = hovered.zip(inspect) {

@@ -86,7 +86,7 @@ pub struct Session {
     /// what is said over what, for how much longer, and how much longer
     /// the world is held still.
     watcher: crate::Watcher,
-    said: Vec<(Entity, String, Duration)>,
+    said: Vec<Said>,
     hold: Duration,
 }
 
@@ -208,7 +208,7 @@ impl Session {
     pub fn sayings(&self) -> Vec<(Entity, String)> {
         self.said
             .iter()
-            .map(|(entity, text, _)| (*entity, text.clone()))
+            .map(|said| (said.entity, said.text.clone()))
             .collect()
     }
 
@@ -277,11 +277,17 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn advance(&mut self, elapsed: Duration) -> Result<u32, String> {
-        // What watches had said fades with real time, held or paused.
+        // What watches had said fades with real time, held or paused;
+        // what lasts, not while its entity matches the watch still.
         for said in &mut self.said {
-            said.2 = said.2.saturating_sub(elapsed);
+            let lasts = said
+                .lasting
+                .is_some_and(|watch| self.watcher.matches(watch, said.entity));
+            if !lasts {
+                said.left = said.left.saturating_sub(elapsed);
+            }
         }
-        self.said.retain(|said| !said.2.is_zero());
+        self.said.retain(|said| !said.left.is_zero());
         if self.paused {
             return Ok(0);
         }
@@ -332,11 +338,25 @@ impl Session {
 
     /// Does what watches that `fired` do (D-403).
     fn fire(&mut self, fired: Vec<crate::Fired>) {
-        for crate::Fired { entity, then } in fired {
+        for crate::Fired {
+            watch,
+            entity,
+            then,
+        } in fired
+        {
             for effect in then {
                 match effect {
-                    crate::Effect::Say { text, seconds } => {
-                        self.said.push((entity, text, seconds_of(seconds)));
+                    crate::Effect::Say {
+                        text,
+                        seconds,
+                        lasting,
+                    } => {
+                        self.said.push(Said {
+                            entity,
+                            text,
+                            left: seconds_of(seconds),
+                            lasting: lasting.then_some(watch),
+                        });
                     }
                     crate::Effect::Pause { seconds } => {
                         self.hold = self.hold.max(seconds_of(seconds));
@@ -463,6 +483,15 @@ fn start(
         engine.set_compute(Arc::clone(compute));
     }
     Ok(engine)
+}
+
+/// What a watch has said over an entity (D-403), for how much longer, and
+/// the watch it lasts while the entity matches, if it does.
+struct Said {
+    entity: Entity,
+    text: String,
+    left: Duration,
+    lasting: Option<usize>,
 }
 
 #[cfg(test)]

@@ -426,7 +426,8 @@ fn sprite_parts(
 }
 
 /// Each layer's sprites as instance bytes, `blend` of the way from the
-/// tick before to now, and the range of instances of each layer.
+/// tick before to now, what walks stepping (D-404), and the range of
+/// instances of each layer.
 fn instances(sprites: &[Vec<Sprite>], blend: f32) -> (Vec<u8>, Vec<std::ops::Range<u32>>) {
     let mut bytes = Vec::new();
     let mut ranges = Vec::new();
@@ -434,6 +435,7 @@ fn instances(sprites: &[Vec<Sprite>], blend: f32) -> (Vec<u8>, Vec<std::ops::Ran
     for layer in sprites {
         for sprite in layer {
             let (x, y) = sprite.at(blend);
+            let y = y - sprite.bob(blend);
             bytes.extend(x.to_le_bytes());
             bytes.extend(y.to_le_bytes());
             bytes.extend(u32::from(sprite.tile).to_le_bytes());

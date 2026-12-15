@@ -38,7 +38,7 @@ fn kind_names() -> Vec<String> {
 /// What a recipe's demonstration is watched for as it is played back
 /// (D-403), and what is said then: the dwarf setting out to fetch each of
 /// its makings, said over the dwarf; each picked up, said over it; the
-/// crafting begun, said over the dwarf; and the thing made, said
+/// crafting, said over the dwarf as long as it goes on; and the thing made, said
 /// over it, the scene held still a moment.
 fn watches(recipe: &[u32], names: &[String]) -> String {
     let named = |kind: u32| names[kind as usize].replace('-', " ");
@@ -56,18 +56,18 @@ fn watches(recipe: &[u32], names: &[String]) -> String {
         // its kind; then, holding it.
         [
             format!(
-                r#"(when: Appears(component: "Errand", is: [("step", {FETCH})], via: [("Errand", "item", [("Stack", [("kind", {kind})])])]), then: [Say(text: "Going to fetch {}", seconds: 2.5)])"#,
+                r#"(when: Appears(component: "Errand", is: [("step", {FETCH})], via: [("Errand", "item", [("Stack", [("kind", {kind})])])]), then: [Say(text: "Going to fetch\n{}", seconds: 2.5)])"#,
                 named(kind)
             ),
             format!(
-                r#"(when: Appears(component: "Stack", is: [("kind", {kind})], also: [("Attached", [("how", {HELD})])]), then: [Say(text: "Picked up {}{many}", seconds: 2.5)])"#,
+                r#"(when: Appears(component: "Stack", is: [("kind", {kind})], also: [("Attached", [("how", {HELD})])]), then: [Say(text: "Picked up\n{}{many}", seconds: 2.5)])"#,
                 named(kind)
             ),
         ]
     })
     .collect();
     watches.push(format!(
-        r#"(when: Appears(component: "Mind", is: [("task", {}), ("working", 1)]), then: [Say(text: "Crafting {} begins", seconds: 2.5)])"#,
+        r#"(when: Appears(component: "Mind", is: [("task", {}), ("working", 1)]), then: [Say(text: "Crafting\n{}", seconds: 1.0, lasting: true)])"#,
         word("tasks", "craft"),
         named(makes)
     ));

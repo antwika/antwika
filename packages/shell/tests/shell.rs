@@ -1186,7 +1186,8 @@ fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
     // A dwarf's mind come to aim at a thing, a stack, through its `aid`:
     // the watch follows the field to what it names (D-403), and, watching
     // every one, fires at each dwarf in turn. Following a field there is
-    // not, or to a component nothing has, never fires.
+    // not, or to a component nothing has, never fires. What is said of a
+    // dwarf aiming at a thing lasts as long as it does.
     let dir = tempfile::tempdir().unwrap();
     let host = StaticHost::new()
         .with("common_systems", common_systems::descriptor)
@@ -1195,7 +1196,7 @@ fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
     let mut session = session_at(colony, dir.path(), host);
     let watches: Vec<antwika_shell::Watch> = ron::from_str(
         r#"[
-            (when: Appears(component: "Mind", also: [("Mood", [])], via: [("Mind", "aid", [("Stack", []), ("Attached", [])])]), then: [Say(text: "Aiming at a thing", seconds: 30.0)], every: true),
+            (when: Appears(component: "Mind", also: [("Mood", [])], via: [("Mind", "aid", [("Stack", []), ("Attached", [])])]), then: [Say(text: "Aiming at a thing", seconds: 0.1, lasting: true)], every: true),
             (when: Appears(component: "Mind", via: [("Mind", "aid", [])]), then: [Say(text: "Aiming at anything", seconds: 30.0)]),
             (when: Appears(component: "Mind", is: [("working", 1)]), then: [Say(text: "At work", seconds: 30.0)]),
             (when: Appears(component: "Mind", via: [("Mind", "nowhere", [])]), then: [Pause(seconds: 60.0)]),
@@ -1214,9 +1215,14 @@ fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
             .map(|(entity, _)| entity)
             .collect::<std::collections::BTreeSet<_>>()
     };
-    while aiming(&session).len() < 2 {
+    // Said for a tenth of a second, but lasting while the dwarf aims at
+    // it: some still said two tenths on.
+    let mut lasted = false;
+    while aiming(&session).len() < 2 || !lasted {
+        let before = aiming(&session);
         assert!(!session.paused(), "held by a watch that cannot fire");
         session.advance(Duration::from_millis(200)).unwrap();
+        lasted |= before.intersection(&aiming(&session)).next().is_some();
         frames += 1;
         assert!(frames < 2000, "{:?}", session.sayings());
     }
