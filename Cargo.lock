@@ -327,6 +327,8 @@ dependencies = [
  "game-snake",
  "logic-gates-nand",
  "logic-gates-segment-display",
+ "ron",
+ "serde",
  "tempfile",
  "wgpu",
 ]

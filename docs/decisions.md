@@ -9228,6 +9228,48 @@ simulated.
   Next: a test naming the things to watch, ringed and named in the play;
   each dwarf's task over it; a tap on a thing for what it is.
 
+### D-403 Watches: what to look out for in a running world, and what then
+
+- **Date:** 2026-12-15
+- **Decision:** The shell watches a running world for what a list of
+  watches names, and does what each says when it fires. A watch is
+  data, in RON, and knows no game: its trigger, `Appears`, names a
+  component and the values some of its fields must hold, `also` other
+  components the entity must have so, and `via` a field naming another
+  entity and what that one must have (a dwarf's errand, through its
+  `item`, to a stack of a kind); it fires for an entity that comes to
+  match it, one that did not at the tick before
+  or did not exist; what matches when the watching begins does not fire
+  it. It fires once, or with `every` at each entity. What it then does:
+  `Say`, text shown over the entity for some seconds of real time, and
+  `Pause`, the world held still for some seconds. Watched, the session
+  runs a tick at a time and looks after each, so that a hold begins at
+  the tick the thing happened. A scene test names the watches its
+  recordings carry (`record::watching`); the web app plays them back,
+  and the desktop app shows what is said too. The recipes' demonstrations
+  each watch for the dwarf setting out for each making ("Going to fetch
+  floor tile", over the dwarf), its picking it up ("Picked up floor tile
+  (8 needed)", over the stack in its hands), the crafting begun
+  ("Crafting tile mosaic begins") and the thing made ("Tile mosaic
+  made!" over it, the scene held three seconds). Each making lies on a
+  stockpile of its own, a tile or more from the others, so that each
+  fetch is a walk of its own: the first on the bay's row, (23, 14), the
+  others north-east and south-east. A mint's smith fetched its bar from
+  there, but never from (23, 12) or (26, 14), where every other recipe's
+  dwarf did; and even from there only after about 600 ticks. Why is not
+  yet known.
+- **Why:** The owner (2026-12-15): watching recipes, the moment a thing
+  is made should be marked, a pause and a bubble from where it happened;
+  in a general way, so that anything can be watched for. Then: say too
+  when the makings are picked up, when the crafting begins, and what the
+  dwarf walks to pick up; and the makings on stockpiles of their own, so
+  that the steps are plain.
+- **Consequence:** `shell::a_watch_fires_as_what_it_watches_for_appears_says_it_and_holds_the_world`,
+  `shell::a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each`;
+  `scene::tests::a_recording_plays_its_scene_over_the_built_in_files` reads
+  a recording's watches. Triggers to come as they are wanted: a field
+  changing, a count passing a value, an entity gone.
+
 ## Open questions
 
 - **The license** (D-33).

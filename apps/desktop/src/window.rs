@@ -183,6 +183,7 @@ impl App {
         let target = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
+        gpu.view.say(self.controls.session.sayings());
         gpu.view.draw(
             self.controls.session.world(),
             &target,

@@ -289,8 +289,10 @@ async fn play_scene(url: &str) -> Result<(), String> {
         .unwrap_or_else(|| (recording.test.clone(), String::new()));
     caption(&title, recording.play, &note);
     let mut session = recording.session(crate::data())?;
-    // Paused where the test stopped, its thing made (D-378).
+    // Paused where the test stopped, its thing made (D-378); what the
+    // test watches for marked as it happens (D-403).
     session.halt_at(Some(recording.ticks));
+    session.watch(recording.watches.clone());
     let files = recording.files(crate::data())?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &files)?;
     launch(
@@ -528,6 +530,7 @@ impl App {
             show(showing, view, &self.controls.session, screen);
         }
         if let Some(view) = self.view.as_mut() {
+            view.say(self.controls.session.sayings());
             let blend = self.controls.session.blend();
             let status = self.controls.session.status();
             view.draw(

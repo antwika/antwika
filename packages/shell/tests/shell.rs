@@ -847,7 +847,15 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
     let screen = (1200, 800);
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut view = View::new(device, queue, format, &assets, session.world(), screen).unwrap();
+    let mut view = View::new(
+        device.clone(),
+        queue,
+        format,
+        &assets,
+        session.world(),
+        screen,
+    )
+    .unwrap();
     let lines = view.board_lines(session.world(), "r");
     let dwarves: Vec<_> = lines.iter().filter_map(|line| line.link).collect();
     assert_eq!(dwarves.len(), 5, "{lines:?}");
@@ -871,6 +879,33 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
     let framed = view.camera;
     view.frame_on(session.world(), &[], 2, screen);
     assert_eq!(view.camera, framed);
+    // What a watch said over a dwarf is drawn over it (D-403); over what
+    // is nowhere, not at all.
+    view.say(vec![
+        (dwarves[0], "Going to fetch a pick".into()),
+        (antwika_domain::entity::Entity::NONE, "Nowhere".into()),
+    ]);
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: 64,
+            height: 48,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    view.draw(
+        session.world(),
+        &target.create_view(&Default::default()),
+        (64, 48),
+        session.blend(),
+        "",
+    );
 }
 
 #[test]
@@ -1099,4 +1134,101 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         ..Framing::default()
     };
     screenshot(&assets, controls.session.world(), &unopened).unwrap();
+}
+
+#[test]
+fn a_watch_fires_as_what_it_watches_for_appears_says_it_and_holds_the_world() {
+    // The colony watched for a note in its chronicle, a dwarf's thing
+    // happening: none at the start counts; at the first new one, said over
+    // it for two seconds, the world held still for one (D-403). Watches for
+    // a component or a field there is not never fire.
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let mut session = session_at(colony, dir.path(), host);
+    let watches: Vec<antwika_shell::Watch> = ron::from_str(
+        r#"[
+            (when: Appears(component: "Note"), then: [Say(text: "Something happened", seconds: 2.0), Pause(seconds: 1.0)]),
+            (when: Appears(component: "Nothing"), then: [Pause(seconds: 60.0)]),
+            (when: Appears(component: "Note", is: [("nowhere", 1)]), then: [Pause(seconds: 60.0)], every: true),
+        ]"#,
+    )
+    .unwrap();
+    session.watch(watches);
+    let frame = Duration::from_millis(200);
+    let mut frames = 0;
+    while session.sayings().is_empty() {
+        session.advance(frame).unwrap();
+        frames += 1;
+        assert!(frames < 2000, "no note in {} ticks", session.world().tick());
+    }
+    let said = session.sayings();
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].1, "Something happened");
+    // Held: no tick runs for its second, then the world goes on.
+    let held = session.world().tick();
+    assert_eq!(session.advance(Duration::from_millis(600)).unwrap(), 0);
+    assert_eq!(session.advance(Duration::from_millis(600)).unwrap(), 0);
+    assert!(session.advance(frame).unwrap() > 0);
+    assert!(session.world().tick() > held);
+    // What was said fades after its two seconds; the watch fired once.
+    session.advance(Duration::from_secs(2)).unwrap();
+    for _ in 0..50 {
+        session.advance(frame).unwrap();
+    }
+    assert!(session.sayings().is_empty());
+}
+
+#[test]
+fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
+    // A dwarf's mind come to aim at a thing, a stack, through its `aid`:
+    // the watch follows the field to what it names (D-403), and, watching
+    // every one, fires at each dwarf in turn. Following a field there is
+    // not, or to a component nothing has, never fires.
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let mut session = session_at(colony, dir.path(), host);
+    let watches: Vec<antwika_shell::Watch> = ron::from_str(
+        r#"[
+            (when: Appears(component: "Mind", also: [("Mood", [])], via: [("Mind", "aid", [("Stack", []), ("Attached", [])])]), then: [Say(text: "Aiming at a thing", seconds: 30.0)], every: true),
+            (when: Appears(component: "Mind", via: [("Mind", "aid", [])]), then: [Say(text: "Aiming at anything", seconds: 30.0)]),
+            (when: Appears(component: "Mind", is: [("working", 1)]), then: [Say(text: "At work", seconds: 30.0)]),
+            (when: Appears(component: "Mind", via: [("Mind", "nowhere", [])]), then: [Pause(seconds: 60.0)]),
+            (when: Appears(component: "Mind", via: [("Mind", "aid", [("Nothing", [])])]), then: [Pause(seconds: 60.0)]),
+            (when: Appears(component: "Mind", via: [("Nothing", "aid", [])]), then: [Pause(seconds: 60.0)]),
+        ]"#,
+    )
+    .unwrap();
+    session.watch(watches);
+    let mut frames = 0;
+    let aiming = |session: &Session| {
+        session
+            .sayings()
+            .into_iter()
+            .filter(|(_, text)| text == "Aiming at a thing")
+            .map(|(entity, _)| entity)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    while aiming(&session).len() < 2 {
+        assert!(!session.paused(), "held by a watch that cannot fire");
+        session.advance(Duration::from_millis(200)).unwrap();
+        frames += 1;
+        assert!(frames < 2000, "{:?}", session.sayings());
+    }
+    assert!(
+        session
+            .sayings()
+            .iter()
+            .any(|(_, text)| text == "Aiming at anything")
+    );
+    while !session.sayings().iter().any(|(_, text)| text == "At work") {
+        session.advance(Duration::from_millis(200)).unwrap();
+        frames += 1;
+        assert!(frames < 4000, "{:?}", session.sayings());
+    }
 }

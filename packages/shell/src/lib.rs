@@ -11,12 +11,14 @@ mod session;
 mod sheet;
 mod ui;
 mod view;
+mod watch;
 
 pub use controls::{Controls, Input, KeyName, Pointer};
 pub use session::{Action, RuntimeLoader, SPEEDS, Session};
 pub use sheet::{Line, board, brief, frame, paint, panel, pick, pick_all, place, sheet, status};
 pub use ui::{HELP, Open, Ui};
 pub use view::{Assets, View, load_assets, opening, screenshot};
+pub use watch::{Effect, Fired, Trigger, Watch, Watcher};
 
 /// The size and framing of a screenshot, and what it shows over the
 /// world (D-146).
