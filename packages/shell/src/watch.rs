@@ -56,8 +56,15 @@ pub type Has = (String, Vec<(String, i64)>);
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub enum Effect {
     /// Shows `text` over the entity that fired it, for `seconds` of real
-    /// time.
-    Say { text: String, seconds: f32 },
+    /// time; `lasting`, for as long as the entity matches the trigger
+    /// too, and `seconds` from when it no longer does. A `\n` in it
+    /// begins a new line.
+    Say {
+        text: String,
+        seconds: f32,
+        #[serde(default)]
+        lasting: bool,
+    },
     /// Holds the world still for `seconds` of real time.
     Pause { seconds: f32 },
 }
@@ -65,6 +72,8 @@ pub enum Effect {
 /// A watch that fired, and at what.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fired {
+    /// Which watch it was, by its place in the list.
+    pub watch: usize,
     /// The entity that came to match it.
     pub entity: Entity,
     /// What the watch does.
@@ -98,6 +107,15 @@ impl Watcher {
         self.watches.is_empty()
     }
 
+    /// Whether `entity` matched the watch at `watch` at the last look.
+    #[must_use]
+    pub fn matches(&self, watch: usize, entity: Entity) -> bool {
+        self.matching
+            .get(watch)
+            .and_then(Option::as_ref)
+            .is_some_and(|matching| matching.contains(&entity.slot))
+    }
+
     /// Looks at `world`: each watch that fires, at each entity that has
     /// come to match it since the last look. At the first look none fires:
     /// what matches then was there already.
@@ -114,6 +132,7 @@ impl Watcher {
                     }
                     self.fired[at] = true;
                     fired.push(Fired {
+                        watch: at,
                         entity: entity(world, slot),
                         then: watch.then.clone(),
                     });

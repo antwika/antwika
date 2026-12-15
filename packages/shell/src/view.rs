@@ -167,6 +167,8 @@ pub struct View {
     inspect: Option<Inspect>,
     /// What the player looks at over the world (D-146).
     pub ui: Ui,
+    /// What watches have said over what (D-403).
+    said: Vec<(Entity, String)>,
 }
 
 impl View {
@@ -203,6 +205,7 @@ impl View {
             position: assets.appearance.position.clone(),
             inspect: assets.appearance.inspect.clone(),
             ui: Ui::default(),
+            said: Vec::new(),
         })
     }
 
@@ -333,7 +336,7 @@ impl View {
 
     /// What watches have said over what, to show over each (D-403).
     pub fn say(&mut self, said: Vec<(Entity, String)>) {
-        self.ui.said = said;
+        self.said = said;
     }
 
     /// Shows the whole world again.
@@ -370,6 +373,20 @@ impl View {
         }
         self.renderer.update(self.scene.layers(), &changed);
         let level = self.level();
+        // What watches said, over where its speaker is drawn between the
+        // ticks, as the camera follows it: at the tick's place it
+        // stepped, a tile a tick, and was hard to read (D-403).
+        self.ui.said = self.inspect.as_ref().map_or_else(Vec::new, |inspect| {
+            self.said
+                .iter()
+                .filter_map(|(entity, text)| {
+                    let (holder, (at, on)) =
+                        crate::sheet::locate(world, inspect, &self.position, *entity)?;
+                    let at = self.scene.drawn_at(holder, blend).unwrap_or(at);
+                    (on == level).then(|| (at, text.clone()))
+                })
+                .collect()
+        });
         let overlay = self.ui.overlay(
             world,
             self.inspect.as_ref(),

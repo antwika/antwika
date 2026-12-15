@@ -9241,16 +9241,21 @@ simulated.
   match it, one that did not at the tick before
   or did not exist; what matches when the watching begins does not fire
   it. It fires once, or with `every` at each entity. What it then does:
-  `Say`, text shown over the entity for some seconds of real time, and
+  `Say`, text shown over the entity for some seconds of real time
+  (`lasting`, for as long as the entity matches too, and the seconds
+  from when it no longer does; a `\n` begins a new line), and
   `Pause`, the world held still for some seconds. Watched, the session
   runs a tick at a time and looks after each, so that a hold begins at
   the tick the thing happened. A scene test names the watches its
   recordings carry (`record::watching`); the web app plays them back,
-  and the desktop app shows what is said too. The recipes' demonstrations
-  each watch for the dwarf setting out for each making ("Going to fetch
-  floor tile", over the dwarf), its picking it up ("Picked up floor tile
-  (8 needed)", over the stack in its hands), the crafting begun
-  ("Crafting tile mosaic begins") and the thing made ("Tile mosaic
+  and the desktop app shows what is said too, each frame over where its
+  speaker is drawn between the ticks, as the camera follows it: drawn
+  at the tick's place, it stepped a tile a tick and was hard to read. The recipes' demonstrations
+  each watch for the dwarf setting out for each making ("Going to fetch /
+  floor tile", over the dwarf, the slash a line's end), its picking it up
+  ("Picked up / floor tile (8 needed)", over the stack in its hands), the crafting begun
+  ("Crafting / tile mosaic", for as long as it crafts) and the thing
+  made ("Tile mosaic
   made!" over it, the scene held three seconds). Each making lies on a
   stockpile of its own, a tile or more from the others, so that each
   fetch is a walk of its own: the first on the bay's row, (23, 14), the
@@ -9263,12 +9268,31 @@ simulated.
   in a general way, so that anything can be watched for. Then: say too
   when the makings are picked up, when the crafting begins, and what the
   dwarf walks to pick up; and the makings on stockpiles of their own, so
-  that the steps are plain.
+  that the steps are plain. Then: what is said to follow the dwarf
+  smoothly, at the frame rate, not the tick rate; shorter lines; and the
+  crafting said while it goes on.
 - **Consequence:** `shell::a_watch_fires_as_what_it_watches_for_appears_says_it_and_holds_the_world`,
-  `shell::a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each`;
+  `shell::a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each`
+  (and that what lasts is said past its seconds);
   `scene::tests::a_recording_plays_its_scene_over_the_built_in_files` reads
   a recording's watches. Triggers to come as they are wanted: a field
   changing, a count passing a value, an entity gone.
+
+### D-404 What walks steps: drawn rising and falling as it moves
+
+- **Date:** 2026-12-15
+- **Decision:** A sprite moving between the ticks is drawn a little
+  above where it is, rising and falling twice for each tile it crosses
+  (`BOB`, 0.06 of a tile; `STEPS_PER_TILE`, 2): by the distance walked
+  along its way, a row, a column or a diagonal, not by the time, so a
+  slow walker steps slowly and one standing does not step. Only where
+  it is drawn: where the camera and what a watch says follow it
+  (`Scene::drawn_at`) does not bob, so neither shakes.
+- **Why:** The owner (2026-12-15): the dwarves slid as they walked;
+  they should bob slightly up and down.
+- **Consequence:** `scene::tests::things_between_tiles_or_moving_are_sprites_drawn_between`
+  checks the step's height at its middle and end in each direction.
+  Whatever moves steps, a thing carried with its carrier.
 
 ## Open questions
 
