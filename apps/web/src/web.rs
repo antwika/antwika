@@ -35,17 +35,23 @@ struct App {
 }
 
 /// A scene test played back, and what has been told of it: the tick it
-/// stops at, whether its dwarves were framed, each dwarf's line on the
-/// Dwarves board as last told, the last tick looked at, and whether the
-/// end was shown.
+/// stops at, its note, whether its dwarves were framed, each dwarf's line
+/// on the Dwarves board as last told, and as it reads now with the tick it
+/// first did, the last tick looked at, and whether the end was shown.
 struct Showing {
     until: u64,
     note: String,
     framed: bool,
     told: std::collections::BTreeMap<u64, String>,
+    seen: std::collections::BTreeMap<u64, (String, u64)>,
     looked: Option<u64>,
     ended: bool,
 }
+
+/// How long a dwarf's line must hold before the log tells it, in ticks: a
+/// second of play, so that a task taken up and dropped at once, as a miner
+/// picking up what it dug, does not crowd the log.
+const HELD: u64 = 15;
 
 /// The board that lists what each dwarf does.
 const DWARVES: &str = "r";
@@ -76,28 +82,43 @@ fn element(id: &str, style: &str) -> Option<web_sys::Element> {
     Some(made)
 }
 
-/// What a played-back scene shows over the canvas: its title and what to
-/// watch for, at the top; a log of what each dwarf takes up; and, at its
-/// end, what the test checked there.
+/// The panel a played-back scene is told in, at the foot of the page, out
+/// of the way of the game's own panels at the top: its title, what to
+/// watch for and the keys, folded away on a phone, and the log under them.
 fn caption(title: &str, play: u32, note: &str) {
     let hint = "Space pause · . step · [ ] slower, faster · wheel zoom · Home whole cave · r dwarves · e events";
-    if let Some(top) = element(
-        "caption",
-        "position:fixed;top:8px;left:50%;transform:translateX(-50%);max-width:min(760px,92%);\
-         padding:8px 12px;background:rgba(12,14,20,0.82);border:1px solid #3a4152;border-radius:8px;\
-         color:#d8dce6;font:14px sans-serif;pointer-events:none;",
+    let phone = web_sys::window()
+        .and_then(|window| window.match_media("(pointer: coarse)").ok().flatten())
+        .is_some_and(|query| query.matches());
+    if let Some(panel) = element(
+        "scene",
+        "position:fixed;left:8px;bottom:8px;width:min(460px,calc(100% - 16px));max-height:min(40%,260px);\
+         display:flex;flex-direction:column;box-sizing:border-box;padding:6px 10px;\
+         background:rgba(12,14,20,0.85);border:1px solid #3a4152;border-radius:8px;\
+         color:#d8dce6;font:13px sans-serif;",
     ) {
         let note = if note.is_empty() {
             String::new()
         } else {
             format!(
-                r#"<div style="margin-top:4px;color:#b8bfcc">{}</div>"#,
+                r#"<div style="margin:4px 0;color:#b8bfcc">{}</div>"#,
                 esc(note)
             )
         };
-        top.set_inner_html(&format!(
-            r#"<b>{}</b> <span style="color:#8890a0">(play {play})</span>{note}<div style="margin-top:4px;color:#8890a0;font-size:12px">{hint}</div>"#,
-            esc(title)
+        let open = if phone { "" } else { " open" };
+        panel.set_inner_html(&format!(
+            concat!(
+                r#"<details{open} style="flex:none"><summary style="cursor:pointer">"#,
+                r#"<b>{title}</b> <span style="color:#8890a0">(play {play})</span></summary>"#,
+                r#"{note}<div style="color:#8890a0;font-size:11px;margin-bottom:4px">{hint}</div></details>"#,
+                r#"<div id="story" style="flex:1 1 auto;min-height:0;overflow-y:auto;"#,
+                r#"margin-top:4px;color:#c8cdd8;font:12px monospace"></div>"#,
+            ),
+            open = open,
+            title = esc(title),
+            play = play,
+            note = note,
+            hint = hint,
         ));
     }
     if let Some(document) = web_sys::window().and_then(|window| window.document())
@@ -115,12 +136,10 @@ fn caption(title: &str, play: u32, note: &str) {
 
 /// A line of what happened, `text` at `tick`, at the foot of the log.
 fn tell(tick: u64, text: &str) {
-    let Some(log) = element(
-        "story",
-        "position:fixed;left:8px;bottom:8px;width:min(420px,60%);max-height:32%;overflow-y:auto;\
-         padding:6px 10px;background:rgba(12,14,20,0.78);border:1px solid #3a4152;border-radius:8px;\
-         color:#c8cdd8;font:12px monospace;",
-    ) else {
+    let Some(log) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id("story"))
+    else {
         return;
     };
     let line = format!(
@@ -136,24 +155,32 @@ fn tell(tick: u64, text: &str) {
 fn ending(tick: u64, note: &str) {
     if let Some(card) = element(
         "ending",
-        "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);max-width:min(560px,90%);\
-         padding:14px 18px;background:rgba(12,14,20,0.92);border:1px solid #5a6582;border-radius:10px;\
+        "position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);\
+         width:min(520px,calc(100% - 32px));box-sizing:border-box;padding:14px 16px;\
+         background:rgba(12,14,20,0.94);border:1px solid #5a6582;border-radius:10px;\
          color:#d8dce6;font:15px sans-serif;text-align:center;",
     ) {
         let note = if note.is_empty() {
             String::new()
         } else {
             format!(
-                r#"<p style="color:#b8bfcc;font-size:13px">{}</p>"#,
+                r#"<div style="margin-top:8px;color:#b8bfcc;font-size:13px">{}</div>"#,
                 esc(note)
             )
         };
+        let button = "margin:4px;padding:6px 12px;font:14px sans-serif;";
         card.set_inner_html(&format!(
-            r#"<b>The end: the test checks this moment</b> <span style="color:#8890a0">({})</span>{note}<p>\
-            <button onclick="location.reload()">Watch again</button> \
-            <button onclick="this.closest('#ending').remove()">Look around</button> \
-            <a href="wiki/scenes.html" style="color:#9fb4ff">All scenes</a></p>"#,
-            clock(tick)
+            concat!(
+                r#"<div><b>The end: the test checks this moment</b> "#,
+                r#"<span style="color:#8890a0">({clock})</span></div>{note}"#,
+                r#"<div style="margin-top:10px">"#,
+                r#"<button style="{button}" onclick="location.reload()">Watch again</button>"#,
+                r#"<button style="{button}" onclick="this.closest('#ending').remove()">Look around</button>"#,
+                r#"<a style="margin:4px;color:#9fb4ff" href="wiki/scenes.html">All scenes</a></div>"#,
+            ),
+            clock = clock(tick),
+            note = note,
+            button = button,
         ));
     }
 }
@@ -274,6 +301,7 @@ async fn play_scene(url: &str) -> Result<(), String> {
             note,
             framed: false,
             told: std::collections::BTreeMap::new(),
+            seen: std::collections::BTreeMap::new(),
             looked: None,
             ended: false,
         }),
@@ -403,16 +431,27 @@ fn show(
         let dwarves: Vec<_> = lines.iter().filter_map(|line| line.link).collect();
         view.frame_on(world, &dwarves, 6, screen);
     }
+    let end = tick >= showing.until;
     for line in &lines {
         let Some(entity) = line.link else { continue };
         let key = u64::from(entity.slot);
         let text = line.text.split_whitespace().collect::<Vec<_>>().join(" ");
-        if showing.told.get(&key) != Some(&text) {
-            tell(tick, &text);
+        // When the line first read so; a change is told once it has held,
+        // from when it began, and at the start and the end at once.
+        let since = match showing.seen.get(&key) {
+            Some((was, since)) if *was == text => *since,
+            _ => {
+                showing.seen.insert(key, (text.clone(), tick));
+                tick
+            }
+        };
+        let held = tick.saturating_sub(since) >= HELD || !showing.told.contains_key(&key) || end;
+        if held && showing.told.get(&key) != Some(&text) {
+            tell(since, &text);
             showing.told.insert(key, text);
         }
     }
-    if !showing.ended && tick >= showing.until {
+    if !showing.ended && end {
         showing.ended = true;
         ending(tick, &showing.note);
     }

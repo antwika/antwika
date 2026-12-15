@@ -9200,12 +9200,15 @@ simulated.
 - **Date:** 2026-12-15
 - **Decision:** The web app, playing back a scene test (D-316), tells
   what is happening:
-  - at the top, the test's title, as the wiki names it, and its comment,
-    what it shows, with the keys to pause, step and change pace by;
+  - in a panel at the foot, out of the way of the game's own panels at
+    the top: the test's title, as the wiki names it, and, folded away on a
+    phone, its comment, what it shows, with the keys to pause, step and
+    change pace by;
   - the Dwarves board opened, and the view framed round the dwarves, six
     tiles beyond them, on their level;
-  - at the foot, a log: each dwarf's line on the Dwarves board, its task
-    and mood, as it changes, at its time of play;
+  - under the title, a log: each dwarf's line on the Dwarves board, its
+    task and mood, at its time of play, once it has held a second, so a
+    miner picking up what it dug does not crowd it;
   - when it stops where the test did (D-378), a card: this is the moment
     the test checks, with its comment again, to watch again, to look
     around, or to go back to all the scenes.
@@ -9216,7 +9219,11 @@ simulated.
 - **Why:** The owner (2026-12-15): it is hard to see what is happening in
   the scenes watched from the wiki. A play was the whole cave, with
   nothing saying what to look at, who does what, or when it is over.
-- **Consequence:** `wiki::tests::each_scene_tests_title_and_comment_are_written_for_the_web_app`;
+- **Consequence:** On a phone the first layout, the caption at the top,
+  covered the game's status and board, and the end card's lines, made of
+  `p`, which the page pins to the screen's foot, fell on one another
+  (the owner's screenshot); the card is of `div`s now.
+  `wiki::tests::each_scene_tests_title_and_comment_are_written_for_the_web_app`;
   `shell::a_played_back_scene_reads_its_dwarves_board_and_frames_them`.
   Next: a test naming the things to watch, ringed and named in the play;
   each dwarf's task over it; a tap on a thing for what it is.
