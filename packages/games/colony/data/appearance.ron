@@ -717,7 +717,16 @@
             // At a glance (D-291): what it does and with whom, its needs
             // as bars, its mood, and any hurt.
             (title: "Doing", tab: "Now", rows: Fields([
-                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"], then: " "), (field: "working", values: ["", "(at it)"])]),
+                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"], then: " "),
+                    // And what (D-410): the rock it mines, what it
+                    // crafts, the thing it hauls, what it builds.
+                    (field: "act", when: [("Mind", "task", [0])], values: ["rock", "out a floor", "through a roof", "a stair"], then: " "),
+                    (field: "make", when: [("Mind", "task", [6])], via: Some(("Recipe", "number", "makes")), named: "Stack", then: " "),
+                    (component: "Errand", field: "item", when: [("Mind", "task", [12, 29]), ("Errand", "step", [1, 2, 3])], then: " "),
+                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", values: ["rock", "a bed", "a", "a stockpile", "a well", "a door", "a wall", "a supply", "a stair", "a", "a floor", "something to take apart"], then: " "),
+                    (component: "Mark", through: Some(("Mind", "aid")), field: "what", when: [("Mark", "kind", [2, 9])], named: "Workshop", then: " "),
+                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", when: [("Mark", "kind", [9])], values: ["(taking it apart)"], then: " "),
+                    (field: "working", values: ["", "(at it)"])]),
                 (label: "With", component: "Mind", fields: [(field: "aid")]),
                 (label: "Telling", component: "Role", fields: [(field: "whom")]),
             ])),

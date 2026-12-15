@@ -117,9 +117,51 @@ impl<'a> Reader<'a> {
     /// A field as the sheet shows it, then what follows it; and the
     /// entity it names, if it names one.
     fn show(&self, component: &str, slot: u32, field: &Field) -> Option<(String, Option<Entity>)> {
-        let (words, kind) = self.raw(component, slot, &field.field)?;
+        // Of another component, only while another field says, through
+        // the entity a field names, or by a number looked up (D-410).
+        let component = if field.component.is_empty() {
+            component
+        } else {
+            &field.component
+        };
+        let slot = match &field.through {
+            Some((of, by)) => {
+                let (words, _) = self.raw(of, slot, by)?;
+                let named = Entity::from_words([*words.first()?, *words.get(1)?]);
+                self.world
+                    .entities()
+                    .is_alive(named)
+                    .then_some(named.slot)?
+            }
+            None => slot,
+        };
+        for (of, by, values) in &field.when {
+            values.contains(&self.word(of, slot, by)?).then_some(())?;
+        }
+        let (mut words, mut kind) = self.raw(component, slot, &field.field)?;
+        if let Some((of, number, shown)) = &field.via {
+            let wanted = *words.first()?;
+            let id = self.world.component_id(of)?;
+            let found = self
+                .world
+                .set(id)?
+                .slots()
+                .iter()
+                .copied()
+                .find(|&thing| self.word(of, thing, number) == Some(wanted))?;
+            (words, kind) = self.raw(of, found, shown)?;
+        }
         let word = *words.first()?;
-        let pick = |index: usize| field.values.get(index).or(field.values.last()).cloned();
+        let values = if field.values.is_empty() && !field.named.is_empty() {
+            self.inspect
+                .names
+                .iter()
+                .find(|naming| naming.component == field.named)
+                .map_or(&field.values, |naming| &naming.values)
+        } else {
+            &field.values
+        };
+        let pick = |index: usize| values.get(index).or(values.last()).cloned();
         let banded = |value: i64| {
             field
                 .bands
@@ -173,6 +215,10 @@ impl<'a> Reader<'a> {
                 .or_else(|| banded(i64::from(word)))
                 .unwrap_or_else(|| word.to_string()),
         };
+        // A field that shows nothing shows nothing after it (D-410).
+        if text.is_empty() {
+            return Some((String::new(), link));
+        }
         Some((format!("{text}{}", field.then), link))
     }
 
@@ -1245,6 +1291,94 @@ mod tests {
             }),
             ..Inspect::default()
         }
+    }
+
+    #[test]
+    fn a_task_says_what_it_is_of_through_other_components_and_lookups() {
+        // D-410: what a dwarf crafts, by its recipe's number, named as its
+        // things are; what it builds, read on the mark it names; each only
+        // while its task says, and nothing after a field that shows none.
+        use FieldKind::{Entity as Ref, U32};
+        let mut world = World::new(
+            vec![
+                schema("Mind", &[("task", U32), ("make", U32), ("aid", Ref)]),
+                schema("Recipe", &[("number", U32), ("makes", U32)]),
+                schema("Mark", &[("kind", U32), ("what", U32)]),
+                schema("Stack", &[("kind", U32)]),
+                schema("Dwarf", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let id = |name| world.component_id(name).unwrap();
+        let (mind, recipe, mark, dwarf) = (id("Mind"), id("Recipe"), id("Mark"), id("Dwarf"));
+        world.spawn(vec![(recipe, vec![7, 2])]).unwrap();
+        let site = world.spawn(vec![(mark, vec![2, 1])]).unwrap();
+        let mut dwarf_doing = |task: u32, aid: Entity| {
+            let value = [vec![task, 7], aid.to_words().to_vec()].concat();
+            world.spawn(vec![(mind, value), (dwarf, vec![])]).unwrap()
+        };
+        let crafter = dwarf_doing(0, Entity::NONE);
+        let builder = dwarf_doing(1, site);
+        let idler = dwarf_doing(2, Entity::NONE);
+        let named = |component: &str, field: &str, values: &[&str]| Naming {
+            component: component.into(),
+            field: field.into(),
+            values: values.iter().map(|value| (*value).into()).collect(),
+            name: String::new(),
+        };
+        let on_mark = |name: &str, values: &[&str], when: &[u32]| Field {
+            component: "Mark".into(),
+            through: Some(("Mind".into(), "aid".into())),
+            when: if when.is_empty() {
+                Vec::new()
+            } else {
+                vec![("Mark".into(), "kind".into(), when.to_vec())]
+            },
+            named: if values.is_empty() {
+                "Workshop".into()
+            } else {
+                String::new()
+            },
+            ..field(name, values, " ")
+        };
+        let inspect = Inspect {
+            select: vec!["Dwarf".into()],
+            names: vec![
+                named("Stack", "kind", &["coins", "log", "plank"]),
+                named("Workshop", "number", &["anvil", "forge"]),
+            ],
+            sections: vec![Section {
+                tab: String::new(),
+                title: "Doing".into(),
+                rows: Rows::Fields(vec![Row {
+                    label: "Task".into(),
+                    component: "Mind".into(),
+                    fields: vec![
+                        field("task", &["crafting", "building", "idling"], " "),
+                        Field {
+                            when: vec![("Mind".into(), "task".into(), vec![0])],
+                            via: Some(("Recipe".into(), "number".into(), "makes".into())),
+                            named: "Stack".into(),
+                            ..field("make", &[], " ")
+                        },
+                        on_mark("kind", &["rock", "a bed", "a"], &[]),
+                        on_mark("what", &[], &[2]),
+                        field("task", &["", "", ""], "!"),
+                    ],
+                    ..Row::default()
+                }]),
+            }],
+            ..Inspect::default()
+        };
+        let task = |entity| {
+            sheet(&world, &inspect, entity, None).unwrap()[2]
+                .text
+                .clone()
+        };
+        assert_eq!(task(crafter), "Task: crafting plank");
+        assert_eq!(task(builder), "Task: building a forge");
+        assert_eq!(task(idler), "Task: idling");
     }
 
     #[test]
