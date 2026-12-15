@@ -15,6 +15,7 @@ pub(crate) type PlaceSenses = [i32; place_sensors::NAMES.len()];
 pub(crate) type Settings = [i32; settings::NAMES.len()];
 
 /// No expression: one that holds, and is worth nothing.
+/// Not tuning: a number that names it (D-390).
 pub(crate) const NONE: u32 = u32::MAX;
 
 /// The colony's senses, rules, habits with their branches, and the steps
@@ -408,7 +409,17 @@ mod tests {
         for &(sensor, value) in given {
             crate::tasks::sense(&mut senses, sensor, value);
         }
-        policy.make_sense(&mut senses, &[0, 0, 0, 3000, 0, 0, 0, 0, 0, 0, 0]);
+        // The room kept at 3000, the colony's other settings none, and
+        // the weights its rules are written with as the tuning has them.
+        let mut settings = [0; settings::NAMES.len()];
+        for (value, name) in settings.iter_mut().zip(settings::NAMES).skip(11) {
+            *value = crate::tuning::given::setting("tasks", name)
+                .and_then(|value| i32::try_from(value).ok())
+                .unwrap();
+        }
+        let room = usize::try_from(settings::UNLOAD_ROOM).unwrap();
+        *settings.get_mut(room).unwrap() = 3000;
+        policy.make_sense(&mut senses, &settings);
         senses[sensors::NAMES.len() + index]
     }
 

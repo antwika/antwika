@@ -118,6 +118,9 @@ impl CpuKernel for Waters {
         let (soak, track, film_most) =
             (setting("soak", 0), setting("track", 0), setting("film", 0));
         let (dry, dry_every) = (setting("dry", 0), setting("dry_every", 1));
+        // A body's sweat falls `sweat_slow` times as seldom as its Sweat
+        // says (D-401).
+        let sweat_slow = u64::from(setting("sweat_slow", 1).max(1));
         let hearts = reading.heart;
         let (puddles, films, soles, pours) =
             (reading.puddle, reading.film, reading.sole, reading.pour);
@@ -181,7 +184,7 @@ impl CpuKernel for Waters {
         let located = |slot: u32| place(film_on(slot).unwrap_or(slot));
         for (&body, words) in sweats.slots.iter().zip(sweats.values.chunks(Sweat::WORDS)) {
             let sweat = Sweat::read(words);
-            let due = tick.is_multiple_of(u64::from(sweat.every.max(1)));
+            let due = tick.is_multiple_of(u64::from(sweat.every.max(1)).saturating_mul(sweat_slow));
             things.pour(body, earth, if due { sweat.amount } else { 0 }, false);
         }
         for (&body, words) in drinks.slots.iter().zip(drinks.values.chunks(Drink::WORDS)) {

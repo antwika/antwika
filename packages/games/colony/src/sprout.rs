@@ -3,25 +3,24 @@
 
 use super::*;
 
-/// How near, every way, what grows crowds a sprout out (D-153).
-const SPACING: i32 = 2;
-/// How many growing that near crowd a sprout out: crops and mushrooms
-/// spread till the ground is as thick with them as it bears, and no
-/// thicker, wherever they are (D-153).
-const CROWD: usize = 2;
+/// How near, every way, what grows crowds a sprout out, and how many
+/// growing that near do (D-153), as the tuning's `spacing` and `crowd`.
+pub(crate) type Crowding = (u32, usize);
+
+/// The crowding the tuning gives `kernel` (D-390).
+pub(crate) fn crowding(kernel: &Kernel<'_>) -> Result<Crowding, u32> {
+    use crate::tuning::tuned;
+    Ok((tuned(kernel, "spacing")?, tuned(kernel, "crowd")?))
+}
 
 /// Whether `at` is too crowded for a sprout: as many growing near it, of
-/// `growing`, as crowd one out, or one on it.
-pub(crate) fn crowded(at: Spot, growing: &[Spot]) -> bool {
+/// `growing`, as crowd one out at `crowding`, or one on it.
+pub(crate) fn crowded(at: Spot, growing: &[Spot], (spacing, crowd): Crowding) -> bool {
     let near = |&&(x, y, z): &&Spot| {
-        z == at.2
-            && x.abs_diff(at.0) <= SPACING.unsigned_abs()
-            && y.abs_diff(at.1) <= SPACING.unsigned_abs()
+        z == at.2 && x.abs_diff(at.0) <= spacing && y.abs_diff(at.1) <= spacing
     };
-    growing.contains(&at) || growing.iter().filter(near).count() >= CROWD
+    growing.contains(&at) || growing.iter().filter(near).count() >= crowd
 }
-/// The odds of the crops that make one try a run (D-139).
-const TRY_ODDS: u32 = 40;
 
 /// The sprout kernel. Settings: the cave's `width` and `height`; each
 /// run is a chance of a crop for every so many odds its crops have, one
@@ -66,8 +65,12 @@ antwika_abi::writes! {
 impl CpuKernel for Sprout {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = SproutReads::of(kernel);
-        let setting = |key, default| u32::try_from(kernel.setting(key, default)).unwrap_or(0);
-        let (width, height) = (setting("width", WIDTH), setting("height", HEIGHT));
+        // From the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let (width, height): (u32, u32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
+        // A try for each `try_odds` of the crops' odds (D-139).
+        let try_odds: u32 = tuned(kernel, "try_odds")?;
+        let crowding = crowding(kernel)?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let (solids, tiles) = (reading.solid, reading.tile);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
@@ -89,7 +92,7 @@ impl CpuKernel for Sprout {
             .iter()
             .map(|&(_, odds)| odds)
             .fold(0, u32::saturating_add);
-        let tries = all.div_ceil(TRY_ODDS).max(1);
+        let tries = all.div_ceil(try_odds).max(1);
         let ground = Terrain::new(reading.chunk, solids.slots, tiles, reading.size, &[], None);
         // What grows on the surface, each crop and mushroom where it lies,
         // and what sprouts this run.
@@ -140,7 +143,9 @@ impl CpuKernel for Sprout {
             // Not under a tree's crown, in a bed or a doorway either
             // (D-348).
             let taken = |(x, y): (i32, i32)| {
-                !ground.open((x, y, 0)) || crowded((x, y, 0), &growing) || trees.contains(&(x, y))
+                !ground.open((x, y, 0))
+                    || crowded((x, y, 0), &growing, crowding)
+                    || trees.contains(&(x, y))
             };
             // A few tries at a tile inside the border, open and bare.
             let spot = (0..8).find_map(|attempt| {
@@ -197,6 +202,7 @@ impl CpuKernel for Sprout {
             &catalogue,
             (width, height),
             (seed, tick),
+            crowding,
         ));
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
@@ -212,6 +218,7 @@ fn below(
     catalogue: &Catalogue<'_>,
     (width, height): (u32, u32),
     (seed, tick): (u64, u64),
+    crowding: Crowding,
 ) -> Vec<PluginCommand> {
     let place_of = |slot: u32| {
         let tile = Tile::read(reading.tile.get(slot)?);
@@ -260,7 +267,7 @@ fn below(
             (0..8).find_map(|attempt| {
                 let random = random_u32(seed, tick, level.wrapping_mul(8).wrapping_add(attempt), 8);
                 let at = (pick(random & 0xffff, width), pick(random >> 16, height), z);
-                (cave(at) && ground.open(at) && !crowded(at, &lying)).then_some(at)
+                (cave(at) && ground.open(at) && !crowded(at, &lying, crowding)).then_some(at)
             })
         })
         .filter_map(|(x, y, z)| {

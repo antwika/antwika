@@ -1,6 +1,6 @@
 //! Bodies tiring and sleeping (D-80).
 //!
-//! An awake body's Rest runs down by `wear` a tick. It falls asleep when
+//! An awake body's Rest runs down by `wear` every `wear_every` ticks. It falls asleep when
 //! its mind asks it to Lie down, or when it has no rest left, wherever it
 //! is; asleep, its rest comes back by `regain` a tick, and it wakes when
 //! fully rested.
@@ -30,6 +30,12 @@ impl CpuKernel for Sleep {
         let reading = SleepReads::of(kernel);
         let wear = u32::try_from(kernel.setting("wear", 1)).unwrap_or(1);
         let regain = u32::try_from(kernel.setting("regain", 5)).unwrap_or(5);
+        // An awake body tires by `wear` only every `wear_every` ticks: the
+        // more, the longer it keeps going (D-401).
+        let wear_every = u64::try_from(kernel.setting("wear_every", 1))
+            .unwrap_or(1)
+            .max(1);
+        let wearing = kernel.tick().is_multiple_of(wear_every);
         let lies = reading.lie;
         let Some(SleepWrites { rest: rests, .. }) = SleepWrites::of(kernel) else {
             return Err(1);
@@ -41,7 +47,7 @@ impl CpuKernel for Sleep {
                 rest.amount = rest.amount.saturating_add(regain).min(rest.most);
                 rest.asleep = rest.amount < rest.most;
             } else {
-                rest.amount = rest.amount.saturating_sub(wear);
+                rest.amount = rest.amount.saturating_sub(if wearing { wear } else { 0 });
                 rest.asleep = lying || rest.amount == 0;
             }
             rest.write(words);

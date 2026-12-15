@@ -5,51 +5,34 @@
 use super::*;
 use antwika_domain::cores::cores;
 
-/// How much a dwarf wants each thing (D-81): the drive to work of one
-/// with no temper of its own, the bonus for keeping on with what it does,
-/// and the cost of a tile to walk. What a coin costs it, how much it
-/// cares and how tiredness weighs are its temper's (D-82).
-pub(crate) const WORK: i32 = 150;
-pub(crate) const INERTIA: i32 = 100;
-pub(crate) const DISTANCE: i32 = 4;
-/// The tiles of walk each later turn of the plan's sites weighs as to a
-/// builder choosing among them (D-228), unless the settings say.
-pub(crate) const TURN: i32 = 10;
-/// What a bed is worth over the floor to a dwarf whose tiredness weighs
-/// its most, in the walk it would make for one (D-230), unless the
-/// settings say: some seven levels' climb.
-pub(crate) const COMFORT: i32 = 300;
-/// How much a dwarf would rather not eat what nature gives, raw, in the
-/// score of a need (D-321).
-pub(crate) const WILD: i32 = 80;
-/// The least water a pool tile must hold to be worth drinking from.
-pub(crate) const WET: u32 = 200;
-/// How much thirst and hunger weigh, in thousandths.
-pub(crate) const THIRST: i32 = 1000;
-pub(crate) const HUNGER: i32 = 1000;
-
 /// How much each need weighs, in thousandths (D-103): thirst, hunger
 /// and the want of company, from a system's settings `thirst`, `hunger`
-/// and `social`, each defaulting to the constant of its name.
+/// and `social` (D-390).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Urges {
     pub(crate) thirst: i32,
     pub(crate) hunger: i32,
     pub(crate) social: i32,
+    /// The temper of a dwarf with none of its own (D-81).
+    pub(crate) even: Temper,
 }
 
 impl Urges {
-    /// The urges `setting` gives: a setting's value by its key, or the
-    /// default given.
-    pub(crate) fn of(setting: impl Fn(&str, i64) -> i64) -> Self {
-        let get = |key: &str, default: i32| {
-            i32::try_from(setting(key, i64::from(default))).unwrap_or(default)
+    /// The urges `setting` gives, each by the key of its field: the
+    /// composition's, none in the code (D-390); `UNTUNED` if one is
+    /// missing or out of range.
+    pub(crate) fn of(setting: impl Fn(&str) -> Option<i64>) -> Result<Self, u32> {
+        let get = |key: &str| {
+            setting(key)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or(crate::tuning::UNTUNED)
         };
-        Self {
-            thirst: get("thirst", THIRST),
-            hunger: get("hunger", HUNGER),
-            social: get("social", mind::SOCIAL),
-        }
+        Ok(Self {
+            thirst: get("thirst")?,
+            hunger: get("hunger")?,
+            social: get("social")?,
+            even: crate::mind::even(&setting)?,
+        })
     }
 }
 
@@ -84,14 +67,15 @@ pub(crate) struct Choice {
 }
 
 impl Choice {
-    /// Work, which needs no place yet.
+    /// Work, which needs no place yet; scoring nothing until the tuning's
+    /// `work` gives it its score (D-390).
     pub(crate) const WORK: Self = Self {
         task: MINE,
         at: None,
         level: 0,
         aid: u32::MAX,
         price: 0,
-        score: WORK,
+        score: 0,
         rule: 0,
     };
 
@@ -114,8 +98,10 @@ impl Choice {
 }
 
 /// The choice a dwarf makes: the one it wants most, what it is doing
-/// already counting a little more; of equals, the first.
-pub(crate) fn choose(choices: &[Choice], doing: &Choice, inertia: i32) -> Choice {
+/// already counting `inertia` more; of equals, the first. With nothing to
+/// choose, it works, at the drive to work of a dwarf with no temper of
+/// its own (D-81), `work`.
+pub(crate) fn choose(choices: &[Choice], doing: &Choice, (inertia, work): (i32, i32)) -> Choice {
     choices
         .iter()
         .copied()
@@ -125,7 +111,10 @@ pub(crate) fn choose(choices: &[Choice], doing: &Choice, inertia: i32) -> Choice
                 .score
                 .saturating_add(if choice.same(doing) { inertia } else { 0 })
         })
-        .unwrap_or(Choice::WORK)
+        .unwrap_or(Choice {
+            score: work,
+            ..Choice::WORK
+        })
 }
 
 /// Asks nothing of a hand.

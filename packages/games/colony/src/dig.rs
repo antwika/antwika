@@ -76,15 +76,16 @@ pub(crate) struct MadeOf {
     pub(crate) gem: u32,
 }
 
-/// How many tiles across and down a patch of one stone is, and of one
-/// ore or gem.
-const STONE_PATCH: i32 = 8;
-const ORE_PATCH: i32 = 4;
-
 /// What the rock of the tile `at` is made of, by its level's strata and
 /// the patch it lies in: of the kinds they name, the one the patch draws;
-/// with none, the catalogue's stone, ore and rough gem (D-137).
-pub(crate) fn rock_of(strata: &[Stratum], (x, y, z): Spot) -> MadeOf {
+/// with none, the catalogue's stone, ore and rough gem (D-137). A patch
+/// of one stone is `stone_patch` tiles across and down, of one ore or gem
+/// `ore_patch`.
+pub(crate) fn rock_of(
+    strata: &[Stratum],
+    (x, y, z): Spot,
+    (stone_patch, ore_patch): (i32, i32),
+) -> MadeOf {
     let plain = MadeOf {
         stone: STONE,
         ore: ORE,
@@ -122,9 +123,9 @@ pub(crate) fn rock_of(strata: &[Stratum], (x, y, z): Spot) -> MadeOf {
             .copied()
     };
     MadeOf {
-        stone: draw(STONE_PATCH, 1, &|s| [s.stone, s.stone2, s.stone3]).unwrap_or(plain.stone),
-        ore: draw(ORE_PATCH, 2, &|s| [s.ore, s.ore2, s.ore3]).unwrap_or(plain.ore),
-        gem: draw(ORE_PATCH, 3, &|s| [s.gem, s.gem2, s.gem3]).unwrap_or(plain.gem),
+        stone: draw(stone_patch, 1, &|s| [s.stone, s.stone2, s.stone3]).unwrap_or(plain.stone),
+        ore: draw(ore_patch, 2, &|s| [s.ore, s.ore2, s.ore3]).unwrap_or(plain.ore),
+        gem: draw(ore_patch, 3, &|s| [s.gem, s.gem2, s.gem3]).unwrap_or(plain.gem),
     }
 }
 
@@ -135,18 +136,27 @@ impl CpuKernel for Dig {
         let strata: Vec<Stratum> = tasks::entries(reading.stratum)
             .map(|(_, words)| Stratum::read(words))
             .collect();
-        let width = i32::try_from(kernel.setting("width", WIDTH)).unwrap_or(0);
-        let knob = |key, default: u32| {
-            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
-        };
-        let (dig, dig_work, accident) = (
-            knob("dig", DIG),
-            knob("dig_work", DIG_WORK),
-            knob("accident", ACCIDENT),
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let width: i32 = tuned(kernel, "width")?;
+        let (dig, dig_work, accident): (u32, u32, u32) = (
+            tuned(kernel, "dig")?,
+            tuned(kernel, "dig_work")?,
+            tuned(kernel, "accident")?,
         );
-        let (cut_harm, odds) = (knob("cut", CUT), knob("mushroom_odds", MUSHROOM_ODDS));
-        let (stone_odds, gem_odds) = (knob("stone_odds", STONE_ODDS), knob("gem_odds", GEM_ODDS));
-        let paces = (knob("knack", nature::KNACK), knob("fumble", nature::FUMBLE));
+        let (cut_harm, odds): (u32, u32) = (tuned(kernel, "cut")?, tuned(kernel, "mushroom_odds")?);
+        let (stone_odds, gem_odds): (u32, u32) =
+            (tuned(kernel, "stone_odds")?, tuned(kernel, "gem_odds")?);
+        let paces: (u32, u32) = (tuned(kernel, "knack")?, tuned(kernel, "fumble")?);
+        let (bare_hands, stair_work, stair_blocks): (u32, u32, u32) = (
+            tuned(kernel, "bare_hands")?,
+            tuned(kernel, "stair_work")?,
+            tuned(kernel, "stair_blocks")?,
+        );
+        let patches: (i32, i32) = (tuned(kernel, "stone_patch")?, tuned(kernel, "ore_patch")?);
+        // A weak miner digs only now and then (D-142).
+        let (weak_below, weak_pace): (u32, u64) =
+            (tuned(kernel, "weak_below")?, tuned(kernel, "weak_pace")?);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -260,23 +270,22 @@ impl CpuKernel for Dig {
             // no pick left, what bare hands dig (D-142); with anything else
             // in it, as for a tick before it puts it down, none. A stair it
             // builds with its hands, at a plain pick's pace.
-            let weak = energies
-                .get(slot)
-                .map(Energy::read)
-                .is_some_and(|energy| energy.amount.saturating_mul(4) < energy.most);
+            let weak = energies.get(slot).map(Energy::read).is_some_and(|energy| {
+                energy.amount.saturating_mul(100) < energy.most.saturating_mul(weak_below)
+            });
             let speed = if dwarf.act == STAIRS {
                 PLAIN_PICK
             } else {
                 worker(slot).map_or(0, |hand| {
                     links
                         .held_by(hand)
-                        .map_or(BARE_HANDS, |pick| catalogue.digs(pick).unwrap_or(0))
+                        .map_or(bare_hands, |pick| catalogue.digs(pick).unwrap_or(0))
                 })
             };
             // At the pace the miner's nature has it (D-162).
             let nature = reading.nature.get(slot).map(Nature::read);
             let speed = nature::paced(speed, nature::pace(nature, roles::MINER, paces));
-            if !weak || tick.is_multiple_of(2) {
+            if !weak || tick.is_multiple_of(weak_pace.max(1)) {
                 toil.progress = toil.progress.saturating_add(speed);
             }
             value_mut(exertions, slot)
@@ -291,7 +300,7 @@ impl CpuKernel for Dig {
                 Harm { amount: cut_harm }.write(words);
                 commands.push(noted(slot, chronicle::CUT, 0));
             }
-            let work = if dwarf.act == STAIRS { STAIR_WORK } else { dig };
+            let work = if dwarf.act == STAIRS { stair_work } else { dig };
             if toil.progress < work.saturating_mul(PLAIN_PICK) {
                 toil.write(value);
                 continue;
@@ -325,12 +334,12 @@ impl CpuKernel for Dig {
                     // A stair, of the stone blocks in its pack, where a
                     // tile was opened: the stair is the floor now.
                     let blocks =
-                        supply(&links, stacks, containers, slot, STONE_BLOCK, STAIR_BLOCKS);
+                        supply(&links, stacks, containers, slot, STONE_BLOCK, stair_blocks);
                     for (pack, stack, held) in blocks.into_iter() {
                         commands.push(PluginCommand::Despawn(entity(generations, stack)));
                         let left = Stack {
                             kind: STONE_BLOCK,
-                            count: held.saturating_sub(STAIR_BLOCKS),
+                            count: held.saturating_sub(stair_blocks),
                         };
                         let inside = Attached {
                             to: entity(generations, pack),
@@ -409,10 +418,13 @@ impl CpuKernel for Dig {
                     // Ore leaves a lump of it, no coins: coins are minted
                     // (D-172).
                     let ore = lode.is_some();
+                    // The ore tiles dug, of all the rock: what the colony
+                    // learns the earth holds (D-395).
+                    colony.gold = colony.gold.saturating_add(u32::from(ore));
                     // What is left of the rock: a lump of ore from ore, and
                     // now and then a stone from rock (D-110), of what the
                     // level's rock is made of where the tile lies (D-137).
-                    let made_of = rock_of(&strata, tile);
+                    let made_of = rock_of(&strata, tile, patches);
                     let stone = random_u32(seed, tick, mined, 3).is_multiple_of(stone_odds.max(1));
                     let left = if ore {
                         Some(made_of.ore)
@@ -477,6 +489,13 @@ impl CpuKernel for Dig {
 mod strata_tests {
     use super::*;
 
+    /// The patches `dig`'s settings give (D-390).
+    fn patches() -> (i32, i32) {
+        let patch =
+            |key| i32::try_from(crate::tuning::given::setting("dig", key).unwrap()).unwrap();
+        (patch("stone_patch"), patch("ore_patch"))
+    }
+
     #[test]
     fn rock_is_made_of_what_its_levels_strata_name_by_patch() {
         let none = u32::MAX;
@@ -497,20 +516,23 @@ mod strata_tests {
             stratum(0, 32, none),
             stratum(1, 33, none),
         ];
-        let plain = rock_of(&[], (0, 0, 0));
+        let plain = rock_of(&[], (0, 0, 0), patches());
         assert_eq!((plain.stone, plain.ore, plain.gem), (STONE, ORE, ROUGH_GEM));
         // On level 0, stones of the three named, the same across a patch.
         let stones: BTreeSet<u32> = (0..40)
             .flat_map(|x| (0..40).map(move |y| (x, y)))
-            .map(|(x, y)| rock_of(&strata, (x, y, 0)).stone)
+            .map(|(x, y)| rock_of(&strata, (x, y, 0), patches()).stone)
             .collect();
         assert_eq!(stones, BTreeSet::from([30, 31, 32]));
-        assert_eq!(rock_of(&strata, (0, 0, 0)), rock_of(&strata, (7, 7, 0)));
-        let deep = rock_of(&strata, (3, 3, 1));
+        assert_eq!(
+            rock_of(&strata, (0, 0, 0), patches()),
+            rock_of(&strata, (7, 7, 0), patches())
+        );
+        let deep = rock_of(&strata, (3, 3, 1), patches());
         assert_eq!((deep.stone, deep.ore, deep.gem), (33, 40, ROUGH_GEM));
         // A stratum runs down to the next (D-150): level 9 is level 1's,
         // and above the first, the catalogue's plain rock.
-        assert_eq!(rock_of(&strata, (3, 3, 9)), deep);
-        assert_eq!(rock_of(&strata, (3, 3, -1)), plain);
+        assert_eq!(rock_of(&strata, (3, 3, 9), patches()), deep);
+        assert_eq!(rock_of(&strata, (3, 3, -1), patches()), plain);
     }
 }

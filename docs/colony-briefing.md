@@ -6,28 +6,61 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 131 (recipes fetched from a stockpile, paused when made)", D-378.
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/r131/`
+- **Run:** "Iteration 161 (needs at a third of the pace)", D-401, on seeds 1
+  to 3 (`p3s1`, `p3s2`, `p3s3`; baselines `z1` to `z3`).
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/p3s1/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours:** 8 alive, 0 dead; 507 tiles, deepest level 22; 20 workshops; 7 rooms, 7 homes; 21 thefts.
-- **Over the run** (`trend.sh`): mean mood 865, lowest on average 623,
-  worst -339 at the 144,000th tick (iteration 130: 957, 847). Judge runs by this, not the score at
-  two hours alone.
+- **Score at two hours (seed 1):** 9 alive, 0 dead; 437 tiles, deepest level 31; 17 thefts.
+- **Over the run** (`trend.sh`), seeds 1/2/3: mean mood 791/922/817,
+  lowest on average 106/774/394, none dead. Judge runs by this, not the
+  score at two hours alone.
+- **Needs run at a third of the pace** (D-401): `sweat_slow`, `burn_slow`,
+  `wear_every`, `toil_every` 3 and `lonely_every` 12.
+- **Tuning is data** (D-390): every weight is a setting in
+  `data/tuning.ron` or the composition, the minds' weights by name;
+  `sweep.sh` tries settings live from a snapshot. A change to the minds
+  needs runs from tick 0: snapshots carry the minds.
 - **Runs split early on small changes:** the same rules gave 491 to 955
   tiles over three seeds. One run's number moving is weak evidence.
 - **Pace:** 15 ticks a second (D-290): the scored run is 216,000 ticks.
 
 ## Open problems (the scorecard's latest Next)
 
-1. Caves: the plan knows none; exploring weighs only ore (D-368).
-2. Thefts: the idle steal (iteration 126).
-3. Doors built twice on a tile: guarded (D-369), cause not found.
-4. A crafter carrying one of a thing makes none for another who asks.
+1. Seed 1 cooks nothing: no hearth is ever built (every food worth a
+   coin, no want names a roast). Two ways to one, dearer dishes (D-396)
+   and cooked food's mood (D-398), built it but cost every seed its mood:
+   what a colony builds first, and why it matters so, comes first.
+2. Deep dwarves die on seed 1 when the colony digs deeper (D-395's half,
+   not taken, twice): starving on mushrooms far from food, hands failing.
+3. An idle dwarf takes the least bad of its errands, worth less than
+   nothing (drinking full); a rest of its own (D-400, not taken).
+4. The treasurer carries wages as coins: those deep get theirs seldom
+   (a store's food is paid from the account since D-392).
+5. A thing a thief gives back is set down where it stands, not carried to
+   its owner (D-394).
+6. Caves: the plan knows none; exploring weighs ore found (D-368, D-395).
+
+- **What changed in iterations 144 to 158:** a store's food paid from
+  the account (D-392); a worn-out pick ranks below one that lasts (D-393);
+  a thief convicted gives the thing back and pays the fine, by the
+  owner's choice (D-394); unseen rock worth the ore found so far (D-395);
+  walled in below, nothing above is a climb away (D-397); bad water harms
+  only one who drinks it (D-399). Not taken: D-396, D-398, D-400, and
+  D-395's half.
+- **Mind changes need whole runs:** a snapshot carries the minds it was
+  saved with, and a rule's new operation moves every later slot, so runs
+  part from the start; judge by three seeds.
 
 - **Recipes' demonstrations** (D-376): `scenes::recipes` plays every
   recipe in a scene of its own (a minute); a recipe never made shows
-  there first. A craft is worth the trader's offer or the most bid
+  there first. A dwarf with no pick, of any trade, or whose pick is gone
+  from where it saw it, asks for a pick first; what the rock leaves
+  counts as had in the steps to a thing (D-379 to D-381). A spare pick
+  is put away in its owner's chest (D-382). A dwarf shut in from water
+  and the stairs has its way out marked, and puts down what weighs it
+  but its pick (D-385, D-386); none unwinds with nothing to unwind
+  (D-387). A craft is worth the trader's offer or the most bid
   aloud, the more; a kept thing asked for aloud is worth making.
   Makings on a stockpile are hauled to the workshop of a thing asked
   for; what its store holds toward it is not spent on other recipes

@@ -11,18 +11,8 @@
 
 use super::*;
 
-/// The ticks a tree takes to grow a stage: two and a half minutes.
-const GROW: u32 = 9000;
-/// A grown tree sows a sapling once in so many of its turns.
-const SOW_ODDS: u32 = 6;
-/// A grown fruit tree drops a fruit once in so many of its turns.
-const FRUIT_ODDS: u32 = 3;
-/// How far from its tree a sapling falls, every way.
-const REACH: i32 = 3;
-/// How near a stair, pool, bed, workshop or mark of the plan no tree
-/// grows, every way.
-const CLEARING: i32 = 4;
 /// A grown tree's stage.
+/// Not tuning: a number that names it (D-390).
 pub(crate) const GROWN: u32 = 2;
 
 /// A fruit a tree bears: its kind, what it is as food, and the water
@@ -91,33 +81,37 @@ pub(crate) fn older(tree: Tree, every: u32, grow: u32) -> Tree {
 }
 
 /// Whether a sapling may take root at `at`: open ground, with no tree
-/// nor anything solid beside it, and no place the colony keeps near.
+/// nor anything solid beside it, and no place the colony keeps within
+/// `clearing`.
 pub(crate) fn fit(
     at: (i32, i32),
     open: &dyn Fn((i32, i32)) -> bool,
     trees: &[(i32, i32)],
-    kept: &[(i32, i32)],
+    (kept, clearing): (&[(i32, i32)], i32),
 ) -> bool {
     let within = |(x, y): (i32, i32), reach: i32| {
         x.abs_diff(at.0) <= reach.unsigned_abs() && y.abs_diff(at.1) <= reach.unsigned_abs()
     };
     open(at)
         && !trees.iter().any(|&tree| within(tree, 1))
-        && !kept.iter().any(|&place| within(place, CLEARING))
+        && !kept.iter().any(|&place| within(place, clearing))
 }
 
 impl CpuKernel for Grove {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = GroveReads::of(kernel);
-        let knob =
-            |key, default: u32| u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(0);
-        let (width, height) = (
-            knob("width", u32::try_from(WIDTH).unwrap_or(0)),
-            knob("height", u32::try_from(HEIGHT).unwrap_or(0)),
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let (width, height): (u32, u32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
+        let every = tuned::<u32>(kernel, "every")?.max(1);
+        let (grow, sow_odds): (u32, u32) = (
+            tuned(kernel, "grow")?,
+            tuned::<u32>(kernel, "sow_odds")?.max(1),
         );
-        let every = knob("every", 300).max(1);
-        let (grow, sow_odds) = (knob("grow", GROW), knob("sow_odds", SOW_ODDS).max(1));
-        let fruit_odds = knob("fruit_odds", FRUIT_ODDS).max(1);
+        let fruit_odds = tuned::<u32>(kernel, "fruit_odds")?.max(1);
+        let fill_rate: u32 = tuned(kernel, "fill_rate")?;
+        let (reach, clearing): (i32, i32) = (tuned(kernel, "reach")?, tuned(kernel, "clearing")?);
+        let crowding = crate::sprout::crowding(kernel)?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
         // Only on its turn.
         let turn = tick.is_multiple_of(u64::from(every));
@@ -192,7 +186,7 @@ impl CpuKernel for Grove {
             );
             sowers.push((u32::MAX, (w / 2, h / 2), crate::content::kinds::TREE));
         }
-        let span = REACH.saturating_mul(2).saturating_add(1).unsigned_abs();
+        let span = reach.saturating_mul(2).saturating_add(1).unsigned_abs();
         let reach_of = |slot: u32| {
             if slot == u32::MAX {
                 width.max(height)
@@ -219,7 +213,7 @@ impl CpuKernel for Grove {
                     .copied()
                     .chain(sown.iter().map(|&(at, _)| at))
                     .collect();
-                fit(at, &open, &all, &kept).then_some(at)
+                fit(at, &open, &all, (&kept, clearing)).then_some(at)
             });
             sown.extend(spot.map(|at| (at, kind)));
         }
@@ -269,7 +263,7 @@ impl CpuKernel for Grove {
             ][usize::try_from(side).unwrap_or(0)];
             let at = (x.saturating_add(dx), y.saturating_add(dy));
             let lying = growing.entry(bearing.0).or_default();
-            if open(at) && !crate::sprout::crowded((at.0, at.1, 0), lying) {
+            if open(at) && !crate::sprout::crowded((at.0, at.1, 0), lying, crowding) {
                 lying.push((at.0, at.1, 0));
                 fruit.push((at, bearing));
             }
@@ -300,7 +294,7 @@ impl CpuKernel for Grove {
                 (
                     GroveWrites::fill,
                     Fill {
-                        rate: FILL_RATE,
+                        rate: fill_rate,
                         done: false,
                     }
                     .to_words(),
@@ -368,7 +362,7 @@ mod tests {
             .into_iter()
             .find(|system| system.descriptor().name == "grove")
             .unwrap();
-        let every = std::collections::BTreeMap::from([("every".to_string(), 300)]);
+        let every = crate::tuning::given::config("grove");
         let age_at = |tick| {
             let ran = antwika_test_kit::Run::of(grove.as_ref())
                 .with(Tree::NAME, Tree::WORDS, &[(1, Tree::default().to_words())])
@@ -385,12 +379,14 @@ mod tests {
         let open = |(x, _): (i32, i32)| x != 9;
         let trees = [(2, 2)];
         let kept = [(20, 20)];
-        assert!(fit((5, 5), &open, &trees, &kept));
+        let clearing =
+            i32::try_from(crate::tuning::given::setting("grove", "clearing").unwrap()).unwrap();
+        assert!(fit((5, 5), &open, &trees, (&kept, clearing)));
         // Rock.
-        assert!(!fit((9, 5), &open, &trees, &kept));
+        assert!(!fit((9, 5), &open, &trees, (&kept, clearing)));
         // Beside a tree.
-        assert!(!fit((3, 3), &open, &trees, &kept));
+        assert!(!fit((3, 3), &open, &trees, (&kept, clearing)));
         // Near the colony's places.
-        assert!(!fit((17, 16), &open, &trees, &kept));
+        assert!(!fit((17, 16), &open, &trees, (&kept, clearing)));
     }
 }

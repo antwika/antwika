@@ -34,38 +34,77 @@ use super::*;
 /// most dwarves; and `gate_x` and `gate_y`, where migrants come in.
 pub struct Arrive;
 
-const EVERY: u32 = 18_000;
-const ODDS: u32 = 2;
-const FOOD: u32 = 1500;
-const MOOD: i32 = 100;
-const BOND: i32 = 200;
-const GROW_UP: u32 = 36_000;
-const MOST: u32 = 40;
-const GATE: (i32, i32) = (20, 15);
+/// What weighs in how the colony stands (D-153), as `arrive`'s settings
+/// say (D-390): its dwarves' mood on average, by a `mood_share`th; more
+/// or less by `fed` for whether they are fed and watered, by `bedded` for
+/// beds for all and by `stocked` for food in store; less `loss` for each
+/// dead since the last look. Word of it carries a `carries`th of the way
+/// from what was said before.
+#[derive(Clone, Copy)]
+pub(crate) struct Standing {
+    pub(crate) mood_share: i32,
+    pub(crate) fed: i32,
+    pub(crate) bedded: i32,
+    pub(crate) stocked: i32,
+    pub(crate) loss: i32,
+    pub(crate) carries: i32,
+}
 
-/// How the colony stands, from -1000 to 1000 (D-153): half its dwarves'
-/// mood on average, and a fifth more or less for whether they are fed and
-/// watered, a tenth for beds for all and for food in store, less three
-/// tenths for each that `died` since the last look.
-pub(crate) fn standing(mood: i32, fed: bool, beds: bool, stored: bool, died: u32) -> i32 {
+impl Standing {
+    /// The weights `setting` gives, each by its key; `UNTUNED` if one is
+    /// missing.
+    pub(crate) fn of(setting: impl Fn(&str) -> Option<i64>) -> Result<Self, u32> {
+        let get = |key: &str| {
+            setting(key)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or(crate::tuning::UNTUNED)
+        };
+        Ok(Self {
+            mood_share: get("standing_mood_share")?,
+            fed: get("standing_fed")?,
+            bedded: get("standing_bedded")?,
+            stocked: get("standing_stocked")?,
+            loss: get("standing_loss")?,
+            carries: get("word_carries")?,
+        })
+    }
+}
+
+/// How the colony stands, from -1000 to 1000 (D-153), by `weights`: its
+/// dwarves' mood on average, whether they are `fed` and watered, have
+/// `beds` for all and food `stored`, and how many `died` since the last
+/// look.
+pub(crate) fn standing(
+    mood: i32,
+    (fed, beds, stored): (bool, bool, bool),
+    died: u32,
+    weights: Standing,
+) -> i32 {
     let either = |good: bool, by: i32| if good { by } else { by.saturating_neg() };
-    let losses = i32::try_from(died).unwrap_or(i32::MAX).saturating_mul(300);
-    (mood.clamp(-1000, 1000) / 2)
-        .saturating_add(either(fed, 200))
-        .saturating_add(either(beds, 100))
-        .saturating_add(either(stored, 100))
+    let losses = i32::try_from(died)
+        .unwrap_or(i32::MAX)
+        .saturating_mul(weights.loss);
+    mood.clamp(-1000, 1000)
+        .checked_div(weights.mood_share)
+        .unwrap_or(0)
+        .saturating_add(either(fed, weights.fed))
+        .saturating_add(either(beds, weights.bedded))
+        .saturating_add(either(stored, weights.stocked))
         .saturating_sub(losses)
         .clamp(-1000, 1000)
 }
 
 /// What is said of the colony after a look at how it `stands` (D-153):
-/// at the first, just that; after, word carries a quarter of the way
+/// at the first, just that; after, word carries a `carries`th of the way
 /// from what was said before.
-pub(crate) fn heard(said: Renown, stands: i32) -> i32 {
+pub(crate) fn heard(said: Renown, stands: i32, carries: i32) -> i32 {
     if said.looks == 0 {
         return stands;
     }
-    let toward = stands.saturating_sub(said.renown) / 4;
+    let toward = stands
+        .saturating_sub(said.renown)
+        .checked_div(carries)
+        .unwrap_or(0);
     said.renown.saturating_add(toward)
 }
 
@@ -77,11 +116,6 @@ pub(crate) fn drawn(renown: i32, draw: u32, odds: u32) -> bool {
     draw.checked_rem(odds.max(1).saturating_mul(1000))
         .is_some_and(|draw| draw < renown)
 }
-
-/// How fast a newcomer's body fills from the earth, and with what it
-/// stops: its body, then each part.
-const BODY_FILL: u32 = 60;
-const PART_FILL: u32 = 2;
 
 /// What a piece of a newcomer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +206,10 @@ pub(crate) fn plan_of(anatomy: ColumnRef<'_>) -> Vec<Planned> {
         }))
         .collect()
 }
+
+/// How fast a newcomer's body fills from the earth, a tick, and each of
+/// its parts, as `arrive`'s settings say (D-390).
+pub(crate) type Fills = (u32, u32);
 
 /// What a creature's body holds, as the world's Physique says (D-158).
 pub(crate) fn physique_of(physique: ColumnRef<'_>) -> Physique {
@@ -316,7 +354,8 @@ pub(crate) struct Newcomer {
 
 /// The components of a newcomer's body, as it comes, empty of energy and
 /// water and filling from the earth, to hold what its `physique` says.
-pub(crate) fn body(newcomer: &Newcomer, physique: &Physique) -> Parts {
+/// It fills `body_fill` a tick, of `(body_fill, part_fill)`.
+pub(crate) fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> Parts {
     let (x, y, z) = newcomer.at;
     let mut parts = vec![
         (
@@ -347,7 +386,7 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique) -> Parts {
             }
             .to_words(),
         ),
-        (ArriveWrites::seep, Seep { rate: BODY_FILL }.to_words()),
+        (ArriveWrites::seep, Seep { rate: body_fill }.to_words()),
         (
             ArriveWrites::sweat,
             Sweat {
@@ -387,7 +426,7 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique) -> Parts {
             }
             .to_words(),
         ),
-        (ArriveWrites::grow, Grow { rate: BODY_FILL }.to_words()),
+        (ArriveWrites::grow, Grow { rate: body_fill }.to_words()),
         (ArriveWrites::exertion, Exertion::default().to_words()),
         (ArriveWrites::toil, Toil::default().to_words()),
         (ArriveWrites::crafting, Crafting::default().to_words()),
@@ -492,7 +531,7 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique) -> Parts {
 /// held by the hand `by`. A limb lends the strength the plan says, in
 /// the newcomer's `strength` hundredths of it (D-162).
 pub(crate) fn piece(
-    (plan, physique, strength): (&[Planned], &Physique, u32),
+    (plan, physique, strength, (body_fill, part_fill)): (&[Planned], &Physique, u32, Fills),
     (index, what): (usize, What),
     root: Entity,
     on: Entity,
@@ -559,7 +598,7 @@ pub(crate) fn piece(
                     }
                     .to_words(),
                 ),
-                (ArriveWrites::seep, Seep { rate: PART_FILL }.to_words()),
+                (ArriveWrites::seep, Seep { rate: part_fill }.to_words()),
                 (
                     ArriveWrites::sweat,
                     Sweat {
@@ -570,7 +609,7 @@ pub(crate) fn piece(
                 ),
             ];
             if energy > 0 {
-                parts.push((ArriveWrites::grow, Grow { rate: PART_FILL }.to_words()));
+                parts.push((ArriveWrites::grow, Grow { rate: part_fill }.to_words()));
             }
             if let Some((kind, brawn)) = limb {
                 parts.push((ArriveWrites::limb, Limb { kind }.to_words()));
@@ -623,7 +662,7 @@ pub(crate) fn piece(
                 }
                 .to_words(),
             ),
-            (ArriveWrites::grow, Grow { rate: PART_FILL }.to_words()),
+            (ArriveWrites::grow, Grow { rate: part_fill }.to_words()),
         ],
         What::Face => vec![
             (ArriveWrites::face, Face { look: 2 }.to_words()),
@@ -661,7 +700,7 @@ pub(crate) fn piece(
                     .to_words(),
                 ));
                 parts.push((ArriveWrites::drink, Drink { from: Entity::NONE }.to_words()));
-                parts.push((ArriveWrites::seep, Seep { rate: BODY_FILL }.to_words()));
+                parts.push((ArriveWrites::seep, Seep { rate: body_fill }.to_words()));
             }
             parts
         }
@@ -723,21 +762,20 @@ impl CpuKernel for Arrive {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = ArriveReads::of(kernel);
-        let knob = |key, default: u32| {
-            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
-        };
-        let signed = |key, default: i32| {
-            i32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
-        };
-        let (every, odds, food, grow_up, most) = (
-            knob("look_every", EVERY),
-            knob("odds", ODDS),
-            knob("food", FOOD),
-            knob("grow_up", GROW_UP),
-            knob("most", MOST),
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let (every, odds, food, grow_up, most): (u32, u32, u32, u32, u32) = (
+            tuned(kernel, "look_every")?,
+            tuned(kernel, "odds")?,
+            tuned(kernel, "food")?,
+            tuned(kernel, "grow_up")?,
+            tuned(kernel, "most")?,
         );
-        let (mood_wanted, bond) = (signed("mood", MOOD), signed("bond", BOND));
-        let gate = (signed("gate_x", GATE.0), signed("gate_y", GATE.1), 0);
+        let (mood_wanted, bond): (i32, i32) = (tuned(kernel, "mood")?, tuned(kernel, "bond")?);
+        let gate: (i32, i32, i32) = (tuned(kernel, "gate_x")?, tuned(kernel, "gate_y")?, 0);
+        let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
+        let weights = Standing::of(|key| kernel.setting_given(key))?;
+        let even = mind::even(|key| kernel.setting_given(key))?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
@@ -846,7 +884,7 @@ impl CpuKernel for Arrive {
                 };
                 let made = on.zip(held).map(|(on, held)| {
                     piece(
-                        (&plan, &physique, strength(slot)),
+                        (&plan, &physique, strength(slot), fills),
                         (index, what),
                         root,
                         on,
@@ -1014,12 +1052,11 @@ impl CpuKernel for Arrive {
                 .unwrap_or_default();
             let stands = standing(
                 mood,
-                fed,
-                beds >= living.len(),
-                stored >= enough,
+                (fed, beds >= living.len(), stored >= enough),
                 dead.saturating_sub(said.dead),
+                weights,
             );
-            let renown = heard(said, stands);
+            let renown = heard(said, stands, weights.carries);
             for (_, words) in renowns.entries() {
                 Renown {
                     stands,
@@ -1078,9 +1115,7 @@ impl CpuKernel for Arrive {
                     .zip(made_of(father))
                     .map(|parents| nature::inherit(parents, &choices, &roll))
                     .or(fresh)
-                    .map_or((mind::EVEN, None), |(temper, nature)| {
-                        (temper, Some(nature))
-                    });
+                    .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
                 Newcomer {
                     at,
                     role,
@@ -1131,10 +1166,10 @@ impl CpuKernel for Arrive {
                     (thing(mother), thing(father)),
                     Some(now.saturating_add(grow_up)),
                 );
-                commands.push(PluginCommand::Spawn(body(&child, &physique)));
+                commands.push(PluginCommand::Spawn(body(&child, &physique, fills)));
             } else if drawn(renown, random_u32(seed, tick, 3, 9), odds) {
                 let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None);
-                commands.push(PluginCommand::Spawn(body(&comer, &physique)));
+                commands.push(PluginCommand::Spawn(body(&comer, &physique, fills)));
             }
         }
         commands.iter().for_each(|command| kernel.command(command));
@@ -1144,30 +1179,35 @@ impl CpuKernel for Arrive {
 
 #[cfg(test)]
 mod tests {
+    /// How the colony stands, as `arrive`'s settings weigh it.
+    fn weights() -> Standing {
+        Standing::of(|key| crate::tuning::given::setting("arrive", key)).unwrap()
+    }
+
     use super::*;
 
     #[test]
     fn how_the_colony_stands_is_its_mood_its_needs_met_and_its_dead() {
         // Glad, fed, bedded and stocked.
-        assert_eq!(standing(400, true, true, true, 0), 600);
+        assert_eq!(standing(400, (true, true, true), 0, weights()), 600);
         // Gloomy, hungry, with no beds nor stores: as ill as can be.
-        assert_eq!(standing(-2000, false, false, false, 0), -900);
+        assert_eq!(standing(-2000, (false, false, false), 0, weights()), -900);
         // Each death since the last look weighs heavily.
-        assert_eq!(standing(400, true, true, true, 2), 0);
-        assert_eq!(standing(0, false, false, false, 9), -1000);
+        assert_eq!(standing(400, (true, true, true), 2, weights()), 0);
+        assert_eq!(standing(0, (false, false, false), 9, weights()), -1000);
     }
 
     #[test]
     fn word_of_the_colony_goes_a_quarter_of_the_way_to_how_it_stands() {
         let first = Renown::default();
-        assert_eq!(heard(first, 600), 600);
+        assert_eq!(heard(first, 600, weights().carries), 600);
         let said = Renown {
             renown: 600,
             looks: 1,
             ..Renown::default()
         };
-        assert_eq!(heard(said, -200), 400);
-        assert_eq!(heard(said, 600), 600);
+        assert_eq!(heard(said, -200, weights().carries), 400);
+        assert_eq!(heard(said, 600, weights().carries), 600);
     }
 
     #[test]
@@ -1241,7 +1281,7 @@ mod tests {
         // Its chest, which the dwarf's file has lend 4000.
         let brawn = |strength| {
             piece(
-                (&plan, &body, strength),
+                (&plan, &body, strength, (60, 2)),
                 (1, plan[1].1),
                 Entity::NONE,
                 Entity::NONE,
@@ -1263,13 +1303,13 @@ mod tests {
             at: (0, 0, 0),
             role: 0,
             name: 0,
-            temper: mind::EVEN,
+            temper: mind::even(|key| crate::tuning::given::setting("arrive", key)).unwrap(),
             nature,
             parents: (Entity::NONE, Entity::NONE),
             grown: None,
         };
         let its_nature = |nature| {
-            body(&comer(nature), &dwarf_physique())
+            body(&comer(nature), &dwarf_physique(), (60, 2))
                 .into_iter()
                 .find(|&(column, _)| column == ArriveWrites::nature)
                 .map(|(_, words)| Nature::read(&words))

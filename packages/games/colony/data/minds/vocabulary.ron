@@ -40,15 +40,16 @@
         "thrift", "has_mouth", "has_worker", "food_in_hand", "mushrooms_known", "task",
         "arrived", "at_stall", "buying", "paid", "agreed", "pick_near", "pick_far", "eating",
         "mouth_free",
-        "beside_patient", "carry_room", "ballast", "hauling", "fetching",
+        "beside_patient", "carry_room", "ballast", "giving_back", "hauling", "fetching",
         "setting_stool", "can_take", "fetch_count", "body_water", "body_water_most",
         "skin_water", "at_store", "wares", "owed_me", "block_in_hand", "delivering", "to_store", "can_mine",
         "goods_owed", "leisure", "leisure_most", "mine_suits", "belt_room", "reserve", "food_carried",
         "drink_carried", "logs_wanted",
         // Its account with the treasury (D-164): what it owes the colony,
         // the coins it has to pay with, whether it is the treasurer, at
-        // the coffer, and beside the dwarf it pays.
-        "dues", "coins", "treasurer", "at_coffer", "beside_payee",
+        // the coffer, and beside the dwarf it pays; and what its account
+        // holds in its favour, which pays what is charged to it (D-392).
+        "dues", "coins", "treasurer", "at_coffer", "beside_payee", "credit",
         // Coins in its working hand, which go into its purse unless it
         // pays with them or carries them for the colony.
         "coin_in_hand",
@@ -88,6 +89,8 @@
         // A thing lying on the site of what it builds, where it stands
         // beside it, to clear off before it builds (D-348).
         "site_litter",
+        // Shut in on its level from water and the stairs (D-385).
+        "shut_in",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -129,6 +132,35 @@
         // How much it would rather not eat what nature gives, raw, in the
         // score of a need (D-321).
         "wild",
+        // The weights the minds' rules are written with, each a setting in
+        // the colony's tuning, `data/tuning.ron`, where each is told of
+        // (D-390).
+        "boredom_scale",
+        "reserve_parts",
+        "low_parts",
+        "low_of",
+        "sated_parts",
+        "sated_of",
+        "nerve_care",
+        "nerve_weight",
+        "nerve_load",
+        "wild_fades",
+        "liked_food_share",
+        "rough_parts",
+        "warmth_share",
+        "liked_role_share",
+        "cheer_least",
+        "cheer_mood",
+        "liked_meal",
+        "care_share",
+        "liked_pastime_share",
+        "joy_weight",
+        "played_warmth_share",
+        "snack_parts",
+        "puddle_care",
+        "mop_full",
+        "wet_feet_care",
+        "mood_sway",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the
@@ -198,6 +230,8 @@
     holdings: [
         "always", "empty", "any", "coin", "edible", "pick", "gathered", "block", "ware",
         "bed", "load", "bought", "goods", "tool", "garb", "keepsake", "loot",
+        // A thing stolen that a conviction gave back to its owner (D-394).
+        "given_back",
     ],
     // To pour out what it holds (D-219), and, of the body, to step round
     // floor wetter than its `count` (D-220).
@@ -205,7 +239,7 @@
     acts: ["idle", "down", "put", "take", "hold_out", "drink", "lie", "pour", "shun", "bear"],
     objects: [
         "nothing", "mouth", "patient_mouth", "till", "purse", "pack", "mushroom_here",
-        "mushroom_target", "ballast", "wallet", "nearest_stuff", "store_blocks",
+        "mushroom_target", "ballast", "given_back", "wallet", "nearest_stuff", "store_blocks",
         "stool", "pick", "pool_target", "skin", "store_food", "ware", "bed", "load", "load_store",
         "seller_purse", "goods", "seller_pack", "belt", "pack_food", "pack_drink",
         "coffer", "coffer_coins", "payee_purse", "garb", "body", "chest", "keepsake", "loot", "mason_store", "pack_blocks",

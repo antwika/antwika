@@ -158,6 +158,39 @@ impl Wiki {
         page(&format!("how a {species} decides"), &body)
     }
 
+    /// The tuning every system is given (D-390): each setting with the
+    /// comment above its line.
+    fn tuning_rows(&self) -> Result<String, String> {
+        let value = parse(&self.tuning, "tuning")?;
+        let value = &value;
+        // As a system's settings are written, a block of their own.
+        let block: String = std::iter::once("        (\n".to_string())
+            .chain(self.tuning.lines().map(|line| format!("        {line}\n")))
+            .collect();
+        let rows: String = setting_lines(&block)
+            .into_iter()
+            .flatten()
+            .flat_map(|(keys, note)| {
+                let count = keys.len();
+                keys.into_iter().enumerate().map(move |(place, key)| {
+                    let shown = super::get(value, &key).map(plain).unwrap_or_default();
+                    let note = match place {
+                        0 => format!(r#"<td rowspan="{count}">{}</td>"#, prose(&note)),
+                        _ => String::new(),
+                    };
+                    format!(
+                        "<tr><th><code>{}</code></th><td>{shown}</td>{note}</tr>",
+                        esc(&key)
+                    )
+                })
+            })
+            .collect();
+        Ok(format!(
+            r#"<h2 id="tuning">Shared by all its systems</h2><p class="note">{}</p><table class="facts">{rows}</table>"#,
+            prose(&header(&self.tuning))
+        ))
+    }
+
     /// The colony's settings: its pace, and each system with what it is
     /// for and the settings it is given.
     pub(super) fn settings(&self) -> Result<String, String> {
@@ -183,7 +216,8 @@ impl Wiki {
             })
             .collect();
         body += &format!(r#"<table class="facts">{rows}</table>"#);
-        body += r#"<p class="muted">The systems, in the order they run each tick. A setting left out is at what the game's code takes for it.</p>"#;
+        body += &self.tuning_rows()?;
+        body += r#"<p class="muted">The systems, in the order they run each tick, each given the tuning above and, over it, its own settings. The game's code holds none (D-390).</p>"#;
         for (system, lines) in systems.iter().zip(lines) {
             let name = system.name();
             body += &format!(r#"<h2 id="{0}">{0}</h2>"#, esc(name));

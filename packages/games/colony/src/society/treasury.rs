@@ -3,6 +3,7 @@
 //! dwarf pays another.
 
 /// Thousandths: a share as a whole.
+/// Not tuning: a unit numbers are counted in (D-390).
 pub(crate) const WHOLE: u32 = 1000;
 
 /// `amount`'s share of `share` thousandths, rounded down.

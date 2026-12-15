@@ -79,7 +79,9 @@ fn a_lazy_dwarf_goes_to_bed_sooner() {
     // A dwarf two fifths tired, a bed beside it.
     let scene = Scene::new("minds-bed");
     let dwarf = scene.slot("dwarf-0");
-    let asleep = |scene: &Scene| value(&scene.play(120), "Rest", dwarf).unwrap()[2] == 1;
+    // As tired by then as 120 ticks made it when a body tired every tick:
+    // it tires every third now (D-401).
+    let asleep = |scene: &Scene| value(&scene.play(360), "Rest", dwarf).unwrap()[2] == 1;
     // A: even-tempered, it digs on.
     assert!(!asleep(&scene));
     // B: twice as slothful, it goes to bed.

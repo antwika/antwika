@@ -1,3 +1,4 @@
-// The colony: how many rock tiles its dwarves have mined, and how much
-// gold they have dug out of the ore among them.
+// The colony: how many rock tiles its dwarves have mined, and how many
+// of them were gold ore, `gold`: what the architect learns the earth
+// holds (D-395).
 (name: "Colony", version: 2, fields: [(name: "mined", kind: U32), (name: "gold", kind: U32)])

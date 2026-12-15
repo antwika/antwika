@@ -11,10 +11,8 @@
 //! company runs down while it is alone and awake, not asleep (D-196), and
 //! fills as it talks and is talked to.
 
-use crate::EARSHOT;
 use crate::catalogue::{COIN, Catalogue};
 use crate::components::{Barter, Chatter, Mind, Regard};
-use crate::mind::FOND;
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::entity::Entity;
@@ -26,13 +24,8 @@ use common_components::terrain::Spot;
 use common_components::{Energy, Heard, Position, Recall, Rest, Tile, Utterance, Walker};
 use std::collections::BTreeMap;
 
-/// How often a dwarf may speak, in ticks.
-const SPEAK_EVERY: u32 = 30;
-/// How often a dwarf's company runs down by one.
-const LONELY_EVERY: u64 = 4;
-/// How much company talk gives, said or heard.
-const CHEER: u32 = 80;
 /// The task of talking with a friend (D-92).
+/// Not tuning: a number that names it (D-390).
 const TALKING: u32 = 5;
 
 /// The talk kernel.
@@ -78,6 +71,15 @@ impl CpuKernel for Talk {
         let reading = TalkReads::of(kernel);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let (speak_every, lonely_every, cheer): (u32, u64, u32) = (
+            tuned(kernel, "speak_every")?,
+            tuned(kernel, "lonely_every")?,
+            tuned(kernel, "cheer")?,
+        );
+        let earshot: u32 = tuned(kernel, "earshot")?;
+        let fond: i32 = tuned(kernel, "fond")?;
         let TalkReads {
             dwarf: dwarves,
             walker: walkers,
@@ -145,13 +147,13 @@ impl CpuKernel for Talk {
             let asleep = rests
                 .get(slot)
                 .is_some_and(|words| Rest::read(words).asleep);
-            let lonely = u32::from(tick.is_multiple_of(LONELY_EVERY) && !asleep);
+            let lonely = u32::from(tick.is_multiple_of(lonely_every) && !asleep);
             let talked_to = heard.get(&slot).into_iter().flatten().filter(|heard| {
                 (heard.topic == CHAT || heard.topic == GOSSIP) && now.wrapping_sub(heard.said) == 2
             });
             let cheered = u32::try_from(talked_to.count())
                 .unwrap_or(0)
-                .saturating_mul(CHEER);
+                .saturating_mul(cheer);
             chatter.company = chatter
                 .company
                 .saturating_sub(lonely)
@@ -165,7 +167,7 @@ impl CpuKernel for Talk {
                         && works(&links, healths, part)
                         && links.held_by(part).is_none()
                 });
-            let ready = mouth_free && now.wrapping_sub(chatter.spoke) >= SPEAK_EVERY;
+            let ready = mouth_free && now.wrapping_sub(chatter.spoke) >= speak_every;
             let (Some(at), Some(dwarf)) = (spot(slot), dwarves.get(slot).map(Mind::read)) else {
                 chatter.write(words);
                 continue;
@@ -179,14 +181,14 @@ impl CpuKernel for Talk {
             // One in earshot: on its level, a column within reach, then
             // a row.
             let listener = || {
-                let reach = i32::try_from(EARSHOT).unwrap_or(i32::MAX);
+                let reach = i32::try_from(earshot).unwrap_or(i32::MAX);
                 let low = (at.2, at.0.saturating_sub(reach), i32::MIN, 0);
                 let high = (at.2, at.0.saturating_add(reach), i32::MAX, u32::MAX);
                 let from = placed.partition_point(|&other| other < low);
                 let to = placed.partition_point(|&other| other <= high);
                 placed[from..to]
                     .iter()
-                    .any(|&(_, _, y, other)| other != slot && y.abs_diff(at.1) <= EARSHOT)
+                    .any(|&(_, _, y, other)| other != slot && y.abs_diff(at.1) <= earshot)
             };
             let partner = (dwarf.task == TALKING)
                 .then_some(dwarf.aid)
@@ -198,7 +200,7 @@ impl CpuKernel for Talk {
                 .into_iter()
                 .flatten()
                 .filter(|regard| {
-                    regard.warmth.unsigned_abs() >= FOND.unsigned_abs()
+                    regard.warmth.unsigned_abs() >= fond.unsigned_abs()
                         && partner.is_none_or(|(aid, _)| aid != regard.whom)
                 })
                 .max_by_key(|regard| (regard.warmth.unsigned_abs(), regard.whom.slot))
@@ -218,7 +220,7 @@ impl CpuKernel for Talk {
                 })
                 .max_by_key(|memory| (memory.told == Entity::NONE, memory.seen, memory.what.slot))
                 .copied();
-            let gossip = now.wrapping_div(SPEAK_EVERY).is_multiple_of(2);
+            let gossip = now.checked_div(speak_every).unwrap_or(0).is_multiple_of(2);
             let me = entity(generations, slot);
             // (topic, about, where, feeling)
             let said = if spent {
@@ -319,7 +321,7 @@ impl CpuKernel for Talk {
                     chatter.last = about;
                 }
                 if topic == CHAT || topic == GOSSIP {
-                    chatter.company = chatter.company.saturating_add(CHEER).min(chatter.most);
+                    chatter.company = chatter.company.saturating_add(cheer).min(chatter.most);
                 }
             }
             chatter.write(words);
@@ -332,6 +334,13 @@ impl CpuKernel for Talk {
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
+    /// `talk`'s setting `key`, as the composition gives it (D-390).
+    fn talk_setting(key: &str) -> u32 {
+        crate::tuning::given::setting("talk", key)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap()
+    }
+
     use super::*;
     use crate::components::{Digs, Edible};
     use antwika_domain::storage::SparseSet;
@@ -446,8 +455,14 @@ mod tests {
                 .map(|(&slot, chatter)| (slot, chatter.to_words()))
                 .collect();
             let mut writes = [set(Chatter::WORDS, &chatters)];
-            let commands =
-                run_system(system.as_ref(), &reads, &mut writes, 40, &BTreeMap::new()).unwrap();
+            let commands = run_system(
+                system.as_ref(),
+                &reads,
+                &mut writes,
+                40,
+                &crate::tuning::given::config("talk"),
+            )
+            .unwrap();
             let said = spawned(&commands)
                 .iter()
                 .map(|(_, words)| Utterance::read(words))
@@ -535,17 +550,23 @@ mod tests {
 
     #[test]
     fn talking_a_dwarf_gossips_about_another_it_feels_strongly_about() {
-        let (warm, _) = feels(pair(1), FOND - 1).run();
-        let (fond, _) = feels(pair(1), FOND).run();
+        let fond_at = i32::try_from(talk_setting("fond")).unwrap();
+        let (warm, _) = feels(pair(1), fond_at - 1).run();
+        let (fond, _) = feels(pair(1), fond_at).run();
         assert_eq!(warm, vec![(1, CHAT, 2, (1, 0))]);
         assert_eq!(fond, vec![(1, GOSSIP, 3, (1, 0))]);
     }
 
     #[test]
     fn a_dwarf_tells_one_in_earshot_where_it_saw_a_coin() {
-        assert_eq!(knows(EARSHOT as i32 + 1, Entity::NONE).run().0, vec![]);
         assert_eq!(
-            knows(EARSHOT as i32, Entity::NONE).run().0,
+            knows(talk_setting("earshot") as i32 + 1, Entity::NONE)
+                .run()
+                .0,
+            vec![]
+        );
+        assert_eq!(
+            knows(talk_setting("earshot") as i32, Entity::NONE).run().0,
             vec![(2, TELL, 21, (4, 4))]
         );
     }
@@ -596,8 +617,8 @@ mod tests {
             };
             knows(1, Entity::NONE).chatter(2, chatter).run()
         };
-        assert_eq!(spoke(SPEAK_EVERY - 1).0, vec![]);
-        let (said, chatters) = spoke(SPEAK_EVERY);
+        assert_eq!(spoke(talk_setting("speak_every") - 1).0, vec![]);
+        let (said, chatters) = spoke(talk_setting("speak_every"));
         assert_eq!(said.len(), 1);
         assert_eq!(Chatter::read(chatters.get(2).unwrap()).spoke, 0);
     }

@@ -37,7 +37,9 @@ antwika_abi::writes! {
 impl CpuKernel for Trade {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = TradeReads::of(kernel);
-        let glut = u32::try_from(kernel.setting("glut", GLUT.into())).unwrap_or(GLUT);
+        // From the composition, none in the code (D-390).
+        let glut: u32 = crate::tuning::tuned(kernel, "glut")?;
+        let larder = Larder::of(|key| kernel.setting_given(key))?;
         let attached = reading.attached;
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let generations = kernel.generations();
@@ -54,7 +56,7 @@ impl CpuKernel for Trade {
             let stock = count(&links.inside(market.larder.slot));
             market.restock = market.restock.saturating_sub(1);
             if market.restock == 0 {
-                market.restock = RESTOCK;
+                market.restock = larder.restock;
                 // Of the kind the till holds most of, past a glut, the first
                 // of equals, one carried off: the rest of its stack left
                 // where it was.
@@ -100,7 +102,7 @@ impl CpuKernel for Trade {
                 // No meals brought from nowhere: what the stall sells is what
                 // the dwarves made (D-339).
             }
-            market.price = price(stock);
+            market.price = larder.price(stock);
             market.write(value);
         }
         commands.iter().for_each(|command| kernel.command(command));

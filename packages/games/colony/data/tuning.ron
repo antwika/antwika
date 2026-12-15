@@ -1,0 +1,162 @@
+// The colony's tuning: the settings every one of its systems is given
+// (D-390), each written once. A system's own settings in the composition
+// are over these. Change them on a colony at play with the viewer's
+// `set KEY VALUE`, no rebuild.
+{
+    // The cave's width and height in tiles.
+    "width": 40, "height": 30,
+    // What a dwarf is doing already counts this much more (D-131); a tile
+    // of walk weighs `distance` in a score.
+    "inertia": 100, "distance": 4,
+    // The drive to work of a dwarf with no temper of its own (D-81): what
+    // working on as it is scores, with nothing else to choose.
+    "work": 150,
+    // The least water a pool holds to drink from.
+    "wet": 200,
+    // How much each need weighs at its most (D-132).
+    "thirst": 1000, "hunger": 1000, "social": 500,
+    // A need past `hard` is a hardship, and breaks an errand (D-92, D-204).
+    "hard": 400,
+    // The tiles of walk each later turn of the plan's sites weighs as to a
+    // builder choosing among them (D-228).
+    "turn": 10,
+    // What a bed is worth over the floor to a dwarf whose tiredness weighs
+    // its most, in the walk it would make for one (D-230): some seven
+    // levels' climb.
+    "comfort": 300,
+    // How much a dwarf would rather not eat what nature gives, raw, in the
+    // score of a need: twenty tiles' walk (D-321).
+    "wild": 80,
+    // The care past which a dwarf wants a mop while water lies on the
+    // floor (D-219).
+    "tidy": 500,
+    // How many of a kind the trader holds halves what it pays, and the
+    // coins at which it pays a kind its worth (D-138).
+    "glut": 4, "purse": 60,
+    // A dwarf making no headway twenty seconds gives up where it goes, and
+    // sets that place aside two minutes (D-298).
+    "patience": 300, "set_aside": 1800,
+    // How much more a dwarf would craft than mine, more than it keeps on
+    // with mining for (D-115, D-120); how much more work that suits its
+    // role weighs with it (D-124); and how much more it would haul than
+    // idle, less than it keeps on mining for (D-128).
+    "craft_eager": 150, "role_bonus": 100, "haul_eager": 50,
+    // The room, in grams, a dwarf keeps for its pick or food, should it
+    // weaken: it gathers no more past it, and unloads what it gathered
+    // when it has less (D-115).
+    "unload_room": 3000,
+    // How long a dwarf acts on an offer or a want it heard (D-139), and
+    // heeds a cry for help (D-92), in ticks.
+    "deal_heard": 600, "called": 300,
+    // How far, every way, a body hears another speak (D-92), in tiles.
+    "earshot": 5,
+    // How far a dwarf sees another lying spent, in tiles.
+    "spent_sight": 6,
+    // The logs the colony keeps ahead before it fells another tree
+    // (D-153, D-158).
+    "logs_ahead": 3,
+    // The tiles of walk a level's climb weighs as, to a dwarf choosing
+    // where to go and to the paths it walks (D-146).
+    "climb": 10,
+    // The ticks of work building takes (D-125), a stair (D-116) and a
+    // drafted plan (D-157); the stone blocks a stair takes.
+    "build_work": 200, "stair_work": 90, "draft_work": 60, "stair_blocks": 2,
+    // The rock left marked below which the plan marks more (D-127).
+    "dig_low": 12,
+    // How fast a drink or a fruit fills from the earth, a tick (D-153).
+    "fill_rate": 10,
+    // What a dwarf digs a tick with its bare hands, its pick worn through
+    // (D-142), in hundredths of a plain pick's.
+    "bare_hands": 30,
+    // How near, every way, what grows crowds a sprout out, and how many
+    // growing that near do: crops, mushrooms and fruit spread till the
+    // ground is as thick with them as it bears, and no thicker (D-153).
+    "spacing": 2, "crowd": 2,
+    // How much of a job's time, in eighths, the time a dwarf learned it
+    // took before weighs against the job just done (D-153).
+    "learn_memory": 7,
+    // How warmly a dwarf must think of another to be glad to see it
+    // beside it, with a heart shown, and to count it a friend (D-83).
+    "fond": 100,
+    // What a draught of clean water is worth before supply and demand, a
+    // well's first price tag, and the water a draught is, an ale's worth
+    // (D-324, D-326).
+    "water_worth": 1, "draught": 600,
+    // The temper of a dwarf that has none of its own (D-81): work 150,
+    // care 400, a coin 6, tiredness weighing seven tenths.
+    "even_work": 150, "even_care": 400, "even_thrift": 6, "even_sloth": 700,
+    // A mood drifts back toward nothing a tick by a `mood_fade`th of
+    // itself and, every `ebb_every`th tick, by one more, so that even a
+    // slight one fades.
+    "mood_fade": 500, "ebb_every": 8,
+    // The face a mood shows (D-83): within `face_even` either way, even;
+    // past it glad or glum; past `face_strong`, content or miserable.
+    "face_even": 100, "face_strong": 500,
+    // How the trader pays (D-138): no richer past `rich_purses` purses in
+    // its till, and never more than `dear_most` times a thing's worth.
+    "rich_purses": 5, "dear_most": 2,
+    // How a dwarf values one more of a kind (D-141): what it fetches,
+    // halved, with no use for it; a coin more for each ten hundredths it
+    // works faster with it; three times its worth if its work takes it
+    // now, three halves if later; food two hundredths more for each
+    // hundredth it hungers. A coin weighs a hundredth to a dwarf with
+    // ten, twice with none, and at least a tenth.
+    "resale_share": 2, "faster_per": 10, "now_times": 3, "later_halves": 3,
+    "hunger_times": 2, "coin_even": 10, "coin_least": 10,
+    // How near a site, every way, blocks set down lie by it (D-320).
+    "site_reach": 2,
+    // The most trees felled at once while the colony wants logs (D-153).
+    "fell_at_once": 2,
+    // How many things lying about a thief weighs taking, and how many
+    // loads a hauler, here and there, each the best (D-170, D-128).
+    "loot_weighed": 3, "loads_weighed": 3,
+    // In hundredths of its life, how worn a thing is worth mending, and
+    // how worn it is soon to go, its worker counting on it no more
+    // (D-142).
+    "worn_at": 50, "spent_at": 75,
+    // In hundredths of full: food on the ground is ripe grown to
+    // `ripe_at` (D-120); a dwarf is fit to mine with `fit_to_mine` of its
+    // energy and water (D-188); it unwinds below `unwound_below` of its
+    // leisure (D-143).
+    "ripe_at": 50, "fit_to_mine": 50, "unwound_below": 50,
+    // The weights the minds' rules are written with (D-390), read by
+    // name in `data/minds`:
+    // - boredom weighs its emptiness squared by its sloth, over
+    //   `boredom_scale`: half what a need weighs (D-145);
+    // - the climb back weighs on a need once below a `reserve_parts`th of
+    //   it (D-211); its body's water is low below `low_of` in `low_parts`
+    //   of it; it has room to eat below `sated_of` in `sated_parts` of its
+    //   fill; it eats what it carries below a `snack_parts`th of it; it
+    //   sleeps rough below a `rough_parts`th of its rest;
+    // - its nerve to haul its load past a puddle: what its care falls
+    //   short of `nerve_care`, by `nerve_weight`, less the more its load,
+    //   a `nerve_load`th of it (D-219);
+    // - wild food weighs less as a need grows, by a `wild_fades`th of it
+    //   (D-321);
+    // - what it likes adds a `liked_food_share`th of its hunger, a
+    //   `liked_role_share`th of its role's bonus, a `liked_pastime_share`th
+    //   of its boredom, and `liked_meal` to a meal at the stall;
+    // - a feeder weighs a `warmth_share`th of its warmth for the fed, a
+    //   player a `played_warmth_share`th for its fellow;
+    // - a meal for cheer, past `cheer_least` of it, by how far its mood is
+    //   below `cheer_mood` (D-319);
+    // - its care drive weighs a `care_share`th against shirking and
+    //   theft; a pastime's joy by `joy_weight` (D-143);
+    // - a puddle weighs its care by its water a `puddle_care`th, a full
+    //   mop `mop_full`, wet feet its care a `wet_feet_care`th (D-219).
+    "boredom_scale": 2000000, "reserve_parts": 2, "low_parts": 4, "low_of": 3, "sated_parts": 3,
+    "sated_of": 2, "snack_parts": 4, "rough_parts": 2, "nerve_care": 700, "nerve_weight": 20, "nerve_load": 20,
+    "wild_fades": 4, "liked_food_share": 3, "liked_role_share": 2, "liked_pastime_share": 2,
+    "liked_meal": 100, "warmth_share": 2, "played_warmth_share": 10, "cheer_least": 100,
+    "cheer_mood": 500, "care_share": 2, "joy_weight": 10, "puddle_care": 500, "mop_full": 300,
+    "wet_feet_care": 400,
+    // A drive bent by mood, by a `mood_sway`th of it: up to half as
+    // strong again in the best, down to half in the worst (D-82).
+    "mood_sway": 2,
+    // How often each dwarf thinks again: every tick, and in a crowd of
+    // over 500, every tick for each 500 (D-131, D-135).
+    "think_every": 1, "think_crowd": 500,
+    // A dwarf's pace at the trade it has a knack for and at the one it
+    // fumbles, in hundredths (D-162).
+    "knack": 150, "fumble": 70,
+}

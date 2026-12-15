@@ -232,8 +232,8 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     // A dwarf by the workshops mines rock, each tile of which leaves a
     // stone (D-193).
     let scene = Scene::new("work-mason");
-    let dressed = |scene: &Scene| {
-        let world = scene.play(2400);
+    let dressed = |scene: &Scene, ticks: u64| {
+        let world = scene.play(ticks);
         let bench = scene.slot("workshop-2");
         let stored = values(&world, "Stack")
             .into_iter()
@@ -248,8 +248,9 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     };
     // A: an empty store: it gathers stones and dresses them into blocks;
     // its plain pick wears through as it digs, and it digs on with its
-    // hands, more slowly (D-142).
-    assert_eq!(dressed(&scene), (15, 0));
+    // hands, more slowly (D-142). Eighteen since needs run down at a third
+    // of the pace (D-401): 15 before.
+    assert_eq!(dressed(&scene, 2400), (18, 0));
     // B: twenty blocks stored, as many as it keeps: it dresses no more,
     // and the stones it digs are hauled into the store (D-128): 16 of
     // them by now, since a need past hardship breaks a haul (D-204) and
@@ -257,15 +258,17 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     // lends its grip and it carries more at a time (D-314); 5 since the
     // mushrooms it eats raw, all the food there is, lower its mood, and
     // with it its drive to work (D-321); 8 since it minds them less the
-    // hungrier it is, and eats them sooner (D-327).
-    assert_eq!(
-        dressed(
-            &scene
-                .clone()
-                .work_stack("blocks", "stone-block", 20, "workshop-2")
-        ),
-        (20, 8)
+    // hungrier it is, and eats them sooner (D-327). With its needs at a third
+    // of the pace (D-401) it digs on longer between them, and hauls later:
+    // none by 2,400 ticks, so it is seen at 4,800.
+    let (stored, hauled) = dressed(
+        &scene
+            .clone()
+            .work_stack("blocks", "stone-block", 20, "workshop-2"),
+        4800,
     );
+    assert_eq!(stored, 20, "it dresses no more");
+    assert!(hauled > 0, "no stone hauled into the store");
 }
 
 #[test]
@@ -462,13 +465,15 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // A: it gathers the gems it digs and cuts them, digging the more
     // slowly once its pick wears through (D-142).
     // (One before workshops were walked through, D-292, which changed
-    // where the dwarf stands and digs.)
-    assert_eq!(cut(&scene), ((0, 0), 2));
-    // B: the bench a forge: the gems lie where they turned up.
+    // where the dwarf stands and digs; two before needs ran down at a third
+    // of the pace, D-401.)
+    assert_eq!(cut(&scene), ((0, 0), 3));
+    // B: the bench a forge: the gems lie where they turned up, two of them
+    // since it digs more between its needs (D-401).
     let forge = scene
         .clone()
         .with("workshop-5", "Workshop", "number", "Int(0)");
-    assert_eq!(cut(&forge), ((1, 1), 0));
+    assert_eq!(cut(&forge), ((2, 2), 0));
 }
 
 #[test]
@@ -896,8 +901,8 @@ fn a_smith_makes_no_brass_keys_while_the_anvils_store_holds_them() {
 
 #[test]
 fn a_miner_deep_below_climbs_to_a_mushroom_on_the_surface_only_hungry() {
-    // A miner four levels below the cave, in rock, remembering a mushroom
-    // lying in the cave. A mushroom on the surface is a climb away, as a
+    // A miner four levels below the cave, at the foot of the stairs down,
+    // remembering a mushroom lying in the cave. A mushroom on the surface is a climb away, as a
     // store is (D-198): seven tenths fed, it digs on below; a fifth fed,
     // it heads up to eat. Before, the climb was left out of a mushroom's
     // score, so the reserve that makes a dwarf below turn back in time
@@ -906,10 +911,23 @@ fn a_miner_deep_below_climbs_to_a_mushroom_on_the_surface_only_hungry() {
     // tenths fed, and mining crawled.
     let (dwarf, food) = ((16, 11), (14, 11));
     let mushroom = kind_number("mushroom");
-    let scene = Scene::new("work-levels")
+    // A stair at its tile on each level up to the cave, the way it would
+    // climb: walled in, the surface would be no climb away (D-397).
+    let mut scene = Scene::new("work-levels")
         .work_dig(0, |_| true)
-        .work_level(1, 4, false)
-        .work_dig(4, |at| at == dwarf)
+        .work_level(1, 2, true)
+        .work_level(1, 3, true)
+        .work_level(1, 4, true);
+    for z in 1..=4 {
+        scene = scene.work_dig(z, |at| at == dwarf);
+    }
+    for z in 0..4 {
+        scene = scene.work_add(&format!(
+            r#"(id: "stair-{z}", at: ({}, {}), components: {{"Stair": {{}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}, "Position": {{"x": X(0), "y": Y(0), "z": Int({z})}}}}),"#,
+            dwarf.0, dwarf.1
+        ));
+    }
+    let scene = scene
         .work_on_level("dwarf-0", 4)
         .work_add(&format!(
             r#"(id: "far-food", at: ({}, {}), components: {{"Stack": {{"kind": Int({mushroom}), "count": Int(1)}}, "Energy": {{"amount": Int(800), "most": Int(800)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
@@ -2233,5 +2251,28 @@ fn nothing_sprouts_under_a_tree_nor_in_a_bed() {
         values(&world, "Stack").is_empty(),
         "{:?}",
         values(&world, "Stack")
+    );
+}
+
+#[test]
+fn a_dwarf_walled_in_below_sets_out_for_no_water_above() {
+    // D-397: a miner in a pocket of rock below, no stair to it, thirsty
+    // past hardship, its waterskin empty, a pool on the surface: the pool
+    // is no climb away from where it stands, and it does not set out to
+    // drink there. Before, any place on the surface was a climb away:
+    // three dwarves walled in a room set out for the water and food above
+    // till they died, never digging out (`u3`).
+    let scene = Scene::new("walled-below")
+        .work_on_level("dwarf-0", 1)
+        .work_dig(1, |at| at == (16, 11));
+    let drinking = |scene: &Scene| {
+        let world = scene.play_with(20, &["tasks", "think"]);
+        value(&world, "Mind", scene.slot("dwarf-0")).unwrap()[0] == word("tasks", "drink")
+    };
+    assert!(!drinking(&scene), "set out for the pool above");
+    // On the surface beside it, it drinks: the scene is as it should be.
+    assert!(
+        drinking(&Scene::new("walled-below")),
+        "the pool is not drunk from"
     );
 }

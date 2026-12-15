@@ -15,63 +15,40 @@
     // the speed keys still play it faster (D-155, D-271, D-290).
     ticks_per_second: 15,
     seed: 1,
+    // The colony's tuning, given to every system (D-390).
+    settings: ["../data/tuning.ron"],
     systems: [
-        // The colony's balance is in these settings, each at what the
-        // game's code takes when it is left out (D-103); tasks and feel
-        // weigh needs alike.
-        (name: "tasks", config: {
-            "width": 40, "height": 30,
-            "inertia": 100, "distance": 4, "wet": 200,
-            "thirst": 1000, "hunger": 1000, "social": 500,
-            // The tiles of walk each later turn of the plan's sites weighs
-            // as to a builder choosing among them (D-228).
-            "turn": 10,
-            // What a bed is worth over the floor to a dwarf whose
-            // tiredness weighs its most, in the walk it would make for one
-            // (D-230): some seven levels' climb.
-            "comfort": 300,
-            // How much a dwarf would rather not eat what nature gives,
-            // raw, in the score of a need: twenty tiles' walk (D-321).
-            "wild": 80,
-            // A need past `hard`, as `feel` has it, breaks an errand (D-204).
-            "hard": 400,
-            // The care past which a dwarf wants a mop while water lies on
-            // the floor (D-219).
-            "tidy": 500,
-            // How many of a kind the trader holds halves what it pays, and
-            // the coins at which it pays a kind its worth (D-138).
-            "glut": 4, "purse": 60,
-            // A dwarf making no headway twenty seconds gives up where it
-            // goes, and sets that place aside two minutes (D-298).
-            "patience": 300, "set_aside": 1800,
-        }),
+        // The colony's balance is in `settings` above, shared by all its
+        // systems, and in each system's own settings below (D-103,
+        // D-390).
+        (name: "tasks"),
         // Each dwarf chooses what to do, and `tasks` carries it out the
-        // tick after (D-131): with the same settings, and how often each
-        // dwarf thinks again, less often the more of them there are: in a
-        // crowd of over 500, every tick for each 500 (D-135).
-        (name: "think", config: {
-            "width": 40, "height": 30,
-            "inertia": 100, "distance": 4, "wet": 200,
-            "thirst": 1000, "hunger": 1000, "social": 500, "hard": 400,
-            "think_every": 1, "think_crowd": 500, "glut": 4, "purse": 60, "tidy": 500,
-            "turn": 10, "comfort": 300, "patience": 300, "set_aside": 1800, "wild": 80,
-        }),
+        // tick after (D-131), with the same settings.
+        (name: "think"),
         // Every tile of rock dug leaves a stone (`stone_odds` 1, D-193),
         // as the strata promise blocks to build with never run short.
         (name: "dig", config: {
-            "width": 40,
             "dig": 45, "dig_work": 1, "accident": 500, "cut": 12,
             "mushroom_odds": 12, "stone_odds": 1, "gem_odds": 40,
-            // A miner's pace at its knack and at its fumble, in hundredths
-            // (D-162).
-            "knack": 150, "fumble": 70,
+            // How many tiles across and down a patch of one stone is, and
+            // of one ore or gem.
+            "stone_patch": 8, "ore_patch": 4,
+            // A miner below `weak_below` hundredths of its energy digs
+            // only every `weak_pace`th tick.
+            "weak_below": 25, "weak_pace": 2,
         }),
         // How each dwarf's mood moves, by what it saw, heard, was given and
         // did, and what it comes to feel for the others; the miserable lash
         // out.
         (name: "feel", config: {
-            "width": 40, "height": 30, "fade": 600, "regards": 12,
-            "thirst": 1000, "hunger": 1000, "social": 500, "hard": 400,
+            "fade": 600, "regards": 12,
+            // The ticks within which what goes on, grief, a loss, being
+            // fed, is noted only once (D-102); how many of the decor a
+            // dwarf sees it takes in, the most beautiful first (D-137).
+            "noted_again": 3600, "decor_seen": 3,
+            // The most the decor a dwarf sees lifts its mood a tick
+            // (D-137).
+            "beauty": 6,
             // A mushroom eaten raw, as nature gives it, lowers it (D-321).
             // Water drunk at a pool as nature has it, uncleaned, lowers it
             // each tick (D-322).
@@ -98,9 +75,9 @@
         (name: "heed", config: {
             "every": 4, "food": 600, "hunger": 1000, "stirred": 500, "fade": 10,
         }),
-        // A dwarf's pace at the trade it has a knack for and at the one it
-        // fumbles, in hundredths (D-162).
-        (name: "craft", config: {"knack": 150, "fumble": 70}),
+        // A dwarf's pace at its knack and its fumble is in the tuning
+        // (D-162).
+        (name: "craft"),
         // Picks and tools wear with work, and wear through (D-142).
         (name: "wear"),
         // A step onto wet floor, or with wet feet, may slip (D-217): the
@@ -111,12 +88,22 @@
         (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "harm": 3, "harm_load": 200}),
         // Work wears dwarves down, and they unwind (D-143).
         // The pastime a dwarf loves best gives it twice the joy (D-162).
-        (name: "unwind", config: {"toil": 1, "talk_joy": 2, "beauty_joy": 2, "favourite": 200}),
+        (name: "unwind", config: {"toil": 1, "toil_every": 3, "talk_joy": 2, "beauty_joy": 2, "favourite": 200}),
         // Migrants come to a colony that does well, and dwarves fond of
         // each other have children (D-145).
         (name: "arrive", config: {
             "look_every": 18000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,
             "grow_up": 36000, "most": 40, "gate_x": 20, "gate_y": 15,
+            // How fast a newcomer's body fills from the earth, a tick, and
+            // each of its parts.
+            "body_fill": 60, "part_fill": 2,
+            // How the colony stands (D-153): half its dwarves' mood on
+            // average, a fifth more or less for whether they are fed and
+            // watered, a tenth for beds for all and for food in store,
+            // less three tenths for each dead since the last look; word
+            // of it carries a quarter of the way from what was said.
+            "standing_mood_share": 2, "standing_fed": 200, "standing_bedded": 100,
+            "standing_stocked": 100, "standing_loss": 300, "word_carries": 4,
         }),
         // The colony's treasury keeps each dwarf's account, and pays
         // wages for work at each payday, a minute of play apart (D-164).
@@ -124,7 +111,7 @@
         // walled in by rock and doors, each second, a tile of floor
         // worth a coin (D-165, D-168).
         (name: "society", config: {
-            "payday": 1800, "term": 18000, "rooms": 60, "floor": 1, "width": 40, "height": 30,
+            "payday": 1800, "term": 18000, "rooms": 60, "floor": 1,
             // How far a dwarf sees a theft (D-170).
             "sight": 6,
             // The most interest a thrifty dwarf would have on debt beyond
@@ -135,8 +122,17 @@
             "jail_per_coin": 600,
         }),
         // What each dwarf does best, and the plan its architect draws
-        // (D-124, D-125).
-        (name: "roles"),
+        // (D-124, D-125): a dwarf looks about it every `observe` ticks, a
+        // minute of play, and the manager every `manage`, two seconds; a
+        // role taken up is `keep` ticks before it may be dropped, and a
+        // dwarf holds `most`; a miner is wanted for each `dig_share` tiles
+        // marked to dig; a colony of `managed_from` grown dwarves wants a
+        // manager, who would see the work waiting done within `horizon`
+        // ticks, ten seconds (D-152, D-153).
+        (name: "roles", config: {
+            "observe": 3600, "manage": 120, "keep": 3600, "most": 3,
+            "dig_share": 6, "managed_from": 6, "horizon": 600,
+        }),
         // A bedroom marked below that every miner at work is farther from
         // than a bed is worth the climb, `comfort` in the walk of
         // `distance` a tile, is withdrawn (D-233).
@@ -150,8 +146,41 @@
         // better mood than the ladder (D-349). Its other settings, and
         // their defaults, are in `plan.rs`.
         (name: "plan", config: {
-            "width": 40, "height": 30, "comfort": 300, "distance": 4,
             "trips": 10, "weigh": 1,
+            // How far a room the plan digs reaches each way from its
+            // middle.
+            "room": 2,
+            // How often, in ticks, the plan looks whether it wants
+            // drafting: the ladder's every `look_every`, the weighing
+            // architect's every `look_slowly`, its plan growing over the
+            // colony's life, not tick by tick (D-332).
+            "look_every": 20, "look_slowly": 600,
+            // The architect's economy (D-332): the ticks it looks ahead,
+            // five minutes; the ticks to dig a tile; the ticks of work a
+            // coin is worth; the ticks from one payday to the next; the
+            // share of the coffer's free gold for building, in
+            // thousandths; the mood a home and clean water lift a dwarf
+            // by on the average; what a tile of ore and one of stone are
+            // worth; one tile of rock in `stone_odds` leaving a stone, as
+            // `dig`'s; and how many places, and draws of each, a layout
+            // is tried at.
+            "horizon": 18000, "dig": 30, "coin": 1000, "payday": 1800,
+            "build_share": 500, "home_mood": 1000, "clean_mood": 100,
+            "ore": 400, "stone": 40, "stone_odds": 1, "anchors": 3, "seeds": 2,
+            // The mood a thing built finer than rock as dug lifts a dwarf
+            // by on the average while seen, and how many of the finest it
+            // sees it takes in, as `feel`'s (D-333).
+            "finish_mood": 200, "seen": 3,
+            // What a tile of a room's floor is worth, in coins, as
+            // `society`'s `floor` (D-169, D-347).
+            "floor": 1,
+            // What a bay is worth for each workshop of its kind beside it,
+            // and costs for each of another kind it touches, in ticks of
+            // work (D-352); how much more a room is worth for each edge in
+            // line with a room's beside it, in thousandths (D-355,
+            // D-362); what a step on a passage one wide is worth widening
+            // it by (D-370).
+            "kin_bay": 2000, "crowd_bay": 2000, "order": 250, "widen": 2,
         }),
         // The colony's maps (D-245): where the dwarves step and where their
         // needs strike, each count halved every `fade_every` ticks, three
@@ -160,17 +189,32 @@
         // The trader's stall: meals brought in and priced, and the caravan
         // that carries off what the till holds too much of, so that a glut's
         // price recovers.
-        (name: "market", config: {"glut": 4}),
+        // The trader's larder holds `larder` meals at most, one brought
+        // in every `restock` ticks; a meal costs `meal_price` with it
+        // full, and `scarcity` more for each short of full.
+        (name: "market", config: {"larder": 6, "restock": 600, "meal_price": 3, "scarcity": 2}),
         // What dwarves say: a friend beside it is talked with, and another in
         // earshot told where food or a coin lies. One spent cries for help.
-        (name: "talk"),
+        // A dwarf may speak every `speak_every` ticks; its company runs
+        // down by one every `lonely_every`; talk, said or heard, gives
+        // `cheer` of company.
+        (name: "talk", config: {"speak_every": 30, "lonely_every": 12, "cheer": 80}),
         // What is said is heard by everyone within earshot that nothing
         // blocks, and remembered a while.
         (name: "hear", config: {"hearing": 10, "linger": 60, "remember": 600, "keep": 6}),
         // With no stall to buy meals at, the cave grows more (D-139).
-        (name: "sprout", config: {"width": 40, "height": 30, "every": 100}),
-        // Trees grow on the surface, and grown ones sow saplings (D-153).
-        (name: "grove", config: {"width": 40, "height": 30, "every": 300}),
+        // A try a run for each `try_odds` of the odds its crops have.
+        (name: "sprout", config: {"every": 100, "try_odds": 40}),
+        // Trees grow on the surface, and grown ones sow saplings (D-153):
+        // a tree takes `grow` ticks to grow a stage, two and a half
+        // minutes; a grown one sows a sapling once in `sow_odds` of its
+        // turns, and a fruit tree drops a fruit once in `fruit_odds`. A
+        // sapling falls `reach` tiles from its tree at most, every way,
+        // and takes root no nearer the colony's places than `clearing`.
+        (name: "grove", config: {
+            "every": 300, "grow": 9000, "sow_odds": 6, "fruit_odds": 3,
+            "reach": 3, "clearing": 4,
+        }),
         // Hands take what lies within reach, or from a container not locked
         // against them, and put it down, into a container, or into another's
         // hand.
@@ -185,7 +229,10 @@
         // Energy moves between things and is never made or lost: bodies burn
         // it, mouths eat, stomachs digest, and what is spent goes into the
         // earth.
-        (name: "energy"),
+        // A body burns its upkeep and work `burn_slow` times as seldom as
+        // its kind says: three times, so that the colony is not hurried from one
+        // need to the next (D-401).
+        (name: "energy", config: {"burn_slow": 3}),
         // Parts are hurt, starve when they hold nothing, and mend when they
         // have energy to spare; a vital part broken, the body is dead.
         (name: "health"),
@@ -197,16 +244,19 @@
         // tile; bare feet hold at most `film`; and every `dry_every` ticks
         // a puddle, wet bare feet and boots worn each dry `dry` into the
         // earth.
-        (name: "water", config: {"soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10}),
+        // A body sweats `sweat_slow` times as seldom as its kind says
+        // (D-401).
+        (name: "water", config: {"soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10, "sweat_slow": 3}),
         // Bodies tire while awake and fall asleep when they lie down or have
         // no rest left; asleep, they rest until they wake.
-        (name: "rest"),
+        // An awake body tires every `wear_every` ticks (D-401).
+        (name: "rest", config: {"wear_every": 3}),
         // What each dwarf feels, shown over it as a face, and a heart beside
         // one it is fond of.
         (name: "faces"),
         // Walkers step toward where they are going, by the shortest way they
         // know, at half pace when spent.
-        (name: "walk", config: {"width": 40, "height": 30, "step": 1}),
+        (name: "walk", config: {"step": 1}),
         // Where each thing is drawn: what is held or worn is where its holder
         // is, and what is inside a container is out of sight.
         (name: "place"),

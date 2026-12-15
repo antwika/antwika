@@ -74,6 +74,9 @@ impl CpuKernel for Flow {
             setting("flow", 2),
         );
         let (fatten, thin) = (setting("fatten", 2), setting("thin", 4));
+        // A body burns its upkeep and its work `burn_slow` times as seldom
+        // as they say (D-401).
+        let burn_slow = u64::from(setting("burn_slow", 1).max(1));
         let (plump, lean) = (
             u64::from(setting("plump", 750)),
             u64::from(setting("lean", 500)),
@@ -123,9 +126,10 @@ impl CpuKernel for Flow {
         let holders = things.slots();
         let burning = cores::side_by_side(&holders, 256, |&body| {
             let upkeep = upkeeps.get(body).map_or(Upkeep::default(), Upkeep::read);
-            let due = tick.is_multiple_of(u64::from(upkeep.every.max(1)));
+            let due = tick.is_multiple_of(u64::from(upkeep.every.max(1)).saturating_mul(burn_slow));
             let work = exertions
                 .get(body)
+                .filter(|_| tick.is_multiple_of(burn_slow))
                 .map_or(0, |words| Exertion::read(words).amount);
             let held = things.get(body).map_or(0, |(amount, _)| amount);
             let mending = healths.get(body).is_some_and(|words| {

@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use xtask::{boundaries, coverage, floats, plugins, serve, wiki};
+use xtask::{boundaries, coverage, floats, numbers, plugins, serve, wiki};
 
 const USAGE: &str = "usage: cargo xtask <task>
 
@@ -15,9 +15,10 @@ const USAGE: &str = "usage: cargo xtask <task>
   pages                             the web app (release), the wiki and the scene tests' recordings as one site in target/pages/
   check-boundaries                  crates use only what boundaries.ron allows
   check-floats                      state crates hold no floats
+  check-numbers                     the colony's code and minds hold no magic numbers
   check-art                         the art lints, its tests pass, the atlases are drawn
   coverage                          every line is covered, apart from coverage.ron
-  check                             everything CI checks";
+  check [--quick]                   everything CI checks; --quick: no coverage, slow tests nor web build";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -120,6 +121,37 @@ fn check_floats() -> Result<(), String> {
         }
     }
     report("check-floats", problems)
+}
+
+/// The colony's code and minds hold no magic numbers (D-390).
+fn check_numbers() -> Result<(), String> {
+    let colony = root().join("packages/games/colony");
+    let relative = |file: &Path| {
+        file.strip_prefix(root())
+            .unwrap_or(file)
+            .display()
+            .to_string()
+    };
+    let mut problems = Vec::new();
+    let mut files = Vec::new();
+    rust_files(&colony.join("src"), &mut files);
+    files.sort();
+    for file in files {
+        let source = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+        problems.extend(numbers::problems(&relative(&file), &source));
+    }
+    let mut minds: Vec<PathBuf> = std::fs::read_dir(colony.join("data/minds"))
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
+        .collect();
+    minds.sort();
+    for file in minds {
+        let source = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+        problems.extend(numbers::mind_problems(&relative(&file), &source));
+    }
+    report("check-numbers", problems)
 }
 
 fn check_coverage() -> Result<(), String> {
@@ -337,6 +369,9 @@ fn record_scenes() -> Result<PathBuf, String> {
             "--test",
             "games",
             "scenes::",
+            // The slow ones too: each recipe's demonstration (D-376).
+            "--",
+            "--include-ignored",
         ])
         .env("SCENE_RECORD", &scenes)
         .current_dir(root())
@@ -377,38 +412,75 @@ fn check_art() -> Result<(), String> {
     run("python3", &["-B", "scripts/tileset.py", "--check"])
 }
 
-fn check() -> Result<(), String> {
-    run("cargo", &["fmt", "--all", "--check"])?;
-    check_art()?;
-    run(
-        "cargo",
-        &[
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    )?;
-    check_boundaries()?;
-    check_floats()?;
+/// Runs `work` as the step `name` of a check, and says how it went and
+/// how long it took, a line in the log for each.
+fn step(name: &str, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    let result = work();
+    let verdict = if result.is_ok() { "PASS" } else { "FAIL" };
+    eprintln!(
+        "[check] {verdict} {name} ({}s)",
+        started.elapsed().as_secs()
+    );
+    result
+}
+
+/// Everything CI checks; `quick`, all but coverage, the slow tests and the
+/// web build, for the loop between full checks. Coverage builds in its
+/// own target folder, so it runs beside clippy, the slow tests and the
+/// web build, which share the workspace's.
+fn check(quick: bool) -> Result<(), String> {
+    step("fmt", || run("cargo", &["fmt", "--all", "--check"]))?;
+    step("art", check_art)?;
+    step("boundaries", check_boundaries)?;
+    step("floats", check_floats)?;
+    step("numbers", check_numbers)?;
+    let clippy = || {
+        run(
+            "cargo",
+            &[
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        )
+    };
+    if quick {
+        step("clippy", clippy)?;
+        return step("tests", || run("cargo", &["test", "--workspace"]));
+    }
     // Each test runs once: coverage runs every test but the slow ones,
     // and fails on any that fails; the slow ones, left out of a plain
     // `cargo test` for a quick loop and adding nothing to coverage, then
     // run on their own (D-238).
-    check_coverage()?;
-    run("cargo", &["test", "--workspace", "--", "--ignored"])?;
-    run(
-        "cargo",
-        &[
-            "build",
-            "-p",
-            "antwika-web",
-            "--target",
-            "wasm32-unknown-unknown",
-        ],
-    )
+    let coverage = std::thread::spawn(|| step("coverage", check_coverage));
+    let rest = step("clippy", clippy)
+        .and_then(|()| {
+            step("slow tests", || {
+                run("cargo", &["test", "--workspace", "--", "--ignored"])
+            })
+        })
+        .and_then(|()| {
+            step("web", || {
+                run(
+                    "cargo",
+                    &[
+                        "build",
+                        "-p",
+                        "antwika-web",
+                        "--target",
+                        "wasm32-unknown-unknown",
+                    ],
+                )
+            })
+        });
+    let coverage = coverage
+        .join()
+        .unwrap_or_else(|_| Err("coverage stopped".to_string()));
+    rest.and(coverage)
 }
 
 fn main() -> ExitCode {
@@ -422,9 +494,10 @@ fn main() -> ExitCode {
         Some("pages") => build_pages(),
         Some("check-boundaries") => check_boundaries(),
         Some("check-floats") => check_floats(),
+        Some("check-numbers") => check_numbers(),
         Some("check-art") => check_art(),
         Some("coverage") => check_coverage(),
-        Some("check") => check(),
+        Some("check") => check(flag("--quick")),
         _ => Err(USAGE.to_string()),
     };
     match result {

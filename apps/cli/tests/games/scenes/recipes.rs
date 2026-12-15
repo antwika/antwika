@@ -106,6 +106,7 @@ fn held(world: &World, kind: u32) -> u32 {
 const MOST_TICKS: u64 = 3600;
 
 #[test]
+#[ignore = "slow: two minutes; run with the slow tests in `xtask check`, and recorded by `xtask pages`"]
 fn every_recipe_is_made_by_a_dwarf_of_its_trade() {
     // D-376: each recipe, but the ways apart and the mending, in a scene
     // of its own; the thing it makes is made.
@@ -139,4 +140,43 @@ fn every_recipe_is_made_by_a_dwarf_of_its_trade() {
         unmade.len(),
         recipes.len()
     );
+}
+
+#[test]
+fn a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop() {
+    // D-378: the first recipe's demonstration, its first making owned,
+    // not the dwarf's: a thing owned on the stockpile is no load to haul
+    // into the workshop's store, asked for or not.
+    let base = Scene::new("recipe");
+    let names = kind_names();
+    let recipe: Vec<u32> = values(&base.start(None).0, "Recipe")
+        .into_iter()
+        .map(|(_, recipe)| recipe)
+        .find(|recipe| recipe[19] == 0 && recipe[14] == 0)
+        .unwrap();
+    let making = format!("making-{}", 0);
+    let scene = demonstration(&base, &recipe, &names);
+    let owned = scene.line(&making).replacen(
+        r#""Stack": {"#,
+        r#""Owner": {"by": Signal(Entity("workshop-0"))}, "Stack": {"#,
+        1,
+    );
+    let owned = Scene(scene.0.replacen(scene.line(&making), &owned, 1));
+    // Whether it is ever in the workshop's store, at any tick of the first
+    // 300: its maker takes it out to make the thing, so a look at the end
+    // alone could not tell.
+    let hauled = |scene: &Scene| {
+        let workshop = scene.slot("workshop-0");
+        scene
+            .play_until(300, |world| {
+                value(world, "Attached", scene.slot(&making))
+                    .is_some_and(|link| link[0] == workshop)
+            })
+            .1
+    };
+    assert!(
+        hauled(&scene),
+        "not owned, it is hauled in: the scene is as it should be"
+    );
+    assert!(!hauled(&owned), "owned, hauled to the workshop");
 }

@@ -195,6 +195,21 @@ fn a_dwarf_keeps_its_own_waterskin_out_of_its_chest() {
 }
 
 #[test]
+fn a_dwarf_puts_a_spare_pick_away_and_keeps_the_one_it_digs_with() {
+    // As above, a second stone pick of its own in its pack beside the pick
+    // it digs with: the spare it puts away in its chest, its own pick it
+    // keeps, put in its pack to free its hands for the spare, not set
+    // down (D-382). Before, a spare was no keepsake, and spares set down
+    // by the mines were taken by those with none.
+    let scene = chest_as("smith")
+        .chest_owned("spare", "stone-pick", "backpack-1", "dwarf-1")
+        .chest_lying("chest", "timber-chest", (17, 13), Some("dwarf-1"));
+    let world = scene.play(300);
+    assert_eq!(in_what(&world, &scene, "spare"), scene.slot("chest"));
+    assert_ne!(in_what(&world, &scene, "pick-1"), scene.slot("chest"));
+}
+
+#[test]
 fn what_a_dwarf_set_down_of_its_own_counts_as_made() {
     // As above, but the two hafts of its own lie loose beside it, as
     // what it makes is set down with its pack full (D-279): it has made

@@ -12,7 +12,7 @@
         (name: "weariness", is: "weary_empty * weary_empty * sloth / 1000000"),
         // Its jaws take what it eats, as a dwarf's hand does.
         (name: "eats", is: "has_mouth && has_worker"),
-        (name: "room_to_eat", is: "fed * 3 < fed_most * 2"),
+        (name: "room_to_eat", is: "fed * sated_parts < fed_most * sated_of"),
     ],
     rules: [
         (name: "drink", task: "drink", places: "pools",

@@ -1,6 +1,6 @@
 ---
 name: colony-iteration
-description: One short iteration (20–30 minutes) of improving the dwarf colony game, on one focus. Read the briefing and the last run's Next list; pick the one problem that matters most, or the owner's request; confirm its cause from the last run's snapshots; fix it with a focused test; then score a two-hour replay and run the full check side by side, record the decision, scorecard row and Next, and report. Use when the user asks to iterate on, playtest, or improve the colony, or asks for "another iteration".
+description: One short iteration of improving the dwarf colony game, on one focus, cheap steps that fail early first. Read the briefing and the last run's Next; confirm the cause from a snapshot with a probe; tune settings live without rebuilding, variants in parallel (sweep.sh); play the best on; then narrow tests, whole runs on a few seeds, and the full check last. Report each step's PASS or FAIL in the chat. Use when the user asks to iterate on, playtest, or improve the colony, or asks for "another iteration".
 argument-hint: "[focus, e.g. 'rooms' or 'water below'; defaults to the top of the last Next list]"
 ---
 
@@ -24,9 +24,12 @@ follows them.
   weight, what is there), never a number picked to stop a runaway.
 - **Data and settings over code.** Kinds, recipes, workshops, builds,
   strata and creatures go in `data/content` and `data/creatures`. Minds
-  (rules, habits, senses) go in `data/minds`. Rates go in
-  `compositions/colony.ron` settings. Code reads them; it doesn't hold
-  magic numbers.
+  (rules, habits, senses) go in `data/minds`. Weights, rates and
+  thresholds are settings: in `data/tuning.ron` when more than one system
+  reads them, else in the system's own in `compositions/colony.ron`; a
+  mind's weight is a setting named in `vocabulary.ron`. Code reads them
+  with `tuning::tuned`, and holds no magic numbers: `cargo xtask
+  check-numbers` fails on one (D-390).
 - **Physical, not magic.** Things move by hands and haulers, and coins
   are real stacks. A system that teleports things needs a reason
   written in its decision.
@@ -75,10 +78,21 @@ each to `$S/log.txt` and a one-line `score` to `$S/scores.txt`, saves
 Read `scores.txt` to see when a metric turned, then look closer from
 the snapshot before it.
 
+**Without a rebuild.** The viewer's `set KEY VALUE` changes a setting
+of the composition on the running colony, everywhere it is named, and
+recomposes the systems; at tick 0 `set seed N` plays another colony.
+`scripts/sweep.sh SNAP TICKS STEP VARIANT... [-- PROBE...]` plays
+variants (`label:KEY=V,KEY=W`) side by side from a snapshot, one viewer
+each, and prints a table per step (tick, alive, dead, mean mood, lowest,
+lonely, thefts); four variants of 6,000 ticks take about 20 seconds.
+Probes are viewer commands run at each step, their answers in the logs.
+
 `scripts/replay.sh $S [SNAPSHOT|-] [UNTIL]` does a whole run in one
 background command: it starts the session, loads the snapshot if given,
 plays on with `play.sh`, quits, and writes how long it took to
-`$S/time.txt`.
+`$S/time.txt`. `SETS="KEY=V,..."` sets settings after the start or load
+(`SETS=seed=2` another colony), `BUILD=0` skips the build (parallel runs
+share one), `STOP_DEAD=N` stops the run once more than N have died.
 
 `scripts/ab.sh FILE OLD NEW [--scene NAME] [--worlds] -- TEST ARGS`
 checks that a test fails without its fix: it swaps OLD for NEW in FILE,
@@ -115,7 +129,9 @@ iteration 11 took its 147 such looks for dwarves walking to bed.
 
 `session.sh` regenerates the worlds itself, before it builds, when a
 mind, content, creature, schema or scene file is newer than
-`data/world.ron`, so that a run never plays a stale mind (D-212).
+`data/world.ron`, so that a run never plays a stale mind (D-212), under a
+lock (`target/worlds.lock`), so that runs started side by side take
+turns: the first regenerates, the others find the worlds fresh.
 
 To stop a background `replay.sh` early (a fix came in mid-run), `ask.sh
 $S quit` first, then stop the task: `ask.sh` gives up once the session
@@ -213,87 +229,108 @@ part of the build's coverage, but it must still pass clippy.
   --include-ignored`. Without a name, `--include-ignored` also runs the
   measurements, for many minutes (iteration 18).
 
-## The iteration, with its time budget
+## The iteration: cheap and failing early first
 
-Keep to the budget. A step that runs over stops where it is: write
-what you learned in the scorecard's **Next**, and go on to scoring.
-An unfinished idea is a fine Next item; an iteration that takes an
-hour is not a fine iteration.
+The owner wants speed: a handful of tweaks tried in parallel within a
+minute, no rebuild and no test suite while tuning, and the full check
+only once a change looks good. Each step below is cheaper than the next
+and stops the iteration early when it fails.
 
-| Step | Budget |
-|---|---|
-| 1. Brief and choose the focus | 2 min |
-| 2. Confirm the cause | 5 min |
-| 3. Fix it, with a focused test | 10 min |
-| 4. Score and check, side by side | the replay's length |
-| 5. Record and report | 3 min |
+**Report every step in the chat as it ends**, one line each, so the
+owner sees what is going on:
 
-### 1. Brief and choose the focus (2 min)
+```
+[1 brief]  PASS  focus: deep dwarves die of thirst (r140, 2 dead at L13)
+[2 cause]  PASS  t189000: pool on L13 dry, climb outweighs thirst (drink 32 < talk 96)
+[3 sweep]  FAIL  thirst_climb=500..2000: still 2 dead by 201,000 — trying minds
+[3 sweep]  PASS  thirst_climb=1500: 0 dead by 207,000, lowest 610 (base 0 / -1000)
+[4 longer] PASS  t189000 → 216,000: 0 dead, mean 912 (base 877)
+[5 tests]  PASS  game-colony + 2 focused scene tests (40 s)
+[6 seeds]  PASS  3 seeds whole: 0/0/0 dead, mean 901 (base 877/850/889)
+[7 check]  PASS  cargo xtask check (9 min)
+[8 record] D-390, scorecard 144
+```
 
-- Read `docs/colony-briefing.md`: the colony as it stands, the last
-  scored run and where its snapshots are, how the systems fit, and
-  where things live in the code. Read the scorecard's latest entry and
-  its **Next** list. Don't read the decisions log end to end; read the
-  few decisions the focus touches (`grep -n "^### D-" docs/decisions.md`
-  lists them).
-- The focus is the user's request if there is one, else the argument,
-  else the top **Next** item. One problem. If the top item turns out
-  not to be real, take the next.
+A FAIL line says what failed and what comes next; three FAILs in a row
+on the same step end the iteration with a Next item.
 
-### 2. Confirm the cause (5 min)
+| Step | What | Budget |
+|---|---|---|
+| 1. Brief | focus from the briefing's Next or the owner | 2 min |
+| 2. Cause | the snapshot just before the problem; a probe that shows it | 5 min |
+| 3. Sweep | settings changed live, variants in parallel from the snapshot | 1 min a round |
+| 4. Longer | the best variant played on from the snapshot, against `base` | 2 min |
+| 5. Narrow tests | the focused test and the colony's unit tests | 2 min |
+| 6. Seeds | whole runs on 2 to 3 seeds in parallel, fail-fast | the run's length |
+| 7. Check | `cargo fmt --all && cargo xtask check`, once | 9 min |
+| 8. Record | decision, scorecard, briefing, report | 3 min |
 
-- The last scored run is the baseline: nothing changed since, so don't
-  replay it. `load` its snapshot nearest before the problem and look:
-  `tally.sh` for where time goes, `dwarf NAME` and `raw` to trace one
-  dwarf, `marks Z`, `find`, `tile`.
-- State the cause in one sentence, with the evidence, in your notes. If
-  you can't confirm it in five minutes, write down what you found and
-  what you'd look at next; that becomes this iteration's Next item, and
-  pick a smaller focus or stop.
+### 1. Brief (2 min)
 
-### 3. Fix it, with a focused test (10 min)
+Read `docs/colony-briefing.md` and the scorecard's latest entry and
+Next. The focus is the owner's request, else the argument, else the top
+Next item. One problem.
 
-- Reproduce it in the smallest scene, fix the cause, and A/B the test
-  with `ab.sh` (read its verdict). Respect the ground rules: data and
-  settings over code, the dwarves' choice, physical.
-- Run the colony's tests (`cargo test -p game-colony`, `cargo test -p
-  antwika-cli --test games`) before step 4, not beside it.
-- To see the fix at work, `load` a snapshot from just before the
-  problem and play a few minutes on, not from tick 0; but a change to
-  `data/minds` needs a run from tick 0 (snapshots carry the minds).
+### 2. Cause (5 min)
 
-### 4. Score and check, side by side
+The last scored run is the baseline; don't replay it. Find the moment
+the problem shows and the snapshot just before it. Name a **probe**, the
+number or line that shows the problem: deaths, the lowest mood, a
+dwarf's line (`dwarf NAME`), a count from `score`. Confirm it with one
+sweep of `base` alone (`sweep.sh SNAP TICKS STEP base -- "dwarf NAME"`).
+State the cause in one sentence with its evidence.
 
-- Start both in the background at once:
-  - `replay.sh $S - 216000`: the two-hour scored run, from tick 0, with
-    snapshots for the next iteration;
-  - `cargo fmt --all && cargo xtask check` (about 6 minutes: formatting,
-    clippy, coverage, the slow tests, the web build). It must exit 0.
-- If the check fails, fix what it names and run it again; the replay
-  needn't restart unless the fix changes what dwarves do.
-- Coverage fails on any line no test runs. Cover new code with a
-  focused test, or remove lines that can't be reached. Don't add
-  exceptions to `coverage.ron`.
-- Don't start a second fix because the replay showed something new:
-  that is the next iteration's Next item. Only a death or a panic the
-  fix caused is fixed now.
+### 3. Sweep (1 minute a round)
 
-### 5. Record and report (3 min)
+What the fix turns on should be a **setting** (data over code): a knob
+in `compositions/colony.ron`, read by the code or by the minds. If it is
+a constant in code, make it a setting first: one rebuild, then none
+while tuning. Sweep it: `sweep.sh SNAP TICKS STEP base a:KEY=V b:KEY=W
+...`, five or six variants at once from the snapshot, a few thousand
+ticks; read the table, narrow the values, sweep again. A setting the
+composition lacks is refused (FAIL), not played as `base`.
 
-- A `### D-<next>` decision for the change (Decision, Why,
-  Consequence), before `## Open questions` in `docs/decisions.md`.
-- The scorecard (`docs/colony-scorecard.md`): a short entry with the
-  run's `score` line against the previous run, the time each step took,
-  where the run's notes and snapshots are, and **Next**: the problems
-  worth an iteration each, most important first.
-- Update `docs/colony-briefing.md`: the last scored run and its
-  snapshots, and anything about how the colony works that this
-  iteration changed or found.
-- If a step was slow for a reason a tool could fix, make that one small
-  tooling change if it takes a minute or two, or put it in Next.
-- Report to the user in a few lines: the focus, the cause, the fix and
-  its test, the score against the last run, the check result, the time
-  taken, and Next.
+A change that is no setting (a rule's shape, a new sense) needs a
+rebuild per variant: build once with the change, sweep it against
+`base` built before, and keep such rounds few.
+
+### 4. Longer (2 min)
+
+Play the best variant on from the snapshot to the run's end, or 20,000
+ticks, beside `base`, with the same sweep, and compare: deaths, the
+lowest mood, mean mood, thefts.
+
+### 5. Narrow tests (2 min)
+
+Write the focused test (a scene or unit test, A/B'd with `ab.sh`); run
+it, the tests of the module it touches and `cargo test -p game-colony`.
+Not the whole scene suite. Before the seeds, `cargo xtask check --quick`
+(about two minutes: fmt, art, clippy, the boundaries and floats, every
+test but the slow ones) catches what else broke.
+
+### 6. Seeds (the run's length)
+
+Build once, then whole runs in parallel, each `BUILD=0`: seed 1 and two
+more (`SETS=seed=2`), with `STOP_DEAD` at what the baseline lost, so a
+run that kills stops early. Compare with `trend.sh` against the
+baseline's runs on the same seeds. One run's number is weak evidence:
+whole runs part ways on small changes (iteration 143).
+
+### 7. Check (10 min)
+
+`cargo fmt --all && cargo xtask check` once, at the end (about eight
+and a half minutes: coverage beside the slow tests and the web build).
+It prints a `[check] PASS|FAIL STEP (Ns)` line for each step; report
+them. It must exit 0; fix what it names. Coverage: cover new lines with a focused test, never
+an exception in `coverage.ron`.
+
+### 8. Record (3 min)
+
+A `### D-<next>` decision (Decision, Why, Consequence) before `## Open
+questions` in `docs/decisions.md`; a tried and undone change too, as
+"(not taken)". A scorecard entry: the score against the baseline, the
+seeds, the step lines, Next. The briefing: the last scored run and what
+this iteration changed. Then the report: the step lines and Next.
 
 ### Larger work
 

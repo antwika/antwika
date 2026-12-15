@@ -8,12 +8,8 @@ use crate::components::{Nature, Natures, Temper};
 use antwika_domain::storage::ColumnRef;
 
 /// Hundredths: a pace or a strength as its species' plain one.
+/// Not tuning: a unit numbers are counted in (D-390).
 pub(crate) const PLAIN: u32 = 100;
-/// The pace, in hundredths, a dwarf works at at its knack and at its
-/// fumble, each its setting's default, `knack` and `fumble`, in the
-/// systems that pace work.
-pub(crate) const KNACK: u32 = 150;
-pub(crate) const FUMBLE: u32 = 70;
 
 /// The bounds natures are drawn within, the first the world holds; none
 /// if it holds none.

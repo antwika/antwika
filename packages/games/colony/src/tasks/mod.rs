@@ -347,8 +347,9 @@ pub(crate) struct Info<'a> {
     intents: Option<ColumnRef<'a>>,
 }
 
-/// The settings a dwarf's mind reads.
-const MIND_SETTINGS: [&str; 21] = [
+/// The settings `tasks` and `think` read, all from the composition
+/// (D-390).
+const MIND_SETTINGS: [&str; 53] = [
     "width",
     "height",
     "inertia",
@@ -370,18 +371,49 @@ const MIND_SETTINGS: [&str; 21] = [
     "patience",
     "set_aside",
     "wild",
+    "glut",
+    "purse",
+    "deal_heard",
+    "called",
+    "spent_sight",
+    "logs_ahead",
+    "climb",
+    "stair_blocks",
+    "learn_memory",
+    "work",
+    "even_work",
+    "even_care",
+    "even_thrift",
+    "even_sloth",
+    "rich_purses",
+    "dear_most",
+    "resale_share",
+    "faster_per",
+    "now_times",
+    "later_halves",
+    "hunger_times",
+    "coin_even",
+    "coin_least",
+    "site_reach",
+    "fell_at_once",
+    "loot_weighed",
+    "loads_weighed",
+    "worn_at",
+    "spent_at",
+    "ripe_at",
+    "fit_to_mine",
+    "unwound_below",
 ];
 
 impl<'a> Info<'a> {
     fn of(kernel: &Kernel<'a>, intents: Option<ColumnRef<'a>>) -> Self {
         Self {
             reading: TasksReads::of(kernel),
+            // Its own, and those its minds read by name (D-390).
             settings: MIND_SETTINGS
                 .iter()
-                .filter_map(|&key| {
-                    let value = kernel.setting(key, i64::MIN);
-                    (value != i64::MIN).then_some((key, value))
-                })
+                .chain(crate::words::settings::NAMES.iter())
+                .filter_map(|&key| Some((key, kernel.setting_given(key)?)))
                 .collect(),
             generations: kernel.generations(),
             tick: kernel.tick(),
@@ -548,42 +580,63 @@ fn mind<'a>(
         lineage,
         intents: chosen_intents,
     } = info;
-    let knob = |key: &str, default: i64| knobs.get(key).copied().unwrap_or(default);
+    // Every setting from the composition, none in the code (D-390).
+    let tuned = |key: &str| knobs.get(key).copied().ok_or(crate::tuning::UNTUNED);
+    let tuned_i32 = |key: &str| -> Result<i32, u32> {
+        i32::try_from(tuned(key)?).map_err(|_| crate::tuning::UNTUNED)
+    };
+    let tuned_u32 = |key: &str| -> Result<u32, u32> {
+        u32::try_from(tuned(key)?).map_err(|_| crate::tuning::UNTUNED)
+    };
     {
-        let setting = |key, default| i32::try_from(knob(key, default)).unwrap_or(0);
-        let (width, height) = (setting("width", WIDTH), setting("height", HEIGHT));
+        let (width, height) = (tuned_i32("width")?, tuned_i32("height")?);
         // What weighs in a choice (D-103).
-        let (inertia, distance) = (
-            setting("inertia", INERTIA.into()),
-            setting("distance", DISTANCE.into()),
-        );
+        let (inertia, distance) = (tuned_i32("inertia")?, tuned_i32("distance")?);
+        // How long what is heard is acted on, how far one lying spent is
+        // seen, and the logs kept ahead (D-92, D-139, D-153).
+        let (deal_heard, called) = (tuned_u32("deal_heard")?, tuned_u32("called")?);
+        let (spent_sight, logs_ahead) = (tuned_u32("spent_sight")?, tuned_u32("logs_ahead")?);
+        // A level's climb in tiles of walk (D-146), the blocks a stair
+        // takes (D-116), and the room kept for a pick or food (D-108).
+        let (level_climb, stair_blocks) = (tuned_i32("climb")?, tuned_u32("stair_blocks")?);
+        let unload_room = u64::try_from(tuned("unload_room")?).unwrap_or(0);
+        let learn_memory = u64::try_from(tuned("learn_memory")?).unwrap_or(0);
+        // The drive to work of a dwarf with no temper of its own (D-81).
+        let work_drive = tuned_i32("work")?;
+        // How a dwarf values things and coins (D-141).
+        let valuing = crate::prices::Valuing::of(|key| knobs.get(key).copied())?;
+        // How near a site blocks lie by it, how many trees are felled at
+        // once, and how many loot and loads are weighed (D-320, D-153,
+        // D-170, D-128).
+        let site_reach = tuned_u32("site_reach")?;
+        let fell_at_once = usize::try_from(tuned("fell_at_once")?).unwrap_or(0);
+        let loot_weighed = usize::try_from(tuned("loot_weighed")?).unwrap_or(0);
+        let loads_weighed = usize::try_from(tuned("loads_weighed")?).unwrap_or(0);
+        // In hundredths: ripe, fit to mine, unwound (D-120, D-188, D-143).
+        let (ripe_at, fit_to_mine) = (tuned_u32("ripe_at")?, tuned_u32("fit_to_mine")?);
+        let unwound_below = tuned_u32("unwound_below")?;
         // The tiles of walk each later turn of the plan's sites weighs as
         // to a builder (D-228).
-        let turn_tiles = setting("turn", TURN.into());
+        let turn_tiles = tuned_i32("turn")?;
         // How long a dwarf waits making no headway before it gives up on
         // where it goes, and how long it then sets that place aside
         // (D-298).
-        let patience = u32::try_from(knob("patience", PATIENCE.into())).unwrap_or(PATIENCE);
-        let set_aside = u32::try_from(knob("set_aside", SET_ASIDE.into())).unwrap_or(SET_ASIDE);
+        let patience = tuned_u32("patience")?;
+        let set_aside = tuned_u32("set_aside")?;
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-        let wet = u32::try_from(knob("wet", WET.into())).unwrap_or(WET);
+        let wet = tuned_u32("wet")?;
         // How strong a need is before it is hardship, as `feel` has it:
         // past it, a need breaks an errand (D-204).
-        let hard = setting("hard", mind::HARD.into());
+        let hard = tuned_i32("hard")?;
         // How much a dwarf must care before it wants a mop while water
         // lies on the floor (D-219).
-        let tidy = u32::try_from(knob("tidy", TIDY.into())).unwrap_or(TIDY);
+        let tidy = tuned_u32("tidy")?;
         // What `think` and `tasks` share this frame, by the settings the
         // shared pieces read: the ground's size, and the trader's prices
         // a recipe's worth asks (D-240).
         let common = shared_by(
             frame,
-            vec![
-                width.into(),
-                height.into(),
-                knob("glut", GLUT.into()),
-                knob("purse", TRADER_PURSE.into()),
-            ],
+            vec![width.into(), height.into(), tuned("glut")?, tuned("purse")?],
         );
         // The minds' rules and habits, and the settings they read (D-117).
         // Each species' mind, of its own senses, rules and habits
@@ -641,20 +694,24 @@ fn mind<'a>(
                 .ok()
                 .and_then(|at| policies().get(at))
         };
-        let urges = Urges::of(knob);
-        let settings: Settings = [
-            inertia,
-            many(wet),
-            setting("craft_eager", CRAFT_EAGER.into()),
-            setting("unload_room", i64::try_from(UNLOAD_ROOM).unwrap_or(0)),
-            setting("role_bonus", ROLE_BONUS.into()),
-            setting("haul_eager", HAUL_EAGER.into()),
-            urges.thirst,
-            urges.hunger,
-            urges.social,
-            setting("comfort", COMFORT.into()),
-            setting("wild", WILD.into()),
-        ];
+        let urges = Urges::of(|key| knobs.get(key).copied())?;
+        // The settings its minds read, each by its name in the tuning;
+        // the urges as `Urges` has them, and the water to drink from as
+        // so many draughts (D-390).
+        let mut settings: Settings = [0; crate::words::settings::NAMES.len()];
+        for (value, &name) in settings
+            .iter_mut()
+            .zip(crate::words::settings::NAMES.iter())
+        {
+            *value = match name {
+                "inertia" => inertia,
+                "wet" => many(wet),
+                "thirst_urge" => urges.thirst,
+                "hunger_urge" => urges.hunger,
+                "social_urge" => urges.social,
+                _ => tuned_i32(name)?,
+            };
+        }
         let TasksReads {
             water: waters,
             walker: walkers,
@@ -690,6 +747,8 @@ fn mind<'a>(
         let worn = Worn {
             wear: reading.wear,
             wears: reading.wears,
+            worn_at: tuned_u32("worn_at")?,
+            spent_at: tuned_u32("spent_at")?,
         };
         let weigh = |slot: u32| catalogue.weight(slot);
         // The colony's recipes, and each workshop by its number: its
@@ -1053,7 +1112,7 @@ fn mind<'a>(
                             .chunks(Heard::WORDS)
                             .map(Heard::read)
                             .filter(|heard| {
-                                heard.topic == HELP && now.wrapping_sub(heard.said) <= CALLED
+                                heard.topic == HELP && now.wrapping_sub(heard.said) <= called
                             })
                             .map(|heard| (heard.who.slot, heard.speaker.slot))
                             .collect(),
@@ -1106,7 +1165,7 @@ fn mind<'a>(
                             .map(Heard::read)
                             .filter(|heard| {
                                 (heard.topic == OFFER || heard.topic == WANT)
-                                    && now.wrapping_sub(heard.said) <= DEAL_HEARD
+                                    && now.wrapping_sub(heard.said) <= deal_heard
                             });
                     for one in recent {
                         if let Some(kind) = reading
@@ -1215,9 +1274,11 @@ fn mind<'a>(
         // worth, less the more it holds; and what it asks for one it holds,
         // what it would pay holding one fewer, and a coin (D-138).
         let trader = crate::prices::Trader {
-            glut: u32::try_from(knob("glut", GLUT.into())).unwrap_or(GLUT),
+            glut: tuned_u32("glut")?,
             coins: in_till,
-            purse: u32::try_from(knob("purse", TRADER_PURSE.into())).unwrap_or(TRADER_PURSE),
+            purse: tuned_u32("purse")?,
+            rich_purses: tuned_u32("rich_purses")?,
+            dear_most: tuned_u32("dear_most")?,
         };
         let paying_for = |kind: u32, held: u32| trader.offer(coins_for(kind), held);
         let offer = |kind: u32| paying_for(kind, held_of.get(&kind).copied().unwrap_or(0));
@@ -1550,7 +1611,7 @@ fn mind<'a>(
         let by_a_site = |at: Spot| {
             site_spots
                 .iter()
-                .any(|&(x, y, z)| z == at.2 && x.abs_diff(at.0).max(y.abs_diff(at.1)) <= 2)
+                .any(|&(x, y, z)| z == at.2 && x.abs_diff(at.0).max(y.abs_diff(at.1)) <= site_reach)
         };
         let walled_marks: BTreeSet<u32> = marks
             .iter()
@@ -1914,7 +1975,31 @@ fn mind<'a>(
                 // than those. The pick or tool another works with is not there to
                 // be had: it is never offered (D-175, D-180).
 
-                let made_in = book.steps(|at| workshops.contains_key(&at), &have_there);
+                // What the rock leaves counts as had, as much as the colony
+                // digs (D-380): plain stone all squared into blocks, a stone
+                // pick was none, and a dwarf whose picks wore through asked
+                // for a copper pick no one made.
+                let mut dug = have_there.clone();
+                for stratum in entries(reading.stratum).map(|(_, words)| Stratum::read(words)) {
+                    let leaves = [
+                        stratum.stone,
+                        stratum.stone2,
+                        stratum.stone3,
+                        stratum.ore,
+                        stratum.ore2,
+                        stratum.ore3,
+                        stratum.gem,
+                        stratum.gem2,
+                        stratum.gem3,
+                    ];
+                    for kind in leaves.into_iter().filter(|&kind| kind != u32::MAX) {
+                        dug.insert(kind, u32::MAX);
+                    }
+                }
+                for kind in [STONE, ORE, ROUGH_GEM] {
+                    dug.insert(kind, u32::MAX);
+                }
+                let made_in = book.steps(|at| workshops.contains_key(&at), &dug);
                 // And what a thing there is would give taken apart (D-163).
                 let from_apart: Vec<u32> = taking
                     .iter()
@@ -2189,8 +2274,8 @@ fn mind<'a>(
                         lying_about.get(&LOG).copied().unwrap_or(0),
                         u32::saturating_add,
                     );
-                let logs_short = worth_all.1.contains(&LOG) && logs_had < LOGS_AHEAD;
-                let to_fell = grown_trees.len().min(2);
+                let logs_short = worth_all.1.contains(&LOG) && logs_had < logs_ahead;
+                let to_fell = grown_trees.len().min(fell_at_once);
                 calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
                     u32::try_from(to_fell).unwrap_or(u32::MAX)
                 } else {
@@ -2497,7 +2582,7 @@ fn mind<'a>(
                 .filter(|&&(_, at, kind)| {
                     kind == STONE_BLOCK
                         && at.2 == site.2
-                        && at.0.abs_diff(site.0).max(at.1.abs_diff(site.1)) <= 2
+                        && at.0.abs_diff(site.0).max(at.1.abs_diff(site.1)) <= site_reach
                 })
                 .filter_map(|&(item, ..)| catalogue.count(item, STONE_BLOCK))
                 .fold(0, u32::saturating_add)
@@ -2672,7 +2757,7 @@ fn mind<'a>(
         // takes only what lies beyond them (D-228).
         let deepest = levels_reached.iter().copied().max().unwrap_or(0);
         let stair_kept = if planning && rock_levels.iter().any(|&z| z > deepest) {
-            STAIR_BLOCKS
+            stair_blocks
         } else {
             0
         };
@@ -2791,7 +2876,7 @@ fn mind<'a>(
                 lying: &lying,
                 pools: &filled,
                 wet,
-                climb: CLIMB.saturating_mul(distance),
+                climb: level_climb.saturating_mul(distance),
                 distance,
                 cask_most,
             };
@@ -2823,9 +2908,9 @@ fn mind<'a>(
         // as soon as it has not chosen (D-131).
         // A crowd thinks less often, each dwarf every so many ticks as
         // there are `think_crowd` of them (D-135).
-        let think_crowd = u64::try_from(knob("think_crowd", 0)).unwrap_or(0);
+        let think_crowd = u64::try_from(tuned("think_crowd")?).unwrap_or(0);
         let thinkers = u64::try_from(dwarves.slots.len()).unwrap_or(u64::MAX);
-        let every = u64::try_from(knob("think_every", 1))
+        let every = u64::try_from(tuned("think_every")?)
             .unwrap_or(1)
             .max(thinkers.checked_div(think_crowd).unwrap_or(0))
             .max(1);
@@ -3222,7 +3307,7 @@ fn mind<'a>(
                     other != slot
                         && alive_now.lives(other)
                         && level_of(other) == walker.z
-                        && at.0.abs_diff(walker.x).max(at.1.abs_diff(walker.y)) <= SIGHT
+                        && at.0.abs_diff(walker.x).max(at.1.abs_diff(walker.y)) <= spent_sight
                 })
                 .count();
             let caught_odds = if polity.thefts == 0 {
@@ -3319,11 +3404,19 @@ fn mind<'a>(
                 )
                 // A pick it knows gone ranks below any it carries or knows
                 // where to find (D-210): it looks for a lost pick only with
-                // no other to dig with.
+                // no other to dig with. One worn out, soon to go, ranks below
+                // any that is not, as it counts on it no more (D-393).
                 .filter_map(|(memory, touched)| {
                     let speed = catalogue.digs(memory.what.slot)?;
+                    let lasting = !worn.spent(&catalogue, memory.what.slot);
                     Some((
-                        (!memory.gone, speed, memory.what == dwarf.tool, touched),
+                        (
+                            !memory.gone,
+                            lasting,
+                            speed,
+                            memory.what == dwarf.tool,
+                            touched,
+                        ),
                         memory,
                     ))
                 })
@@ -3478,7 +3571,12 @@ fn mind<'a>(
                         .map_or(0, |words| Water::read(words).amount),
                 )
             };
-            let ripe = |mushroom: u32| energies.get(mushroom).map(Energy::read).is_some_and(ripe);
+            let ripe = |mushroom: u32| {
+                energies
+                    .get(mushroom)
+                    .map(Energy::read)
+                    .is_some_and(|energy| ripe(energy, ripe_at))
+            };
             // A fallen dwarf it cannot see it may have heard cry out.
             let heard_of = |other: u32| called.contains(&(slot, other));
             // Company: the dwarf it thinks most warmly of, nearest first,
@@ -3511,8 +3609,11 @@ fn mind<'a>(
             // gathering while it mines, into its pack, as far as the pack
             // has room and its body can bear.
             // A pick soon to wear through counts for none: it wants
-            // another (D-142).
+            // another (D-142); and one gone from where it last saw it
+            // (D-381): before, a miner whose pick another held searched
+            // for it below for hours, asking for a chisel, missing it.
             let best = my_pick
+                .filter(|memory| !memory.gone)
                 .filter(|memory| !worn.spent(&catalogue, memory.what.slot))
                 .and_then(|memory| catalogue.digs(memory.what.slot))
                 .unwrap_or(0);
@@ -3666,13 +3767,25 @@ fn mind<'a>(
                     first_making.entry(kind).or_insert(item);
                 }
             }
+            // A pick besides the one it digs with, while it carries that
+            // one, not soon worn through, is a spare to put away (D-382):
+            // left in its pack, spares were set down by the mines and
+            // taken by those with none.
+            let spare_pick = |item: u32| {
+                my_pick.is_some_and(|memory| {
+                    !memory.gone
+                        && memory.what.slot != item
+                        && carried.contains(&memory.what.slot)
+                        && !worn.spent(&catalogue, memory.what.slot)
+                })
+            };
             let keepsake = |item: u32| {
                 let kind = catalogue.kind(item).unwrap_or(u32::MAX);
                 reading
                     .owner
                     .get(item)
                     .is_some_and(|words| Owner::read(words).by.slot == slot)
-                    && catalogue.digs(item).is_none()
+                    && (catalogue.digs(item).is_none() || spare_pick(item))
                     && (does(reading.tool, kind).is_none() || others_tool(kind))
                     && containers.get(item).is_none()
                     && !catalogue.edible(item)
@@ -3872,6 +3985,13 @@ fn mind<'a>(
                         .any(|tile| here_region.is_some() && regions.of(tile) == here_region)
                 })
             };
+            // Whether it can climb at all: the stairs reached from where it
+            // stands. Walled in below, what is on the surface is no climb
+            // away, and no place to go (D-397). Before, it was, and three
+            // dwarves walled in a room set out for the water and food above
+            // till they died, never digging out.
+            let climbs =
+                level == 0 || here_region.is_some_and(|region| joined.contains(&(level, region)));
             // What on another level it can walk to by the stairs: it and
             // the thing, or a tile beside it, each where they lead (D-249).
             let by_stairs = |at: (i32, i32), z: i32| {
@@ -3964,6 +4084,12 @@ fn mind<'a>(
                     })),
                 ),
                 (sensors::COINS, many(spendable)),
+                // What its account holds in its favour, which pays for
+                // what the colony charges to it (D-392).
+                (
+                    sensors::CREDIT,
+                    many(u32::try_from(balance_of(slot).max(0)).unwrap_or(u32::MAX)),
+                ),
                 (sensors::TREASURER, so(polity.treasurer == thing(slot))),
                 (sensors::KEEPSAKES, many(count(&keepsakes))),
                 // What would come of a theft (D-170).
@@ -3990,6 +4116,21 @@ fn mind<'a>(
                     many(u32::try_from(links.borne(slot, &weigh)).unwrap_or(u32::MAX)),
                 ),
                 (sensors::MOOD, mood),
+                // Shut in on its level, from the stairs and from water
+                // there are on it (D-385, D-386): on a level with neither,
+                // none is.
+                (
+                    sensors::SHUT_IN,
+                    so(here_region.is_some_and(|region| {
+                        let on_level = |z: i32| z == level;
+                        (joined.iter().any(|&(z, _)| on_level(z))
+                            || pools.iter().any(|&(_, (_, _, z))| on_level(z)))
+                            && !joined.contains(&(level, region))
+                            && !pools
+                                .iter()
+                                .any(|&(_, (x, y, z))| on_level(z) && reachable((x, y)))
+                    })),
+                ),
                 // Rock to mine in its region, a stair to rock elsewhere, on
                 // a level reached with rock it may dig (D-206), or a way to
                 // open (D-128).
@@ -4012,9 +4153,16 @@ fn mind<'a>(
                     sensors::MINE_SUITS,
                     so(planning
                         && !pack_to_empty
-                        && energy.amount.saturating_mul(2) >= energy.most
-                        && held.amount.saturating_add(in_skin.amount).saturating_mul(2)
-                            >= held.most.saturating_add(in_skin.most)
+                        && energy.amount.saturating_mul(100)
+                            >= energy.most.saturating_mul(fit_to_mine)
+                        && held
+                            .amount
+                            .saturating_add(in_skin.amount)
+                            .saturating_mul(100)
+                            >= held
+                                .most
+                                .saturating_add(in_skin.most)
+                                .saturating_mul(fit_to_mine)
                         && ((trades::holds(role, roles::MINER) && !to_dig.is_empty())
                             || opens_way)),
                 ),
@@ -4030,7 +4178,7 @@ fn mind<'a>(
                 // Logs its work wants while too few lie about (D-159).
                 (
                     sensors::LOGS_WANTED,
-                    so(wanted(LOG) && logs_had < LOGS_AHEAD),
+                    so(wanted(LOG) && logs_had < logs_ahead),
                 ),
                 // What the climb back to the first level costs it, its
                 // needs weighing the more for it, so that far below it
@@ -4039,7 +4187,7 @@ fn mind<'a>(
                     sensors::RESERVE,
                     level
                         .saturating_abs()
-                        .saturating_mul(CLIMB)
+                        .saturating_mul(level_climb)
                         .saturating_mul(distance),
                 ),
                 (sensors::WATER_NEAR, many(water_near)),
@@ -4086,7 +4234,7 @@ fn mind<'a>(
             policy.make_sense(&mut senses, &settings);
             let climb = level
                 .saturating_abs()
-                .saturating_mul(CLIMB)
+                .saturating_mul(level_climb)
                 .saturating_mul(distance);
             // What it makes of a thing, and of a trade's work, as its
             // nature has it (D-162).
@@ -4122,7 +4270,7 @@ fn mind<'a>(
                 there.level = z;
                 let climb = i32::try_from(level.abs_diff(z))
                     .unwrap_or(i32::MAX)
-                    .saturating_mul(CLIMB)
+                    .saturating_mul(level_climb)
                     .saturating_mul(distance);
                 sense(&mut there.senses, place_sensors::CLIMB, climb);
                 there
@@ -4177,7 +4325,7 @@ fn mind<'a>(
                                 || occupant_at(at).is_none_or(|occupant| occupant == slot)
                         })
                         .filter_map(|&(thing, (x, y, z))| {
-                            if z == 0 || (z == level && reachable((x, y))) {
+                            if (z == 0 && climbs) || (z == level && reachable((x, y))) {
                                 return Some((thing, (x, y), z == 0));
                             }
                             if gathered.climbs && z != level && by_stairs((x, y), z) {
@@ -4197,11 +4345,14 @@ fn mind<'a>(
                     // walk to it, or on the surface, a climb away (D-219).
                     sources::PUDDLES => puddles
                         .iter()
-                        .filter(|&&(_, (x, y, z))| z == 0 || (z == level && reachable((x, y))))
+                        .filter(|&&(_, (x, y, z))| {
+                            (z == 0 && climbs) || (z == level && reachable((x, y)))
+                        })
                         .map(|&(puddle, (x, y, z))| (puddle, (x, y), z == 0))
                         .collect(),
                     _ => surface_food
                         .iter()
+                        .filter(|_| climbs)
                         .map(|&(food, at)| (food, at, true))
                         .collect(),
                 };
@@ -4256,7 +4407,7 @@ fn mind<'a>(
                 weighed.extend(elsewhere.into_iter().map(|(thing, at, z)| {
                     let up = i32::try_from(z.abs_diff(level))
                         .unwrap_or(i32::MAX)
-                        .saturating_mul(CLIMB)
+                        .saturating_mul(level_climb)
                         .saturating_mul(distance);
                     let mut senses = sensed(thing, at);
                     senses.push((place_sensors::CLIMB, up));
@@ -4290,7 +4441,7 @@ fn mind<'a>(
                     ),
                     (
                         place_sensors::NOTICED,
-                        so(in_sight(grid, here, at, SIGHT) || heard_of(other)),
+                        so(in_sight(grid, here, at, spent_sight) || heard_of(other)),
                     ),
                     (place_sensors::WARMTH, warmth(slot, other)),
                 ];
@@ -4302,7 +4453,7 @@ fn mind<'a>(
                 let there = level_of(other);
                 let up = i32::try_from(there.abs_diff(level))
                     .unwrap_or(i32::MAX)
-                    .saturating_mul(CLIMB)
+                    .saturating_mul(level_climb)
                     .saturating_mul(distance);
                 let mut friend = place(
                     places::FRIEND,
@@ -4367,7 +4518,9 @@ fn mind<'a>(
             weighed.extend(
                 to_store
                     .into_iter()
-                    .filter(|&&(_, (x, y, z), ..)| z == 0 || (z == level && reachable((x, y))))
+                    .filter(|&&(_, (x, y, z), ..)| {
+                        (z == 0 && climbs) || (z == level && reachable((x, y)))
+                    })
                     .map(|&(chest, (x, y, z), owner, _)| {
                         let price = if owner.is_some() {
                             0
@@ -4436,7 +4589,7 @@ fn mind<'a>(
                     .map(|&(pool, (x, y, z), _)| {
                         let climb = i32::try_from(z.abs_diff(level))
                             .unwrap_or(i32::MAX)
-                            .saturating_mul(CLIMB)
+                            .saturating_mul(level_climb)
                             .saturating_mul(distance);
                         let senses = [suits_keeper, (place_sensors::CLIMB, climb)];
                         let mut well = place(places::WELLS, (x, y), false, pool, &senses);
@@ -4708,7 +4861,7 @@ fn mind<'a>(
                 .filter(|&(&of, _)| trades::holds(role, of))
                 .flat_map(|(_, takes)| takes.iter().copied())
                 .collect();
-            let weight = crate::prices::coin_weight(spendable);
+            let weight = crate::prices::coin_weight(spendable, &valuing);
             // Whether it keeps its coins in a purse (D-174).
             let has_purse = catalogue.is(purse, PURSE);
             // Whether it would wear a thing of `kind`: where it wears
@@ -4748,7 +4901,7 @@ fn mind<'a>(
                     hunger: catalogue.food(kind).map(|_| hunger),
                     have,
                 };
-                let (value, used) = crate::prices::value(&uses);
+                let (value, used) = crate::prices::value(&uses, &valuing);
                 (crate::prices::in_coins(value, weight), used)
             };
             // What another would pay for one: its worth, or the most it
@@ -4827,7 +4980,12 @@ fn mind<'a>(
                     });
                 pick.max(tool)
             };
-            let pickless = best == 0 && trades::holds(role, roles::MINER);
+            // With no pick, whatever its trade: every dwarf mines first
+            // (D-150) and misses a pick it lost (D-262). Before, only a
+            // miner was, and a carpenter whose picks wore through deep
+            // below asked for a pastime first, missing its pick for hours
+            // (D-379).
+            let pickless = best == 0;
             let better = handy
                 .iter()
                 .copied()
@@ -4861,7 +5019,8 @@ fn mind<'a>(
             // the pastime it can come by that gives the most joy (D-143).
             let pastime_joy =
                 |kind: u32| does(reading.pastime, kind).map(|words| Pastime::read(words).joy);
-            let idle_hands = leisure.amount.saturating_mul(2) < leisure.most
+            let idle_hands = leisure.amount.saturating_mul(100)
+                < leisure.most.saturating_mul(unwound_below)
                 && !carried.iter().any(|&item| {
                     catalogue
                         .kind(item)
@@ -5067,13 +5226,17 @@ fn mind<'a>(
                 })
                 .collect();
             loot.sort_by_key(|&(item, at, ..)| (away(at), item));
-            weighed.extend(loot.into_iter().take(3).map(|(item, at, value, price)| {
-                let senses = [
-                    (place_sensors::WORTH, many(value)),
-                    (place_sensors::PRICE, many(price)),
-                ];
-                place(places::LOOT, at, false, item, &senses)
-            }));
+            weighed.extend(
+                loot.into_iter()
+                    .take(loot_weighed)
+                    .map(|(item, at, value, price)| {
+                        let senses = [
+                            (place_sensors::WORTH, many(value)),
+                            (place_sensors::PRICE, many(price)),
+                        ];
+                        place(places::LOOT, at, false, item, &senses)
+                    }),
+            );
             // The judge's work (D-170): a thief seen, wherever it is.
             let judge = polity.judge == thing(slot);
             weighed.extend(
@@ -5146,7 +5309,7 @@ fn mind<'a>(
                     .filter(|&&(stack, at, kind)| {
                         kind == STONE_BLOCK
                             && at.2 == site.2
-                            && at.0.abs_diff(site.0).max(at.1.abs_diff(site.1)) <= 2
+                            && at.0.abs_diff(site.0).max(at.1.abs_diff(site.1)) <= site_reach
                             && catalogue
                                 .count(stack, STONE_BLOCK)
                                 .is_some_and(|count| count >= short)
@@ -5246,7 +5409,7 @@ fn mind<'a>(
             let climb_between = |from: i32, to: i32| {
                 i32::try_from(from.abs_diff(to))
                     .unwrap_or(i32::MAX)
-                    .saturating_mul(CLIMB)
+                    .saturating_mul(level_climb)
                     .saturating_mul(distance)
             };
             let suits_mason = (place_sensors::SUITS, so(trades::holds(role, roles::MASON)));
@@ -5393,8 +5556,8 @@ fn mind<'a>(
                     .filter(|&(item, _, kind)| !asked_waits || asked(item, kind))
                     .collect()
             };
-            let here_loads = choice::first_few(keep(here_loads), 3, load_rank);
-            let there_loads = choice::first_few(keep(there_loads), 3, load_rank);
+            let here_loads = choice::first_few(keep(here_loads), loads_weighed, load_rank);
+            let there_loads = choice::first_few(keep(there_loads), loads_weighed, load_rank);
             weighed.extend(here_loads.into_iter().map(|(item, (x, y, _), _)| {
                 let free = [(place_sensors::FREE, so(open_to_me((x, y))))];
                 place(places::LOADS, (x, y), false, item, &free)
@@ -5404,7 +5567,7 @@ fn mind<'a>(
                     .abs_diff(level)
                     .try_into()
                     .unwrap_or(i32::MAX)
-                    .saturating_mul(CLIMB)
+                    .saturating_mul(level_climb)
                     .saturating_mul(distance);
                 let senses = [(place_sensors::FREE, so(true)), (place_sensors::CLIMB, up)];
                 let mut load = place(places::LOADS, (x, y), false, item, &senses);
@@ -5489,7 +5652,7 @@ fn mind<'a>(
                             .abs_diff(level)
                             .try_into()
                             .unwrap_or(i32::MAX)
-                            .saturating_mul(CLIMB)
+                            .saturating_mul(level_climb)
                             .saturating_mul(distance);
                         let senses = [
                             (place_sensors::FREE, so(helping < needed)),
@@ -5546,7 +5709,7 @@ fn mind<'a>(
                         let (x, y, z) = it.at;
                         let up = i32::try_from(z.abs_diff(level))
                             .unwrap_or(i32::MAX)
-                            .saturating_mul(CLIMB)
+                            .saturating_mul(level_climb)
                             .saturating_mul(distance);
                         let senses = [
                             (place_sensors::FREE, so(true)),
@@ -5686,7 +5849,7 @@ fn mind<'a>(
                     .get(&slot)
                     .filter(|intent| intent.ready && !busy)
                     .map_or(doing, Intent::choice);
-                let chosen = choose(&choices, &doing, inertia);
+                let chosen = choose(&choices, &doing, (inertia, work_drive));
                 let thought = thinking(&choices, &chosen);
                 out.intent = Some(Intent::of(&chosen, &thought));
                 return Some(out);
@@ -6075,7 +6238,7 @@ fn mind<'a>(
             // food, should it weaken (D-108); and a body weakened past
             // that lightens its pack of what it gathered, which it can
             // always do, as from its pack to its hand weighs on it no more.
-            let spare = carried_room.saturating_sub(UNLOAD_ROOM);
+            let spare = carried_room.saturating_sub(unload_room);
             let can_take = |stuff: u32| {
                 catalogue.kind(stuff).map_or(0, |kind| {
                     spare
@@ -6088,11 +6251,8 @@ fn mind<'a>(
                 .filter(|&(stuff, at)| near(at, here) && grips(stuff) && can_take(stuff) > 0)
                 .map(|(stuff, _)| stuff)
                 .collect();
-            let ballast: Vec<u32> = packs
-                .iter()
-                .flat_map(|&pack| links.inside(pack))
-                .filter(|&thing| {
-                    !catalogue.is(thing, WATERSKIN)
+            let is_ballast = |thing: u32| {
+                !catalogue.is(thing, WATERSKIN)
                         && !food(thing)
                         && catalogue.digs(thing).is_none()
                         // Blocks it fetched to build with it keeps (D-125),
@@ -6104,7 +6264,29 @@ fn mind<'a>(
                         // Nor a key to anything: dropped, its lock is shut
                         // to all (D-260).
                         && reading.opens.get(thing).is_none()
+            };
+            let ballast: Vec<u32> = packs
+                .iter()
+                .flat_map(|&pack| links.inside(pack))
+                .filter(|&thing| is_ballast(thing))
+                .collect();
+            // And what of it is in hand, taken out to put down: counted,
+            // else the dwarf stood holding it (D-386).
+            let ballast_held = its_hands
+                .iter()
+                .filter_map(|&hand| links.held_by(hand))
+                .filter(|&thing| is_ballast(thing))
+                .count();
+            // What it stole that a conviction gave back to its owner, the
+            // crime tried and kept till the thing is out of its hands and
+            // pack (D-394).
+            let given_back: Vec<u32> = entries(reading.crime)
+                .map(|(_, words)| Crime::read(words))
+                .filter(|crime| {
+                    crime.thief.slot == slot && crime.seen == 0 && crime.victim != Entity::NONE
                 })
+                .map(|crime| crime.thing.slot)
+                .filter(|thing| carried.contains(thing))
                 .collect();
             let hauling = dwarf.task == MINE
                 && worker.is_some()
@@ -6262,7 +6444,8 @@ fn mind<'a>(
                     // stair's blocks fetched first (D-150).
                     let toward =
                         (Some(slot) == opener && planning && plan.open).then_some(plan.toward);
-                    let (further, onward) = onward(&ways, level, toward, blocks_held);
+                    let (further, onward) =
+                        onward(&ways, level, toward, (blocks_held, stair_blocks));
                     // Or straight to marked rock on another level that the
                     // stairs lead to, a tile beside it, the walk finding the
                     // way (D-268).
@@ -6342,7 +6525,7 @@ fn mind<'a>(
                         // mason's store.
                         let stool = stool_carried.or(stool_lying);
                         let twice = u32::from(up && stool.is_none()).saturating_add(1);
-                        let need = STAIR_BLOCKS.saturating_mul(twice);
+                        let need = stair_blocks.saturating_mul(twice);
                         // Blocks in hand count: it has just fetched them (D-125).
                         let short = need.saturating_sub(blocks_held);
                         let store = workshops.get(&MASON).copied();
@@ -6591,7 +6774,14 @@ fn mind<'a>(
                 ),
                 (
                     sensors::BALLAST,
-                    many(u32::try_from(ballast.len()).unwrap_or(u32::MAX)),
+                    many(
+                        u32::try_from(ballast.len().saturating_add(ballast_held))
+                            .unwrap_or(u32::MAX),
+                    ),
+                ),
+                (
+                    sensors::GIVING_BACK,
+                    many(u32::try_from(given_back.len()).unwrap_or(u32::MAX)),
                 ),
                 (sensors::BODY_WATER, many(body.amount)),
                 (sensors::BODY_WATER_MOST, many(body.most)),
@@ -6675,6 +6865,7 @@ fn mind<'a>(
                     objects::MUSHROOM_HERE => lying_at(here),
                     objects::MUSHROOM_TARGET => lying_at(at),
                     objects::BALLAST => ballast.first().copied(),
+                    objects::GIVEN_BACK => given_back.first().copied(),
                     objects::WALLET => open.first().copied(),
                     objects::SELLER_PURSE => seller_purse,
                     objects::GOODS => goods,
@@ -6761,6 +6952,7 @@ fn mind<'a>(
                 holdings::GARB => held.is_some() && held == garb_in_hand,
                 holdings::KEEPSAKE => held.is_some_and(keepsake),
                 holdings::LOOT => dwarf.task == STEAL && held == Some(dwarf.aid.slot),
+                holdings::GIVEN_BACK => held.is_some_and(|held| given_back.contains(&held)),
                 // A hand tool: a pick, or a tool a workshop is worked with
                 // (D-151).
                 holdings::TOOL => held.is_some_and(|held| {
@@ -6988,7 +7180,7 @@ fn mind<'a>(
                 calling.shops = u32::try_from(well_list.len()).unwrap_or(u32::MAX);
             }
             for &took in finished.get(&calling.role).into_iter().flatten() {
-                calling.time = trades::learned(calling.time, calling.jobs, took);
+                calling.time = trades::learned(calling.time, calling.jobs, took, learn_memory);
                 calling.jobs = calling.jobs.saturating_add(1);
             }
             calling.write(words);

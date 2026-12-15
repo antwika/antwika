@@ -112,3 +112,90 @@ fn a_worn_down_dwarf_asks_for_a_pastime_before_a_better_tool() {
     let want = value(&scene.play(30), "Barter", scene.slot("dwarf-0")).unwrap()[3];
     assert_eq!(want, kind_number("stalk-flute"));
 }
+
+#[test]
+fn a_worn_down_dwarf_of_any_trade_with_no_pick_asks_for_one_first() {
+    // As above, its pick worn through and a stone pick lying too: a
+    // carpenter mines as every dwarf does (D-150) and misses its pick
+    // (D-262), so it asks for the pick before the flute (D-379), as a
+    // miner did (D-345). Before, only a miner did, and a carpenter whose
+    // picks wore through deep below asked for a pastime and missed its
+    // pick for hours, its mood down to -339.
+    let lying = |id: &str, kind: &str, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let scene = Scene::new("supply")
+        .with("dwarf-0", "Leisure", "amount", "Int(0)")
+        .wear_worn("pick-0", 1200)
+        .work_add(&lying("flute", "stalk-flute", (20, 11)))
+        .work_add(&lying("stone-pick", "stone-pick", (19, 11)));
+    let want = value(&scene.play(30), "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    assert_eq!(want, kind_number("stone-pick"));
+}
+
+#[test]
+fn a_dwarf_with_no_pick_asks_for_one_of_stone_it_could_dig_with_no_stone_lying() {
+    // A carpenter by its bench, its pick worn through, two hafts in its
+    // pack, no stone lying anywhere: a stone pick is one making away, of
+    // stone it digs, and it asks for that (D-380). Before, what the rock
+    // leaves counted only once dug, and a stone pick was out of reach.
+    let scene = Scene::new("supply").wear_worn("pick-0", 1200).work_stack(
+        "hafts",
+        "wooden-haft",
+        2,
+        "backpack-0",
+    );
+    let want = value(&scene.play(30), "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    assert_eq!(want, kind_number("stone-pick"));
+}
+
+#[test]
+fn a_dwarf_whose_pick_is_gone_asks_for_another() {
+    // A carpenter whose pick lies in another's pack, not where it last
+    // saw it: a pick gone counts for none, and it asks for a pick, of
+    // stone it could make (D-381). Before, it counted the pick it
+    // remembered, asked for a tool of its trade, and searched where it
+    // last saw it, missing it for hours.
+    let scene = Scene::new("supply")
+        .with(
+            "pick-0",
+            "Attached",
+            "to",
+            r#"Signal(Entity("backpack-1"))"#,
+        )
+        .with("pick-0", "Attached", "how", &format!("Int({INSIDE})"))
+        .work_stack("hafts", "wooden-haft", 2, "backpack-0");
+    let want = value(&scene.play(300), "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    assert_eq!(want, kind_number("stone-pick"));
+}
+
+#[test]
+fn a_dwarf_works_with_a_pick_that_lasts_before_one_worn_out() {
+    // A carpenter whose iron pick, in its hand, is worn out, soon to go,
+    // and with a stone-pick in its pack: it counts on the stone-pick, not
+    // the worn one, and asks only for a faster one (D-393). Before, the faster pick
+    // ranked first, worn out or not, so it counted as having none and
+    // asked for a stone-pick, bidding for every one, as its fellows went
+    // without and stole them.
+    let scene = Scene::new("supply").work_stack("hafts", "wooden-haft", 2, "backpack-0");
+    let line = scene.line("pick-0").to_string();
+    let worn = line.replacen(
+        r#""Stack": {"#,
+        r#""Wear": {"used": Int(1100)}, "Stack": {"#,
+        1,
+    );
+    assert_ne!(worn, line, "the pick worn");
+    let worn = Scene(scene.0.replacen(&line, &worn, 1));
+    let want = |scene: &Scene| value(&scene.play(300), "Barter", scene.slot("dwarf-0")).unwrap()[3];
+    // Worn out, and nothing else: it asks for a pick.
+    assert_eq!(want(&worn), kind_number("stone-pick"));
+    // A stone-pick in its pack besides: it counts on that.
+    let spare = worn.work_stack("spare", "stone-pick", 1, "backpack-0");
+    // A stone-pick in its pack besides: it counts on that, and asks only
+    // for a faster one, of iron; counting none, it asked for what makes
+    // a pick.
+    assert_eq!(want(&spare), kind_number("pick"));
+}

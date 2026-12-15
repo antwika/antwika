@@ -137,22 +137,39 @@ fn a_thing_it_carries_already_or_is_yet_to_be_tried_for_is_not_stolen_again() {
 }
 
 #[test]
-fn the_judge_tries_a_thief_seen_who_pays_the_victim_and_the_fine() {
-    // The first stole the second's goblet, seen; the second is judge.
+fn the_judge_tries_a_thief_seen_who_gives_the_thing_back_and_pays_the_fine() {
+    // The first stole the second's goblet, seen, and carries it in its
+    // pack; the second is judge. Tried, the thief pays the colony the fine
+    // and sets the goblet down, the second's still; the crime is done with
+    // once it has (D-394). Before, the thief paid the victim its worth and
+    // kept it: a theft caught was a sale at a coin's worth.
     let crime = r#"(id: "crime", components: {"Crime": {"thief": Signal(Entity("dwarf-0")), "victim": Signal(Entity("dwarf-1")), "thing": Signal(Entity("goblet")), "worth": Int(30), "seen": Int(1)}}),"#;
     let scene = Scene::new("theft")
         .theft_goblet((16, 12))
+        .with(
+            "goblet",
+            "Attached",
+            "to",
+            r#"Signal(Entity("backpack-0"))"#,
+        )
+        .with("goblet", "Attached", "how", &format!("Int({INSIDE})"))
         .work_add(crime)
         .with("colony", "Polity", "judge", r#"Signal(Entity("dwarf-1"))"#);
-    let (world, tried) = scene.play_until(600, |world| values(world, "Crime").is_empty());
-    assert!(tried);
+    let (world, tried) = scene.play_until(900, |world| values(world, "Crime").is_empty());
+    assert!(tried, "tried and given back");
     let balance = |id| value(&world, "Account", scene.slot(id)).unwrap()[0] as i32;
     // The fine a third of its worth, as the colony voted: they care a
     // third of the way from the least to the most a dwarf may.
-    assert_eq!((balance("dwarf-0"), balance("dwarf-1")), (-39, 30));
+    assert_eq!((balance("dwarf-0"), balance("dwarf-1")), (-9, 0));
+    let goblet = scene.slot("goblet");
     assert_eq!(
-        value(&world, "Owner", scene.slot("goblet")).unwrap()[0],
-        scene.slot("dwarf-0")
+        value(&world, "Owner", goblet).unwrap()[0],
+        scene.slot("dwarf-1")
+    );
+    assert_eq!(
+        value(&world, "Attached", goblet).unwrap()[1],
+        LOOSE,
+        "set down"
     );
     assert_eq!(justice(&world).1, 1);
 }

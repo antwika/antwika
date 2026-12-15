@@ -140,6 +140,7 @@ antwika_abi::writes! {
 }
 
 /// What a well's box holds: its coins, in a stack (D-326).
+/// Not tuning: a number that names it (D-390).
 const WELL_BOX: u32 = 2;
 
 /// `command`, a thing spawned, owned by `by`, if anyone (D-164).
@@ -231,6 +232,7 @@ pub(crate) fn stock(
 }
 
 /// A dwarf's pace with bare hands, in hundredths of a tick's work.
+/// Not tuning: a unit numbers are counted in (D-390).
 pub(crate) const PACE: u32 = 100;
 
 /// What a recipe takes: each kind and how many, of those it names.
@@ -437,12 +439,20 @@ impl CpuKernel for Craft {
         let worn = Worn {
             wear: reading.wear,
             wears: reading.wears,
+            worn_at: crate::tuning::tuned(kernel, "worn_at")?,
+            spent_at: crate::tuning::tuned(kernel, "spent_at")?,
         };
         let energies = reading.energy;
-        let knob = |key, default: u32| {
-            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
-        };
-        let paces = (knob("knack", nature::KNACK), knob("fumble", nature::FUMBLE));
+        // From the composition, none in the code (D-390).
+        let paces: (u32, u32) = (
+            crate::tuning::tuned(kernel, "knack")?,
+            crate::tuning::tuned(kernel, "fumble")?,
+        );
+        let (fill_rate, build_work): (u32, u32) = (
+            crate::tuning::tuned(kernel, "fill_rate")?,
+            crate::tuning::tuned(kernel, "build_work")?,
+        );
+        let water_worth: u32 = crate::tuning::tuned(kernel, "water_worth")?;
         // A dwarf's pace at the trade of `role`, as its nature has it, at
         // `plain` (D-162).
         let gifted = |slot: u32, role: u32, plain: u32| {
@@ -544,7 +554,7 @@ impl CpuKernel for Craft {
                     (
                         CraftWrites::fill,
                         Fill {
-                            rate: FILL_RATE,
+                            rate: fill_rate,
                             done: water >= most,
                         }
                         .to_words(),
@@ -723,7 +733,7 @@ impl CpuKernel for Craft {
                     });
                     // Once its store is emptied by the haulers (D-296).
                     if let Some(shop) = shop.filter(|&shop| {
-                        craft.progress >= BUILD_WORK.saturating_mul(PACE)
+                        craft.progress >= build_work.saturating_mul(PACE)
                             && links.inside(shop).is_empty()
                     }) {
                         finish(&mut craft, roles::MASON, now);
@@ -759,7 +769,7 @@ impl CpuKernel for Craft {
                             .find(|&thing| catalogue.is(thing, content::kinds::STONE_FLOOR)),
                     };
                     if let Some(built) =
-                        built.filter(|_| craft.progress >= BUILD_WORK.saturating_mul(PACE))
+                        built.filter(|_| craft.progress >= build_work.saturating_mul(PACE))
                     {
                         finish(&mut craft, roles::MASON, now);
                         commands.push(PluginCommand::Despawn(entity(generations, built)));
@@ -807,7 +817,7 @@ impl CpuKernel for Craft {
                 let takes = blocks_for(&mark, &prints);
                 let blocks = supply(&links, stacks, containers, slot, STONE_BLOCK, takes);
                 if let Some((pack, thing, held)) =
-                    blocks.filter(|_| clear && craft.progress >= BUILD_WORK.saturating_mul(PACE))
+                    blocks.filter(|_| clear && craft.progress >= build_work.saturating_mul(PACE))
                 {
                     finish(&mut craft, roles::MASON, now);
                     commands.push(PluginCommand::Despawn(entity(generations, thing)));
@@ -833,7 +843,7 @@ impl CpuKernel for Craft {
                                 CraftWrites::pool,
                                 Pool {
                                     clean: true,
-                                    price: crate::prices::WATER_WORTH,
+                                    price: water_worth,
                                 }
                                 .to_words(),
                             ),
@@ -1528,8 +1538,14 @@ mod tests {
                 .to_words(),
             )],
         )];
-        let commands =
-            run_system(system.as_ref(), &reads, &mut writes, 40, &BTreeMap::new()).unwrap();
+        let commands = run_system(
+            system.as_ref(),
+            &reads,
+            &mut writes,
+            40,
+            &crate::tuning::given::config("craft"),
+        )
+        .unwrap();
         let made = commands
             .iter()
             .filter_map(|command| match command {
@@ -1662,7 +1678,8 @@ mod tests {
         };
         assert!(made[0].iter().any(|(_, words)| *words == water.to_words()));
         let filling = Fill {
-            rate: FILL_RATE,
+            rate: u32::try_from(crate::tuning::given::setting("craft", "fill_rate").unwrap())
+                .unwrap(),
             done: false,
         };
         assert!(

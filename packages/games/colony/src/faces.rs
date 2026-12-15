@@ -28,6 +28,12 @@ antwika_abi::writes! {
 impl CpuKernel for Faces {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = FacesReads::of(kernel);
+        // How warmly a dwarf must think of another to show a heart (D-83).
+        let fond: i32 = crate::tuning::tuned(kernel, "fond")?;
+        let shown: (i32, i32) = (
+            crate::tuning::tuned(kernel, "face_even")?,
+            crate::tuning::tuned(kernel, "face_strong")?,
+        );
         let FacesReads {
             attached,
             mood: moods,
@@ -55,7 +61,7 @@ impl CpuKernel for Faces {
         for (part, words) in faces.entries() {
             let mood = links.body(part).map_or(0, mood_of);
             Face {
-                look: mind::look(mood),
+                look: mind::look(mood, shown),
             }
             .write(words);
         }
@@ -64,7 +70,7 @@ impl CpuKernel for Faces {
         let mut fond_of: std::collections::BTreeMap<u32, Vec<u32>> =
             std::collections::BTreeMap::new();
         for regard in regards.values.chunks(Regard::WORDS).map(Regard::read) {
-            if regard.warmth >= mind::FOND {
+            if regard.warmth >= fond {
                 fond_of
                     .entry(regard.who.slot)
                     .or_default()

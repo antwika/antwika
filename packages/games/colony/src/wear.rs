@@ -49,6 +49,10 @@ antwika_abi::writes! {
 pub(crate) struct Worn<'a> {
     pub(crate) wear: ColumnRef<'a>,
     pub(crate) wears: ColumnRef<'a>,
+    /// In hundredths of a thing's life, how worn it is worth mending, and
+    /// soon to go, as the tuning's `worn_at` and `spent_at` (D-390).
+    pub(crate) worn_at: u32,
+    pub(crate) spent_at: u32,
 }
 
 impl Worn<'_> {
@@ -68,17 +72,20 @@ impl Worn<'_> {
         Some((used, wears.lasts.max(1)))
     }
 
-    /// Whether the thing in `item` is worn half through, worth mending.
+    /// Whether the thing in `item` is worn `worn_at` through, worth
+    /// mending.
     pub(crate) fn worn(&self, catalogue: &Catalogue<'_>, item: u32) -> bool {
-        self.of(catalogue, item)
-            .is_some_and(|(used, lasts)| used.saturating_mul(2) >= lasts)
+        self.of(catalogue, item).is_some_and(|(used, lasts)| {
+            used.saturating_mul(100) >= lasts.saturating_mul(self.worn_at)
+        })
     }
 
-    /// Whether the thing in `item` is worn three quarters through, soon
-    /// to go: its worker counts on it no more.
+    /// Whether the thing in `item` is worn `spent_at` through, soon to
+    /// go: its worker counts on it no more.
     pub(crate) fn spent(&self, catalogue: &Catalogue<'_>, item: u32) -> bool {
-        self.of(catalogue, item)
-            .is_some_and(|(used, lasts)| used.saturating_mul(4) >= lasts.saturating_mul(3))
+        self.of(catalogue, item).is_some_and(|(used, lasts)| {
+            used.saturating_mul(100) >= lasts.saturating_mul(self.spent_at)
+        })
     }
 
     /// `value`, as much of it as the thing in `item` has left in it, a
@@ -251,7 +258,6 @@ mod tests {
     use antwika_host_static::load_alone;
     use antwika_test_kit::{column, despawned, run_system};
     use common_components::hold::{HELD, PART, WORN};
-    use std::collections::BTreeMap;
 
     /// How long kind 2 lasts, and the scrap it leaves: two of kind 7.
     const WEARS: Wears = Wears {
@@ -413,8 +419,14 @@ mod tests {
                 .into_iter()
                 .collect(),
         )];
-        let commands =
-            run_system(system.as_ref(), &reads, &mut writes, 50, &BTreeMap::new()).unwrap();
+        let commands = run_system(
+            system.as_ref(),
+            &reads,
+            &mut writes,
+            50,
+            &crate::tuning::given::config("wear"),
+        )
+        .unwrap();
         let after = writes[0].view().get(2).map(|words| Wear::read(words).used);
         (commands, after)
     }

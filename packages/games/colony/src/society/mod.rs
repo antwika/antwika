@@ -42,28 +42,14 @@ pub(crate) mod vote;
 /// theft (D-170).
 pub struct Society;
 
-/// Ticks from one payday to the next: a minute of play; and from one
-/// vote to the next: ten.
-const PAYDAY: u32 = 1800;
-const TERM: u32 = 18000;
-/// The most interest a thrifty dwarf would have on debt beyond the
-/// limit, in thousandths a payday (D-329).
-const INTEREST_MOST: u32 = 100;
 /// A sentence for debt not paid off: to work it off, without leisure,
 /// till it is paid (D-330).
+/// Not tuning: a number that names it (D-390).
 pub(crate) const SENTENCE_WORK: u32 = 1;
 /// A sentence for debt not paid off: chained in the colony's cell, for a
 /// time by the debt (D-331).
+/// Not tuning: a number that names it (D-390).
 pub(crate) const SENTENCE_CELL: u32 = 2;
-/// The ticks in the cell for each coin owed (D-331).
-const JAIL_PER_COIN: u32 = 600;
-
-/// Ticks from one look for rooms to the next, and what a tile of a
-/// room's floor is worth, in coins.
-const ROOMS: u32 = 60;
-const FLOOR: u32 = 1;
-/// How far, each way, a dwarf sees a theft.
-const SIGHT: u32 = 6;
 
 antwika_abi::reads! {
     /// The components `society` reads.
@@ -278,25 +264,19 @@ fn find_rooms(
 impl CpuKernel for Society {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = SocietyReads::of(kernel);
-        let every = |key: &str, default: u32| {
-            u64::try_from(kernel.setting(key, default.into()))
-                .unwrap_or(default.into())
-                .max(1)
-        };
-        let (payday, term) = (every("payday", PAYDAY), every("term", TERM));
-        let looking = kernel.tick().is_multiple_of(every("rooms", ROOMS));
-        let floor_worth = u32::try_from(kernel.setting("floor", FLOOR.into())).unwrap_or(FLOOR);
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let every = |key: &str| tuned::<u64>(kernel, key).map(|ticks| ticks.max(1));
+        let (payday, term) = (every("payday")?, every("term")?);
+        let looking = kernel.tick().is_multiple_of(every("rooms")?);
+        let floor_worth: u32 = tuned(kernel, "floor")?;
+        let water: (u32, u32) = (tuned(kernel, "water_worth")?, tuned(kernel, "draught")?);
         // The most interest any would have on debt beyond the limit, in
         // thousandths a payday (D-329).
-        let interest_most = u32::try_from(kernel.setting("interest_most", INTEREST_MOST.into()))
-            .unwrap_or(INTEREST_MOST);
-        let jail_per_coin = u32::try_from(kernel.setting("jail_per_coin", JAIL_PER_COIN.into()))
-            .unwrap_or(JAIL_PER_COIN);
-        let sight = u32::try_from(kernel.setting("sight", SIGHT.into())).unwrap_or(SIGHT);
-        let (width, height) = (
-            i32::try_from(kernel.setting("width", WIDTH)).unwrap_or(0),
-            i32::try_from(kernel.setting("height", HEIGHT)).unwrap_or(0),
-        );
+        let interest_most: u32 = tuned(kernel, "interest_most")?;
+        let jail_per_coin: u32 = tuned(kernel, "jail_per_coin")?;
+        let sight: u32 = tuned(kernel, "sight")?;
+        let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         let tick = kernel.tick();
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -473,7 +453,7 @@ impl CpuKernel for Society {
             .filter(|(_, words)| Pool::read(words).clean)
             .filter_map(|(pool, _)| reading.water.get(pool).map(Water::read))
             .fold(0_u32, |held, water| held.saturating_add(water.amount));
-        let price_now = crate::prices::well_price(eaters, held_clean);
+        let price_now = crate::prices::well_price(eaters, held_clean, water);
         let keepers: Vec<Walker> = minds
             .iter()
             .filter(|&(&slot, mind)| mind.task == KEEP_WELL && living.lives(slot))
@@ -638,6 +618,17 @@ impl CpuKernel for Society {
             })
         });
         let now_tick = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        // A theft tried is done with once the thief has given the thing
+        // back, set down out of its hands and pack, or the thing is gone
+        // (D-394).
+        for (slot, words) in crimes.entries() {
+            let crime = Crime::read(words);
+            let given = !alive(generations, crime.thing)
+                || links.root(crime.thing.slot).0 != crime.thief.slot;
+            if crime.seen == 0 && crime.victim != Entity::NONE && given {
+                commands.push(PluginCommand::Despawn(entity(generations, slot)));
+            }
+        }
         let mut sentenced: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
         for (slot, words) in crimes.entries() {
             let crime = Crime::read(words);
@@ -653,17 +644,13 @@ impl CpuKernel for Society {
                 commands.push(PluginCommand::Despawn(entity(generations, slot)));
                 continue;
             }
+            // The thief pays the colony the fine, and gives the thing
+            // back: still its owner's, set down by the thief; the crime
+            // tried, kept till then (D-394).
             let fine = treasury::share(crime.worth, polity.fine);
-            move_by(
-                crime.thief.slot,
-                i64::from(crime.worth.saturating_add(fine)).saturating_neg(),
-            );
-            move_by(crime.victim.slot, i64::from(crime.worth));
-            passes.extend(
-                alive(generations, crime.thing).then_some((crime.thing.slot, crime.thief.slot)),
-            );
+            move_by(crime.thief.slot, i64::from(fine).saturating_neg());
+            Crime { seen: 0, ..crime }.write(words);
             polity.convictions = polity.convictions.saturating_add(1);
-            commands.push(PluginCommand::Despawn(entity(generations, slot)));
         }
         // A chest bought of the colony (D-167): one nobody owns that a
         // dwarf came to put its things in, at its worth; the first's, of

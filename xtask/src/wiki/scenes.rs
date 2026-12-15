@@ -22,16 +22,20 @@ pub(super) fn tests(module: &str, text: &str) -> Vec<SceneTest> {
         if line.trim() != "#[test]" {
             continue;
         }
-        let Some(name) = lines
-            .get(at + 1)
-            .and_then(|next| next.trim().strip_prefix("fn "))
-            .and_then(|rest| rest.split('(').next())
+        // Past its other attributes (`#[ignore]`), to its function.
+        let Some((fn_at, name)) = lines
+            .iter()
+            .enumerate()
+            .skip(at + 1)
+            .find(|(_, line)| !line.trim().starts_with("#["))
+            .and_then(|(fn_at, next)| Some((fn_at, next.trim().strip_prefix("fn ")?)))
+            .and_then(|(fn_at, rest)| Some((fn_at, rest.split('(').next()?)))
         else {
             continue;
         };
         let note: Vec<&str> = lines
             .iter()
-            .skip(at + 2)
+            .skip(fn_at + 1)
             .map_while(|line| line.trim().strip_prefix("//"))
             .map(str::trim)
             .collect();
@@ -127,13 +131,34 @@ impl Wiki {
     }
 }
 
+impl Wiki {
+    /// Each scene test's title and comment, by the name its recordings
+    /// carry, `scenes.MODULE.NAME`, as a RON map the web app reads to
+    /// caption a play.
+    pub(super) fn scene_notes(&self) -> String {
+        let entries: Vec<String> = self
+            .scene_tests
+            .iter()
+            .map(|test| {
+                format!(
+                    "    {:?}: ({:?}, {:?}),",
+                    format!("scenes.{}.{}", test.module, test.name),
+                    cap(&human(&test.name)),
+                    test.note
+                )
+            })
+            .collect();
+        format!("{{\n{}\n}}\n", entries.join("\n"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn scene_tests_are_read_with_the_comments_they_open_with() {
-        let text = "#[test]\nfn a_dwarf_digs() {\n    // It digs (D-1).\n    // Then rests.\n    let x = 1;\n}\n\n#[test]\nfn quiet() {\n    let y = 2;\n}\n#[test]\n";
+        let text = "#[test]\nfn a_dwarf_digs() {\n    // It digs (D-1).\n    // Then rests.\n    let x = 1;\n}\n\n#[test]\n#[ignore = \"slow\"]\nfn quiet() {\n    let y = 2;\n}\n#[test]\n";
         let found = tests("work", text);
         assert_eq!(found.len(), 2);
         assert_eq!(
