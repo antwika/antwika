@@ -9498,6 +9498,28 @@ simulated.
 - **Why:** The owner, following a dwarf, saw "crafting", "building" and
   "hauling" and not what: the panel should say doing and what.
 
+### D-411 The architect weighs without stutter
+
+- **Date:** 2026-12-16
+- **Decision:** The architect's weighing (D-332), when a spell of
+  drafting ends, took 150 milliseconds early in a run and over 400 late
+  in it, in one tick, where a tick otherwise takes under 2: the stutter
+  the owner felt every few seconds. Without changing what it chooses:
+  the floor it reaches on each level is worked out once a survey and
+  level by level from the home level, stopping at the first that
+  reaches nothing (before, each level asked again for every level
+  between it and home); a layout is not tried on a level it reaches
+  nothing of, as a stair of a cave far below puts an anchor on each,
+  where no door's step nor bay could be reached; the floor round a
+  room is flooded over a grid of the level's open floor, kept with the
+  level, not looked up in the sets of rock, air, things, marks and what
+  is known; and each option is priced once. The slowest tick of the
+  first 3,000 went from 159 to 25 milliseconds, of the next 6,000 from
+  175 to 33, of the next 9,000 from 419 to 74. Every scene and test
+  plays as before. The viewer's `spikes N` times each tick and names
+  what took the time in the slowest.
+- **Why:** The owner wants the simulation smooth, not jittery.
+
 ## Open questions
 
 - **The license** (D-33).

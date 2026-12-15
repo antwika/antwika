@@ -482,6 +482,9 @@ pub(crate) struct Survey {
     /// Its levels as layouts see them, worked out when first asked for
     /// (D-358).
     pub(crate) levels: std::cell::RefCell<BTreeMap<i32, std::rc::Rc<architect::Level>>>,
+    /// The floor it reaches on each level, worked out when first asked
+    /// for (D-411).
+    pub(crate) reach: std::cell::RefCell<BTreeMap<i32, std::rc::Rc<BTreeSet<Spot>>>>,
     /// Whether the architect weighs its options (D-332), as the settings
     /// say (`weigh`), or walks the ladder of [`Survey::next`].
     pub(crate) weigh: bool,
@@ -962,8 +965,22 @@ impl Survey {
     /// beside it, a workshop or the pool, keeps a side of that floor to
     /// be reached from (D-197).
     fn joined_round(&self, footprint: &BTreeSet<Spot>) -> bool {
-        let open =
-            |at: Spot| !footprint.contains(&at) && self.floor(at) && !self.marked.contains(&at);
+        let Some(&(_, _, z)) = footprint.first() else {
+            return true;
+        };
+        // The level's open floor, worked out once a survey, and what is
+        // seen of it, as grids (D-411): the flood looks at each tile only
+        // in a grid, not in the sets of rock, air, things and marks.
+        let level = self.level_kept(z);
+        let open = |at: Spot| {
+            at.2 == z
+                && !footprint.contains(&at)
+                && level
+                    .index(at)
+                    .and_then(|index| level.open.get(index))
+                    .copied()
+                    .unwrap_or(false)
+        };
         let solid_beside: BTreeSet<Spot> = footprint
             .iter()
             .flat_map(|&at| around(at))
@@ -984,14 +1001,24 @@ impl Survey {
             solids_left.retain(|&solid| !around(solid).contains(&at));
             sides_left.is_empty() && solids_left.is_empty()
         };
-        let mut seen: BTreeSet<Spot> = sides.first().copied().into_iter().collect();
-        let mut queue: VecDeque<Spot> = seen.iter().copied().collect();
-        if seen.iter().any(|&at| reach(at, &mut sides_left)) {
-            return true;
+        let mut seen = vec![false; level.open.len()];
+        let mut see = |at: Spot| {
+            level
+                .index(at)
+                .and_then(|index| seen.get_mut(index))
+                .is_some_and(|seen| !std::mem::replace(seen, true))
+        };
+        let first: Vec<Spot> = sides.first().copied().into_iter().collect();
+        let mut queue: VecDeque<Spot> = first.iter().copied().collect();
+        for &at in &first {
+            see(at);
+            if reach(at, &mut sides_left) {
+                return true;
+            }
         }
         while let Some(at) = queue.pop_front() {
             for next in around(at) {
-                if open(next) && seen.insert(next) {
+                if open(next) && see(next) {
                     if reach(next, &mut sides_left) {
                         return true;
                     }
@@ -1553,7 +1580,7 @@ impl Survey {
 
     /// Whether level `z` has any floor the colony reaches.
     fn floor_on(&self, z: i32) -> bool {
-        !self.reached(z).is_empty()
+        !self.reached_kept(z).is_empty()
     }
 
     /// The floor of level `z` the colony reaches, and the rock marked to
@@ -1563,10 +1590,42 @@ impl Survey {
     /// cave the colony has not dug its way into, a passage the world was
     /// made with, reaches nothing.
     fn reached(&self, z: i32) -> BTreeSet<Spot> {
-        // From the drafting table, on whatever level it stands (D-297).
+        (*self.reached_kept(z)).clone()
+    }
+
+    /// [`Survey::reached`], worked out once a survey for each level
+    /// (D-411): from the drafting table, on whatever level it stands
+    /// (D-297), and level by level from there toward `z`; a level that
+    /// reaches nothing reaches nothing past it, so the way stops there.
+    /// Forgets what it worked out once, for a survey changed since, as
+    /// tests change one (D-411).
+    #[cfg(test)]
+    pub(crate) fn forget(&mut self) {
+        self.levels.get_mut().clear();
+        self.reach.get_mut().clear();
+    }
+
+    pub(crate) fn reached_kept(&self, z: i32) -> std::rc::Rc<BTreeSet<Spot>> {
+        if let Some(kept) = self.reach.borrow().get(&z) {
+            return std::rc::Rc::clone(kept);
+        }
         let home = self.table.2;
-        let roots: Vec<Spot> = if z == home {
-            around(self.table).to_vec()
+        let passable =
+            |at: Spot| self.floor(at) || (self.marked.contains(&at) && self.rock.contains(&at));
+        let flood = |roots: Vec<Spot>| {
+            let mut seen: BTreeSet<Spot> = roots.into_iter().filter(|&at| passable(at)).collect();
+            let mut queue: VecDeque<Spot> = seen.iter().copied().collect();
+            while let Some(at) = queue.pop_front() {
+                for next in around(at) {
+                    if passable(next) && seen.insert(next) {
+                        queue.push_back(next);
+                    }
+                }
+            }
+            seen
+        };
+        let reached = if z == home {
+            flood(around(self.table).to_vec())
         } else {
             // The level the way comes from, and the stairs' tops on the
             // upper of the two.
@@ -1576,27 +1635,38 @@ impl Survey {
                 z.saturating_add(1)
             };
             let top = z.min(from_z);
-            let from = self.reached(from_z);
-            let joined =
-                |at: Spot| from.contains(&at) || around(at).iter().any(|side| from.contains(side));
-            self.stairs
-                .iter()
-                .filter(|&&(x, y, at)| at == top && joined((x, y, from_z)))
-                .map(|&(x, y, _)| (x, y, z))
-                .collect()
-        };
-        let passable =
-            |at: Spot| self.floor(at) || (self.marked.contains(&at) && self.rock.contains(&at));
-        let mut seen: BTreeSet<Spot> = roots.into_iter().filter(|&at| passable(at)).collect();
-        let mut queue: VecDeque<Spot> = seen.iter().copied().collect();
-        while let Some(at) = queue.pop_front() {
-            for next in around(at) {
-                if passable(next) && seen.insert(next) {
-                    queue.push_back(next);
-                }
+            // Worked out from the home level out, so that none is asked
+            // for deeper than the way goes.
+            let mut level = home;
+            let mut from = self.reached_kept(home);
+            while level != from_z && !from.is_empty() {
+                level = if from_z > level {
+                    level.saturating_add(1)
+                } else {
+                    level.saturating_sub(1)
+                };
+                from = self.reached_kept(level);
             }
-        }
-        seen
+            if from.is_empty() {
+                BTreeSet::new()
+            } else {
+                let joined = |at: Spot| {
+                    from.contains(&at) || around(at).iter().any(|side| from.contains(side))
+                };
+                flood(
+                    self.stairs
+                        .iter()
+                        .filter(|&&(x, y, at)| at == top && joined((x, y, from_z)))
+                        .map(|&(x, y, _)| (x, y, z))
+                        .collect(),
+                )
+            }
+        };
+        let reached = std::rc::Rc::new(reached);
+        self.reach
+            .borrow_mut()
+            .insert(z, std::rc::Rc::clone(&reached));
+        reached
     }
 
     /// [`Survey::corridor`] on level `z`.
@@ -2647,6 +2717,7 @@ impl CpuKernel for Planner {
                 ways: std::cell::OnceCell::new(),
                 fields: std::cell::OnceCell::new(),
                 levels: std::cell::RefCell::default(),
+                reach: std::cell::RefCell::default(),
                 width,
                 height,
                 doorways: doors
@@ -2980,6 +3051,7 @@ pub(super) mod tests {
             ways: std::cell::OnceCell::new(),
             fields: std::cell::OnceCell::new(),
             levels: std::cell::RefCell::default(),
+            reach: std::cell::RefCell::default(),
             weigh: false,
             economy: Economy::given(),
             wanted: Vec::new(),
@@ -3076,6 +3148,7 @@ pub(super) mod tests {
         assert!(!plan.joined_round(&square((5, 4, 0), 2).collect()));
         // Open ground all round: the floor round it stays joined (D-192).
         plan.rock = BTreeSet::new();
+        plan.forget();
         assert!(plan.joined_round(&square((5, 4, 0), 2).collect()));
     }
 
@@ -3096,9 +3169,11 @@ pub(super) mod tests {
         plan.marked = [(2, 3, 0), (2, 5, 0), (1, 3, 0), (1, 5, 0), (0, 4, 0)]
             .into_iter()
             .collect();
+        plan.forget();
         assert!(!plan.joined_round(&room));
         // With a side of the pool left open, it is reached still.
         plan.marked.remove(&(2, 3, 0));
+        plan.forget();
         assert!(plan.joined_round(&room));
     }
 
@@ -3576,12 +3651,16 @@ pub(super) mod tests {
         // reaches below, and the level above by the stairs only.
         let table = plan.table;
         plan.table = (4, 3, 1);
+        plan.forget();
         assert!(plan.reached(1).contains(&(4, 4, 1)));
         assert!(plan.reached(0).is_empty());
         plan.stairs.insert((2, 3, 0));
+        plan.forget();
         assert!(plan.reached(0).contains(&(2, 3, 0)));
         plan.stairs.clear();
+        plan.forget();
         plan.table = table;
+        plan.forget();
         // Neither walked to, or but one: none.
         plan.footfall.clear();
         assert_eq!(plan.take_apart(), None);
