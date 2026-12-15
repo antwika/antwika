@@ -314,7 +314,19 @@ fn a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins() {
     // B: none: it buys a meal at the stall.
     assert_eq!(ate(&scene), (false, 3));
     // C: the roast, but no coins to pay for it: it leaves it.
-    assert!(ate(&roast.without("coin-0")).0, "left");
+    let penniless = roast.without("coin-0");
+    assert!(ate(&penniless).0, "left");
+    // D: no coins in hand, but its account in credit, wages the
+    // treasurer has not brought it: the account pays (D-392).
+    let line = penniless.line("dwarf-0").to_string();
+    let credited = line.replacen(
+        r#""Account": {"balance": Int(0)}"#,
+        r#""Account": {"balance": Int(5)}"#,
+        1,
+    );
+    assert_ne!(credited, line, "the account set");
+    let credited = Scene(penniless.0.replacen(&line, &credited, 1));
+    assert!(!ate(&credited).0, "eaten on its account");
 }
 
 #[test]
@@ -570,6 +582,41 @@ fn water_drunk_at_a_pool_as_nature_has_it_lowers_the_mood_and_a_wells_does_not()
     };
     let (wild, clean) = (mood(&scene), mood(&scene.clone().clean_pools()));
     assert!(wild < 0 && clean > 0, "{wild}, {clean}");
+}
+
+#[test]
+fn a_dwarf_full_of_water_at_a_pool_as_nature_has_it_takes_no_harm_of_it() {
+    // A dwarf at the pool, drinking, as `feel` alone sees it: nearly dry,
+    // it drinks the water uncleaned and its mood falls; its body full, it
+    // takes none, and its mood keeps (D-399). Before, it fell by the tick
+    // all the same: a dwarf with nothing better to do stood at a pool
+    // full, and grew miserable there (`y2`).
+    let drinking =
+        Scene::new("needs-fill").with("dwarf-0", "Drink", "from", r#"Signal(Entity("pool-0"))"#);
+    let line = drinking.line("dwarf-0").to_string();
+    let at_it = line.replacen(
+        r#""Mind": {"#,
+        &format!(
+            r#""Mind": {{"task": Int({}), "working": Bool(true), "#,
+            word("tasks", "drink")
+        ),
+        1,
+    );
+    let drinking = Scene(drinking.0.replacen(&line, &at_it, 1));
+    let mood = |water: u32| {
+        let scene = drinking
+            .clone()
+            .with("dwarf-0", "Water", "amount", &format!("Int({water})"));
+        value(
+            &scene.play_with(60, &["feel"]),
+            "Mood",
+            scene.slot("dwarf-0"),
+        )
+        .unwrap()[0]
+            .cast_signed()
+    };
+    assert!(mood(600) < 0, "nearly dry, unharmed");
+    assert!(mood(2400) >= 0, "full, harmed");
 }
 
 #[test]

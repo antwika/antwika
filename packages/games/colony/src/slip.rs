@@ -29,7 +29,9 @@ pub(crate) struct Footing {
 }
 
 /// Grams in a kilogram, and the millionths of a chance that are sure.
+/// Not tuning: a unit numbers are counted in (D-390).
 const KILOGRAM: u64 = 1000;
+/// Not tuning: a unit numbers are counted in (D-390).
 const SURE: u64 = 1_000_000;
 
 impl Footing {
@@ -107,19 +109,22 @@ pub(crate) fn feet_of(
 
 /// The kinds of limb a fall lands on besides a hand, of the Limb schema's
 /// numbers: the hips and the head.
+/// Not tuning: a number that names it (D-390).
 const HIPS: u32 = 4;
+/// Not tuning: a number that names it (D-390).
 const HEAD: u32 = 0;
 
 impl CpuKernel for Slip {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = SlipReads::of(kernel);
-        let setting = |key| u64::try_from(kernel.setting(key, 0)).unwrap_or(0);
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
         let footing = Footing {
-            wet_odds: setting("wet_odds"),
-            feet_odds: setting("feet_odds"),
-            load_odds: setting("load_odds"),
-            harm: setting("harm"),
-            harm_load: setting("harm_load"),
+            wet_odds: tuned(kernel, "wet_odds")?,
+            feet_odds: tuned(kernel, "feet_odds")?,
+            load_odds: tuned(kernel, "load_odds")?,
+            harm: tuned(kernel, "harm")?,
+            harm_load: tuned(kernel, "harm_load")?,
         };
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let generations = kernel.generations();

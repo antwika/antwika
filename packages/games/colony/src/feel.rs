@@ -5,10 +5,6 @@
 
 use super::*;
 
-/// The ticks within which what goes on, grief, a loss, being fed, is
-/// noted only once (D-102).
-const NOTED_AGAIN: u32 = 3600;
-
 /// The feel kernel. Settings: the cave's `width` and `height`, which
 /// sight stays within; how much each event moves a mood or a regard,
 /// each named for its field of [`mind::Feelings`] (D-103); `lash_every`,
@@ -20,12 +16,6 @@ const NOTED_AGAIN: u32 = 3600;
 /// sink it by `wet_feet` a tick (D-218); waking on the floor where it
 /// chose to sleep rough sinks it by `slept_rough` (D-230).
 pub struct Feel;
-
-/// How many of the decor a dwarf sees it takes in, the most beautiful
-/// first, and the most they lift its mood a tick, unless the settings say
-/// (D-137).
-const DECOR_SEEN: usize = 3;
-const BEAUTY: i32 = 6;
 
 antwika_abi::reads! {
     /// The components `feel` reads.
@@ -84,18 +74,25 @@ impl CpuKernel for Feel {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = FeelReads::of(kernel);
-        let setting = |key, default| i32::try_from(kernel.setting(key, default)).unwrap_or(0);
-        let (width, height) = (setting("width", WIDTH), setting("height", HEIGHT));
-        let beauty_most = setting("beauty", i64::from(BEAUTY));
-        let felt = mind::Feelings::of(|key, default| kernel.setting(key, default));
-        let urges = Urges::of(|key, default| kernel.setting(key, default));
-        let lash_every =
-            u64::try_from(kernel.setting("lash_every", i64::try_from(LASH_EVERY).unwrap_or(0)))
-                .unwrap_or(LASH_EVERY)
-                .max(1);
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
+        let beauty_most: i32 = tuned(kernel, "beauty")?;
+        // How far a dwarf sees another lying spent.
+        let spent_sight: u32 = tuned(kernel, "spent_sight")?;
+        let felt = mind::Feelings::of(|key| kernel.setting_given(key))?;
+        let urges = Urges::of(|key| kernel.setting_given(key))?;
+        let lash_every = tuned::<u64>(kernel, "lash_every")?.max(1);
+        let (noted_again, decor_seen): (u32, usize) =
+            (tuned(kernel, "noted_again")?, tuned(kernel, "decor_seen")?);
+        let fond: i32 = tuned(kernel, "fond")?;
+        // How far, every way, music is heard (D-92, D-143).
+        let hearing: u32 = tuned(kernel, "earshot")?;
+        let ebb: (i32, u64) = (tuned(kernel, "mood_fade")?, tuned(kernel, "ebb_every")?);
+        let faces: (i32, i32) = (tuned(kernel, "face_even")?, tuned(kernel, "face_strong")?);
         let keeping = Keeping {
-            fade: u64::try_from(kernel.setting("fade", 0)).unwrap_or(0),
-            most: usize::try_from(kernel.setting("regards", 0)).unwrap_or(0),
+            fade: tuned(kernel, "fade")?,
+            most: tuned(kernel, "regards")?,
             tick: kernel.tick(),
         };
         let FeelReads {
@@ -278,7 +275,7 @@ impl CpuKernel for Feel {
         let mut noted: Vec<Note> = Vec::new();
         let news = |who: u32, what, other: Entity| {
             Some(note(thing(who), what, other, when, 0))
-                .filter(|written| !known(notes, written, NOTED_AGAIN))
+                .filter(|written| !known(notes, written, noted_again))
         };
         // Each dwarf's mood as it was.
         let mood_of: BTreeMap<u32, i32> = others
@@ -371,13 +368,13 @@ impl CpuKernel for Feel {
             let level = walkers.get(slot).map_or(0, |words| Walker::read(words).z);
             let mut seen: Vec<i32> = decor
                 .iter()
-                .filter(|&&((x, y, z), _)| z == level && in_sight(&grid, here, (x, y), SIGHT))
+                .filter(|&&((x, y, z), _)| z == level && in_sight(&grid, here, (x, y), spent_sight))
                 .map(|&(_, beauty)| beauty)
                 .collect();
             seen.sort_unstable_by(|a, b| b.cmp(a));
             let beauty: i32 = seen
                 .into_iter()
-                .take(DECOR_SEEN)
+                .take(decor_seen)
                 .fold(0, i32::saturating_add);
             feeling = feeling.saturating_add(beauty.min(beauty_most));
             // What it wears lifts it by its finery (D-166).
@@ -405,7 +402,7 @@ impl CpuKernel for Feel {
             if thirsty.max(starving).max(weary).max(lonely) > felt.hard {
                 feeling = feeling.saturating_add(felt.hardship);
             }
-            let sees = |at: (i32, i32)| in_sight(&grid, here, at, SIGHT);
+            let sees = |at: (i32, i32)| in_sight(&grid, here, at, spent_sight);
             if fallen.iter().any(|&(other, at)| other != slot && sees(at)) {
                 feeling = feeling.saturating_add(felt.distress);
             }
@@ -415,7 +412,7 @@ impl CpuKernel for Feel {
                 .filter(|&&(other, at)| other != slot && sees(at))
             {
                 noted.extend(news(slot, chronicle::GRIEVED, thing(other)));
-                let friend = i32::from(warmth(slot, other) >= mind::FOND);
+                let friend = i32::from(warmth(slot, other) >= fond);
                 feeling =
                     feeling.saturating_add(felt.grief.saturating_mul(friend.saturating_add(1)));
             }
@@ -432,7 +429,7 @@ impl CpuKernel for Feel {
                 warm(&mut warms, (slot, feeder), felt.fed_me);
             }
             let moved = |feeling| Mood {
-                level: mind::moved(mood, feeling, tick),
+                level: mind::moved(mood, feeling, tick, ebb),
             };
             // The spent, the sleeping and the dead feel only that.
             if spent || rest.asleep || !living(slot) {
@@ -446,7 +443,7 @@ impl CpuKernel for Feel {
             }
             // Miserable, it now and then shoves one beside it, living and
             // no friend of its, which thinks the worse of it (D-95).
-            let lashing = mind::look(mood) == 0
+            let lashing = mind::look(mood, faces) == 0
                 && tick
                     .wrapping_add(u64::from(slot))
                     .is_multiple_of(lash_every);
@@ -456,7 +453,7 @@ impl CpuKernel for Feel {
                         other != slot
                             && living(other)
                             && near(at, here)
-                            && warmth(slot, other) < mind::FOND
+                            && warmth(slot, other) < fond
                     })
                 })
                 .flatten();
@@ -526,8 +523,16 @@ impl CpuKernel for Feel {
             let mut sick = if raw { felt.upset_food } else { 0 };
             // At the pool it drinks; woken rested in its bed, it is glad.
             // At a pool as nature has it, the water uncleaned, it is
-            // not (D-322).
-            if dwarf.task == DRINK && dwarf.working {
+            // not (D-322). Only while it drinks: its body full, it takes
+            // no water, and no bad water (D-399). Before, a dwarf with
+            // nothing better to do stood at a pool full, choosing to
+            // drink, and grew miserable by the tick.
+            let room_to_drink = reading
+                .water
+                .get(slot)
+                .map(Water::read)
+                .is_some_and(|water| water.amount < water.most);
+            if dwarf.task == DRINK && dwarf.working && room_to_drink {
                 let from = reading
                     .drink
                     .get(slot)
@@ -578,7 +583,10 @@ impl CpuKernel for Feel {
                 feeling = feeling.saturating_add(felt.unwinding);
             }
             let earshot = |&&(other, (x, y), z): &&(u32, (i32, i32), i32)| {
-                other != slot && z == level && x.abs_diff(here.0) <= 5 && y.abs_diff(here.1) <= 5
+                other != slot
+                    && z == level
+                    && x.abs_diff(here.0) <= hearing
+                    && y.abs_diff(here.1) <= hearing
             };
             if playing.iter().any(|player| earshot(&player)) {
                 feeling = feeling.saturating_add(felt.music);

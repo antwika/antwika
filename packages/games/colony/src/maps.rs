@@ -4,7 +4,8 @@
 //! - **Distance fields.** The walk from each tile to the nearest of some
 //!   places, water, food, a bed, a workshop, the stockpile or a stair, on
 //!   every level the ground is known of and through the stairs between
-//!   them: a tile a step, a level a climb's tiles ([`CLIMB`]). A search
+//!   them: a tile a step, a level a climb's tiles (the setting
+//!   `climb`). A search
 //!   from all the places at once over the [`Ways`], worked out again only
 //!   when the ground or the places change; derived, never saved.
 //! - **The traffic map** and **the need map**, a [`Footfall`] on each
@@ -42,6 +43,7 @@ pub struct Field {
 }
 
 /// No walk: a tile no place can be walked to from.
+/// Not tuning: a number that names it (D-390).
 const FAR: u32 = u32::MAX;
 
 /// The index of `(x, y, z)` among `levels` of `width` by `height` tiles.
@@ -259,7 +261,7 @@ pub struct Places {
 /// worked out from.
 #[derive(Default)]
 pub struct KeptFields {
-    made_of: Option<(Ways, Places)>,
+    made_of: Option<(Ways, Places, u32)>,
     fields: Option<std::sync::Arc<Fields>>,
 }
 
@@ -267,11 +269,11 @@ pub struct KeptFields {
 static FIELDS: antwika_abi::kernel::Memo<KeptFields> = antwika_abi::kernel::Memo::new();
 
 impl Places {
-    /// The fields to these places over `ways`, worked out anew only when
-    /// the ground or the places differ from those the world `lineage`'s
-    /// were last worked out from (lineage 0 keeps nothing).
-    pub fn fields(&self, ways: &Ways, lineage: u64) -> std::sync::Arc<Fields> {
-        let climb = u32::try_from(CLIMB).unwrap_or(0);
+    /// The fields to these places over `ways`, a level's climb weighing
+    /// `climb` tiles, worked out anew only when the ground, the places or
+    /// the climb differ from those the world `lineage`'s were last worked
+    /// out from (lineage 0 keeps nothing).
+    pub fn fields(&self, ways: &Ways, climb: u32, lineage: u64) -> std::sync::Arc<Fields> {
         let work = || {
             std::sync::Arc::new(Fields {
                 water: ways.field(&self.water, climb),
@@ -288,13 +290,13 @@ impl Places {
         let kept = FIELDS.with(lineage, |kept| {
             kept.made_of
                 .as_ref()
-                .filter(|(was, places)| was == ways && places == self)
+                .filter(|(was, places, then)| was == ways && places == self && *then == climb)
                 .and(kept.fields.clone())
         });
         kept.unwrap_or_else(|| {
             let fields = work();
             FIELDS.with(lineage, |kept| {
-                kept.made_of = Some((ways.clone(), self.clone()));
+                kept.made_of = Some((ways.clone(), self.clone(), climb));
                 kept.fields = Some(std::sync::Arc::clone(&fields));
             });
             fields
@@ -303,15 +305,15 @@ impl Places {
 }
 
 /// The walk from `a` to `b` as a dwarf reckons it: the tiles between
-/// them, the more of across and down, and each level a climb's tiles.
-pub fn reckoned(a: Spot, b: Spot) -> u32 {
+/// them, the more of across and down, and each level `climb` tiles.
+pub fn reckoned(a: Spot, b: Spot, climb: u32) -> u32 {
     let tiles = a.0.abs_diff(b.0).max(a.1.abs_diff(b.1));
-    let climb = u32::try_from(CLIMB).unwrap_or(0);
     tiles.saturating_add(a.2.abs_diff(b.2).saturating_mul(climb))
 }
 
 /// A need as the need map counts it, a thousand: the thousandths left
 /// after some halvings still say how many are remembered.
+/// Not tuning: a unit numbers are counted in (D-390).
 pub const NEED: u32 = 1000;
 
 /// What a dwarf turning to `task` adds where it stands, with a walk of
@@ -389,7 +391,9 @@ antwika_abi::writes! {
 impl CpuKernel for Maps {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = MapsReads::of(kernel);
-        let fade_every = u64::try_from(kernel.setting("fade_every", 0)).unwrap_or(0);
+        // From the composition, none in the code (D-390).
+        let fade_every: u64 = crate::tuning::tuned(kernel, "fade_every")?;
+        let climb: u32 = crate::tuning::tuned(kernel, "climb")?;
         let tick = kernel.tick();
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -424,7 +428,7 @@ impl CpuKernel for Maps {
                         let to = reading.destination.get(slot).map(Destination::read);
                         let walk = to
                             .filter(|to| to.set)
-                            .map_or(0, |to| reckoned(at, (to.x, to.y, to.z)));
+                            .map_or(0, |to| reckoned(at, (to.x, to.y, to.z), climb));
                         add(&mut tread, need(task, walk));
                     }
                 }
@@ -518,13 +522,13 @@ mod tests {
             ..Places::default()
         };
         let lineage = 1 << 40;
-        let first = places.fields(&ways, lineage);
+        let first = places.fields(&ways, 10, lineage);
         assert!(std::sync::Arc::ptr_eq(
             &first,
-            &places.fields(&ways, lineage)
+            &places.fields(&ways, 10, lineage)
         ));
         let dug = two_levels(&[(2, 2, 1)]);
-        let again = places.fields(&dug, lineage);
+        let again = places.fields(&dug, 10, lineage);
         assert!(
             !std::sync::Arc::ptr_eq(&first, &again),
             "the ground changed"
@@ -533,8 +537,12 @@ mod tests {
             water: vec![(5, 0, 0)],
             ..Places::default()
         };
-        assert_eq!(moved.fields(&dug, lineage).water.at((5, 0, 0)), Some(0));
-        assert_eq!(places.fields(&dug, 0).water, again.water, "unkept alike");
+        assert_eq!(moved.fields(&dug, 10, lineage).water.at((5, 0, 0)), Some(0));
+        assert_eq!(
+            places.fields(&dug, 10, 0).water,
+            again.water,
+            "unkept alike"
+        );
     }
 
     #[test]
@@ -552,7 +560,7 @@ mod tests {
         assert_eq!(struck(SLEEP), ((0, 0), (0, 0), (NEED, 30)));
         assert_eq!(need(MINE, 30), Footfall::default());
         assert_eq!(need(DRINK, 0), Footfall::default(), "met at hand");
-        assert_eq!(reckoned((1, 1, 0), (4, 2, 2)), 3 + 20);
+        assert_eq!(reckoned((1, 1, 0), (4, 2, 2), 10), 3 + 20);
         let mut tile = Footfall {
             steps: 5,
             ..Footfall::default()

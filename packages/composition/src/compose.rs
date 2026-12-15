@@ -3,6 +3,7 @@
 use crate::{Composition, resolve};
 use antwika_abi::runtime::Manifest;
 use antwika_domain::schema::{ComponentSchema, SchemaHash};
+use antwika_domain::system_config::SystemConfig;
 use antwika_domain::template::Template;
 use antwika_domain::world::World;
 use antwika_ports::data_source::{DataError, DataSource};
@@ -137,7 +138,7 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
         &templates,
         &root,
         composition.seed,
-        composition.systems.clone(),
+        with_settings(data, path, &composition)?,
     )
     .map_err(ComposeError::Build)?;
     let manifest = Manifest {
@@ -151,6 +152,32 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
         inputs: inputs.into_iter().collect(),
     };
     Ok((world, manifest))
+}
+
+/// The composition's systems, each given the settings of its `settings`
+/// files, in order, under its own `config`.
+fn with_settings(
+    data: &dyn DataSource,
+    path: &str,
+    composition: &Composition,
+) -> Result<Vec<SystemConfig>, ComposeError> {
+    let mut shared: BTreeMap<String, i64> = BTreeMap::new();
+    for file in &composition.settings {
+        let settings: BTreeMap<String, i64> = parse(data, &resolve(path, file))?;
+        shared.extend(settings);
+    }
+    Ok(composition
+        .systems
+        .iter()
+        .map(|system| {
+            let mut config = shared.clone();
+            config.extend(system.config.clone());
+            SystemConfig {
+                config,
+                ..system.clone()
+            }
+        })
+        .collect())
 }
 
 /// Composes an instance in one go, for tools that link the engine:

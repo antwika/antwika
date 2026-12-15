@@ -10,13 +10,18 @@
 
 /// What ground a tile may stand on, as bits: rock, floor, a thing there
 /// already (built, marked, the border, a hole), or a wall.
+/// Not tuning: a number that names it (D-390).
 pub(crate) const ROCK: u8 = 1;
+/// Not tuning: a number that names it (D-390).
 pub(crate) const FLOOR: u8 = 2;
+/// Not tuning: a number that names it (D-390).
 pub(crate) const TAKEN: u8 = 4;
 /// A wall built or marked, which a room's wall may be (D-353).
+/// Not tuning: a number that names it (D-390).
 pub(crate) const WALL: u8 = 8;
 
 /// No mark: a tile built at none.
+/// Not tuning: a number that names it (D-390).
 pub(crate) const NO_MARK: u32 = u32::MAX;
 
 /// A tile of the layouts: its ground, its sockets up, right, down and

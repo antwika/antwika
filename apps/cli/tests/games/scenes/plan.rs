@@ -411,7 +411,7 @@ fn the_weighing_architect_lays_out_a_bedroom_and_digs_to_ore() {
     // door, and it digs toward the ore.
     let scene = Scene::new("plan-hall").work_stack("blocks", "stone-block", 8, "workshop-2");
     let weighing =
-        |composition: &str| composition.replace("\"weigh\": 1", "\"weigh\": 1, \"look_every\": 20");
+        |composition: &str| composition.replace("\"look_slowly\": 600", "\"look_slowly\": 20");
     let world = scene.play_composed(1500, weighing);
     let marked = |kind: u32| {
         values(&world, "Mark")
@@ -453,4 +453,32 @@ fn with_a_debtor_owing_past_the_limit_and_no_cell_the_plan_marks_a_room_more() {
         r#"Int(-50), "over": Int(1)"#,
     );
     assert!(doors(&debtor) > doors(&scene));
+}
+
+#[test]
+fn wages_paid_bound_the_work_the_architect_marks() {
+    // The architect's hall, weighed: with no wage ever paid there is no
+    // budget, and it marks what it would. Its dwarf paid a million coins
+    // at the last payday for a payday's work, a coin paying for no work
+    // at all, the budget is none, and it marks only what it must (D-334,
+    // D-354).
+    let scene = Scene::new("plan-hall").housed(1);
+    let paid = |scene: Scene| {
+        let line = scene.line("dwarf-0").to_string();
+        let changed = line.replacen(
+            r#""Account": {"#,
+            r#""Account": {"earned": Int(1000000), "#,
+            1,
+        );
+        Scene(scene.0.replacen(&line, &changed, 1))
+    };
+    let marks = |scene: &Scene| {
+        let world = scene.play_composed(200, |composition: &str| {
+            composition.replace("\"look_slowly\": 600", "\"look_slowly\": 20")
+        });
+        values(&world, "Mark").len()
+    };
+    let free = marks(&scene);
+    let bound = marks(&paid(scene));
+    assert!(bound < free, "{bound} marked of {free}");
 }

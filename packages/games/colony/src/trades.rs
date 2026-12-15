@@ -10,24 +10,6 @@
 
 use super::*;
 
-/// The ticks between a dwarf's looks about it: a minute of play.
-const OBSERVE: u32 = 3600;
-/// The ticks between the manager's: two seconds.
-const MANAGE: u32 = 120;
-/// The ticks a dwarf keeps a role it took up before it may drop it.
-const KEEP: u32 = 3600;
-/// The most roles a dwarf holds.
-const MOST: u32 = 3;
-/// The tiles marked to dig that each miner is wanted for.
-const DIG_SHARE: u32 = 6;
-/// How many grown dwarves a colony has before it wants a manager.
-const MANAGED_FROM: u32 = 6;
-/// The ticks within which the manager would see the work waiting done:
-/// ten seconds of play (D-153).
-const HORIZON: u32 = 600;
-/// How much of a job's time, in eighths, the time it learned before
-/// weighs against the job just done (D-153).
-const MEMORY: u64 = 7;
 /// Whether `role` passes only to an heir, as the vocabulary lists them:
 /// the plan's and the stall's (D-156).
 fn heirs_only(role: u32) -> bool {
@@ -106,15 +88,16 @@ pub(crate) struct Weights {
 
 /// How long a job of a role takes, on average, learned from `time`, of
 /// `jobs` before, and one that `took` so many ticks (D-153): the first
-/// as it was, then each an eighth of the way.
-pub(crate) fn learned(time: u32, jobs: u32, took: u32) -> u32 {
+/// as it was, then each `memory` eighths of the time before against the
+/// job just done.
+pub(crate) fn learned(time: u32, jobs: u32, took: u32, memory: u64) -> u32 {
     if jobs == 0 {
         return took;
     }
     let blended = u64::from(time)
-        .saturating_mul(MEMORY)
+        .saturating_mul(memory)
         .saturating_add(u64::from(took))
-        .checked_div(MEMORY.saturating_add(1))
+        .checked_div(memory.saturating_add(1))
         .unwrap_or(0);
     u32::try_from(blended).unwrap_or(u32::MAX)
 }
@@ -316,19 +299,18 @@ impl CpuKernel for Roles {
     #[allow(clippy::too_many_lines)]
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = RolesReads::of(kernel);
-        let knob = |key, default: u32| {
-            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
-        };
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
         let (observe, manage) = (
-            knob("observe", OBSERVE).max(1),
-            knob("manage", MANAGE).max(1),
+            tuned::<u32>(kernel, "observe")?.max(1),
+            tuned::<u32>(kernel, "manage")?.max(1),
         );
         let mut weights = Weights {
-            keep: knob("keep", KEEP),
-            most: knob("most", MOST),
-            dig_share: knob("dig_share", DIG_SHARE),
-            managed_from: knob("managed_from", MANAGED_FROM),
-            horizon: knob("horizon", HORIZON),
+            keep: tuned(kernel, "keep")?,
+            most: tuned(kernel, "most")?,
+            dig_share: tuned(kernel, "dig_share")?,
+            managed_from: tuned(kernel, "managed_from")?,
+            horizon: tuned(kernel, "horizon")?,
             measured: false,
         };
         let now = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
@@ -583,7 +565,14 @@ mod tests {
                 .collect(),
         );
         let mut writes = [as_column(Role::WORDS as u32, &roles_in)];
-        run_system(system.as_ref(), &reads, &mut writes, 4000, &BTreeMap::new()).unwrap();
+        run_system(
+            system.as_ref(),
+            &reads,
+            &mut writes,
+            4000,
+            &crate::tuning::given::config("roles"),
+        )
+        .unwrap();
         dwarves
             .iter()
             .map(|d| Role::read(writes[0].get(d.0).unwrap()).held)
@@ -808,9 +797,9 @@ mod tests {
 
     #[test]
     fn the_time_a_job_takes_is_learned_an_eighth_of_the_way_at_a_time() {
-        assert_eq!(learned(0, 0, 400), 400);
-        assert_eq!(learned(400, 1, 1200), 500);
-        assert_eq!(learned(u32::MAX, 9, u32::MAX), u32::MAX);
+        assert_eq!(learned(0, 0, 400, 7), 400);
+        assert_eq!(learned(400, 1, 1200, 7), 500);
+        assert_eq!(learned(u32::MAX, 9, u32::MAX, 7), u32::MAX);
     }
 
     #[test]

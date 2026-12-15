@@ -10,9 +10,8 @@
 
 use super::*;
 
-/// How far a dwarf sees, every way, by default.
-const SIGHT: i32 = 8;
 /// Where a Known's rows start in its words.
+/// Not tuning: a number that names it (D-390).
 const ROWS: usize = 3;
 
 /// The discover kernel. Settings: `sight`, defaulting to the constant of
@@ -63,7 +62,8 @@ fn round((x, y, z): Spot, sight: i32) -> impl Iterator<Item = Spot> {
 
 impl CpuKernel for Discover {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
-        let sight = i32::try_from(kernel.setting("sight", i64::from(SIGHT))).unwrap_or(SIGHT);
+        // From the composition, none in the code (D-390).
+        let sight: i32 = crate::tuning::tuned(kernel, "sight")?;
         let reading = DiscoverReads::of(kernel);
         let terrain = Terrain::sensed(
             kernel.frame(),

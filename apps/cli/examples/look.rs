@@ -1893,6 +1893,68 @@ fn load(file: &str) -> Result<(World, Counts), String> {
     ))
 }
 
+/// `composition` with every setting `key` given `value`: each `"key":`,
+/// or a field `key:` of its own on a line (`seed`), followed by a number.
+/// An error if there is none, or `value` is not a number.
+fn set_setting(composition: &str, key: &str, value: &str) -> Result<(String, usize), String> {
+    value
+        .parse::<i64>()
+        .map_err(|_| format!("{value}: not a whole number"))?;
+    let quoted = format!("\"{key}\":");
+    let field = format!("\n    {key}:");
+    let needle = if composition.contains(&quoted) {
+        quoted
+    } else {
+        field
+    };
+    let mut out = String::with_capacity(composition.len());
+    let mut rest = composition;
+    let mut count = 0;
+    while let Some(at) = rest.find(&needle) {
+        let after = at + needle.len();
+        out.push_str(&rest[..after]);
+        let tail = &rest[after..];
+        let spaces = tail.len() - tail.trim_start().len();
+        let number = tail[spaces..]
+            .char_indices()
+            .take_while(|&(i, c)| c.is_ascii_digit() || (i == 0 && c == '-'))
+            .count();
+        if number == 0 {
+            rest = tail;
+            continue;
+        }
+        out.push(' ');
+        out.push_str(value);
+        rest = &tail[spaces + number..];
+        count += 1;
+    }
+    out.push_str(rest);
+    if count == 0 {
+        return Err(format!("no setting {key} in the composition"));
+    }
+    Ok((out, count))
+}
+
+/// `set_setting` over the composition and the tuning both: the key
+/// changed wherever either names it, an error only if neither does.
+fn set_both(
+    composition: &str,
+    tuning: &str,
+    key: &str,
+    value: &str,
+) -> Result<(String, String, usize), String> {
+    let one = set_setting(composition, key, value);
+    let two = set_setting(tuning, key, value);
+    match (one, two) {
+        (Err(error), Err(_)) => Err(error),
+        (one, two) => {
+            let (composition, a) = one.unwrap_or((composition.to_string(), 0));
+            let (tuning, b) = two.unwrap_or((tuning.to_string(), 0));
+            Ok((composition, tuning, a + b))
+        }
+    }
+}
+
 fn main() {
     let games = root();
     let data = MemoryData::new().with_dir(&games, "games");
@@ -1905,7 +1967,17 @@ fn main() {
     // Ticks a second, as the colony plays to be watched (D-271): the
     // time of play the viewer tells is at that rate.
     let per_second = u64::from(instance.composition.ticks_per_second.max(1));
-    let schedule = instance.schedule;
+    let mut schedule = instance.schedule;
+    // The composition as played, its settings changed by `set` without a
+    // rebuild: recomposed, the schedule's systems read the new values,
+    // the world played on as it is.
+    let composition_path = "games/colony/compositions/colony.ron";
+    let mut composition = std::fs::read_to_string(games.join("colony/compositions/colony.ron"))
+        .expect("the colony's composition");
+    // And the tuning every system is given (D-390).
+    let tuning_path = "games/colony/data/tuning.ron";
+    let mut tuning =
+        std::fs::read_to_string(games.join("colony/data/tuning.ron")).expect("the colony's tuning");
     let mut world = instance.world;
     let words = Words::load();
     let mut tick: u64 = 0;
@@ -2067,6 +2139,35 @@ fn main() {
                     Err(error) => format!("{error}\n"),
                 },
                 None => "load FILE\n".to_string(),
+            },
+            // A setting changed on the colony as it plays, everywhere the
+            // composition names it, without a rebuild; `set` alone lists
+            // what was changed so far.
+            "set" => match (args.first(), args.get(1)) {
+                (Some(key), Some(value)) => match set_both(&composition, &tuning, key, value) {
+                    Ok((changed, tuned, count)) => match compose(
+                        composition_path,
+                        &data
+                            .clone()
+                            .with(composition_path, changed.as_bytes())
+                            .with(tuning_path, tuned.as_bytes()),
+                        &mut antwika_cli::host(),
+                    ) {
+                        Ok(again) => {
+                            schedule = again.schedule;
+                            (composition, tuning) = (changed, tuned);
+                            // Before the first tick, the world composed
+                            // anew too: a seed makes another colony.
+                            if tick == 0 {
+                                world = again.world;
+                            }
+                            format!("{key} = {value} ({count} places)\n")
+                        }
+                        Err(error) => format!("{key}: {error:?}\n"),
+                    },
+                    Err(error) => format!("{error}\n"),
+                },
+                _ => "set KEY VALUE\n".to_string(),
             },
             "quit" => break,
             _ => {

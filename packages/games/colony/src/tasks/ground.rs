@@ -28,6 +28,7 @@ pub(crate) struct TileMap {
 
 impl TileMap {
     /// No number for any tile.
+    /// Not tuning: a number that names it (D-390).
     const NONE: u32 = u32::MAX;
 
     pub(crate) fn new(width: i32, height: i32) -> Self {
@@ -83,9 +84,6 @@ pub(crate) fn sides((x, y): (i32, i32)) -> [(i32, i32); 4] {
         (x, y.saturating_add(1)),
     ]
 }
-
-/// What it costs a mind to go a level up or down, in tiles' worth.
-pub(crate) const CLIMB: i32 = 10;
 
 /// What the colony's opener does with its hand to open a way to another
 /// level (D-116): fetch so many stone blocks of a stack from the mason's
@@ -148,12 +146,12 @@ pub(crate) fn bits_in<'w>(
 /// Whether the way the plan wants opened, to level `toward`, if it wants
 /// one, lies further than the level next to `level`; and if so, of the
 /// `ways` from it, the stair the opener takes toward it, once it carries
-/// a stair's blocks, `blocks` (D-150).
+/// a stair's blocks, `blocks` of the `stair_blocks` one takes (D-150).
 pub(crate) fn onward(
     ways: &[Spot],
     level: i32,
     toward: Option<i32>,
-    blocks: u32,
+    (blocks, stair_blocks): (u32, u32),
 ) -> (bool, Option<Spot>) {
     let Some(toward) = toward.filter(|&toward| toward.abs_diff(level) > 1) else {
         return (false, None);
@@ -162,7 +160,7 @@ pub(crate) fn onward(
         .iter()
         .copied()
         .find(|&(_, _, z)| (z > level) == (toward > level))
-        .filter(|_| blocks >= STAIR_BLOCKS);
+        .filter(|_| blocks >= stair_blocks);
     (true, way)
 }
 
@@ -540,13 +538,13 @@ mod level_tests {
     fn the_opener_goes_onward_toward_a_way_further_than_the_next_level() {
         let ways = [(1, 1, -1), (2, 2, 1)];
         // None wanted, or to the next level: not further.
-        assert_eq!(onward(&ways, 0, None, 2), (false, None));
-        assert_eq!(onward(&ways, 0, Some(1), 2), (false, None));
+        assert_eq!(onward(&ways, 0, None, (2, 2)), (false, None));
+        assert_eq!(onward(&ways, 0, Some(1), (2, 2)), (false, None));
         // Two down: the stair down, once it carries the blocks.
-        assert_eq!(onward(&ways, 0, Some(2), 2), (true, Some((2, 2, 1))));
-        assert_eq!(onward(&ways, 0, Some(2), 1), (true, None));
+        assert_eq!(onward(&ways, 0, Some(2), (2, 2)), (true, Some((2, 2, 1))));
+        assert_eq!(onward(&ways, 0, Some(2), (1, 2)), (true, None));
         // Two up: the stair up.
-        assert_eq!(onward(&ways, 0, Some(-2), 2), (true, Some((1, 1, -1))));
+        assert_eq!(onward(&ways, 0, Some(-2), (2, 2)), (true, Some((1, 1, -1))));
     }
 
     #[test]

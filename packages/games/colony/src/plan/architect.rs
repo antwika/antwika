@@ -80,6 +80,42 @@ pub(crate) struct Economy {
     /// What a step on a passage one wide is worth widening it by, in ticks
     /// of work (D-370); none, never.
     pub(crate) widen: u32,
+    /// The walk a level's climb weighs as, in tiles (D-146); a stair's
+    /// work and blocks (D-116); the rock left marked below which more is
+    /// marked (D-127); and a plan's drafting work (D-157).
+    pub(crate) climb: u32,
+    pub(crate) stair_work: u32,
+    pub(crate) stair_blocks: u32,
+    pub(crate) dig_low: usize,
+    pub(crate) draft_work: u32,
+    /// How far a room the plan digs reaches each way from its middle.
+    pub(crate) room: i32,
+    /// The rock the colony has mined, and the ore of it (D-395).
+    pub(crate) rock_dug: u64,
+    pub(crate) ore_dug: u64,
+}
+
+#[cfg(test)]
+impl Economy {
+    /// An economy with the work the shared tuning gives (D-390), and
+    /// nothing else.
+    pub(crate) fn given() -> Self {
+        let tuned = |key: &str| {
+            crate::tuning::given::setting("plan", key)
+                .and_then(|value| u32::try_from(value).ok())
+                .unwrap()
+        };
+        Self {
+            build: tuned("build_work"),
+            climb: tuned("climb"),
+            stair_work: tuned("stair_work"),
+            stair_blocks: tuned("stair_blocks"),
+            dig_low: usize::try_from(tuned("dig_low")).unwrap(),
+            draft_work: tuned("draft_work"),
+            room: i32::try_from(tuned("room")).unwrap(),
+            ..Self::default()
+        }
+    }
 }
 
 /// Halfway from `a` to `b`, rounded down.
@@ -96,6 +132,7 @@ type Marks = Vec<(u32, u32, Spot)>;
 
 /// The mood that halves or doubles half again a dwarf's drive to work, as
 /// `mood_scale` has it: from the worst mood to the best is two thousand.
+/// Not tuning: a unit numbers are counted in (D-390).
 const MOOD_RANGE: u64 = 2000;
 
 /// The tiles of a pattern's margin, `.`: whatever the ground is.
@@ -196,7 +233,7 @@ impl Survey {
             BED_MARK => self.bed_blocks,
             FLOOR_MARK => self.floor_blocks,
             WELL_MARK => self.well_blocks,
-            STAIR_MARK => STAIR_BLOCKS,
+            STAIR_MARK => self.economy.stair_blocks,
             SITE_MARK => self.site_blocks.get(&what).copied().unwrap_or(0),
             _ => 0,
         }
@@ -208,7 +245,7 @@ impl Survey {
     pub(crate) fn price(&self, marks: &[(u32, u32, Spot)]) -> Price {
         let fetch = self
             .mason
-            .map(|mason| self.ways().field(&[mason], Self::climb()));
+            .map(|mason| self.ways().field(&[mason], self.climb()));
         marks
             .iter()
             .fold(Price::default(), |price, &(kind, what, at)| {
@@ -241,14 +278,14 @@ impl Survey {
             Step::Marks(marks) => self.price(marks),
             Step::Open(z) => {
                 let blocks = if *z > 0 {
-                    STAIR_BLOCKS
+                    self.economy.stair_blocks
                 } else {
-                    STAIR_BLOCKS.saturating_mul(2)
+                    self.economy.stair_blocks.saturating_mul(2)
                 };
                 Price {
                     work: u64::from(blocks)
                         .saturating_mul(u64::from(self.economy.block))
-                        .saturating_add(u64::from(STAIR_WORK)),
+                        .saturating_add(u64::from(self.economy.stair_work)),
                     blocks,
                     stones: 0,
                 }
@@ -277,6 +314,15 @@ impl Survey {
     fn ground(&self, at: Spot) -> (u8, bool) {
         if !self.inner(at) || !self.knows(at) {
             return (TAKEN, false);
+        }
+        // Where a stair comes up or down: kept open, walked, never a
+        // layout's (D-384). Before, a room's wall stood at a stair's foot,
+        // and two dwarves below were walled in and starved.
+        let (x, y, z) = at;
+        if self.stairs.contains(&(x, y, z.saturating_sub(1)))
+            || self.stairs.contains(&(x, y, z.saturating_add(1)))
+        {
+            return (FLOOR, false);
         }
         // A wall, built or marked, that a room's wall may be (D-353).
         if self.walls.contains(&at) {
@@ -831,7 +877,7 @@ impl Survey {
             );
         }
         let mut layouts = self.layouts(&layout::BAY, &anchors, 2, true);
-        if layouts.is_empty() && self.to_dig < DIG_LOW {
+        if layouts.is_empty() && self.to_dig < self.economy.dig_low {
             layouts = self.layouts(&layout::BAY, &anchors, 3, false);
         }
         let middles: Vec<Spot> = layouts
@@ -1205,31 +1251,44 @@ impl Survey {
         })
     }
 
+    /// The ore the colony has found in the rock it knows of, and that
+    /// rock (D-395): the ore and rock it sees now, on every level, and what
+    /// it has mined of each, so that ore dug out still counts.
+    fn ore_found(&self) -> (u64, u64) {
+        let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+        let ore = count(self.ore.iter().filter(|&&at| self.knows(at)).count());
+        let rock = count(self.rock.iter().filter(|&&at| self.knows(at)).count());
+        (
+            ore.saturating_add(self.economy.ore_dug),
+            rock.saturating_add(self.economy.rock_dug),
+        )
+    }
+
+    /// The ore `tiles` of rock not yet seen likely hold, at what a tile of
+    /// ore is worth: as many of them as the rock the colony has found holds
+    /// ore (D-395).
+    fn unseen_worth(&self, tiles: u64) -> u64 {
+        let (ore, rock) = self.ore_found();
+        tiles
+            .saturating_mul(ore)
+            .saturating_mul(u64::from(self.economy.ore))
+            .checked_div(rock)
+            .unwrap_or(0)
+    }
+
     /// What digging `dug` into rock not yet seen is worth (D-368): the ore
-    /// it would likely uncover, the tiles not seen beside it as many in a
-    /// hundred ore as of the rock seen on its level, at what a tile of ore
-    /// is worth; and, while the colony wants blocks, short of rooms or with
-    /// none to spare, the stone it digs. A level whose rock seen holds
-    /// little ore is not dug through to see the rest once the colony has
-    /// the blocks it wants.
+    /// the tiles not seen beside it likely hold, as much as the rock the
+    /// colony has found held (D-395); and, while the colony wants blocks,
+    /// short of rooms or with none to spare, the stone it digs. Before, as
+    /// much as the rock seen on its level held: once its ore was dug out,
+    /// none, and the colony dug no more.
     fn explore_worth(&self, dug: &[(u32, u32, Spot)]) -> u64 {
-        let Some(&(_, _, (_, _, z))) = dug.first() else {
-            return 0;
-        };
-        let seen = |at: &Spot| at.2 == z && self.knows(*at);
-        let rock = self.rock.iter().filter(|at| seen(at)).count();
-        let ore = self.ore.iter().filter(|at| seen(at)).count();
         let unseen: BTreeSet<Spot> = dug
             .iter()
             .flat_map(|&(_, _, at)| around(at))
             .filter(|&at| self.inner(at) && !self.knows(at))
             .collect();
-        let ore = u64::try_from(unseen.len())
-            .unwrap_or(u64::MAX)
-            .saturating_mul(u64::try_from(ore).unwrap_or(u64::MAX))
-            .saturating_mul(u64::from(self.economy.ore))
-            .checked_div(u64::try_from(rock).unwrap_or(u64::MAX))
-            .unwrap_or(0);
+        let ore = self.unseen_worth(u64::try_from(unseen.len()).unwrap_or(u64::MAX));
         let stone = if self.short_of_rooms || self.spare == 0 {
             u64::try_from(dug.len())
                 .unwrap_or(u64::MAX)
@@ -1343,7 +1402,7 @@ impl Survey {
     /// A corridor to ore, or into rock not yet seen, while little is
     /// marked to dig (D-151, D-293), worth the ore it reaches.
     fn ore_dug(&self, _: Spot) -> Vec<Offer> {
-        if self.to_dig >= DIG_LOW {
+        if self.to_dig >= self.economy.dig_low {
             return Vec::new();
         }
         self.chamber()
@@ -1366,14 +1425,25 @@ impl Survey {
     }
 
     /// A way to the nearest level with ore not yet reached (D-150), worth
-    /// the ore known there.
+    /// the ore known there; to a level never seen, the ore its rock likely
+    /// holds, as the rock the colony has found did (D-395).
     fn way_down(&self, _: Spot) -> Vec<Offer> {
         self.unreached()
             .filter(|&z| self.opening != Some(z))
-            .map(|z| Offer {
-                step: Step::Open(z),
-                worth: self.ore_worth(self.ore.iter().filter(|&&(_, _, on)| on == z).count()),
-                must: false,
+            .map(|z| {
+                let known = self.ore.iter().filter(|&&(_, _, on)| on == z).count();
+                let worth = if known > 0 || self.knows_level(z) {
+                    self.ore_worth(known)
+                } else {
+                    let across = u64::from(self.width.saturating_sub(2).unsigned_abs());
+                    let down = u64::from(self.height.saturating_sub(2).unsigned_abs());
+                    self.unseen_worth(across.saturating_mul(down))
+                };
+                Offer {
+                    step: Step::Open(z),
+                    worth,
+                    must: false,
+                }
             })
             .into_iter()
             .collect()
@@ -1594,6 +1664,13 @@ impl Survey {
 
 #[cfg(test)]
 mod tests {
+    /// The plan's setting `key`, as the composition gives it (D-390).
+    fn plan_tuned(key: &str) -> u32 {
+        crate::tuning::given::setting("plan", key)
+            .and_then(|value| u32::try_from(value).ok())
+            .unwrap()
+    }
+
     use super::super::tests::{passage_below, survey, thirst};
     use super::*;
 
@@ -1618,24 +1695,23 @@ mod tests {
         plan.spare = 40;
         plan.dwarves = 4;
         plan.economy = Economy {
-            finish_mood: FINISH_MOOD,
-            seen: SEEN,
-            horizon: HORIZON,
-            dig: DIG_TICKS,
-            build: BUILD_WORK,
+            finish_mood: plan_tuned("finish_mood"),
+            seen: plan_tuned("seen"),
+            horizon: plan_tuned("horizon"),
+            dig: plan_tuned("dig"),
             block: 60,
-            coin: COIN_WORK,
-            home_mood: HOME_MOOD,
-            clean_mood: CLEAN_MOOD,
-            ore: ORE_WORTH,
-            stone: STONE_WORTH,
-            anchors: ANCHORS,
-            seeds: SEEDS,
-            stone_odds: STONE_ODDS,
-            floor: FLOOR_WORTH,
-            ..Economy::default()
+            coin: plan_tuned("coin"),
+            home_mood: plan_tuned("home_mood"),
+            clean_mood: plan_tuned("clean_mood"),
+            ore: plan_tuned("ore"),
+            stone: plan_tuned("stone"),
+            anchors: plan_tuned("anchors"),
+            seeds: plan_tuned("seeds"),
+            stone_odds: plan_tuned("stone_odds"),
+            floor: plan_tuned("floor"),
+            ..Economy::given()
         };
-        plan.to_dig = DIG_LOW;
+        plan.to_dig = plan.economy.dig_low;
         plan
     }
 
@@ -1668,7 +1744,7 @@ mod tests {
         let seen = u32::try_from(finish.min(3)).unwrap();
         assert_eq!(
             plan.finish_worth(&marks),
-            plan.mood_worth(FINISH_MOOD * seen, 1)
+            plan.mood_worth(plan_tuned("finish_mood") * seen, 1)
         );
         // The smallest, two by two, nobody having the coins to pay for
         // more floor (D-347).
@@ -1712,8 +1788,8 @@ mod tests {
         plan.economy.finish_mood = 0;
         assert_eq!(plan.weighed(), REST);
         // Worth what the settings say, it is walled.
-        plan.economy.home_mood = HOME_MOOD;
-        plan.economy.finish_mood = FINISH_MOOD;
+        plan.economy.home_mood = plan_tuned("home_mood");
+        plan.economy.finish_mood = plan_tuned("finish_mood");
         let marks = marks(&plan.weighed());
         assert_eq!(count(&marks, WALL_MARK), 11, "{marks:?}");
         assert_eq!(count(&marks, DIG_MARK), 0);
@@ -1749,7 +1825,7 @@ mod tests {
         // both edges in line. About (7, 3), a row down: neither. About
         // (4, 5), below it, a wall between, in line. About (12, 12), far.
         let mut plan = hall();
-        plan.economy.order = ORDER;
+        plan.economy.order = plan_tuned("order");
         plan.rooms = vec![(3, 1, 4, 2, 0)];
         let small = &layout::BEDROOM_SMALL;
         assert_eq!(small.inside_box(), Some((2, 2, 3, 3)));
@@ -1767,7 +1843,7 @@ mod tests {
         // 9, its door at (3, 7). The next is dug beside it, a column of
         // rock between, its floor the same two rows.
         let mut plan = hall();
-        plan.economy.order = ORDER;
+        plan.economy.order = plan_tuned("order");
         plan.short_of_rooms = true;
         for at in [(3, 8, 0), (4, 8, 0), (3, 9, 0), (4, 9, 0), (3, 7, 0)] {
             plan.rock.remove(&at);
@@ -1919,10 +1995,88 @@ mod tests {
             .filter(|&at| plan.inner(at) && !plan.knows(at))
             .collect();
         let rock = plan.rock.iter().filter(|&&(_, y, _)| y <= 8).count();
-        let expected = u64::try_from(unseen.len() * 13).unwrap() * u64::from(ORE_WORTH)
+        let expected = u64::try_from(unseen.len() * 13).unwrap() * u64::from(plan_tuned("ore"))
             / u64::try_from(rock).unwrap();
         assert!(expected > 0);
         assert_eq!(plan.explore_worth(&dug), expected);
+    }
+
+    #[test]
+    fn a_dwarf_shut_in_from_water_has_its_way_out_marked() {
+        // D-385: the hall, water at its east end. A dwarf in a pocket two
+        // tiles of rock below it has the rock between marked to dig; one
+        // in the hall, cut off by a wall built across it, the wall marked
+        // to take apart; one that can walk to the water, nothing.
+        let mut plan = hall();
+        plan.places.water = vec![(12, 5, 0)];
+        assert_eq!(plan.way_out((3, 5, 0)), None, "it walks to the water");
+        for at in [(3, 9, 0), (4, 9, 0)] {
+            plan.rock.remove(&at);
+        }
+        let dug = plan.way_out((3, 9, 0)).expect("a way out");
+        assert!(dug.iter().all(|&(kind, ..)| kind == DIG_MARK), "{dug:?}");
+        assert_eq!(dug.len(), 2, "{dug:?}");
+        for y in 4..=6 {
+            plan.walls.insert((8, y, 0));
+            plan.solid.insert((8, y, 0));
+        }
+        // Round it through the rock, three tiles, is cheaper than the
+        // wall's taking apart; with that cheaper, the wall.
+        let round = plan.way_out((3, 5, 0)).expect("a way out");
+        assert!(
+            round.iter().all(|&(kind, ..)| kind == DIG_MARK),
+            "{round:?}"
+        );
+        plan.economy.build = 1;
+        let razed = plan.way_out((3, 5, 0)).expect("a way out");
+        assert_eq!(razed.len(), 1, "{razed:?}");
+        assert_eq!((razed[0].0, razed[0].1), (RAZE_MARK, WALL_MARK));
+        // Marked, it is not marked again; with no water, nothing either.
+        plan.marked.insert(razed[0].2);
+        assert_eq!(plan.way_out((3, 5, 0)), None);
+        plan.places.water.clear();
+        assert_eq!(plan.way_out((3, 9, 0)), None);
+    }
+
+    #[test]
+    fn where_a_stair_comes_up_or_down_no_layout_builds() {
+        // D-384: the hall's floor at (5, 5) is a layout's to build on; with
+        // a stair below it, or above, it is kept open, walked, no layout's.
+        let mut plan = hall();
+        assert_eq!(plan.ground((5, 5, 0)), (FLOOR, true));
+        plan.stairs.insert((5, 5, 1));
+        assert_eq!(plan.ground((5, 5, 0)), (FLOOR, false));
+        // And with one above it.
+        plan.stairs = BTreeSet::from([(5, 5, -1)]);
+        assert_eq!(plan.ground((5, 5, 0)), (FLOOR, false));
+    }
+
+    #[test]
+    fn of_two_passages_the_one_walked_more_is_widened() {
+        // D-370: passages one wide along rows 8 and 12, x 3 to 9, rock
+        // either side, the first walked 50 steps a tile and the second 20:
+        // the first is widened, though both could be.
+        let mut plan = hall();
+        plan.economy.widen = plan_tuned("widen");
+        let mut footfall = Vec::new();
+        for (y, steps) in [(12, 20), (8, 50)] {
+            for x in 3..=9 {
+                plan.rock.remove(&(x, y, 0));
+                footfall.push((
+                    (x, y, 0),
+                    Footfall {
+                        x,
+                        y,
+                        steps,
+                        ..Footfall::default()
+                    },
+                ));
+            }
+        }
+        plan.footfall = footfall.into_iter().collect();
+        let offers = plan.widened(plan.table);
+        assert_eq!(offers.len(), 1);
+        assert_eq!(offers[0].worth, 7 * 50 * u64::from(plan_tuned("widen")));
     }
 
     #[test]
@@ -1931,7 +2085,7 @@ mod tests {
         // side, walked 50 steps a tile: widened by the row south of it, as
         // rock lies beyond; worth its steps at `widen`. Not walked: none.
         let mut plan = hall();
-        plan.economy.widen = WIDEN;
+        plan.economy.widen = plan_tuned("widen");
         for x in 3..=9 {
             plan.rock.remove(&(x, 10, 0));
         }
@@ -1951,7 +2105,7 @@ mod tests {
             .collect();
         let offers = plan.widened(plan.table);
         assert_eq!(offers.len(), 1);
-        assert_eq!(offers[0].worth, 7 * 50 * u64::from(WIDEN));
+        assert_eq!(offers[0].worth, 7 * 50 * u64::from(plan_tuned("widen")));
         let dug: BTreeSet<Spot> = marks(&offers[0].step)
             .into_iter()
             .map(|(_, _, at)| at)
@@ -2119,8 +2273,8 @@ mod tests {
         // another, a tile between them at least.
         let site = |number: u32| {
             let mut plan = hall();
-            plan.economy.kin = KIN_BAY;
-            plan.economy.crowd = CROWD_BAY;
+            plan.economy.kin = plan_tuned("kin_bay");
+            plan.economy.crowd = plan_tuned("crowd_bay");
             plan.shops = vec![(3, (5, 5, 0))];
             plan.solid.insert((5, 5, 0));
             plan.wanted = vec![(number, 5, 3)];
@@ -2131,7 +2285,7 @@ mod tests {
             (plan.neighbours(at, number), at.0.abs_diff(5))
         };
         let (worth, apart) = site(3);
-        assert_eq!(worth, i64::from(KIN_BAY));
+        assert_eq!(worth, i64::from(plan_tuned("kin_bay")));
         assert!(apart <= 4, "beside: {apart}");
         let (worth, apart) = site(4);
         assert_eq!(worth, 0);
@@ -2212,7 +2366,7 @@ mod tests {
                     .any(|&(_, _, at)| at == (7, 2, 0))
             })
             .expect("a corridor to the ore");
-        assert_eq!(corridor.worth, u64::from(ORE_WORTH));
+        assert_eq!(corridor.worth, u64::from(plan_tuned("ore")));
         // With nothing marked, rock for its stone.
         assert!(options.iter().any(|option| option.worth > 0
             && marks(&option.step).len() > 3
@@ -2226,16 +2380,19 @@ mod tests {
             .into_iter()
             .find(|option| option.step == Step::Open(1))
             .expect("a way down");
-        assert_eq!(down.worth, u64::from(ORE_WORTH));
+        assert_eq!(down.worth, u64::from(plan_tuned("ore")));
         assert_eq!(
             plan.price_of(&Step::Open(1)),
             Price {
-                work: u64::from(STAIR_BLOCKS * 60 + STAIR_WORK),
-                blocks: STAIR_BLOCKS,
+                work: u64::from(plan.economy.stair_blocks * 60 + plan.economy.stair_work),
+                blocks: plan.economy.stair_blocks,
                 stones: 0,
             }
         );
-        assert_eq!(plan.price_of(&Step::Open(-1)).blocks, STAIR_BLOCKS * 2);
+        assert_eq!(
+            plan.price_of(&Step::Open(-1)).blocks,
+            plan.economy.stair_blocks * 2
+        );
     }
 
     #[test]
@@ -2261,10 +2418,10 @@ mod tests {
         plan.mason = Some((1, 4, 0));
         assert_eq!(plan.price(&marks).work, 495);
         assert_eq!(plan.blocks_of(SITE_MARK, 9), 0);
-        assert_eq!(plan.blocks_of(STAIR_MARK, 0), STAIR_BLOCKS);
+        assert_eq!(plan.blocks_of(STAIR_MARK, 0), plan.economy.stair_blocks);
         assert_eq!(plan.blocks_of(WELL_MARK, 0), plan.well_blocks);
         // A home's mood to one dwarf over the horizon: 1000 × 18000 / 2000.
-        assert_eq!(plan.mood_worth(HOME_MOOD, 1), 9000);
+        assert_eq!(plan.mood_worth(plan_tuned("home_mood"), 1), 9000);
     }
 
     #[test]
@@ -2359,7 +2516,7 @@ mod tests {
         // blocks' fetch.
         let mut stairs = survey(&[(1, 1), (2, 1), (3, 1)], &[]);
         stairs.rock = BTreeSet::from([(0, 0, 1)]);
-        stairs.to_dig = DIG_LOW;
+        stairs.to_dig = stairs.economy.dig_low;
         stairs.stairs = BTreeSet::from([(2, 2, 0)]);
         stairs.places.stair = vec![(2, 2, 0), (2, 2, 1)];
         stairs.mason = Some((1, 2, 0));
@@ -2475,6 +2632,37 @@ mod tests {
             .extend((0..15).flat_map(|y| (0..15).map(move |x| (x, y, 1))));
         plan.ore.insert((3, 3, 1));
         assert!(marks(&Step::Open(1)).is_empty());
+        assert_eq!(plan.weighed(), Step::Open(1));
+    }
+
+    #[test]
+    fn a_level_never_seen_is_worth_the_ore_the_rock_found_so_far_held() {
+        // Rock below, never seen, and no ore known anywhere: worth nothing
+        // while the colony has found no ore, so it is not opened; once a
+        // twentieth of the rock it mined was ore, the way down is worth
+        // what the level's rock likely holds (D-395). Before, it was worth
+        // only the ore known there, and the colony stopped digging once it
+        // had dug out what it knew of.
+        let mut plan = hall();
+        plan.rock
+            .extend((0..15).flat_map(|y| (0..15).map(move |x| (x, y, 1))));
+        plan.ore.clear();
+        // The colony knows its own level only.
+        plan.known = Some(
+            (0..15)
+                .flat_map(|y| (0..15).map(move |x| (x, y, 0)))
+                .collect(),
+        );
+        let way_down = |plan: &Survey| {
+            plan.options()
+                .into_iter()
+                .find(|option| option.step == Step::Open(1))
+                .map(|option| option.worth)
+        };
+        assert_eq!(way_down(&plan), Some(0));
+        plan.economy.rock_dug = 400;
+        plan.economy.ore_dug = 20;
+        assert!(way_down(&plan).is_some_and(|worth| worth > 0));
         assert_eq!(plan.weighed(), Step::Open(1));
     }
 }

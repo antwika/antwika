@@ -8738,6 +8738,489 @@ simulated.
   the colony's second for sale was done is finished, one more than
   before (`chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned`).
 
+### D-379 A dwarf of any trade with no pick asks for one first
+
+- **Date:** 2026-12-14
+- **Decision:** A dwarf with no pick, whatever its trade, asks aloud for
+  a pick, or what makes one, before a pastime or another tool (D-295,
+  D-345); before, only a miner did.
+- **Why:** In iteration 131's run Brakk, a carpenter and miller, wore
+  through both its stone picks mining deep, from the 120,000th tick.
+  Every dwarf mines first (D-150) and misses a pick it lost (D-262), but
+  not being a miner, worn down, it asked for playing cards first; its
+  mood fell to -339 by the 144,000th tick, the run's worst. A hold-back
+  of makings (D-378) was suspected first: played on without it, the run
+  went another way, and with picks spared from it, the same way.
+- **Consequence:** `scenes::leisure::a_worn_down_dwarf_of_any_trade_with_no_pick_asks_for_one_first`
+  (A/B: the miner's role).
+
+### D-380 What the rock leaves counts as had in the steps to a thing
+
+- **Date:** 2026-12-14
+- **Decision:** How many makings away a kind is (D-180) counts what the
+  colony's rock leaves, its strata's stones, ores and gems, and plain
+  stone, ore and rough gems, as had, however many lie about now.
+- **Why:** In iteration 132's run Brakk, its picks worn through, asked
+  for a copper pick from the 189,000th tick on, two makings away of the
+  copper ore lying in stock, though no one made it. A stone pick was
+  out of reach: the plain stone was all squared into blocks, and stone
+  counted only once dug, though every dwarf digs it. Its two hafts lay
+  ready.
+- **Consequence:** `scenes::leisure::a_dwarf_with_no_pick_asks_for_one_of_stone_it_could_dig_with_no_stone_lying`
+  (A/B: the rock's yield left out).
+
+### D-381 A pick gone from where its owner last saw it counts for none
+
+- **Date:** 2026-12-14
+- **Decision:** The pick a dwarf digs with, for what it asks for and
+  makes, is none while its memory of it is gone (not where it last saw
+  it), as one soon worn through is (D-142): it asks for another, of
+  stone if it can make one (D-379, D-380), while it still searches.
+- **Why:** In iteration 133's run Torgun, a miner, searched for its pick
+  round where it last saw it, on the seventeenth level, from the
+  138,000th tick, while another held it on the surface. Counting the
+  pick it remembered, it asked for an iron chisel, and missed its pick
+  every tick (D-262): mood -639 at the 153,000th, the run's worst.
+- **Consequence:** `scenes::leisure::a_dwarf_whose_pick_is_gone_asks_for_another`.
+
+### D-382 A spare pick is put away, the pick in hand stowed to free the hands
+
+- **Date:** 2026-12-14
+- **Decision:** A pick a dwarf carries besides the one it digs with,
+  while it carries that one and it is not soon worn through, is a
+  keepsake, put away in its chest (D-167). At its chest, the storing
+  habit puts the pick in hand onto its belt or into its pack, as tending
+  the stall does (D-138), before it sets down whatever else it holds.
+- **Why:** The owner chose (2026-12-14) that a spare pick be put away.
+  In iteration 134's run thefts rose to 55, mostly of stone picks:
+  owners held two or three, the spares lying loose by the mines, taken
+  by those with none. Storing a spare of two hands, a dwarf set its own
+  pick down to free its hands; mining then took it up, storing set it
+  down again, and it walked off to haul, its pick left lying.
+- **Consequence:** `scenes::chest::a_dwarf_puts_a_spare_pick_away_and_keeps_the_one_it_digs_with`
+  (A/B: the spare as keepsake; the pick stowed).
+
+### D-383 (not taken) A dwarf wants company as much as it is lonely
+
+- **Date:** 2026-12-14
+- **Decision:** Not taken: the urge for company stays loneliness
+  squared.
+- **Why:** Loneliness past the `hard` setting is a hardship from four
+  tenths lonely (D-92), while the squared urge beats mining only near
+  none of a dwarf's company left: in iteration 136's run Brakk mined
+  alone at a third of its company, its mood down to 47. A linear urge
+  (`lonely_empty * social_urge / 1000`) was tried: the dwarves talked
+  more and dug less, 278 tiles to the 412 before, the deepest level 5,
+  and two, Helvi and Masa, shut in together on the fifth level, talked
+  on and starved by the 99,000th tick. Two variants of D-378 played
+  whole were worse too: the hold-back off, lowest on average 679 (701);
+  work begun not seen through, 551.
+- **Consequence:** The gap between the hardship and the urge stands; a
+  smaller step, or the hardship's own threshold, is left open.
+
+### D-384 Where a stair comes up or down no layout builds
+
+- **Date:** 2026-12-14
+- **Decision:** A tile straight above or below a stair is, to the
+  architect's layouts, floor walked on and not theirs (D-332, D-353):
+  no wall, door or place of a room is laid there.
+- **Why:** In iteration 137's run Helvi and Masa, on the fifth level,
+  were shut in a room whose walls stood where the two stairs from the
+  fourth came down: "on the way" to eat and to mine for 27,000 ticks,
+  they starved. A layout saw a stair's foot as free floor.
+- **Consequence:** `plan::architect::tests::where_a_stair_comes_up_or_down_no_layout_builds`
+  (A/B: the stair below).
+
+### D-385 A dwarf shut in from water has its way out marked, rock dug and walls taken apart
+
+- **Date:** 2026-12-14
+- **Decision:** Before all else, the plan looks at where each living
+  dwarf stands: one that cannot walk on its level to water or to a
+  stair is shut in, and the plan marks the cheapest way out to the
+  nearest of them, a step on floor one, rock the ticks to dig it, a
+  wall built the work to take it apart: its rock to dig, its walls to
+  take apart (D-335), what is not marked so yet. The dwarves dig and
+  take apart as for any mark, the one shut in first, mining coming first
+  to it (D-150).
+- **Why:** The owner: dwarves walled in, with no food or drink, should
+  dig or take apart what is built to reach what they need, before they
+  die. In iteration 137's run two dwarves walled in on the fifth level
+  starved (D-384 keeps a stair's foot from being walled; a dwarf may
+  still be shut in otherwise).
+- **Consequence:** `plan::architect::tests::a_dwarf_shut_in_from_water_has_its_way_out_marked`;
+  `scenes::room::a_dwarf_walled_in_from_water_breaks_out` (A/B: no way
+  out marked), in a new scene, `shut-in`.
+
+### D-386 A dwarf shut in from water puts down what weighs it, but its pick
+
+- **Date:** 2026-12-14
+- **Decision:** A dwarf shut in on its level from water and the stairs
+  (a sense, `shut_in`) is burdened while it carries what it would put
+  down (D-226): it puts it down, a stack at a time, to last the longer
+  as it breaks out (D-385). Its pick it keeps, put on its belt or in its
+  pack while its hands are busy, as its waterskin, food, coins and keys.
+  What it has taken out to put down counts as carried: before, it stood
+  holding it.
+- **Why:** The owner: dwarves walled in should drop all that weighs them
+  down to last the longer, and keep their pick, to dig the faster.
+- **Consequence:** `scenes::room::a_dwarf_shut_in_from_water_puts_down_what_weighs_it_and_keeps_its_pick`
+  (A/B: the sense in `burdened`; what it holds uncounted).
+
+### D-387 No unwinding with nothing to unwind
+
+- **Date:** 2026-12-14
+- **Decision:** A dwarf passes the time, plays a game or admires only
+  while it is less than wholly unwound (`bored_empty > 0`).
+- **Why:** In the run that scored D-385 and D-386, four friends on the
+  thirteenth level, wholly unwound, played cards on from the 180,000th
+  tick: a game's joy and warmth scored 150 at no boredom, more than the
+  long climb to food up thirteen levels, and three starved by the
+  207,000th. The plan's way out found nothing to open: they had water
+  and the stairs.
+- **Consequence:** `tests::a_dwarf_wholly_unwound_would_play_no_game`
+  (A/B: the game's gate).
+
+### D-388 (not taken) The climb to food or drink weighs the less the emptier a dwarf is
+
+- **Date:** 2026-12-14
+- **Decision:** Not taken: the climb to food or drink weighs whole.
+- **Why:** With D-387, the run still lost two on the thirteenth level,
+  its pool dry: drinking at the pools above scored 32, the climb nearly
+  all the thirst there was, and they talked on (rule 7, -4, held by its
+  inertia) until they died. Weighing the climb at half wholly empty
+  (`climb * (2000 - thirst_empty) / 2000`, and for hunger) lost all
+  seven by the 72,000th tick: four on the first level chose a well on
+  their level they could not walk to, "drinking (on the way)" to rock at
+  (16, 13), for 5,000 ticks, and died of thirst. Two faults to mend
+  first: a well offered as reachable that is not, and a dwarf that
+  dies holding to talk when it could drink.
+- **Consequence:** None.
+
+### D-389 (not taken) What a dwarf is doing counts more only while it is worth anything
+
+- **Date:** 2026-12-14
+- **Decision:** Not taken: `inertia` counts whatever the score.
+- **Why:** Two died talking on at no water, the talk at -4 held by its
+  inertia over a drink at 32. Added only while a choice scored above
+  nothing, the run fared far worse: mean mood 491, lowest on average
+  -57, two dead (`r142`).
+- **Consequence:** None.
+
+### D-390 The colony's tuning is data: no setting has a default in code
+
+- **Date:** 2026-12-14
+- **Decision:** Every weight, rate, threshold and odds a colony system
+  reads comes from the composition: a composition's `settings` files,
+  given to every system, `data/tuning.ron` for the colony, and each
+  system's own settings over them. Code reads a setting with
+  `tuning::tuned`, which has no default: a setting the composition does
+  not give stops the system that reads it, with `UNTUNED` (2). The
+  constants that were defaults are gone; what was written twice (`hard`,
+  `thirst`, `width` in three systems) is written once. Unit tests read
+  the same files (`tuning::given`). Identifiers (tasks, marks, tiles),
+  units (hundredths, thousandths, kilograms) and sentinels stay named
+  constants. The viewer's `set KEY VALUE` changes a setting on a colony
+  at play, in the composition or the tuning, without a rebuild.
+- **Why:** The owner: no magic numbers in code; every constant and
+  weight injected and configurable, so that tweaks are tried without
+  recompiling, many side by side.
+- **Consequence:** `settings_files_are_given_to_every_system_under_its_own_config`
+  (composition); `tuning::given::tests`. Behaviour unchanged: the same
+  colony, score for score, from three snapshots and from tick 0. Values
+  the code used as defaults that the composition never gave are written
+  in it now: the plan's economy, the roles', the grove's growth, `feel`'s
+  `beauty`, `tasks`' eagerness and the trader's `glut` and `purse`.
+  The plan's look is two settings, `look_every` for the ladder and
+  `look_slowly` for the weighing architect. Helpers deep in a system
+  take what they weigh by as arguments (`rock_of`'s patches, `crowded`'s
+  spacing, `learned`'s memory, `Places::fields`' climb, which it keeps
+  its fields by too, the plan's `Economy`, `prices::Valuing`, `Worn`'s
+  thresholds, `arrive::Standing`). The weights written inline in
+  formulas are settings too: thresholds in hundredths (`ripe_at`,
+  `fit_to_mine`, `worn_at`, `weak_below`) and counts (`fell_at_once`,
+  `loads_weighed`). The minds' rules read their weights by name, each a
+  setting in the vocabulary and the tuning (`liked_food_share`,
+  `snack_parts`, `mood_sway`), written as `fed * snack_parts < fed_most`
+  where it was `fed * 4 < fed_most` so that each rule compiles to as many
+  operations as before: the minds' operations are entities, and one
+  more would move every later slot and with it the slot-keyed random
+  draws. `tasks` fills its minds' settings by their vocabulary names.
+  What numbers stay: identifiers (tasks, marks, tiles, body parts, the
+  stages of a tree), units and scales (hundredths, thousandths, a
+  kilogram, a mood's bounds), sentinels, random streams' salts, the
+  places of words in a component, halves that find a middle, and how
+  work is shared among cores. `cargo xtask check-numbers`, a step of
+  `check`, keeps it so: a constant of a whole number written out in the
+  colony's code, outside its tests, says why it is no setting on a line
+  `/// Not tuning: …`, and a mind's expression writes out only 0, 1,
+  1000 and 1000000.
+
+### D-391 The full check runs coverage beside the rest; a quick check between
+
+- **Date:** 2026-12-14
+- **Decision:** `xtask check` runs coverage, which builds in its own
+  target folder, beside clippy, the slow tests and the web build, and
+  says how each step went and how long it took (`[check] PASS clippy
+  (1s)`). `xtask check --quick` runs all but coverage, the slow tests
+  and the web build. The test playing every recipe (D-376) is a slow
+  test, run in the check's slow step and recorded by `xtask pages`, out
+  of the everyday tests and coverage; the wiki finds a scene test past
+  its other attributes.
+- **Why:** The owner: the check took some fifteen minutes; iterations
+  need to be fast.
+- **Consequence:** The full check takes about eight and a half minutes
+  (509 seconds), the quick one about two (126). A test for what only
+  the recipes' test covered, an owned making on the stockpile
+  (`scenes::recipes::a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`),
+  which watches every tick of 300 beside a control not owned (A/B: owned
+  things taken off the stockpile, it is hauled in).
+
+### D-392 A store's food is paid for from the account, as it is charged to it
+
+- **Date:** 2026-12-14
+- **Decision:** A dwarf eats or drinks from a workshop's store, or a
+  supply's, when the coins it carries and what its account holds in its
+  favour together pay the price: `coins + credit >= price`, the new sense
+  `credit` the account's balance when above none. The food is charged to
+  the account as before (D-318); a dwarf in debt pays only with coins in
+  hand, and the account is never run into debt by eating. A well's water
+  still asks for coins in hand: its price goes into the well's box.
+- **Why:** In `r140` two dwarves on the thirteenth level starved beside a
+  supply's dish: their wages stood to their credit (Bjarki 4, Brakk 2),
+  but the treasurer, who carries wages as coins, seldom climbed down to
+  pay them, and "eat from a store" asked for coins in hand, so the dish
+  was never weighed. The owner's rule is that food is charged to the
+  account and that a dwarf who cannot pay goes to nature or steals; one
+  whose account holds the price can pay.
+- **Consequence:** `scenes::needs::a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins`,
+  case D (no coins, the account at 5: it eats; A/B: with coins only, it
+  leaves the roast).
+
+### D-393 A dwarf works with a pick that lasts before one worn out
+
+- **Date:** 2026-12-15
+- **Decision:** Of the picks a dwarf has, it counts as its own first one
+  not known gone, then one not worn out (worn past `spent_at`, D-142),
+  then the fastest, then the one it works with already. Before, a worn
+  out pick ranked by its speed like any other, and `best`, which counts a
+  worn out pick for none (D-381), made the dwarf pickless though it
+  carried others.
+- **Why:** In `n1` Masa, his own pick worn to 651 of 700, carried five
+  stone-picks and counted none: he valued every pick for the whole of its
+  speed, bought each one offered and bid for more, while Helvi, a weaver
+  with truly none, found none for sale and took Ragna's again and again.
+  Thefts rose from 28 to 62 between the 135,000th tick and the 171,000th.
+- **Consequence:** `scenes::leisure::a_dwarf_works_with_a_pick_that_lasts_before_one_worn_out`
+  (A/B: ranked by speed alone, it counts none and asks for what makes a
+  pick). From the 135,000th tick of `n1`: 48 thefts at two hours, not 65.
+
+### D-394 A thief convicted gives the thing back and pays the fine
+
+- **Date:** 2026-12-15
+- **Decision:** The judge's ruling on a theft (D-170) changes: the thief
+  pays the colony the fine, its voted share of the thing's worth, and
+  gives the thing back. The thing stays its owner's; the thief sets it
+  down where it stands, by the habit "giving back", which holds while
+  the sense `giving_back` does: a thing it carries that a tried crime
+  names. The crime, tried, is kept with `seen` none until the thing is out
+  of the thief's hands and pack, or gone. A thief weighs a theft by its
+  gain as likely as it is not to be caught, against the fine as likely as
+  it is: one sure to be seen is never worth it.
+- **Why:** The owner chose it (2026-12-15). A conviction had been a sale:
+  the thief paid the victim the thing's worth in the colony's books and
+  kept it, so a thing worth more to a dwarf than its worth was cheaper to
+  steal than to buy, seen or not. On seed 3 (`p3`) the one iron-plane, a
+  coin's worth, worth two to eight to the six trades that work at the
+  carpenter's bench, was stolen 21 times in 1,500 ticks, each its owner's
+  thief in turn. The owner's word: the risk of punishment should deter.
+- **Consequence:** `scenes::theft::the_judge_tries_a_thief_seen_who_gives_the_thing_back_and_pays_the_fine`
+  (A/B: without the habit, the goblet stays in the thief's pack and the
+  crime is never done with). The thing is set down where the thief stands,
+  not carried to its owner, who takes it up as any of its own lying loose.
+
+### D-395 Rock not yet seen is worth the ore the rock found so far held
+
+- **Date:** 2026-12-15
+- **Decision:** The architect learns what the earth holds from all the
+  rock it knows of: the ore and rock it sees now, on every level, and what
+  it has mined, its `Colony`'s `mined`, and of that the ore, `gold`, which
+  `dig` now counts. Rock not yet seen is worth as much ore as that rock
+  held: the tiles beside a corridor into the unknown (D-368), and a level
+  never seen, at its cave's width and height less the edge. Before, unseen
+  rock was worth as much ore as the rock seen on its own level held, and a
+  way to a level never seen only the ore known there: none.
+- **Why:** Mining stopped in the second half of most runs: on every run of
+  seed 3 from the 117,000th tick, `q2` from 99,000, `p1` from 108,000. At
+  `q3`'s 135,000th tick the architect's only options were stone not worth
+  its digging and a stair; with the known ore dug out, rock unseen beside
+  it and the levels below were worth nothing, so it marked nothing, and
+  nobody mined for the rest of the run.
+- **Consequence:** `plan::architect::tests::a_level_never_seen_is_worth_the_ore_the_rock_found_so_far_held`
+  (A/B: worth only the ore known there, it is never opened). Snapshots
+  saved before count no ore dug.
+- **Not taken:** offering a level below while any of it is unseen, not
+  only one never seen, worth its unseen tiles. Mining went on deeper on
+  every seed (`s2` from the 135,000th tick: 295 tiles to 381, level 11
+  to 28), but the dwarves who went down grew miserable, and on seed 1 one
+  died of thirst on the sixteenth level, talking (-4) rather than climbing
+  to water (-63): a need, at most a thousand, cannot outweigh sixteen
+  levels' climb. Deep work wants that fixed first. Tried again on D-397
+  and D-399 (`g1`): on seed 1 a dwarf died on the sixteenth level by the
+  108,000th tick again. Undone again.
+
+### D-396 A dish of the hearth worth more than what it is cooked of (not taken)
+
+- **Date:** 2026-12-15
+- **Decision:** Not taken: the hearth's simple dishes cooked of one raw
+  thing (a roast, roasted roots, a toasted puffball) worth two coins, a
+  coin more than what each is cooked of, so that a hearth adds what it
+  would cook of what lies unused (D-361) and is wanted where no dwarf
+  asks for a roast.
+- **Why:** Every food is worth a coin, so a hearth adds nothing of the
+  colony's stock, and is built only where a dwarf's want names a roast;
+  on seed 1 none ever did, no hearth was built, nothing was cooked, and
+  the dwarves lived on wild mushrooms, eaten raw, few deep down.
+- **Consequence:** Tried on three seeds (`u1` to `u3`): seed 1 built its
+  hearth by the 18,000th tick and stocked 291 dishes in its supplies (5
+  before), and mined deeper; but the mood over the run fell on seeds 1
+  and 2 (828 and 682, from 899 and 831), the dishes costing twice as much
+  at wages of a coin or two a term, and on seed 3 three dwarves died
+  walled in a room whose door opened onto rock. Undone. A hearth wanted
+  without dearer food is still wanted.
+
+### D-397 A place on the surface is a climb away only for one who can climb
+
+- **Date:** 2026-12-15
+- **Decision:** A dwarf below weighs a place on the surface, water, food
+  or a puddle there, or food it remembers there, as a climb away only
+  while the stairs are reached from where it stands: its region joined to
+  them (D-150). Walled in below, what is above is no place to go, and it
+  weighs what is left: the way out, dug.
+- **Why:** At `u3`'s 54,000th tick three dwarves, two with picks, were
+  walled in a room on the first level whose door opened onto rock the
+  plan marked as the way out (D-385); they set out again and again for
+  water and mushrooms on the surface, weighed at their thirst, over
+  digging at their drive to work, and died there. From that tick with
+  this, Masa digs at the door; but they were too far gone to live.
+- **Consequence:** `scenes::work::a_dwarf_walled_in_below_sets_out_for_no_water_above`
+  (A/B: any place on the surface a climb away, it sets out to drink).
+  `a_miner_deep_below_climbs_to_a_mushroom_on_the_surface_only_hungry`
+  put its miner in a pocket with no way up; it stands at the foot of
+  stairs now. Whole runs on three seeds are as before, line for line: no
+  dwarf in them is walled in.
+
+### D-398 A workshop that cooks worth cooked food's mood (not taken)
+
+- **Date:** 2026-12-15
+- **Decision:** Not taken: a workshop the colony lacks that cooks wanted,
+  besides what its dwarves ask for or its stock, for the mood cooked food
+  lifts every dwarf by over raw (`cooked_mood`), as a well is worth clean
+  water's (D-322), so that a hearth is built where no dwarf's want names a
+  roast.
+- **Why:** On seed 1 no hearth is ever built (D-396, not taken, has why).
+- **Consequence:** Tried in three rounds on three seeds: for every
+  workshop that makes food of food (`w1` to `w3`), the colony built its
+  kitchen, still and millstone too, and the mood fell on two seeds;
+  only while none cooks, flour of barley counted as cooking and seed 1
+  built none (`x1` to `x3`); only while none has a recipe of the cook's
+  (`y1` to `y3`), seed 1 built its hearth and stocked 327 dishes, every
+  seed mined deeper, and the mood over the run fell on all three (706,
+  703 and 845, from 899, 831 and 891). Cooking and digging deeper went
+  together with gloomier dwarves; why is the question first. Tried again
+  on D-399 (`h1` to `h3`): the mood fell on all three again (875, 805 and
+  835, from 932, 846 and 896), on seeds 2 and 3 too, which build a hearth
+  early anyway: the hearth wanted from the first tick put off what the
+  colony built first.
+
+### D-399 Bad water harms only one who drinks it
+
+- **Date:** 2026-12-15
+- **Decision:** At a pool as nature has it, uncleaned, a dwarf's mood
+  falls by `drinking_wild` a tick, and its stomach is upset now and then,
+  only while it drinks: while its body has room for water. Full, it takes
+  none, and none harms it.
+- **Why:** At `y2`'s 135,000th tick Torgun, fed and watered, a hundred in
+  a hundred, lonely, with nothing better to do, chose to drink (-84, the
+  best of what he could) at a natural pool on the thirteenth level, and
+  stood there at -1000, his mood falling by the tick for water he could
+  not drink. The colony's mood fell to 280 on the average. Deep levels
+  have only nature's pools, so the more the colony dug, the more of its
+  idle stood so.
+- **Consequence:** `scenes::needs::a_dwarf_full_of_water_at_a_pool_as_nature_has_it_takes_no_harm_of_it`
+  (A/B: harmed full). From `y2`'s 108,000th tick to the 162,000th, the
+  mood on the average about 695, not 532, the lowest about -90, not -400.
+
+### D-400 A dwarf drinks only thirsty (not taken)
+
+- **Date:** 2026-12-15
+- **Decision:** Not taken: the rule "drink" held only while the dwarf
+  thirsts at all (`thirst > 0`), so that full it is not offered drinking.
+- **Why:** Full, drinking still scored, less than nothing, and was taken
+  when nothing scored more: `y2`'s Torgun walked to a pool to stand there
+  full (D-399 took the harm away, not the errand).
+- **Consequence:** On three seeds (`k1` to `k3`) thefts fell (2, 2 and 1,
+  from 4, 13 and 12), but the mood over the run fell on two (858 and 828,
+  from 932 and 846) and held on the third: what the idle took instead was
+  no better, and a rule's new operation moves every later slot, so the
+  runs part from the start. Undone; an idle with nothing to do wants a
+  rest of its own.
+
+### D-401 Needs run down at a third of the pace
+
+- **Date:** 2026-12-15
+- **Decision:** A dwarf's needs run down at a third of the pace they did:
+  a body sweats, burns its upkeep and the work it does every third time
+  its kind says (`water`'s `sweat_slow`, `energy`'s `burn_slow`), tires
+  every third tick (`rest`'s `wear_every`), is worn down by work every
+  third tick (`unwind`'s `toil_every`), and grows lonely every twelfth
+  (`talk`'s `lonely_every`, four before). Each a setting, the first four
+  new, at 1 for the old pace; what fills a need, a meal, a draught, sleep,
+  a pastime, talk, as it was, so that a dwarf goes three times as long
+  between its needs, and takes as long to meet them.
+- **Why:** The owner (2026-12-15): dwarves tire and run out of food and
+  drink too fast, with time to mine a block or two before they run off to
+  eat, drink or sleep; the colony was hurried. A body's water lasted
+  2,400 ticks, under three minutes of play. Of half and a third the pace,
+  tried side by side, the owner chose a third.
+- **Consequence:** Tallied from `z1`'s 54,000th tick, 60 looks at each
+  dwarf: sleeping, eating and drinking 33 looks of 360 (98 before, 50 at
+  half the pace), work 271 (178, 234). On three seeds, whole runs
+  (`p3s1` to `p3s3`): no deaths, 437, 395 and 447 tiles mined (337, 363
+  and 428 before); the mood over the run 791, 922 and 817 (932, 846 and
+  896), seed 1 digging to the 31st level. Scene tests that counted what a
+  dwarf did in a time do more in it: `a_lazy_dwarf_goes_to_bed_sooner`
+  waits 360 ticks to be as tired as 120 made it; the mason dresses 18
+  blocks, not 15, and hauls stones later; the jeweller cuts three gems.
+  No scene reached the plan's look after a payday any more:
+  `scenes::plan::wages_paid_bound_the_work_the_architect_marks` covers the
+  wages bounding its budget (D-354; A/B: wages ignored, it marks freely).
+
+### D-402 A scene played back tells what it shows
+
+- **Date:** 2026-12-15
+- **Decision:** The web app, playing back a scene test (D-316), tells
+  what is happening:
+  - at the top, the test's title, as the wiki names it, and its comment,
+    what it shows, with the keys to pause, step and change pace by;
+  - the Dwarves board opened, and the view framed round the dwarves, six
+    tiles beyond them, on their level;
+  - at the foot, a log: each dwarf's line on the Dwarves board, its task
+    and mood, as it changes, at its time of play;
+  - when it stops where the test did (D-378), a card: this is the moment
+    the test checks, with its comment again, to watch again, to look
+    around, or to go back to all the scenes.
+  The wiki writes each test's title and comment to `scene-notes.ron`,
+  which the app fetches beside it; without it, the test's name. The
+  shell's view reads a board's lines (`View::board_lines`) and frames a
+  set of entities (`View::frame_on`).
+- **Why:** The owner (2026-12-15): it is hard to see what is happening in
+  the scenes watched from the wiki. A play was the whole cave, with
+  nothing saying what to look at, who does what, or when it is over.
+- **Consequence:** `wiki::tests::each_scene_tests_title_and_comment_are_written_for_the_web_app`;
+  `shell::a_played_back_scene_reads_its_dwarves_board_and_frames_them`.
+  Next: a test naming the things to watch, ringed and named in the play;
+  each dwarf's task over it; a tap on a thing for what it is.
+
 ## Open questions
 
 - **The license** (D-33).

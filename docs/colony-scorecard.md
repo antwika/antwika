@@ -4568,3 +4568,620 @@ toward a thing asked for kept for it, and work begun seen through.
 2. Caves: the plan knows none; exploring weighs only ore (D-368).
 3. Thefts: the idle steal.
 
+### Iteration 132: a dwarf of any trade with no pick asks for one first
+
+Iteration 131's worst, Brakk at -339, was a carpenter whose stone picks
+wore through deep below: it missed its pick every tick (D-262) and,
+not a miner, asked for playing cards first. Any pickless dwarf now asks
+for a pick first (D-379). The makings hold-back (D-378) was suspected
+first and ruled out by playing on from `r131/t108000.snap` with picks
+spared from it: the same run.
+
+- **Score at two hours:** 8 alive, 0 dead; 464 tiles, deepest level 9
+  (507, 22); 22 workshops (20); 7 rooms, 7 homes; 33 thefts (21).
+- **Over the run:** mean mood 879, lowest on average 639, worst 330 at
+  the 198,000th tick (865, 623, -339; iteration 130: 957, 847, 456).
+- **Run:** `r132` (687 seconds). **Check:** passed.
+
+**Next:**
+
+1. The lowest mood on average, 639 against iteration 130's 847: find
+   which dwarf and what holds it low in `r132`.
+2. Thefts up to 33 (21).
+3. Caves: the plan knows none; exploring weighs only ore (D-368).
+
+### Iteration 133: what the rock leaves counts as had
+
+Iteration 132's worst, Brakk at 330, asked for a copper pick no one
+made: a stone pick was out of reach, as the plain stone was all squared
+into blocks and stone counted only once dug. The steps to a thing count
+the rock's yield as had (D-380).
+
+- **Score at two hours:** 8 alive, 0 dead; 486 tiles, deepest level 19
+  (464, 9); 19 workshops (22); 8 rooms, 8 homes (7, 7); 50 thefts (33).
+- **Over the run:** mean mood 852, lowest on average 580, worst -639 at
+  the 153,000th tick (879, 639, 330): Torgun, its pick held by another,
+  searching for it below (iteration 134).
+- **Run:** `r133` (729 seconds). **Check:** passed.
+
+### Iteration 134: a pick gone from where its owner saw it counts for none
+
+Iteration 133's worst, Torgun at -639, searched below for a pick another
+held on the surface, counting it all the while, and asked for a chisel.
+A pick gone counts for none (D-381): it asks for another.
+
+- **Score at two hours:** 8 alive, 0 dead; 508 tiles, deepest level 20
+  (486, 19); 22 workshops (19); 6 rooms, 6 homes (8, 8); 55 thefts (50).
+- **Over the run:** mean mood 898, lowest on average 688, worst 328 at
+  the 99,000th tick (852, 580, -639).
+- **Run:** `r134` (781 seconds). **Check:** passed.
+
+**Next:**
+
+1. Thefts: 55, from 22 in iteration 130; picks among the things taken?
+2. The lowest mood on average, 688 against iteration 130's 847.
+3. Caves: the plan knows none; exploring weighs only ore (D-368).
+
+### Iteration 135: thefts, looked into (no change)
+
+Thefts rose over iterations 131 to 134, 21 to 55, most between the
+117,000th and the 153,000th tick of `r134`. What is taken is mostly
+stone picks: owners hold two or three each (Odelia, Masa, Brakk), the
+spares lying loose by the mines (33,5; 34,5; 33,7 on the surface), and
+a dwarf with no pick, now asking for one first (D-379, D-381), takes
+one. The thief's bar is low: a stone pick is worth one coin and the
+colony voted the fine to 0. A spare is never put away (what digs is no
+keepsake, D-167), and one a dwarf lost track of stays lying once it has
+another. What should become of a spare pick, put away, lent or sold, is
+the owner's to say.
+
+**Next:**
+
+1. Spare picks: the owner's choice on putting them away, lending or
+   selling; then thefts should fall.
+2. The lowest mood on average, 688 against iteration 130's 847.
+3. Caves: the plan knows none; exploring weighs only ore (D-368).
+
+### Iteration 136: a spare pick put away, the pick in hand stowed
+
+The owner chose that a spare pick be put away (D-382). Storing a spare
+of two hands, a dwarf had set its own pick down, mining took it up,
+storing set it down again, and it left it lying: that, and spares never
+put away, left the picks by the mines that were taken.
+
+- **Score at two hours:** 8 alive, 0 dead; 412 tiles, deepest level 20
+  (508, 20); 21 workshops (22); 7 rooms, 7 homes (6, 6); 41 thefts (55).
+- **Over the run:** mean mood 910, lowest on average 701, worst 47 at
+  the 18,000th tick (898, 688, 328).
+- **Run:** `r136` (719 seconds). **Check:** passed after a unit test of
+  two passages widened, which a scene had reached by chance before.
+
+**Next:**
+
+1. The worst, 47 at the 18,000th tick of `r136`: early, before any pick
+   wore through; look at `t27000.snap` back from the 9,000th.
+2. The lowest mood on average, 701 against iteration 130's 847.
+3. Thefts, 41: what is taken now that spares are put away.
+4. Caves: the plan knows none; exploring weighs only ore (D-368).
+
+### Iteration 137: loneliness, an urge tried and undone
+
+Iteration 136's worst, Brakk at 47 by the 18,000th tick, mined alone at
+a third of its company: lonely past the `hard` setting, a hardship a
+tick, while the urge for company, loneliness squared, beat mining only
+near none left. A linear urge (D-383, not taken) played worse: 278
+tiles, two dead, Helvi and Masa shut in on the fifth level from the
+72,000th tick, starved by the 99,000th (`r137`). Two D-378 variants,
+played whole, were worse than iteration 136 too (`ab-begun`,
+`ab-hold`). No change.
+
+**Next:**
+
+1. Dwarves shut in: Helvi and Masa on `r137`'s fifth level, "on the
+   way" to eat and mine for 27,000 ticks, never arriving.
+2. Loneliness: the hardship from four tenths lonely against an urge
+   that acts near none; a smaller step than linear.
+3. Thefts, 41; caves.
+
+### Iteration 138: no layout builds where a stair comes up or down
+
+`r137`'s two dead were shut in by a room's walls laid on the feet of
+the stairs down to the fifth level: a layout saw a stair's foot as free
+floor. It is kept open, no layout's (D-384).
+
+- **Score at two hours:** 8 alive, 0 dead; 406 tiles, deepest level 11
+  (412, 20); 23 workshops (21); 8 rooms, 8 homes (7, 7); 29 thefts (41).
+- **Over the run:** mean mood 919, lowest on average 736, worst 47 at
+  the 18,000th tick (iteration 136: 910, 701, 47).
+- **Run:** `r138`. **Check:** passed.
+
+### Iterations 139 to 141: walled in, a way out; idle play; a climb undone
+
+The owner asked that dwarves walled in from food and drink break out,
+dig or take apart what is built, and drop what weighs them, keeping
+their pick. The plan marks a shut-in dwarf's way out to water or the
+stairs (D-385); shut in, a dwarf puts down what weighs it, but its pick
+(D-386). Scored with them (`r139`): four dead, three of four friends on
+the thirteenth level who, wholly unwound, played cards on until they
+starved; no unwinding with nothing to unwind (D-387). Scored (`r140`):
+mean mood 877, lowest on average 548, two dead on the thirteenth level,
+its pool dry, talking on rather than climb to drink. Weighing the climb
+less (D-388, not taken) killed all seven (`r141`): a well on the first
+level offered as reachable that was not.
+
+### Iterations 142 and 143: inertia tried and undone; which change kills
+
+Holding inertia to choices worth anything (D-389, not taken) fared far
+worse (`r142`: mean mood 491, two dead). Then three whole runs side by
+side, each without one of D-385 to D-387 (`v-385`, `v-386`, `v-387`):
+without the way out or the shut-in sense, the run is `r140` line for
+line (neither fires in it); without D-387, four dead, as `r139`. The
+deaths are not those changes': `r138`'s none was its course, which the
+pick put on the belt (D-386) turned. Underneath, a risk any course may
+meet: dwarves gathered deep, their level's water dried up, a climb to
+water and food outweighing the thirst, inertia holding them to talk.
+
+- **Score (`r140`, the code as it stands):** 6 alive, 2 dead; mean mood
+  877, lowest on average 548 (`r138`: 919, 736, none dead).
+- **Check:** passed.
+
+**Next:**
+
+1. Deep and dry: a dwarf whose level's water is gone, food and water a
+   long climb up, holds to talk and dies. The supplies (D-235) for those
+   below, or a need past bearing outweighing a climb, without the well
+   fault below.
+2. A well offered as reachable that is not: four on the first level of
+   `r141` walked for 5,000 ticks to a well at (16, 13) in rock.
+3. Faster iterations (the owner, 2026-12-14).
+4. Dorna, treasurer, on the way to pay wages for 2,700 ticks of 9,000,
+   asleep on the floor between (`r138` from the 108,000th tick).
+
+
+### Iteration 144: a store's food paid from the account
+
+Deep and dry was neither: in `r140` the dwarves who died on the
+thirteenth level had water at hand and a supply's dish on their level.
+Their wages stood to their credit (Bjarki 4, Brakk 2) as coins the
+treasurer seldom carried down, and "eat from a store" asked for coins
+in hand, so the dish was never weighed; Bjarki starved spent beside it
+at (8, 12). Now a store's food, charged to the account anyway (D-318),
+is paid from the account's credit too (D-392).
+
+```
+[1 brief]  PASS  focus: deep and dry (r140: 2 dead on L13)
+[2 cause]  PASS  t196000: Bjarki fed 2%, coins 0 / account +4; the store's dish never offered
+[3 sweep]  SKIP  a change to the minds: snapshots carry the old minds; whole runs instead
+[5 tests]  PASS  game-colony; needs 27; the roast test's case D (no coins, credit 5), AB OK
+[check --quick] PASS (149 s)
+[6 seeds]  PASS  0/0/0 dead (base 2/0/0); mean 832/886/867 (877/734/876); lowest 501/651/619 (548/207/576)
+[7 check]  PASS  cargo xtask check (9 min 27 s)
+[8 record] D-392, scorecard 144, briefing
+```
+
+- **Runs:** `n1`, `n2`, `n3` (seeds 1 to 3), baselines `r140`, `b2`,
+  `b3`, in the scratchpad.
+
+**Next:**
+
+1. Thefts: seed 1's rose from 26 to 65 with the colony living longer and
+   deeper; the idle steal (iteration 126).
+2. A well offered as reachable that is not (`r141`, a well at (16, 13)
+   in rock).
+3. The treasurer carries wages as coins: those deep get theirs seldom
+   (Dorna on the way to pay for 2,700 ticks of 9,000).
+4. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 145: a pick that lasts before one worn out
+
+Seed 1's thefts (`n1`: 65) were stone-picks: Masa, his own pick worn to
+651 of 700, carried five more and counted none, as the worn one ranked
+first by its speed and `best` counts a worn out pick for none (D-381).
+So he bought every pick and bid for more, and Helvi, a weaver with truly
+none, took Ragna's again and again. A pick that lasts now ranks before
+one worn out (D-393).
+
+```
+[1 brief]  PASS  focus: thefts, seed 1's 26 → 65
+[2 cause]  PASS  t159000: Masa holds 6 stone-picks, best 0 (his worn one ranked first); Helvi steals
+[3 sweep]  PASS  from 135,000: thefts 31 → 42 by 171,000 (base 31 → 62)
+[4 longer] PASS  to 216,000: 48 thefts (base 65), 0 dead
+[5 tests]  PASS  leisure's new test, AB OK; game-colony; check --quick (148 s)
+[6 seeds]  PASS  0/0/0 dead; thefts 15/19/71 (base 65/37/44); mean 859/798/861 (832/886/867)
+[7 check]  PASS  cargo xtask check (9 min 31 s)
+[8 record] D-393, scorecard 145, briefing
+```
+
+- **Runs:** `p1`, `p2`, `p3` (seeds 1 to 3), baselines `n1`, `n2`, `n3`.
+
+**Next:**
+
+1. An iron-plane passed round by theft: on seed 3 (`p3`, from the
+   192,000th tick) the one plane, in Dorna's chest, is taken by miners
+   and an architect who want it for a coin or two, 21 thefts in 1,500
+   ticks.
+2. A well offered as reachable that is not (`r141`).
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+4. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 146: a thief gives the thing back
+
+Seed 3's thefts (`p3`: 71) were one iron-plane passed round: a
+conviction sold the stolen thing to the thief at its worth, a coin, and
+the plane was worth two to eight to the six trades at the carpenter's
+bench, so each stole it from the last. The owner chose (2026-12-15) that
+a thief convicted gives the thing back and pays the fine (D-394); it
+weighs a theft by its gain if not caught against the fine if caught.
+
+```
+[1 brief]  PASS  focus: an iron-plane stolen 21 times in 1,500 ticks (p3)
+[2 cause]  PASS  a conviction is a sale at the market worth: cheaper to steal than to buy
+[3 sweep]  SKIP  a change to the minds; whole runs instead
+[5 tests]  PASS  theft 10, the justice test rewritten, AB OK; check --quick (146 s)
+[6 seeds]  PASS  0/0/0 dead; thefts 5/8/1 (base 15/19/71); mean 883/885/859 (859/798/861); lowest 557/619/604 (555/453/595)
+[7 check]  PASS  cargo xtask check (9 min 5 s)
+[8 record] D-394, scorecard 146, briefing
+```
+
+- **Runs:** `q1`, `q2`, `q3`, baselines `p1`, `p2`, `p3`.
+
+**Next:**
+
+1. Mining stops in the second half of most runs (all of seed 3's runs at
+   the 117,000th tick, `q2` at 99,000, `p1` at 108,000): the plan marks
+   no rock.
+2. A well offered as reachable that is not (`r141`): not seen in the nine
+   runs since; `r141`'s world, an undone variant, dies of dry pools.
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+4. A thing given back is set down where the thief stands, not carried to
+   its owner.
+5. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 147: rock not yet seen worth the ore found so far
+
+Mining stopped in the second half of most runs. At `q3`'s 135,000th tick
+the architect's options were stone not worth its digging and a stair:
+with the known ore dug out, rock unseen and the levels below were worth
+nothing, as it reckoned what unseen rock held by the ore it still saw on
+its level. Now `dig` counts the ore tiles dug (`Colony.gold`), and the
+architect reckons by all the rock it has found, mined or seen (D-395).
+Offering a level only glimpsed, the second half, kept the colony digging
+deeper, but a dwarf died of thirst on the sixteenth level, talking rather
+than climbing: undone, not taken.
+
+```
+[1 brief]  PASS  focus: mining stops (q3 from 117,000; well-in-rock not seen in 9 runs)
+[2 cause]  PASS  q3 t135000: options stone 52 < 180, stair 50 < 334; unseen rock worth 0
+[3 sweep]  SKIP  ore counted dug starts at 0 in old snapshots
+[5 tests]  PASS  new unit test, AB OK; game-colony 371; plan scenes 21; check --quick
+[6 seeds]  PASS  part 1: 0/0/0 dead; mean 899/831/891 (883/885/859); seed 3 mines on (480, level 20)
+[6 seeds]  FAIL  part 2 (a level glimpsed): t1 a death of thirst on level 16; undone
+[7 check]  PASS  cargo xtask check (9 min 4 s)
+[8 record] D-395 (and its half not taken), scorecard 147, briefing
+```
+
+- **Runs:** `s1`, `s2`, `s3` (the code as it stands), `t1` to `t3` (the
+  undone half), baselines `q1`, `q2`, `q3`.
+
+**Next:**
+
+1. Deep and dry, again: a dwarf at water 0% on the sixteenth level talks
+   (-4) rather than climb to water (-63), as a need, at most a thousand,
+   cannot outweigh sixteen levels' climb (`t1` from the 162,000th tick).
+   Then offer the levels only glimpsed (D-395, not taken).
+2. Mining still stalls on seeds 1 and 2 (`s1`, `s2`): the level below
+   is glimpsed, so not offered.
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+4. A thing given back is set down where the thief stands.
+5. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 148: why a deep dwarf dies of thirst (no change)
+
+`t1`'s Masa died on the sixteenth level beside a dry pool, her skin full
+(1,125 of 1,200) but her hands failed from hunger, so she could not drink
+from it; her thirst counted the skin, and the nearest wet pool was far up.
+Counting the skin only with a working hand did not save her, and was
+undone: she starved first. Over `t1`'s 135,000th to 157,000th tick the
+colony ate only wild mushrooms (197) and no cooked food, and on every run
+of seed 1 there is no hearth at the 135,000th tick (seed 2 has one).
+
+```
+[1 brief]  PASS  focus: deep and dry (t1, a death on level 16)
+[2 cause]  PASS  she starved first: no food known within reach; the colony cooks nothing
+[3 sweep]  FAIL  the skin counted only with a hand: no change, undone
+```
+
+**Next:**
+
+1. Seed 1 never builds a hearth (`r140`, `n1` to `t1`): nothing is cooked,
+   and those deep starve on what mushrooms there are.
+2. Then offer the levels only glimpsed (D-395, not taken).
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+4. A thing given back is set down where the thief stands.
+5. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 149: a dish worth more than its makings (not taken)
+
+Seed 1 never builds a hearth: every food is worth a coin, so a hearth
+adds nothing of the stock (D-361), and no dwarf of seed 1 names a roast as
+its want; its cook took up other trades by the 18,000th tick. With the
+hearth's simple dishes at two coins (D-396), seed 1 built its hearth and
+stocked 291 dishes, but the mood fell on two seeds and three died on the
+third, walled in: undone.
+
+```
+[1 brief]  PASS  focus: seed 1 never builds a hearth
+[2 cause]  PASS  all food worth a coin: a hearth adds nothing of the stock; no want names a roast
+[5 tests]  PASS  a dish-worth test, AB OK; all scene tests; check --quick (130 s)
+[6 seeds]  FAIL  hearth on seed 1, 291 dishes; mean 828/682 (base 899/831); seed 3: 3 dead walled in; undone
+[7 check]  SKIP  the code is as the last check passed (iteration 147)
+[8 record] D-396 (not taken), scorecard 149
+```
+
+- **Runs:** `u1`, `u2`, `u3` (the undone change); baselines `s1` to `s3`.
+
+**Next:**
+
+1. Three dwarves walled in a room whose door opens onto rock, at
+   water 0%, choosing water they cannot reach (`u3` from the 54,000th
+   tick: a room at (2, 14) on level 1, its door at (4, 14), the rock past
+   it marked to dig by the way out, D-385, and nobody digging it).
+2. A hearth wanted without dearer food: seed 1 cooks nothing.
+3. Deep dwarves starve on mushrooms; then offer the levels only glimpsed
+   (D-395, not taken).
+4. The treasurer carries wages as coins: those deep get theirs seldom.
+5. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 150: three walled in a room (no change)
+
+At `u3`'s 54,000th tick Dorna, Helvi and Masa are walled in a room at
+(2, 14) on level 1 whose door, at (4, 14), opens onto rock the way out
+marks to dig (D-385). Masa and Dorna carry picks, but they choose water and
+food (944 to 960) at places on their level outside the room, (9, 4),
+(12, 27) and (16, 12), as reachable, over digging out at their drive to
+work; they die by the 58,500th tick. Requiring the stairs for places on
+the surface changed nothing, and was undone; a scene of a miner shut in a
+pocket of rock digs out, so the fault is in how this room's places are
+found reachable: regions treat the room as open to the level beyond.
+
+```
+[1 brief]  PASS  focus: three walled in a room whose door opens onto rock (u3)
+[2 cause]  FAIL  they pick places outside the room as reachable; why not found in budget
+[3 sweep]  FAIL  surface places only by the stairs: no change, undone
+```
+
+**Next:**
+
+1. `u3` at the 54,000th tick: why `reachable` finds places outside the
+   walled room, through its door onto rock (the door tile in the room's
+   region with the floor beyond the rock?), and a shut-in dwarf's digging
+   weighed by the need it cannot otherwise meet.
+2. A hearth wanted without dearer food: seed 1 cooks nothing.
+3. Deep dwarves starve on mushrooms; then the levels only glimpsed.
+4. The treasurer carries wages as coins: those deep get theirs seldom.
+5. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 151: walled in, nothing above is a climb away
+
+`u3`'s three walled in a room set out for water and mushrooms on the
+surface, offered as a climb away whatever stood between: a place on the
+surface was, from any level, and food remembered there needed only a
+stair up there to lead to it. Now only for a dwarf whose region the
+stairs reach (D-397). From the 54,000th tick, Masa digs at the door; the
+three were too far gone.
+
+```
+[1 brief]  PASS  focus: why places outside u3's walled room count as reachable
+[2 cause]  PASS  their places are on the surface, a climb away from any level, stairs or not
+[3 sweep]  PASS  from u3 t54000: Masa digs at the door (base: water and food above, never digging)
+[5 tests]  PASS  new walled-below test, AB OK; the deep miner's test given its stairs; game-colony
+[6 seeds]  PASS  identical to s1 to s3 line for line (none walled in)
+[7 check]  PASS  cargo xtask check (9 min 16 s)
+[8 record] D-397, scorecard 151, briefing
+```
+
+- **Runs:** `v1` to `v3`, baselines `s1` to `s3`.
+
+**Next:**
+
+1. A hearth wanted without dearer food: seed 1 cooks nothing.
+2. Deep dwarves starve on mushrooms; then the levels only glimpsed.
+3. A shut-in dwarf's digging weighed by the need it cannot otherwise
+   meet: with nothing else to choose it digs, but slowly as work.
+4. The treasurer carries wages as coins: those deep get theirs seldom.
+5. A test whose A/B is BAD: `a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop`.
+
+### Iteration 152: a test that shows its rule
+
+`a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop` passed
+without the rule it guards (D-378): it looked at the making after 300
+ticks, when its maker holds it to make the thing, owned or not. It now
+watches every tick of the 300 for the making in the workshop's store,
+beside a control not owned, which is hauled in by the 100th tick.
+
+```
+[1 brief]  PASS  focus: the test whose A/B was BAD
+[2 cause]  PASS  not owned, the making is in the store by tick 100 and in a hand by 300
+[5 tests]  PASS  rewritten with a control; AB OK
+[7 check]  PASS  with iteration 151's
+```
+
+**Next:** as iteration 151's, less the last.
+
+### Iteration 153: a workshop that cooks worth cooked food's mood (not taken)
+
+The way to a hearth on seed 1 without dearer food: a workshop that cooks
+valued for the mood cooked food lifts, as a well for clean water's. Three
+rounds: crediting every food workshop built them all and the mood fell;
+only while none cooks, flour counted as cooking and seed 1 built none;
+only while none has a cook's recipe, seed 1 cooked (327 dishes stocked),
+every seed dug deeper, and the mood fell on all three. Undone (D-398).
+
+```
+[1 brief]  PASS  focus: a hearth wanted without dearer food
+[3 sweep]  PASS  cooked_mood=100: seed 1 builds its hearth by 36,000 (0: none)
+[4 longer] PASS  seed 1 from 27,000: 221 dishes, 5 thefts (base 5, 18); mood about even
+[5 tests]  PASS  a hearth scene test, AB OK; all scene tests; check --quick (143 s)
+[6 seeds]  FAIL  round 1 (every food workshop): mean 782/838/788 (base 899/831/891)
+[6 seeds]  FAIL  round 2 (while none cooks): seed 1 built none
+[6 seeds]  FAIL  round 3 (a cook's recipe): mean 706/703/845, lowest 304/161/579; undone
+```
+
+- **Runs:** `w1` to `w3`, `x1` to `x3`, `y1` to `y3`; baselines `v1` to
+  `v3`.
+
+**Next:**
+
+1. Why cooking and digging deeper go with gloomier dwarves: `y2` falls to
+   -1000 at the 135,000th tick, `y1` at 144,000; on the runs that dig
+   deeper (D-395's half, D-396, D-398) the mood falls each time.
+2. A hearth on seed 1 once that is known.
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+
+### Iteration 154: bad water harms only one who drinks it
+
+Why the dwarves grew gloomy as the colony dug deeper: at `y2`'s 135,000th
+tick Torgun, fed and watered full, lonely, with nothing better to do, chose
+to drink at a natural pool on the thirteenth level and stood there at
+-1000, the bad water's cost charged by the tick though he took none. Deep
+levels have only nature's pools. Now the cost falls only on one with room
+to drink (D-399).
+
+```
+[1 brief]  PASS  focus: why the dwarves grow gloomy when the colony digs deeper
+[2 cause]  PASS  y2 t135000: a dwarf full of water "drinking" at a natural pool, -2 a tick
+[3 sweep]  PASS  y2 108,000 to 162,000: mean about 695 (base 532), lowest about -90 (-400)
+[5 tests]  PASS  a full-at-a-pool test, AB OK; all scene tests; check --quick (143 s)
+[6 seeds]  PASS  0/0/0 dead; mean 932/846/896 (base 899/831/891); lowest 750/591/633 (574/573/598)
+[7 check]  PASS  cargo xtask check (9 min 10 s)
+[8 record] D-399, scorecard 154, briefing
+```
+
+- **Runs:** `z1`, `z2`, `z3`; baselines `v1` to `v3`.
+
+**Next:**
+
+1. A dwarf with nothing better to do chooses a task worth less than
+   nothing (drinking full, -84): an idle with nothing to do should rest.
+2. A hearth on seed 1 (D-398, not taken) and the levels glimpsed (D-395,
+   not taken), tried again now that idling deep costs no mood.
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+
+### Iteration 155: a hearth on seed 1 again (not taken)
+
+D-398's last form tried again on D-399 (`h1` to `h3`): seed 1 cooked
+(138 dishes stocked), but the mood fell on all three seeds (875/805/835,
+from 932/846/896), on seeds 2 and 3 too, which build a hearth early
+anyway: wanted from the first tick, the hearth put off what the colony
+built first. Undone.
+
+```
+[1 brief]  PASS  focus: a hearth on seed 1, now idling deep costs no mood
+[6 seeds]  FAIL  mean 875/805/835 (base 932/846/896); undone
+```
+
+**Next:**
+
+1. What a colony builds first and why it matters so to the mood: the
+   hearth wanted early cost every seed.
+2. An idle dwarf choosing a task worth less than nothing (drinking full,
+   -84).
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+
+### Iteration 156: drinking only thirsty (not taken)
+
+Torgun walked to a pool full, drinking offered though worth less than
+nothing. With the rule holding only while thirsty (D-400), thefts fell
+on three seeds (`k1` to `k3`: 2/2/1, from 4/13/12) but the mood fell on two
+(858/828/899, from 932/846/896). Undone.
+
+```
+[1 brief]  PASS  focus: an idle dwarf picks a task worth less than nothing
+[5 tests]  PASS  a unit test of the offer, AB OK (a scene's was BAD: the dwarf had work)
+[6 seeds]  FAIL  mean 858/828/899 (base 932/846/896); undone
+```
+
+**Next:**
+
+1. An idle with nothing to do: a rest of its own, worth nothing, rather
+   than the least bad of its errands.
+2. What a colony builds first and why it matters so to the mood.
+3. The treasurer carries wages as coins: those deep get theirs seldom.
+
+### Iteration 157: sessions take turns regenerating the worlds
+
+Twice this session three runs started side by side each ran `worlds.py`
+at once over the same files, a mind or scene newer than the world, and
+were stopped and started again. `session.sh` now regenerates under a lock
+(`target/worlds.lock`): the first regenerates, the others wait and find
+the worlds fresh. Two sessions started together: one regenerated, both
+answered.
+
+**Next:** as iteration 156's.
+
+### Iteration 158: the levels glimpsed, again (not taken)
+
+D-395's undone half, offering a level only glimpsed, tried again on D-397
+and D-399: on seed 1 (`g1`) Dorna died on the sixteenth level by the
+108,000th tick. Undone again; what kills deep dwarves on seed 1 comes
+first (their food: D-396 and D-398 not taken).
+
+```
+[1 brief]  PASS  focus: the levels glimpsed, now that idling deep costs nothing
+[6 seeds]  FAIL  g1: a death on level 16; undone
+```
+
+**Next:** as iteration 156's.
+
+### Iteration 159: the record brought up to date
+
+The briefing's open problems are this run's Next, with what iterations
+144 to 158 changed and left undone; the tree is as iteration 154's check
+passed, but for `session.sh` and the docs.
+
+```
+[7 check]  PASS  cargo xtask check (9 min 13 s)
+[8 record] briefing, scorecard 159
+```
+
+### Iteration 160: needs at half the pace
+
+The owner: the dwarves tire and hunger too fast, a block or two between
+errands. Each need's drain is a setting now (`sweat_slow`, `burn_slow`,
+`wear_every`, `toil_every`, and `lonely_every` as before), at half the
+old pace (D-401).
+
+```
+[1 brief]  PASS  focus: needs drain too fast (the owner)
+[2 cause]  PASS  water lasts 2,400 ticks, rest 3,000; a point a tick each
+[3 sweep]  PASS  from z1 t54000: needs 50 looks of 360 at 2x (98), 33 at 3x; work 234 / 271 (178)
+[5 tests]  PASS  three scene tests timed to the old pace refitted; all 321 pass
+[6 seeds]  PASS  2x: mean 924/900/891 (932/846/896); 386/410/424 tiles (337/363/428); 1 dead on seed 3
+[7 check]  PASS  cargo xtask check (10 min 7 s)
+[8 record] D-401, scorecard 160, briefing
+```
+
+- **Runs:** `p2s1` to `p2s3` (2x, the default), `p3s1` to `p3s3` (3x);
+  baselines `z1` to `z3`.
+
+**Next:**
+
+1. A poor dwarf whose pool dries: `p2s3`'s Sigrun died of thirst on the
+   second level, her pool dry, no coins for a well (by the owner's rule,
+   no debt for water).
+2. What a colony builds first and why it matters so to the mood.
+3. An idle dwarf takes the least bad of its errands.
+
+### Iteration 161: needs at a third of the pace
+
+The owner chose a third of the pace over half (D-401): `sweat_slow`,
+`burn_slow`, `wear_every`, `toil_every` 3, `lonely_every` 12. Whole runs
+`p3s1` to `p3s3`: no deaths; 437/395/447 tiles (337/363/428 before); the
+mood over the run 791/922/817 (932/846/896), seed 1 digging to level 31.
+
+```
+[5 tests]  PASS  the lazy dwarf waits 360 ticks; a new test of wages bounding the plan (coverage), AB OK
+[7 check]  PASS  cargo xtask check (9 min 17 s)
+```
+
+**Next:** as iteration 160's; and seed 1's mood when it digs so deep.

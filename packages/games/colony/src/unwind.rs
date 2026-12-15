@@ -13,15 +13,11 @@ use super::*;
 /// dwarf has of the pastime it loves best (D-162).
 pub struct Unwind;
 
-/// Defaults of the settings.
-const FAVOURITE: u32 = 200;
-const TOIL: u32 = 1;
-const TALK_JOY: u32 = 2;
-const BEAUTY_JOY: u32 = 2;
-
 /// How a pastime is passed, besides alone, 0: with another beside, or
 /// played to all in earshot (D-143).
+/// Not tuning: a number that names it (D-390).
 pub(crate) const TOGETHER: u32 = 1;
+/// Not tuning: a number that names it (D-390).
 pub(crate) const PLAYED: u32 = 2;
 
 antwika_abi::reads! {
@@ -61,15 +57,19 @@ pub(crate) fn pastime_of(
 impl CpuKernel for Unwind {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = UnwindReads::of(kernel);
-        let knob = |key, default: u32| {
-            u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
-        };
-        let (toil, talk_joy, beauty_joy, favourite) = (
-            knob("toil", TOIL),
-            knob("talk_joy", TALK_JOY),
-            knob("beauty_joy", BEAUTY_JOY),
-            knob("favourite", FAVOURITE),
+        // Every setting from the composition, none in the code (D-390).
+        use crate::tuning::tuned;
+        let (toil, talk_joy, beauty_joy, favourite): (u32, u32, u32, u32) = (
+            tuned(kernel, "toil")?,
+            tuned(kernel, "talk_joy")?,
+            tuned(kernel, "beauty_joy")?,
+            tuned(kernel, "favourite")?,
         );
+        // How far, every way, music is heard (D-92, D-143).
+        let earshot: u32 = tuned(kernel, "earshot")?;
+        // Work wears down `toil` only every `toil_every` ticks (D-401).
+        let toil_every = tuned::<u64>(kernel, "toil_every")?.max(1);
+        let toiling = kernel.tick().is_multiple_of(toil_every);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
@@ -102,7 +102,7 @@ impl CpuKernel for Unwind {
         };
         for &(slot, dwarf, here) in &dwarves {
             if at_work(&dwarf) {
-                losses.insert(slot, toil);
+                losses.insert(slot, if toiling { toil } else { 0 });
                 continue;
             }
             if !dwarf.working {
@@ -150,11 +150,7 @@ impl CpuKernel for Unwind {
                         let heard = pastime.joy.div_ceil(2);
                         for &(other, _, there) in &dwarves {
                             if other != slot
-                                && within(
-                                    here,
-                                    there,
-                                    i32::try_from(crate::EARSHOT).unwrap_or(i32::MAX),
-                                )
+                                && within(here, there, i32::try_from(earshot).unwrap_or(i32::MAX))
                             {
                                 gain(other, loved(other, heard));
                             }

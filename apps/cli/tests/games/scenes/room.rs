@@ -389,7 +389,35 @@ fn a_room_nobody_uses_is_not_taken_apart_while_nothing_needs_its_blocks() {
     let scene = walled.clone().work_add(&bed).work_add(&floor);
     assert_eq!(rooms_in(&scene.play_with(1, &["plan", "society"])).len(), 1);
     let world = scene.play_composed(41, |composition: &str| {
-        composition.replace("\"weigh\": 1", "\"weigh\": 1, \"look_every\": 20")
+        composition.replace("\"look_slowly\": 600", "\"look_slowly\": 20")
     });
     assert!(values(&world, "Mark").iter().all(|(_, mark)| mark[0] != 11));
+}
+
+#[test]
+fn a_dwarf_walled_in_from_water_breaks_out() {
+    // D-385: a mason walled in a cell of stone in the architect's hall,
+    // thirsty past hardship, its waterskin empty, the pool across the
+    // hall. The plan marks a wall of its cell to take apart, the way out
+    // to the water, and it is taken apart. Before, a dwarf shut in
+    // starved there.
+    let scene = Scene::new("shut-in");
+    let walls = values(&scene.play(0), "Wall").len();
+    let (_, out) = scene.play_until(4000, |world| values(world, "Wall").len() < walls);
+    assert!(out, "no wall taken apart");
+}
+
+#[test]
+fn a_dwarf_shut_in_from_water_puts_down_what_weighs_it_and_keeps_its_pick() {
+    // D-386: as above, four stones in the walled-in mason's pack: shut in
+    // from water it puts them down, to last the longer, and keeps its
+    // pick. Before, it bore all it carried.
+    let scene = Scene::new("shut-in").work_stack("stones", "stone", 4, "backpack-1");
+    let stones = scene.slot("stones");
+    let (world, put_down) = scene.play_until(600, |world| {
+        value(world, "Attached", stones).is_some_and(|link| link[2] == LOOSE)
+    });
+    assert!(put_down, "the stones still carried");
+    let pick = value(&world, "Attached", scene.slot("pick-1")).unwrap();
+    assert_ne!(pick[2], LOOSE, "its pick put down");
 }

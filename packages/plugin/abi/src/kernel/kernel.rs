@@ -133,12 +133,19 @@ impl<'a> Kernel<'a> {
     /// An integer setting, or `default`.
     #[must_use]
     pub fn setting(&self, key: &str, default: i64) -> i64 {
+        self.setting_given(key).unwrap_or(default)
+    }
+
+    /// The setting `key` as the composition gives it, or none: for a game
+    /// that keeps no defaults in its code.
+    #[must_use]
+    pub fn setting_given(&self, key: &str) -> Option<i64> {
         // SAFETY: guaranteed by `from_context`.
         unsafe { self.context.config.as_slice() }
             .iter()
             // SAFETY: as above.
             .find(|entry| unsafe { entry.key.as_str() } == Some(key))
-            .map_or(default, |entry| entry.value)
+            .map(|entry| entry.value)
     }
 
     /// This tick's input events: kind and words.

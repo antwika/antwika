@@ -5,26 +5,30 @@
 //! takes in it pays out again, and falls as it runs short.
 
 /// What the trader holds and is: how many of a kind halve what it pays,
-/// the coins in its till, and the coins it pays its worths with.
+/// the coins in its till, and the coins it pays its worths with; the
+/// purses' worth of till past which it is no richer, and the most times a
+/// thing's worth it pays, as the tuning has them (D-390).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Trader {
     pub(crate) glut: u32,
     pub(crate) coins: u32,
     pub(crate) purse: u32,
+    pub(crate) rich_purses: u32,
+    pub(crate) dear_most: u32,
 }
 
 impl Trader {
     /// What it pays for one thing worth `worth`, holding `held` of its
     /// kind already: its worth when it holds none, half of it holding a
     /// glut, a third holding twice as many, and so on; and that times as
-    /// rich as its till is, against its purse, from half to twice, in
-    /// whole coins.
+    /// rich as its till is, against its purse, from half to `dear_most`
+    /// times, in whole coins.
     pub(crate) fn offer(&self, worth: u32, held: u32) -> u32 {
         let glut = u64::from(self.glut.max(1));
         let purse = u64::from(self.purse.max(1));
         // Rich as half a purse and its till, against a purse and a half:
-        // a half with none, one with a purse, toward two with plenty.
-        let rich = u64::from(self.coins).min(purse.saturating_mul(5));
+        // a half with none, one with a purse, toward more with plenty.
+        let rich = u64::from(self.coins).min(purse.saturating_mul(u64::from(self.rich_purses)));
         let paid = u64::from(worth)
             .saturating_mul(glut)
             .saturating_mul(purse.saturating_add(rich))
@@ -33,7 +37,7 @@ impl Trader {
                     .saturating_mul(purse.saturating_mul(2)),
             )
             .unwrap_or(0);
-        let paid = paid.min(u64::from(worth).saturating_mul(2));
+        let paid = paid.min(u64::from(worth).saturating_mul(u64::from(self.dear_most)));
         u32::try_from(paid).unwrap_or(u32::MAX)
     }
 
@@ -64,21 +68,60 @@ pub(crate) struct Uses {
     pub(crate) have: u32,
 }
 
+/// How a dwarf values things and coins (D-141), as the tuning has it
+/// (D-390): what it fetches, by a `resale`th, if it has no use for it; a
+/// coin more for each `faster` hundredths it works faster with it; `now`
+/// times its worth if its work takes it now, `later` halves of it if
+/// later; food by `hunger` hundredths more for each hundredth it hungers.
+/// A coin weighs as a hundredth to a dwarf with `coin_even` coins, twice
+/// to one with none, and at least `coin_least` hundredths.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Valuing {
+    pub(crate) resale: u32,
+    pub(crate) faster: u32,
+    pub(crate) now: u32,
+    pub(crate) later: u32,
+    pub(crate) hunger: u32,
+    pub(crate) coin_even: u32,
+    pub(crate) coin_least: u32,
+}
+
+impl Valuing {
+    /// The valuing `setting` gives; `UNTUNED` if a key is missing.
+    pub(crate) fn of(setting: impl Fn(&str) -> Option<i64>) -> Result<Self, u32> {
+        let get = |key: &str| {
+            setting(key)
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or(crate::tuning::UNTUNED)
+        };
+        Ok(Self {
+            resale: get("resale_share")?,
+            faster: get("faster_per")?,
+            now: get("now_times")?,
+            later: get("later_halves")?,
+            hunger: get("hunger_times")?,
+            coin_even: get("coin_even")?,
+            coin_least: get("coin_least")?,
+        })
+    }
+}
+
 /// What one more of a kind is worth to a dwarf (D-141), in coins as a
-/// dwarf of a middling purse counts them: what it fetches, halved, if it
-/// has no use for it; what it gains working faster with it; three times
-/// its worth if its work takes it now, half again if later; food the more
-/// the hungrier it is; and each the less the more of it it has already.
-/// Whether it has any use for it besides selling it.
-pub(crate) fn value(uses: &Uses) -> (u32, bool) {
+/// dwarf of a middling purse counts them, by `valuing`: what it fetches,
+/// shared, if it has no use for it; what it gains working faster with
+/// it; times its worth if its work takes it now, less if later; food the
+/// more the hungrier it is; and each the less the more of it it has
+/// already. Whether it has any use for it besides selling it.
+pub(crate) fn value(uses: &Uses, valuing: &Valuing) -> (u32, bool) {
     let worth = uses.worth.max(1);
-    let resale = worth.div_ceil(2);
-    let quicker = (uses.faster > 0).then(|| worth.saturating_add(uses.faster / 10));
-    let now = uses.now.then(|| worth.saturating_mul(3));
-    let later = uses.later.then(|| worth.saturating_mul(3) / 2);
-    let fed = uses
-        .hunger
-        .map(|hunger| worth.saturating_mul(hunger.saturating_mul(2).saturating_add(100)) / 100);
+    let resale = worth.div_ceil(valuing.resale.max(1));
+    let quicker = (uses.faster > 0)
+        .then(|| worth.saturating_add(uses.faster.checked_div(valuing.faster).unwrap_or(0)));
+    let now = uses.now.then(|| worth.saturating_mul(valuing.now));
+    let later = uses.later.then(|| worth.saturating_mul(valuing.later) / 2);
+    let fed = uses.hunger.map(|hunger| {
+        worth.saturating_mul(hunger.saturating_mul(valuing.hunger).saturating_add(100)) / 100
+    });
     let used = [quicker, now, later, fed].into_iter().flatten().max();
     let whole = used.unwrap_or(resale).max(resale);
     // The second of a kind is worth two thirds of the first, the third
@@ -90,16 +133,11 @@ pub(crate) fn value(uses: &Uses) -> (u32, bool) {
     (valued.max(1), used.is_some())
 }
 
-/// What a draught of clean water is worth, before supply and demand:
-/// a well's first price tag (D-324, D-326).
-pub(crate) const WATER_WORTH: u32 = 1;
-/// A draught of water, an ale's worth (D-324).
-pub(crate) const DRAUGHT: u32 = 600;
-
 /// What a draught of a well's water fetches now (D-328): what water is
-/// worth, by the `mouths` against the draughts in the wells' `water`.
-pub(crate) fn well_price(mouths: u32, water: u32) -> u32 {
-    colony_price(WATER_WORTH, mouths, water.checked_div(DRAUGHT).unwrap_or(0))
+/// `worth`, by the `mouths` against the draughts, of `draught` each, in
+/// the wells' `water`.
+pub(crate) fn well_price(mouths: u32, water: u32, (worth, draught): (u32, u32)) -> u32 {
+    colony_price(worth, mouths, water.checked_div(draught).unwrap_or(0))
 }
 
 /// What the colony asks for one of a kind of food or drink in its stores
@@ -114,13 +152,16 @@ pub(crate) fn colony_price(worth: u32, mouths: u32, stock: u32) -> u32 {
     u32::try_from(asked).unwrap_or(u32::MAX).max(1)
 }
 
-/// What a coin is worth to a dwarf with `coins` (D-141), in hundredths
-/// of what it is to one with ten: twice with none, half with thirty.
-pub(crate) fn coin_weight(coins: u32) -> u32 {
-    2000_u32
-        .checked_div(coins.saturating_add(10))
+/// What a coin is worth to a dwarf with `coins` (D-141), by `valuing`,
+/// in hundredths of what it is to one with its `coin_even`: twice with
+/// none, half with three times as many.
+pub(crate) fn coin_weight(coins: u32, valuing: &Valuing) -> u32 {
+    valuing
+        .coin_even
+        .saturating_mul(200)
+        .checked_div(coins.saturating_add(valuing.coin_even))
         .unwrap_or(0)
-        .max(10)
+        .max(valuing.coin_least)
 }
 
 /// How many coins `value` comes to for a dwarf whose coins weigh
@@ -149,6 +190,16 @@ pub(crate) fn met(ask: u32, bid: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    /// The valuing the tuning gives.
+    fn valuing() -> Valuing {
+        Valuing::of(|key| crate::tuning::given::setting("tasks", key)).unwrap()
+    }
+
+    /// What `uses` are worth, valued as the tuning has it.
+    fn value_of(uses: &Uses) -> (u32, bool) {
+        value(uses, &valuing())
+    }
+
     use super::*;
 
     #[test]
@@ -163,6 +214,8 @@ mod tests {
 
     const AT_PURSE: Trader = Trader {
         glut: 4,
+        rich_purses: 5,
+        dear_most: 2,
         coins: 60,
         purse: 60,
     };
@@ -216,23 +269,27 @@ mod tests {
             worth,
             ..Uses::default()
         };
-        assert_eq!(value(&worth(4)), (2, false), "no use: half what it fetches");
         assert_eq!(
-            value(&Uses {
+            value_of(&worth(4)),
+            (2, false),
+            "no use: half what it fetches"
+        );
+        assert_eq!(
+            value_of(&Uses {
                 now: true,
                 ..worth(4)
             }),
             (12, true)
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 later: true,
                 ..worth(4)
             }),
             (6, true)
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 faster: 50,
                 ..worth(1)
             }),
@@ -240,14 +297,14 @@ mod tests {
             "a pick half again as fast"
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 hunger: Some(50),
                 ..worth(2)
             }),
             (4, true)
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 hunger: Some(0),
                 ..worth(2)
             }),
@@ -255,7 +312,7 @@ mod tests {
             "fed, food is but food"
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 now: true,
                 have: 1,
                 ..worth(4)
@@ -264,7 +321,7 @@ mod tests {
             "a second"
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 now: true,
                 have: 4,
                 ..worth(4)
@@ -273,7 +330,7 @@ mod tests {
             "a fifth"
         );
         assert_eq!(
-            value(&Uses {
+            value_of(&Uses {
                 have: 10,
                 ..worth(1)
             }),
@@ -284,10 +341,10 @@ mod tests {
 
     #[test]
     fn coins_weigh_the_more_the_fewer_a_dwarf_has() {
-        assert_eq!(coin_weight(0), 200);
-        assert_eq!(coin_weight(10), 100);
-        assert_eq!(coin_weight(30), 50);
-        assert_eq!(coin_weight(u32::MAX), 10);
+        assert_eq!(coin_weight(0, &valuing()), 200);
+        assert_eq!(coin_weight(10, &valuing()), 100);
+        assert_eq!(coin_weight(30, &valuing()), 50);
+        assert_eq!(coin_weight(u32::MAX, &valuing()), 10);
         assert_eq!(in_coins(6, 200), 3, "poor, it gives three coins for six");
         assert_eq!(in_coins(6, 50), 12, "rich, twelve");
     }

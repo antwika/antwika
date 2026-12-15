@@ -267,6 +267,70 @@ impl View {
         self.scene.shown_level()
     }
 
+    /// The lines of the board `key` opens, as it reads now; none if no
+    /// board opens for it.
+    #[must_use]
+    pub fn board_lines(&self, world: &World, key: &str) -> Vec<crate::sheet::Line> {
+        let Some(inspect) = self.inspect.as_ref() else {
+            return Vec::new();
+        };
+        match opening(Some(inspect), key) {
+            Some(Open::Board(at)) => inspect
+                .boards
+                .get(at)
+                .map_or_else(Vec::new, |board| crate::sheet::board(world, inspect, board)),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Shows the tiles round `entities`, `margin` tiles beyond the
+    /// farthest each way, on the level of the first that has a place.
+    pub fn frame_on(
+        &mut self,
+        world: &World,
+        entities: &[Entity],
+        margin: i32,
+        screen: (u32, u32),
+    ) {
+        let Some(inspect) = self.inspect.as_ref() else {
+            return;
+        };
+        let places: Vec<((f32, f32), i32)> = entities
+            .iter()
+            .filter_map(|&entity| crate::sheet::whereabouts(world, inspect, &self.position, entity))
+            .collect();
+        let Some(&(_, level)) = places.first() else {
+            return;
+        };
+        // The tiles they stand on, on that level: the first among them.
+        let (left, right, top, bottom) = places
+            .iter()
+            .filter(|&&(_, z)| z == level)
+            .map(|&((x, y), _)| (x.floor() as i32, y.floor() as i32))
+            .fold(
+                (i32::MAX, i32::MIN, i32::MAX, i32::MIN),
+                |(left, right, top, bottom), (x, y)| {
+                    (left.min(x), right.max(x), top.min(y), bottom.max(y))
+                },
+            );
+        let bounds = antwika_render_wgpu::scene::Bounds {
+            x: left.saturating_sub(margin),
+            y: top.saturating_sub(margin),
+            width: right
+                .saturating_sub(left)
+                .saturating_add(margin.saturating_mul(2))
+                .saturating_add(1)
+                .unsigned_abs(),
+            height: bottom
+                .saturating_sub(top)
+                .saturating_add(margin.saturating_mul(2))
+                .saturating_add(1)
+                .unsigned_abs(),
+        };
+        self.scene.show_level(level);
+        self.camera = Camera::fit(bounds, (screen.0 as f32, screen.1 as f32));
+    }
+
     /// Shows the whole world again.
     pub fn fit(&mut self, screen: (u32, u32)) {
         self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));

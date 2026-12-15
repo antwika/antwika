@@ -30,6 +30,132 @@ struct App {
     last: f64,
     pointer: Pointer,
     touches: crate::touch::Touches,
+    /// A scene test played back, told as it plays, if one is.
+    showing: Option<Showing>,
+}
+
+/// A scene test played back, and what has been told of it: the tick it
+/// stops at, whether its dwarves were framed, each dwarf's line on the
+/// Dwarves board as last told, the last tick looked at, and whether the
+/// end was shown.
+struct Showing {
+    until: u64,
+    note: String,
+    framed: bool,
+    told: std::collections::BTreeMap<u64, String>,
+    looked: Option<u64>,
+    ended: bool,
+}
+
+/// The board that lists what each dwarf does.
+const DWARVES: &str = "r";
+
+/// `tick` as minutes and seconds of play, fifteen ticks a second.
+fn clock(tick: u64) -> String {
+    let seconds = tick / 15;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// `text` safe to set as a page's HTML.
+fn esc(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// The page's element `id`, made with `html` if it is not there yet.
+fn element(id: &str, style: &str) -> Option<web_sys::Element> {
+    let document = web_sys::window()?.document()?;
+    if let Some(found) = document.get_element_by_id(id) {
+        return Some(found);
+    }
+    let made = document.create_element("div").ok()?;
+    made.set_id(id);
+    made.set_attribute("style", style).ok()?;
+    document.body()?.append_child(&made).ok()?;
+    Some(made)
+}
+
+/// What a played-back scene shows over the canvas: its title and what to
+/// watch for, at the top; a log of what each dwarf takes up; and, at its
+/// end, what the test checked there.
+fn caption(title: &str, play: u32, note: &str) {
+    let hint = "Space pause · . step · [ ] slower, faster · wheel zoom · Home whole cave · r dwarves · e events";
+    if let Some(top) = element(
+        "caption",
+        "position:fixed;top:8px;left:50%;transform:translateX(-50%);max-width:min(760px,92%);\
+         padding:8px 12px;background:rgba(12,14,20,0.82);border:1px solid #3a4152;border-radius:8px;\
+         color:#d8dce6;font:14px sans-serif;pointer-events:none;",
+    ) {
+        let note = if note.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#"<div style="margin-top:4px;color:#b8bfcc">{}</div>"#,
+                esc(note)
+            )
+        };
+        top.set_inner_html(&format!(
+            r#"<b>{}</b> <span style="color:#8890a0">(play {play})</span>{note}<div style="margin-top:4px;color:#8890a0;font-size:12px">{hint}</div>"#,
+            esc(title)
+        ));
+    }
+    if let Some(document) = web_sys::window().and_then(|window| window.document())
+        && let Ok(hints) = document.query_selector_all("p.mouse, p.touch")
+    {
+        for at in 0..hints.length() {
+            if let Some(hint) = hints.get(at)
+                && let Some(parent) = hint.parent_node()
+            {
+                let _ = parent.remove_child(&hint);
+            }
+        }
+    }
+}
+
+/// A line of what happened, `text` at `tick`, at the foot of the log.
+fn tell(tick: u64, text: &str) {
+    let Some(log) = element(
+        "story",
+        "position:fixed;left:8px;bottom:8px;width:min(420px,60%);max-height:32%;overflow-y:auto;\
+         padding:6px 10px;background:rgba(12,14,20,0.78);border:1px solid #3a4152;border-radius:8px;\
+         color:#c8cdd8;font:12px monospace;",
+    ) else {
+        return;
+    };
+    let line = format!(
+        r#"<div><span style="color:#8890a0">{}</span>  {}</div>"#,
+        clock(tick),
+        esc(text)
+    );
+    let _ = log.insert_adjacent_html("beforeend", &line);
+    log.set_scroll_top(log.scroll_height());
+}
+
+/// At the end of a scene: the moment its test checks, and the way back.
+fn ending(tick: u64, note: &str) {
+    if let Some(card) = element(
+        "ending",
+        "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);max-width:min(560px,90%);\
+         padding:14px 18px;background:rgba(12,14,20,0.92);border:1px solid #5a6582;border-radius:10px;\
+         color:#d8dce6;font:15px sans-serif;text-align:center;",
+    ) {
+        let note = if note.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#"<p style="color:#b8bfcc;font-size:13px">{}</p>"#,
+                esc(note)
+            )
+        };
+        card.set_inner_html(&format!(
+            r#"<b>The end: the test checks this moment</b> <span style="color:#8890a0">({})</span>{note}<p>\
+            <button onclick="location.reload()">Watch again</button> \
+            <button onclick="this.closest('#ending').remove()">Look around</button> \
+            <a href="wiki/scenes.html" style="color:#9fb4ff">All scenes</a></p>"#,
+            clock(tick)
+        ));
+    }
 }
 
 thread_local! {
@@ -94,7 +220,7 @@ fn run() -> Result<(), String> {
     }
     let session = crate::session(crate::composition(&hash))?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
-    launch(session, assets)
+    launch(session, assets, None)
 }
 
 /// The text at `url`, beside the page.
@@ -115,22 +241,51 @@ async fn fetch_text(url: &str) -> Result<String, String> {
     text.as_string().ok_or_else(|| format!("{url}: no text"))
 }
 
-/// Plays the recording at `url`, the page titled by its test.
+/// Plays the recording at `url`, the page titled by its test and
+/// captioned with what it shows, as the wiki has it (D-402).
 async fn play_scene(url: &str) -> Result<(), String> {
     let recording = crate::scene::Recording::read(&fetch_text(url).await?)?;
     if let Some(document) = web_sys::window().and_then(|window| window.document()) {
         document.set_title(&format!("{} (play {})", recording.test, recording.play));
     }
+    // What each test shows, by its name; none where the wiki is not
+    // beside the page.
+    let notes: std::collections::BTreeMap<String, (String, String)> =
+        fetch_text("wiki/scene-notes.ron")
+            .await
+            .ok()
+            .and_then(|text| ron::from_str(&text).ok())
+            .unwrap_or_default();
+    let (title, note) = notes
+        .get(&recording.test)
+        .cloned()
+        .unwrap_or_else(|| (recording.test.clone(), String::new()));
+    caption(&title, recording.play, &note);
     let mut session = recording.session(crate::data())?;
     // Paused where the test stopped, its thing made (D-378).
     session.halt_at(Some(recording.ticks));
     let files = recording.files(crate::data())?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &files)?;
-    launch(session, assets)
+    launch(
+        session,
+        assets,
+        Some(Showing {
+            until: recording.ticks,
+            note,
+            framed: false,
+            told: std::collections::BTreeMap::new(),
+            looked: None,
+            ended: false,
+        }),
+    )
 }
 
 /// Runs `session` in the page, drawn with `assets`.
-fn launch(session: antwika_shell::Session, assets: Assets) -> Result<(), String> {
+fn launch(
+    session: antwika_shell::Session,
+    assets: Assets,
+    showing: Option<Showing>,
+) -> Result<(), String> {
     let buttons = crate::touch::pad(&session.manifest().inputs);
     PAD.with(|pad| *pad.borrow_mut() = buttons);
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
@@ -143,6 +298,7 @@ fn launch(session: antwika_shell::Session, assets: Assets) -> Result<(), String>
         last: now(),
         pointer: Pointer::default(),
         touches: crate::touch::Touches::default(),
+        showing,
     });
     Ok(())
 }
@@ -224,6 +380,44 @@ fn key_name(key: &Key) -> Option<KeyName> {
     })
 }
 
+/// Tells a played-back scene as it goes (D-402): at the first frame,
+/// the Dwarves board opened and its dwarves framed; at each tick, the
+/// dwarves whose line on the board changed, in the log; at its end, the
+/// moment its test checks.
+fn show(
+    showing: &mut Showing,
+    view: &mut View,
+    session: &antwika_shell::Session,
+    screen: (u32, u32),
+) {
+    let world = session.world();
+    let tick = world.tick();
+    if showing.looked == Some(tick) {
+        return;
+    }
+    showing.looked = Some(tick);
+    let lines = view.board_lines(world, DWARVES);
+    if !showing.framed {
+        showing.framed = true;
+        view.toggle(DWARVES);
+        let dwarves: Vec<_> = lines.iter().filter_map(|line| line.link).collect();
+        view.frame_on(world, &dwarves, 6, screen);
+    }
+    for line in &lines {
+        let Some(entity) = line.link else { continue };
+        let key = u64::from(entity.slot);
+        let text = line.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if showing.told.get(&key) != Some(&text) {
+            tell(tick, &text);
+            showing.told.insert(key, text);
+        }
+    }
+    if !showing.ended && tick >= showing.until {
+        showing.ended = true;
+        ending(tick, &showing.note);
+    }
+}
+
 impl App {
     /// A position winit gives, in the screen's physical pixels, as a
     /// pixel of the canvas drawn to, which may be sized in CSS pixels.
@@ -291,6 +485,9 @@ impl App {
         let target = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
+        if let (Some(view), Some(showing)) = (self.view.as_mut(), self.showing.as_mut()) {
+            show(showing, view, &self.controls.session, screen);
+        }
         if let Some(view) = self.view.as_mut() {
             let blend = self.controls.session.blend();
             let status = self.controls.session.status();

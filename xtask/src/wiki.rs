@@ -38,6 +38,9 @@ pub struct Sources {
     pub minds: Vec<(String, String)>,
     /// The colony's composition, with its systems' settings.
     pub composition: String,
+    /// The colony's tuning, the settings all its systems are given
+    /// (D-390).
+    pub tuning: String,
     /// Each component's schema, by its file's name.
     pub schemas: Vec<(String, String)>,
     /// The overviews' topics, `wiki/topics.ron`.
@@ -105,6 +108,7 @@ impl Sources {
             vocabulary,
             minds,
             composition: read("../compositions/colony.ron")?,
+            tuning: read("tuning.ron")?,
             schemas,
             topics: read("wiki/topics.ron")?,
             scene_tests,
@@ -148,6 +152,9 @@ pub fn generate(sources: &Sources) -> Result<Site, String> {
         ("rock.html".to_string(), wiki.rock()),
         ("settings.html".to_string(), wiki.settings()?),
         ("scenes.html".to_string(), wiki.scenes()),
+        // What each scene test shows, for the web app to caption its
+        // plays with.
+        ("scene-notes.ron".to_string(), wiki.scene_notes()),
     ];
     for mind in &wiki.minds {
         files.push((format!("mind-{}.html", mind.species), wiki.mind(mind)));
@@ -404,6 +411,7 @@ struct Wiki {
     role_notes: BTreeMap<String, String>,
     minds: Vec<how::Mind>,
     composition: String,
+    tuning: String,
     /// What the roles with no workshop are drawn by, and the settings.
     role_tiles: BTreeMap<String, String>,
     settings_tile: String,
@@ -489,6 +497,7 @@ impl Wiki {
             role_notes,
             minds,
             composition: sources.composition.clone(),
+            tuning: sources.tuning.clone(),
             schemas: topics::schema_notes(&sources.schemas),
             topics: topics::read(&sources.topics)?.topics,
             role_tiles: topics::read(&sources.topics)?.role_tiles(),
@@ -1886,8 +1895,8 @@ mod tests {
         assert_eq!(wiki.roles.len(), 21, "every role of the vocabulary");
         assert_eq!(wiki.minds.len(), 2);
         // Besides, the home page and the catalogue.
-        // And the scene tests.
-        let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 6;
+        // And the scene tests, and their notes for the web app (D-402).
+        let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 7;
         assert_eq!(site.files.len(), all);
         assert!(file(&site, "style.css").contains("url(colony.png)"));
         for (name, text) in &site.files {
@@ -2133,6 +2142,19 @@ mod tests {
         assert!(home.contains("level 120 and down"));
         assert!(home.contains(r#"href="workshop-carpenters-bench.html""#));
         assert!(Wiki::shelf("Nothing", "None", "").is_empty());
+    }
+
+    #[test]
+    fn each_scene_tests_title_and_comment_are_written_for_the_web_app() {
+        // The web app captions a play with them: a RON map by the name a
+        // recording carries.
+        let site = generate(&colony()).unwrap();
+        let notes: std::collections::BTreeMap<String, (String, String)> =
+            ron::from_str(file(&site, "scene-notes.ron")).unwrap();
+        let (title, note) =
+            &notes["scenes.work.two_dwarves_carry_together_a_load_too_heavy_for_one"];
+        assert_eq!(title, "Two dwarves carry together a load too heavy for one");
+        assert!(note.contains("A stalk, six kilograms"));
     }
 
     #[test]

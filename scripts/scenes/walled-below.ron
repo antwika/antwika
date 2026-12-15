@@ -1,0 +1,13 @@
+// A miner by the workshops and a pool, over a level of solid rock: put in
+// a pocket of rock below, no stair to it, thirsty past hardship, its
+// waterskin empty (D-397).
+(
+    about: "A miner by the workshops and a pool, over a level of solid rock, thirsty, its waterskin empty.",
+    map: [
+        "Wd.ww",
+        "W..ww",
+        "W....",
+    ],
+    dwarves: [(role: "miner", needs: (1800, 0, 0), skin: 0)],
+    below: 1,
+)

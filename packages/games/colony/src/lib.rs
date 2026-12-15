@@ -109,6 +109,7 @@ mod talk;
 mod tasks;
 /// The roles dwarves take up and drop as the colony needs (D-124, D-152).
 mod trades;
+mod tuning;
 /// Leisure, and the pastimes that build it up (D-143).
 mod unwind;
 /// Picks and tools that wear with work (D-142).
@@ -137,12 +138,8 @@ pub mod components {
     include!(concat!(env!("OUT_DIR"), "/components.rs"));
 }
 
-/// The map's size where a system is not told it (D-156).
-const WIDTH: i64 = 40;
-const HEIGHT: i64 = 30;
-/// How far, every way, a body hears another speak (D-92).
-pub(crate) const EARSHOT: u32 = 5;
 /// How many jobs a core takes at a time, working side by side (D-135).
+/// Not tuning: how work is shared among cores, not what the colony does (D-390).
 pub(crate) const SIDE_BY_SIDE: usize = 16;
 
 /// Whether the word numbered `number` of the list `all` is among `some`,
@@ -161,9 +158,9 @@ pub(crate) fn offer(set: u32) -> Vec<u32> {
 }
 
 /// Whether what holds `energy`, food on the ground, is ripe: grown to
-/// half of what it holds full (D-120, D-153).
-pub(crate) fn ripe(energy: Energy) -> bool {
-    energy.amount.saturating_mul(2) >= energy.most
+/// `ripe_at` hundredths of what it holds full (D-120, D-153).
+pub(crate) fn ripe(energy: Energy, ripe_at: u32) -> bool {
+    energy.amount.saturating_mul(100) >= energy.most.saturating_mul(ripe_at)
 }
 
 /// The catalogue's kinds and the workshops, by name, generated from
@@ -246,22 +243,15 @@ const STEAL: u32 = words::tasks::STEAL;
 const TRY: u32 = words::tasks::TRY;
 /// What an axe is the tool for: felling, as if a workshop (D-153).
 const FELLING: u32 = content::workshops::FELLING;
-/// The logs the colony keeps ahead before it fells another tree
-/// (D-153): what a tree of the catalogue's is felled for, as a rule
-/// (D-158).
-const LOGS_AHEAD: u32 = 3;
-/// How long a dwarf acts on an offer or a want it heard (D-139).
-const DEAL_HEARD: u32 = 600;
-/// How much more a dwarf would haul than idle, less than it keeps on
-/// mining for (D-128); and the steps of an errand.
-const HAUL_EAGER: i32 = 50;
+/// The steps of an errand (D-128).
+/// Not tuning: a number that names it (D-390).
 const FETCH: u32 = 1;
+/// Not tuning: a number that names it (D-390).
 const DELIVER: u32 = 2;
 /// A cask carried down to a supply, on its way to a pool to be filled,
 /// or at it (D-235).
+/// Not tuning: a number that names it (D-390).
 const FILL: u32 = 3;
-/// How much more work that suits a dwarf's role weighs with it (D-124).
-const ROLE_BONUS: i32 = 100;
 /// The workshops by number (D-115, D-125): the mason's bench, whose store
 /// holds stone blocks, and the drafting table, where the architect draws
 /// the plan.
@@ -269,11 +259,6 @@ const MASON: u32 = content::workshops::MASON_BENCH;
 const DRAFTING_TABLE: u32 = content::workshops::DRAFTING_TABLE;
 /// Where coins are minted (D-172).
 const MINT: u32 = content::workshops::MINT;
-/// The ticks of work building takes (D-125).
-const BUILD_WORK: u32 = 200;
-/// How much a dwarf cares before it wants a mop while water lies on the
-/// floor, unless the settings say (D-219).
-const TIDY: u32 = 500;
 
 /// What the colony builds where its plan says (D-127, D-157), by the
 /// kind of mark it is built at and the workshop's number, 0 for the
@@ -318,98 +303,94 @@ pub(crate) fn to_build_at(kind: u32) -> bool {
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
 /// how few marks of rock to dig left it drafts more.
+/// Not tuning: a number that names it (D-390).
 const DIG_MARK: u32 = 0;
+/// Not tuning: a number that names it (D-390).
 const BED_MARK: u32 = 1;
+/// Not tuning: a number that names it (D-390).
 const SITE_MARK: u32 = 2;
+/// Not tuning: a number that names it (D-390).
 const PILE_MARK: u32 = 3;
 /// A well's place (D-153): a pool dug and walled with stone blocks.
+/// Not tuning: a number that names it (D-390).
 const WELL_MARK: u32 = 4;
 /// A door's place, in a room's doorway (D-168).
+/// Not tuning: a number that names it (D-390).
 const DOOR_MARK: u32 = 5;
 /// A wall's place, of a room built on open ground (D-172).
+/// Not tuning: a number that names it (D-390).
 const WALL_MARK: u32 = 6;
 /// A supply's place (D-235): food, drink and casks of water stocked by
 /// the miners at work below, so that they need not climb for them.
+/// Not tuning: a number that names it (D-390).
 const SUPPLY_MARK: u32 = 7;
 /// A stair's place (D-276): another stair between a level and the one
 /// below, where the traffic would be spared more walk than its blocks'
 /// fetch takes; built by the opener.
+/// Not tuning: a number that names it (D-390).
 const STAIR_MARK: u32 = 8;
 /// A workshop to take apart (D-296), `what` its number: its stone blocks
 /// laid down where it stood, and what its store held, as the plan has
 /// built it anew where the dwarves now are.
+/// Not tuning: a number that names it (D-390).
 const APART_MARK: u32 = 9;
 /// A floor's place (D-333): a floor of stone laid on the ground.
+/// Not tuning: a number that names it (D-390).
 const FLOOR_MARK: u32 = 10;
 /// A thing built to take apart (D-335), `what` the mark it was built at:
 /// a wall, a door, a bed or a floor; its blocks laid down where it stood.
+/// Not tuning: a number that names it (D-390).
 const RAZE_MARK: u32 = 11;
-/// How fast a drink or a fruit fills from the earth, a tick (D-153).
-const FILL_RATE: u32 = 10;
-const DRAFT_WORK: u32 = 60;
-/// The ticks a dwarf waits making no headway before it gives up on where
-/// it goes, and the ticks it then sets that place aside (D-298).
-const PATIENCE: u32 = 300;
-const SET_ASIDE: u32 = 1800;
-const DIG_LOW: usize = 12;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.
+/// Not tuning: a number that names it (D-390).
 const ROCK: u32 = 0;
+/// Not tuning: a number that names it (D-390).
 const FLOOR: u32 = 1;
+/// Not tuning: a number that names it (D-390).
 const ROOF: u32 = 2;
+/// Not tuning: a number that names it (D-390).
 const STAIRS: u32 = 3;
-/// The ticks a stair takes to build, and the stone blocks it takes.
-const STAIR_WORK: u32 = 90;
-const STAIR_BLOCKS: u32 = 2;
-/// How much more a dwarf would craft than mine (D-115): more than it
-/// keeps on with mining for (D-120).
-const CRAFT_EAGER: i32 = 150;
-/// The room, in grams, a dwarf keeps for its pick or food, should it
-/// weaken: it gathers no more past it, and unloads what it gathered when
-/// it has less (D-115).
-const UNLOAD_ROOM: u64 = 3000;
-/// How long a cry for help is heeded after it is heard (D-92).
-const CALLED: u32 = 300;
-/// How far a dwarf sees another lying spent.
-const SIGHT: u32 = 6;
 
-/// Ticks to mine a tile with a plain pick, which digs a hundred
-/// hundredths of a tick's worth a tick (D-114).
-const DIG: u32 = 45;
+/// What a plain pick digs a tick, in hundredths of a tick's worth
+/// (D-114); a pick's `digs` is on the same scale.
+/// Not tuning: a unit numbers are counted in (D-390).
 const PLAIN_PICK: u32 = 100;
-/// What a dwarf digs a tick with its bare hands, its pick worn through
-/// (D-142): slowly, but it digs.
-const BARE_HANDS: u32 = 30;
-/// The energy a tick of digging takes.
-const DIG_WORK: u32 = 1;
-/// One mined tile in this many turns up a mushroom (D-110), and one of
-/// rock in so many leaves a stone: every one (D-193).
-const MUSHROOM_ODDS: u32 = 12;
-const STONE_ODDS: u32 = 1;
-/// One tile of rock in so many leaves a rough gem (D-121).
-const GEM_ODDS: u32 = 40;
-/// The most meals the larder holds, and ticks between two the trader
-/// brings in.
-const MAX_STOCK: u32 = 6;
-const RESTOCK: u32 = 600;
-/// A meal's price with the larder full, and how much more each meal
-/// short of full makes it.
-const BASE_PRICE: u32 = 3;
-const SCARCITY: u32 = 2;
+/// The trader's larder, as the market's settings have it (D-390): the
+/// most meals it holds, the ticks between two the trader brings in, a
+/// meal's price with it full, and how much more each meal short of full
+/// makes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Larder {
+    most: u32,
+    restock: u32,
+    price: u32,
+    scarcity: u32,
+}
 
-/// How many of a kind the trader holds that halves what it pays for
-/// one, unless the settings say (D-138).
-const GLUT: u32 = 4;
-/// The coins at which the trader pays a kind its worth, unless the
-/// settings say: richer, it pays more, poorer, less (D-138).
-const TRADER_PURSE: u32 = 60;
+impl Larder {
+    /// The larder `setting` gives; `UNTUNED` if a setting is missing.
+    fn of(setting: impl Fn(&str) -> Option<i64>) -> Result<Self, u32> {
+        let get = |key: &str| {
+            setting(key)
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or(tuning::UNTUNED)
+        };
+        Ok(Self {
+            most: get("larder")?,
+            restock: get("restock")?,
+            price: get("meal_price")?,
+            scarcity: get("scarcity")?,
+        })
+    }
 
-/// What a meal costs with `stock` meals left.
-fn price(stock: u32) -> u32 {
-    MAX_STOCK
-        .saturating_sub(stock)
-        .saturating_mul(SCARCITY)
-        .saturating_add(BASE_PRICE)
+    /// What a meal costs with `stock` meals left.
+    fn price(self, stock: u32) -> u32 {
+        self.most
+            .saturating_sub(stock)
+            .saturating_mul(self.scarcity)
+            .saturating_add(self.price)
+    }
 }
 
 /// How many things are in a list, as a count.
@@ -417,12 +398,6 @@ fn count<T>(list: &[T]) -> u32 {
     u32::try_from(list.len()).unwrap_or(u32::MAX)
 }
 
-/// How often a digging hand is cut, one tick of digging in so many, and
-/// how badly (D-95).
-const ACCIDENT: u32 = 500;
-const CUT: u32 = 12;
-/// How often a miserable dwarf may lash out at one beside it.
-const LASH_EVERY: u64 = 120;
 /// The components `market` spawns what is left of a ware with.
 const TRADE_MEAL: u32 = TradeWrites::stack;
 const TRADE_ATTACHED: u32 = TradeWrites::attached;
@@ -717,7 +692,6 @@ mod tests {
     use antwika_host_static::load_alone;
     use antwika_ports::system::System;
     use antwika_test_kit::{Run, run_system, spawned};
-    use std::collections::BTreeMap;
     use std::sync::Arc;
 
     /// The colony's system named `name` (D-156).
@@ -737,39 +711,41 @@ mod tests {
 
     #[test]
     fn every_system_but_sprout_fails_without_its_written_columns() {
-        // Sprout writes nothing, so it has nothing to miss.
+        // Sprout writes nothing, so it has nothing to miss. Each given
+        // its settings, that it gets as far as its columns (D-390).
         let all = load_alone(descriptor).unwrap().systems;
         for each in all.iter().filter(|each| each.descriptor().name != "sprout") {
-            assert!(run_system(each.as_ref(), &[], &mut [], 0, &BTreeMap::new()).is_err());
+            let config = tuning::given::config(&each.descriptor().name);
+            assert!(run_system(each.as_ref(), &[], &mut [], 0, &config).is_err());
         }
     }
 
     #[test]
     fn without_a_colony_dig_does_nothing() {
         let dig = system("dig");
-        let ran = Run::of(dig.as_ref()).run(0, &BTreeMap::new()).unwrap();
+        let ran = Run::of(dig.as_ref())
+            .run(0, &tuning::given::config("dig"))
+            .unwrap();
         assert_eq!(ran.commands, vec![]);
     }
 
     #[test]
-    fn urges_default_to_the_constants() {
-        let urges = Urges {
-            thirst: THIRST,
-            hunger: HUNGER,
-            social: mind::SOCIAL,
-        };
-        assert_eq!(Urges::of(|_, default| default), urges);
-    }
-
-    #[test]
     fn an_urge_comes_from_the_setting_of_its_name() {
-        let parched = Urges::of(|key, default| if key == "thirst" { 3000 } else { default });
-        assert_eq!(parched.thirst, 3000);
-    }
-
-    #[test]
-    fn an_urge_out_of_range_leaves_the_constant() {
-        assert_eq!(Urges::of(|_, _| i64::MIN), Urges::of(|_, default| default));
+        // D-390: from the composition; one changed, that one; one
+        // missing or out of range, none.
+        let given = tuning::given::of("tasks");
+        let urges = Urges::of(&given).unwrap();
+        assert_eq!((urges.thirst, urges.social), (1000, 500));
+        let parched = Urges::of(|key| {
+            if key == "thirst" {
+                Some(3000)
+            } else {
+                given(key)
+            }
+        });
+        assert_eq!(parched.map(|urges| urges.thirst), Ok(3000));
+        assert_eq!(Urges::of(|_| Some(i64::MIN)), Err(tuning::UNTUNED));
+        assert_eq!(Urges::of(|_| None), Err(tuning::UNTUNED));
     }
 
     #[test]
@@ -803,16 +779,18 @@ mod tests {
     #[test]
     fn a_dwarf_turns_from_what_it_does_only_to_what_outscores_it_by_more_than_its_inertia() {
         let drink = |score| scoring(DRINK, (1, 1), score);
-        let doing = |drink| choose(&[Choice::WORK, drink], &Choice::WORK, 10);
-        assert_eq!(
-            (doing(drink(160)), doing(drink(161))),
-            (Choice::WORK, drink(161))
-        );
+        let work = Choice {
+            score: 150,
+            ..Choice::WORK
+        };
+        let doing = |drink| choose(&[work, drink], &work, (10, 150));
+        assert_eq!((doing(drink(160)), doing(drink(161))), (work, drink(161)));
     }
 
     #[test]
     fn with_nothing_to_choose_a_dwarf_works() {
-        assert_eq!(choose(&[], &scoring(DRINK, (1, 1), 0), 10), Choice::WORK);
+        let work = choose(&[], &scoring(DRINK, (1, 1), 0), (10, 150));
+        assert_eq!((work.task, work.score), (MINE, 150));
     }
 
     #[test]
@@ -833,20 +811,18 @@ mod tests {
         assert!(!feed(3).same(&feed(4)));
     }
 
-    /// The colony's settings.
-    const SETTINGS: Settings = [
-        INERTIA,
-        200,
-        CRAFT_EAGER,
-        3000,
-        ROLE_BONUS,
-        HAUL_EAGER,
-        THIRST,
-        HUNGER,
-        mind::SOCIAL,
-        COMFORT,
-        WILD,
-    ];
+    /// The colony's settings, as the composition gives `tasks` (D-390),
+    /// in the order of the vocabulary's settings.
+    fn settings() -> Settings {
+        let mut settings: Settings = [0; words::settings::NAMES.len()];
+        for (value, name) in settings.iter_mut().zip(words::settings::NAMES) {
+            let key = name.strip_suffix("_urge").unwrap_or(name);
+            *value = tuning::given::setting("tasks", key)
+                .and_then(|value| i32::try_from(value).ok())
+                .unwrap();
+        }
+        settings
+    }
 
     /// What the colony's own rules (D-117) offer a dwarf sensing `given`
     /// at one place.
@@ -856,12 +832,12 @@ mod tests {
         for &(sensor, value) in given {
             sense(&mut senses, sensor, value);
         }
-        policy.make_sense(&mut senses, &SETTINGS);
+        policy.make_sense(&mut senses, &settings());
         let weighing = Weighing {
             senses,
             places: vec![place],
         };
-        weighing.choices(&policy, &SETTINGS)
+        weighing.choices(&policy, &settings())
     }
 
     /// What [`choices`] offers, by task and score.
@@ -924,7 +900,7 @@ mod tests {
         assert_eq!((drink(199, 1), drink(200, 1)), (vec![], vec![(DRINK, 2)]));
         // Water as nature has it, uncleaned: less what it would rather not
         // (D-322).
-        assert_eq!(drink(200, 0), vec![(DRINK, 2 - WILD)]);
+        assert_eq!(drink(200, 0), vec![(DRINK, 2 - settings()[10])]);
     }
 
     #[test]
@@ -1009,7 +985,7 @@ mod tests {
         // a quarter of its hunger, 4 (D-327).
         assert_eq!(
             (mushroom(0), mushroom(1)),
-            (vec![], vec![(EAT, 3 - WILD + 1)])
+            (vec![], vec![(EAT, 3 - settings()[10] + 1)])
         );
         // Starving, it minds nothing: its hunger is all its score.
         let starving = [
@@ -1065,6 +1041,31 @@ mod tests {
     }
 
     #[test]
+    fn a_dwarf_wholly_unwound_would_play_no_game() {
+        // D-387: a game beside it, a friend's, on its level: worn down a
+        // little, it would play; wholly unwound, not. Before, a game's joy
+        // and warmth outweighed all at no boredom, and four friends far
+        // below played on until three starved.
+        let game = |leisure| {
+            let sensed = [
+                (place_sensors::SAME_LEVEL, 1),
+                (place_sensors::JOY, 10),
+                (place_sensors::WARMTH, 500),
+            ];
+            offered(
+                &[
+                    (sensors::LEISURE, leisure),
+                    (sensors::LEISURE_MOST, 1000),
+                    (sensors::SLOTH, 700),
+                ],
+                place(places::GAMES, &sensed),
+            )
+        };
+        assert!(!game(900).is_empty(), "worn down a little, it plays");
+        assert!(game(1000).is_empty(), "wholly unwound, it does not");
+    }
+
+    #[test]
     fn a_dwarf_would_seek_a_friend_by_its_loneliness_less_the_way_and_the_climb() {
         // On another level, a friend is a climb away, and sought still
         // (D-196); before, only one on its own level was.
@@ -1091,7 +1092,7 @@ mod tests {
         let recipe = place(places::RECIPES, &[(place_sensors::AWAY, 1)]);
         assert_eq!(
             offered(&[(sensors::WORK_DRIVE, 150)], recipe),
-            vec![(CRAFT, 150 + CRAFT_EAGER - 1)]
+            vec![(CRAFT, 150 + settings()[2] - 1)]
         );
     }
 
@@ -1262,7 +1263,7 @@ mod tests {
         let tasks = system("tasks");
         let ran = Run::of(tasks.as_ref())
             .with(Mind::NAME, Mind::WORDS, &rows([(0, dwarf.clone())]))
-            .run(2, &BTreeMap::new())
+            .run(2, &tuning::given::config("tasks"))
             .unwrap();
         assert_eq!(ran.value(Mind::NAME, 0).unwrap(), &dwarf[..]);
     }
@@ -1295,7 +1296,14 @@ mod tests {
                 &rows([(0, Mood::default().to_words())]),
             )
             .with(Regard::NAME, Regard::WORDS, &regards)
-            .run(60, &BTreeMap::new())
+            .run(60, &{
+                // Its own settings, regard not fading nor capped, that
+                // what is heard shows alone.
+                let mut config = tuning::given::config("feel");
+                config.insert("fade".to_string(), 0);
+                config.insert("regards".to_string(), 0);
+                config
+            })
             .unwrap();
         let spawned = spawned(&ran.commands)
             .iter()
@@ -1338,13 +1346,15 @@ mod tests {
     #[test]
     fn talk_heard_warms_a_dwarf_to_the_speaker() {
         let (_, regard, _) = feel(&[said(CHAT_TALK, 0)], &[feels(0)]);
-        assert_eq!(regard.unwrap().warmth, mind::WARM_CHAT);
+        let warm_chat = tuning::given::setting("feel", "warm_chat").unwrap();
+        assert_eq!(i64::from(regard.unwrap().warmth), warm_chat);
     }
 
     #[test]
     fn talk_heard_cheers_a_dwarf() {
         let (mood, _, _) = feel(&[said(CHAT_TALK, 0)], &[]);
-        assert_eq!(mood.level, mind::CHATTED);
+        let chatted = tuning::given::setting("feel", "chatted").unwrap();
+        assert_eq!(i64::from(mood.level), chatted);
     }
 
     #[test]
@@ -1518,7 +1528,7 @@ mod tests {
         let think = system("think");
         let thought = given(Run::of(think.as_ref()), columns)
             .with(Intent::NAME, Intent::WORDS, &chose)
-            .run(slots, &BTreeMap::new())
+            .run(slots, &tuning::given::config("think"))
             .unwrap();
         let intents: Vec<(u32, Vec<u32>)> = dwarves
             .iter()
@@ -1527,7 +1537,7 @@ mod tests {
         let tasks = system("tasks");
         let acted = given(Run::of(tasks.as_ref()), columns)
             .with(Intent::NAME, Intent::WORDS, &intents)
-            .run(slots, &BTreeMap::new())
+            .run(slots, &tuning::given::config("tasks"))
             .unwrap();
         dwarves
             .iter()
@@ -1558,7 +1568,8 @@ mod tests {
             ..Intent::default()
         }
         .to_words();
-        let every = BTreeMap::from([("think_every".to_string(), 2)]);
+        let mut every = tuning::given::config("think");
+        every.insert("think_every".to_string(), 2);
         let think = system("think");
         let ran = Run::of(think.as_ref())
             .with(
@@ -1582,11 +1593,19 @@ mod tests {
         assert_eq!(hearing(true), (FEED, 1));
     }
 
+    /// The market's larder, as the composition gives it (D-390).
+    fn larder() -> Larder {
+        Larder::of(tuning::given::of("market")).unwrap()
+    }
+
     #[test]
     fn a_meal_costs_more_the_fewer_the_larder_holds() {
         assert_eq!(
-            (price(MAX_STOCK), price(MAX_STOCK - 1)),
-            (BASE_PRICE, BASE_PRICE + SCARCITY)
+            (
+                larder().price(larder().most),
+                larder().price(larder().most - 1)
+            ),
+            (larder().price, larder().price + larder().scarcity)
         );
     }
 
@@ -1626,7 +1645,7 @@ mod tests {
                 &rows([(60, Edible::default().to_words())]),
             )
             .with(Market::NAME, Market::WORDS, &rows([(0, market.to_vec())]))
-            .run(10, &BTreeMap::new())
+            .run(10, &tuning::given::config("market"))
             .unwrap();
         // Nothing in the till to carry off: any command is a meal brought.
         let brought = ran.commands.len();
@@ -1640,24 +1659,24 @@ mod tests {
         let (waiting, none) = trade(2, 9, 0);
         let (restocked, brought) = trade(1, 9, 0);
         assert_eq!((waiting.restock, none), (1, 0));
-        assert_eq!((restocked.restock, brought), (RESTOCK, 0));
+        assert_eq!((restocked.restock, brought), (larder().restock, 0));
     }
 
     #[test]
     fn the_trader_prices_a_meal_by_how_many_its_larder_holds() {
         let (market, _) = trade(2, 9, 2);
-        assert_eq!(market.price, price(2));
+        assert_eq!(market.price, larder().price(2));
     }
 
     #[test]
     fn the_price_is_the_larders_at_the_caravans_time() {
         let (market, _) = trade(1, 9, 2);
-        assert_eq!(market.price, price(2));
+        assert_eq!(market.price, larder().price(2));
     }
 
     #[test]
     fn a_larder_that_is_gone_gets_no_meals() {
         let (market, brought) = trade(1, 99, 0);
-        assert_eq!((market.price, brought), (price(0), 0));
+        assert_eq!((market.price, brought), (larder().price(0), 0));
     }
 }

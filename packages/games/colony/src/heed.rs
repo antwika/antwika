@@ -8,16 +8,6 @@
 
 use super::*;
 
-/// What a memory of food weighs, however fed the one remembering it:
-/// more than anything is felt, so that a dwarf forgets a coin it saw
-/// gladly before where it can eat (D-105).
-pub(crate) const FOOD: u32 = 600;
-/// How strongly a dwarf feels what it sees, in thousandths of how far
-/// its mood is from nothing.
-pub(crate) const STIRRED: u32 = 500;
-/// The ticks what was felt seeing a thing takes to fade a point.
-pub(crate) const FADE: u32 = 10;
-
 /// The heed kernel. Settings, each defaulting to the constant of its
 /// name: `food`, what a memory of food weighs; `hunger`, how much
 /// hunger adds to it, as for `tasks`; `stirred`, how strongly a mood
@@ -58,18 +48,22 @@ pub(crate) struct Weights {
 }
 
 impl Weights {
-    /// The weights `setting` gives: a setting's value by its key, or the
-    /// default given.
-    pub(crate) fn of(setting: impl Fn(&str, i64) -> i64) -> Self {
-        let get = |key: &str, default: u32| {
-            u32::try_from(setting(key, i64::from(default))).unwrap_or(default)
+    /// The weights `setting` gives, each by the key of its field: the
+    /// composition's, none in the code (D-390).
+    pub(crate) fn of(setting: impl Fn(&str) -> Option<i64>) -> Result<Self, u32> {
+        let get = |key: &str| {
+            setting(key)
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or(crate::tuning::UNTUNED)
         };
-        Self {
-            food: get("food", FOOD),
-            hunger: Urges::of(&setting).hunger,
-            stirred: get("stirred", STIRRED),
-            fade: get("fade", FADE),
-        }
+        Ok(Self {
+            food: get("food")?,
+            hunger: setting("hunger")
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or(crate::tuning::UNTUNED)?,
+            stirred: get("stirred")?,
+            fade: get("fade")?,
+        })
     }
 
     /// How strongly a mind at `mood` feels what it sees.
@@ -101,7 +95,9 @@ impl Weights {
 impl CpuKernel for Heed {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = HeedReads::of(kernel);
-        let weights = Weights::of(|key, default| kernel.setting(key, default));
+        let weights = Weights::of(|key| kernel.setting_given(key))?;
+        // Ripe at so many hundredths of full, as `tasks` has it (D-153).
+        let ripe_at: u32 = crate::tuning::tuned(kernel, "ripe_at")?;
         let now = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -147,13 +143,13 @@ impl CpuKernel for Heed {
             let memory = Recall::read(words);
             let who = memory.who.slot;
             let hunger = *hungers.entry(who).or_insert_with(|| starving(who));
-            // Food not yet ripe, at half its energy, as `tasks` has it,
+            // Food not yet ripe, at `ripe_at` of its energy, as `tasks` has it,
             // weighs as any memory does, so that a mind full of crops still
             // growing keeps room for those ripe (D-153).
             let ripe = energies
                 .get(memory.what.slot)
                 .map(Energy::read)
-                .is_none_or(ripe);
+                .is_none_or(|energy| ripe(energy, ripe_at));
             let food = catalogue.edible(memory.what.slot) && ripe;
             let held_dear = tool(who) == Some(memory.what);
             let dear = |vivid: &mut Vivid| {
@@ -204,7 +200,7 @@ mod tests {
 
     /// The defaults.
     fn even() -> Weights {
-        Weights::of(|_, default| default)
+        Weights::of(crate::tuning::given::of("heed")).unwrap()
     }
 
     /// What was felt, since tick 0.
@@ -217,19 +213,16 @@ mod tests {
     }
 
     #[test]
-    fn weights_default_to_the_constants() {
+    fn weights_come_from_the_composition() {
+        // D-390: `heed`'s settings, none in the code; one out of range, none.
         let weights = Weights {
-            food: FOOD,
-            hunger: HUNGER,
-            stirred: STIRRED,
-            fade: FADE,
+            food: 600,
+            hunger: 1000,
+            stirred: 500,
+            fade: 10,
         };
         assert_eq!(even(), weights);
-    }
-
-    #[test]
-    fn a_weight_out_of_range_leaves_the_constant() {
-        assert_eq!(Weights::of(|_, _| i64::MIN), even());
+        assert_eq!(Weights::of(|_| Some(i64::MIN)), Err(crate::tuning::UNTUNED));
     }
 
     #[test]
@@ -269,13 +262,13 @@ mod tests {
                 even().amount(felt(0), 0, false, 300),
                 even().amount(felt(0), 0, true, 300)
             ),
-            (0, FOOD + 300)
+            (0, even().food + 300)
         );
     }
 
     #[test]
     fn food_weighs_no_less_than_food_does() {
-        assert_eq!(even().amount(felt(0), 0, true, -1), FOOD);
+        assert_eq!(even().amount(felt(0), 0, true, -1), even().food);
     }
 
     /// Runs `heed` over these of its read columns, by position, the rest
@@ -292,8 +285,14 @@ mod tests {
             reads[index] = set;
         }
         let mut writes = [vivid];
-        let commands =
-            run_system(system.as_ref(), &reads, &mut writes, 40, &BTreeMap::new()).unwrap();
+        let commands = run_system(
+            system.as_ref(),
+            &reads,
+            &mut writes,
+            40,
+            &crate::tuning::given::config("heed"),
+        )
+        .unwrap();
         let [vivid] = writes;
         (vivid, commands)
     }
@@ -358,7 +357,10 @@ mod tests {
         ];
         given.extend(mushroom());
         let (vivid, _) = heed(given, held(felt(100)));
-        assert_eq!(Vivid::read(vivid.get(20).unwrap()).amount, 100 + FOOD + 62);
+        assert_eq!(
+            Vivid::read(vivid.get(20).unwrap()).amount,
+            100 + even().food + 62
+        );
     }
 
     #[test]
@@ -366,7 +368,7 @@ mod tests {
         let mut given = vec![memory()];
         given.extend(mushroom());
         let (vivid, _) = heed(given, held(felt(0)));
-        assert_eq!(Vivid::read(vivid.get(20).unwrap()).amount, FOOD);
+        assert_eq!(Vivid::read(vivid.get(20).unwrap()).amount, even().food);
     }
 
     #[test]

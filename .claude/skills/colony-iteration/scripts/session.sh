@@ -16,11 +16,18 @@ cd "$ROOT"
 # final run did, with a reverted change still compiled in). Not for
 # places.ron, which build.rs compiles with the code: regenerating rewrites
 # the scenes under a check running beside (iteration 16's failed so).
+# Sessions started side by side (replay.sh runs on several seeds) take
+# turns: the first regenerates, the others wait for it and find the worlds
+# fresh; before, each ran worlds.py at once over the same files.
 D=packages/games/colony/data
-if [ -n "$(find $D/minds $D/content $D/creatures $D/schemas scripts/worlds.py scripts/scenes \
-    -newer $D/world.ron -type f ! -name places.ron 2>/dev/null | head -1)" ]; then
-  echo "regenerating the worlds" >&2
-  python3 scripts/worlds.py >&2
-fi
-cargo build --release -p antwika-cli --example look >&2
+mkdir -p target
+(
+  flock 9
+  if [ -n "$(find $D/minds $D/content $D/creatures $D/schemas scripts/worlds.py scripts/scenes \
+      -newer $D/world.ron -type f ! -name places.ron 2>/dev/null | head -1)" ]; then
+    echo "regenerating the worlds" >&2
+    python3 scripts/worlds.py >&2
+  fi
+) 9> target/worlds.lock
+[ "${BUILD:-1}" = 0 ] || cargo build --release -p antwika-cli --example look >&2
 tail -n +1 -f "$DIR/look.in" | ./target/release/examples/look > "$DIR/look.out" 2>&1

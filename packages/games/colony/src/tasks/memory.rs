@@ -38,7 +38,7 @@ pub(crate) fn needs(
         },
         Rest::read,
     );
-    let temper = tempers.get(slot).map_or(mind::EVEN, Temper::read);
+    let temper = tempers.get(slot).map_or(urges.even, Temper::read);
     // Lonely, it wants company (D-92).
     let company = chatters.get(slot).map_or(
         Chatter {

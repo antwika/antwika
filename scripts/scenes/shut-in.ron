@@ -1,0 +1,18 @@
+// An architect in a hall by the mason's bench, the drafting table and a
+// pool, and a mason walled in a cell of stone in the hall, thirsty past
+// hardship, its waterskin empty: no way to the water but through a wall
+// (D-385).
+(
+    about: "An architect in a hall with a pool, and a mason walled in a cell of stone, thirsty, its waterskin empty.",
+    map: [
+        "###############",
+        "#.........d...#",
+        "#.W..W........#",
+        "#.........XXX.#",
+        "#.ww......XdX.#",
+        "#.ww......XXX.#",
+        "###############",
+    ],
+    dwarves: [(role: "architect"), (role: "mason", needs: (1800, 0, 0), skin: 0)],
+    workshops: [2, 6],
+)

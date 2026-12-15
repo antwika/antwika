@@ -151,6 +151,49 @@ fn input_maps_are_read_in_order_under_the_composition_s_own_keys() {
 }
 
 #[test]
+fn settings_files_are_given_to_every_system_under_its_own_config() {
+    // Shared settings, read in order, a later file's over an earlier's,
+    // and a system's own `config` over them all.
+    let composition = std::str::from_utf8(
+        &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION).unwrap(),
+    )
+    .unwrap()
+    .replace(
+        "    systems:",
+        "    settings: [\"../data/a.ron\", \"../data/b.ron\"],\n    systems:",
+    )
+    .replace(
+        "(name: \"nand\", run_on: Cpu, threads: Auto)",
+        "(name: \"nand\", run_on: Cpu, threads: Auto, config: {\"x\": 9})",
+    );
+    let data = data()
+        .with(COMPOSITION, composition.as_bytes().to_vec())
+        .with("game/data/a.ron", b"{\"w\": 1, \"x\": 1}".to_vec())
+        .with("game/data/b.ron", b"{\"w\": 2}".to_vec());
+    let (world, _) = compose_world(COMPOSITION, &data).unwrap();
+    let config = |name: &str| {
+        world
+            .systems()
+            .iter()
+            .find(|system| system.name == name)
+            .unwrap()
+            .config
+            .clone()
+    };
+    assert_eq!(config("nand").get("x"), Some(&9));
+    assert_eq!(config("nand").get("w"), Some(&2));
+    assert_eq!(config("segment-display").get("x"), Some(&1));
+    let missing = data.with("game/data/b.ron", b"(".to_vec());
+    assert!(
+        compose_world(COMPOSITION, &missing)
+            .err()
+            .unwrap()
+            .to_string()
+            .starts_with("game/data/b.ron")
+    );
+}
+
+#[test]
 fn schemas_come_from_every_folder_listed() {
     let composition = std::str::from_utf8(
         &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION).unwrap(),

@@ -383,6 +383,11 @@ fn a_view_draws_frames_and_fits_the_world() {
     view.camera.zoom *= 2.0;
     view.fit((64, 48));
     assert_eq!(view.camera, fitted);
+    // With no boards nor places in its appearance, a view reads no board
+    // and frames nothing (D-402).
+    assert!(view.board_lines(session.world(), "r").is_empty());
+    view.frame_on(session.world(), &[], 2, (64, 48));
+    assert_eq!(view.camera, fitted);
     let target = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
         size: wgpu::Extent3d {
@@ -826,6 +831,46 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
         assert!(controls.session.world().tick() > 80, "time passed");
         assert!(sheets > 0, "a sheet was opened on {screen:?}");
     }
+}
+
+#[test]
+fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
+    // A scene played back in the web app is told from its Dwarves board,
+    // and framed round its dwarves (D-402).
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let session = session_at(colony, dir.path(), host);
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let screen = (1200, 800);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut view = View::new(device, queue, format, &assets, session.world(), screen).unwrap();
+    let lines = view.board_lines(session.world(), "r");
+    let dwarves: Vec<_> = lines.iter().filter_map(|line| line.link).collect();
+    assert_eq!(dwarves.len(), 5, "{lines:?}");
+    assert!(
+        view.board_lines(session.world(), "z").is_empty(),
+        "no board"
+    );
+    assert!(
+        view.board_lines(session.world(), "h").is_empty(),
+        "help is no board"
+    );
+    // Framed round them, it shows them closer than the whole cave.
+    let whole = view.camera;
+    view.frame_on(session.world(), &dwarves, 2, screen);
+    assert!(
+        view.camera.zoom > whole.zoom,
+        "{:?} from {whole:?}",
+        view.camera
+    );
+    // With nothing to frame, the camera stays.
+    let framed = view.camera;
+    view.frame_on(session.world(), &[], 2, screen);
+    assert_eq!(view.camera, framed);
 }
 
 #[test]
