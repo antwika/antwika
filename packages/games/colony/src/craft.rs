@@ -103,6 +103,8 @@ antwika_abi::reads! {
         pour: crate::Pour,
         door: crate::Door,
         wall: crate::Wall,
+        stair: crate::Stair,
+        pool: crate::Pool,
     }
 }
 
@@ -697,6 +699,20 @@ impl CpuKernel for Craft {
             to_build_at(mark.kind).then_some(((tile.x, tile.y, tile.z), mark))
         };
         let mut felled: BTreeSet<u32> = BTreeSet::new();
+        // What stands where (D-405): a thing built claims its tiles, and
+        // is built only where nothing else stands, nor anything built
+        // this tick.
+        let mut space = crate::space::Space::of(&crate::space::Fixtures {
+            tile: reading.tile,
+            workshop: reading.workshop,
+            stair: reading.stair,
+            bed: reading.bed,
+            wall: reading.wall,
+            door: reading.door,
+            coffer: reading.coffer,
+            pool: reading.pool,
+            mark: reading.mark,
+        });
         for (slot, value) in crafts.entries() {
             let dwarf = dwarves.get(slot).map_or(Mind::default(), Mind::read);
             let mut craft = Crafting::read(value);
@@ -812,7 +828,20 @@ impl CpuKernel for Craft {
                     BED_MARK => reading.bed.slots.iter().any(at_site),
                     _ => false,
                 };
-                let clear = clear && bare && !standing;
+                // Where nothing else stands, nor anything but its own mark
+                // holds (D-405): a workshop built on its site once, not
+                // again before the plan rubs the mark out.
+                let fixture = match mark.kind {
+                    SITE_MARK => Some(crate::space::Fixture::Workshop),
+                    BED_MARK => Some(crate::space::Fixture::Bed),
+                    WELL_MARK => Some(crate::space::Fixture::Pool),
+                    DOOR_MARK => Some(crate::space::Fixture::Door),
+                    WALL_MARK => Some(crate::space::Fixture::Wall),
+                    _ => None,
+                };
+                let fits = fixture
+                    .is_none_or(|fixture| space.fits(fixture, (x, y, z), Some(dwarf.aid.slot)));
+                let clear = clear && bare && !standing && fits;
                 let bed = mark.kind == BED_MARK;
                 let takes = blocks_for(&mark, &prints);
                 let blocks = supply(&links, stacks, containers, slot, STONE_BLOCK, takes);
@@ -820,6 +849,9 @@ impl CpuKernel for Craft {
                     blocks.filter(|_| clear && craft.progress >= build_work.saturating_mul(PACE))
                 {
                     finish(&mut craft, roles::MASON, now);
+                    if let Some(fixture) = fixture {
+                        space.claim(fixture, (x, y, z), slot, Some(dwarf.aid.slot));
+                    }
                     commands.push(PluginCommand::Despawn(entity(generations, thing)));
                     let left = held.saturating_sub(takes);
                     commands.extend((left > 0).then(|| made(STONE_BLOCK, left, pack, 0, 0)));

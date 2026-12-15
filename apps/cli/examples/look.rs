@@ -1037,9 +1037,16 @@ fn workshops(look: &Look) -> String {
             let at = look
                 .tile(slot)
                 .map_or("nowhere".to_string(), |(x, y, z)| format!("{x},{y} L{z}"));
+            // How busy, as the maps remember (D-407): ticks worked at its
+            // middle.
+            let worked = look.tile(slot).and_then(|(x, y, z)| {
+                look.column("Footfall").into_iter().find_map(|(_, f)| {
+                    (f[0] as i32 == x && f[1] as i32 == y && f[2] as i32 == z).then(|| f[10])
+                })
+            });
             (
                 look.tile(slot).map_or(-1, |(_, _, z)| z),
-                format!("  {name} at {at}\n"),
+                format!("  {name} at {at}, worked {}\n", worked.unwrap_or(0)),
             )
         })
         .collect();
@@ -1714,6 +1721,137 @@ fn crimes(look: &Look) -> String {
     out
 }
 
+/// What lies where it should not: a workshop's bay (D-292) with a stair,
+/// a bed, a wall or another bay on it; two such things on one tile; what
+/// stands or lies in rock; two crafters at one workshop. Counted by kind,
+/// with the first few places of each.
+fn overlaps(look: &Look) -> String {
+    const CRAFT: u32 = 6;
+    let mut rock: BTreeSet<(i32, i32, i32)> = BTreeSet::new();
+    for (_, c) in look.column("Chunk") {
+        let (cx, cy, z) = (c[0] as i32, c[1] as i32, c[2] as i32);
+        for row in 0..16 {
+            let bits = c.get(4 + row).copied().unwrap_or(0);
+            for bit in 0..16 {
+                if bits >> bit & 1 == 1 {
+                    rock.insert((cx * 16 + bit, cy * 16 + row as i32, z));
+                }
+            }
+        }
+    }
+    let shops: Vec<(u32, (i32, i32, i32))> = look
+        .column("Workshop")
+        .into_iter()
+        .filter_map(|(slot, _)| Some((slot, look.tile(slot)?)))
+        .collect();
+    let bay_of = |at: (i32, i32, i32)| {
+        shops
+            .iter()
+            .find(|(_, (x, y, z))| *z == at.2 && x.abs_diff(at.0) <= 1 && y.abs_diff(at.1) <= 1)
+    };
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut note = |what: String, at: (i32, i32, i32)| {
+        found
+            .entry(what)
+            .or_default()
+            .push(format!("{},{} L{}", at.0, at.1, at.2));
+    };
+    // What stands on a tile, by kind.
+    let mut on: BTreeMap<(i32, i32, i32), Vec<&str>> = BTreeMap::new();
+    for kind in [
+        "Stair", "Bed", "Wall", "Door", "Coffer", "Workshop", "Tree", "Pool",
+    ] {
+        for (slot, _) in look.column(kind) {
+            if let Some(at) = look.tile(slot) {
+                on.entry(at).or_default().push(kind);
+            }
+        }
+    }
+    for (&at, kinds) in &on {
+        if kinds.len() > 1 {
+            note(format!("{} on one tile", kinds.join(" and ")), at);
+        }
+        for &kind in kinds {
+            if rock.contains(&at) && kind != "Tree" {
+                note(format!("{kind} in rock"), at);
+            }
+            let other_bay = bay_of(at).filter(|&&(_, shop)| kind != "Workshop" || shop != at);
+            if other_bay.is_some() && !matches!(kind, "Pool") {
+                note(format!("{kind} in a workshop's bay"), at);
+            }
+        }
+        // A stair's foot, on the level below, in a bay or rock.
+        if kinds.contains(&"Stair") {
+            let foot = (at.0, at.1, at.2 + 1);
+            if bay_of(foot).is_some() {
+                note("Stair's foot in a workshop's bay".into(), foot);
+            }
+        }
+    }
+    for &(_, at) in &shops {
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let tile = (at.0 + dx, at.1 + dy, at.2);
+                if rock.contains(&tile) {
+                    note("workshop's bay on rock".into(), tile);
+                }
+            }
+        }
+    }
+    for (slot, mark) in look.column("Mark") {
+        // Marks but to dig (0) and to take apart, in a bay.
+        if let Some(at) = look.tile(slot).filter(|_| mark[0] != 0 && mark[0] != 2)
+            && bay_of(at).is_some()
+        {
+            note(format!("mark {} in a workshop's bay", mark[0]), at);
+        }
+    }
+    for (slot, _) in look.column("Stack") {
+        if look.link(slot).1 == LOOSE
+            && let Some(at) = look.tile(slot).filter(|at| rock.contains(at))
+        {
+            note("thing lying in rock".into(), at);
+        }
+    }
+    let mut crafting: BTreeMap<u32, Vec<String>> = BTreeMap::new();
+    for d in look.dwarves() {
+        let at = look.walker(d);
+        if rock.contains(&at) && look.alive(d) {
+            note("dwarf in rock".into(), at);
+        }
+        let mind = look.get("Mind", d).unwrap_or_default();
+        if mind.first() == Some(&CRAFT)
+            && mind.get(1) == Some(&1)
+            && let Some(&(shop, _)) = bay_of(at)
+        {
+            crafting.entry(shop).or_default().push(look.name(d));
+        }
+    }
+    for (shop, names) in crafting.into_iter().filter(|(_, names)| names.len() > 1) {
+        let at = look.tile(shop).unwrap_or_default();
+        note(format!("{} crafting at one workshop", names.len()), at);
+    }
+    if found.is_empty() {
+        return "  none\n".into();
+    }
+    found
+        .into_iter()
+        .map(|(what, places)| {
+            let shown: Vec<&String> = places.iter().take(4).collect();
+            format!(
+                "  {} x{}: {}\n",
+                what,
+                places.len(),
+                shown
+                    .iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )
+        })
+        .collect()
+}
+
 /// The plan's marks (D-125, D-168, D-172), counted by kind and level.
 fn marks(look: &Look, args: &[&str]) -> String {
     const KINDS: [&str; 9] = [
@@ -2185,6 +2323,7 @@ fn main() {
                     "workshops" => workshops(&look),
                     "colony" => colony(&look),
                     "crimes" => crimes(&look),
+                    "overlaps" => overlaps(&look),
                     "score" => score(&look, deepest, founders, &mends, &slips, &stocks),
                     "raw" => raw(&look, args),
                     "find" => find(&look, &args.join(" ")),

@@ -390,8 +390,16 @@ pub(crate) struct Survey {
     /// Every tile marked, of any kind.
     pub(crate) marked: BTreeSet<Spot>,
     /// The tiles of every workshop, built or a site: three by three about
-    /// its middle, left free of all else (D-292).
+    /// its middle, left free of all else (D-292); every one, of each
+    /// number (D-405).
     pub(crate) bays: BTreeSet<Spot>,
+    /// What stands where, one thing a tile (D-405): no mark is drawn
+    /// where something stands or is marked to.
+    pub(crate) space: crate::space::Space,
+    /// The workshops busy (D-407), by their middles: of a number all of
+    /// whose workshops are, another is wanted, and none of it is taken
+    /// apart for standing idle while another is used.
+    pub(crate) busy: BTreeSet<Spot>,
     /// The rock marked to dig.
     pub(crate) to_dig: usize,
     /// Where it lies (D-222).
@@ -789,7 +797,7 @@ impl Survey {
     /// A workshop of a number there are two or more of, taken apart
     /// (D-296): one on the surface, once another stands below, where a
     /// dwarf lives; or else one nobody walks to while another of its
-    /// number is used. Never the last of a number; one at a time. The
+    /// number is used, but not busy (D-407). Never the last of a number; one at a time. The
     /// drafting table too, the plan drawn from the one below (D-297).
     fn take_apart(&self) -> Option<Vec<(u32, u32, Spot)>> {
         if self.shops.iter().any(|(_, at)| self.marked.contains(at)) {
@@ -804,7 +812,10 @@ impl Survey {
             .filter(|(_, places)| places.len() > 1)
             .find_map(|(number, places)| {
                 let below = places.iter().any(|&(_, _, z)| z > 0);
-                let used = places.iter().any(|&at| self.worked(at) > 0);
+                // Not one idle while another of its number is busy: it
+                // was built for the work the other has more of (D-407).
+                let used = places.iter().any(|&at| self.worked(at) > 0)
+                    && !places.iter().any(|at| self.busy.contains(at));
                 let gone = places
                     .into_iter()
                     .find(|&at| (at.2 == 0 && below) || (used && self.worked(at) == 0))?;
@@ -930,6 +941,7 @@ impl Survey {
             && !self.doors.contains(&at)
             && !self.kept.contains(&at)
             && !self.bays.contains(&at)
+            && self.space.free(at)
     }
 
     /// The tiles of `anchor`'s level, nearest it first, then by row and
@@ -1836,6 +1848,11 @@ impl CpuKernel for Planner {
             tuned::<u64>(kernel, if weigh { "look_slowly" } else { "look_every" })?.max(1);
         let (payday, build_share): (u32, u32) =
             (tuned(kernel, "payday")?, tuned(kernel, "build_share")?);
+        // How busy a workshop is, worked by the maps' memory of it (D-407):
+        // busy, at work there `busy_share` thousandths of `fade_every`
+        // ticks' worth or more.
+        let (fade_every, busy_share): (u64, u64) =
+            (tuned(kernel, "fade_every")?, tuned(kernel, "busy_share")?);
         let economy = Economy {
             horizon: tuned(kernel, "horizon")?,
             dig: tuned(kernel, "dig")?,
@@ -2144,12 +2161,30 @@ impl CpuKernel for Planner {
             // The workshops neither built nor sited, and what the living
             // ask for aloud (D-144).
             let prints = blueprints(reading.blueprint);
+            // Each workshop busy (D-407): a crafter at work at its middle
+            // much of the time, as the maps remember; and the numbers all
+            // of whose workshops are.
+            let busy: BTreeSet<Spot> = footfall
+                .iter()
+                .filter(|(_, tile)| {
+                    u64::from(tile.worked).saturating_mul(1000)
+                        >= busy_share.saturating_mul(fade_every)
+                })
+                .map(|&(at, _)| at)
+                .filter(|at| shops.iter().any(|&(_, shop)| shop == *at))
+                .collect();
+            let all_busy = |number: u32| {
+                let mut places = shops.iter().filter(|&&(of, _)| of == number).peekable();
+                places.peek().is_some() && places.all(|(_, at)| busy.contains(at))
+            };
+            // Those with no workshop built nor sited, and those all of
+            // whose workshops are busy: more work there than one takes.
             let missing: Vec<(u32, u32)> = prints
                 .iter()
                 .filter(|&(&(mark, _), _)| mark == SITE_MARK)
                 .map(|(&(_, number), print)| (number, print.blocks))
                 .filter(|(number, _)| {
-                    !workshops.contains_key(number)
+                    (!workshops.contains_key(number) || all_busy(*number))
                         && !kept
                             .iter()
                             .any(|(_, mark, _)| mark.kind == SITE_MARK && mark.what == *number)
@@ -2196,6 +2231,22 @@ impl CpuKernel for Planner {
                 (count(WALL_MARK), takes(WALL_MARK)),
                 (count(FLOOR_MARK), takes(FLOOR_MARK)),
             ]));
+            // And those a workshop's site waiting to be built takes (D-407):
+            // before, another site was drawn on the same blocks, and the
+            // first waited while the second took them.
+            let sites: Vec<(usize, u32)> = kept
+                .iter()
+                .filter(|(_, mark, _)| mark.kind == SITE_MARK)
+                .map(|(_, mark, _)| {
+                    (
+                        1,
+                        prints
+                            .get(&(SITE_MARK, mark.what))
+                            .map_or(0, |print| print.blocks),
+                    )
+                })
+                .collect();
+            let spare = spare.saturating_sub(promised(&sites));
             // With an empty coffer, the mint first, that wages may be
             // paid (D-172), and what makes what it mints of.
             let broke = reading.coffer.slots.first().is_some_and(|&coffer| {
@@ -2343,7 +2394,13 @@ impl CpuKernel for Planner {
                 .saturating_add(doors_begun)
                 .saturating_add(count(DOOR_MARK))
                 < grown.saturating_add(usize::from(no_cell && debtor));
-            let to_build = mint.filter(|_| broke).or_else(|| {
+            // Another of a number all of whose workshops are busy, before
+            // one nobody asks for (D-407): its work is there already.
+            let busy_first = missing
+                .iter()
+                .find(|&&(number, takes)| all_busy(number) && spare >= takes)
+                .map(|&(number, _)| number);
+            let to_build = mint.filter(|_| broke).or(busy_first).or_else(|| {
                 if short_of_rooms {
                     wanted_aloud(&missing, spare, &recipes, &aloud)
                 } else {
@@ -2531,6 +2588,15 @@ impl CpuKernel for Planner {
                     .and_then(|entity| reading.worth.get(entity))
                     .map_or(0, |words| Worth::read(words).coins)
             };
+            // The ticks worked at a number's workshops, all busy (D-407):
+            // the work another would take, wanted as much.
+            let worked_at = |number: u32| -> u64 {
+                footfall
+                    .iter()
+                    .filter(|(at, _)| shops.iter().any(|&(of, shop)| of == number && shop == *at))
+                    .map(|(_, tile)| u64::from(tile.worked))
+                    .fold(0, u64::saturating_add)
+            };
             let wanted: Vec<(u32, u64, u32)> = missing
                 .iter()
                 .map(|&(number, takes)| {
@@ -2540,7 +2606,12 @@ impl CpuKernel for Planner {
                     } else {
                         stock_worth(number, &recipes, &stock, &worth_of)
                     };
-                    (number, wanted, takes)
+                    let busy = if all_busy(number) {
+                        worked_at(number)
+                    } else {
+                        0
+                    };
+                    (number, wanted.max(busy), takes)
                 })
                 .collect();
             let unfinished_marks: Vec<(u32, u32, Spot)> = kept
@@ -2565,6 +2636,7 @@ impl CpuKernel for Planner {
                 bed_blocks: takes(BED_MARK),
                 floor_blocks: takes(FLOOR_MARK),
                 supplies: supply_at,
+                busy,
                 footfall,
                 stair_marked: kept.iter().any(|(_, mark, _)| mark.kind == STAIR_MARK),
                 places,
@@ -2603,8 +2675,8 @@ impl CpuKernel for Planner {
                 kept: kept_rock,
                 short_of_rooms,
                 marked: kept.iter().map(|&&(_, _, at)| at).collect(),
-                bays: workshops
-                    .values()
+                bays: shops
+                    .iter()
                     .map(|&(_, at)| at)
                     .chain(
                         kept.iter()
@@ -2613,6 +2685,17 @@ impl CpuKernel for Planner {
                     )
                     .flat_map(|middle| square(middle, 1))
                     .collect(),
+                space: crate::space::Space::of(&crate::space::Fixtures {
+                    tile: reading.tile,
+                    workshop: reading.workshop,
+                    stair: reading.stair,
+                    bed: reading.bed,
+                    wall: reading.wall,
+                    door: reading.door,
+                    coffer: reading.coffer,
+                    pool: reading.pool,
+                    mark: reading.mark,
+                }),
                 to_dig: count(DIG_MARK),
                 digging: kept
                     .iter()
@@ -2858,6 +2941,8 @@ pub(super) mod tests {
             watered: BTreeSet::from([0]),
             marked: BTreeSet::new(),
             bays: BTreeSet::new(),
+            space: crate::space::Space::default(),
+            busy: BTreeSet::new(),
             to_dig: 0,
             digging: BTreeSet::new(),
             miners: Vec::new(),
@@ -3482,6 +3567,11 @@ pub(super) mod tests {
             plan.take_apart(),
             Some(vec![(APART_MARK, HEARTH, (2, 2, 1))])
         );
+        // D-407: but not while the one walked to is busy: the other was
+        // built for the work it has more of.
+        plan.busy.insert((5, 3, 1));
+        assert_eq!(plan.take_apart(), None);
+        plan.busy.clear();
         // The table below, the plan is drawn from there (D-297): what it
         // reaches below, and the level above by the stairs only.
         let table = plan.table;

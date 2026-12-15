@@ -9,6 +9,7 @@
 //! hand, a mined tile and gold struck are each noted (D-102).
 
 use super::*;
+use crate::space::Fixture;
 
 /// The dig kernel. Settings: the cave's `width`, for the luck of each
 /// mined tile; and what digging is like (D-103), each defaulting to the
@@ -40,6 +41,14 @@ antwika_abi::reads! {
         container: crate::Container,
         stratum: crate::Stratum,
         nature: crate::Nature,
+        workshop: crate::Workshop,
+        stair: crate::Stair,
+        bed: crate::Bed,
+        wall: crate::Wall,
+        door: crate::Door,
+        coffer: crate::Coffer,
+        pool: crate::Pool,
+        mark: crate::Mark,
     }
 }
 
@@ -238,6 +247,18 @@ impl CpuKernel for Dig {
             let written = note(entity(generations, slot), what, Entity::NONE, when, amount);
             PluginCommand::Spawn(vec![(DigWrites::note, written.to_words())])
         };
+        // What stands where (D-405): a stair built claims its two tiles.
+        let mut space = crate::space::Space::of(&crate::space::Fixtures {
+            tile: reading.tile,
+            workshop: reading.workshop,
+            stair: reading.stair,
+            bed: reading.bed,
+            wall: reading.wall,
+            door: reading.door,
+            coffer: reading.coffer,
+            pool: reading.pool,
+            mark: reading.mark,
+        });
         for (slot, value) in toils.entries() {
             let dwarf = dwarves.get(slot).map_or(Mind::default(), Mind::read);
             let target = destinations
@@ -329,6 +350,20 @@ impl CpuKernel for Dig {
                 ROOF => {
                     floor(at, true);
                     Some((at, (x, y, z.saturating_add(1))))
+                }
+                // A stair only where nothing stands at either end, but its
+                // own place, marked (D-405).
+                _ if !space.claim(
+                    Fixture::Stair,
+                    at,
+                    slot,
+                    space
+                        .taker(at)
+                        .filter(|taker| taker.fixture == Fixture::Mark(crate::STAIR_MARK))
+                        .map(|taker| taker.slot),
+                ) =>
+                {
+                    None
                 }
                 _ => {
                     // A stair, of the stone blocks in its pack, where a

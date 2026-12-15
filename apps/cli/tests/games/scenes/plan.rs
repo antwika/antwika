@@ -108,6 +108,25 @@ fn the_plan_sites_the_workshops_the_colony_lacks_and_they_are_built_of_blocks() 
 }
 
 #[test]
+fn a_workshop_busy_all_the_time_gets_another_of_its_kind() {
+    // D-407: as above, three blocks in the store, enough for one
+    // workshop; the maps remembering the mason's bench worked all the time
+    // of late, twenty thousand ticks at its middle. The plan builds another
+    // mason's bench before the anvil the colony starts with: more work
+    // there than one takes. Without that memory, the anvil.
+    let scene = Scene::new("plan-hall")
+        .ladder()
+        .housed(1)
+        .well_at((28, 16))
+        .work_stack("blocks", "stone-block", 3, "workshop-2");
+    let busy = scene.clone().work_add(
+        r#"(id: "worked", components: {"Footfall": {"x": Int(17), "y": Int(13), "z": Int(0), "worked": Int(20000)}}),"#,
+    );
+    assert_eq!(plan_built(&busy.play(3000)).0, vec![2, 2, 6]);
+    assert_eq!(plan_built(&scene.play(3000)).0, vec![1, 2, 6]);
+}
+
+#[test]
 fn with_its_ore_dug_the_plan_opens_a_way_to_the_level_below_with_ore() {
     // The architect's hall, no ore in reach, over a level of rock; the
     // two blocks a stair takes in the mason's store.

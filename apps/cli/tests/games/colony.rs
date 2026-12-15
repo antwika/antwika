@@ -107,6 +107,70 @@ struct Fared {
     dealing: usize,
     /// Whether no coin was lost; coins are minted (D-172).
     coins_kept: bool,
+    /// What ever stood where another thing did (D-405).
+    overlaps: Vec<String>,
+}
+
+/// What stands where another thing does (D-405): two of a workshop's
+/// bay, a stair's two ends, a bed, a wall, a door, the coffer or a pool
+/// on one tile; and two crafting at one workshop (D-406).
+fn overlaps(world: &World) -> Vec<String> {
+    let tiles: std::collections::BTreeMap<u32, (i64, i64, i64)> = values(world, "Tile")
+        .into_iter()
+        .map(|(slot, tile)| {
+            let at = |at: usize| i64::from(tile[at] as i32);
+            (slot, (at(0), at(1), at(2)))
+        })
+        .collect();
+    let mut taken: std::collections::BTreeMap<(i64, i64, i64), String> =
+        std::collections::BTreeMap::new();
+    let mut found = Vec::new();
+    for kind in ["Workshop", "Stair", "Bed", "Wall", "Door", "Coffer", "Pool"] {
+        for (slot, _) in values(world, kind) {
+            let Some(&(x, y, z)) = tiles.get(&slot) else {
+                continue;
+            };
+            let footprint: Vec<(i64, i64, i64)> = match kind {
+                "Workshop" => (-1..=1)
+                    .flat_map(|dy| (-1..=1).map(move |dx| (x + dx, y + dy, z)))
+                    .collect(),
+                "Stair" => vec![(x, y, z), (x, y, z + 1)],
+                _ => vec![(x, y, z)],
+            };
+            for at in footprint {
+                let this = format!("{kind} {slot}");
+                if let Some(had) = taken.insert(at, this.clone()) {
+                    found.push(format!("{this} on {had} at {at:?}"));
+                }
+            }
+        }
+    }
+    // And no workshop worked by two at once (D-406).
+    let craft = word("tasks", "craft");
+    let mut at_work: std::collections::BTreeMap<(i64, i64, i64), u32> =
+        std::collections::BTreeMap::new();
+    for (slot, mind) in values(world, "Mind") {
+        if mind[0] == craft
+            && mind[1] == 1
+            && let Some((_, walker)) = values(world, "Walker")
+                .into_iter()
+                .find(|(at, _)| *at == slot)
+        {
+            let at = (
+                i64::from(walker[0] as i32),
+                i64::from(walker[1] as i32),
+                i64::from(walker[6] as i32),
+            );
+            *at_work.entry(at).or_default() += 1;
+        }
+    }
+    found.extend(
+        at_work
+            .into_iter()
+            .filter(|&(_, count)| count > 1)
+            .map(|(at, count)| format!("{count} at work at one workshop at {at:?}")),
+    );
+    found
 }
 
 fn fare(seed: u64, looks: usize) -> (Fared, Vec<i32>) {
@@ -149,6 +213,7 @@ fn fare(seed: u64, looks: usize) -> (Fared, Vec<i32>) {
             .iter()
             .any(|(_, dwarf)| dwarf[0] == word("tasks", "deal"));
         fared.dealing += usize::from(deal);
+        fared.overlaps.extend(overlaps(&world));
     }
     let broken: Vec<u32> = values(&world, "Health")
         .iter()
@@ -172,7 +237,8 @@ fn the_colony_fares_well_across_seeds() {
     // Five minutes of the colony from each of four seeds, looked at every
     // ten seconds (D-103), the seeds side by side: nobody dies, runs dry
     // or lies spent at two looks running; no coin is lost, though the
-    // mint makes more (D-172); and the dwarves trade aloud (D-139).
+    // mint makes more (D-172); and the dwarves trade aloud (D-139); and
+    // no two things ever stand on one tile (D-405).
     let runs: Vec<_> = (1..=4)
         .map(|seed| std::thread::spawn(move || (seed, fare(seed, 30))))
         .collect();
@@ -185,6 +251,12 @@ fn the_colony_fares_well_across_seeds() {
         assert!(
             fared.coins_kept && fared.bartered > 0,
             "seed {seed}: {fared:?}"
+        );
+        // Nothing ever stands where another thing does (D-405).
+        assert!(
+            fared.overlaps.is_empty(),
+            "seed {seed}: {:?}",
+            fared.overlaps
         );
         // Their moods are not all at the bottom.
         assert!(

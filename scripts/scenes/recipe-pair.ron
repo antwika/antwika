@@ -1,0 +1,17 @@
+// Two smiths by one anvil, with the colony's whole catalogue: one at
+// work there at a time (D-406).
+(
+    about: "Two smiths by one anvil, with the colony's whole catalogue.",
+    map: [
+        "XXXXXXXXXXXXXX",
+        "X............X",
+        "X............X",
+        "X..W...d.d...X",
+        "X............X",
+        "X............X",
+        "XXXXXXXXXXXXXX",
+    ],
+    dwarves: [(role: "smith"), (role: "smith")],
+    workshops: [1],
+    catalogue: "all",
+)

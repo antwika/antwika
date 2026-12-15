@@ -155,12 +155,29 @@ fn a_smith_pays_for_a_hammer_with_stone_the_mason_wants() {
     // no use for; a smith, whose anvil work the hammer would speed, with
     // stones it has no use for. Each gains: the smith pays for the hammer
     // with stone, which the mason values more than the hammer, coins
-    // making up any difference (D-140, D-141).
+    // making up any difference (D-140, D-141). Limestone in the bench's
+    // store for the mason to dress: at work there, it holds the bench
+    // (D-406). Without, the smith took the bench and dressed its stones
+    // itself before it dealt.
     let first = Scene::new("swap");
     let scene = first
         .clone()
         .work_stack("hammer", "bronze-hammer", 1, "backpack-0")
-        .work_stack("stones", "stone", 3, "backpack-1");
+        .work_stack("stones", "stone", 3, "backpack-1")
+        .work_stack("limestone", "limestone", 3, "workshop-2");
+    // Paid in goods: a dealer sets out to fetch the hammer or the stones.
+    let (hammer, stones) = (scene.slot("hammer"), scene.slot("stones"));
+    let dealers = [scene.slot("dwarf-0"), scene.slot("dwarf-1")];
+    let deal = word("tasks", "deal");
+    let (_, in_goods) = scene.play_until(600, |world| {
+        dealers.iter().any(|&dwarf| {
+            value(world, "Mind", dwarf).is_some_and(|mind| mind[0] == deal)
+                && value(world, "Errand", dwarf).is_some_and(|errand| {
+                    errand[0] == 1 && (errand[1] == hammer || errand[1] == stones)
+                })
+        })
+    });
+    assert!(in_goods, "paid in goods");
     let world = scene.play(600);
     let root = |mut at: u32| {
         while let Some(link) = value(&world, "Attached", at).filter(|link| link[2] != 0) {

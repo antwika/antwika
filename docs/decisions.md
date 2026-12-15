@@ -9294,6 +9294,102 @@ simulated.
   checks the step's height at its middle and end in each direction.
   Whatever moves steps, a thing carried with its carrier.
 
+### D-405 Space: one thing a tile, claimed before it is built
+
+- **Date:** 2026-12-15
+- **Decision:** What stands where is one shared map, `space` in the
+  colony: each tile of each level taken by at most one thing. A
+  workshop takes its bay, three by three about its middle (D-292); a
+  stair, its tile on its own level and on the one below; a bed, a wall,
+  a door, the coffer and a pool, a tile each. The plan's marks for what
+  is to be built hold theirs before it is: a workshop's site its bay, a
+  stair's place both ends, a bed's, a well's, a door's, a wall's, a
+  stockpile's and a supply's a tile; rock to dig, a floor's slab and
+  what is to be taken apart hold none. Each system that puts something
+  in the world reads it from the world each tick and asks it first:
+  `craft` builds a thing only where it fits, but for its own mark, and
+  claims its tiles at once, so that a second builder finishing that tick
+  is refused; `dig` builds a stair only where both its ends are free,
+  but for its own marked place; a dwarf opening a way down or up chooses
+  a tile only where nothing stands on its level or the one it leads to;
+  the plan marks only free tiles, and keeps every workshop's bay free,
+  not one of each number. Dwarves, creatures and things lying loose
+  take no space. The viewer's `overlaps` command lists what stands where
+  another does, a workshop's bay on rock and two crafters at one
+  workshop; the four-seed test fails on any of it.
+- **Why:** The owner saw a stair dug under a workshop and asked whether
+  the world could be kept from such states at its root. An audit of a
+  two-hour run found three potter's wheels on one tile from tick 45,000
+  (a site built again each time a builder finished it, while the mark
+  stood: `craft` checked walls, doors and beds there (D-369) but not
+  workshops), and the code let a way down be dug in a bay (the opener's
+  own list of where not to dig missed bays) and the plan keep only one
+  bay of each number free. Each system kept its own list of where not
+  to build, and each missed something; one map read by all of them
+  cannot drift so.
+- **Consequence:** A thing can still be written to the world without
+  asking: the audit in `the_colony_fares_well_across_seeds` catches it.
+  Scenes whose walls and doors were marked in a workshop's bay moved
+  them out (`room.rs`); in `work-levels`, whose cave lies all in its
+  three workshops' bays, the stair is built beyond them and the test
+  checks it is in no bay. `space::tests` covers the claims, and
+  `a_stair_is_not_built_where_a_workshops_bay_lies` the stair `dig`
+  refuses (fails without it). In `swap` the smith, finding the mason's
+  bench free, dressed its own stones there before it dealt (D-406);
+  with limestone in the store for the mason to dress, the mason holds
+  the bench and the smith pays for the hammer in stone, as
+  `a_smith_pays_for_a_hammer_with_stone_the_mason_wants` says, and now
+  checks.
+
+### D-406 A workshop worked by one dwarf at a time
+
+- **Date:** 2026-12-15
+- **Decision:** A crafter chooses, of each workshop's number, the
+  nearest workshop no other dwarf holds. The one at work there holds it;
+  with none at work, of those going there to craft, the one first by
+  slot. With every workshop of its number held, it does something else
+  meanwhile. Hauls, fetches and stores still go to the nearest workshop
+  of a number, held or not.
+- **Why:** The owner saw many dwarves at one workshop at once: one
+  should work it at a time, and more work should mean more workshops
+  (D-407).
+- **Consequence:** `two_smiths_wanting_a_mug_made_at_one_anvil_take_turns`
+  (fails without the hold: two at work at once); the four-seed test's
+  audit counts two at work at one workshop. Two scenes of two crafters
+  at one bench make one thing fewer in their time
+  (`chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned`,
+  `with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down`).
+
+### D-407 Another workshop where one is always busy
+
+- **Date:** 2026-12-15
+- **Decision:** The colony's maps count, on each tile, the ticks a dwarf
+  is at work crafting there (`worked` on a Footfall), fading with the
+  rest every `fade_every` ticks (now in the tuning, as the plan reads it
+  too). A workshop is busy when its middle holds `busy_share`
+  thousandths of `fade_every` ticks or more (1200: worked all the time
+  it holds one to two thousand). A number all of whose workshops are
+  busy counts as missing to the plan, as one never built does, and its
+  work is wanted: the weighing architect values another at the ticks
+  worked at them, or more if it is asked for aloud; the ladder builds
+  it before any workshop nobody asks for. A workshop of a number with
+  one busy is not taken apart for standing idle (D-296): it was built
+  for that work. And the blocks a workshop's site waiting to be built
+  takes are no longer spare: before, the ladder drew another site on
+  the same blocks, and the first waited while the second took them.
+- **Why:** The owner: if more throughput is needed, the architect should
+  plan more workshops of that kind, rather than dwarves crowding one.
+- **Consequence:** A second workshop splits the work, so neither is busy
+  and no third is sited till the work grows again: the limit is the
+  work itself. In three two-hour runs no workshop was busy: the busiest,
+  the hearth and the carpenter's bench, were worked a twentieth to a
+  tenth of the time; the crowding the owner saw was dwarves arriving at
+  once, which D-406 ends. Covered by
+  `a_workshop_busy_all_the_time_gets_another_of_its_kind` (with the
+  bench remembered busy, a second mason's bench before the anvil; without,
+  the anvil) and the plan's
+  `a_workshop_follows_the_dwarves_down_and_the_old_one_is_taken_apart`.
+
 ## Open questions
 
 - **The license** (D-33).

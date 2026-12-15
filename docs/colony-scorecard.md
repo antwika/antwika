@@ -5185,3 +5185,27 @@ mood over the run 791/922/817 (932/846/896), seed 1 digging to level 31.
 ```
 
 **Next:** as iteration 160's; and seed 1's mood when it digs so deep.
+
+### Iteration 162: one thing a tile, one crafter a workshop
+
+The owner saw a stair dug under a workshop and many dwarves at one
+workshop, and asked whether the world could keep things from overlapping
+at its root. An `overlaps` audit of a two-hour run found three potter's
+wheels on one tile from tick 45,000, and two crafters at one bench.
+Space is now one map every builder asks (D-405); a workshop is worked by
+one dwarf at a time (D-406); a number all of whose workshops are busy
+gets another (D-407), though in these runs none was (the busiest worked
+a tenth of the time). Whole runs `sq1` to `sq3`: no deaths, no overlap at
+any snapshot; 466/503/415 tiles (437/395/447 before); the mood over the
+run 895/884/908 (791/922/817), lowest on average 772/634/712
+(106/774/394).
+
+```
+[5 tests]  PASS  two_smiths_..._take_turns (AB OK), a_workshop_busy_all_the_time_gets_another_of_its_kind, space::tests; six scenes moved out of bays or recounted
+[6 seeds]  PASS  3 seeds whole: 0/0/0 dead, no overlaps at 24 snapshots
+```
+
+**Next:** as iteration 160's; whether a colony ever grows busy enough for
+D-407 to build a second workshop, and if not whether `busy_share` should
+be lower.
+

@@ -112,6 +112,7 @@ macro_rules! mind_reads {
                 lock: crate::Lock,
                 crime: crate::Crime,
                 door: crate::Door,
+                wall: crate::Wall,
                 puddle: crate::Puddle,
                 film: crate::Film,
                 sole: crate::Sole,
@@ -810,6 +811,19 @@ fn mind<'a>(
         };
         // For the colony as a whole, those nearest the first level.
         let workshops: BTreeMap<u32, (u32, Spot)> = nearest_shops((0, 0, 0));
+        // What stands where (D-405): a way opened only where nothing
+        // does, on either level it joins.
+        let space = crate::space::Space::of(&crate::space::Fixtures {
+            tile: reading.tile,
+            workshop: reading.workshop,
+            stair: reading.stair,
+            bed: reading.bed,
+            wall: reading.wall,
+            door: reading.door,
+            coffer: reading.coffer,
+            pool: reading.pool,
+            mark: reading.mark,
+        });
         let shop_number: BTreeMap<u32, u32> = all_shops
             .iter()
             .map(|&(number, store, _)| (store, number))
@@ -2939,6 +2953,61 @@ fn mind<'a>(
             .entries()
             .map(|(slot, words)| (slot, words.to_vec()))
             .collect();
+        // A workshop is worked by one dwarf at a time (D-406): the one at
+        // work there holds it; with none, of those going there to craft,
+        // the first. Before, a carpenter's bench had two at work on it at
+        // once.
+        let shop_places: BTreeSet<Spot> = all_shops.iter().map(|&(_, _, at)| at).collect();
+        let mut held_shops: BTreeMap<Spot, (bool, u32)> = BTreeMap::new();
+        for (slot, words) in &jobs {
+            let dwarf = Mind::read(words);
+            if dwarf.task != CRAFT {
+                continue;
+            }
+            let at = if dwarf.working {
+                walkers
+                    .get(*slot)
+                    .map(Walker::read)
+                    .map(|walker| (walker.x, walker.y, walker.z))
+            } else {
+                targets_in
+                    .get(slot)
+                    .map(|words| Destination::read(words))
+                    .filter(|to| to.set)
+                    .map(|to| (to.x, to.y, to.z))
+            };
+            if let Some(at) = at.filter(|at| shop_places.contains(at)) {
+                let claim = (!dwarf.working, *slot);
+                let held = held_shops.entry(at).or_insert(claim);
+                *held = (*held).min(claim);
+            }
+        }
+        // Of each number, the workshop nearest `from` that no other dwarf
+        // holds.
+        let free_shops = |from: Spot, slot: u32| -> BTreeMap<u32, (u32, Spot)> {
+            // Of each number, how far off its best is, and it.
+            type Nearest = ((u32, u32), (u32, Spot));
+            let mut best: BTreeMap<u32, Nearest> = BTreeMap::new();
+            for &(number, store, at) in &all_shops {
+                if held_shops
+                    .get(&at)
+                    .is_some_and(|&(_, holder)| holder != slot)
+                {
+                    continue;
+                }
+                let off = (
+                    at.2.abs_diff(from.2),
+                    at.0.abs_diff(from.0).max(at.1.abs_diff(from.1)),
+                );
+                let kept = best.entry(number).or_insert((off, (store, at)));
+                if off < kept.0 {
+                    *kept = (off, (store, at));
+                }
+            }
+            best.into_iter()
+                .map(|(number, (_, shop))| (number, shop))
+                .collect()
+        };
         let one = |slot: u32, mut owned: Vec<u32>| -> Option<Outcome> {
             // Its species' mind (D-157).
             let policy = policy_of(slot)?;
@@ -2961,8 +3030,10 @@ fn mind<'a>(
                 return None;
             };
             let target_words = target_owned.as_mut_slice();
-            // Of each number, the workshop nearest it (D-296).
+            // Of each number, the workshop nearest it (D-296); to craft
+            // at, the nearest no other dwarf holds (D-406).
             let workshops = nearest_shops((walker.x, walker.y, walker.z));
+            let craft_shops = free_shops((walker.x, walker.y, walker.z), slot);
             let mut dwarf = Mind::read(value);
             let mut errand = errands_in
                 .get(&slot)
@@ -3873,7 +3944,7 @@ fn mind<'a>(
             // at a workshop with a side to stand at that the stairs come up
             // to: not one shut in by others and rock (D-278).
             let to_hand = |recipe: &Recipe, makings: &[(u32, u32)]| {
-                let &(store, tile) = workshops.get(&recipe.at)?;
+                let &(store, tile) = craft_shops.get(&recipe.at)?;
                 // On the first level, not one shut in; below, as the
                 // stairs lead (D-296).
                 (tile.2 != 0 || up_to((tile.0, tile.1))).then_some(())?;
@@ -3910,7 +3981,7 @@ fn mind<'a>(
                 .filter(|&pack| containers.get(pack).is_some())
                 .collect();
             let apart_to_hand = |recipe: &Recipe| {
-                let &(store, _) = workshops.get(&recipe.at)?;
+                let &(store, _) = craft_shops.get(&recipe.at)?;
                 let makings = makings(recipe);
                 if catalogue.stacks(recipe.takes) {
                     return to_hand(recipe, &makings);
@@ -6493,12 +6564,23 @@ fn mind<'a>(
                         // Not the foot of a stair from the level above,
                         // where its way down would cut that stair off
                         // (D-151).
+                        // Nor where anything stands, here or on the level
+                        // it would lead to (D-405), but a stair's own
+                        // place: before, a way down was dug through a
+                        // workshop's bay.
+                        let unclaimed = |at: (i32, i32), z: i32| {
+                            space.taker((at.0, at.1, z)).is_none_or(|taker| {
+                                taker.fixture == crate::space::Fixture::Mark(STAIR_MARK)
+                            })
+                        };
                         let spare = |at: (i32, i32)| {
                             inner(at)
                                 && grid.open(at)
                                 && !bed_at.iter().any(|&(_, bed)| bed == at)
                                 && !stair_at(level, at)
                                 && !stair_at(above, at)
+                                && unclaimed(at, level)
+                                && unclaimed(at, if up { above } else { below })
                         };
                         // Nor, down, one that would part the floor, or
                         // that another stands on, until its stair is
@@ -6582,7 +6664,9 @@ fn mind<'a>(
                                     (to_channel(at) && rock_at(below, at))
                                         || (air.contains(&at)
                                             && !stair_at(level, at)
-                                            && !rock_at(below, at))
+                                            && !rock_at(below, at)
+                                            && unclaimed(at, level)
+                                            && unclaimed(at, below))
                                 }
                             };
                             let kept = (dwarf.wx, dwarf.wy);

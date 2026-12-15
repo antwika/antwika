@@ -58,6 +58,11 @@
     // The tiles of walk a level's climb weighs as, to a dwarf choosing
     // where to go and to the paths it walks (D-146).
     "climb": 10,
+    // The ticks between two halvings of every count of the colony's maps
+    // (D-245), three minutes of play: what they remember of where the
+    // dwarves step, where their needs strike, and where they craft, which
+    // the plan weighs a workshop's busyness by (D-407).
+    "fade_every": 5400,
     // The ticks of work building takes (D-125), a stair (D-116) and a
     // drafted plan (D-157); the stone blocks a stair takes.
     "build_work": 200, "stair_work": 90, "draft_work": 60, "stair_blocks": 2,

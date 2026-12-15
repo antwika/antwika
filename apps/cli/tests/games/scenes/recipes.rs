@@ -237,3 +237,32 @@ fn a_making_owned_on_the_stockpile_is_not_hauled_to_the_workshop() {
     );
     assert!(!hauled(&owned), "owned, hauled to the workshop");
 }
+
+#[test]
+fn two_smiths_wanting_a_mug_made_at_one_anvil_take_turns() {
+    // D-406: two smiths by one anvil, a pewter bar for each in its store,
+    // each wanting a pewter mug: at no tick are both at work at the anvil,
+    // and both mugs are made, one after the other. Before, both crafted at
+    // it at once.
+    let names = kind_names();
+    let number = |name: &str| names.iter().position(|kind| kind == name).unwrap();
+    let mug = number("pewter-mug") as u32;
+    let mut scene = Scene::new("recipe-pair").work_stack("bars", "pewter-bar", 2, "workshop-1");
+    for dwarf in ["dwarf-0", "dwarf-1"] {
+        scene = scene.work_add(&format!(
+            r#"(id: "asked-{dwarf}", components: {{"Heard": {{"who": Signal(Entity("{dwarf}")), "speaker": Signal(Entity("{dwarf}")), "topic": Int({WANT_TOPIC}), "about": Signal(Entity("kind-pewter-mug")), "x": Int(0), "y": Int(0), "z": Int(0), "feeling": Int(10), "said": Int(0)}}}}),"#
+        ));
+    }
+    let craft = word("tasks", "craft");
+    let most = std::cell::Cell::new(0);
+    let (_, made) = scene.play_until(MOST_TICKS, |world| {
+        let at_work = values(world, "Mind")
+            .iter()
+            .filter(|(_, mind)| mind[0] == craft && mind[1] == 1)
+            .count();
+        most.set(most.get().max(at_work));
+        held(world, mug) >= 2
+    });
+    assert!(made, "both mugs made");
+    assert_eq!(most.get(), 1, "one at work at the anvil at a time");
+}
