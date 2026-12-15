@@ -378,19 +378,44 @@ fn a_stair_takes_two_blocks_from_the_pack_and_the_rest_go_back_to_the_masons_sto
             .work_stack("blocks", "stone-block", blocks, "backpack-0");
         let world = scene.play(1200);
         let (pack, store) = (scene.slot("backpack-0"), scene.slot("workshop-2"));
+        // Not in a workshop's bay, at its top or its foot (D-405).
+        for (stair, _) in values(&world, "Stair") {
+            let at = value(&world, "Tile", stair).unwrap();
+            for (shop, _) in values(&world, "Workshop") {
+                let bay = value(&world, "Tile", shop).unwrap();
+                let level = |z: u32| z == at[2] || z == at[2] + 1;
+                let near = |a: u32, b: u32| a.abs_diff(b) <= 1;
+                assert!(
+                    !(level(bay[2]) && near(at[0], bay[0]) && near(at[1], bay[1])),
+                    "a stair at {at:?} in the bay of {bay:?}"
+                );
+            }
+        }
+        let kind = kind_number("stone-block");
+        let anywhere: u32 = values(&world, "Stack")
+            .into_iter()
+            .filter(|(_, stack)| stack[0] == kind)
+            .map(|(_, stack)| stack[1])
+            .sum();
         (
             work_levels(&world).1,
             work_in(&world, "stone-block", pack),
             work_in(&world, "stone-block", store),
+            anywhere,
         )
     };
     // A: two blocks: the stair takes them both; the store holds what it
     // dressed of the stones it dug.
-    let (stairs, packed, stored) = built(2);
+    let (stairs, packed, stored, anywhere) = built(2);
+    assert_eq!((stairs, packed, anywhere), (vec![0], 0, stored));
+    // B: three: the one left goes back to the mason's store (D-175): none
+    // stays in the pack, nor lies anywhere but in the store. Not one more
+    // there than in A to the block: every tile of this cave is in a bay
+    // of its three workshops, where no stair goes (D-405), and the dwarf
+    // opens its way beyond them, dressing what it has time to.
+    let (stairs, packed, stored, anywhere) = built(3);
     assert_eq!((stairs, packed), (vec![0], 0));
-    // B: three: the one left it puts back in the mason's store, one more
-    // there than in A (D-175).
-    assert_eq!(built(3), (vec![0], 0, stored + 1));
+    assert!(stored >= 1 && anywhere == stored, "{stored} of {anywhere}");
 }
 
 /// How many of the catalogue's `kind` are in `container`.
@@ -508,14 +533,16 @@ fn with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down() {
             work_count(&world, "stone-block").0,
         )
     };
-    // A: one bed for two: it makes a stone bed and sets it down.
-    assert_eq!(beds(&scene), ((1, 1), 7));
+    // A: one bed for two: it makes a stone bed and sets it down. The two
+    // take turns at the bench (D-406): a block fewer dressed than when
+    // both worked it at once.
+    assert_eq!(beds(&scene), ((1, 1), 6));
     // B: a bed each: it dresses its stones into blocks instead.
     let second = format!(
         r#"(id: "bed-1", at: (17, 12), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
         offer("beds")
     );
-    assert_eq!(beds(&scene.clone().work_add(&second)), ((0, 0), 10));
+    assert_eq!(beds(&scene.clone().work_add(&second)), ((0, 0), 9));
 }
 
 #[test]
@@ -2275,4 +2302,31 @@ fn a_dwarf_walled_in_below_sets_out_for_no_water_above() {
         drinking(&Scene::new("walled-below")),
         "the pool is not drunk from"
     );
+}
+
+#[test]
+fn a_stair_is_not_built_where_a_workshops_bay_lies() {
+    // D-405: a dwarf with the blocks for a stair in its pack, its stair's
+    // work all but done: at a tile of the workshops' bays, which cover
+    // this whole cave, `dig` builds none; at one beyond them, it does.
+    let stair_at = |(x, y): (i32, i32)| {
+        let scene = Scene::new("work-levels").work_stack("blocks", "stone-block", 2, "backpack-0");
+        let line = scene.line("dwarf-0").to_string();
+        let building = line
+            .replacen(
+                r#""Mind": {"#,
+                &format!(r#""Mind": {{"working": Bool(true), "act": Int(3), "wx": Int({x}), "wy": Int({y}), "#),
+                1,
+            )
+            .replacen(
+                r#""Toil": {}"#,
+                &format!(r#""Toil": {{"progress": Int(100000000), "x": Int({x}), "y": Int({y})}}"#),
+                1,
+            )
+            .replacen(r#""Destination": {}"#, r#""Destination": {"set": Bool(true)}"#, 1);
+        let scene = Scene(scene.0.replacen(&line, &building, 1));
+        values(&scene.play_with(1, &["dig"]), "Stair").len()
+    };
+    assert_eq!(stair_at((16, 12)), 0, "in a bay");
+    assert_eq!(stair_at((17, 10)), 1, "beyond the bays");
 }

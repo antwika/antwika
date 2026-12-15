@@ -6,15 +6,22 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 161 (needs at a third of the pace)", D-401, on seeds 1
-  to 3 (`p3s1`, `p3s2`, `p3s3`; baselines `z1` to `z3`).
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/p3s1/`
+- **Run:** "Iteration 162 (space, one crafter a workshop, more for the
+  busy)", D-405 to D-407, on seeds 1 to 3 (`sq1`, `sq2`, `sq3`; baselines
+  `p3s1` to `p3s3`).
+- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/sq1/`
   (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
   scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours (seed 1):** 9 alive, 0 dead; 437 tiles, deepest level 31; 17 thefts.
-- **Over the run** (`trend.sh`), seeds 1/2/3: mean mood 791/922/817,
-  lowest on average 106/774/394, none dead. Judge runs by this, not the
+- **Score at two hours (seed 1):** 8 alive, 0 dead; 466 tiles, deepest level 21; 8 thefts.
+- **Over the run** (`trend.sh`), seeds 1/2/3: mean mood 895/884/908,
+  lowest on average 772/634/712, none dead. Judge runs by this, not the
   score at two hours alone.
+- **One thing a tile** (D-405): `space.rs` is what stands where; every
+  system that builds asks it, and the viewer's `overlaps` (and the
+  four-seed test) list any two things on one tile. **One crafter a
+  workshop** (D-406), and another workshop of a number all of whose are
+  busy (D-407, `busy_share`; `workshops` in the viewer shows each one's
+  ticks worked).
 - **Needs run at a third of the pace** (D-401): `sweat_slow`, `burn_slow`,
   `wear_every`, `toil_every` 3 and `lonely_every` 12.
 - **Tuning is data** (D-390): every weight is a setting in

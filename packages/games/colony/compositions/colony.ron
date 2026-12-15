@@ -147,6 +147,11 @@
         // their defaults, are in `plan.rs`.
         (name: "plan", config: {
             "trips": 10, "weigh": 1,
+            // A workshop busy, at work there this many thousandths of
+            // `fade_every` ticks' worth as the maps remember: worked all
+            // the time, they hold one to two thousand; another of its
+            // number is wanted once every one of it is (D-407).
+            "busy_share": 1200,
             // How far a room the plan digs reaches each way from its
             // middle.
             "room": 2,
@@ -182,10 +187,10 @@
             // it by (D-370).
             "kin_bay": 2000, "crowd_bay": 2000, "order": 250, "widen": 2,
         }),
-        // The colony's maps (D-245): where the dwarves step and where their
-        // needs strike, each count halved every `fade_every` ticks, three
-        // minutes of play.
-        (name: "maps", config: {"fade_every": 5400}),
+        // The colony's maps (D-245): where the dwarves step, where their
+        // needs strike and where they craft (D-407), each count halved
+        // every `fade_every` ticks (in the tuning).
+        (name: "maps", config: {}),
         // The trader's stall: meals brought in and priced, and the caravan
         // that carries off what the till holds too much of, so that a glut's
         // price recovers.

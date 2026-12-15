@@ -173,7 +173,9 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
             .chest_lying("chest-b", "timber-chest", (18, 13), owner);
         chest_count(&scene.play(3000), "timber-chest")
     };
-    assert_eq!((chests(None), chests(Some("dwarf-0"))), (2, 5));
+    // Its bench worked by one at a time (D-406): a chest fewer in the
+    // time than when two worked it at once.
+    assert_eq!((chests(None), chests(Some("dwarf-0"))), (2, 4));
 }
 
 #[test]

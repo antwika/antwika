@@ -38,7 +38,10 @@ fn a_dwarf_walking_to_the_well_marks_its_steps_and_its_thirst_where_it_struck() 
     // The counts fading by half every tick: by the end nothing is left,
     // and every tile is let go of.
     let faded = scene.play_composed(240, |text| {
-        text.replace("\"fade_every\": 5400", "\"fade_every\": 1")
+        text.replace(
+            r#"(name: "maps", config: {})"#,
+            r#"(name: "maps", config: {"fade_every": 1})"#,
+        )
     });
     assert_eq!(mapped(&faded), ([0; 4], 0));
 }

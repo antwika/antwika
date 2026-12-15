@@ -104,6 +104,7 @@ mod prices;
 /// (D-164 to D-171).
 mod slip;
 mod society;
+mod space;
 mod sprout;
 mod talk;
 mod tasks;

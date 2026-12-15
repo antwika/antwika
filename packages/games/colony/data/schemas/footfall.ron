@@ -8,12 +8,15 @@
 // a thousand for each time a dwarf standing here turned to drinking,
 // eating or sleeping somewhere else, and the walk to where it chose to,
 // in tiles and each level a climb's tiles, in `thirst_walk`,
-// `hunger_walk` and `tired_walk`. The `maps` system halves every count
-// every `fade_every` ticks, and lets the entity go once all are none.
+// `hunger_walk` and `tired_walk`. `worked`, a tick a dwarf is at work
+// crafting on the tile adds one (D-407): on a workshop's middle, how busy
+// it is. The `maps` system halves every count every `fade_every` ticks,
+// and lets the entity go once all are none.
 (name: "Footfall", version: 1, fields: [
     (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
     (name: "steps", kind: U32),
     (name: "thirst", kind: U32), (name: "thirst_walk", kind: U32),
     (name: "hunger", kind: U32), (name: "hunger_walk", kind: U32),
     (name: "tired", kind: U32), (name: "tired_walk", kind: U32),
+    (name: "worked", kind: U32),
 ])

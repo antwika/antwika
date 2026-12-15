@@ -70,15 +70,16 @@ fn walls_built_round_open_floor_make_a_room_as_rock_does() {
 #[test]
 fn a_mason_builds_a_wall_where_the_plan_marks_one() {
     // An architect and a mason in a hall, blocks in the mason's store,
-    // a wall marked on open floor.
-    let mark = r#"(id: "wall-mark", at: (19, 14), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    // a wall marked on open floor, below the workshops' bays: in one,
+    // nothing else is built (D-405).
+    let mark = r#"(id: "wall-mark", at: (19, 15), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     let scene = Scene::new("plan-pair")
         .work_stack("blocks", "stone-block", 3, "workshop-2")
         .work_add(mark);
     let (world, built) = scene.play_until(2000, |world| !values(world, "Wall").is_empty());
     assert!(built);
     let wall = values(&world, "Wall")[0].0;
-    assert_eq!(value(&world, "Tile", wall).unwrap()[..2], [19, 14]);
+    assert_eq!(value(&world, "Tile", wall).unwrap()[..2], [19, 15]);
 }
 
 #[test]
@@ -86,9 +87,9 @@ fn a_mason_clears_a_walls_site_of_what_lies_on_it_before_it_builds() {
     // D-348: as above, a stone lying where the wall is marked. The mason
     // takes it up and sets it down off the site before the wall stands
     // there: no wall is raised over a thing.
-    let mark = r#"(id: "wall-mark", at: (19, 14), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let mark = r#"(id: "wall-mark", at: (19, 15), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     let stone = format!(
-        r#"(id: "litter", at: (19, 14), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        r#"(id: "litter", at: (19, 15), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
         kind_number("stone")
     );
     let scene = Scene::new("plan-pair")
@@ -99,7 +100,7 @@ fn a_mason_clears_a_walls_site_of_what_lies_on_it_before_it_builds() {
     assert!(built);
     // Wherever it is now, in a hand or set down, not where the wall is.
     let tile = value(&world, "Tile", scene.slot("litter")).unwrap();
-    assert_ne!(tile[..2], [19, 14], "not under the wall");
+    assert_ne!(tile[..2], [19, 15], "not under the wall");
 }
 
 #[test]
@@ -109,7 +110,7 @@ fn a_rooms_door_is_built_with_its_walls_before_the_next_rooms_walls() {
     // wall and door, or for the two walls (D-177).
     let mark = |id: &str, kind: u32, x: i32| {
         format!(
-            r#"(id: "{id}", at: ({x}, 14), components: {{"Mark": {{"kind": Int({kind}), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+            r#"(id: "{id}", at: ({x}, 15), components: {{"Mark": {{"kind": Int({kind}), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
         )
     };
     let scene = Scene::new("plan-pair")
@@ -133,7 +134,7 @@ fn a_door_is_built_whichever_way_its_room_lies() {
     // whatever way it faces (D-191); before, it was looked up by the way,
     // as a site's is by its workshop, found only for a door facing up,
     // and no other door was ever built.
-    let mark = r#"(id: "door-a", at: (19, 14), components: {"Mark": {"kind": Int(5), "what": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let mark = r#"(id: "door-a", at: (19, 15), components: {"Mark": {"kind": Int(5), "what": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     let scene = Scene::new("plan-pair")
         .work_stack("blocks", "stone-block", 3, "workshop-2")
         .work_add(mark);
@@ -149,7 +150,7 @@ fn a_wall_is_not_built_beside_another_who_might_step_onto_it() {
     // the wall is built and be walled in, so the mason waits (D-197).
     // Before, a dwarf was walled into a wall built as it stepped there,
     // and died of thirst in it.
-    let mark = r#"(id: "wall-mark", at: (19, 14), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let mark = r#"(id: "wall-mark", at: (19, 15), components: {"Mark": {"kind": Int(6), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     let scene = Scene::new("plan-pair")
         .work_stack("blocks", "stone-block", 3, "workshop-2")
         .work_add(mark);
@@ -162,7 +163,7 @@ fn a_wall_is_not_built_beside_another_who_might_step_onto_it() {
     let by_bed = Scene(scene.0.replacen(&line, &asleep, 1));
     let beside = Scene(by_bed.0.replacen(
         &asleep,
-        &asleep.replacen("at: (19, 12)", "at: (20, 14)", 1),
+        &asleep.replacen("at: (19, 12)", "at: (20, 15)", 1),
         1,
     ));
     // Built at once with the architect by its bed; beside the mark, only
@@ -172,7 +173,7 @@ fn a_wall_is_not_built_beside_another_who_might_step_onto_it() {
         let (world, built) = scene.play_until(2000, |world| !values(world, "Wall").is_empty());
         assert!(built);
         let walker = value(&world, "Walker", sleeper).unwrap();
-        (walker[0] as i32 - 19).abs() > 1 || (walker[1] as i32 - 14).abs() > 1
+        (walker[0] as i32 - 19).abs() > 1 || (walker[1] as i32 - 15).abs() > 1
     };
     assert!(built(&by_bed));
     assert!(built(&beside), "built only once the architect is gone");

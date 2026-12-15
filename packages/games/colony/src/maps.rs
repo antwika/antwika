@@ -10,7 +10,8 @@
 //!   when the ground or the places change; derived, never saved.
 //! - **The traffic map** and **the need map**, a [`Footfall`] on each
 //!   tile with any: how often the dwarves step on it, and the walk their
-//!   thirst, hunger and tiredness cost them from it. History, and so the
+//!   thirst, hunger and tiredness cost them from it, and how long they
+//!   are at work crafting on it (D-407). History, and so the
 //!   world's own state, saved with it; the `maps` system keeps them and
 //!   halves them every `fade_every` ticks.
 
@@ -336,7 +337,7 @@ pub fn need(task: u32, walk: u32) -> Footfall {
 }
 
 /// A footfall's counts, in its schema's order.
-fn counts(tile: &mut Footfall) -> [&mut u32; 7] {
+fn counts(tile: &mut Footfall) -> [&mut u32; 8] {
     [
         &mut tile.steps,
         &mut tile.thirst,
@@ -345,6 +346,7 @@ fn counts(tile: &mut Footfall) -> [&mut u32; 7] {
         &mut tile.hunger_walk,
         &mut tile.tired,
         &mut tile.tired_walk,
+        &mut tile.worked,
     ]
 }
 
@@ -363,8 +365,8 @@ pub fn fade(tile: &mut Footfall) -> bool {
     })
 }
 
-/// The maps kernel (D-245). Settings: `fade_every`, the ticks between two
-/// halvings of every count; none, they never fade.
+/// The maps kernel (D-245). Settings: `fade_every` (in the tuning), the
+/// ticks between two halvings of every count; none, they never fade.
 pub struct Maps;
 
 antwika_abi::reads! {
@@ -415,9 +417,12 @@ impl CpuKernel for Maps {
             });
         for (slot, words, walker) in dwarves {
             let at = (walker.x, walker.y, walker.z);
-            let task = Mind::read(words).task;
+            let mind = Mind::read(words);
+            let task = mind.task;
+            // And a tick at work crafting, where it works (D-407).
             let mut tread = Footfall {
                 steps: u32::from(walker.moved),
+                worked: u32::from(task == CRAFT && mind.working),
                 ..Footfall::default()
             };
             match value_mut(doing, slot) {
