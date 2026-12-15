@@ -101,6 +101,16 @@ fn ron(patch: &[Step]) -> String {
 thread_local! {
     /// How many scenes this test has played.
     static PLAYS: Cell<u32> = const { Cell::new(0) };
+    /// What the web app is to watch for as it plays this test's scenes
+    /// back, as RON, a list of the shell's `Watch` (D-403).
+    static WATCHES: std::cell::RefCell<String> = std::cell::RefCell::new("[]".to_string());
+}
+
+/// Has the scenes this test plays from now on recorded with `watches`, a
+/// RON list of the shell's `Watch`: what the web app looks out for as it
+/// plays them back, and does then (D-403).
+pub(super) fn watching(watches: &str) {
+    WATCHES.with(|kept| *kept.borrow_mut() = watches.to_string());
 }
 
 /// The scenes' folder, and the colony's composition, from the tests'.
@@ -156,10 +166,11 @@ fn write(folder: &Path, world: &str, composition: Option<&str>, ticks: u64) {
     let composition = composition.map_or_else(Vec::new, |text| {
         diff(&as_refs(&lines(&colony)), &as_refs(&lines(text)))
     });
+    let watches = WATCHES.with(|kept| kept.borrow().clone());
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "(test: {test:?}, play: {play}, scene: {scene:?}, ticks: {ticks}, world: {}, composition: {})",
+        "(test: {test:?}, play: {play}, scene: {scene:?}, ticks: {ticks}, world: {}, composition: {}, watches: {watches})",
         ron(&world),
         ron(&composition)
     );

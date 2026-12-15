@@ -1,5 +1,5 @@
 //! Each recipe of the catalogue made, in a scene of its own (D-376): the
-//! recipe's workshop, its makings on a stockpile a few tiles off, a dwarf
+//! recipe's workshop, each of its makings on a stockpile of its own, a dwarf
 //! of its trade beside it, and the thing it makes asked for, heard by the
 //! dwarf (D-378): it fetches them, then makes the thing.
 //! Recorded, each play is the recipe's demonstration, watched from the
@@ -7,12 +7,18 @@
 
 use super::*;
 
-/// The stockpile's first tile, four east of the workshop's bay, which
-/// runs from 17 to 19 on the scene's row 14, the dwarf beside it.
-const PILE: (i32, i32) = (23, 14);
+/// The stockpiles, one for each making, each a tile apart from the others
+/// so that each fetch is its own walk: east of the dwarf, who stands at
+/// (21, 14), the workshop's bay running from 17 to 19 on row 14; then
+/// north-east and south-east. The first on the bay's row: a mint's smith
+/// fetches its bar from there, and from (23, 12) or (26, 14) never did.
+const PILES: [(i32, i32); 3] = [(23, 14), (26, 12), (26, 16)];
 
 /// A mark's kind for a tile of a stockpile (D-128).
 const PILE_MARK: u32 = 3;
+
+/// An errand's first step: fetching its thing (D-128).
+const FETCH: u32 = 1;
 
 /// The catalogue's kinds' names, by number.
 fn kind_names() -> Vec<String> {
@@ -27,6 +33,57 @@ fn kind_names() -> Vec<String> {
         .filter_map(|rest| rest.split('"').next())
         .map(str::to_string)
         .collect()
+}
+
+/// What a recipe's demonstration is watched for as it is played back
+/// (D-403), and what is said then: the dwarf setting out to fetch each of
+/// its makings, said over the dwarf; each picked up, said over it; the
+/// crafting begun, said over the dwarf; and the thing made, said
+/// over it, the scene held still a moment.
+fn watches(recipe: &[u32], names: &[String]) -> String {
+    let named = |kind: u32| names[kind as usize].replace('-', " ");
+    let makes = recipe[8];
+    let mut watches: Vec<String> = [
+        (recipe[2], recipe[3]),
+        (recipe[4], recipe[5]),
+        (recipe[6], recipe[7]),
+    ]
+    .into_iter()
+    .filter(|&(_, count)| count > 0)
+    .flat_map(|(kind, count)| {
+        let many = if count > 1 { format!(" ({count} needed)") } else { String::new() };
+        // Setting out for it: a dwarf's errand comes to fetch a thing of
+        // its kind; then, holding it.
+        [
+            format!(
+                r#"(when: Appears(component: "Errand", is: [("step", {FETCH})], via: [("Errand", "item", [("Stack", [("kind", {kind})])])]), then: [Say(text: "Going to fetch {}", seconds: 2.5)])"#,
+                named(kind)
+            ),
+            format!(
+                r#"(when: Appears(component: "Stack", is: [("kind", {kind})], also: [("Attached", [("how", {HELD})])]), then: [Say(text: "Picked up {}{many}", seconds: 2.5)])"#,
+                named(kind)
+            ),
+        ]
+    })
+    .collect();
+    watches.push(format!(
+        r#"(when: Appears(component: "Mind", is: [("task", {}), ("working", 1)]), then: [Say(text: "Crafting {} begins", seconds: 2.5)])"#,
+        word("tasks", "craft"),
+        named(makes)
+    ));
+    watches.push(format!(
+        r#"(when: Appears(component: "Stack", is: [("kind", {makes})]), then: [Say(text: "{} made!", seconds: 3.0), Pause(seconds: 3.0)])"#,
+        cap(&named(makes))
+    ));
+    format!("[{}]", watches.join(", "))
+}
+
+/// `text` with its first letter a capital.
+fn cap(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }
 
 /// The recipe's scene: its workshop, its makings, the dwarf of its trade,
@@ -59,10 +116,9 @@ fn demonstration(base: &Scene, recipe: &[u32], names: &[String]) -> Scene {
             scene = scene.work_stack(&format!("making-{making}"), name, count, "workshop-0");
             continue;
         }
-        // Each kind on a tile of its own of a stockpile, four tiles east of
-        // the workshop's bay: the dwarf walks to fetch it (D-378).
-        let x = PILE.0 + i32::try_from(making).unwrap_or(0);
-        let y = PILE.1;
+        // Each kind on a stockpile of its own, apart from the others: the
+        // dwarf walks to fetch each in turn (D-378).
+        let (x, y) = PILES[making];
         scene = scene.work_add(&format!(
             r#"(id: "making-{making}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({kind}), "count": Int({count})}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
         ));
@@ -121,6 +177,7 @@ fn every_recipe_is_made_by_a_dwarf_of_its_trade() {
     for recipe in &recipes {
         let scene = demonstration(&base, recipe, &names);
         let makes = recipe[8];
+        record::watching(&watches(recipe, &names));
         // The count at the start, read on the first look, so that the
         // demonstration is the scene's one recording.
         let before = std::cell::Cell::new(None);

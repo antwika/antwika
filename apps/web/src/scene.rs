@@ -35,6 +35,9 @@ pub struct Recording {
     pub scene: String,
     /// The ticks it was played for.
     pub ticks: u64,
+    /// What to watch for as it plays, and what to do then (D-403).
+    #[serde(default)]
+    pub watches: Vec<antwika_shell::Watch>,
     world: Vec<Step>,
     composition: Vec<Step>,
 }
@@ -173,6 +176,15 @@ mod tests {
         );
         let recording = Recording::read(&text).unwrap();
         assert_eq!((recording.play, recording.ticks), (1, 3));
+        assert!(recording.watches.is_empty(), "none unless it says");
+        // What it watches for, as the scene tests write it (D-403).
+        let watched = Recording::read(&text.replace(
+            "composition: [])",
+            r#"composition: [], watches: [(when: Appears(component: "Stack", is: [("kind", 7)]), then: [Say(text: "Made!", seconds: 3.0), Pause(seconds: 3.0)])])"#,
+        ))
+        .unwrap();
+        assert_eq!(watched.watches.len(), 1);
+        assert_eq!(watched.watches[0].then.len(), 2);
         let files = recording.files(crate::data()).unwrap();
         // Its lines as the scene's, a Windows checkout's carriage returns
         // aside (D-317).

@@ -4,6 +4,7 @@
 //! besides a decoded copy of the world for drawing.
 
 use antwika_abi::runtime::{Manifest, RawPlugin, RawPluginHost};
+use antwika_domain::entity::Entity;
 use antwika_domain::input::InputEvent;
 use antwika_domain::snapshot::{SnapshotHash, decode, to_texture};
 use antwika_domain::world::World;
@@ -81,6 +82,17 @@ pub struct Session {
     /// The tick to pause at, once, if any: where a recorded scene ended
     /// (D-378).
     halt: Option<u64>,
+    /// What it watches for, and what a watch does when it fires (D-403):
+    /// what is said over what, for how much longer, and how much longer
+    /// the world is held still.
+    watcher: crate::Watcher,
+    said: Vec<(Entity, String, Duration)>,
+    hold: Duration,
+}
+
+/// `seconds` of real time, none if it is not a time.
+fn seconds_of(seconds: f32) -> Duration {
+    Duration::try_from_secs_f32(seconds).unwrap_or(Duration::ZERO)
 }
 
 fn decoded(snapshot: &[u8]) -> Result<World, String> {
@@ -132,6 +144,9 @@ impl Session {
             speed: NORMAL,
             backlog: Duration::ZERO,
             halt: None,
+            watcher: crate::Watcher::default(),
+            said: Vec::new(),
+            hold: Duration::ZERO,
         })
     }
 
@@ -179,6 +194,22 @@ impl Session {
     /// after needs only the pause toggled (D-378).
     pub fn halt_at(&mut self, tick: Option<u64>) {
         self.halt = tick;
+    }
+
+    /// Watches the world for `watches` from now on (D-403): what matches
+    /// them now does not fire them.
+    pub fn watch(&mut self, watches: Vec<crate::Watch>) {
+        self.watcher = crate::Watcher::new(watches);
+        self.watcher.look(&self.world);
+    }
+
+    /// What is said over what now, as watches had it said (D-403).
+    #[must_use]
+    pub fn sayings(&self) -> Vec<(Entity, String)> {
+        self.said
+            .iter()
+            .map(|(entity, text, _)| (*entity, text.clone()))
+            .collect()
     }
 
     /// Whether ticking is paused.
@@ -246,7 +277,18 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn advance(&mut self, elapsed: Duration) -> Result<u32, String> {
+        // What watches had said fades with real time, held or paused.
+        for said in &mut self.said {
+            said.2 = said.2.saturating_sub(elapsed);
+        }
+        self.said.retain(|said| !said.2.is_zero());
         if self.paused {
+            return Ok(0);
+        }
+        // A watch's hold, the world still while it lasts (D-403).
+        if !self.hold.is_zero() {
+            self.hold = self.hold.saturating_sub(elapsed);
+            self.backlog = Duration::ZERO;
             return Ok(0);
         }
         let interval = self.interval();
@@ -263,13 +305,45 @@ impl Session {
             let left = halt.saturating_sub(self.world.tick());
             due = due.min(u32::try_from(left).unwrap_or(u32::MAX));
         }
-        if due > 0 {
-            self.run(u64::from(due))?;
+        if self.watcher.is_empty() {
+            if due > 0 {
+                self.run(u64::from(due))?;
+            }
+        } else {
+            // Watched, a tick at a time, each looked at, and no more ticks
+            // once one holds the world still.
+            let wanted = due;
+            due = 0;
+            while due < wanted && self.hold.is_zero() {
+                self.run(1)?;
+                due += 1;
+                let fired = self.watcher.look(&self.world);
+                self.fire(fired);
+            }
+            if !self.hold.is_zero() {
+                self.backlog = Duration::ZERO;
+            }
         }
         if self.halt.is_some_and(|halt| self.world.tick() >= halt) {
             (self.paused, self.halt, self.backlog) = (true, None, Duration::ZERO);
         }
         Ok(due)
+    }
+
+    /// Does what watches that `fired` do (D-403).
+    fn fire(&mut self, fired: Vec<crate::Fired>) {
+        for crate::Fired { entity, then } in fired {
+            for effect in then {
+                match effect {
+                    crate::Effect::Say { text, seconds } => {
+                        self.said.push((entity, text, seconds_of(seconds)));
+                    }
+                    crate::Effect::Pause { seconds } => {
+                        self.hold = self.hold.max(seconds_of(seconds));
+                    }
+                }
+            }
+        }
     }
 
     /// Does what the player asked; returns a message to show.

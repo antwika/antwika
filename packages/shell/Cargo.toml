@@ -14,6 +14,7 @@ antwika-ports.workspace = true
 antwika-render-wgpu.workspace = true
 antwika-runtime.workspace = true
 antwika-storage-fs.workspace = true
+serde.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
@@ -29,6 +30,7 @@ antwika-host-static.workspace = true
 antwika-test-kit.workspace = true
 logic-gates-nand.workspace = true
 logic-gates-segment-display.workspace = true
+ron.workspace = true
 tempfile.workspace = true
 
 [lints]

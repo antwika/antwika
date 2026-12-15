@@ -331,6 +331,11 @@ impl View {
         self.camera = Camera::fit(bounds, (screen.0 as f32, screen.1 as f32));
     }
 
+    /// What watches have said over what, to show over each (D-403).
+    pub fn say(&mut self, said: Vec<(Entity, String)>) {
+        self.ui.said = said;
+    }
+
     /// Shows the whole world again.
     pub fn fit(&mut self, screen: (u32, u32)) {
         self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));

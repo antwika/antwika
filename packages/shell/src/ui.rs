@@ -65,6 +65,9 @@ pub enum Open {
     Help,
 }
 
+/// How many columns what a watch says is wrapped to (D-403).
+const SAID_COLUMNS: usize = 30;
+
 /// What a player looks at, and how.
 #[derive(Default)]
 pub struct Ui {
@@ -82,6 +85,8 @@ pub struct Ui {
     /// (D-291), and the tabs of the sheet open.
     tab: Option<String>,
     tabs: Vec<String>,
+    /// What watches have said over what (D-403), shown over each.
+    pub said: Vec<(Entity, String)>,
 }
 
 impl Ui {
@@ -410,6 +415,17 @@ impl Ui {
         for pane in [&self.board, &self.sheet] {
             if let Some(laid) = &pane.laid {
                 paint(&mut overlay, &laid.paints);
+            }
+        }
+        // What watches have said, over what it was said of, on this level
+        // (D-403).
+        for (entity, text) in &self.said {
+            let placed = inspect
+                .and_then(|inspect| whereabouts(world, inspect, position, *entity))
+                .filter(|&(_, at)| at == level);
+            if let Some(((x, y), _)) = placed {
+                let lines = antwika_gui::wrap(text, SAID_COLUMNS);
+                paint(&mut overlay, &tip(&lines, corner((x + 0.5, y)), size));
             }
         }
         // A glance at what is under the pointer.
