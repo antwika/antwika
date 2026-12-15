@@ -9520,6 +9520,38 @@ simulated.
   what took the time in the slowest.
 - **Why:** The owner wants the simulation smooth, not jittery.
 
+### D-412 The architect weighs a piece a tick
+
+- **Date:** 2026-12-16
+- **Decision:** The weighing architect (D-332) no longer weighs all its
+  options in one tick when a spell of drafting ends, nor looks every
+  `look_slowly` ticks whether anything is worth drafting: every tick,
+  architect or none, it surveys the colony and weighs one piece of its
+  options, a kind of them, or of a bedroom one pattern laid out from a
+  dozen of its places, or of a workshop a dozen of its places, against
+  the best so far, as before: a must-have first, the cheapest, else the
+  most worth for its work, the most a block is worth to an option short
+  only of blocks (D-335) as found so far. The best so far is kept in the
+  world, its marks Drafts (a component of their own) of set 0 and its
+  measure in the Plan, so that a game saved mid-sweep plays on as it
+  would have. A sweep ended, its best is the step chosen, Drafts of set
+  1; it wants drafting while it has one. A spell done, the step chosen
+  is set down, if its marks may still be (none stands on their tiles
+  since, nor anything solid, and rock is still where it digs), and the
+  sweep starts over; a spell done before a sweep ends waits for it, and
+  drafted nothing if the sweep finds nothing worth its price. A dwarf
+  shut in is let out at once, as before (D-385). The plan's ticks cost
+  between 1 and 10 milliseconds, never 25 to 400 at once: the slowest
+  tick of 18,000 played is 15 milliseconds (it was 74 after D-411, 419
+  before it), the median 2.7 (it was 1.7). The colony grows as before
+  (five rooms and nine levels deep in 36,000 ticks; it was five and
+  eight). Scenes of the plan play long enough for a sweep: the full
+  stockpile's 90 ticks of the plan, the loose stone's 2,500; the laden
+  dwarf's mushroom may be eaten up and gone. Snapshots before this do
+  not load: the Plan has fields more.
+- **Why:** The owner asked that the planning be continuous, in small and
+  even steps, its cost predictable, not done in large chunks.
+
 ## Open questions
 
 - **The license** (D-33).

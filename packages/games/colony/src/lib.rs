@@ -202,12 +202,12 @@ use common_components::{
 };
 use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
-    Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draught, Edible, Errand, Face, Fond,
-    Footfall, Garb, Habit, Holds, Hollow, Intent, Kin, Known, Lease, Leisure, Lode, Mark, Market,
-    Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique, Piece, Plan,
-    Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks, Species, Sprouts,
-    Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop, Worth,
-    Youth,
+    Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible, Errand,
+    Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kin, Known, Lease, Leisure, Lode,
+    Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique,
+    Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks, Species,
+    Sprouts, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop,
+    Worth, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};

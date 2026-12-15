@@ -147,6 +147,17 @@ fn margin_tiles() -> u64 {
 /// whether it is the layout's own.
 type Cell = (Spot, u64, u8, bool);
 
+/// The kind of option that is a bedroom, among the architect's kinds
+/// (D-412).
+const BEDROOMS_KIND: u32 = 10;
+
+/// The kind of option that is a workshop (D-412).
+const WORKSHOPS_KIND: u32 = 9;
+
+/// How many places a bedroom is laid out from in one piece of the
+/// architect's sweep (D-412).
+const ANCHORS_A_PIECE: usize = 12;
+
 /// A level as layouts see it (D-332): each tile's ground and whether a
 /// layout's own cell may stand there, and the floor the colony reaches,
 /// worked out once a look.
@@ -744,6 +755,14 @@ impl Survey {
         if !self.short_of_rooms {
             return Vec::new();
         }
+        let anchors = self.bedroom_anchors(anchor);
+        (0..layout::BEDROOMS.len())
+            .flat_map(|number| self.bedrooms_of(number, &anchors))
+            .collect()
+    }
+
+    /// Where bedrooms are laid out from (D-168, D-353, D-356).
+    fn bedroom_anchors(&self, anchor: Spot) -> Vec<Spot> {
         let mut anchors = vec![(anchor.0, anchor.1, self.table.2)];
         anchors.extend(self.face());
         let mut feet: Vec<Spot> = self
@@ -767,13 +786,19 @@ impl Survey {
                 (mid_x, y0.saturating_sub(3), z),
             ]);
         }
+        anchors
+    }
+
+    /// The options for a bedroom of the pattern numbered `number`, laid
+    /// out from `anchors`.
+    fn bedrooms_of(&self, number: usize, anchors: &[Spot]) -> Vec<Offer> {
         let home = self.mood_worth(self.economy.home_mood, 1);
         let mut offers = Vec::new();
-        for (number, pattern) in layout::BEDROOMS.iter().enumerate() {
+        if let Some(pattern) = layout::BEDROOMS.get(number) {
             let floor = self.floor_worth(pattern);
             let stream = u32::try_from(number)
                 .map_or(1, |number| number.saturating_mul(16).saturating_add(1));
-            for (middle, marks) in self.placed(pattern, &anchors, stream, false) {
+            for (middle, marks) in self.placed(pattern, anchors, stream, false) {
                 let worth = home
                     .saturating_add(floor)
                     .saturating_add(self.finish_worth(&marks));
@@ -854,7 +879,17 @@ impl Survey {
     /// its place spares. A bay with rock in it is only dug, while little
     /// rock is marked, and sited once dug.
     fn workshops(&self) -> Vec<Offer> {
-        let must = self.mint.is_some();
+        self.workshop_anchors()
+            .map_or_else(Vec::new, |(chosen, anchor, anchors)| {
+                self.workshops_of(&chosen, anchor, &anchors)
+            })
+    }
+
+    /// The workshops wanted, each with its demand; where they are laid
+    /// out from first, and every place, by the traffic and in line with
+    /// the workshops there; none if none is wanted.
+    #[allow(clippy::type_complexity)]
+    fn workshop_anchors(&self) -> Option<(Vec<(u32, u64)>, Spot, Vec<Spot>)> {
         let best = |affordable: bool| {
             self.wanted
                 .iter()
@@ -870,7 +905,7 @@ impl Survey {
         };
         chosen.dedup();
         if chosen.is_empty() {
-            return Vec::new();
+            return None;
         }
         let anchor = self.traffic().1.unwrap_or(self.table);
         // By the traffic, and in line with the workshops on its level:
@@ -890,9 +925,15 @@ impl Survey {
                 .map(|(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy), z)),
             );
         }
-        let mut layouts = self.layouts(&layout::BAY, &anchors, 2, true);
+        Some((chosen, anchor, anchors))
+    }
+
+    /// The options for the workshops `chosen`, laid out from `anchors`.
+    fn workshops_of(&self, chosen: &[(u32, u64)], anchor: Spot, anchors: &[Spot]) -> Vec<Offer> {
+        let must = self.mint.is_some();
+        let mut layouts = self.layouts(&layout::BAY, anchors, 2, true);
         if layouts.is_empty() && self.to_dig < self.economy.dig_low {
-            layouts = self.layouts(&layout::BAY, &anchors, 3, false);
+            layouts = self.layouts(&layout::BAY, anchors, 3, false);
         }
         let middles: Vec<Spot> = layouts
             .iter()
@@ -927,7 +968,7 @@ impl Survey {
                 offers.push(Self::offer(dug, worth(demand, number), must));
                 continue;
             }
-            for &(number, demand) in &chosen {
+            for &(number, demand) in chosen {
                 let sited = marks
                     .iter()
                     .map(|&(kind, _, at)| (kind, number, at))
@@ -1584,6 +1625,104 @@ impl Survey {
         Self::KINDS
             .iter()
             .flat_map(|kind| kind(self, anchor))
+            .collect()
+    }
+
+    /// How many kinds of option the architect weighs (D-412).
+    pub(crate) fn kinds() -> u32 {
+        u32::try_from(Self::KINDS.len()).unwrap_or(u32::MAX)
+    }
+
+    /// How many pieces the architect's sweep weighs the options of the
+    /// kind numbered `kind` in (D-412): a bedroom's, a piece for each of
+    /// its patterns and each `ANCHORS_A_PIECE` places it is laid out
+    /// from; every other kind's, one.
+    pub(crate) fn parts(&self, kind: u32) -> u32 {
+        let chunks = |anchors: usize| anchors.div_ceil(ANCHORS_A_PIECE).max(1);
+        let parts = match kind {
+            BEDROOMS_KIND if self.short_of_rooms => layout::BEDROOMS
+                .len()
+                .saturating_mul(chunks(self.bedroom_anchors(self.anchor()).len())),
+            WORKSHOPS_KIND => self
+                .workshop_anchors()
+                .map_or(1, |(_, _, anchors)| chunks(anchors.len())),
+            _ => 1,
+        };
+        u32::try_from(parts).unwrap_or(u32::MAX)
+    }
+
+    /// The options of the piece `part` of the kind numbered `kind`, each
+    /// with its price, those the colony can afford (D-412); and the most
+    /// a block is worth to one that lacks only blocks (D-335), at least
+    /// `short`, each option worth what it gives back at that.
+    pub(crate) fn piece(&self, kind: u32, part: u32, short: &mut u64) -> Vec<(Offer, Price)> {
+        let anchor = self.anchor();
+        let part_of = |anchors: &[Spot], part: usize| {
+            let from = part.saturating_mul(ANCHORS_A_PIECE).min(anchors.len());
+            let to = from.saturating_add(ANCHORS_A_PIECE).min(anchors.len());
+            anchors[from..to].to_vec()
+        };
+        let offers = if kind == WORKSHOPS_KIND {
+            self.workshop_anchors()
+                .map_or_else(Vec::new, |(chosen, first, anchors)| {
+                    let part = usize::try_from(part).unwrap_or(usize::MAX);
+                    self.workshops_of(&chosen, first, &part_of(&anchors, part))
+                })
+        } else if kind == BEDROOMS_KIND {
+            if self.short_of_rooms {
+                let anchors = self.bedroom_anchors(anchor);
+                let chunks = anchors.len().div_ceil(ANCHORS_A_PIECE).max(1);
+                let part = usize::try_from(part).unwrap_or(usize::MAX);
+                let (number, chunk) = (
+                    part.checked_div(chunks).unwrap_or(0),
+                    part.checked_rem(chunks).unwrap_or(0),
+                );
+                let from = chunk.saturating_mul(ANCHORS_A_PIECE).min(anchors.len());
+                let to = from.saturating_add(ANCHORS_A_PIECE).min(anchors.len());
+                self.bedrooms_of(number, &anchors[from..to])
+            } else {
+                Vec::new()
+            }
+        } else if part == 0 {
+            usize::try_from(kind)
+                .ok()
+                .and_then(|kind| Self::KINDS.get(kind))
+                .map_or_else(Vec::new, |options| options(self, anchor))
+        } else {
+            Vec::new()
+        };
+        let priced: Vec<(Offer, Price)> = offers
+            .into_iter()
+            .map(|offer| {
+                let price = self.price_of(&offer.step);
+                (offer, price)
+            })
+            .collect();
+        for (offer, price) in &priced {
+            let enough = Price {
+                blocks: price.blocks.min(self.spare),
+                ..*price
+            };
+            if price.blocks > self.spare && self.affords(enough, offer.must) {
+                let each = offer
+                    .worth
+                    .saturating_sub(price.work)
+                    .checked_div(u64::from(price.blocks))
+                    .unwrap_or(0);
+                *short = (*short).max(each);
+            }
+        }
+        priced
+            .into_iter()
+            .map(|(mut offer, price)| {
+                let back = match &offer.step {
+                    Step::Marks(marks) => self.given_back(marks),
+                    Step::Open(_) => 0,
+                };
+                offer.worth = offer.worth.max(u64::from(back).saturating_mul(*short));
+                (offer, price)
+            })
+            .filter(|(offer, price)| self.affords(*price, offer.must))
             .collect()
     }
 
