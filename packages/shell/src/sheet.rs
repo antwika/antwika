@@ -852,12 +852,11 @@ pub fn ground(world: &World, inspect: &Inspect, (x, y): (i32, i32), level: i32) 
             let set = world.component_id(component).and_then(|id| world.set(id))?;
             let slot = set.slots().iter().copied().find(|&slot| {
                 let word = |field: &str| reader.word(component, slot, field).map(u32::cast_signed);
-                let (Some(px), Some(py), Some(pz), Some(size)) =
-                    (word("x"), word("y"), word("z"), word("size"))
-                else {
-                    return false;
-                };
-                pz == level && (px..px + size).contains(&x) && (py..py + size).contains(&y)
+                matches!(
+                    (word("x"), word("y"), word("z"), word("size")),
+                    (Some(px), Some(py), Some(pz), Some(size))
+                        if pz == level && (px..px + size).contains(&x) && (py..py + size).contains(&y)
+                )
             })?;
             let value = usize::try_from(reader.word(component, slot, field)?).ok()?;
             let names = inspect
