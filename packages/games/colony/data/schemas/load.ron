@@ -1,0 +1,4 @@
+// How full a container that is not a workshop's store is (D-424), a pack,
+// a belt, a purse: the weight of what is in it, in hundredths of what it
+// holds, for its holder's sheet. The craft system keeps it as it is.
+(name: "Load", version: 1, fields: [(name: "full", kind: U32)])

@@ -204,7 +204,7 @@ use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
     Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible, Errand,
     Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease, Leisure,
-    Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime,
+    Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime,
     Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks,
     Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear,
     Wears, Workshop, Worth, Youth,

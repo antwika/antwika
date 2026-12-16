@@ -107,6 +107,7 @@ antwika_abi::reads! {
         stair: crate::Stair,
         pool: crate::Pool,
         stored: crate::Stored,
+        load: crate::Load,
     }
 }
 
@@ -117,6 +118,7 @@ antwika_abi::writes! {
         container: crate::Container,
         kept: crate::Kept,
         stored: crate::Stored,
+        load: crate::Load,
     }
     spawns {
         stack: crate::Stack,
@@ -144,6 +146,10 @@ antwika_abi::writes! {
         pour: crate::Pour,
     }
 }
+
+/// Hundredths, a container's fullness is counted in (D-424). Not tuning:
+/// a unit numbers are counted in.
+const PERCENT: u64 = 100;
 
 /// What a well's box holds: its coins, in a stack (D-326).
 /// Not tuning: a number that names it (D-390).
@@ -679,6 +685,29 @@ impl CpuKernel for Craft {
                     write: CraftWrites::stored,
                     value: stored.to_words(),
                 }
+            })
+        }));
+        // How full each container is that is no workshop's store, a pack,
+        // a belt, a purse, for its holder's sheet (D-424): the weight in
+        // it, of what it holds, in hundredths.
+        let weigh = |slot: u32| catalogue.weight(slot);
+        commands.extend(entries(containers).filter_map(|(slot, words)| {
+            let container = Container::read(words);
+            if container.items || container.capacity == 0 || workshops.get(slot).is_some() {
+                return None;
+            }
+            let within = links.load(slot, &weigh).saturating_sub(weigh(slot));
+            let full = within
+                .saturating_mul(PERCENT)
+                .checked_div(u64::from(container.capacity))
+                .unwrap_or(0);
+            let load = Load {
+                full: u32::try_from(full).unwrap_or(u32::MAX),
+            };
+            (reading.load.get(slot).map(Load::read) != Some(load)).then(|| PluginCommand::Insert {
+                entity: entity(generations, slot),
+                write: CraftWrites::load,
+                value: load.to_words(),
             })
         }));
         // A thing of `kind`, `count` of them, put inside `into`; food
@@ -1894,6 +1923,7 @@ mod tests {
             column(Container::WORDS as u32, &[]),
             column(Kept::WORDS as u32, &[]),
             column(Stored::WORDS as u32, &[]),
+            column(Load::WORDS as u32, &[]),
         ];
         let commands = run_system(
             system.as_ref(),

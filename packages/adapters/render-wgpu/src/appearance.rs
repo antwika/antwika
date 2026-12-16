@@ -323,6 +323,11 @@ pub struct Inspect {
     /// (D-420).
     #[serde(default)]
     pub graphs: String,
+    /// How full a thing carried is, its component and its field, in
+    /// hundredths, said after it where a sheet lists it held or worn
+    /// (D-424).
+    #[serde(default)]
+    pub fill: Option<(String, String)>,
     /// What the bar along the top counts (D-146).
     #[serde(default)]
     pub status: Vec<Stat>,
