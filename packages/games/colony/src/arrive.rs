@@ -1081,8 +1081,7 @@ impl CpuKernel for Arrive {
             let wants: Vec<(u32, u32)> = living
                 .iter()
                 .filter_map(|&slot| reading.barter.get(slot).map(Barter::read))
-                .filter(|barter| barter.want != 0)
-                .map(|barter| (barter.want, barter.bid))
+                .filter_map(|barter| (barter.want != 0).then_some((barter.want, barter.bid)))
                 .collect();
             let roles_held: Vec<u32> = living
                 .iter()
