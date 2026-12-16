@@ -8,63 +8,67 @@
 // rough; each later one of what those before it make. Its tools are
 // in the catalogue, each kind of tool naming the workshop it serves.
 (
+    // The zones workshops keep to (D-421), each a kind of work: the
+    // architect sites a workshop near those of its zone and away from
+    // those of others, and a loud one away from the beds.
+    zones: ["fire", "stone", "food", "fine", "wood", "cloth"],
     workshops: [
         // The smith's fire, where bellows are made that speed its work.
-        (name: "forge", role: "smith", blocks: 4, parts: [("iron-bar", 2)]),
+        (name: "forge", role: "smith", zone: "fire", loud: true, blocks: 4, parts: [("iron-bar", 2)]),
         // Bars hammered into picks, wire, sheet and springs; worn metal things taken apart for their metal.
-        (name: "anvil", role: "smith", blocks: 2, parts: [("iron-bar", 4)]),
+        (name: "anvil", role: "smith", zone: "fire", loud: true, blocks: 2, parts: [("iron-bar", 4)]),
         // Stone dressed into blocks to build with, and into beds, stools and jars.
-        (name: "mason-bench", role: "mason", blocks: 0, parts: [("stone", 3)]),
+        (name: "mason-bench", role: "mason", zone: "stone", loud: true, blocks: 0, parts: [("stone", 3)]),
         // Roasts and breads: what a cook makes of roots, puffballs and flour.
-        (name: "hearth", role: "cook", blocks: 3, parts: [("stone", 2)]),
+        (name: "hearth", role: "cook", zone: "food", blocks: 3, parts: [("stone", 2)]),
         // Ale from mushrooms, and spirits from wine and roots, bottled.
-        (name: "still", role: "brewer", blocks: 3, parts: [("copper-kettle", 1)]),
+        (name: "still", role: "brewer", zone: "food", blocks: 3, parts: [("copper-kettle", 1)]),
         // Rough gems cut and polished.
-        (name: "jeweller-bench", role: "jeweller", blocks: 2, parts: [("lapidary-wheel", 1)]),
+        (name: "jeweller-bench", role: "jeweller", zone: "fine", blocks: 2, parts: [("lapidary-wheel", 1)]),
         // Where the architect draws the colony's plan: what to dig, and where beds, workshops and stairs go. Nothing is made here.
-        (name: "drafting-table", role: "architect", blocks: 0, parts: [("log", 2)]),
+        (name: "drafting-table", role: "architect", zone: "fine", blocks: 0, parts: [("log", 2)]),
         // Ore and fuel into bars, and bars into alloys.
-        (name: "smelter", role: "smith", blocks: 4, parts: [("stone", 4)], look: ("furnace", (120, 100, 90), (240, 140, 50))),
+        (name: "smelter", role: "smith", zone: "fire", loud: true, blocks: 4, parts: [("stone", 4)], look: ("furnace", (120, 100, 90), (240, 140, 50))),
         // Fires clay, burns lime and charcoal.
-        (name: "kiln", role: "potter", blocks: 4, parts: [("stone", 4)], look: ("furnace", (170, 110, 80), (250, 190, 90))),
+        (name: "kiln", role: "potter", zone: "fire", loud: true, blocks: 4, parts: [("stone", 4)], look: ("furnace", (170, 110, 80), (250, 190, 90))),
         // Throws clay into the shapes the kiln fires.
-        (name: "potters-wheel", role: "potter", blocks: 2, parts: [("timber-plank", 3), ("wooden-peg", 6)], look: ("wheel", (150, 100, 70), (190, 140, 100))),
+        (name: "potters-wheel", role: "potter", zone: "stone", blocks: 2, parts: [("timber-plank", 3), ("wooden-peg", 6)], look: ("wheel", (150, 100, 70), (190, 140, 100))),
         // Sand, ash and fire into glass, and glass into vessels.
-        (name: "glass-furnace", role: "glazier", blocks: 2, parts: [("fired-brick", 4)], look: ("furnace", (110, 120, 130), (120, 220, 240))),
+        (name: "glass-furnace", role: "glazier", zone: "fire", loud: true, blocks: 2, parts: [("fired-brick", 4)], look: ("furnace", (110, 120, 130), (120, 220, 240))),
         // Where blocks of fine stone become statues.
-        (name: "sculptors-block", role: "sculptor", blocks: 2, parts: [("marble", 1)], look: ("workbench", (200, 195, 185), (130, 125, 120))),
+        (name: "sculptors-block", role: "sculptor", zone: "stone", loud: true, blocks: 2, parts: [("marble", 1)], look: ("workbench", (200, 195, 185), (130, 125, 120))),
         // Stalk wood into planks, handles and furniture.
-        (name: "carpenters-bench", role: "carpenter", blocks: 0, parts: [("log", 2), ("stone", 2)], look: ("workbench", (150, 110, 70), (200, 170, 120))),
+        (name: "carpenters-bench", role: "carpenter", zone: "wood", loud: true, blocks: 0, parts: [("log", 2), ("stone", 2)], look: ("workbench", (150, 110, 70), (200, 170, 120))),
         // Moss fibre into thread and rope.
-        (name: "spinning-wheel", role: "weaver", blocks: 1, parts: [("timber-plank", 3), ("wooden-peg", 6)], look: ("wheel", (140, 110, 80), (220, 210, 180))),
+        (name: "spinning-wheel", role: "weaver", zone: "cloth", blocks: 1, parts: [("timber-plank", 3), ("wooden-peg", 6)], look: ("wheel", (140, 110, 80), (220, 210, 180))),
         // Thread into cloth.
-        (name: "loom", role: "weaver", blocks: 2, parts: [("timber-plank", 4), ("wooden-peg", 8)], look: ("loom", (140, 105, 70), (220, 200, 160))),
+        (name: "loom", role: "weaver", zone: "cloth", blocks: 2, parts: [("timber-plank", 4), ("wooden-peg", 8)], look: ("loom", (140, 105, 70), (220, 200, 160))),
         // Cloth and dye into coloured cloth, and dyes mixed.
-        (name: "dye-vat", role: "weaver", blocks: 2, parts: [("copper-dye-pot", 1)], look: ("vat", (120, 90, 60), (150, 60, 160))),
+        (name: "dye-vat", role: "weaver", zone: "cloth", blocks: 2, parts: [("copper-dye-pot", 1)], look: ("vat", (120, 90, 60), (150, 60, 160))),
         // Cloth and leather into what is worn and laid down.
-        (name: "tailors-table", role: "tailor", blocks: 2, parts: [("timber-plank", 4), ("iron-nails", 4)], look: ("workbench", (160, 120, 90), (200, 70, 70))),
+        (name: "tailors-table", role: "tailor", zone: "cloth", blocks: 2, parts: [("timber-plank", 4), ("iron-nails", 4)], look: ("workbench", (160, 120, 90), (200, 70, 70))),
         // Dishes of many makings, beyond the hearth's roasts.
-        (name: "kitchen", role: "cook", blocks: 3, parts: [("copper-pot", 1)], look: ("stove", (110, 100, 95), (240, 120, 40))),
+        (name: "kitchen", role: "cook", zone: "food", blocks: 3, parts: [("copper-pot", 1)], look: ("stove", (110, 100, 95), (240, 120, 40))),
         // Beer, wine and cider in vats.
-        (name: "brewery", role: "brewer", blocks: 3, parts: [("barrel", 2)], look: ("vat", (130, 90, 50), (210, 170, 70))),
+        (name: "brewery", role: "brewer", zone: "food", blocks: 3, parts: [("barrel", 2)], look: ("vat", (130, 90, 50), (210, 170, 70))),
         // Grain into flour, and rock into powders.
-        (name: "millstone", role: "miller", blocks: 2, parts: [("granite-block", 2), ("timber-plank", 2)], look: ("millstone", (150, 145, 140), (110, 105, 100))),
+        (name: "millstone", role: "miller", zone: "food", loud: true, blocks: 2, parts: [("granite-block", 2), ("timber-plank", 2)], look: ("millstone", (150, 145, 140), (110, 105, 100))),
         // Herbs into tonics, salves and inks.
-        (name: "apothecary", role: "herbalist", blocks: 2, parts: [("timber-plank", 2), ("water-cask", 2)], look: ("workbench", (120, 140, 100), (90, 170, 120))),
+        (name: "apothecary", role: "herbalist", zone: "fine", blocks: 2, parts: [("timber-plank", 2), ("water-cask", 2)], look: ("workbench", (120, 140, 100), (90, 170, 120))),
         // Bars into the tools of every trade.
-        (name: "toolmakers-bench", role: "smith", blocks: 2, parts: [("timber-plank", 2), ("iron-band", 2)], look: ("workbench", (110, 110, 120), (180, 185, 200))),
+        (name: "toolmakers-bench", role: "smith", zone: "fire", loud: true, blocks: 2, parts: [("timber-plank", 2), ("iron-band", 2)], look: ("workbench", (110, 110, 120), (180, 185, 200))),
         // Precious metal and cut gems into jewelry.
-        (name: "goldsmiths-bench", role: "jeweller", blocks: 2, parts: [("timber-plank", 2), ("iron-tongs", 1)], look: ("workbench", (130, 100, 60), (240, 200, 70))),
+        (name: "goldsmiths-bench", role: "jeweller", zone: "fine", blocks: 2, parts: [("timber-plank", 2), ("iron-tongs", 1)], look: ("workbench", (130, 100, 60), (240, 200, 70))),
         // Hide fungus and salt into leather, and leather into goods.
-        (name: "tannery", role: "tanner", blocks: 2, parts: [("barrel", 2)], look: ("vat", (110, 80, 50), (170, 120, 70))),
+        (name: "tannery", role: "tanner", zone: "cloth", blocks: 2, parts: [("barrel", 2)], look: ("vat", (110, 80, 50), (170, 120, 70))),
         // Stalk pulp into paper.
-        (name: "paper-press", role: "scribe", blocks: 2, parts: [("timber-plank", 4), ("bronze-gear", 2)], look: ("press", (140, 110, 80), (235, 230, 210))),
+        (name: "paper-press", role: "scribe", zone: "fine", blocks: 2, parts: [("timber-plank", 4), ("bronze-gear", 2)], look: ("press", (140, 110, 80), (235, 230, 210))),
         // Paper and ink into books, maps and scrolls.
-        (name: "scriptorium", role: "scribe", blocks: 2, parts: [("timber-plank", 4)], look: ("workbench", (100, 80, 60), (40, 40, 70))),
+        (name: "scriptorium", role: "scribe", zone: "fine", blocks: 2, parts: [("timber-plank", 4)], look: ("workbench", (100, 80, 60), (40, 40, 70))),
         // Bars into coins, for the colony's coffer (D-172).
-        (name: "mint", role: "smith", blocks: 2, parts: [("iron-bar", 2), ("iron-hammer", 1)], look: ("press", (120, 110, 100), (220, 160, 80))),
+        (name: "mint", role: "smith", zone: "fire", loud: true, blocks: 2, parts: [("iron-bar", 2), ("iron-hammer", 1)], look: ("press", (120, 110, 100), (220, 160, 80))),
         // No workshop but the trees themselves, felled where they stand
         // (D-153): what an axe is the tool for. Nothing builds it.
-        (name: "felling", role: "woodcutter"),
+        (name: "felling", role: "woodcutter", zone: "wood", loud: true),
     ],
 )

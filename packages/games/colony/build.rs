@@ -38,6 +38,9 @@ fn main() {
         println!("cargo::rerun-if-changed={}", path.display());
         let text = std::fs::read_to_string(&path).expect("the content is there");
         content.push_str(&named(module, &text));
+        if module == "workshops" {
+            content.push_str(&zoned(&text));
+        }
     }
     std::fs::write(out.join("content.rs"), content).expect("OUT_DIR is writable");
     let layout = root.join("data/content/layout.ron");
@@ -295,6 +298,38 @@ fn named(module: &str, text: &str) -> String {
     }
     code.push_str("}\n");
     code
+}
+
+/// Rust for the workshops' zones (D-421): `ZONE`, each workshop's zone
+/// by its place in `zones: [...]`, and `LOUD`, whether it is loud.
+fn zoned(text: &str) -> String {
+    let zones: Vec<String> = text
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or("").trim())
+        .find_map(|line| line.strip_prefix("zones:"))
+        .map(|list| strings(list.trim().trim_end_matches(',')))
+        .unwrap_or_default();
+    let (mut zone, mut loud) = (Vec::new(), Vec::new());
+    for line in text
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or("").trim_start())
+        .filter(|line| line.starts_with("(name: \""))
+    {
+        let of = line
+            .split("zone: \"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .and_then(|name| zones.iter().position(|zone| zone == name))
+            .unwrap_or(0);
+        zone.push(of.to_string());
+        loud.push(line.contains("loud: true").to_string());
+    }
+    format!(
+        "#[allow(dead_code)]\npub(crate) mod zones {{\n    pub(crate) const ZONE: [u32; {n}] = [{}];\n    pub(crate) const LOUD: [bool; {n}] = [{}];\n}}\n",
+        zone.join(", "),
+        loud.join(", "),
+        n = zone.len()
+    )
 }
 
 /// Rust for the vocabulary's lists: `key: ["a", "b"]` becomes `pub mod
