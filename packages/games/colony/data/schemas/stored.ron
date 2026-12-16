@@ -1,0 +1,8 @@
+// What a workshop's store holds (D-424), for its sheet: its `inputs`,
+// what it works and does not make, of the `room` they have; and its
+// `outputs`, what it makes, which crowd it at `crowd` (D-413, D-418).
+// The craft system keeps it as the store is.
+(name: "Stored", version: 1, fields: [
+    (name: "inputs", kind: U32), (name: "room", kind: U32),
+    (name: "outputs", kind: U32), (name: "crowd", kind: U32),
+])

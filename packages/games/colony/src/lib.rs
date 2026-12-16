@@ -206,8 +206,8 @@ use components::{
     Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease, Leisure,
     Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime,
     Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks,
-    Species, Sprouts, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears,
-    Workshop, Worth, Youth,
+    Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear,
+    Wears, Workshop, Worth, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
