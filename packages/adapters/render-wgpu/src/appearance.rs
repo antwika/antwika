@@ -328,6 +328,10 @@ pub struct Inspect {
     /// (D-424).
     #[serde(default)]
     pub fill: Option<(String, String)>,
+    /// What the ground under the pointer is called, where nothing else is
+    /// (D-424).
+    #[serde(default)]
+    pub ground: Option<GroundNaming>,
     /// What the bar along the top counts (D-146).
     #[serde(default)]
     pub status: Vec<Stat>,
@@ -447,6 +451,26 @@ pub struct Heat {
     pub place: String,
     /// The tint, red, green and blue.
     pub color: (u8, u8, u8),
+}
+
+/// What the ground of a tile is called (D-424): the first of `bits` whose
+/// chunk of bits (`cx`, `cy`, `z`, `row0` to `row15`) has the tile's bit
+/// set, its word; else `open`; not known, by `known`'s bits, `unknown`;
+/// and of what, by the entity of `stuff` whose patch (`x`, `y`, `z`,
+/// `size`) holds the tile, its field named as the appearance names the
+/// last two: a component and its field.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct GroundNaming {
+    /// Each bits component and the word for a tile set in it.
+    pub bits: Vec<(String, String)>,
+    /// The word for a tile set in none.
+    pub open: String,
+    /// The bits of what is known, and the word for what is not.
+    #[serde(default)]
+    pub known: Option<(String, String)>,
+    /// The patches, their field, and the naming it is named by.
+    #[serde(default)]
+    pub stuff: Option<(String, String, String, String)>,
 }
 
 /// How a board is ordered: by a component's field, highest first, or

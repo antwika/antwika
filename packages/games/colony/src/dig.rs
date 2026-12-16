@@ -49,6 +49,7 @@ antwika_abi::reads! {
         coffer: crate::Coffer,
         pool: crate::Pool,
         mark: crate::Mark,
+        vein: crate::Vein,
     }
 }
 
@@ -73,6 +74,7 @@ antwika_abi::writes! {
         grow: crate::Grow,
         note: crate::Note,
         stair: crate::Stair,
+        vein: crate::Vein,
     }
 }
 
@@ -228,6 +230,50 @@ impl CpuKernel for Dig {
         // (D-84, D-116): only the tile dug is looked at, in its own, so
         // that the depth of the earth costs nothing (D-150).
         let chunk_at = headers(chunks.entries());
+        // What rock each patch is, for the player (D-424): the patches of
+        // the first chunk with none laid out yet, a chunk a tick.
+        let veined: BTreeSet<Spot> = tasks::entries(reading.vein)
+            .map(|(_, words)| {
+                let vein = Vein::read(words);
+                (vein.x, vein.y, vein.z)
+            })
+            .collect();
+        let size = patches.0.max(1);
+        let unveined = chunk_at.keys().copied().find_map(|(cx, cy, z)| {
+            let (x0, y0) = (cx.saturating_mul(SIDE), cy.saturating_mul(SIDE));
+            let corners: Vec<Spot> = (0..SIDE)
+                .step_by(usize::try_from(size).unwrap_or(1))
+                .flat_map(|dy| {
+                    (0..SIDE)
+                        .step_by(usize::try_from(size).unwrap_or(1))
+                        .map(move |dx| {
+                            let at = (x0.saturating_add(dx), y0.saturating_add(dy));
+                            (
+                                at.0.div_euclid(size).saturating_mul(size),
+                                at.1.div_euclid(size).saturating_mul(size),
+                                z,
+                            )
+                        })
+                })
+                .filter(|corner| !veined.contains(corner))
+                .collect();
+            (!corners.is_empty()).then_some(corners)
+        });
+        let mut veins = Vec::new();
+        for (x, y, z) in unveined.into_iter().flatten() {
+            let stone = rock_of(&strata, (x, y, z), patches).stone;
+            veins.push(PluginCommand::Spawn(vec![(
+                DigWrites::vein,
+                Vein {
+                    x,
+                    y,
+                    z,
+                    size,
+                    stone,
+                }
+                .to_words(),
+            )]));
+        }
         let lode_at = headers(lodes.entries());
         let air_of: BTreeMap<Spot, u32> = airs
             .entries()
@@ -240,7 +286,7 @@ impl CpuKernel for Dig {
             return Ok(());
         };
         let mut colony = Colony::read(state);
-        let mut commands = Vec::new();
+        let mut commands = veins;
         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         // Of what happened to a dwarf (D-102).
         let noted = |slot, what, amount| {

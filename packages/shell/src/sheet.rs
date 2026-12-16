@@ -811,6 +811,64 @@ pub fn locate(
     }
 }
 
+/// What the ground of the tile `at` on level `level` is called, as the
+/// appearance's `ground` says, if it says (D-424): "rock, granite".
+#[must_use]
+pub fn ground(world: &World, inspect: &Inspect, (x, y): (i32, i32), level: i32) -> Option<String> {
+    let naming = inspect.ground.as_ref()?;
+    let reader = Reader::new(world, inspect);
+    let side = 16_i32;
+    let (cx, cy) = (x.div_euclid(side), y.div_euclid(side));
+    let (bx, by) = (x.rem_euclid(side), y.rem_euclid(side));
+    // Whether the tile's bit is set in `component`'s chunk of bits.
+    let set_in = |component: &str| {
+        world
+            .component_id(component)
+            .and_then(|id| world.set(id))
+            .is_some_and(|set| {
+                set.slots().iter().any(|&slot| {
+                    let word = |field: &str| reader.word(component, slot, field);
+                    word("cx").map(u32::cast_signed) == Some(cx)
+                        && word("cy").map(u32::cast_signed) == Some(cy)
+                        && word("z").map(u32::cast_signed) == Some(level)
+                        && word(&format!("row{by}")).is_some_and(|row| row >> bx & 1 == 1)
+                })
+            })
+    };
+    if let Some((known, unknown)) = &naming.known
+        && !set_in(known)
+    {
+        return Some(unknown.clone());
+    }
+    let what = naming
+        .bits
+        .iter()
+        .find(|(component, _)| set_in(component))
+        .map_or(naming.open.clone(), |(_, word)| word.clone());
+    let stuff = naming
+        .stuff
+        .as_ref()
+        .and_then(|(component, field, named, named_field)| {
+            let set = world.component_id(component).and_then(|id| world.set(id))?;
+            let slot = set.slots().iter().copied().find(|&slot| {
+                let word = |field: &str| reader.word(component, slot, field).map(u32::cast_signed);
+                let (Some(px), Some(py), Some(pz), Some(size)) =
+                    (word("x"), word("y"), word("z"), word("size"))
+                else {
+                    return false;
+                };
+                pz == level && (px..px + size).contains(&x) && (py..py + size).contains(&y)
+            })?;
+            let value = usize::try_from(reader.word(component, slot, field)?).ok()?;
+            let names = inspect
+                .names
+                .iter()
+                .find(|naming| &naming.component == named && &naming.field == named_field)?;
+            names.values.get(value).cloned()
+        });
+    Some(stuff.map_or(what.clone(), |stuff| format!("{what}, {stuff}")))
+}
+
 /// What the map `heat` tints on level `level` (D-420): each tile with
 /// anything, and its value there, summed over what is there; an entity
 /// counts one if the map tints by being there.
@@ -1709,6 +1767,84 @@ mod tests {
         assert_eq!(antwika_gui::CELL, antwika_render_wgpu::overlay::CELL);
     }
 
+    const ROWS: [&str; 16] = [
+        "row0", "row1", "row2", "row3", "row4", "row5", "row6", "row7", "row8", "row9", "row10",
+        "row11", "row12", "row13", "row14", "row15",
+    ];
+
+    #[test]
+    fn the_ground_under_the_pointer_is_named_by_its_bits_and_its_patch() {
+        use FieldKind::{I32, U32};
+        use antwika_render_wgpu::appearance::{GroundNaming, Naming};
+        let bits = |name: &'static str| {
+            let mut fields = vec![("cx", I32), ("cy", I32), ("z", I32)];
+            fields.extend(ROWS.iter().map(|&row| (row, U32)));
+            schema(name, &fields)
+        };
+        let mut world = World::new(
+            vec![
+                bits("Chunk"),
+                bits("Known"),
+                schema(
+                    "Vein",
+                    &[
+                        ("x", I32),
+                        ("y", I32),
+                        ("z", I32),
+                        ("size", I32),
+                        ("stone", U32),
+                    ],
+                ),
+            ],
+            0,
+        )
+        .unwrap();
+        let id = |name| world.component_id(name).unwrap();
+        let (chunk, known, vein) = (id("Chunk"), id("Known"), id("Vein"));
+        // Rock at (1, 0) of chunk (0, 0) on level 0; (0, 0) and (1, 0)
+        // known; the patch of 8 from (0, 0) of stone 1 (D-424).
+        let row0 = |row: u32| {
+            let mut words = vec![0, 0, 0, row];
+            words.extend([0; 15]);
+            words
+        };
+        world.spawn(vec![(chunk, row0(0b10))]).unwrap();
+        world.spawn(vec![(known, row0(0b11))]).unwrap();
+        world.spawn(vec![(vein, vec![0, 0, 0, 8, 1])]).unwrap();
+        let inspect = Inspect {
+            names: vec![Naming {
+                component: "Stack".into(),
+                field: "kind".into(),
+                values: vec!["clay".into(), "chalk".into()],
+                name: String::new(),
+            }],
+            ground: Some(GroundNaming {
+                bits: vec![("Chunk".into(), "rock".into())],
+                open: "floor".into(),
+                known: Some(("Known".into(), "unknown".into())),
+                stuff: Some(("Vein".into(), "stone".into(), "Stack".into(), "kind".into())),
+            }),
+            ..Inspect::default()
+        };
+        let named = |at, level| ground(&world, &inspect, at, level);
+        assert_eq!(named((1, 0), 0).as_deref(), Some("rock, chalk"));
+        assert_eq!(named((0, 0), 0).as_deref(), Some("floor, chalk"));
+        assert_eq!(named((2, 0), 0).as_deref(), Some("unknown"));
+        // Past every patch, and with nothing said of the ground, less.
+        let unpatched = Inspect {
+            ground: Some(GroundNaming {
+                known: None,
+                ..inspect.ground.clone().unwrap()
+            }),
+            ..inspect.clone()
+        };
+        assert_eq!(
+            ground(&world, &unpatched, (9, 0), 0).as_deref(),
+            Some("floor")
+        );
+        assert_eq!(ground(&world, &Inspect::default(), (1, 0), 0), None);
+    }
+
     #[test]
     fn a_map_over_the_ground_sums_what_lies_on_each_tile_of_the_level() {
         use FieldKind::{I32, U32};
@@ -2117,5 +2253,36 @@ mod tests {
         };
         assert_ne!(graphed(&mut ui), unshown);
         assert_ne!(empty, unshown);
+        // The pointer over bare ground: what it is, said (D-424).
+        let grounded = Inspect {
+            ground: Some(antwika_render_wgpu::appearance::GroundNaming {
+                bits: Vec::new(),
+                open: "floor".into(),
+                known: None,
+                stuff: None,
+            }),
+            ..figured.clone()
+        };
+        let mut pointing = crate::ui::Ui::default();
+        let bare = pointing.overlay(
+            &world,
+            Some(&grounded),
+            "Position",
+            &camera,
+            (400, 300),
+            0,
+            "",
+        );
+        pointing.offer(&crate::controls::Input::Hover((390.0, 290.0)));
+        let said = pointing.overlay(
+            &world,
+            Some(&grounded),
+            "Position",
+            &camera,
+            (400, 300),
+            0,
+            "",
+        );
+        assert_ne!(said, bare);
     }
 }

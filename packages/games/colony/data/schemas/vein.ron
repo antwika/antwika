@@ -1,0 +1,8 @@
+// What the rock of a patch is (D-424): the patch of `size` tiles across
+// and down from `x`, `y` on level `z`, of the stone `stone`, as digging it
+// would leave (D-137), for the player to see what rock or floor it is.
+// The dig system lays them out, a chunk's at a time.
+(name: "Vein", version: 1, fields: [
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "size", kind: I32), (name: "stone", kind: U32),
+])
