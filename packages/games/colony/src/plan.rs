@@ -433,6 +433,8 @@ pub(crate) struct Survey {
     pub(crate) piled: bool,
     /// The levels its stockpiles are on (D-421).
     pub(crate) pile_levels: BTreeSet<i32>,
+    /// The floor laid, slabs of stone (D-333, D-421).
+    pub(crate) paved: BTreeSet<Spot>,
     /// Whether its pools on the surface hold less than half what they
     /// could, with no well marked yet (D-153).
     pub(crate) parched: bool,
@@ -3043,6 +3045,7 @@ impl CpuKernel for Planner {
                 // (D-275).
                 piled: piled_home && !piles_full(&loose, &pile_at, homeless),
                 pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
+                paved: paved.clone(),
                 parched: low && count(WELL_MARK) == 0,
                 well_blocks: prints
                     .get(&(WELL_MARK, 0))
@@ -3292,6 +3295,7 @@ pub(super) mod tests {
             opening: None,
             piled: true,
             pile_levels: BTreeSet::new(),
+            paved: BTreeSet::new(),
             parched: false,
             well_blocks: 4,
             wall_blocks: 1,

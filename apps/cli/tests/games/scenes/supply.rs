@@ -272,7 +272,9 @@ fn blocks_a_site_below_asks_for_are_carried_down_and_set_beside_it() {
         .work_add(&format!(
             r#"(id: "kitchen-site", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(2), "what": Int(17)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
         ));
-    let world = scene.play(3600);
+    // By 4,800 ticks: the architect weighs a kind of option more each
+    // round since D-421, a room's floor, and comes to the site later.
+    let world = scene.play(4800);
     let block = kind_number("stone-block");
     let beside: u32 = values(&world, "Stack")
         .into_iter()
