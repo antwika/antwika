@@ -9759,6 +9759,51 @@ simulated.
 - **Why:** The owner asked that a workshop's outputs not be limited, a
   workshop with too many things in it only the slower.
 
+### D-419 What the owner saw: faces, coins, arrivals, bubbles, growth, clutter on what is built, stairs up, looks, short ways
+
+- **Date:** 2026-12-16
+- **Decision:** A list of the owner's, each small:
+  - **No face over a dwarf**, nor "(at it)" after what it does on its
+    sheet: its mood is on its sheet.
+  - **Coins are never a ware**: no dwarf offers coins, nor asks for them,
+    in barter (a recipe that takes them, the mint's, asked for them).
+  - **A pose once drawn there**: a dwarf still sliding between tiles is
+    drawn walking, so its task's pose (asleep in a bed) shows only once
+    it is drawn on the tile (D-416 counted its tile, which changes as it
+    sets out across).
+  - **Bubbles step with their speaker**: what is drawn over a walker
+    (a bubble, the thing in it, a piece of a picture) bobs by where the
+    walker stands, so in time with it (`Sprite::offset`).
+  - **Nothing grows on what is built**: trees and sprouts take root only
+    where the space map (D-405) holds nothing, a workshop's whole bay,
+    walls, doors, the coffer, and the plan's marks; before, only a
+    workshop's middle was kept clear.
+  - **Nothing is set down on what is built**: the spots beside a site
+    its blocks and parts are carried to, and where a store's leftovers
+    or a load with nowhere to go are laid, are off any workshop's bay
+    or other thing built, the nearest free tile (`craft::aside`, as far
+    as the level reaches); a builder clears what lies on any tile of
+    its site, a workshop's whole bay, before it builds there. Clearing
+    what lies on a bay already, by haulers, was tried and taken out: in
+    scenes it fought taking apart, building below and the parts given
+    back, and a cave all bays has nowhere beside.
+  - **Stairs up**: a tile rule may name a `below` tile, drawn where its
+    entity reaches down, on the level beneath; a stair is drawn going up
+    there (`stairs-up`, in `pits.png`).
+  - **Five looks**: a tile rule's `variety` draws its entities each with
+    its tiles' names and a suffix its field picks; a dwarf by its name,
+    in five looks of beard, tunic and helmet (`dwarf-*-v1` to `-v4`,
+    ramps swapped). The viewer reads names from the rule that lists them.
+  - **Short ways near (not taken)**: a walker planning for a goal within
+    two chunks' sides walking to it by the ground's own search, not the
+    chart's regions. In 1,500 ticks of seed 1 no walk went far round (each
+    trip about its distance and a stair), and it changed four scenes'
+    timing (a dwarf asleep in time, a roast, blocks below): taken out
+    till a walk that goes round is caught.
+- **Why:** The owner listed them, having watched the colony.
+- **Consequence:** Scenes: the mason dresses seventeen blocks by 2,400
+  ticks; the razed wall's block, on a bay, is laid beside it.
+
 ## Open questions
 
 - **The license** (D-33).

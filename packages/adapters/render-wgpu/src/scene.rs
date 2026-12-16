@@ -479,10 +479,7 @@ impl Scene {
                                     .suffixes
                                     .iter()
                                     .map(|suffix| {
-                                        tileset
-                                            .index(&format!("{name}{suffix}"))
-                                            .and_then(|at| u16::try_from(at).ok())
-                                            .unwrap_or(own)
+                                        tileset.index(&format!("{name}{suffix}")).unwrap_or(own)
                                     })
                                     .collect()
                             });
