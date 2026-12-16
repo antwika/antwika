@@ -2797,9 +2797,10 @@ mod tests {
         assert_eq!(crate::index(scene.keys()[4]), named("nand-on"));
         // A pose naming a field the component lacks is an error.
         let mut stray = appearance.clone();
-        if let Some(facing) = stray.tiles[0].facing.as_mut() {
-            facing.pose = "nope".into();
-        }
+        stray.tiles[0].facing = Some(crate::appearance::Facing {
+            pose: "nope".into(),
+            ..crate::appearance::Facing::default()
+        });
         assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 
