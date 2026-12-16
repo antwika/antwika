@@ -148,14 +148,16 @@ fn margin_tiles() -> u64 {
 type Cell = (Spot, u64, u8, bool);
 
 /// The kind of option that is a bedroom, among the architect's kinds
-/// (D-412).
+/// (D-412). Not tuning: its place in the list of kinds.
 const BEDROOMS_KIND: u32 = 10;
 
-/// The kind of option that is a workshop (D-412).
+/// The kind of option that is a workshop (D-412). Not tuning: its place
+/// in the list of kinds.
 const WORKSHOPS_KIND: u32 = 9;
 
 /// How many places a bedroom is laid out from in one piece of the
-/// architect's sweep (D-412).
+/// architect's sweep (D-412). Not tuning: how finely the sweep's work
+/// is cut across ticks, not what the architect chooses.
 const ANCHORS_A_PIECE: usize = 12;
 
 /// A level as layouts see it (D-332): each tile's ground and whether a
