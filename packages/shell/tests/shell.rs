@@ -668,12 +668,13 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
         1.0,
         "",
     );
-    // A workshop three by three is picked from any of its tiles, and
-    // framed round all of them (D-292): the forge's middle is at (12, 19).
-    assert!(controls.handle(Input::Click(pixel(&view, (13.0, 20.0))), &mut view, screen));
-    let forge = view.picked().unwrap();
-    let lines = sheet(controls.session.world(), inspect, forge, None).unwrap();
-    assert_eq!(lines[0].text, "forge");
+    // The site its founders marked for their drafting table, at (21,
+    // 19), where the colony starts with no workshop (D-415). (A workshop
+    // picked from any of its tiles, D-292, is the sheet's own test now.)
+    assert!(controls.handle(Input::Click(pixel(&view, (21.0, 19.0))), &mut view, screen));
+    let site = view.picked().unwrap();
+    let lines = sheet(controls.session.world(), inspect, site, None).unwrap();
+    assert_eq!(lines[0].text, "a workshop's site");
     view.draw(
         controls.session.world(),
         &target.create_view(&Default::default()),

@@ -9635,12 +9635,37 @@ simulated.
     before, one more at a time went in.
   - The viewer's `marks LEVEL` says of a workshop's site which it is,
     its parts, and what lies beside it.
-  - In 36,000 ticks, with the colony's first five workshops still given:
+  - In 36,000 ticks, with the colony's first five workshops still given
+    (D-415 takes them away):
     nine workshops (sixteen before, every one of blocks alone), six
     rooms, sixteen levels deep, its slowest tick under 16 milliseconds.
 - **Why:** The owner wants a workshop built of what its work needs, an
   anvil of iron, a brewery of barrels, and the colony to climb to its
   workshops step by step.
+
+### D-415 The colony starts with no workshop
+
+- **Date:** 2026-12-16
+- **Decision:** The colony's world has no workshop and no blocks in a
+  store: its founders mark where their drafting table goes, where it
+  stood, a site of the plan (`founding-site`). While there is no table
+  and one is marked, the plan is in force for its builders, who build it
+  of two logs, felled as a site lacks them as when work wants them; then
+  the plan, drawn there, sites the rest as the colony can come by their
+  parts (D-414). Scenes are as they were, their workshops given.
+  - The kiln, the smelter and the hearth are built of blocks and plain
+    stone, not clay: in 40 minutes the colony dug one clay, and the
+    smelter, the way to metal, waited for four.
+  - In 36,000 ticks from nothing: the table, the mason's bench and the
+    carpenter's bench in the first five minutes, seven workshops in
+    all, five rooms, eleven levels deep. With no iron ore found, nothing
+    asks for a smelter, and the anvil, the forge and all after wait on
+    ore found.
+  - The shell's test picks the founders' site, not the forge; that a
+    workshop is picked from any of its tiles (D-292) is the sheet's own
+    test now.
+- **Why:** The owner asked that the colony start with no prebuilt
+  workshop, and climb to its workshops by steps.
 
 ## Open questions
 

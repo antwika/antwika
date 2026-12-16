@@ -1504,6 +1504,32 @@ mod tests {
     }
 
     #[test]
+    fn a_thing_with_a_span_is_picked_from_any_tile_round_it() {
+        // D-292: a workshop three by three is picked from any of its
+        // tiles; here Brakk, at (5, 3), given a sheet a tile each way.
+        let (world, entities) = world();
+        let mut inspect = inspect();
+        inspect.sheets.push(antwika_render_wgpu::appearance::Sheet {
+            select: vec!["Name".into()],
+            sections: Vec::new(),
+            brief: Vec::new(),
+            span: 1,
+        });
+        for tile in [(5, 3), (4, 2), (6, 4)] {
+            assert_eq!(
+                pick(&world, &inspect, "Position", tile, 0),
+                Some(entities[1]),
+                "{tile:?}"
+            );
+        }
+        assert_eq!(
+            pick(&world, &inspect, "Position", (7, 3), 0),
+            None,
+            "two tiles off"
+        );
+    }
+
+    #[test]
     fn what_is_picked_is_placed_by_its_position_and_framed() {
         let (world, entities) = world();
         let inspect = inspect();

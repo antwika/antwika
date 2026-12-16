@@ -1242,16 +1242,22 @@ def colony(scene=None, crowd=None):
     for entry in RECIPES:
         if entry[0] < FIRST_RECIPES:
             entities.append(recipe(*entry))
-    for number, (x, y) in zip(numbers, workshops):
+    if scene:
+        for number, (x, y) in zip(numbers, workshops):
+            entities.append(
+                f'(id: "workshop-{number}", at: ({x}, {y}), components: {{"Workshop": {{"number": Int({number})}}, '
+                f'"Container": {{"capacity": Int(100)}}, {TILE}, {POSITION}}})'
+            )
+    else:
+        # The colony starts with no workshop (D-415): its founders mark
+        # where their drafting table goes, where it used to stand, and
+        # build it of two logs; the plan, drawn there, sites the rest as
+        # the colony can come by their parts (D-414).
+        x, y = workshops[numbers.index(6)]
         entities.append(
-            f'(id: "workshop-{number}", at: ({x}, {y}), components: {{"Workshop": {{"number": Int({number})}}, '
-            f'"Container": {{"capacity": Int(100)}}, {TILE}, {POSITION}}})'
+            f'(id: "founding-site", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(2), "what": Int(6)}}, '
+            f'{TILE}, {POSITION}}})'
         )
-    # The colony comes with stone blocks in the mason's store, for its
-    # first stairs down (D-150).
-    if not scene and 2 in numbers:
-        mason = workshops[numbers.index(2)]
-        entities.append(thing("supplies", mason, "stone-block", "workshop-2", 3, count=8))
     def kind_entity(number, name, weight, stacks, does, hands):
         more = f", {does}" if does else ""
         return (
