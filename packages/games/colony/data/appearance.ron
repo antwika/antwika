@@ -531,7 +531,15 @@
                 (title: "Where", rows: Holder),
                 (title: "Inside", rows: Inside),
             ]),
-            (select: ["Workshop"], span: 1, sections: [(title: "Store", rows: Inside)]),
+            // How full its store is, its inputs of their room and its
+            // outputs of what crowds it, then what is in it (D-424).
+            (select: ["Workshop"], span: 1, sections: [
+                (title: "Room", rows: Fields([
+                    (label: "Inputs", component: "Stored", gauge: Some(("inputs", "room")), fields: [(field: "inputs", then: " of "), (field: "room")]),
+                    (label: "Outputs", component: "Stored", gauge: Some(("outputs", "crowd")), fields: [(field: "outputs", then: ", crowded at "), (field: "crowd")]),
+                ])),
+                (title: "Store", rows: Inside),
+            ]),
             (select: ["Pool"], brief: [(label: "water", component: "Water", fields: [(field: "amount", then: "/"), (field: "most")])], sections: [
                 (title: "Pool", rows: Fields([(label: "water", component: "Water", fields: [(field: "amount", then: "/"), (field: "most")])])),
             ]),

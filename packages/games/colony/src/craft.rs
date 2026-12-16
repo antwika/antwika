@@ -106,6 +106,7 @@ antwika_abi::reads! {
         wall: crate::Wall,
         stair: crate::Stair,
         pool: crate::Pool,
+        stored: crate::Stored,
     }
 }
 
@@ -115,6 +116,7 @@ antwika_abi::writes! {
         crafting: crate::Crafting,
         container: crate::Container,
         kept: crate::Kept,
+        stored: crate::Stored,
     }
     spawns {
         stack: crate::Stack,
@@ -661,6 +663,24 @@ impl CpuKernel for Craft {
                     }
                 })
         };
+        // What each workshop's store holds, for its sheet, kept as it is
+        // (D-424).
+        commands.extend(entries(workshops).filter_map(|(store, _)| {
+            let (inputs, outputs) = held(store);
+            let stored = Stored {
+                inputs,
+                room: store_in,
+                outputs,
+                crowd: store_out,
+            };
+            (reading.stored.get(store).map(Stored::read) != Some(stored)).then(|| {
+                PluginCommand::Insert {
+                    entity: entity(generations, store),
+                    write: CraftWrites::stored,
+                    value: stored.to_words(),
+                }
+            })
+        }));
         // A thing of `kind`, `count` of them, put inside `into`; food
         // holding `energy`, and growing to its own.
         // What a thing of `kind` holds to drink: the water it was made of,
@@ -1873,6 +1893,7 @@ mod tests {
             ),
             column(Container::WORDS as u32, &[]),
             column(Kept::WORDS as u32, &[]),
+            column(Stored::WORDS as u32, &[]),
         ];
         let commands = run_system(
             system.as_ref(),
