@@ -492,11 +492,14 @@ impl<'a> Reader<'a> {
                     if holder == Entity::NONE || !self.world.entities().is_alive(holder) {
                         break;
                     }
+                    // Lying loose, it hangs from nothing, whatever its link
+                    // names (D-424): before, "in #0".
                     let word = match how {
                         h if h == links.part => "part of",
                         h if h == links.held => "held by",
                         h if h == links.worn => "worn by",
-                        _ => "in",
+                        h if h == links.inside => "in",
+                        _ => break,
                     };
                     lines
                         .push(Line::text(format!("{word} {}", self.name(holder))).to(Some(holder)));
@@ -1751,6 +1754,12 @@ mod tests {
         let loose = world
             .spawn(vec![(attached, nothing), (coin, vec![])])
             .unwrap();
+        // One loose whose link still names the first entity, as a thing
+        // set down keeps it (D-424).
+        let named_first = [entities[0].to_words().to_vec(), vec![0]].concat();
+        let set_down = world
+            .spawn(vec![(attached, named_first), (coin, vec![])])
+            .unwrap();
         let section = |rows: Rows| Section {
             tab: String::new(),
             title: "S".into(),
@@ -1810,6 +1819,7 @@ mod tests {
         );
         assert_eq!(texts(entities[8])[..2], ["in purse", "worn by Dorna"]);
         assert_eq!(texts(loose)[0], "lying loose");
+        assert_eq!(texts(set_down)[0], "lying loose");
         // What a purse holds, as its own sheet has it.
         assert!(
             texts(entities[4]).iter().any(|text| text.contains("coin")),
@@ -1987,7 +1997,7 @@ mod tests {
             vec![
                 "dwarves 1",
                 "nothing 0",
-                "loose coins 4",
+                "loose coins 5",
                 "coins 9",
                 "all 9",
                 "level -3"

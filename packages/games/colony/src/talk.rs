@@ -11,7 +11,7 @@
 //! it was only told it passes on a tile off, as like as not, so news
 //! loses its detail the further it goes (D-101). Each dwarf's want of
 //! company runs down while it is alone and awake, not asleep (D-196), and
-//! fills as it talks and is talked to.
+//! fills as it talks and is talked to. Asleep, it says nothing (D-424).
 
 use crate::catalogue::{COIN, Catalogue};
 use crate::components::{Barter, Chatter, Mind, Regard, Temper};
@@ -246,7 +246,9 @@ impl CpuKernel for Talk {
             } else {
                 now.wrapping_sub(chatter.spoke)
             };
-            let ready = mouth_free && silent >= speaking;
+            // Asleep, it says nothing, not even what it would trade
+            // (D-424).
+            let ready = mouth_free && silent >= speaking && !asleep;
             let (Some(at), Some(dwarf)) = (spot(slot), dwarves.get(slot).map(Mind::read)) else {
                 chatter.write(words);
                 continue;
@@ -796,6 +798,17 @@ mod tests {
             .with(STACK, 21, coin.to_words())
             .with(ATTACHED, 21, held.to_words())
             .at(bargain_tick())
+    }
+
+    #[test]
+    fn a_dwarf_asleep_says_nothing() {
+        // D-424: dwarf 2 asleep keeps its offer to itself.
+        let asleep = Rest {
+            amount: 100,
+            most: 1000,
+            asleep: true,
+        };
+        assert_eq!(offering().with(REST, 2, asleep.to_words()).run().0, vec![]);
     }
 
     #[test]
