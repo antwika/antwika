@@ -373,6 +373,15 @@ impl View {
         }
         self.renderer.update(self.scene.layers(), &changed);
         let level = self.level();
+        // What is picked, where it is drawn between the ticks (D-416).
+        self.ui.picked_at = self
+            .inspect
+            .as_ref()
+            .zip(self.ui.picked())
+            .and_then(|(inspect, picked)| {
+                crate::sheet::locate(world, inspect, &self.position, picked)
+            })
+            .and_then(|(holder, _)| self.scene.drawn_at(holder, blend));
         // What watches said, over where its speaker is drawn between the
         // ticks, as the camera follows it: at the tick's place it
         // stepped, a tile a tick, and was hard to read (D-403).

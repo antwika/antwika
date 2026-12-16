@@ -297,12 +297,13 @@
         // Facing the way it walks (D-243): a goat faces west, and east when
         // it walks east.
         (component: "Species", field: "number", values: ["dwarf-mine", "goat"], facing: Some((east: "goat-e"))),
-        // A dwarf by its task, facing the way it walks; asleep on a bed, in
-        // it; not a goat, which has a mind too but is drawn by its species
+        // A dwarf by its task once it is where it does it, walking before
+        // that, always facing the viewer (D-416); asleep on a bed, in it;
+        // not a goat, which has a mind too but is drawn by its species
         // (D-243).
         (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine"], without: ["Species"],
             over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
-            facing: Some((north: "dwarf-walk-n", east: "dwarf-walk-e", west: "dwarf-walk-w"))),
+            facing: Some((south: "dwarf-walk", pose: "working"))),
         (component: "Trader", field: "", on: "trader"),
         // Every thing by its kind's number in the catalogue (D-109).
         (component: "Stack", field: "kind", values: [
