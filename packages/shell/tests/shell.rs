@@ -868,6 +868,13 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
         view.board_lines(session.world(), "h").is_empty(),
         "help is no board"
     );
+    // A map over the ground shows on its key, and hides on it again
+    // (D-420); a key that opens nothing, nothing.
+    assert!(view.toggle("t"));
+    assert_eq!(view.ui.heat, Some(0));
+    assert!(view.toggle("t"));
+    assert_eq!(view.ui.heat, None);
+    assert!(!view.toggle("z"));
     // Framed round them, it shows them closer than the whole cave.
     let whole = view.camera;
     view.frame_on(session.world(), &dwarves, 2, screen);

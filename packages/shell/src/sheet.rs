@@ -798,6 +798,50 @@ pub fn locate(
     }
 }
 
+/// What the map `heat` tints on level `level` (D-420): each tile with
+/// anything, and its value there, summed over what is there; an entity
+/// counts one if the map tints by being there.
+#[must_use]
+pub fn heat_tiles(
+    world: &World,
+    inspect: &Inspect,
+    heat: &antwika_render_wgpu::appearance::Heat,
+    level: i32,
+) -> BTreeMap<(i32, i32), u32> {
+    let reader = Reader::new(world, inspect);
+    let mut tiles: BTreeMap<(i32, i32), u32> = BTreeMap::new();
+    let Some(set) = world
+        .component_id(&heat.component)
+        .and_then(|id| world.set(id))
+    else {
+        return tiles;
+    };
+    let place = if heat.place.is_empty() {
+        &heat.component
+    } else {
+        &heat.place
+    };
+    for &slot in set.slots() {
+        let at = |field: &str| reader.word(place, slot, field).map(u32::cast_signed);
+        let (Some(x), Some(y)) = (at("x"), at("y")) else {
+            continue;
+        };
+        if at("z").unwrap_or(0) != level {
+            continue;
+        }
+        let value = if heat.field.is_empty() {
+            1
+        } else {
+            reader.word(&heat.component, slot, &heat.field).unwrap_or(0)
+        };
+        if value > 0 {
+            let had = tiles.entry((x, y)).or_insert(0);
+            *had = had.saturating_add(value);
+        }
+    }
+    tiles
+}
+
 /// The lines of `board`: each entity it lists, by name if it says,
 /// then its columns, each leading where the board says (D-146).
 #[must_use]
@@ -1586,6 +1630,63 @@ mod tests {
     }
 
     #[test]
+    fn a_map_over_the_ground_sums_what_lies_on_each_tile_of_the_level() {
+        use FieldKind::{I32, U32};
+        use antwika_render_wgpu::appearance::Heat;
+        let mut world = World::new(
+            vec![
+                schema("Stat", &[("amount", U32)]),
+                schema("Position", &[("x", I32), ("y", I32), ("z", I32)]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (stat, position) = (
+            world.component_id("Stat").unwrap(),
+            world.component_id("Position").unwrap(),
+        );
+        // Stats of 3 and 4 at (1, 2) on level 0, of 5 at (1, 2) on level 1,
+        // and of 0 at (2, 2) on level 0 (D-420).
+        let words = |amount: u32| vec![amount];
+        for (amount, z) in [(3, 0), (4, 0), (5, 1)] {
+            world
+                .spawn(vec![(stat, words(amount)), (position, vec![1, 2, z])])
+                .unwrap();
+        }
+        world
+            .spawn(vec![(stat, words(0)), (position, vec![2, 2, 0])])
+            .unwrap();
+        let inspect = Inspect::default();
+        let by_amount = Heat {
+            title: "amount".into(),
+            key: "t".into(),
+            component: "Stat".into(),
+            field: "amount".into(),
+            place: "Position".into(),
+            color: (0, 0, 0),
+        };
+        let level = |heat: &Heat, z| heat_tiles(&world, &inspect, heat, z);
+        assert_eq!(level(&by_amount, 0), BTreeMap::from([((1, 2), 7)]));
+        assert_eq!(level(&by_amount, 1), BTreeMap::from([((1, 2), 5)]));
+        // By being there, each counts one; a component with no place, none.
+        let there = Heat {
+            field: String::new(),
+            ..by_amount.clone()
+        };
+        assert_eq!(level(&there, 0), BTreeMap::from([((1, 2), 2), ((2, 2), 1)]));
+        let unplaced = Heat {
+            place: String::new(),
+            ..by_amount.clone()
+        };
+        assert!(level(&unplaced, 0).is_empty());
+        let missing = Heat {
+            component: "Nowhere".into(),
+            ..by_amount
+        };
+        assert!(level(&missing, 0).is_empty());
+    }
+
+    #[test]
     #[allow(clippy::similar_names)]
     fn where_a_thing_is_what_names_it_boards_and_the_bar() {
         use antwika_render_wgpu::appearance::{Board, Order, Skip, Stat};
@@ -1832,5 +1933,33 @@ mod tests {
             "",
         );
         assert_eq!(ui.board_laid().map(|laid| laid.rows), Some(1));
+        // A map over the ground shown: its tiles tinted, its name on the
+        // bar, and in help (D-420).
+        let mapped = Inspect {
+            heats: vec![antwika_render_wgpu::appearance::Heat {
+                title: "amount".into(),
+                key: "t".into(),
+                component: "Stat".into(),
+                field: "amount".into(),
+                place: "Position".into(),
+                color: (1, 2, 3),
+            }],
+            ..listing
+        };
+        ui.toggle(crate::ui::Open::Help);
+        let drawn = |ui: &mut crate::ui::Ui| {
+            ui.overlay(
+                &world,
+                Some(&mapped),
+                "Position",
+                &camera,
+                (400, 300),
+                0,
+                "",
+            )
+        };
+        let plain = drawn(&mut ui);
+        ui.heat = Some(0);
+        assert_ne!(drawn(&mut ui), plain);
     }
 }

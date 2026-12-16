@@ -555,6 +555,18 @@
                 (label: "", component: "Regard", fields: [(field: "who", then: " -> "), (field: "whom", then: ": "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])]),
             ], order: Some(Strongest("Regard", "warmth")), last: 60),
         ],
+        // Maps over the ground, a key each (D-420): the colony's own maps
+        // (D-245), where the dwarves walk, where their thirst, hunger and
+        // tiredness strike them, and where they work; and what stands in
+        // the way, every solid thing.
+        heats: [
+            (title: "traffic", key: "t", component: "Footfall", field: "steps", color: (240, 200, 60)),
+            (title: "thirst", key: "y", component: "Footfall", field: "thirst", color: (80, 160, 255)),
+            (title: "hunger", key: "u", component: "Footfall", field: "hunger", color: (240, 130, 50)),
+            (title: "tiredness", key: "i", component: "Footfall", field: "tired", color: (170, 110, 240)),
+            (title: "work", key: "o", component: "Footfall", field: "worked", color: (90, 220, 120)),
+            (title: "in the way", key: "p", component: "Solid", place: "Tile", color: (230, 60, 60)),
+        ],
         // Where a picked walker is headed, dotted to on the map (D-291).
         aim: Some((component: "Destination", set: "set")),
         // The bar along the top (D-146).
