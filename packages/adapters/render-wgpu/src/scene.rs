@@ -76,6 +76,9 @@ struct Rule {
     /// The field of its component set once its entity has come to where
     /// it goes: until then it is drawn walking (D-416).
     pose: Option<usize>,
+    /// How many levels below its entity's own it draws on: none, or one,
+    /// a rule's `below`, drawn where its entity reaches down (D-419).
+    deeper: i32,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -513,9 +516,36 @@ impl Scene {
                     over,
                     facing,
                     pose,
+                    deeper: 0,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
+        // A rule drawing below its entity's level is a rule of its own, after
+        // the others, so drawn under them (D-419): its tile, drawn alone.
+        let mut rules = rules;
+        let lower = appearance
+            .tiles
+            .iter()
+            .zip(&rules)
+            .filter(|(rule, _)| appearance.dynamic && !rule.below.is_empty())
+            .map(|(rule, own)| {
+                let below = tile(tileset, &rule.below)?;
+                Ok(Rule {
+                    on: below,
+                    off: below,
+                    values: Vec::new(),
+                    over: Vec::new(),
+                    facing: [None; 4],
+                    pose: None,
+                    joined: None,
+                    joins: Vec::new(),
+                    pieces: BTreeMap::new(),
+                    deeper: 1,
+                    ..own.clone()
+                })
+            })
+            .collect::<Result<Vec<_>, SceneError>>()?;
+        rules.extend(lower);
         let ground = appearance
             .terrain
             .iter()
@@ -776,12 +806,12 @@ impl Scene {
         let [north, east, west, south] = rule.facing;
         let (across, down) = (to.0 - from.0, to.1 - from.1);
         let arrived = rule.pose.is_none_or(|at| {
-            !sliding &&
-            world
-                .set(rule.component)
-                .and_then(|set| set.get(slot))
-                .and_then(|words| words.get(at).copied())
-                .is_some_and(|value| value != 0)
+            !sliding
+                && world
+                    .set(rule.component)
+                    .and_then(|set| set.get(slot))
+                    .and_then(|words| words.get(at).copied())
+                    .is_some_and(|value| value != 0)
         });
         let way = if across.abs() > down.abs() {
             if across > 0.0 { east } else { west }
@@ -981,11 +1011,20 @@ impl Scene {
                 .flatten()
                 .filter(|at| on_level(at))
         };
+        // On the level shown, or, for a rule that draws below its entity,
+        // on the one above it (D-419).
+        let on_level_of = move |at: &[u32], deeper: i32| {
+            self.level_at.is_none_or(|z| {
+                at.get(z)
+                    .is_some_and(|&z| z.cast_signed().saturating_add(deeper) == level)
+            })
+        };
+        let deepest = self.rules.iter().map(|rule| rule.deeper).max().unwrap_or(0);
         let mut drawn: Vec<(usize, u32, &[u32], i64)> = positions
             .slots()
             .iter()
             .zip(positions.values().chunks(words))
-            .filter(|(_, at)| on_level(at))
+            .filter(|(_, at)| (0..=deepest).any(|deeper| on_level_of(at, deeper)))
             .flat_map(|(&slot, at)| {
                 // Every rule that matches, each on its own layer.
                 self.rules
@@ -994,7 +1033,8 @@ impl Scene {
                     .filter(move |(_, rule)| {
                         let has =
                             |component| world.set(component).is_some_and(|set| set.contains(slot));
-                        has(rule.component)
+                        on_level_of(at, rule.deeper)
+                            && has(rule.component)
                             && !rule.without.iter().any(|&other| has(other))
                             && (rule.through.is_none() || self.through(world, slot, rule).is_some())
                             && rule.only.as_ref().is_none_or(|(at, values)| {
@@ -1627,6 +1667,7 @@ mod tests {
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
+            below: String::new(),
             facing: None,
         };
         let appearance = Appearance {
@@ -1742,6 +1783,7 @@ mod tests {
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
+            below: String::new(),
             facing: None,
         };
         let appearance = Appearance {
@@ -1840,6 +1882,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -1964,6 +2007,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2072,6 +2116,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2158,6 +2203,7 @@ mod tests {
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
+            below: String::new(),
             facing: None,
         };
         let appearance = Appearance {
@@ -2267,6 +2313,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2472,6 +2519,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2522,7 +2570,10 @@ mod tests {
             ..walker
         };
         for blend in [0.1, 0.3, 0.6, 0.9] {
-            assert!((walker.bob(blend) - bubble.bob(blend)).abs() < 1e-5, "{blend}");
+            assert!(
+                (walker.bob(blend) - bubble.bob(blend)).abs() < 1e-5,
+                "{blend}"
+            );
         }
     }
 
@@ -2578,6 +2629,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2686,6 +2738,7 @@ mod tests {
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
+            below: String::new(),
             facing: None,
         };
         let appearance = Appearance {
@@ -2699,6 +2752,7 @@ mod tests {
                         rule: "Bed".into(),
                         draws: "segment-on".into(),
                     }],
+                    below: String::new(),
                     facing: Some(crate::appearance::Facing {
                         north: "segment-off".into(),
                         east: "wire-on".into(),
@@ -2790,6 +2844,7 @@ mod tests {
             period: 0,
             without: Vec::new(),
             over: Vec::new(),
+            below: String::new(),
             facing: Some(crate::appearance::Facing {
                 south: "wire-on".into(),
                 pose: "working".into(),
@@ -2888,6 +2943,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2912,6 +2968,84 @@ mod tests {
         scene.show_level(1);
         scene.update(&world);
         assert_eq!(drawn(&scene), vec![false, true]);
+    }
+
+    #[test]
+    fn a_stair_is_drawn_up_on_the_level_below_its_own() {
+        let mut world = World::new(
+            vec![
+                schema(
+                    "Position",
+                    &[
+                        ("x", FieldKind::I32),
+                        ("y", FieldKind::I32),
+                        ("z", FieldKind::I32),
+                    ],
+                ),
+                schema("Stair", &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, stair) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Stair").unwrap(),
+        );
+        // A stair down at (1, 0) on level 0 (D-419).
+        world
+            .spawn(vec![(pos, vec![1, 0, 0]), (stair, vec![])])
+            .unwrap();
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Stair".into(),
+                field: String::new(),
+                off: String::new(),
+                on: "nand-on".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+                pieces: false,
+                autotile: false,
+                joins: Vec::new(),
+                through: None,
+                follow: None,
+                only: None,
+                sign: false,
+                fit: None,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
+                below: "nand-off".into(),
+            }],
+            terrain: Vec::new(),
+            floor: None,
+            fog: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 2, 1)),
+        };
+        let tiles = tileset();
+        let named = |name: &str| tiles.index(name).unwrap();
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        let top = |scene: &Scene| crate::index(*scene.keys().last().unwrap());
+        // On its own level, down; on the one below, up; on the next, none.
+        scene.update(&world);
+        assert_eq!(top(&scene), named("nand-on"));
+        scene.show_level(1);
+        scene.update(&world);
+        assert_eq!(top(&scene), named("nand-off"));
+        scene.show_level(2);
+        scene.update(&world);
+        assert_eq!(top(&scene), 0);
+        // A tile below the tileset lacks is an error.
+        let mut stray = appearance.clone();
+        stray.tiles[0].below = "nope".into();
+        assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 
     #[test]
@@ -2984,6 +3118,7 @@ mod tests {
                 period: 0,
                 without: Vec::new(),
                 over: Vec::new(),
+                below: String::new(),
                 facing: None,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],

@@ -437,8 +437,9 @@
         (component: "Door", field: "", on: "door", autotile: true, joins: ["Wall"]),
         // Trees on the surface, by how grown (D-153).
         (component: "Tree", field: "stage", values: ["tree-sapling", "tree-young", "tree"]),
-        // Stairs down to the level below (D-116).
-        (component: "Stair", field: "", on: "stairs-down"),
+        // Stairs down to the level below (D-116), and up from it, drawn
+        // there under the stair down (D-419).
+        (component: "Stair", field: "", on: "stairs-down", below: "stairs-up"),
         // The workshops (D-115, D-120, D-121, D-125), each a picture three
         // by three about its middle, walked through (D-292).
         (component: "Workshop", field: "number", values: ["forge", "anvil", "mason-bench", "hearth", "still", "jeweller-bench", "drafting-table", "smelter", "kiln", "potters-wheel", "glass-furnace", "sculptors-block", "carpenters-bench", "spinning-wheel", "loom", "dye-vat", "tailors-table", "kitchen", "brewery", "millstone", "apothecary", "toolmakers-bench", "goldsmiths-bench", "tannery", "paper-press", "scriptorium", "mint"], size: Some((3, 3)), pieces: true),
