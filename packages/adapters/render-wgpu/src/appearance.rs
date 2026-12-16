@@ -319,6 +319,10 @@ pub struct Inspect {
     /// (D-420).
     #[serde(default)]
     pub heats: Vec<Heat>,
+    /// The key that shows the bar's figures over time, as graphs, if any
+    /// (D-420).
+    #[serde(default)]
+    pub graphs: String,
     /// What the bar along the top counts (D-146).
     #[serde(default)]
     pub status: Vec<Stat>,
@@ -395,6 +399,27 @@ pub struct Board {
     /// How many lines at most; all if 0.
     #[serde(default)]
     pub last: usize,
+    /// What it sums its entities by, a line for each value, if anything
+    /// (D-420).
+    #[serde(default)]
+    pub group: Option<Group>,
+}
+
+/// What a board sums its entities by (D-420): a line for each value of
+/// its component's `field`, named as the appearance names that field, and
+/// the sum of `count` over them, or how many there are if `count` is
+/// empty; the most first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Group {
+    /// The field whose value groups them.
+    pub field: String,
+    /// The field summed; empty, each counts one.
+    #[serde(default)]
+    pub count: String,
+    /// Names for its values, in place of the appearance's naming of the
+    /// field; past the end, the last.
+    #[serde(default)]
+    pub values: Vec<String>,
 }
 
 /// A map over the ground (D-420): every entity with `component` tinted

@@ -860,6 +860,50 @@ pub fn board(world: &World, inspect: &Inspect, board: &Board) -> Vec<Line> {
                 .is_some_and(|value| skip.values.contains(&value))
         })
     };
+    // Summed by a field, a line a value, the most first (D-420).
+    if let Some(group) = &board.group {
+        let mut sums: BTreeMap<u32, u64> = BTreeMap::new();
+        for &slot in set.slots().iter().filter(|&&slot| !skipped(slot)) {
+            let Some(value) = reader.word(&board.select, slot, &group.field) else {
+                continue;
+            };
+            let count = if group.count.is_empty() {
+                1
+            } else {
+                reader.word(&board.select, slot, &group.count).unwrap_or(0)
+            };
+            let sum = sums.entry(value).or_insert(0);
+            *sum = sum.saturating_add(u64::from(count));
+        }
+        let naming = inspect
+            .names
+            .iter()
+            .find(|naming| naming.component == board.select && naming.field == group.field);
+        let names = if group.values.is_empty() {
+            naming.map_or(&[][..], |naming| &naming.values[..])
+        } else {
+            &group.values[..]
+        };
+        let named = |value: u32| {
+            usize::try_from(value)
+                .ok()
+                .and_then(|at| names.get(at).or(names.last()).cloned())
+                .unwrap_or_else(|| value.to_string())
+        };
+        let mut lines: Vec<(u64, u32)> =
+            sums.into_iter().map(|(value, sum)| (sum, value)).collect();
+        lines.sort_unstable_by_key(|&(sum, value)| (std::cmp::Reverse(sum), value));
+        let most = if board.last == 0 {
+            lines.len()
+        } else {
+            board.last
+        };
+        return lines
+            .into_iter()
+            .take(most)
+            .map(|(sum, value)| Line::text(format!("{sum}  {}", named(value))))
+            .collect();
+    }
     let mut found: Vec<(i64, u32)> = set
         .slots()
         .iter()
@@ -906,6 +950,16 @@ pub fn board(world: &World, inspect: &Inspect, board: &Board) -> Vec<Line> {
 /// What the bar along the top counts, each `label value` (D-146).
 #[must_use]
 pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
+    figures(world, inspect)
+        .into_iter()
+        .map(|(label, value)| format!("{label} {value}"))
+        .collect()
+}
+
+/// What the bar along the top counts, each its label and its value, as
+/// a number, to show and to draw over time (D-420).
+#[must_use]
+pub fn figures(world: &World, inspect: &Inspect) -> Vec<(String, i64)> {
     let reader = Reader::new(world, inspect);
     let slots = |component: &str| -> Vec<u32> {
         world
@@ -930,7 +984,7 @@ pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
                         .filter(|&slot| without.iter().all(|c| reader.value(c, slot).is_none()))
                         .count()
                 });
-                format!("{label} {count}")
+                (label.clone(), i64::try_from(count).unwrap_or(i64::MAX))
             }
             Stat::Sum {
                 label,
@@ -948,7 +1002,7 @@ pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
                     .filter_map(|slot| reader.word(component, slot, field))
                     .map(u64::from)
                     .sum();
-                format!("{label} {sum}")
+                (label.clone(), i64::try_from(sum).unwrap_or(i64::MAX))
             }
             Stat::Mean {
                 label,
@@ -961,7 +1015,7 @@ pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
                     .map(|word| i64::from(word.cast_signed()))
                     .collect();
                 let count = i64::try_from(values.len()).unwrap_or(i64::MAX).max(1);
-                format!("{label} {}", values.iter().sum::<i64>() / count)
+                (label.clone(), values.iter().sum::<i64>() / count)
             }
         })
         .collect()
@@ -1808,7 +1862,39 @@ mod tests {
                 values: vec![0],
             }],
             last: 0,
+            group: None,
         };
+        // Summed by kind, a line a kind, named (D-420): the coins, nine.
+        let inventory = Board {
+            select: "Stack".into(),
+            skip: Vec::new(),
+            group: Some(antwika_render_wgpu::appearance::Group {
+                field: "kind".into(),
+                count: "count".into(),
+                values: vec!["coins".into()],
+            }),
+            ..said.clone()
+        };
+        let summed: Vec<String> = board(&world, &looked, &inventory)
+            .into_iter()
+            .map(|line| line.text)
+            .collect();
+        assert_eq!(summed, vec!["9  coins"]);
+        // Counted, unnamed, at most one line.
+        let counted = Board {
+            group: Some(antwika_render_wgpu::appearance::Group {
+                field: "kind".into(),
+                count: String::new(),
+                values: Vec::new(),
+            }),
+            last: 1,
+            ..inventory
+        };
+        let lines: Vec<String> = board(&world, &looked, &counted)
+            .into_iter()
+            .map(|line| line.text)
+            .collect();
+        assert_eq!(lines.len(), 1, "{lines:?}");
         let lines: Vec<String> = board(&world, &looked, &said)
             .into_iter()
             .map(|line| line.text)
@@ -1961,5 +2047,24 @@ mod tests {
         let plain = drawn(&mut ui);
         ui.heat = Some(0);
         assert_ne!(drawn(&mut ui), plain);
+        // The bar's figures over time, sampled and drawn (D-420).
+        let figured = Inspect {
+            graphs: "g".into(),
+            ..stats.clone()
+        };
+        let graphed = |ui: &mut crate::ui::Ui| {
+            ui.overlay(
+                &world,
+                Some(&figured),
+                "Position",
+                &camera,
+                (400, 300),
+                0,
+                "",
+            )
+        };
+        let unshown = graphed(&mut ui);
+        ui.graphs = true;
+        assert_ne!(graphed(&mut ui), unshown);
     }
 }
