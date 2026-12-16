@@ -83,6 +83,11 @@
             // shoves, harming it by `blow`, and with none beside it breaks
             // a thing lying by it (D-423).
             "argued": -40, "argue_cold": -150, "blow": 8, "callous": 300,
+            // Two dwarves a trait of whose tempers lies farther apart than
+            // `clash_apart` thousandths of how far it runs among dwarves
+            // clash: working beside each other cools each to the other, a
+            // tick, and a word from the other cools too (D-425).
+            "clash_apart": 750, "clashed": -2, "clash_chat": -20,
         }),
         // How vividly each dwarf holds each memory: food the more the hungrier
         // it is, and what it saw by what it felt seeing it. Its own tool it
@@ -107,7 +112,11 @@
         // Migrants come to a colony that does well, and dwarves fond of
         // each other have children (D-145).
         (name: "arrive", config: {
-            "look_every": 18000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,
+            // A look for migrants every ten minutes of play, a group the
+            // larger the better the colony is spoken of: one more for each
+            // `group_renown` (D-424).
+            "look_every": 9000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,
+            "group_renown": 300,
             "grow_up": 36000, "most": 40, "gate_x": 20, "gate_y": 15,
             // How fast a newcomer's body fills from the earth, a tick, and
             // each of its parts.
