@@ -117,6 +117,13 @@ pub(crate) fn drawn(renown: i32, draw: u32, odds: u32) -> bool {
         .is_some_and(|draw| draw < renown)
 }
 
+/// How many migrants come at once to a colony as well spoken of as
+/// `renown` (D-424): one, and one more for each `group_renown` of it.
+pub(crate) fn group(renown: i32, group_renown: i32) -> u32 {
+    let more = renown.max(0).checked_div(group_renown.max(1)).unwrap_or(0);
+    u32::try_from(more).unwrap_or(0).saturating_add(1)
+}
+
 /// What a piece of a newcomer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum What {
@@ -778,6 +785,9 @@ impl CpuKernel for Arrive {
             tuned(kernel, "most")?,
         );
         let (mood_wanted, bond): (i32, i32) = (tuned(kernel, "mood")?, tuned(kernel, "bond")?);
+        // How much better word of the colony brings one more migrant with
+        // the first (D-424).
+        let group_renown: i32 = tuned::<i32>(kernel, "group_renown")?.max(1);
         let gate: (i32, i32, i32) = (tuned(kernel, "gate_x")?, tuned(kernel, "gate_y")?, 0);
         let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
         let weights = Standing::of(|key| kernel.setting_given(key))?;
@@ -1173,8 +1183,13 @@ impl CpuKernel for Arrive {
                 );
                 commands.push(PluginCommand::Spawn(body(&child, &physique, fills)));
             } else if drawn(renown, random_u32(seed, tick, 3, 9), odds) {
-                let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None);
-                commands.push(PluginCommand::Spawn(body(&comer, &physique, fills)));
+                // A small group, the larger the better the colony is spoken
+                // of, never past its most (D-424).
+                let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
+                for _ in 0..group(renown, group_renown).min(room) {
+                    let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None);
+                    commands.push(PluginCommand::Spawn(body(&comer, &physique, fills)));
+                }
             }
         }
         commands.iter().for_each(|command| kernel.command(command));
@@ -1190,6 +1205,15 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_better_word_of_the_colony_goes_the_more_come_at_once() {
+        // D-424.
+        assert_eq!(group(0, 300), 1);
+        assert_eq!(group(299, 300), 1);
+        assert_eq!(group(650, 300), 3);
+        assert_eq!(group(-50, 300), 1);
+    }
 
     #[test]
     fn how_the_colony_stands_is_its_mood_its_needs_met_and_its_dead() {

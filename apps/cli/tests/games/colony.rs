@@ -317,7 +317,7 @@ fn composed(edits: &[(&str, &str)]) -> (World, antwika_use_cases::wiring::Schedu
 fn welcoming(bond: &str) -> (World, antwika_use_cases::wiring::Schedule) {
     composed(&[
         (
-            r#""look_every": 18000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,"#,
+            r#""look_every": 9000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,"#,
             &format!(r#""look_every": 600, "odds": 1, "food": 0, "mood": -1000, "bond": {bond},"#),
         ),
         (r#""grow_up": 36000"#, r#""grow_up": 1200"#),
