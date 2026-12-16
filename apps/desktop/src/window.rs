@@ -234,8 +234,12 @@ impl ApplicationHandler for App {
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.controls.shift = modifiers.state().shift_key()
             }
-            // Games hold keys down, so releases count too; repeats do not.
-            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
+            // Games hold keys down, so releases count too; repeats do not,
+            // but for the keys that move the view (D-424).
+            WindowEvent::KeyboardInput { event, .. }
+                if !event.repeat
+                    || key_name(&event.logical_key).is_some_and(|name| name.repeats()) =>
+            {
                 if let Some(name) = key_name(&event.logical_key) {
                     let input = if event.state == ElementState::Pressed {
                         Input::Key(name)
