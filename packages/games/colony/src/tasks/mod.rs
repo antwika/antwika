@@ -854,10 +854,13 @@ fn mind<'a>(
                 .get(store)
                 .map(|words| Workshop::read(words).number)
         };
+        // What its recipes make, not what taking a thing apart or mending
+        // it gives: else the mason's stone, which a stool broken up gives
+        // back, was its output.
         let makes_at = |number: u32, kind: u32| {
-            recipes
-                .iter()
-                .any(|recipe| recipe.at == number && recipe.makes == kind)
+            recipes.iter().any(|recipe| {
+                recipe.at == number && recipe.makes == kind && !recipe.apart && !recipe.mends
+            })
         };
         let output_at = |store: u32, kind: u32| number_of(store).is_some_and(|n| makes_at(n, kind));
         let is_output = |store: u32, item: u32| {
@@ -1751,6 +1754,92 @@ fn mind<'a>(
                 .is_some_and(|row| row >> x.rem_euclid(SIDE) & 1 == 1)
         };
         let prints = blueprints(reading.blueprint);
+        // A workshop's parts (D-414): whether a thing of `kind` at `at`
+        // lies beside a site that takes it, kept there for its builder;
+        // and what each site lacks of them lying beside it, in the plan's
+        // turn: each its mark, where, the kind and how many more.
+        let for_a_site = |at: Spot, kind: u32| {
+            marks.iter().any(|&(_, mark, (x, y, z))| {
+                z == at.2
+                    && x.abs_diff(at.0).max(y.abs_diff(at.1)) <= site_reach
+                    && parts_for(&mark, &prints).iter().any(|&(of, _)| of == kind)
+            })
+        };
+        let lacking_kept: std::sync::OnceLock<Vec<(u32, Spot, u32, u32)>> =
+            std::sync::OnceLock::new();
+        let lacking = || {
+            lacking_kept.get_or_init(|| {
+                let mut sites: Vec<&(u32, Mark, Spot)> = marks
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == SITE_MARK)
+                    .collect();
+                sites.sort_by_key(|&&(slot, mark, _)| (build_turn(&mark), slot));
+                sites
+                    .into_iter()
+                    .flat_map(|&(slot, mark, (x, y, z))| {
+                        parts_for(&mark, &prints)
+                            .into_iter()
+                            .filter_map(move |(kind, count)| {
+                                let lying = view()
+                                    .loose
+                                    .iter()
+                                    .filter(|&&(_, (lx, ly, lz), of)| {
+                                        of == kind
+                                            && lz == z
+                                            && lx.abs_diff(x).max(ly.abs_diff(y)) <= site_reach
+                                    })
+                                    .map(|&(item, ..)| {
+                                        stacks.get(item).map_or(1, |words| Stack::read(words).count)
+                                    })
+                                    .fold(0, u32::saturating_add);
+                                (lying < count)
+                                    .then(|| (slot, (x, y, z), kind, count.saturating_sub(lying)))
+                            })
+                    })
+                    .collect()
+            })
+        };
+        let awaited = |kind: u32| lacking().iter().any(|&(.., of, _)| of == kind);
+        // The parts the sites lack more of than lie in stores or about
+        // (D-414): wanted, as a thing asked for aloud is, so that they are
+        // made.
+        let parts_kept: std::sync::OnceLock<BTreeSet<u32>> = std::sync::OnceLock::new();
+        let parts_wanted = || {
+            parts_kept.get_or_init(|| {
+                let mut short: BTreeMap<u32, u32> = BTreeMap::new();
+                for &(.., kind, missing) in lacking() {
+                    let more = short.entry(kind).or_insert(0);
+                    *more = more.saturating_add(missing);
+                }
+                let count =
+                    |item: u32| stacks.get(item).map_or(1, |words| Stack::read(words).count);
+                let stored = |kind: u32| {
+                    reading
+                        .workshop
+                        .slots
+                        .iter()
+                        .flat_map(|&store| links.inside(store))
+                        .filter(|&item| catalogue.is(item, kind))
+                        .map(count)
+                        .fold(0, u32::saturating_add)
+                };
+                let lying = |kind: u32| {
+                    view()
+                        .loose
+                        .iter()
+                        .filter(|&&(_, at, of)| of == kind && !for_a_site(at, kind))
+                        .map(|&(item, ..)| count(item))
+                        .fold(0, u32::saturating_add)
+                };
+                short
+                    .into_iter()
+                    .filter(|&(kind, missing)| stored(kind).saturating_add(lying(kind)) < missing)
+                    .map(|(kind, _)| kind)
+                    .collect()
+            })
+        };
+        let aloud =
+            |kind: u32| view().wanted_aloud.contains_key(&kind) || parts_wanted().contains(&kind);
         // The colony's builders, as they were (D-127): each the site of the
         // plan it holds, and the blocks it has still to fetch for it, which
         // the mason's store keeps for it.
@@ -1831,6 +1920,8 @@ fn mind<'a>(
                     // Not the blocks carried to a site for it (D-320), nor
                     // the chain lying in the cell (D-331).
                     .filter(|&(_, at, kind)| kind != STONE_BLOCK || !by_a_site(at))
+                    // Nor a site's parts lying beside it (D-414).
+                    .filter(|&(_, at, kind)| !for_a_site(at, kind))
                     .filter(|&(_, at, kind)| kind != IRON_CHAIN || !in_cell(at))
                     // Where it goes has room for it (D-413).
                     .filter(|&(_, _, kind)| {
@@ -1984,6 +2075,7 @@ fn mind<'a>(
             let seen = view();
             seen.loose.hash(&mut hash);
             seen.wanted_aloud.hash(&mut hash);
+            parts_wanted().hash(&mut hash);
             seen.all_beds.hash(&mut hash);
             rooms().0.hash(&mut hash);
             (in_coffer, in_till, planning).hash(&mut hash);
@@ -2130,9 +2222,7 @@ fn mind<'a>(
                 for (at, (kind, count)) in recipes
                     .iter()
                     .zip(&built)
-                    .filter(|&(recipe, &built)| {
-                        view().wanted_aloud.contains_key(&recipe.makes) && built
-                    })
+                    .filter(|&(recipe, &built)| aloud(recipe.makes) && built)
                     .flat_map(|(recipe, _)| {
                         makings(recipe)
                             .into_iter()
@@ -2174,7 +2264,7 @@ fn mind<'a>(
                             .get(&recipe.at)
                             .map_or(0, |&(store, _)| stored_of(store, kind))
                     };
-                    if !view().wanted_aloud.contains_key(&recipe.makes)
+                    if !aloud(recipe.makes)
                         && !choice::short_of(recipe.makes, &aloud_at, &have_there)
                         && choice::spends_asked(
                             recipe.at,
@@ -2225,11 +2315,11 @@ fn mind<'a>(
                     };
                     // A pick only for one who wants one aloud (D-142).
                     (catalogue.pick(recipe.makes).is_none()
-                        || view().wanted_aloud.contains_key(&recipe.makes))
+                        || aloud(recipe.makes))
                         // What one asked for aloud, kept for them, decor
                         // too: before, an instrument was made only for its
                         // maker's own pastime (D-376).
-                        && if recipe.keeps && view().wanted_aloud.contains_key(&recipe.makes) {
+                        && if recipe.keeps && aloud(recipe.makes) {
                             true
                         } else if recipe.keeps && !is_decor(recipe.makes) {
                             (offer(recipe.makes) > 0 && in_till > 0)
@@ -2618,6 +2708,7 @@ fn mind<'a>(
             .map(|barter| barter.want)
             .filter(|&want| want != 0)
             .chain(view.wanted_aloud.keys().copied())
+            .chain(parts_wanted().iter().copied())
             .chain(blocks_awaited.then_some(STONE_BLOCK))
             .collect();
         let asked_store = |kind: u32| {
@@ -2782,8 +2873,38 @@ fn mind<'a>(
                 .find(|&at| open(at) && !site_spots.contains(&(at.0, at.1, z)))
                 .map(|(ax, ay)| (ax, ay, z))
         });
+        // Where a part a workshop's site lacks is carried (D-414): a tile
+        // beside the first site in turn that lacks it, as blocks for a site
+        // below are; and the things of the kinds the sites lack, in stores,
+        // lying about or on a stockpile, loads to carry there.
+        let part_drop = |kind: u32| -> Option<Spot> {
+            let &(_, (x, y, z), ..) = lacking().iter().find(|&&(.., of, _)| of == kind)?;
+            let joined = &reach().2;
+            let open = |at: (i32, i32)| {
+                ground.get(&z).is_some_and(|on| on.grid.open(at))
+                    && ground_regions
+                        .get(&z)
+                        .and_then(|regions| regions.of(at))
+                        .is_some_and(|region| joined.contains(&(z, region)))
+            };
+            (-2..=2)
+                .flat_map(|dy| (-2..=2).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy))))
+                .filter(|&(ax, ay)| ax.abs_diff(x).max(ay.abs_diff(y)) == 2)
+                .find(|&at| open(at) && !site_spots.contains(&(at.0, at.1, z)))
+                .map(|(ax, ay)| (ax, ay, z))
+        };
+        let part_loads: Vec<(u32, Spot, u32)> = all_shops
+            .iter()
+            .flat_map(|&(_, store, at)| links.inside(store).into_iter().map(move |item| (item, at)))
+            .filter_map(|(item, at)| Some((item, at, catalogue.kind(item)?)))
+            .chain(loose.iter().copied().filter(|&(item, at, kind)| {
+                !for_a_site(at, kind) && reading.owner.get(item).is_none()
+            }))
+            .filter(|&(_, _, kind)| awaited(kind) && part_drop(kind).is_some())
+            .collect();
         let store_loads: Vec<(u32, Spot, u32)> = store_loads
             .into_iter()
+            .chain(part_loads)
             .chain(
                 mason_shop
                     .filter(|_| site_drop.is_some())
@@ -3924,7 +4045,7 @@ fn mind<'a>(
                             .get(&recipe.at)
                             .map_or(0, |&(store, _)| stored_of(store, kind))
                     };
-                    view.wanted_aloud.contains_key(&recipe.makes)
+                    aloud(recipe.makes)
                         || choice::short_of(recipe.makes, &work.aloud_at, have_there)
                         || !choice::spends_asked(
                             recipe.at,
@@ -5573,6 +5694,8 @@ fn mind<'a>(
                 })
                 .filter(|&&(mark, kind, _)| {
                     to_build_at(kind.kind)
+                        // Its parts lying beside it (D-414).
+                        && !lacking().iter().any(|&(waits, ..)| waits == mark)
                         && !builders.iter().any(|&(other, held, _)| {
                             other != slot
                                 && held == mark
@@ -5749,7 +5872,11 @@ fn mind<'a>(
             // for as the plan asks for blocks (D-337): else, with any other
             // load asked for waiting, they lay where they fell.
             let asked = |item: u32, kind: u32| {
-                asked_store(kind).is_some() || emptying(item) || (kind == COIN && coffer.is_some())
+                asked_store(kind).is_some()
+                    || emptying(item)
+                    || (kind == COIN && coffer.is_some())
+                    // And a part a workshop's site waits on (D-414).
+                    || awaited(kind)
             };
             let asked_waits = here_loads
                 .iter()
@@ -6129,6 +6256,8 @@ fn mind<'a>(
                     });
                     // An iron chain, to the cell that lacks one (D-331).
                     let to_site = to_site.or(cell_drop.filter(|_| kind == IRON_CHAIN));
+                    // A part a workshop's site lacks, beside it (D-414).
+                    let to_site = to_site.or_else(|| part_drop(kind));
                     let (into, (x, y, z)) = if let Some(drop) = to_site {
                         (Entity::NONE, drop)
                     } else {
@@ -6991,7 +7120,7 @@ fn mind<'a>(
                 count: if into != Entity::NONE && number_of(into.slot).is_some() {
                     catalogue
                         .kind(item)
-                        .map_or(1, |kind| room_of(into.slot, kind).max(1))
+                        .map_or(0, |kind| room_of(into.slot, kind))
                 } else {
                     0
                 },
@@ -7266,6 +7395,17 @@ fn mind<'a>(
                 let target = branch.and_then(|branch| object(branch.object));
                 let grip = match (act, held, target) {
                     (acts::DOWN, Some(held), _) => down(held),
+                    // Into a workshop's store with no room for it, set down
+                    // beside it instead (D-413): before, one more at a time
+                    // went in, past its space.
+                    (acts::PUT, Some(held), Some(into))
+                        if number_of(into.slot).is_some()
+                            && catalogue
+                                .kind(held)
+                                .is_some_and(|kind| room_of(into.slot, kind) == 0) =>
+                    {
+                        put(held, Entity::NONE)
+                    }
                     (acts::PUT, Some(held), Some(into)) => put(held, into),
                     (acts::TAKE, _, Some(item)) => take(item),
                     (acts::BEAR, _, Some(item)) => Grip {

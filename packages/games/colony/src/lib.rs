@@ -289,6 +289,28 @@ pub(crate) fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
         .map_or(u32::MAX, |print| print.blocks)
 }
 
+/// The parts building what `mark` marks takes, each its kind and how
+/// many, as its blueprint says (D-414): a workshop's, laid beside its site
+/// by haulers; none for anything else.
+pub(crate) fn parts_for(mark: &Mark, prints: &Prints) -> Vec<(u32, u32)> {
+    if mark.kind != SITE_MARK {
+        return Vec::new();
+    }
+    prints
+        .get(&(mark.kind, mark.what))
+        .map(|print| {
+            [
+                (print.part, print.part_count),
+                (print.part2, print.part2_count),
+                (print.part3, print.part3_count),
+            ]
+            .into_iter()
+            .filter(|&(_, count)| count > 0)
+            .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether a mark of `kind` is a place to build at: a bed's, a
 /// workshop's site, a well's (D-153), or a door's (D-168).
 pub(crate) fn to_build_at(kind: u32) -> bool {
