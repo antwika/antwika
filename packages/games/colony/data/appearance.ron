@@ -291,7 +291,8 @@
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [4])), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-frame", "bubble-help", "bubble-chat", "bubble-gossip", "bubble-frame", "bubble-frame"], follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Fond", field: "", on: "fond"),
-        (component: "Face", field: "look", values: ["face-miserable", "face-glum", "face-even", "face-glad", "face-content"]),
+        // A dwarf's face is not drawn over it (D-419): its mood is on its
+        // sheet.
         // A creature of another species than a dwarf, by its species
         // (D-157).
         // Facing the way it walks (D-243): a goat faces west, and east when
@@ -726,8 +727,7 @@
                     (component: "Errand", field: "item", when: [("Mind", "task", [12, 29]), ("Errand", "step", [1, 2, 3])], then: " "),
                     (component: "Mark", through: Some(("Mind", "aid")), field: "kind", values: ["rock", "a bed", "a", "a stockpile", "a well", "a door", "a wall", "a supply", "a stair", "a", "a floor", "something to take apart"], then: " "),
                     (component: "Mark", through: Some(("Mind", "aid")), field: "what", when: [("Mark", "kind", [2, 9])], named: "Workshop", then: " "),
-                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", when: [("Mark", "kind", [9])], values: ["(taking it apart)"], then: " "),
-                    (field: "working", values: ["", "(at it)"])]),
+                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", when: [("Mark", "kind", [9])], values: ["(taking it apart)"])]),
                 (label: "With", component: "Mind", fields: [(field: "aid")]),
                 (label: "Telling", component: "Role", fields: [(field: "whom")]),
             ])),
