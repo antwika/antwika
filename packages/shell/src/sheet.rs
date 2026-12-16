@@ -291,11 +291,11 @@ impl<'a> Reader<'a> {
             })
         };
         let (amount, most) = (number(amount)?, number(most)?);
-        let fill = if most > 0 {
-            u16::try_from((amount.clamp(0, most) * 1000) / most).unwrap_or(1000)
-        } else {
-            0
-        };
+        // A gauge of nothing is no gauge: a job not worked at (D-424).
+        if most <= 0 {
+            return None;
+        }
+        let fill = u16::try_from((amount.clamp(0, most) * 1000) / most).unwrap_or(1000);
         let (note, link) = self.fields(&row.component, on, &row.fields)?;
         let mut line = Line::text(row.label.clone()).to(link);
         line.gauge = Some((fill, note.trim().to_string()));
@@ -1505,7 +1505,6 @@ mod tests {
                 // A bar, its fields after it; a row that says nothing,
                 // left out.
                 "Bar",
-                "Below",
                 "# Injuries",
                 "hand: 3/9",
                 "# Body",
@@ -1531,9 +1530,9 @@ mod tests {
         let sheet_of = |tab| sheet(&world, &inspect(), entities[0], tab).unwrap();
         let bar = sheet_of(None).into_iter().find(|line| line.text == "Bar");
         assert_eq!(bar.unwrap().gauge, Some((555, "asleep".into())));
-        // Of a most below nothing, empty.
+        // Of a most of nothing or below, no gauge at all (D-424).
         let below = sheet_of(None).into_iter().find(|line| line.text == "Below");
-        assert_eq!(below.unwrap().gauge, Some((0, String::new())));
+        assert_eq!(below, None);
         // A section that lists nothing is left out, and its tab too; a tab
         // shows its own sections and those of none (D-291).
         assert_eq!(tabs(&world, &inspect(), entities[0]), vec!["Talk"]);

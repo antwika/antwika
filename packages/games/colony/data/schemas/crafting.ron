@@ -5,8 +5,11 @@
 // the first work to the last, and the role whose `job` it was, for the
 // colony to learn how long a job takes (D-153). And the site it builds,
 // `on`: work on a site is kept while the builder is away, a building half
-// built, and starts over only when it takes up other work (D-288).
-(name: "Crafting", version: 3, fields: [
+// built, and starts over only when it takes up other work (D-288). And
+// the work the job it worked at this tick takes in all, `needs`, none while
+// it works at none, for its sheet to show how far along it is (D-424).
+(name: "Crafting", version: 4, fields: [
     (name: "progress", kind: U32), (name: "began", kind: U32), (name: "done", kind: U32),
     (name: "took", kind: U32), (name: "job", kind: U32), (name: "on", kind: Entity),
+    (name: "needs", kind: U32),
 ])

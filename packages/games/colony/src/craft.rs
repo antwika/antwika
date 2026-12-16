@@ -846,6 +846,8 @@ impl CpuKernel for Craft {
         for (slot, value) in crafts.entries() {
             let dwarf = dwarves.get(slot).map_or(Mind::default(), Mind::read);
             let mut craft = Crafting::read(value);
+            // What the job worked at this tick takes, if any (D-424).
+            craft.needs = 0;
             let building = site(&dwarf).filter(|&((x, y, z), _)| {
                 dwarf.task == BUILD
                     && dwarf.working
@@ -862,6 +864,7 @@ impl CpuKernel for Craft {
                 craft.progress = craft
                     .progress
                     .saturating_add(gifted(slot, roles::MASON, PACE));
+                craft.needs = build_work.saturating_mul(PACE);
                 // A workshop taken apart (D-296), its store emptied: its
                 // blocks laid down where it stood, for the haulers to take
                 // to the mason's.
@@ -1205,6 +1208,7 @@ impl CpuKernel for Craft {
                     craft
                         .progress
                         .saturating_add(gifted(slot, roles::WOODCUTTER, pace));
+                craft.needs = timber.work.saturating_mul(PACE);
                 if craft.progress >= timber.work.saturating_mul(PACE) {
                     finish(&mut craft, roles::WOODCUTTER, now);
                     felled.insert(dwarf.aid.slot);
@@ -1241,6 +1245,7 @@ impl CpuKernel for Craft {
             let pace = paced_by_store(pace, (inputs, outputs), (store_in, store_out, full_pace));
             begin(&mut craft, now);
             craft.progress = craft.progress.saturating_add(pace);
+            craft.needs = recipe.work.saturating_mul(PACE);
             // The makings from its pack, or else the workshop's store (D-128);
             // a thing to mend, from what it carries (D-142).
             // Of a kind, as many stacks as make up the count, its packs'
@@ -1678,6 +1683,18 @@ mod tests {
         energy: u32,
         scene: &Scene,
     ) -> (u32, Vec<u32>, Vec<Spawned>) {
+        let (crafting, taken, made) = run_crafting(working, recipe, progress, energy, scene);
+        (crafting.progress, taken, made)
+    }
+
+    /// As [`run`], with all the dwarf's Crafting after.
+    fn run_crafting(
+        working: bool,
+        recipe: Recipe,
+        progress: u32,
+        energy: u32,
+        scene: &Scene,
+    ) -> (Crafting, Vec<u32>, Vec<Spawned>) {
         let system = load_alone(crate::descriptor)
             .unwrap()
             .systems
@@ -1872,8 +1889,8 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let progress = Crafting::read(writes[0].get(0).unwrap()).progress;
-        (progress, despawned(&commands), made)
+        let crafting = Crafting::read(writes[0].get(0).unwrap());
+        (crafting, despawned(&commands), made)
     }
 
     #[test]
@@ -1886,6 +1903,20 @@ mod tests {
         assert_eq!((progress, taken), (PACE, vec![]));
         let (progress, taken, _) = craft(true, slow, PACE, 2);
         assert_eq!((progress, taken), (0, vec![21]), "done, it starts over");
+    }
+
+    #[test]
+    fn a_dwarf_at_work_on_a_recipe_needs_its_work_and_otherwise_none() {
+        // D-424: what the job takes, for its sheet's gauge.
+        let slow = Recipe {
+            work: 3,
+            ..recipe(true)
+        };
+        let scene = Scene::default();
+        let (crafting, ..) = run_crafting(true, slow, 0, 2, &scene);
+        assert_eq!(crafting.needs, 3 * PACE);
+        let (crafting, ..) = run_crafting(false, slow, 0, 2, &scene);
+        assert_eq!(crafting.needs, 0);
     }
 
     #[test]
