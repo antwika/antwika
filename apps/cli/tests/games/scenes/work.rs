@@ -251,8 +251,11 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_outputs_have_room() {
     // hands, more slowly (D-142). Eighteen since needs run down at a third
     // of the pace (D-401): 15 before. Seven, and a stone in hand, since
     // the blocks are its outputs, ten of them at most, and the fuller its
-    // store the slower it works (D-413).
-    assert_eq!(dressed(&scene, 2400), (7, 1));
+    // store the slower it works (D-413). Six, and none in hand, since a
+    // hauler carries out the part of the blocks its hands can take
+    // (D-417): before, it set the part down as no load of its own and
+    // took it up again, by turns, and the blocks stayed.
+    assert_eq!(dressed(&scene, 2400), (6, 0));
     // B: twenty blocks stored, past the ten its outputs hold (D-413): it
     // is worked at no more, and they are carried out, till its outputs
     // have room again. (Before, as many as it kept: it dressed no more,
