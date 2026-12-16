@@ -297,6 +297,17 @@ impl Ui {
             .zip(inspect)
             .map(|(at, inspect)| (at, pick_all(world, inspect, position, tile_at(at), level)))
             .filter(|(_, here)| !here.is_empty());
+        // Where nothing is under the pointer, what the ground is (D-424).
+        let grounded = self
+            .hover
+            .filter(|&at| hovered.is_none() && !over_panel(at))
+            .zip(inspect)
+            .and_then(|(at, inspect)| {
+                Some((
+                    at,
+                    crate::sheet::ground(world, inspect, tile_at(at), level)?,
+                ))
+            });
         if let Some((at, _)) = &hovered {
             let (x, y) = tile_at(*at);
             frame_in(
@@ -492,13 +503,16 @@ impl Ui {
                 .collect();
             paint(&mut overlay, &tip(&lines, corner((x + 0.5, y)), size));
         }
-        // A glance at what is under the pointer.
+        // A glance at what is under the pointer; where nothing is, what
+        // the ground is (D-424).
         if let Some(((at, here), inspect)) = hovered.zip(inspect) {
             let mut lines = brief(world, inspect, here[0]);
             if here.len() > 1 {
                 lines.push(format!("and {} more: click again", here.len() - 1));
             }
             paint(&mut overlay, &tip(&lines, at, size));
+        } else if let Some((at, ground)) = grounded {
+            paint(&mut overlay, &tip(&[ground], at, size));
         }
         overlay
     }

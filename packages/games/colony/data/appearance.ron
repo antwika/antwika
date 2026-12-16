@@ -573,6 +573,14 @@
         // How full a pack, a belt or a purse is, where it is carried
         // (D-424).
         fill: Some(("Load", "full")),
+        // What the ground under the pointer is, where nothing else is: rock,
+        // ore or floor, and of what stone (D-424); under fog, unknown.
+        ground: Some((
+            bits: [("Lode", "ore"), ("Chunk", "rock")],
+            open: "floor",
+            known: Some(("Known", "unknown")),
+            stuff: Some(("Vein", "stone", "Stack", "kind")),
+        )),
         // Maps over the ground, a key each (D-420): the colony's own maps
         // (D-245), where the dwarves walk, where their thirst, hunger and
         // tiredness strike them, and where they work; and what stands in
