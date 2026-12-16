@@ -111,6 +111,24 @@ fn dwarves_digging_side_by_side_warm_to_each_other() {
 }
 
 #[test]
+fn dwarves_whose_tempers_clash_cool_to_each_other_working_side_by_side() {
+    // D-425: the two diggers side by side; a toiler (220) and an idler
+    // (100), the dwarves' will to work running from 100 to 220, clash.
+    let scene = Scene::new("minds-pool").clean_pools();
+    let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let warmth_after = |scene: &Scene| warmth(&scene.play(120), first, second).unwrap_or(0);
+    let alike = scene
+        .clone()
+        .with("dwarf-0", "Temper", "work", "Int(150)")
+        .with("dwarf-1", "Temper", "work", "Int(160)");
+    let clashing = scene
+        .with("dwarf-0", "Temper", "work", "Int(100)")
+        .with("dwarf-1", "Temper", "work", "Int(220)");
+    assert!(warmth_after(&alike) > 0, "alike");
+    assert!(warmth_after(&clashing) < 0, "clashing");
+}
+
+#[test]
 fn hardship_sours_a_mood() {
     // A dwarf alone, with no bed.
     let scene = Scene::new("minds-one");

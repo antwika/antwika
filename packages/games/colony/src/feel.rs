@@ -22,6 +22,10 @@ pub struct Feel;
 /// is counted in.
 const MIND_CARE: u32 = 1000;
 
+/// Thousandths, how far apart two tempers' traits are is counted in
+/// (D-425). Not tuning: a unit numbers are counted in.
+const THOUSANDTHS: u64 = 1000;
+
 antwika_abi::reads! {
     /// The components `feel` reads.
     pub struct FeelReads {
@@ -65,6 +69,7 @@ antwika_abi::reads! {
         wall: crate::Wall,
         recipe: crate::Recipe,
         owner: crate::Owner,
+        natures: crate::Natures,
     }
 }
 
@@ -359,6 +364,44 @@ impl CpuKernel for Feel {
                 Some((at, piles.contains(&at)))
             })
             .collect();
+        // Whether two dwarves' tempers clash (D-425): a trait of theirs, the
+        // will to work, care, thrift, sloth or talk, farther apart than
+        // `clash_apart` thousandths of how far that trait runs among
+        // dwarves, a toiler beside an idler, a miser beside a spendthrift.
+        let spans: [u32; 5] = entries(reading.natures)
+            .next()
+            .map(|(_, words)| Natures::read(words))
+            .map_or([1; 5], |bounds| {
+                [
+                    bounds.work_most.saturating_sub(bounds.work_least),
+                    bounds.care_most.saturating_sub(bounds.care_least),
+                    bounds.thrift_most.saturating_sub(bounds.thrift_least),
+                    bounds.sloth_most.saturating_sub(bounds.sloth_least),
+                    bounds.talk_most.saturating_sub(bounds.talk_least),
+                ]
+            });
+        let clash = |a: u32, b: u32| {
+            let traits = |slot: u32| {
+                tempers.get(slot).map(Temper::read).map(|temper| {
+                    [
+                        temper.work,
+                        temper.care,
+                        temper.thrift,
+                        temper.sloth,
+                        temper.talk,
+                    ]
+                })
+            };
+            traits(a).zip(traits(b)).is_some_and(|(a, b)| {
+                a.iter().zip(&b).zip(&spans).any(|((a, b), &span)| {
+                    u64::from(a.abs_diff(*b))
+                        .saturating_mul(THOUSANDTHS)
+                        .checked_div(u64::from(span.max(1)))
+                        .unwrap_or(0)
+                        > u64::try_from(felt.clash_apart).unwrap_or(u64::MAX)
+                })
+            })
+        };
         // What each passes the time with, unwinding, and where those who
         // play music play it (D-143).
         let passing = |dwarf: &Mind| {
@@ -413,7 +456,13 @@ impl CpuKernel for Feel {
             };
             for talk in fresh(CHAT_TALK) {
                 feeling = feeling.saturating_add(felt.chatted);
-                warm(&mut warms, (slot, talk.speaker.slot), felt.warm_chat);
+                // A word from one it clashes with cools it (D-425).
+                let change = if clash(slot, talk.speaker.slot) {
+                    felt.clash_chat
+                } else {
+                    felt.warm_chat
+                };
+                warm(&mut warms, (slot, talk.speaker.slot), change);
             }
             for talk in fresh(GOSSIP) {
                 feeling = feeling.saturating_add(felt.chatted);
@@ -758,11 +807,17 @@ impl CpuKernel for Feel {
                     warm(&mut warms, (slot, other), felt.played_with);
                 }
             }
-            // Working beside another, it warms to it.
+            // Working beside another, it warms to it; or cools, if their
+            // tempers clash (D-425).
             if dwarf.working && dwarf.task == MINE {
                 for (other, at, them) in beside(here) {
                     if other != slot && them.working && them.task == MINE && near(at, here) {
-                        warm(&mut warms, (slot, other), felt.worked_beside);
+                        let change = if clash(slot, other) {
+                            felt.clashed
+                        } else {
+                            felt.worked_beside
+                        };
+                        warm(&mut warms, (slot, other), change);
                     }
                 }
             }
