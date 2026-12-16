@@ -73,6 +73,10 @@
             "wet_feet": -1,
             // Waking on the floor where it chose to sleep rough (D-230).
             "slept_rough": -100,
+            // Each thing lying about out of place a dwarf sees, a tick, of
+            // as many as it minds, by its care; a thing on a stockpile
+            // weighs one in `piled_share` (D-422).
+            "clutter": -1, "clutter_seen": 6, "piled_share": 3,
         }),
         // How vividly each dwarf holds each memory: food the more the hungrier
         // it is, and what it saw by what it felt seeing it. Its own tool it
