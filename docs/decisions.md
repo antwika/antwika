@@ -9804,6 +9804,90 @@ simulated.
 - **Consequence:** Scenes: the mason dresses seventeen blocks by 2,400
   ticks; the razed wall's block, on a bay, is laid beside it.
 
+### D-420 Maps over the ground, the bar's figures as graphs, boards summed
+
+- **Date:** 2026-12-16
+- **Decision:** The shell shows what the appearance declares, the game's
+  own data:
+  - **Maps** (`heats`): a key each, every entity of a component tinted
+    on its tile on the level shown by a field (or by being there), its
+    share of the most there; its tile from its own `x`, `y`, `z` or
+    another component's (`place`). The bar names the map shown; help
+    lists the maps. The colony's: traffic, thirst, hunger, tiredness and
+    work from its Footfall maps (D-245), and what stands in the way,
+    every solid thing (t, y, u, i, o, p).
+  - **Graphs** (`graphs`, a key): the bar's figures, sampled a minute of
+    play apart while the game is watched, the last two hours of them, a
+    row of bars each with its newest value and its least and most.
+  - **Boards summed** (`group`): a board may sum its entities by a field,
+    a line a value, named by the appearance's naming of it or the
+    group's own `values`, the most first. The colony's: Inventory, all
+    it has by kind (n); Tasks, what its dwarves are at (j); Work, the
+    marks of the plan by kind (k). The bar counts the plan's marks too.
+  - `--open KEY` opens a map, the graphs or a board alike.
+- **Why:** The owner asked for tooling to see the colony's maps, and for
+  views of the colony as a whole.
+
+### D-421 Zones, stockpiles down, rooms floored
+
+- **Date:** 2026-12-16
+- **Decision:**
+  - **Zones.** Each workshop has a zone in `workshops.ron` (fire, stone,
+    food, fine, wood, cloth) and may be loud; `build.rs` makes
+    `content::zones`. A bay is worth `kin_bay` for each workshop of its
+    zone a tile from it (before, of its number only); costs `crowd_bay`
+    for each of another zone touching it, and up to `zone_bay` for one
+    nearer than `zone_apart` tiles, the less the farther; and, loud, up
+    to `loud_bed` for each bed nearer than `loud_apart`. A full cost
+    for any of another zone within six was tried: in a small hall no
+    workshop was worth siting.
+  - **Stockpiles down.** With one, the architect offers another down
+    where most workshops are, once that is below every stockpile: nine
+    free tiles nearest their middle, worth the climb spared each trip.
+    Haulers fill the deepest first, and what lies on a stockpile above
+    it is a load while the deepest has room for it.
+  - **Rooms floored.** Each room built is offered a floor of stone on its
+    free tiles not yet paved, worth the finer look as a room laid out
+    with one is (D-333).
+  - Not taken yet: walls smoothed (a new mark, its work and its look),
+    and rooms of a purpose, a dining hall or a hospital, which want the
+    architect to lay out furniture besides beds.
+- **Why:** The owner asked for workshops kept apart by kind, the noisy
+  from the beds, stockpiles that follow the colony down, and finished
+  rooms.
+- **Consequence:** The architect weighs a kind of option more each round:
+  the blocks a site below asks for reach it by 4,800 ticks in the supply
+  scene, 3,600 before.
+
+### D-422 Clutter
+
+- **Date:** 2026-12-16
+- **Decision:** Each thing made (anything a recipe makes) lying loose
+  that a dwarf sees on its level sinks its mood `clutter` a tick, of as
+  many as `clutter_seen`, by its care (of a thousand); one on a
+  stockpile weighs one in `piled_share`. Not food, which grows where it
+  lies, nor stone, ore or logs, which lie where they are dug and felled,
+  as rubble in a mine; nor decor, a floor's slab, a bed, a door or a
+  wall.
+- **Why:** The owner asked that dwarves dislike clutter and prefer it
+  stockpiled. Counting all that lies about soured every miner, the stone
+  it digs lying round it, and every dwarf on the surface, its mushrooms.
+
+### D-423 The unhappy act out
+
+- **Date:** 2026-12-16
+- **Decision:** On the miserable's turn to shove (D-95), every
+  `lash_every` ticks:
+  - a glum dwarf argues with one beside it it dislikes: it sinks
+    `argued`, each cools `argue_cold` to the other, noted ("argued
+    with");
+  - a miserable one caring less than `callous` strikes the one it
+    shoves, harming a part of it by `blow`;
+  - a miserable, callous one with nobody beside it breaks a thing made
+    lying by it, nobody's, holding nothing: gone, noted ("broke").
+- **Why:** The owner asked that a very unhappy dwarf argue, fight and
+  break things, by its needs and temper.
+
 ## Open questions
 
 - **The license** (D-33).
