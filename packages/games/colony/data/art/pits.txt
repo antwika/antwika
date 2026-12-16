@@ -17,3 +17,8 @@ stairs-down 1 0
 # Water lying on the floor (D-216): thin, the floor showing through.
 puddle 2 0
   tags: ground
+# Stairs up from the level below to a stair down above (D-419): the
+# stair down flipped and open, steps on the floor; drawn by a throwaway
+# script, then the sheet is the source.
+stairs-up 3 0
+  tags: furniture

@@ -89,6 +89,11 @@ pub struct TileRule {
     /// way it walks (D-243). Only in a dynamic appearance.
     #[serde(default)]
     pub facing: Option<Facing>,
+    /// A tile its entity is drawn with on the level below its own, where
+    /// it reaches down to, as a stair's foot is (D-419); none if empty.
+    /// Only in a dynamic appearance.
+    #[serde(default)]
+    pub below: String,
 }
 
 /// A tile drawn in place of a rule's where its entity lies on another
