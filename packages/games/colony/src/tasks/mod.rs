@@ -878,6 +878,9 @@ fn mind<'a>(
                 items_of,
             )
         };
+        // Whether as many of what a workshop makes lie in its store as
+        // crowd it (D-413, D-418): then they are carried out first; it is
+        // worked on still, the slower.
         let outputs_full =
             |store: u32| number_of(store).is_some() && held_in(store, true) >= store_out;
         // What a recipe there takes, though it is made there too: kept
@@ -892,16 +895,45 @@ fn mind<'a>(
                 })
             })
         };
+        // Of what it makes and works too, as many as the largest batch of
+        // a recipe there takes (D-418), and how many of it its store holds.
+        let batch_at = |store: u32, kind: u32| {
+            number_of(store).map_or(0, |number| {
+                recipes
+                    .iter()
+                    .filter(|recipe| recipe.at == number)
+                    .flat_map(|recipe| {
+                        crate::craft::makings(recipe)
+                            .iter()
+                            .copied()
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|&(of, _)| of == kind)
+                    .map(|(_, count)| count)
+                    .max()
+                    .unwrap_or(0)
+            })
+        };
+        let kind_held = |store: u32, kind: u32| {
+            crate::items_in(
+                &links
+                    .inside(store)
+                    .into_iter()
+                    .filter(|&item| catalogue.kind(item) == Some(kind))
+                    .collect::<Vec<_>>(),
+                items_of,
+            )
+        };
         // How many more of `kind` may be carried into `store`: of an
         // input, as many as its inputs have room for; of an output it works
-        // too, as many as leave its outputs short of full, so that only
-        // its work fills them.
+        // too, as many as make up the largest batch a recipe there takes
+        // (D-418). Before, only as many as left its outputs short of full
+        // (D-413): ten at most, and a table, of four planks and ten pegs,
+        // was never begun.
         let room_of = |store: u32, kind: u32| {
             if output_at(store, kind) {
                 if used_at(store, kind) {
-                    store_out
-                        .saturating_sub(1)
-                        .saturating_sub(held_in(store, true))
+                    batch_at(store, kind).saturating_sub(kind_held(store, kind))
                 } else {
                     0
                 }
@@ -2283,14 +2315,13 @@ fn mind<'a>(
                     {
                         return false;
                     }
-                    // A store of its workshop with room for what it makes
-                    // (D-413).
+                    // A store of its workshop to keep what it makes: any,
+                    // as a store holds any number of what it makes (D-418);
+                    // before, one with room for it (D-413).
                     let kept_room = |recipe: &Recipe| {
                         recipe.makes == COIN
                             || is_decor(recipe.makes)
-                            || all_shops.iter().any(|&(number, store, _)| {
-                                number == recipe.at && !outputs_full(store)
-                            })
+                            || all_shops.iter().any(|&(number, ..)| number == recipe.at)
                     };
                     let stored = if recipe.makes == COIN {
                         in_coffer
@@ -2797,8 +2828,15 @@ fn mind<'a>(
                     .into_iter()
                     .filter_map(|item| Some((item, at, catalogue.kind(item)?)))
                     .filter(|&(item, _, kind)| {
-                        if is_output(store, item) {
-                            full || (!used_at(store, kind) && elsewhere(kind))
+                        if is_output(store, item) && used_at(store, kind) {
+                            // What it works too, crowded, only so much as
+                            // leaves a batch: else it was carried back in
+                            // (D-418).
+                            full && kind_held(store, kind)
+                                .saturating_sub(items_of(item).unwrap_or(1))
+                                >= batch_at(store, kind)
+                        } else if is_output(store, item) {
+                            full || elsewhere(kind)
                         } else {
                             stale(item) && elsewhere(kind)
                         }
@@ -3273,10 +3311,11 @@ fn mind<'a>(
             type Nearest = ((u32, u32), (u32, Spot));
             let mut best: BTreeMap<u32, Nearest> = BTreeMap::new();
             for &(number, store, at) in &all_shops {
+                // One crowded with what it makes is worked still, the
+                // slower (D-418).
                 if held_shops
                     .get(&at)
                     .is_some_and(|&(_, holder)| holder != slot)
-                    || outputs_full(store)
                 {
                     continue;
                 }

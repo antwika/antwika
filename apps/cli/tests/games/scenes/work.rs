@@ -228,7 +228,7 @@ fn a_dwarf_with_a_plain_pick_makes_steel_bars_into_a_steel_one() {
 }
 
 #[test]
-fn a_dwarf_dresses_stone_into_blocks_while_the_masons_outputs_have_room() {
+fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // A dwarf by the workshops mines rock, each tile of which leaves a
     // stone (D-193).
     let scene = Scene::new("work-mason");
@@ -251,22 +251,24 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_outputs_have_room() {
     // hands, more slowly (D-142). Eighteen since needs run down at a third
     // of the pace (D-401): 15 before. Seven, and a stone in hand, since
     // the blocks are its outputs, ten of them at most, and the fuller its
-    // store the slower it works (D-413). Six, and none in hand, since a
-    // hauler carries out the part of the blocks its hands can take
-    // (D-417): before, it set the part down as no load of its own and
-    // took it up again, by turns, and the blocks stayed.
-    assert_eq!(dressed(&scene, 2400), (6, 0));
-    // B: twenty blocks stored, past the ten its outputs hold (D-413): it
-    // is worked at no more, and they are carried out, till its outputs
-    // have room again. (Before, as many as it kept: it dressed no more,
-    // and the stones it dug were hauled in, D-128.)
+    // store the slower it works (D-413). Sixteen, and a stone in hand,
+    // since its store holds any number of what it makes, the slower the
+    // more (D-418): before, ten at most, and six were stored once a
+    // hauler carried out the part of the blocks its hands could take
+    // (D-417).
+    assert_eq!(dressed(&scene, 2400), (16, 1));
+    // B: twenty blocks stored, past the ten that crowd it (D-413). The
+    // bench works them too, into stone beds, so they are not carried out
+    // but kept for that and for builders, who fetch them from its store;
+    // the bench is worked on, the slower (D-418). Before, it was worked
+    // at no more and they were carried out (D-413).
     let (stored, _) = dressed(
         &scene
             .clone()
             .work_stack("blocks", "stone-block", 20, "workshop-2"),
-        4800,
+        2400,
     );
-    assert!(stored < 10, "{stored} blocks: not carried out");
+    assert_eq!(stored, 20, "kept in its store");
 }
 
 #[test]
