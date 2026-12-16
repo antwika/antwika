@@ -149,6 +149,10 @@ fn dwarves_whose_tempers_clash_cool_to_each_other_working_side_by_side() {
         .with("dwarf-1", "Temper", "work", "Int(220)");
     assert!(warmth_after(&alike) > 0, "alike");
     assert!(warmth_after(&clashing) < 0, "clashing");
+    // In time, friends, or one hating the other: each noted (D-424).
+    let noted_after = |scene: &Scene, what| noted(&scene.play(600), first, what, second);
+    assert!(noted_after(&alike, 18), "made friends");
+    assert!(noted_after(&clashing, 19), "came to hate");
 }
 
 #[test]

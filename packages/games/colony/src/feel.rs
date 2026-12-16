@@ -118,6 +118,8 @@ impl CpuKernel for Feel {
             fade: tuned(kernel, "fade")?,
             most: tuned(kernel, "regards")?,
             tick: kernel.tick(),
+            friend: fond,
+            hate: tuned(kernel, "hated")?,
         };
         let FeelReads {
             dwarf: dwarves,
@@ -902,6 +904,10 @@ pub(crate) struct Keeping {
     pub(crate) fade: u64,
     pub(crate) most: usize,
     pub(crate) tick: u64,
+    /// The warmth past which one is a friend, and the cold past which one
+    /// hates another, each noted as it is crossed (D-424).
+    pub(crate) friend: i32,
+    pub(crate) hate: i32,
 }
 
 /// What each now feels for each other: an old regard warmer or colder,
@@ -924,6 +930,21 @@ pub(crate) fn regard(
             Some(&(slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
                 let mut regard = Regard::read(words);
                 regard.warmth = mind::warmed(held, change);
+                // A friend made, or one come to be hated, noted (D-424).
+                let when = u32::try_from(keeping.tick & u64::from(u32::MAX)).unwrap_or(0);
+                let crossed = if held < keeping.friend && regard.warmth >= keeping.friend {
+                    Some(chronicle::BEFRIENDED)
+                } else if held > keeping.hate && regard.warmth <= keeping.hate {
+                    Some(chronicle::HATED)
+                } else {
+                    None
+                };
+                if let Some(what) = crossed {
+                    commands.push(PluginCommand::Spawn(vec![(
+                        FeelWrites::note,
+                        note(thing(who), what, thing(whom), when, 0).to_words(),
+                    )]));
+                }
                 regard.write(words);
             }),
             None => {
@@ -1007,7 +1028,13 @@ mod tests {
             slots: &slots,
             values: &mut values,
         };
-        let keeping = Keeping { fade, most, tick };
+        let keeping = Keeping {
+            fade,
+            most,
+            tick,
+            friend: 100,
+            hate: -400,
+        };
         let commands = regard(
             &BTreeMap::new(),
             &BTreeMap::new(),

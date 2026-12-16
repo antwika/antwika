@@ -105,6 +105,7 @@ antwika_abi::writes! {
         attached: crate::Attached,
         tile: crate::Tile,
         position: crate::Position,
+        note: crate::Note,
     }
 }
 
@@ -278,6 +279,8 @@ impl CpuKernel for Society {
         let sight: u32 = tuned(kernel, "sight")?;
         let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         let tick = kernel.tick();
+        // The tick, as a note tells it (D-424).
+        let stamp = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
@@ -526,6 +529,18 @@ impl CpuKernel for Society {
                         SocietyWrites::crime,
                         crime.to_words(),
                     )]));
+                    // A theft seen, in the colony's story (D-424).
+                    commands.push(PluginCommand::Spawn(vec![(
+                        SocietyWrites::note,
+                        note(
+                            crime.thief,
+                            chronicle::STOLE,
+                            crime.victim,
+                            stamp,
+                            i32::try_from(worth).unwrap_or(i32::MAX),
+                        )
+                        .to_words(),
+                    )]));
                 }
             }
             if deed.done && deed.act == PUT && owned(deed.item.slot) == Some(body) {
@@ -651,6 +666,18 @@ impl CpuKernel for Society {
             move_by(crime.thief.slot, i64::from(fine).saturating_neg());
             Crime { seen: 0, ..crime }.write(words);
             polity.convictions = polity.convictions.saturating_add(1);
+            // Convicted, in the colony's story (D-424).
+            commands.push(PluginCommand::Spawn(vec![(
+                SocietyWrites::note,
+                note(
+                    crime.thief,
+                    chronicle::CONVICTED,
+                    crime.victim,
+                    stamp,
+                    i32::try_from(fine).unwrap_or(i32::MAX),
+                )
+                .to_words(),
+            )]));
         }
         // A chest bought of the colony (D-167): one nobody owns that a
         // dwarf came to put its things in, at its worth; the first's, of
