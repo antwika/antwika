@@ -2,4 +2,8 @@
 // a purse, a larder, a till. Any hand within reach gets at what is
 // inside, but not the hand holding it, and not past a Lock without its
 // key (D-76, D-77).
-(name: "Container", version: 1, fields: [(name: "capacity", kind: U32)])
+//
+// One that counts by `items` (D-413), a workshop's store, holds at most
+// `capacity` things counted each as many as its stack: a stack joining
+// another is no exception.
+(name: "Container", version: 2, fields: [(name: "capacity", kind: U32), (name: "items", kind: Bool)])

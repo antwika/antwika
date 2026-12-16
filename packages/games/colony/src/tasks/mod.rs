@@ -119,6 +119,7 @@ macro_rules! mind_reads {
                 soaks: crate::Soaks,
                 earth: crate::Earth,
                 known: crate::Known,
+                kept: crate::Kept,
                 $($extra: $component,)*
             }
         }
@@ -350,7 +351,7 @@ pub(crate) struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 54] = [
+const MIND_SETTINGS: [&str; 57] = [
     "width",
     "height",
     "inertia",
@@ -400,6 +401,9 @@ const MIND_SETTINGS: [&str; 54] = [
     "fell_at_once",
     "loot_weighed",
     "loads_weighed",
+    "store_in",
+    "store_out",
+    "stale_after",
     "worn_at",
     "spent_at",
     "ripe_at",
@@ -614,6 +618,12 @@ fn mind<'a>(
         let fell_at_once = usize::try_from(tuned("fell_at_once")?).unwrap_or(0);
         let loot_weighed = usize::try_from(tuned("loot_weighed")?).unwrap_or(0);
         let loads_weighed = usize::try_from(tuned("loads_weighed")?).unwrap_or(0);
+        // How many things a workshop's store holds of what is worked there
+        // and of what it makes, each as many as its stack (D-413).
+        let (store_in, store_out) = (tuned_u32("store_in")?, tuned_u32("store_out")?);
+        // How long an input lies in a store unused before it is carried
+        // out (D-413).
+        let stale_after = tuned_u32("stale_after")?;
         // In hundredths: ripe, fit to mine, unwound (D-120, D-188, D-143).
         let (ripe_at, fit_to_mine) = (tuned_u32("ripe_at")?, tuned_u32("fit_to_mine")?);
         let unwound_below = tuned_u32("unwound_below")?;
@@ -831,6 +841,73 @@ fn mind<'a>(
             .collect();
         let thing = |slot| entity(generations, slot);
         let links = Links::shared(frame, attached, generations);
+        // A workshop's store (D-413): what it makes, even what it works
+        // too, its outputs, and the rest, its inputs, each thing counted
+        // as many as its stack, each in a space of its own. Its outputs
+        // full, it is worked at no more till it has room again; its
+        // outputs are carried elsewhere; its inputs carried in while it has
+        // room for them.
+        let items_of = |thing: u32| stacks.get(thing).map(|words| Stack::read(words).count);
+        let number_of = |store: u32| {
+            reading
+                .workshop
+                .get(store)
+                .map(|words| Workshop::read(words).number)
+        };
+        let makes_at = |number: u32, kind: u32| {
+            recipes
+                .iter()
+                .any(|recipe| recipe.at == number && recipe.makes == kind)
+        };
+        let output_at = |store: u32, kind: u32| number_of(store).is_some_and(|n| makes_at(n, kind));
+        let is_output = |store: u32, item: u32| {
+            catalogue
+                .kind(item)
+                .is_some_and(|kind| output_at(store, kind))
+        };
+        let held_in = |store: u32, outputs: bool| {
+            crate::items_in(
+                &links
+                    .inside(store)
+                    .into_iter()
+                    .filter(|&item| is_output(store, item) == outputs)
+                    .collect::<Vec<_>>(),
+                items_of,
+            )
+        };
+        let outputs_full =
+            |store: u32| number_of(store).is_some() && held_in(store, true) >= store_out;
+        // What a recipe there takes, though it is made there too: kept
+        // among its outputs, carried out only once they are full.
+        let used_at = |store: u32, kind: u32| {
+            number_of(store).is_some_and(|number| {
+                recipes.iter().any(|recipe| {
+                    recipe.at == number
+                        && crate::craft::makings(recipe)
+                            .iter()
+                            .any(|&(of, _)| of == kind)
+                })
+            })
+        };
+        // How many more of `kind` may be carried into `store`: of an
+        // input, as many as its inputs have room for; of an output it works
+        // too, as many as leave its outputs short of full, so that only
+        // its work fills them.
+        let room_of = |store: u32, kind: u32| {
+            if output_at(store, kind) {
+                if used_at(store, kind) {
+                    store_out
+                        .saturating_sub(1)
+                        .saturating_sub(held_in(store, true))
+                } else {
+                    0
+                }
+            } else {
+                store_in.saturating_sub(held_in(store, false))
+            }
+        };
+        let room_for_input =
+            |store: u32, kind: u32| number_of(store).is_none() || room_of(store, kind) > 0;
         // The colony's treasury (D-164): its coffer, where it stands on
         // the first level, and the first stack of coins in it; its
         // treasurer; and what the colony owes each dwarf.
@@ -1755,7 +1832,11 @@ fn mind<'a>(
                     // the chain lying in the cell (D-331).
                     .filter(|&(_, at, kind)| kind != STONE_BLOCK || !by_a_site(at))
                     .filter(|&(_, at, kind)| kind != IRON_CHAIN || !in_cell(at))
-                    .filter(|&(_, _, kind)| store_for(kind).is_some() || pile_for(kind).is_some())
+                    // Where it goes has room for it (D-413).
+                    .filter(|&(_, _, kind)| {
+                        store_for(kind).is_some_and(|(store, _)| room_for_input(store, kind))
+                            || pile_for(kind).is_some()
+                    })
                     .collect()
             })
         };
@@ -2104,6 +2185,15 @@ fn mind<'a>(
                     {
                         return false;
                     }
+                    // A store of its workshop with room for what it makes
+                    // (D-413).
+                    let kept_room = |recipe: &Recipe| {
+                        recipe.makes == COIN
+                            || is_decor(recipe.makes)
+                            || all_shops.iter().any(|&(number, store, _)| {
+                                number == recipe.at && !outputs_full(store)
+                            })
+                    };
                     let stored = if recipe.makes == COIN {
                         in_coffer
                     } else if is_decor(recipe.makes) {
@@ -2145,7 +2235,7 @@ fn mind<'a>(
                             (offer(recipe.makes) > 0 && in_till > 0)
                                 || (is_bed(recipe.makes) && needs_bed)
                         } else {
-                            stored < recipe.most
+                            stored < recipe.most && kept_room(recipe)
                         }
                 };
                 // The recipes of built workshops making picks, and tools, each with
@@ -2538,9 +2628,10 @@ fn mind<'a>(
                 .filter(|recipe| asked_for.contains(&recipe.makes))
                 .filter_map(|recipe| Some((recipe, *workshops.get(&recipe.at)?)))
                 .find(|&(recipe, (store, _))| {
-                    makings(recipe)
-                        .iter()
-                        .any(|&(of, count)| of == kind && stored_of(store, kind) < count)
+                    room_for_input(store, kind)
+                        && makings(recipe)
+                            .iter()
+                            .any(|&(of, count)| of == kind && stored_of(store, kind) < count)
                 })
                 .map(|(_, store)| store)
         };
@@ -2562,6 +2653,37 @@ fn mind<'a>(
                 let (to, _) = asked_store(kind)?;
                 (to != store).then_some((item, at, kind))
             })
+            // What a workshop makes, carried out of its store (D-413): to
+            // another that works it, or a stockpile; with its outputs
+            // full, anywhere, laid down beside it if nowhere else. And an
+            // input lain there unused past `stale_after`, to a stockpile or
+            // another that works it, never laid beside it, whence it would
+            // be carried back in.
+            .chain(all_shops.iter().flat_map(|&(_, store, at)| {
+                let full = outputs_full(store);
+                let elsewhere = |kind: u32| {
+                    pile_for(kind).is_some()
+                        || store_for(kind)
+                            .is_some_and(|(to, _)| to != store && room_for_input(to, kind))
+                };
+                let stale = |item: u32| {
+                    reading.kept.get(item).is_some_and(|words| {
+                        now.wrapping_sub(crate::Kept::read(words).since) >= stale_after
+                    })
+                };
+                links
+                    .inside(store)
+                    .into_iter()
+                    .filter_map(|item| Some((item, at, catalogue.kind(item)?)))
+                    .filter(|&(item, _, kind)| {
+                        if is_output(store, item) {
+                            full || (!used_at(store, kind) && elsewhere(kind))
+                        } else {
+                            stale(item) && elsewhere(kind)
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            }))
             // All in a store to be taken apart (D-296).
             .chain(
                 apart_stores
@@ -2696,6 +2818,14 @@ fn mind<'a>(
                     },
                 ))
                 .collect();
+        // Each load once, as first listed.
+        let store_loads: Vec<(u32, Spot, u32)> = {
+            let mut seen = BTreeSet::new();
+            store_loads
+                .into_iter()
+                .filter(|&(item, ..)| seen.insert(item))
+                .collect()
+        };
         let (made_by, suits) = (&book.made_by, &book.suits);
         let role_takes = &book.role_takes;
         let kept_for = |at: usize| kept[at];
@@ -2993,6 +3123,7 @@ fn mind<'a>(
                 if held_shops
                     .get(&at)
                     .is_some_and(|&(_, holder)| holder != slot)
+                    || outputs_full(store)
                 {
                     continue;
                 }
@@ -5608,9 +5739,11 @@ fn mind<'a>(
             // What a store to be taken apart holds waits as much (D-296):
             // else it was never carried out, and the move stood still.
             let emptying = |item: u32| {
-                apart_stores
-                    .iter()
-                    .any(|&(store, _)| links.root(item).0 == store)
+                let root = links.root(item).0;
+                apart_stores.iter().any(|&(store, _)| root == store)
+                    // And what a store makes, its outputs full, cleared as
+                    // much (D-413).
+                    || (root != item && outputs_full(root) && is_output(root, item))
             };
             // And the colony's coins lying loose, which its treasury asks
             // for as the plan asks for blocks (D-337): else, with any other
@@ -5974,10 +6107,19 @@ fn mind<'a>(
                     let kind = catalogue.kind(chosen.aid).unwrap_or(u32::MAX);
                     // Out of a store to be taken apart, with nowhere it
                     // goes, laid down where the store stands (D-296).
+                    let from = links.root(chosen.aid).0;
                     let emptied = apart_stores
                         .iter()
-                        .find(|&&(store, _)| links.root(chosen.aid).0 == store)
-                        .map(|&(_, at)| at);
+                        .find(|&&(store, _)| from == store)
+                        .map(|&(_, at)| at)
+                        // Out of a workshop's store, with nowhere else it
+                        // goes, laid down where the store stands (D-413).
+                        .or_else(|| {
+                            all_shops
+                                .iter()
+                                .find(|&&(_, store, _)| from == store)
+                                .map(|&(_, _, at)| at)
+                        });
                     // Blocks out of the mason's store, to a site that asks
                     // for them (D-320).
                     let to_site = site_drop.filter(|_| {
@@ -5990,23 +6132,31 @@ fn mind<'a>(
                     let (into, (x, y, z)) = if let Some(drop) = to_site {
                         (Entity::NONE, drop)
                     } else {
-                        haul_to(kind).map_or_else(
-                            || {
-                                (
-                                    Entity::NONE,
-                                    pile_for(kind).or(emptied).unwrap_or((0, 0, 0)),
-                                )
-                            },
-                            // Of its number, the one nearest (D-296).
-                            |(store, at)| {
-                                let (store, at) = shop_number
-                                    .get(&store)
-                                    .and_then(|number| workshops.get(number))
-                                    .copied()
-                                    .unwrap_or((store, at));
-                                (thing(store), at)
-                            },
-                        )
+                        // Not back into the store it comes out of, nor into
+                        // one without room for it (D-413).
+                        haul_to(kind)
+                            .filter(|&(store, _)| store != from && room_for_input(store, kind))
+                            .map_or_else(
+                                || {
+                                    (
+                                        Entity::NONE,
+                                        // Else where it is (D-413): before,
+                                        // the corner of the cave.
+                                        pile_for(kind)
+                                            .or(emptied)
+                                            .unwrap_or((walker.x, walker.y, walker.z)),
+                                    )
+                                },
+                                // Of its number, the one nearest (D-296).
+                                |(store, at)| {
+                                    let (store, at) = shop_number
+                                        .get(&store)
+                                        .and_then(|number| workshops.get(number))
+                                        .copied()
+                                        .unwrap_or((store, at));
+                                    (thing(store), at)
+                                },
+                            )
                     };
                     errand = Errand {
                         step: FETCH,
@@ -6175,6 +6325,26 @@ fn mind<'a>(
                     .map(|&(_, at, _)| at);
                 if in_hand == Some(item) {
                     errand.step = DELIVER;
+                    // A store filled since it set out has no room for it:
+                    // to a stockpile, or set down where it is (D-413).
+                    let into = errand.into.slot;
+                    let overfills = errand.into != Entity::NONE
+                        && !catalogue
+                            .kind(item)
+                            .is_some_and(|kind| room_for_input(into, kind));
+                    if overfills {
+                        let (x, y, z) = catalogue
+                            .kind(item)
+                            .and_then(pile_for)
+                            .unwrap_or((walker.x, walker.y, walker.z));
+                        errand = Errand {
+                            into: Entity::NONE,
+                            x,
+                            y,
+                            z,
+                            ..errand
+                        };
+                    }
                     target = Destination {
                         z: errand.z,
                         ..Destination::to(errand.x, errand.y)
@@ -6812,11 +6982,19 @@ fn mind<'a>(
                 .filter(|&store| {
                     dwarf.task != EAT || links.inside(store).contains(&dwarf.aid.slot)
                 });
+            // Into a workshop's store, no more than its inputs have room
+            // for (D-413).
             let put = |item: u32, into: Entity| Grip {
                 act: PUT,
                 item: thing(item),
                 into,
-                count: 0,
+                count: if into != Entity::NONE && number_of(into.slot).is_some() {
+                    catalogue
+                        .kind(item)
+                        .map_or(1, |kind| room_of(into.slot, kind).max(1))
+                } else {
+                    0
+                },
             };
             let take = |item: Entity| Grip {
                 act: TAKE,

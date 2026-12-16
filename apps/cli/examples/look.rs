@@ -1046,9 +1046,31 @@ fn workshops(look: &Look) -> String {
                     (f[0] as i32 == x && f[1] as i32 == y && f[2] as i32 == z).then(|| f[10])
                 })
             });
+            // What its store holds, each as many as its stack: of what it
+            // makes, its outputs, and the rest, its inputs (D-413).
+            let made: Vec<u32> = look
+                .column("Recipe")
+                .iter()
+                .filter(|(_, recipe)| recipe[1] == w[0])
+                .map(|(_, recipe)| recipe[8])
+                .collect();
+            let (inputs, outputs) = look
+                .column("Stack")
+                .iter()
+                .filter(|(thing, _)| look.root(*thing) == slot && *thing != slot)
+                .fold((0, 0), |(i, o), (_, stack)| {
+                    if made.contains(&stack[0]) {
+                        (i, o + stack[1])
+                    } else {
+                        (i + stack[1], o)
+                    }
+                });
             (
                 look.tile(slot).map_or(-1, |(_, _, z)| z),
-                format!("  {name} at {at}, worked {}\n", worked.unwrap_or(0)),
+                format!(
+                    "  {name} at {at}, worked {}, inputs {inputs}, outputs {outputs}\n",
+                    worked.unwrap_or(0)
+                ),
             )
         })
         .collect();

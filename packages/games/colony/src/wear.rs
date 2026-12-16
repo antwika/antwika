@@ -400,7 +400,14 @@ mod tests {
             ),
             set(
                 Container::WORDS,
-                vec![(3, Container { capacity: 6 }.to_words())],
+                vec![(
+                    3,
+                    Container {
+                        capacity: 6,
+                        items: false,
+                    }
+                    .to_words(),
+                )],
             ),
             set(
                 Walker::WORDS,

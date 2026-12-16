@@ -1,0 +1,8 @@
+// Since when a thing has lain in a workshop's store (D-413).
+//
+// A thing in a workshop's store (D-413): the store, and the tick it was
+// first seen there, `since`; what is left of a stack drawn from is a new
+// thing, seen afresh. An input lying unused past `stale_after` ticks is
+// carried out, to a stockpile or another workshop that works it, so that
+// a store does not fill with what it has no use for.
+(name: "Kept", version: 1, fields: [(name: "store", kind: Entity), (name: "since", kind: U32)])

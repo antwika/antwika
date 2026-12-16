@@ -83,6 +83,9 @@ struct Scene<'a> {
     filled: BTreeSet<u32>,
     /// Containers given parts of stacks this tick, and how many.
     added: BTreeMap<u32, usize>,
+    /// And how many items those parts are, for a container that counts
+    /// by items (D-413).
+    added_items: BTreeMap<u32, u32>,
     /// What parts of stacks put in a container or a hand this tick weigh,
     /// by where they went.
     heavier: BTreeMap<u32, u64>,
@@ -164,8 +167,26 @@ impl Scene<'_> {
                 .fold(self.links.borne(body, &weigh), u64::saturating_add);
             room = room.min(most.saturating_sub(borne));
         }
-        room.checked_div(one)
-            .map_or(all, |fit| u32::try_from(fit).unwrap_or(u32::MAX).min(all))
+        let fit = room
+            .checked_div(one)
+            .map_or(all, |fit| u32::try_from(fit).unwrap_or(u32::MAX).min(all));
+        // Into a store that counts by items, as many as it has room for
+        // (D-413).
+        let into = link.to.slot;
+        let counted = (link.how == INSIDE)
+            .then(|| self.containers.get(into).map(Container::read))
+            .flatten()
+            .filter(|holds| holds.items);
+        counted.map_or(fit, |holds| {
+            let held = self
+                .links
+                .inside(into)
+                .iter()
+                .map(|thing| self.stacks.get(thing).map_or(1, |stack| stack.count))
+                .fold(0, u32::saturating_add)
+                .saturating_add(self.added_items.get(&into).copied().unwrap_or(0));
+            fit.min(holds.capacity.saturating_sub(held))
+        })
     }
 
     /// The tile a thing is on, and its level (D-116): where what it
@@ -292,8 +313,21 @@ impl Scene<'_> {
                             .iter()
                             .any(|other| self.stacks.get(other).is_some_and(|it| it.kind == kind))
                     });
-                    let room = joins
-                        || things < usize::try_from(Container::read(words).capacity).unwrap_or(0);
+                    let holds = Container::read(words);
+                    // Counted by items (D-413): each thing as many as its
+                    // stack, what it puts in too.
+                    let many = |thing: &u32| self.stacks.get(thing).map_or(1, |stack| stack.count);
+                    // At least one of it, as many as fit going in.
+                    let room = if holds.items {
+                        inside
+                            .iter()
+                            .map(many)
+                            .fold(1, u32::saturating_add)
+                            .saturating_add(self.added_items.get(&target).copied().unwrap_or(0))
+                            <= holds.capacity
+                    } else {
+                        joins || things < usize::try_from(holds.capacity).unwrap_or(0)
+                    };
                     return (room && self.opens(hand, body, target, false, tiles)).then_some((
                         item,
                         attach(into, INSIDE),
@@ -380,6 +414,7 @@ impl CpuKernel for Grasp {
                 .collect(),
             filled: BTreeSet::new(),
             added: BTreeMap::new(),
+            added_items: BTreeMap::new(),
             heavier: BTreeMap::new(),
             kinds: Kinds::new(reading.kind),
             help: BTreeMap::new(),
@@ -551,6 +586,8 @@ impl CpuKernel for Grasp {
                         if link.how == INSIDE {
                             let added = scene.added.entry(link.to.slot).or_default();
                             *added = added.saturating_add(1);
+                            let items = scene.added_items.entry(link.to.slot).or_default();
+                            *items = items.saturating_add(moving);
                         } else if link.how == HELD {
                             scene.filled.insert(link.to.slot);
                         }
@@ -889,10 +926,38 @@ mod tests {
             ),
             words(
                 vec![
-                    (5, Container { capacity: 1 }.to_words()),
-                    (6, Container { capacity: 9 }.to_words()),
-                    (11, Container { capacity: 9 }.to_words()),
-                    (15, Container { capacity: 9 }.to_words()),
+                    (
+                        5,
+                        Container {
+                            capacity: 1,
+                            items: false,
+                        }
+                        .to_words(),
+                    ),
+                    (
+                        6,
+                        Container {
+                            capacity: 9,
+                            items: false,
+                        }
+                        .to_words(),
+                    ),
+                    (
+                        11,
+                        Container {
+                            capacity: 9,
+                            items: false,
+                        }
+                        .to_words(),
+                    ),
+                    (
+                        15,
+                        Container {
+                            capacity: 9,
+                            items: false,
+                        }
+                        .to_words(),
+                    ),
                 ],
                 Container::WORDS as u32,
             ),

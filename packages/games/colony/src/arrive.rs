@@ -689,7 +689,11 @@ pub(crate) fn piece(
             if room > 0 {
                 parts.push((
                     ArriveWrites::container,
-                    Container { capacity: room }.to_words(),
+                    Container {
+                        capacity: room,
+                        items: false,
+                    }
+                    .to_words(),
                 ));
             }
             if water_room > 0 {
