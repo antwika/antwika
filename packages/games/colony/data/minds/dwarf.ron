@@ -613,8 +613,9 @@
         (name: "filling a cask", part: "vessel", when: "task == stock && filling && arrived", branches: [
             (holding: "always", act: "drink", object: "pool_target"),
         ]),
-        // In bed it lies down to sleep.
-        (name: "sleeping", part: "body", when: "task == sleep && arrived", branches: [
+        // In bed it lies down to sleep, until it is rested: lying on, it
+        // fell asleep again each tick it woke, by turns (D-424).
+        (name: "sleeping", part: "body", when: "task == sleep && arrived && rested < rested_most", branches: [
             (holding: "always", act: "lie"),
         ]),
         // Sleeping rough, it lies down where it is (D-230).
