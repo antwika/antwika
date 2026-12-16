@@ -9667,6 +9667,63 @@ simulated.
 - **Why:** The owner asked that the colony start with no prebuilt
   workshop, and climb to its workshops by steps.
 
+### D-416 A dwarf walks till it is there, facing the viewer; what is picked is framed where it is drawn
+
+- **Date:** 2026-12-16
+- **Decision:** A tile rule's `facing` names a `south` tile too, and a
+  `pose`, a field of its component set once its entity is where it is
+  going: until then it is drawn walking, even standing, and its rule's
+  own tile shows only once the field is set. A dwarf is drawn by its
+  `working`: walking (`dwarf-walk`) on its way, its task's pose once
+  there, always facing the viewer; its north, east and west walking
+  tiles are drawn no more. What walks bobs higher, a tenth of a tile
+  (`BOB`, from 0.06). The frame round what is picked, and the dots from
+  it to where it is headed, are drawn where it is drawn between the
+  ticks (`Ui::picked_at`, from `Scene::drawn_at`), as the camera that
+  follows it is (D-289).
+  - Eight ways, with drawn diagonals, were tried and taken out the same
+    day: the owner wants the dwarf facing the viewer only.
+  - `tileset.py` reads `south` among a rule's tile names.
+- **Why:** The owner saw a dwarf on its way to bed already drawn asleep
+  (its task's tile, walking south showed it), and the picked frame and
+  its dots shake while the camera followed: they stood at the tick's
+  place, the camera between ticks.
+- **Consequence:** What a dwarf does shows where it does it. A rule
+  without `pose` is drawn as before.
+
+### D-417 What a dwarf takes up it keeps: loads in part, blocks fetched, logs carried
+
+- **Date:** 2026-12-16
+- **Decision:** Three loops by which a dwarf took a thing up and set it
+  down by turns are closed.
+  - **A load taken in part.** A hauler (or one stocking a supply) whose
+    hand was asked to take its load, and who holds a stack of its kind
+    that is not the load, holds the part its hands could take of it, a
+    new stack (grasp splits so): that part is its load now. Before, the
+    part was no load of its own, so the habit set it down, it joined the
+    rest, and was taken up again, for ever: two logs at 4,18 for 148
+    ticks. What the hand was asked last tick is read from the `Grip`
+    column the tasks write; a stone it held before is not taken for the
+    load.
+  - **Blocks fetched while burdened.** The `carry_room` sense counts
+    the blocks a builder is about to fetch as held, as it counts its
+    pick: a builder that would be burdened with them puts its ballast
+    down first. Before, it took them, was burdened, set them down where
+    it stood (on the mason's store's tile) and fetched them again, the
+    store draining to the floor.
+  - **Logs carried.** The colony has the logs in hands, carried from
+    where they lay, as well as those lying and stored. Before, each log
+    taken up was had no more till it was set down, and the woodcutter's
+    work (`logs_wanted`) came and went with it: an architect turned to
+    felling and from it to drinking every other tick.
+- **Why:** The owner saw dwarves flip between tasks and targets, and
+  pick a log up and drop it over and over.
+- **Consequence:** The mason's outputs are carried out as D-413 meant:
+  the work-mason scene stores six blocks at 2,400 ticks, none in hand
+  (seven and one before, the part set down by turns). In a trace of 400
+  ticks from 18,000 on seed 1, no dwarf switches task more often than
+  its work asks.
+
 ## Open questions
 
 - **The license** (D-33).

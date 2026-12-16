@@ -187,7 +187,7 @@ use catalogue::*;
 use common_components::chronicle::{self, known, note};
 use common_components::grid::{Grid, Regions, beside, in_sight, reached};
 use common_components::hold::{
-    BEAR, INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, alive, carry, near, works,
+    BEAR, HELD, INSIDE, LOOSE, Links, Living, PUT, Strength, TAKE, alive, carry, near, works,
 };
 use common_components::places::Places;
 use common_components::rules::{entity, split, value_mut};

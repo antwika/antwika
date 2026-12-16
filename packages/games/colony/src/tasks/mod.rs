@@ -2470,11 +2470,30 @@ fn mind<'a>(
                 // Logs are short while the colony's work wants them and fewer
                 // than a felled tree leaves lie about or in its stores; then a
                 // tree or two is work for a woodcutter.
+                // And those in a hand, carried from where they lay to where
+                // they go (D-417): before, a log taken up was had no more
+                // till it was set down, and the woodcutter's work came and
+                // went with each load, the woodcutter turning to it and from
+                // it by turns.
+                let logs_carried = stacks
+                    .slots
+                    .iter()
+                    .zip(stacks.values.chunks(Stack::WORDS))
+                    .map(|(&slot, words)| (slot, Stack::read(words)))
+                    .filter(|&(slot, stack)| {
+                        stack.kind == LOG && links.of(slot).is_some_and(|link| link.how == HELD)
+                    })
+                    .map(|(_, stack)| stack.count)
+                    .fold(0, u32::saturating_add);
                 let logs_had = all_shops
                     .iter()
                     .map(|&(_, store, _)| stored_of(store, LOG))
                     .fold(
-                        lying_about.get(&LOG).copied().unwrap_or(0),
+                        lying_about
+                            .get(&LOG)
+                            .copied()
+                            .unwrap_or(0)
+                            .saturating_add(logs_carried),
                         u32::saturating_add,
                     );
                 // Or a site lacks them, as the drafting table the founders
@@ -3212,6 +3231,8 @@ fn mind<'a>(
                 .collect()
         };
         let (targets_in, errands_in) = (snapshot(destinations), snapshot(errands));
+        // What each hand was asked to do last tick (D-417).
+        let grips_in = snapshot(grips);
         let jobs: Vec<(u32, Vec<u32>)> = dwarves
             .entries()
             .map(|(slot, words)| (slot, words.to_vec()))
@@ -6455,6 +6476,29 @@ fn mind<'a>(
                     _ => stop(&mut dwarf, &mut target, MINE),
                 }
             }
+            // A load too heavy to take up whole: the part its hands took
+            // is its load now (D-417). Before, the part in hand, another
+            // stack than the one it set out for, was put down as no load
+            // of its own, joined the rest, and was taken up again, by
+            // turns, for ever.
+            if (dwarf.task == HAUL || dwarf.task == STOCK) && errand.step == FETCH {
+                let kind_of = |item: u32| catalogue.kind(item);
+                // Its hand was asked last tick to take up the load: what it
+                // holds now of the load's kind is the part it took, not a
+                // thing it held before.
+                let took_load = worker
+                    .and_then(|hand| grips_in.get(&hand))
+                    .map(|words| Grip::read(words))
+                    .is_some_and(|grip| grip.act == TAKE && grip.item == errand.item);
+                if let Some(part) = in_hand.filter(|&held| {
+                    took_load
+                        && held != errand.item.slot
+                        && kind_of(held).is_some()
+                        && kind_of(held) == kind_of(errand.item.slot)
+                }) {
+                    errand.item = thing(part);
+                }
+            }
             // Hauling: to the load, and with it in hand to where it goes;
             // put there, or gone, the errand is done (D-128).
             if dwarf.task == HAUL {
@@ -7154,6 +7198,13 @@ fn mind<'a>(
                 Some(Opening::Fetch(stack, count)) => Some((stack, count)),
                 _ => None,
             };
+            // What the blocks it is about to fetch weigh (D-417).
+            let fetch_weight = fetching.map_or(0, |(stack, count)| {
+                catalogue
+                    .kind(stack)
+                    .map_or(0, |kind| catalogue.each(kind))
+                    .saturating_mul(u64::from(count))
+            });
             let stool_to_set = match opening.filter(|_| arrived) {
                 Some(Opening::Stool(stool)) => Some(stool),
                 _ => None,
@@ -7170,10 +7221,19 @@ fn mind<'a>(
                 // Its room as if it did not carry its pick, the room it
                 // keeps for it: whether it holds the pick or has put it down
                 // to unload, it is as burdened, so it does not put the pick
-                // down and take it up again by turns.
+                // down and take it up again by turns. And as if it held the
+                // blocks it is about to fetch (D-417): before, it took them,
+                // found itself burdened, set them down where it stood and
+                // fetched them again, by turns, for ever; now it lightens
+                // its pack of its ballast first.
                 (
                     sensors::CARRY_ROOM,
-                    i32::try_from(carried_room.saturating_add(pick_weight)).unwrap_or(i32::MAX),
+                    i32::try_from(
+                        carried_room
+                            .saturating_add(pick_weight)
+                            .saturating_sub(fetch_weight),
+                    )
+                    .unwrap_or(i32::MAX),
                 ),
                 (
                     sensors::BALLAST,
