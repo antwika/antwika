@@ -1677,7 +1677,15 @@ fn mind<'a>(
             .map(Plan::read)
             .next()
             .unwrap_or_default();
-        let planning = plan.active;
+        // And before there is a drafting table, while one is marked: its
+        // founders build it (D-415).
+        let founding = !entries(reading.workshop)
+            .any(|(_, words)| Workshop::read(words).number == DRAFTING_TABLE)
+            && entries(reading.mark).any(|(_, words)| {
+                let mark = Mark::read(words);
+                mark.kind == SITE_MARK && mark.what == DRAFTING_TABLE
+            });
+        let planning = plan.active || founding;
         let marks: Vec<(u32, Mark, Spot)> = entries(reading.mark)
             .filter_map(|(slot, words)| Some((slot, Mark::read(words), place_of(slot)?)))
             .collect();
@@ -2469,7 +2477,10 @@ fn mind<'a>(
                         lying_about.get(&LOG).copied().unwrap_or(0),
                         u32::saturating_add,
                     );
-                let logs_short = worth_all.1.contains(&LOG) && logs_had < logs_ahead;
+                // Or a site lacks them, as the drafting table the founders
+                // mark does (D-414, D-415).
+                let logs_short = (worth_all.1.contains(&LOG) && logs_had < logs_ahead)
+                    || parts_wanted().contains(&LOG);
                 let to_fell = grown_trees.len().min(fell_at_once);
                 calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
                     u32::try_from(to_fell).unwrap_or(u32::MAX)
@@ -4502,7 +4513,7 @@ fn mind<'a>(
                 // Logs its work wants while too few lie about (D-159).
                 (
                     sensors::LOGS_WANTED,
-                    so(wanted(LOG) && logs_had < logs_ahead),
+                    so((wanted(LOG) && logs_had < logs_ahead) || parts_wanted().contains(&LOG)),
                 ),
                 // What the climb back to the first level costs it, its
                 // needs weighing the more for it, so that far below it
