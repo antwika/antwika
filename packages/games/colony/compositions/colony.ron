@@ -191,6 +191,11 @@
             // D-362); what a step on a passage one wide is worth widening
             // it by (D-370).
             "kin_bay": 2000, "crowd_bay": 2000, "order": 250, "widen": 2,
+            // How far a workshop keeps from one of another zone and a loud
+            // one from a bed, between their middles, and what the nearest
+            // of each costs its bay, less the farther, in ticks of work
+            // (D-421).
+            "zone_apart": 6, "loud_apart": 7, "zone_bay": 600, "loud_bed": 600,
         }),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved

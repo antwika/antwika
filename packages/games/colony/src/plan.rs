@@ -2147,6 +2147,10 @@ impl CpuKernel for Planner {
             floor: tuned(kernel, "floor")?,
             kin: tuned(kernel, "kin_bay")?,
             crowd: tuned(kernel, "crowd_bay")?,
+            zone_apart: tuned(kernel, "zone_apart")?,
+            zone: tuned(kernel, "zone_bay")?,
+            loud_apart: tuned(kernel, "loud_apart")?,
+            loud: tuned(kernel, "loud_bed")?,
             order: tuned(kernel, "order")?,
             widen: tuned(kernel, "widen")?,
             ..Economy::default()

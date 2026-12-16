@@ -74,6 +74,13 @@ pub(crate) struct Economy {
     /// traffic walks through its work (D-352). In ticks of work.
     pub(crate) kin: u32,
     pub(crate) crowd: u32,
+    /// How far apart, in tiles between their middles, a workshop keeps
+    /// from one of another zone, and a loud one from a bed, and what each
+    /// nearer costs a bay, in ticks of work (D-421).
+    pub(crate) zone_apart: u32,
+    pub(crate) loud_apart: u32,
+    pub(crate) zone: u32,
+    pub(crate) loud: u32,
     /// How much more a room is worth for each of its edges in line with
     /// a room's beside it, in thousandths of its worth (D-355, D-362).
     pub(crate) order: u32,
@@ -116,6 +123,24 @@ impl Economy {
             ..Self::default()
         }
     }
+}
+
+/// `cost` for something `apart` tiles from a bay's middle, as near as
+/// touching it, three; less the farther, to none at `reach` (D-421).
+fn graded(cost: u32, apart: u32, reach: u32) -> i64 {
+    const TOUCHING: u32 = 3;
+    if apart >= reach {
+        return 0;
+    }
+    let left = u64::from(reach.saturating_sub(apart.max(TOUCHING)));
+    let span = u64::from(reach.saturating_sub(TOUCHING)).max(1);
+    i64::try_from(
+        u64::from(cost)
+            .saturating_mul(left)
+            .checked_div(span)
+            .unwrap_or(0),
+    )
+    .unwrap_or(i64::MAX)
 }
 
 /// Halfway from `a` to `b`, rounded down.
@@ -984,25 +1009,56 @@ impl Survey {
     }
 
     /// What its neighbours make a bay with its middle at `middle` worth to
-    /// a workshop of `number` (D-352): for each built of the same number
+    /// a workshop of `number` (D-352, D-421): for each built of its zone
     /// on its level, its bay a tile from this one at most, `kin`; less,
-    /// for each of another whose bay touches this one, `crowd`. So like
-    /// workshops gather, and unlike ones keep a tile between them.
+    /// for each of another zone whose bay touches it, `crowd`, and for one
+    /// nearer than `zone_apart`, up to `zone`, the less the farther; and
+    /// for a loud one, for each bed nearer than `loud_apart`, up to
+    /// `loud`, likewise. So the
+    /// workshops of a zone gather, keep away from those of other zones,
+    /// and the loud ones from where the dwarves sleep: before, only a
+    /// workshop of the same number gathered, and another kept only a tile
+    /// away, a mason's bench beside the hearth.
     fn neighbours(&self, middle: Spot, number: u32) -> i64 {
-        self.shops
+        let zone_of = |number: u32| {
+            usize::try_from(number)
+                .ok()
+                .and_then(|at| content::zones::ZONE.get(at).copied())
+        };
+        let loud = usize::try_from(number)
+            .ok()
+            .and_then(|at| content::zones::LOUD.get(at).copied())
+            .unwrap_or(false);
+        let zone = zone_of(number);
+        let apart_from = |at: Spot| at.0.abs_diff(middle.0).max(at.1.abs_diff(middle.1));
+        let shops: i64 = self
+            .shops
             .iter()
             .filter(|&&(_, at)| at.2 == middle.2)
             .map(|&(other, at)| {
-                let apart = at.0.abs_diff(middle.0).max(at.1.abs_diff(middle.1));
-                if other == number && apart <= 4 {
+                let apart = apart_from(at);
+                if zone_of(other) == zone && apart <= 4 {
                     i64::from(self.economy.kin)
-                } else if other != number && apart <= 3 {
+                } else if zone_of(other) != zone && apart <= 3 {
                     i64::from(self.economy.crowd).saturating_neg()
+                } else if zone_of(other) != zone {
+                    graded(self.economy.zone, apart, self.economy.zone_apart).saturating_neg()
                 } else {
                     0
                 }
             })
-            .sum()
+            .sum();
+        let beds: i64 = if loud {
+            self.beds
+                .iter()
+                .filter(|&&at| at.2 == middle.2)
+                .map(|&at| graded(self.economy.loud, apart_from(at), self.economy.loud_apart))
+                .sum::<i64>()
+                .saturating_neg()
+        } else {
+            0
+        };
+        shops.saturating_add(beds)
     }
 
     /// An option of marks.
@@ -2439,29 +2495,50 @@ mod tests {
     }
 
     #[test]
-    fn a_workshop_goes_beside_its_own_kind_and_a_tile_from_another() {
-        // D-352: a workshop of number 3 built in the hall, its bay x 4 to
-        // 6; another wanted. Of its own kind, its bay beside it; of
-        // another, a tile between them at least.
-        let site = |number: u32| {
+    fn a_workshop_goes_beside_its_zone_away_from_others_and_loud_ones_from_beds() {
+        // D-352, D-421: a hearth (3, of food) built in the hall, its bay x 4
+        // to 6; another wanted. Of its zone, the still (4), its bay beside
+        // it; of another, the forge (0, of fire), farther than its zone
+        // keeps.
+        let site = |number: u32, beds: Vec<Spot>| {
             let mut plan = hall();
             plan.economy.kin = plan_tuned("kin_bay");
             plan.economy.crowd = plan_tuned("crowd_bay");
+            plan.economy.zone_apart = plan_tuned("zone_apart");
+            plan.economy.zone = plan_tuned("zone_bay");
+            plan.economy.loud_apart = plan_tuned("loud_apart");
+            plan.economy.loud = plan_tuned("loud_bed");
             plan.shops = vec![(3, (5, 5, 0))];
             plan.solid.insert((5, 5, 0));
+            plan.beds = beds;
             plan.wanted = vec![(number, 5, 3)];
             plan.site_blocks = BTreeMap::from([(number, 3)]);
             let marks = marks(&plan.weighed());
             let (_, what, at) = marks[0];
             assert_eq!(what, number, "{marks:?}");
-            (plan.neighbours(at, number), at.0.abs_diff(5))
+            (plan.neighbours(at, number), at.0.abs_diff(5), at)
         };
-        let (worth, apart) = site(3);
+        let (worth, apart, _) = site(4, Vec::new());
         assert_eq!(worth, i64::from(plan_tuned("kin_bay")));
         assert!(apart <= 4, "beside: {apart}");
-        let (worth, apart) = site(4);
+        let (worth, apart, _) = site(0, Vec::new());
         assert_eq!(worth, 0);
-        assert!(apart >= 4, "a tile apart: {apart}");
+        assert!(apart > 3, "apart: {apart}");
+        // A bed near where it would go: the loud forge keeps from it too,
+        // or pays for it.
+        let (_, _, alone) = site(0, Vec::new());
+        let bed = (alone.0, alone.1.saturating_add(1), 0);
+        let mut plan = hall();
+        plan.economy.loud_apart = plan_tuned("loud_apart");
+        plan.economy.loud = plan_tuned("loud_bed");
+        plan.beds = vec![bed];
+        assert_eq!(
+            plan.neighbours(alone, 0),
+            -i64::from(plan_tuned("loud_bed")),
+            "a bed near a loud one"
+        );
+        // A quiet one, the hearth, minds no bed.
+        assert_eq!(plan.neighbours(alone, 3), 0);
     }
 
     #[test]
