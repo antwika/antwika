@@ -17,6 +17,11 @@ use super::*;
 /// chose to sleep rough sinks it by `slept_rough` (D-230).
 pub struct Feel;
 
+/// A dwarf's care counts from none to this, in its temper: one who cares
+/// this much minds clutter in full (D-422). Not tuning: the unit a temper
+/// is counted in.
+const MIND_CARE: u32 = 1000;
+
 antwika_abi::reads! {
     /// The components `feel` reads.
     pub struct FeelReads {
@@ -54,6 +59,11 @@ antwika_abi::reads! {
         film: crate::Film,
         pool: crate::Pool,
         drink: crate::Drink,
+        mark: crate::Mark,
+        bed: crate::Bed,
+        door: crate::Door,
+        wall: crate::Wall,
+        recipe: crate::Recipe,
     }
 }
 
@@ -78,6 +88,14 @@ impl CpuKernel for Feel {
         use crate::tuning::tuned;
         let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
         let beauty_most: i32 = tuned(kernel, "beauty")?;
+        // What each thing lying about out of place sinks a dwarf who sees
+        // it, a tick, the most of them it minds, and the share of that a
+        // thing on a stockpile weighs, one in so many (D-422).
+        let (clutter, clutter_seen, piled_share): (i32, usize, i32) = (
+            tuned(kernel, "clutter")?,
+            tuned(kernel, "clutter_seen")?,
+            tuned::<i32>(kernel, "piled_share")?.max(1),
+        );
         // How far a dwarf sees another lying spent.
         let spent_sight: u32 = tuned(kernel, "spent_sight")?;
         let felt = mind::Feelings::of(|key| kernel.setting_given(key))?;
@@ -300,6 +318,46 @@ impl CpuKernel for Feel {
                 Some(((tile.x, tile.y, tile.z), i32::try_from(beauty).unwrap_or(0)))
             })
             .collect();
+        // Things made lying about (D-422): where, and whether on a
+        // stockpile; not decor, a floor's slab, nor a bed, a door or a
+        // wall, which lie where they stand, nor food, which grows where it
+        // lies.
+        let piles: BTreeSet<Spot> = entries(reading.mark)
+            .filter(|(_, words)| Mark::read(words).kind == PILE_MARK)
+            .filter_map(|(slot, _)| {
+                let tile = Tile::read(reading.tile.get(slot)?);
+                Some((tile.x, tile.y, tile.z))
+            })
+            .collect();
+        // Only what is made: stone, ore, logs and the like lie where they
+        // are dug and felled, as rubble does in a mine.
+        let made: BTreeSet<u32> = entries(reading.recipe)
+            .map(|(_, words)| Recipe::read(words).makes)
+            .collect();
+        let clutter_at: Vec<(Spot, bool)> = stacks
+            .slots
+            .iter()
+            .copied()
+            .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+            .filter(|&item| {
+                reading.bed.get(item).is_none()
+                    && reading.door.get(item).is_none()
+                    && reading.wall.get(item).is_none()
+                    && !catalogue.is(item, content::kinds::STONE_FLOOR)
+                    // Food grows where it lies, and is eaten there.
+                    && !catalogue.edible(item)
+                    && catalogue.kind(item).is_some_and(|kind| made.contains(&kind))
+                    && catalogue
+                        .kind(item)
+                        .and_then(|kind| catalogue.entity(kind))
+                        .is_none_or(|kind| reading.decor.get(kind).is_none())
+            })
+            .filter_map(|item| {
+                let tile = Tile::read(reading.tile.get(item)?);
+                let at = (tile.x, tile.y, tile.z);
+                Some((at, piles.contains(&at)))
+            })
+            .collect();
         // What each passes the time with, unwinding, and where those who
         // play music play it (D-143).
         let passing = |dwarf: &Mind| {
@@ -377,6 +435,37 @@ impl CpuKernel for Feel {
                 .take(decor_seen)
                 .fold(0, i32::saturating_add);
             feeling = feeling.saturating_add(beauty.min(beauty_most));
+            // What it sees lying about out of place sinks it, the more the
+            // more it cares (D-422): a thing loose in a workshop or on the
+            // floor, each; on a stockpile, a share of one.
+            let care = tempers
+                .get(slot)
+                .map_or(0, |words| i64::from(Temper::read(words).care));
+            let (loose, piled) = clutter_at
+                .iter()
+                .filter(|&&((x, y, z), _)| z == level && in_sight(&grid, here, (x, y), spent_sight))
+                .fold((0_usize, 0_usize), |(loose, piled), &(_, on_pile)| {
+                    if on_pile {
+                        (loose, piled.saturating_add(1))
+                    } else {
+                        (loose.saturating_add(1), piled)
+                    }
+                });
+            let minded = i32::try_from(loose.min(clutter_seen))
+                .unwrap_or(i32::MAX)
+                .saturating_add(
+                    i32::try_from(piled.min(clutter_seen))
+                        .unwrap_or(i32::MAX)
+                        .checked_div(piled_share)
+                        .unwrap_or(0),
+                );
+            let sunk = i64::from(
+                clutter.saturating_mul(minded.min(i32::try_from(clutter_seen).unwrap_or(i32::MAX))),
+            )
+            .saturating_mul(care)
+            .checked_div(i64::from(MIND_CARE))
+            .unwrap_or(0);
+            feeling = feeling.saturating_add(i32::try_from(sunk).unwrap_or(0));
             // What it wears lifts it by its finery (D-166).
             let finery: u32 = links
                 .worn(slot)

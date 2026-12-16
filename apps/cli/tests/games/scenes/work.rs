@@ -564,6 +564,37 @@ fn decor_a_dwarf_sees_lifts_its_mood_whatever_tools_it_carries() {
 }
 
 #[test]
+fn clutter_a_dwarf_sees_sinks_its_mood_less_on_a_stockpile() {
+    // D-422: the decor scene's hall, two dwarves who care (700); six
+    // blocks of stone, made, lying by the first, strewn, or on a
+    // stockpile.
+    let scene = Scene::new("decor").with("dwarf-0", "Temper", "care", "Int(700)");
+    let mood = |scene: &Scene| {
+        let world = scene.play(600);
+        value(&world, "Mood", scene.slot("dwarf-0")).unwrap()[0].cast_signed()
+    };
+    let stones = |piled: bool| {
+        (0..6).fold(scene.clone(), |scene, at| {
+            let (x, y) = (15 + at % 3, 13 + at / 3);
+            let scene = scene.work_add(&format!(
+                r#"(id: "block-{at}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+                kind_number("stone-block")
+            ));
+            if piled {
+                scene.work_add(&format!(
+                    r#"(id: "pile-{at}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(3), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+                ))
+            } else {
+                scene
+            }
+        })
+    };
+    let (bare, strewn, piled) = (mood(&scene), mood(&stones(false)), mood(&stones(true)));
+    assert!(strewn < piled, "strewn {strewn}, piled {piled}");
+    assert!(piled <= bare, "piled {piled}, bare {bare}");
+}
+
+#[test]
 fn below_the_surface_a_hungry_dwarf_eats_what_it_carries() {
     // A dwarf on the level below the cave, a stair up beside it, a
     // mushroom in its pack (D-151).
