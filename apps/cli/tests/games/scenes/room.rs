@@ -260,8 +260,13 @@ fn an_iron_chain_in_the_anvils_store_is_a_load_for_the_colonys_cell() {
 
 /// Whether a stack of the kind `kind` lies at (19, 14).
 fn lies_there(world: &World, kind: u32) -> bool {
+    lies_at(world, kind, [19, 14])
+}
+
+/// Whether a stack of the kind `kind` lies at `at`.
+fn lies_at(world: &World, kind: u32, at: [u32; 2]) -> bool {
     values(world, "Stack").iter().any(|&(slot, ref stack)| {
-        stack[0] == kind && value(world, "Tile", slot).is_some_and(|tile| tile[..2] == [19, 14])
+        stack[0] == kind && value(world, "Tile", slot).is_some_and(|tile| tile[..2] == at)
     })
 }
 
@@ -286,7 +291,7 @@ fn a_mason_lays_a_floor_of_stone_where_the_plan_marks_one() {
 #[test]
 fn a_wall_marked_to_take_apart_is_taken_apart_and_its_block_laid_down() {
     // D-335: a wall built on open floor in the architect's and mason's
-    // hall, marked to take apart: taken apart, its block laid down there.
+    // hall, marked to take apart: taken apart, its block laid down.
     let walled = Scene::new("walled");
     let wall = walled
         .line("wall-0")
@@ -296,8 +301,20 @@ fn a_wall_marked_to_take_apart_is_taken_apart_and_its_block_laid_down() {
     let scene = Scene::new("plan-pair").work_add(&wall).work_add(mark);
     assert_eq!(values(&scene.play(1), "Wall").len(), 1);
     let block = kind_number("stone-block");
+    // Its tile in a workshop's bay, the block is carried off it, beside
+    // (D-419): lying loose near where the wall stood.
+    let near = |world: &World| {
+        values(world, "Stack").into_iter().any(|(slot, stack)| {
+            stack[0] == block
+                && value(world, "Attached", slot).is_some_and(|link| link[2] == LOOSE)
+                && value(world, "Tile", slot).is_some_and(|tile| {
+                    tile[0].cast_signed().abs_diff(19) <= 3
+                        && tile[1].cast_signed().abs_diff(14) <= 3
+                })
+        })
+    };
     let (_, gone) = scene.play_until(3000, |world| {
-        values(world, "Wall").is_empty() && lies_there(world, block)
+        values(world, "Wall").is_empty() && near(world)
     });
     assert!(gone);
 }

@@ -1466,6 +1466,21 @@ impl CpuKernel for Craft {
     }
 }
 
+/// The nearest tile to `at` on its level where a thing may lie, by
+/// `fits`, ring by ring outward, as far as `reach` (D-419); none if none
+/// fits.
+#[must_use]
+pub(crate) fn aside((x, y, z): Spot, fits: &dyn Fn(Spot) -> bool, reach: i32) -> Option<Spot> {
+    (1..=reach).find_map(|ring: i32| {
+        let back = ring.saturating_neg();
+        (back..=ring)
+            .flat_map(|dy| (back..=ring).map(move |dx| (dx, dy)))
+            .filter(|&(dx, dy)| dx.abs().max(dy.abs()) == ring)
+            .map(|(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy), z))
+            .find(|&spot| fits(spot))
+    })
+}
+
 /// `pace` slowed by a workshop's store holding `inputs` and `outputs`
 /// (D-413, D-418): the fuller, the slower, by a straight line down to
 /// `full_pace` hundredths of it when the store holds `crowded`, its
@@ -1512,6 +1527,19 @@ mod tests {
     use antwika_host_static::load_alone;
     use antwika_test_kit::{column, despawned, run_system};
     use common_components::hold::WORN;
+
+    #[test]
+    fn a_thing_on_what_is_built_goes_to_the_nearest_tile_that_takes_it() {
+        // A workshop's bay about (5, 5): the first ring is taken, the
+        // second is open but for its first tiles (D-419).
+        let bay = |(x, y, _): Spot| x.abs_diff(5) <= 1 && y.abs_diff(5) <= 1;
+        let fits = |spot: Spot| !bay(spot) && spot != (3, 3, 0);
+        assert_eq!(aside((5, 5, 0), &fits, 3), Some((4, 3, 0)));
+        // Nothing within reach: none.
+        assert_eq!(aside((5, 5, 0), &|_| false, 3), None);
+        // Nor past its reach.
+        assert_eq!(aside((5, 5, 0), &fits, 1), None);
+    }
 
     #[test]
     fn a_fuller_store_slows_its_workshop_without_end() {
