@@ -40,12 +40,6 @@ const SIDE_BY_SIDE: usize = 64;
 /// How many wings a body needs to fly (D-88).
 const WINGS: usize = 2;
 
-/// How far, at most, a goal a walker goes to by the ground itself, not
-/// the chart, may cost to reach (D-419): two chunks' sides along a row,
-/// so that the search stays within a few chunks. Not tuning: the size of
-/// what a step searches, not where walkers go.
-const NEAR: u32 = STRAIGHT * SIDE.unsigned_abs() * 2;
-
 /// What walk keeps of a world from one tick to the next (D-86): the
 /// ground as it last read it, and an atlas charted from it for each
 /// gait.
@@ -366,28 +360,17 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 .target
                 .map(|target| goals(terrain, target, going.gait))
                 .unwrap_or_default();
-            // A goal near enough is walked to by the ground itself, the
-            // cheapest way within the box round the two and a chunk's
-            // side beyond (D-419): the chart's regions stand each for
-            // itself by one tile, and a plan by them went far round.
-            let at = going.at();
-            let direct = ends
-                .iter()
-                .copied()
-                .filter(|&end| estimate(at, end) <= NEAR)
-                .min_by_key(|&end| (estimate(at, end), end))
-                .filter(|&end| end == at || step(terrain, at, end, SIDE, going.gait).is_some());
-            let near = atlas.near(terrain, at, &ends);
-            (ends, near, direct)
+            let near = atlas.near(terrain, going.at(), &ends);
+            (ends, near)
         });
-        for (index, (ends, near, direct)) in planning.into_iter().zip(near) {
+        for (index, (ends, near)) in planning.into_iter().zip(near) {
             let going = &mut going[index].1;
             let atlas = if going.gait == FLY {
                 &mut ways.flying
             } else {
                 &mut ways.walking
             };
-            going.toward = direct.or_else(|| atlas.plan_near(terrain, going.at(), &ends, &near));
+            going.toward = atlas.plan_near(terrain, going.at(), &ends, &near);
         }
         let slack = if charted { SIDE } else { i32::MAX };
         // Each step, worked out side by side (D-136).
@@ -907,33 +890,6 @@ mod tests {
     fn walk_to(starts: &[Spot], goal: Spot, plans: i64, ticks: u64) -> Vec<Spot> {
         let trips: Vec<(Spot, Spot)> = starts.iter().map(|&start| (start, goal)).collect();
         walk(world(), &trips, plans, ticks).0
-    }
-
-    #[test]
-    fn a_walker_near_its_goal_takes_the_shortest_way_round_what_is_between() {
-        // Open ground 40 by 40 with rock across it, x 10 to 29 of row 20,
-        // and a walker either side: the way round goes by an end (D-419).
-        let rows: Vec<String> = (0..40)
-            .map(|y| {
-                (0..40)
-                    .map(|x| {
-                        if y == 20 && (10..30).contains(&x) {
-                            '#'
-                        } else {
-                            '.'
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
-        let reads = charted(&[rows.clone()], &[]);
-        let (start, goal) = ((14, 17, 0), (14, 23, 0));
-        let (ends, ticks) = walk(reads, &[(start, goal)], 1, 200);
-        assert_eq!(ends, vec![goal]);
-        // Round the near end, x 9: five steps across on the diagonal, the
-        // rest down and back; a tick a step, and the few still at the end.
-        let steps = 5 + 6 + 5;
-        assert!(ticks <= steps + 8, "{ticks} ticks");
     }
 
     #[test]
