@@ -1106,6 +1106,29 @@ impl Survey {
             .collect()
     }
 
+    /// A floor of stone for each room built whose floor is bare (D-421):
+    /// its free tiles not yet paved, each a slab, worth the finer look to
+    /// the dwarves who see it, as a room laid out with them is (D-333).
+    fn refloored(&self, _: Spot) -> Vec<Offer> {
+        if self.economy.finish_mood == 0 {
+            return Vec::new();
+        }
+        self.rooms
+            .iter()
+            .filter_map(|&(x0, y0, x1, y1, z)| {
+                let bare: Marks = (y0..=y1)
+                    .flat_map(|y| (x0..=x1).map(move |x| (x, y, z)))
+                    .filter(|at| !self.paved.contains(at) && self.free(*at))
+                    .map(|at| (FLOOR_MARK, 0, at))
+                    .collect();
+                (!bare.is_empty()).then(|| {
+                    let worth = self.finish_worth(&bare);
+                    Self::offer(bare, worth, false)
+                })
+            })
+            .collect()
+    }
+
     /// A stockpile down where most of the colony's workshops are, if that
     /// is below every stockpile it has (D-421).
     fn pile_below(&self) -> Option<Offer> {
@@ -1695,7 +1718,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 13] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 14] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -1709,6 +1732,7 @@ impl Survey {
         Self::bedrooms,
         Self::razed,
         Self::widened,
+        Self::refloored,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -2581,6 +2605,38 @@ mod tests {
         );
         // A quiet one, the hearth, minds no bed.
         assert_eq!(plan.neighbours(alone, 3), 0);
+    }
+
+    #[test]
+    fn a_room_with_a_bare_floor_is_offered_a_floor_of_stone() {
+        // D-421: a room built in the hall, x 3 to 4, y 3 to 4: its free
+        // tiles marked for slabs, worth what they lift the dwarves who see
+        // them; paved, none.
+        let mut plan = hall();
+        plan.economy.finish_mood = plan_tuned("finish_mood");
+        plan.economy.seen = plan_tuned("seen");
+        plan.rooms = vec![(3, 3, 4, 4, 0)];
+        let offers = plan.refloored((0, 0, 0));
+        assert_eq!(offers.len(), 1);
+        let Step::Marks(marks) = &offers[0].step else {
+            panic!("marks");
+        };
+        // Each of its tiles that is free floor.
+        let free = (3..=4)
+            .flat_map(|y| (3..=4).map(move |x| (x, y, 0)))
+            .filter(|&at| plan.free(at))
+            .count();
+        assert!(free > 0);
+        assert_eq!(count(marks, FLOOR_MARK), free, "{marks:?}");
+        assert_eq!(offers[0].worth, plan.finish_worth(marks));
+        plan.paved = (3..=4)
+            .flat_map(|y| (3..=4).map(move |x| (x, y, 0)))
+            .collect();
+        assert!(plan.refloored((0, 0, 0)).is_empty());
+        // Worth nothing to look at, no floor.
+        plan.paved.clear();
+        plan.economy.finish_mood = 0;
+        assert!(plan.refloored((0, 0, 0)).is_empty());
     }
 
     #[test]
