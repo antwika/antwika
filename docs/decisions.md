@@ -9889,6 +9889,60 @@ simulated.
 - **Why:** The owner asked that a very unhappy dwarf argue, fight and
   break things, by its needs and temper.
 
+### D-424 What the owner saw at tick 100,000: talk, sheets, keys, the ground, migrants, haulers, the story
+
+- **Date:** 2026-12-16
+- **Decision:**
+  - **Asleep, silent**: a sleeping dwarf says nothing, not even what it
+    would trade.
+  - **The sheet says whom**: no "With" line; the dwarf a task is done
+    with is in the task's words ("talking with Brakk", "feeding Helvi"),
+    and a thing lying loose says so, not "in #0" (its link names the
+    colony's first entity, which is no holder).
+  - **Progress**: Crafting keeps `needs`, the work the job worked at this
+    tick takes, and the sheet a gauge of `progress` of it; a gauge of
+    nothing is no gauge.
+  - **A workshop's store**: `Stored`, kept by craft, its inputs of their
+    room and its outputs of what crowds it, on its sheet.
+  - **How full a pack is**: `Load`, kept by craft for every container no
+    workshop's store, its weight in hundredths of what it holds, said
+    after it where it is carried (`fill`).
+  - **The ground under the pointer**: `Vein`, laid out by dig a chunk a
+    tick, the stone of each patch; the shell names a bare tile by the
+    appearance's `ground`: unknown under fog, rock, ore or floor, and of
+    what stone.
+  - **Keys that repeat**: those that move the view, levels, zoom, pan.
+  - **Migrants**: a look every 9,000 ticks (18,000), and a group, one
+    more for each `group_renown` (300) of word, never past `most`; each
+    of its own name and nature (they came as one dwarf thrice).
+  - **Haulers**: a load is free to a dwarf if it is its own, or it is the
+    first to the load's tile and no hauler before it has it (six chose
+    one load at once, found its tile claimed by more than one, all
+    dropped it and chose it again, by turns, hauling and talking every
+    few ticks); its own load it weighs whatever its rank and whatever is
+    asked for; and a load asked for that another hauls still waits, so
+    the rest haul no other meanwhile (D-286).
+  - **Sleepers rise rested**: lying down in bed only while not rested.
+  - **The story**: friends made (past `fond`), hatreds (past `hated`),
+    thefts seen and fines noted.
+  - Not taken: a hauler counting the load it is about to take as held
+    (D-417's fetch) when its pack burdens it: it stopped blocks reaching
+    a site below for good. A potter juggling a tool between belt and hand
+    round a haul still loops.
+- **Why:** The owner played to tick 100,000 and listed them.
+
+### D-425 Clashing tempers
+
+- **Date:** 2026-12-16
+- **Decision:** Two dwarves clash when a trait of their tempers lies
+  farther apart than `clash_apart` (750) thousandths of how far it runs
+  among dwarves (the world's Natures): working beside each other cools
+  each to the other `clashed` a tick, and a word from the other cools by
+  `clash_chat`, where others warm. Drawn evenly, about a quarter of all
+  pairs clash.
+- **Why:** The owner saw everybody like everybody, and asked for some
+  animosity, clashing personalities.
+
 ## Open questions
 
 - **The license** (D-33).
