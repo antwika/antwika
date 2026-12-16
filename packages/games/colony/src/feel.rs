@@ -459,11 +459,8 @@ impl CpuKernel for Feel {
             for talk in fresh(CHAT_TALK) {
                 feeling = feeling.saturating_add(felt.chatted);
                 // A word from one it clashes with cools it (D-425).
-                let change = if clash(slot, talk.speaker.slot) {
-                    felt.clash_chat
-                } else {
-                    felt.warm_chat
-                };
+                let change =
+                    [felt.warm_chat, felt.clash_chat][usize::from(clash(slot, talk.speaker.slot))];
                 warm(&mut warms, (slot, talk.speaker.slot), change);
             }
             for talk in fresh(GOSSIP) {
