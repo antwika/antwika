@@ -835,6 +835,21 @@ fn mind<'a>(
             pool: reading.pool,
             mark: reading.mark,
         });
+        // Whether something built takes `at`, a workshop's bay, a stair, a
+        // wall or the like, not a mark of the plan's (D-419): nothing is to
+        // lie there.
+        let built_on = |at: Spot| {
+            space
+                .taker(at)
+                .is_some_and(|taker| !matches!(taker.fixture, crate::space::Fixture::Mark(_)))
+        };
+        // Whether `item` lies on what is built, not being it: a wall, a
+        // door and a bed are things lying on the tile they take (D-419).
+        let on_built = |item: u32, at: Spot| {
+            space.taker(at).is_some_and(|taker| {
+                !matches!(taker.fixture, crate::space::Fixture::Mark(_)) && taker.slot != item
+            })
+        };
         let shop_number: BTreeMap<u32, u32> = all_shops
             .iter()
             .map(|&(number, store, _)| (store, number))
@@ -2726,6 +2741,21 @@ fn mind<'a>(
         let ((ground, ground_regions), rock_levels) = ground();
         // The ground of a level with none: rock everywhere.
         let no_ground = new_ground();
+        // Where a thing may be set down off what is built: the nearest open
+        // tile nothing takes, beside `at` (D-419).
+        let beside_built = |at: Spot| {
+            crate::craft::aside(
+                at,
+                &|spot: Spot| {
+                    ground
+                        .get(&spot.2)
+                        .is_some_and(|on| on.grid.open((spot.0, spot.1)))
+                        && space.free(spot)
+                },
+                // As far as the level reaches.
+                width.max(height),
+            )
+        };
         // Where one coming up a stair arrives on the surface (D-184).
         let surface_regions = ground_regions.get(&0);
         let tops =
@@ -2938,7 +2968,10 @@ fn mind<'a>(
             (-2..=2)
                 .flat_map(|dy| (-2..=2).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy))))
                 .filter(|&(ax, ay)| ax.abs_diff(x).max(ay.abs_diff(y)) == 2)
-                .find(|&at| open(at) && !site_spots.contains(&(at.0, at.1, z)))
+                // Not on what is built, a workshop's bay (D-419).
+                .find(|&at| {
+                    open(at) && !site_spots.contains(&(at.0, at.1, z)) && !built_on((at.0, at.1, z))
+                })
                 .map(|(ax, ay)| (ax, ay, z))
         });
         // Where a part a workshop's site lacks is carried (D-414): a tile
@@ -2958,7 +2991,10 @@ fn mind<'a>(
             (-2..=2)
                 .flat_map(|dy| (-2..=2).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy))))
                 .filter(|&(ax, ay)| ax.abs_diff(x).max(ay.abs_diff(y)) == 2)
-                .find(|&at| open(at) && !site_spots.contains(&(at.0, at.1, z)))
+                // Not on what is built, a workshop's bay (D-419).
+                .find(|&at| {
+                    open(at) && !site_spots.contains(&(at.0, at.1, z)) && !built_on((at.0, at.1, z))
+                })
                 .map(|(ax, ay)| (ax, ay, z))
         };
         let part_loads: Vec<(u32, Spot, u32)> = all_shops
@@ -6320,7 +6356,9 @@ fn mind<'a>(
                                 .iter()
                                 .find(|&&(_, store, _)| from == store)
                                 .map(|&(_, _, at)| at)
-                        });
+                        })
+                        // Beside it, not on its bay (D-419).
+                        .map(|at| beside_built(at).unwrap_or(at));
                     // Blocks out of the mason's store, to a site that asks
                     // for them (D-320).
                     let to_site = site_drop.filter(|_| {
@@ -6345,9 +6383,22 @@ fn mind<'a>(
                                         Entity::NONE,
                                         // Else where it is (D-413): before,
                                         // the corner of the cave.
-                                        pile_for(kind)
-                                            .or(emptied)
-                                            .unwrap_or((walker.x, walker.y, walker.z)),
+                                        pile_for(kind).or(emptied).unwrap_or_else(|| {
+                                            // Not on what is built (D-419):
+                                            // beside it.
+                                            let here = (walker.x, walker.y, walker.z);
+                                            let lies = loose
+                                                .iter()
+                                                .find(|&&(load, ..)| load == chosen.aid)
+                                                .map_or(here, |&(_, at, _)| at);
+                                            if on_built(chosen.aid, lies) {
+                                                beside_built(lies).unwrap_or(here)
+                                            } else if built_on(here) {
+                                                beside_built(here).unwrap_or(here)
+                                            } else {
+                                                here
+                                            }
+                                        }),
                                     )
                                 },
                                 // Of its number, the one nearest (D-296).
@@ -7148,10 +7199,12 @@ fn mind<'a>(
             }
             // A builder short of blocks fetches them from the mason's store
             // (D-125), or where they lie (D-172).
-            let (short, site_at) = marks
+            let (short, site_at, site_kind) = marks
                 .iter()
                 .find(|&&(mark, _, _)| mark == dwarf.aid.slot)
-                .map_or((0, (0, 0, 0)), |&(_, mark, at)| (short_for(&mark), at));
+                .map_or((0, (0, 0, 0), u32::MAX), |&(_, mark, at)| {
+                    (short_for(&mark), at, mark.kind)
+                });
             let source = block_source(short, site_at)
                 .filter(|&(_, (x, y, z))| target.set && target.z == z && at_of(&target) == (x, y));
             if dwarf.task == BUILD && short > 0 {
@@ -7172,7 +7225,13 @@ fn mind<'a>(
                 Entity::NONE,
             )
             .into_iter()
-            .find(|&(_, (x, y))| dwarf.task == BUILD && (x, y, level) == site_at)
+            // On any tile of what it builds: a workshop's whole bay, not its
+            // middle alone, else it was built over what lay there (D-419).
+            .find(|&(_, (x, y))| {
+                dwarf.task == BUILD
+                    && crate::space::footprint(crate::space::Fixture::Mark(site_kind), site_at)
+                        .contains(&(x, y, level))
+            })
             .map(|(thing, _)| thing);
             // Chained in the colony's cell (D-331): wherever it would go
             // outside it, it is held back in by the chain lying there,
