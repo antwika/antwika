@@ -250,6 +250,15 @@ impl View {
     /// Opens the board, or help, that `key` opens, or closes it: whether
     /// the key opens anything (D-146).
     pub fn toggle(&mut self, key: &str) -> bool {
+        // A map over the ground, shown or hidden (D-420).
+        let heat = self
+            .inspect
+            .as_ref()
+            .and_then(|inspect| inspect.heats.iter().position(|heat| heat.key == key));
+        if let Some(at) = heat {
+            self.ui.heat = (self.ui.heat != Some(at)).then_some(at);
+            return true;
+        }
         let open = opening(self.inspect.as_ref(), key);
         if let Some(open) = open {
             self.ui.toggle(open);

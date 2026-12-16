@@ -92,6 +92,9 @@ pub struct Ui {
     /// ticks, if it is drawn: its frame and the dots from it go there, as
     /// the camera that follows it does, or they shook (D-416).
     pub picked_at: Option<(f32, f32)>,
+    /// The map over the ground shown, by its place in the appearance's
+    /// list, if any (D-420).
+    pub heat: Option<usize>,
 }
 
 impl Ui {
@@ -292,6 +295,27 @@ impl Ui {
                 [200, 200, 220, 160],
             );
         }
+        // The map over the ground shown, each tile tinted by its share of
+        // the most on the level (D-420).
+        if let Some(shown) = self
+            .heat
+            .zip(inspect)
+            .and_then(|(at, inspect)| Some((inspect.heats.get(at)?, inspect)))
+        {
+            let (heat, inspect) = shown;
+            let tiles = crate::sheet::heat_tiles(world, inspect, heat, level);
+            let most = tiles.values().copied().max().unwrap_or(1).max(1);
+            let (r, g, b) = heat.color;
+            for (&(x, y), &value) in &tiles {
+                let share = u64::from(value).saturating_mul(200) / u64::from(most);
+                let alpha = u8::try_from(share.saturating_add(30).min(230)).unwrap_or(230);
+                overlay.fill(
+                    corner((x as f32, y as f32)),
+                    (camera.zoom, camera.zoom),
+                    [r, g, b, alpha],
+                );
+            }
+        }
         // A frame round what is picked, where it is, if on this level.
         let placed = inspect
             .zip(self.picked)
@@ -344,6 +368,13 @@ impl Ui {
         let mut items = vec![session.to_string(), format!("level {level}")];
         if self.follow {
             items.push("following".into());
+        }
+        if let Some(heat) = self
+            .heat
+            .zip(inspect)
+            .and_then(|(at, inspect)| inspect.heats.get(at))
+        {
+            items.push(format!("map: {}", heat.title));
         }
         items.extend(
             inspect
@@ -477,6 +508,16 @@ fn help(inspect: Option<&Inspect>) -> Vec<Line> {
             boards
                 .iter()
                 .map(|board| Line::text(format!("{}: {}", board.key, board.title))),
+        );
+    }
+    // The maps over the ground, a key each (D-420).
+    let heats = inspect.map_or(&[][..], |inspect| &inspect.heats[..]);
+    if !heats.is_empty() {
+        lines.push(Line::heading("Maps"));
+        lines.extend(
+            heats
+                .iter()
+                .map(|heat| Line::text(format!("{}: {}", heat.key, heat.title))),
         );
     }
     lines

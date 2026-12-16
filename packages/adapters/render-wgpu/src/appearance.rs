@@ -315,6 +315,10 @@ pub struct Inspect {
     /// Lists of the world, each opened by a key (D-146).
     #[serde(default)]
     pub boards: Vec<Board>,
+    /// Maps over the ground a key shows, each tile tinted by a value
+    /// (D-420).
+    #[serde(default)]
+    pub heats: Vec<Heat>,
     /// What the bar along the top counts (D-146).
     #[serde(default)]
     pub status: Vec<Stat>,
@@ -391,6 +395,28 @@ pub struct Board {
     /// How many lines at most; all if 0.
     #[serde(default)]
     pub last: usize,
+}
+
+/// A map over the ground (D-420): every entity with `component` tinted
+/// on its tile, by `field`, the most of it the deepest, or by being there
+/// if `field` is empty; its tile read from `place`'s `x`, `y` and `z`, or
+/// the component's own if `place` is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Heat {
+    /// Its title, said on the bar while it is shown.
+    pub title: String,
+    /// The key that shows it, and hides it again.
+    pub key: String,
+    /// The component of what it tints.
+    pub component: String,
+    /// The field it tints by; empty, by being there.
+    #[serde(default)]
+    pub field: String,
+    /// The component its tile is read from; empty, its own.
+    #[serde(default)]
+    pub place: String,
+    /// The tint, red, green and blue.
+    pub color: (u8, u8, u8),
 }
 
 /// How a board is ordered: by a component's field, highest first, or
