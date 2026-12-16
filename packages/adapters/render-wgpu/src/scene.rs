@@ -79,6 +79,9 @@ struct Rule {
     /// How many levels below its entity's own it draws on: none, or one,
     /// a rule's `below`, drawn where its entity reaches down (D-419).
     deeper: i32,
+    /// The component and field its looks differ by, and each of its tiles
+    /// in each look, by the tile, the first the tile itself (D-419).
+    variety: Option<(u32, usize, BTreeMap<u16, Vec<u16>>)>,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -452,6 +455,42 @@ impl Scene {
                     }
                     None => ([None; 4], None),
                 };
+                // Each of its tiles in each look (D-419): the names it draws
+                // with, each with each suffix, where the tileset has it.
+                let variety = match rule.variety.as_ref().filter(|_| appearance.dynamic) {
+                    Some(variety) => {
+                        let (component, field) =
+                            field_index(world, &variety.component, &variety.field)?;
+                        let mut names: Vec<&String> = rule.values.iter().collect();
+                        names.extend([&rule.on, &rule.off]);
+                        if let Some(facing) = &rule.facing {
+                            names.extend([
+                                &facing.north,
+                                &facing.east,
+                                &facing.west,
+                                &facing.south,
+                            ]);
+                        }
+                        let mut looks: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+                        for name in names.into_iter().filter(|name| !name.is_empty()) {
+                            let own = tile(tileset, name)?;
+                            looks.entry(own).or_insert_with(|| {
+                                variety
+                                    .suffixes
+                                    .iter()
+                                    .map(|suffix| {
+                                        tileset
+                                            .index(&format!("{name}{suffix}"))
+                                            .and_then(|at| u16::try_from(at).ok())
+                                            .unwrap_or(own)
+                                    })
+                                    .collect()
+                            });
+                        }
+                        Some((component, field, looks))
+                    }
+                    None => None,
+                };
                 let joins = rule
                     .joins
                     .iter()
@@ -517,6 +556,7 @@ impl Scene {
                     facing,
                     pose,
                     deeper: 0,
+                    variety,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -541,6 +581,7 @@ impl Scene {
                     joins: Vec::new(),
                     pieces: BTreeMap::new(),
                     deeper: 1,
+                    variety: None,
                     ..own.clone()
                 })
             })
@@ -823,6 +864,27 @@ impl Scene {
             None
         };
         way.unwrap_or(tile)
+    }
+
+    /// `tile` as `slot` looks, by `rule`'s variety, if it has one and a
+    /// look of the tile (D-419).
+    fn look(&self, world: &World, rule: usize, slot: u32, tile: u16) -> u16 {
+        let Some((component, field, looks)) = &self.rules[rule].variety else {
+            return tile;
+        };
+        let Some(tiles) = looks.get(&tile).filter(|tiles| !tiles.is_empty()) else {
+            return tile;
+        };
+        let value = world
+            .set(*component)
+            .and_then(|set| set.get(slot))
+            .and_then(|words| words.get(*field).copied())
+            .unwrap_or(0);
+        let at = usize::try_from(value)
+            .unwrap_or(0)
+            .checked_rem(tiles.len())
+            .unwrap_or(0);
+        tiles.get(at).copied().unwrap_or(tile)
     }
 
     fn tile_of(&self, world: &World, slot: u32, rule: usize) -> u16 {
@@ -1196,6 +1258,8 @@ impl Scene {
                                 own == tile && covered[other].as_ref().is_some_and(|set| set[cell])
                             })
                             .map_or(tile, |&(_, _, draws)| draws);
+                        // In its own look (D-419).
+                        let tile = self.look(world, rule, slot, tile);
                         frame.top[cell] = key(tile);
                         if let Some((size, middle_x, middle_y)) = self.rules[rule].fit {
                             // Fitted into a box, its middle where the box's is
@@ -1668,6 +1732,7 @@ mod tests {
             without: Vec::new(),
             over: Vec::new(),
             below: String::new(),
+            variety: None,
             facing: None,
         };
         let appearance = Appearance {
@@ -1784,6 +1849,7 @@ mod tests {
             without: Vec::new(),
             over: Vec::new(),
             below: String::new(),
+            variety: None,
             facing: None,
         };
         let appearance = Appearance {
@@ -1883,6 +1949,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2008,6 +2075,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2117,6 +2185,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2204,6 +2273,7 @@ mod tests {
             without: Vec::new(),
             over: Vec::new(),
             below: String::new(),
+            variety: None,
             facing: None,
         };
         let appearance = Appearance {
@@ -2314,6 +2384,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2520,6 +2591,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2630,6 +2702,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2739,6 +2812,7 @@ mod tests {
             without: Vec::new(),
             over: Vec::new(),
             below: String::new(),
+            variety: None,
             facing: None,
         };
         let appearance = Appearance {
@@ -2753,6 +2827,7 @@ mod tests {
                         draws: "segment-on".into(),
                     }],
                     below: String::new(),
+                    variety: None,
                     facing: Some(crate::appearance::Facing {
                         north: "segment-off".into(),
                         east: "wire-on".into(),
@@ -2845,6 +2920,7 @@ mod tests {
             without: Vec::new(),
             over: Vec::new(),
             below: String::new(),
+            variety: None,
             facing: Some(crate::appearance::Facing {
                 south: "wire-on".into(),
                 pose: "working".into(),
@@ -2944,6 +3020,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: Vec::new(),
@@ -2968,6 +3045,86 @@ mod tests {
         scene.show_level(1);
         scene.update(&world);
         assert_eq!(drawn(&scene), vec![false, true]);
+    }
+
+    #[test]
+    fn walkers_look_as_their_field_picks_where_the_tileset_has_the_look() {
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Name", &[("index", FieldKind::U32)]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, name) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Name").unwrap(),
+        );
+        // Names 0, 1 and 2, at (0, 0), (1, 0) and (2, 0) (D-419).
+        for index in 0..3_u32 {
+            world
+                .spawn(vec![(pos, vec![index, 0]), (name, vec![index])])
+                .unwrap();
+        }
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Name".into(),
+                field: String::new(),
+                off: String::new(),
+                on: "look".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+                pieces: false,
+                autotile: false,
+                joins: Vec::new(),
+                through: None,
+                follow: None,
+                only: None,
+                sign: false,
+                fit: None,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                facing: None,
+                below: String::new(),
+                // "look-v1" is in the tileset, "look-v2" is not.
+                variety: Some(crate::appearance::Variety {
+                    component: "Name".into(),
+                    field: "index".into(),
+                    suffixes: vec![String::new(), "-v1".into(), "-v2".into()],
+                }),
+            }],
+            terrain: Vec::new(),
+            floor: None,
+            fog: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 3, 1)),
+        };
+        // Two tiles of the gates' named as a look and one of its looks.
+        let tiles = parse_tileset(
+            &include_str!("../../../games/logic-gates/data/tilesets/gates.ron")
+                .replace("\"segment-off\"", "\"look\"")
+                .replace("\"segment-on\"", "\"look-v1\""),
+        )
+        .unwrap();
+        let named = |name: &str| tiles.index(name).unwrap();
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        scene.update(&world);
+        let drawn: Vec<u16> = scene.keys().iter().map(|&key| crate::index(key)).collect();
+        assert_eq!(drawn, vec![named("look"), named("look-v1"), named("look")]);
+        // A field the component lacks is an error.
+        let mut stray = appearance.clone();
+        if let Some(variety) = stray.tiles[0].variety.as_mut() {
+            variety.field = "nope".into();
+        }
+        assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 
     #[test]
@@ -3019,6 +3176,7 @@ mod tests {
                 over: Vec::new(),
                 facing: None,
                 below: "nand-off".into(),
+                variety: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3119,6 +3277,7 @@ mod tests {
                 without: Vec::new(),
                 over: Vec::new(),
                 below: String::new(),
+                variety: None,
                 facing: None,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],

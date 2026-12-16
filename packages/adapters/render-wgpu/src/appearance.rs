@@ -94,6 +94,25 @@ pub struct TileRule {
     /// Only in a dynamic appearance.
     #[serde(default)]
     pub below: String,
+    /// Looks its entities differ by (D-419): each drawn with its tiles'
+    /// names and one of these suffixes, picked by a field. Only in a
+    /// dynamic appearance.
+    #[serde(default)]
+    pub variety: Option<Variety>,
+}
+
+/// Looks a rule's entities differ by (D-419): the suffix of the field
+/// `field` of `component` by its value, round the list, put after each
+/// tile's name; a name with it that the tileset lacks is drawn as it is.
+/// The first suffix is mostly empty: the tile as named.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Variety {
+    /// The component with the field.
+    pub component: String,
+    /// The field whose value picks the suffix.
+    pub field: String,
+    /// The suffixes, in order.
+    pub suffixes: Vec<String>,
 }
 
 /// A tile drawn in place of a rule's where its entity lies on another

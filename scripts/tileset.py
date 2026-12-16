@@ -842,6 +842,11 @@ def art_tileset(folder, text, groups):
     for values in TILE_LISTS.findall(rules[:rules.index("terrain: [")] if "terrain: [" in rules else rules):
         named += re.findall(r'"([^"]*)"', values)
     named += [member for members in groups.values() for member in members]
+    # A rule's looks (D-419): each tile it names with each suffix its
+    # variety lists, where the art draws it.
+    for listed in re.findall(r'\bsuffixes:\s*\[([^\]]*)\]', rules):
+        suffixes = [suffix for suffix in re.findall(r'"([^"]*)"', listed) if suffix]
+        named += [name + suffix for name in list(named) for suffix in suffixes if name + suffix in drawn]
     starts = {re.sub(r"-\d+-\d+$", "", name) for name in families}
     tiles, known = [("empty", [[(0, 0, 0, 0)] * ART_SIZE for _ in range(ART_SIZE)])], {"empty"}
     for name in named:
