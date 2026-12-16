@@ -3118,9 +3118,11 @@ mod tests {
         assert_eq!(drawn, vec![named("look"), named("look-v1"), named("look")]);
         // A field the component lacks is an error.
         let mut stray = appearance.clone();
-        if let Some(variety) = stray.tiles[0].variety.as_mut() {
-            variety.field = "nope".into();
-        }
+        stray.tiles[0].variety = Some(crate::appearance::Variety {
+            component: "Name".into(),
+            field: "nope".into(),
+            suffixes: Vec::new(),
+        });
         assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 

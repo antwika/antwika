@@ -838,18 +838,7 @@ fn mind<'a>(
         // Whether something built takes `at`, a workshop's bay, a stair, a
         // wall or the like, not a mark of the plan's (D-419): nothing is to
         // lie there.
-        let built_on = |at: Spot| {
-            space
-                .taker(at)
-                .is_some_and(|taker| !matches!(taker.fixture, crate::space::Fixture::Mark(_)))
-        };
-        // Whether `item` lies on what is built, not being it: a wall, a
-        // door and a bed are things lying on the tile they take (D-419).
-        let on_built = |item: u32, at: Spot| {
-            space.taker(at).is_some_and(|taker| {
-                !matches!(taker.fixture, crate::space::Fixture::Mark(_)) && taker.slot != item
-            })
-        };
+        let built_on = |at: Spot| matches!(space.taker(at), Some(taker) if !matches!(taker.fixture, crate::space::Fixture::Mark(_)));
         let shop_number: BTreeMap<u32, u32> = all_shops
             .iter()
             .map(|&(number, store, _)| (store, number))
@@ -1923,7 +1912,6 @@ fn mind<'a>(
             .map(|&(_, _, at)| at)
             .collect();
         piles.sort_by_key(|&(x, y, z)| (std::cmp::Reverse(z), y, x));
-        let deepest_pile = piles.first().map(|&(_, _, z)| z);
         // What any recipe takes, and the first recipe of a built workshop
         // that takes each kind, of any it takes (D-137).
         let taken = || {
@@ -1974,15 +1962,7 @@ fn mind<'a>(
                     .iter()
                     .copied()
                     .filter(|&(item, at, kind)| {
-                        // On a stockpile above the deepest, moved down to it
-                        // (D-421).
-                        // with room for it there.
-                        let above = piles.contains(&at)
-                            && deepest_pile.is_some_and(|z| at.2 < z)
-                            && pile_for(kind).is_some_and(|to| to.2 > at.2);
-                        material(kind)
-                            && (!piles.contains(&at) || above)
-                            && reading.owner.get(item).is_none()
+                        material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
                     })
                     // Not the blocks carried to a site for it (D-320), nor
                     // the chain lying in the cell (D-331).
@@ -6399,17 +6379,9 @@ fn mind<'a>(
                                             // Not on what is built (D-419):
                                             // beside it.
                                             let here = (walker.x, walker.y, walker.z);
-                                            let lies = loose
-                                                .iter()
-                                                .find(|&&(load, ..)| load == chosen.aid)
-                                                .map_or(here, |&(_, at, _)| at);
-                                            if on_built(chosen.aid, lies) {
-                                                beside_built(lies).unwrap_or(here)
-                                            } else if built_on(here) {
-                                                beside_built(here).unwrap_or(here)
-                                            } else {
-                                                here
-                                            }
+                                            beside_built(here)
+                                                .filter(|_| built_on(here))
+                                                .unwrap_or(here)
                                         }),
                                     )
                                 },
