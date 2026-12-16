@@ -9552,6 +9552,53 @@ simulated.
 - **Why:** The owner asked that the planning be continuous, in small and
   even steps, its cost predictable, not done in large chunks.
 
+### D-413 A workshop's store: inputs and outputs, each its space
+
+- **Date:** 2026-12-16
+- **Decision:** A workshop's store holds things counted each as many as
+  its stack (a Container that counts by `items`, the shared `grasp`
+  putting in as many as fit, and no more, the parts put in a tick
+  counted too), in two spaces: what the workshop makes, even what it
+  works too, its outputs, at most `store_out` (10); and the rest, its
+  inputs, at most `store_in` (25), room for the largest batch a recipe
+  takes (18). The craft system keeps every store as the settings say.
+  - A workshop is worked while its outputs have room, its inputs full
+    or not; its outputs full, its work waits, and no dwarf is sent to
+    craft there. The fuller its store, the slower it works, at
+    `full_pace` hundredths (50) with both spaces full.
+  - What it makes is carried out: to another workshop that works it, or
+    a stockpile, food and drink as much as anything; with its outputs
+    full and nowhere for it, laid down beside it. What it makes and
+    works too, as the carpenter's planks and pegs, is carried out only
+    once its outputs are full, and may be carried in while they have
+    room, never to fill them: else it went back and forth.
+  - Inputs are carried in while its inputs have room, a load in part if
+    that is all there is room for; a hauler whose store filled on the
+    way takes its load to a stockpile, or sets it down where it is. A
+    load with nowhere to go is no load: before, the corner of the cave
+    was where it went, and its hauler stood there.
+  - Each thing in a store remembers since when it lies there (Kept, a
+    component of its own); what is left of a stack drawn from is a new
+    thing. An input lain unused `stale_after` ticks (3,600, four
+    minutes) is carried to a stockpile or another workshop that works
+    it, never laid beside the store, whence it would be carried back.
+  - The viewer's `workshops` says each store's inputs and outputs.
+  - In 36,000 ticks no store passed its spaces but by a thing at once;
+    the colony grew as before (216 to 319 tiles mined, two to four
+    rooms), its meals as before, its slowest tick 15 milliseconds.
+  - Scenes: the jeweller cuts two gems by 3,000 ticks, not three; the
+    manager scene's stone is 25, within its inputs, and with none told,
+    the last but one takes up managing and tells one to be a mason; the
+    mason's blocks stop at its outputs, seven by 2,400 ticks, and twenty
+    stored are carried out; the chests scene gives the carpenter logs in
+    its store and pegs in its pack, and asks whether it sets out to make
+    a chest while two lie for sale (no) or are owned (yes), the chests
+    in a store being outputs far past their space now.
+- **Why:** The owner wants storage to matter: far less room, an input
+  jam not to stop a workshop that has room for what it makes, products
+  carried on, inputs left unused not to fill a store, and a full
+  workshop slower than an emptier one.
+
 ## Open questions
 
 - **The license** (D-33).

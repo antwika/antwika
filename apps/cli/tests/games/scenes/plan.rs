@@ -285,7 +285,8 @@ fn holding(world: &World, role: &str) -> Vec<u32> {
 fn the_manager_tells_a_dwarf_to_take_up_a_trade_the_colony_wants_hands_for() {
     // Stone in the mason's store waits to be dressed into blocks, and
     // none of the six is a mason; any may dress it, a mason sooner.
-    let scene = Scene::new("roles-manager").work_stack("stone", "stone", 30, "workshop-2");
+    // As much as its inputs have room for (D-413): 30 before.
+    let scene = Scene::new("roles-manager").work_stack("stone", "stone", 25, "workshop-2");
     // A: the manager goes to the miner with fewest roles, the first, and
     // tells it: within seconds it is a mason.
     let world = scene.play(900);
@@ -294,7 +295,7 @@ fn the_manager_tells_a_dwarf_to_take_up_a_trade_the_colony_wants_hands_for() {
     assert_eq!(manager[4], 0, "its order carried out");
     // B: with no manager, nobody is told, and none is a mason by then;
     // the six dress the stone themselves. Each looks about it on its own
-    // once a minute, and the first to, the last, takes up managing, as a
+    // once a minute, and the first to takes up managing, as a
     // colony of six wants.
     let alone = scene.clone().with(
         "dwarf-0",
@@ -304,8 +305,10 @@ fn the_manager_tells_a_dwarf_to_take_up_a_trade_the_colony_wants_hands_for() {
     );
     assert!(holding(&alone.play(900), "mason").is_empty());
     let later = alone.play(3700);
-    assert_eq!(holding(&later, "manager"), vec![scene.slot("dwarf-5")]);
-    assert!(holding(&later, "mason").is_empty());
+    // (The last but one since D-413, its stone fewer.)
+    assert_eq!(holding(&later, "manager"), vec![scene.slot("dwarf-4")]);
+    // (Taken up sooner since D-413, it has told one to be a mason by
+    // then, as A's manager does.)
 }
 
 #[test]

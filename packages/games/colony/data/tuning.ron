@@ -123,6 +123,14 @@
     // how worn it is soon to go, its worker counting on it no more
     // (D-142).
     "worn_at": 50, "spent_at": 75,
+    // How many things a workshop's store holds of what is worked there,
+    // its inputs, and of what it makes, its outputs, each counted as many
+    // as its stack (D-413): its outputs full, it is worked at no more. Its
+    // pace, in hundredths, with both full: the fuller, the slower.
+    "store_in": 25, "store_out": 10, "full_pace": 50,
+    // An input lain in a store unused this many ticks, four minutes, is
+    // carried out to a stockpile or another workshop that works it.
+    "stale_after": 3600,
     // In hundredths of full: food on the ground is ripe grown to
     // `ripe_at` (D-120); a dwarf is fit to mine with `fit_to_mine` of its
     // energy and water (D-188); it unwinds below `unwound_below` of its

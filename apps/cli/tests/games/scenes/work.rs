@@ -228,7 +228,7 @@ fn a_dwarf_with_a_plain_pick_makes_steel_bars_into_a_steel_one() {
 }
 
 #[test]
-fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
+fn a_dwarf_dresses_stone_into_blocks_while_the_masons_outputs_have_room() {
     // A dwarf by the workshops mines rock, each tile of which leaves a
     // stone (D-193).
     let scene = Scene::new("work-mason");
@@ -249,26 +249,21 @@ fn a_dwarf_dresses_stone_into_blocks_while_the_masons_store_has_room() {
     // A: an empty store: it gathers stones and dresses them into blocks;
     // its plain pick wears through as it digs, and it digs on with its
     // hands, more slowly (D-142). Eighteen since needs run down at a third
-    // of the pace (D-401): 15 before.
-    assert_eq!(dressed(&scene, 2400), (18, 0));
-    // B: twenty blocks stored, as many as it keeps: it dresses no more,
-    // and the stones it digs are hauled into the store (D-128): 16 of
-    // them by now, since a need past hardship breaks a haul (D-204) and
-    // it drinks sooner, where before it hauled 15; 18 since its other hand
-    // lends its grip and it carries more at a time (D-314); 5 since the
-    // mushrooms it eats raw, all the food there is, lower its mood, and
-    // with it its drive to work (D-321); 8 since it minds them less the
-    // hungrier it is, and eats them sooner (D-327). With its needs at a third
-    // of the pace (D-401) it digs on longer between them, and hauls later:
-    // none by 2,400 ticks, so it is seen at 4,800.
-    let (stored, hauled) = dressed(
+    // of the pace (D-401): 15 before. Seven, and a stone in hand, since
+    // the blocks are its outputs, ten of them at most, and the fuller its
+    // store the slower it works (D-413).
+    assert_eq!(dressed(&scene, 2400), (7, 1));
+    // B: twenty blocks stored, past the ten its outputs hold (D-413): it
+    // is worked at no more, and they are carried out, till its outputs
+    // have room again. (Before, as many as it kept: it dressed no more,
+    // and the stones it dug were hauled in, D-128.)
+    let (stored, _) = dressed(
         &scene
             .clone()
             .work_stack("blocks", "stone-block", 20, "workshop-2"),
         4800,
     );
-    assert_eq!(stored, 20, "it dresses no more");
-    assert!(hauled > 0, "no stone hauled into the store");
+    assert!(stored < 10, "{stored} blocks: not carried out");
 }
 
 #[test]
@@ -491,8 +486,9 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // slowly once its pick wears through (D-142).
     // (One before workshops were walked through, D-292, which changed
     // where the dwarf stands and digs; two before needs ran down at a third
-    // of the pace, D-401.)
-    assert_eq!(cut(&scene), ((0, 0), 3));
+    // of the pace, D-401; three before a store's fullness slowed its work,
+    // D-413.)
+    assert_eq!(cut(&scene), ((0, 0), 2));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401).
     let forge = scene

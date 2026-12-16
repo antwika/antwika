@@ -203,11 +203,11 @@ use common_components::{
 use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
     Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible, Errand,
-    Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kin, Known, Lease, Leisure, Lode,
-    Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime, Physique,
-    Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks, Species,
-    Sprouts, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears, Workshop,
-    Worth, Youth,
+    Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease, Leisure,
+    Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime,
+    Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks,
+    Species, Sprouts, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Wear, Wears,
+    Workshop, Worth, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -392,6 +392,15 @@ impl Larder {
             .saturating_mul(self.scarcity)
             .saturating_add(self.price)
     }
+}
+
+/// How many things `inside` are, each as many as its stack, `count` of
+/// it, or one if it is no stack (D-413): what a workshop's store holds.
+pub(crate) fn items_in(inside: &[u32], count: impl Fn(u32) -> Option<u32>) -> u32 {
+    inside
+        .iter()
+        .map(|&item| count(item).unwrap_or(1))
+        .fold(0, u32::saturating_add)
 }
 
 /// How many things are in a list, as a count.

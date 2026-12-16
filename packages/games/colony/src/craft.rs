@@ -76,6 +76,7 @@ antwika_abi::reads! {
         attached: crate::Attached,
         stack: crate::Stack,
         container: crate::Container,
+        kept: crate::Kept,
         kind: crate::Kind,
         edible: crate::Edible,
         digs: crate::Digs,
@@ -112,6 +113,8 @@ antwika_abi::writes! {
     /// The components `craft` writes, and those it spawns with.
     pub struct CraftWrites {
         crafting: crate::Crafting,
+        container: crate::Container,
+        kept: crate::Kept,
     }
     spawns {
         stack: crate::Stack,
@@ -121,7 +124,6 @@ antwika_abi::writes! {
         energy: crate::Energy,
         grow: crate::Grow,
         workshop: crate::Workshop,
-        container: crate::Container,
         solid: crate::Solid,
         bed: crate::Bed,
         note: crate::Note,
@@ -455,6 +457,14 @@ impl CpuKernel for Craft {
             crate::tuning::tuned(kernel, "build_work")?,
         );
         let water_worth: u32 = crate::tuning::tuned(kernel, "water_worth")?;
+        // How many things a workshop's store holds of what is worked there
+        // and of what it makes, each as many as its stack; and in
+        // hundredths, its pace with both full (D-413).
+        let (store_in, store_out, full_pace): (u32, u32, u32) = (
+            crate::tuning::tuned(kernel, "store_in")?,
+            crate::tuning::tuned(kernel, "store_out")?,
+            crate::tuning::tuned(kernel, "full_pace")?,
+        );
         // A dwarf's pace at the trade of `role`, as its nature has it, at
         // `plain` (D-162).
         let gifted = |slot: u32, role: u32, plain: u32| {
@@ -533,6 +543,74 @@ impl CpuKernel for Craft {
             return Err(1);
         };
         let mut commands = Vec::new();
+        // Every workshop's store as the settings say (D-413): counted by
+        // items, its inputs and outputs together at most.
+        let held_as = Container {
+            capacity: store_in.saturating_add(store_out),
+            items: true,
+        };
+        commands.extend(
+            entries(workshops)
+                .filter(|&(slot, _)| {
+                    containers
+                        .get(slot)
+                        .is_some_and(|words| Container::read(words) != held_as)
+                })
+                .map(|(slot, _)| PluginCommand::Insert {
+                    entity: entity(generations, slot),
+                    write: CraftWrites::container,
+                    value: held_as.to_words(),
+                }),
+        );
+        // Each thing in a workshop's store, since when it lies there: a
+        // thing new there, from now (D-413).
+        commands.extend(entries(workshops).flat_map(|(store, _)| {
+            let here = entity(generations, store);
+            links
+                .inside(store)
+                .into_iter()
+                .filter(move |&item| {
+                    reading
+                        .kept
+                        .get(item)
+                        .is_none_or(|words| Kept::read(words).store != here)
+                })
+                .map(move |item| PluginCommand::Insert {
+                    entity: entity(generations, item),
+                    write: CraftWrites::kept,
+                    value: Kept {
+                        store: here,
+                        since: now,
+                    }
+                    .to_words(),
+                })
+                .collect::<Vec<_>>()
+        }));
+        // What a store holds of what its workshop makes, its outputs, and
+        // of the rest, its inputs (D-413).
+        let held = |store: u32| {
+            let number = workshops
+                .get(store)
+                .map(|words| Workshop::read(words).number);
+            let made = |kind: u32| {
+                number.is_some_and(|number| {
+                    entries(recipes)
+                        .map(|(_, words)| Recipe::read(words))
+                        .any(|recipe| recipe.at == number && recipe.makes == kind)
+                })
+            };
+            links
+                .inside(store)
+                .into_iter()
+                .filter_map(|item| stacks.get(item).map(Stack::read))
+                .fold((0_u32, 0_u32), |(inputs, outputs), stack| {
+                    if made(stack.kind) {
+                        (inputs, outputs.saturating_add(stack.count))
+                    } else {
+                        (inputs.saturating_add(stack.count), outputs)
+                    }
+                })
+        };
         // A thing of `kind`, `count` of them, put inside `into`; food
         // holding `energy`, and growing to its own.
         // What a thing of `kind` holds to drink: the water it was made of,
@@ -629,6 +707,7 @@ impl CpuKernel for Craft {
                         CraftWrites::container,
                         Container {
                             capacity: Holds::read(words).capacity,
+                            items: false,
                         }
                         .to_words(),
                     )
@@ -660,6 +739,7 @@ impl CpuKernel for Craft {
                 .and_then(|entity| reading.holds.get(entity))
                 .map(|words| Container {
                     capacity: Holds::read(words).capacity,
+                    items: false,
                 });
             PluginCommand::Spawn(
                 [
@@ -881,7 +961,11 @@ impl CpuKernel for Craft {
                             ),
                             (
                                 CraftWrites::container,
-                                Container { capacity: WELL_BOX }.to_words(),
+                                Container {
+                                    capacity: WELL_BOX,
+                                    items: false,
+                                }
+                                .to_words(),
                             ),
                             (CraftWrites::offer, offer(places::POOLS)),
                             (
@@ -947,10 +1031,7 @@ impl CpuKernel for Craft {
                                 CraftWrites::workshop,
                                 Workshop { number: mark.what }.to_words(),
                             ),
-                            (
-                                CraftWrites::container,
-                                Container { capacity: 100 }.to_words(),
-                            ),
+                            (CraftWrites::container, held_as.to_words()),
                         ]
                     };
                     let at = [
@@ -1049,13 +1130,36 @@ impl CpuKernel for Craft {
                 recipe.role,
                 tool_pace(&links, &catalogue, reading.tool, slot, recipe.at),
             );
+            let store = workshop_of(recipe.at, stands(slot));
+            // A workshop whose outputs are full is worked at no more till
+            // they have room again, its work waiting; and the fuller its
+            // store, the slower, at `full_pace` hundredths with all full
+            // (D-413).
+            let (inputs, outputs) = store.map_or((0, 0), held);
+            if outputs >= store_out {
+                craft.write(value);
+                continue;
+            }
+            let room = u64::from(store_in.saturating_add(store_out)).max(1);
+            let filled = u64::from(inputs.min(store_in).saturating_add(outputs)).min(room);
+            let slowed = u64::from(100_u32.saturating_sub(full_pace))
+                .saturating_mul(filled)
+                .checked_div(room)
+                .unwrap_or(0);
+            let pace = u32::try_from(
+                u64::from(pace)
+                    .saturating_mul(100_u64.saturating_sub(slowed))
+                    .checked_div(100)
+                    .unwrap_or(0),
+            )
+            .unwrap_or(pace)
+            .max(1);
             begin(&mut craft, now);
             craft.progress = craft.progress.saturating_add(pace);
             // The makings from its pack, or else the workshop's store (D-128);
             // a thing to mend, from what it carries (D-142).
             // Of a kind, as many stacks as make up the count, its packs'
             // first (D-145).
-            let store = workshop_of(recipe.at, stands(slot));
             let packs: Vec<u32> = links
                 .worn(slot)
                 .into_iter()
@@ -1469,8 +1573,16 @@ mod tests {
             ),
             column(
                 Container::WORDS as u32,
-                &[(20, &Container { capacity: 6 }.to_words())],
+                &[(
+                    20,
+                    &Container {
+                        capacity: 6,
+                        items: false,
+                    }
+                    .to_words(),
+                )],
             ),
+            column(Kept::WORDS as u32, &[]),
             set(Kind::WORDS, kinds),
             column(Edible::WORDS as u32, &[(35, &FOOD.to_words())]),
             column(Digs::WORDS as u32, &[]),
@@ -1559,17 +1671,21 @@ mod tests {
                     .collect(),
             ),
         ];
-        let mut writes = [column(
-            Crafting::WORDS as u32,
-            &[(
-                0,
-                &Crafting {
-                    progress,
-                    ..Crafting::default()
-                }
-                .to_words(),
-            )],
-        )];
+        let mut writes = [
+            column(
+                Crafting::WORDS as u32,
+                &[(
+                    0,
+                    &Crafting {
+                        progress,
+                        ..Crafting::default()
+                    }
+                    .to_words(),
+                )],
+            ),
+            column(Container::WORDS as u32, &[]),
+            column(Kept::WORDS as u32, &[]),
+        ];
         let commands = run_system(
             system.as_ref(),
             &reads,
@@ -1747,7 +1863,9 @@ mod tests {
             kind: ORE,
             count: 2,
         };
-        let (_, taken, made) = play_in(true, recipe(true), 0, ore, 0, 9);
+        // Its work nearly done: the ore in the store slows it a little
+        // (D-413).
+        let (_, taken, made) = play_in(true, recipe(true), PACE / 2, ore, 0, 9);
         assert_eq!(taken, vec![21]);
         assert_eq!(Attached::read(&made[0][1].1).to.slot, 20);
     }
@@ -1868,7 +1986,11 @@ mod tests {
             ..Scene::default()
         };
         let (_, _, made) = run(true, recipe(true), 0, 0, &scene);
-        let room = Container { capacity: 1000 }.to_words();
+        let room = Container {
+            capacity: 1000,
+            items: false,
+        }
+        .to_words();
         assert!(made[0].iter().any(|(_, part)| *part == room));
     }
 
@@ -1901,7 +2023,11 @@ mod tests {
             ..scene
         };
         let (_, _, made) = run(true, recipe(false), 0, 0, &chest);
-        let room = Container { capacity: 10 }.to_words();
+        let room = Container {
+            capacity: 10,
+            items: false,
+        }
+        .to_words();
         assert!(made[0].iter().any(|(_, part)| *part == room));
     }
 
