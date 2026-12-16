@@ -39,3 +39,78 @@ dwarf-walk-n 5 1
 dwarf-walk-e 6 1
 dwarf-sleep 7 1
 dwarf-walk-w 8 1
+
+# Four more looks of each pose (D-419): beard, tunic and helmet in other
+# ramps, picked by a dwarf's name; no pixels of their own.
+dwarf-walk-v1
+  from: dwarf-walk
+  swap: beard=straw tunic=red
+dwarf-mine-v1
+  from: dwarf-mine
+  swap: beard=straw tunic=red
+dwarf-drink-v1
+  from: dwarf-drink
+  swap: beard=straw tunic=red
+dwarf-eat-v1
+  from: dwarf-eat
+  swap: beard=straw tunic=red
+dwarf-chat-v1
+  from: dwarf-chat
+  swap: beard=straw tunic=red
+dwarf-sleep-v1
+  from: dwarf-sleep
+  swap: beard=straw tunic=red
+dwarf-walk-v2
+  from: dwarf-walk
+  swap: beard=coal tunic=green helm=bronze
+dwarf-mine-v2
+  from: dwarf-mine
+  swap: beard=coal tunic=green helm=bronze
+dwarf-drink-v2
+  from: dwarf-drink
+  swap: beard=coal tunic=green helm=bronze
+dwarf-eat-v2
+  from: dwarf-eat
+  swap: beard=coal tunic=green helm=bronze
+dwarf-chat-v2
+  from: dwarf-chat
+  swap: beard=coal tunic=green helm=bronze
+dwarf-sleep-v2
+  from: dwarf-sleep
+  swap: beard=coal tunic=green helm=bronze
+dwarf-walk-v3
+  from: dwarf-walk
+  swap: beard=linen tunic=wood
+dwarf-mine-v3
+  from: dwarf-mine
+  swap: beard=linen tunic=wood
+dwarf-drink-v3
+  from: dwarf-drink
+  swap: beard=linen tunic=wood
+dwarf-eat-v3
+  from: dwarf-eat
+  swap: beard=linen tunic=wood
+dwarf-chat-v3
+  from: dwarf-chat
+  swap: beard=linen tunic=wood
+dwarf-sleep-v3
+  from: dwarf-sleep
+  swap: beard=linen tunic=wood
+dwarf-walk-v4
+  from: dwarf-walk
+  swap: beard=rust tunic=amethyst helm=copper
+dwarf-mine-v4
+  from: dwarf-mine
+  swap: beard=rust tunic=amethyst helm=copper
+dwarf-drink-v4
+  from: dwarf-drink
+  swap: beard=rust tunic=amethyst helm=copper
+dwarf-eat-v4
+  from: dwarf-eat
+  swap: beard=rust tunic=amethyst helm=copper
+dwarf-chat-v4
+  from: dwarf-chat
+  swap: beard=rust tunic=amethyst helm=copper
+dwarf-sleep-v4
+  from: dwarf-sleep
+  swap: beard=rust tunic=amethyst helm=copper
