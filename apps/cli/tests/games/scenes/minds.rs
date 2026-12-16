@@ -75,6 +75,29 @@ fn noted(world: &World, who: u32, what: u32, other: u32) -> bool {
 }
 
 #[test]
+fn a_dwarf_rested_in_bed_wakes_once_not_by_turns() {
+    // D-424: a slothful dwarf beside a bed goes to sleep; once rested it
+    // wakes, and does not fall asleep and wake again tick by tick.
+    let scene = Scene::new("minds-bed").with("dwarf-0", "Temper", "sloth", "Int(1400)");
+    let dwarf = scene.slot("dwarf-0");
+    let was = std::cell::Cell::new(None);
+    let turns = std::cell::Cell::new(0);
+    scene.play_until(3000, |world| {
+        let asleep = value(world, "Rest", dwarf).is_some_and(|rest| rest[2] == 1);
+        if was.get().is_some_and(|was| was != asleep) {
+            turns.set(turns.get() + 1);
+        }
+        was.set(Some(asleep));
+        false
+    });
+    let turns = turns.get();
+    assert!(
+        (1..=4).contains(&turns),
+        "{turns} turns between asleep and awake"
+    );
+}
+
+#[test]
 fn a_lazy_dwarf_goes_to_bed_sooner() {
     // A dwarf two fifths tired, a bed beside it.
     let scene = Scene::new("minds-bed");

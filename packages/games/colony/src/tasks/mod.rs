@@ -5980,20 +5980,67 @@ fn mind<'a>(
                     // And a part a workshop's site waits on (D-414).
                     || awaited(kind)
             };
+            // Or one another hauls now (D-424): it waits still, and this
+            // dwarf takes no other load meanwhile, as before another took
+            // it (D-286).
             let asked_waits = here_loads
                 .iter()
                 .chain(&there_loads)
-                .any(|&(item, _, kind)| asked(item, kind));
+                .any(|&(item, _, kind)| asked(item, kind))
+                || loads.iter().chain(&store_loads).any(|&(item, _, kind)| {
+                    asked(item, kind)
+                        && haulers
+                            .iter()
+                            .any(|&(other, held)| other != slot && held == item)
+                });
+            // Its own load it keeps weighing, asked for or not (D-424):
+            // else, as another's haul of a load asked for began and ended,
+            // its own came and went from its choices, and it turned from
+            // hauling to talking and back every few ticks.
+            let own_load = |item: u32| dwarf.task == HAUL && errand.item.slot == item;
             let keep = |loads: Vec<(u32, Spot, u32)>| -> Vec<(u32, Spot, u32)> {
                 loads
                     .into_iter()
-                    .filter(|&(item, _, kind)| !asked_waits || asked(item, kind))
+                    .filter(|&(item, _, kind)| !asked_waits || asked(item, kind) || own_load(item))
                     .collect()
             };
-            let here_loads = choice::first_few(keep(here_loads), loads_weighed, load_rank);
-            let there_loads = choice::first_few(keep(there_loads), loads_weighed, load_rank);
+            // The first few, and its own load whatever its rank (D-424):
+            // ranked by how far off, it fell out of the few as the dwarf
+            // walked, and back in.
+            let with_own = |few: Vec<(u32, Spot, u32)>, all: &[(u32, Spot, u32)]| {
+                let mut few = few;
+                if let Some(&own) = all.iter().find(|&&(item, ..)| {
+                    own_load(item) && !few.iter().any(|&(other, ..)| other == item)
+                }) {
+                    few.push(own);
+                }
+                few
+            };
+            let (here_kept, there_kept) = (keep(here_loads), keep(there_loads));
+            let here_loads = with_own(
+                choice::first_few(here_kept.clone(), loads_weighed, load_rank),
+                &here_kept,
+            );
+            let there_loads = with_own(
+                choice::first_few(there_kept.clone(), loads_weighed, load_rank),
+                &there_kept,
+            );
+            // A load is free to it if it is its own, or the first to its
+            // tile and no hauler before it has it (D-424): before, six
+            // dwarves chose one load at once, none found its tile free, the
+            // tile claimed by more than one, all turned from it, and chose
+            // it again, by turns.
+            let load_free = |item: u32, at: (i32, i32)| {
+                own_load(item)
+                    || (claims_across
+                        .get(&at)
+                        .is_none_or(|&(first, _)| first >= slot)
+                        && !haulers
+                            .iter()
+                            .any(|&(other, held)| held == item && other < slot))
+            };
             weighed.extend(here_loads.into_iter().map(|(item, (x, y, _), _)| {
-                let free = [(place_sensors::FREE, so(open_to_me((x, y))))];
+                let free = [(place_sensors::FREE, so(load_free(item, (x, y))))];
                 place(places::LOADS, (x, y), false, item, &free)
             }));
             weighed.extend(there_loads.into_iter().map(|(item, (x, y, z), _)| {
@@ -7290,6 +7337,7 @@ fn mind<'a>(
                     .map_or(0, |kind| catalogue.each(kind))
                     .saturating_mul(u64::from(count))
             });
+
             let stool_to_set = match opening.filter(|_| arrived) {
                 Some(Opening::Stool(stool)) => Some(stool),
                 _ => None,
