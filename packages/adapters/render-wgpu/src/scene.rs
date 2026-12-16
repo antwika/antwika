@@ -168,6 +168,11 @@ pub struct Sprite {
     /// How large, of a tile: one, or less for a tile fitted into a box
     /// (D-375).
     pub scale: f32,
+    /// How far it is drawn from where what it is drawn for stands, in
+    /// tiles: a bubble over its speaker, a thing fitted in the bubble, a
+    /// piece of a larger picture. It steps as that does, in time with it
+    /// (D-419).
+    pub offset: (f32, f32),
 }
 
 impl Sprite {
@@ -194,6 +199,7 @@ impl Sprite {
             return 0.0;
         }
         let (x, y) = self.at(blend);
+        let (x, y) = (x - self.offset.0, y - self.offset.1);
         // Along its way, a tile a tile crossed: on a diagonal, a row and a
         // column at once.
         let along = if dx * dy < 0.0 { x - y } else { x + y };
@@ -755,19 +761,22 @@ impl Scene {
     /// The tile `rule` draws for `tile` at `slot` walking from `from` to
     /// `to` (D-243): its tile for the way it walks most, north, east,
     /// west or south; still, its own, unless the rule's pose is not yet
-    /// set: then it is drawn walking south, as it shows what it does only
-    /// where it does it (D-416).
+    /// set, or it is still `sliding` between tiles: then it is drawn
+    /// walking south, as it shows what it does only where it does it,
+    /// once it is drawn there (D-416, D-419).
     fn facing(
         &self,
         world: &World,
         (rule, slot): (usize, u32),
         tile: u16,
         (from, to): ((f32, f32), (f32, f32)),
+        sliding: bool,
     ) -> u16 {
         let rule = &self.rules[rule];
         let [north, east, west, south] = rule.facing;
         let (across, down) = (to.0 - from.0, to.1 - from.1);
         let arrived = rule.pose.is_none_or(|at| {
+            !sliding &&
             world
                 .set(rule.component)
                 .and_then(|set| set.get(slot))
@@ -1118,7 +1127,7 @@ impl Scene {
                 })
                 .map_or(to, |from| (from.0, from.1 - raise));
             let moving = from != to || dx != 0 || dy != 0 || self.rules[rule].follow.is_some();
-            let tile = self.facing(world, (rule, slot), tile, (from, to));
+            let tile = self.facing(world, (rule, slot), tile, (from, to), dx != 0 || dy != 0);
             let (w, h) = self.rules[rule].size;
             // A picture in pieces from its corner, up and left of its tile
             // (D-292).
@@ -1166,6 +1175,7 @@ impl Scene {
                                 from: (from.0 + shift.0, from.1 + shift.1),
                                 to: (to.0 + shift.0, to.1 + shift.1),
                                 scale,
+                                offset: (shift.0, shift.1 - raise),
                             });
                         } else if moving {
                             let (across, down) = ((x - left) as f32, (y - top) as f32);
@@ -1174,6 +1184,7 @@ impl Scene {
                                 from: (from.0 + across, from.1 + down),
                                 to: (to.0 + across, to.1 + down),
                                 scale: 1.0,
+                                offset: (across, down - raise),
                             });
                         } else {
                             frame.layers[layer][cell] = key(tile);
@@ -1360,6 +1371,7 @@ impl Scene {
                 from,
                 to,
                 scale: 1.0,
+                offset: (0.0, 0.0),
             }
             .at(blend),
         )
@@ -2493,6 +2505,28 @@ mod tests {
     }
 
     #[test]
+    fn what_is_drawn_over_a_walker_steps_in_time_with_it() {
+        // A walker crossing a tile, and its bubble, raised by most of a
+        // tile and shifted a little: both rise and fall together (D-419).
+        let walker = Sprite {
+            tile: 0,
+            from: (1.0, 2.0),
+            to: (1.5, 2.0),
+            scale: 1.0,
+            offset: (0.0, 0.0),
+        };
+        let bubble = Sprite {
+            from: (1.3, 1.2),
+            to: (1.8, 1.2),
+            offset: (0.3, -0.8),
+            ..walker
+        };
+        for blend in [0.1, 0.3, 0.6, 0.9] {
+            assert!((walker.bob(blend) - bubble.bob(blend)).abs() < 1e-5, "{blend}");
+        }
+    }
+
+    #[test]
     fn things_between_tiles_or_moving_are_sprites_drawn_between() {
         let mut world = World::new(
             vec![
@@ -2563,6 +2597,7 @@ mod tests {
             from,
             to,
             scale: 1.0,
+            offset: (0.0, 0.0),
         };
         assert_eq!(scene.sprites(), &[vec![sprite((1.5, 0.0), (1.5, 0.0))]]);
         // D-404: standing, it does not step; walking, it rises at the
