@@ -297,6 +297,62 @@ fn a_miserable_dwarf_shoves_another_and_is_thought_the_worse_of() {
 }
 
 #[test]
+fn a_glum_dwarf_argues_with_one_it_dislikes_and_they_cool_to_each_other() {
+    // D-423: two dwarves side by side, the second glum, thinking ill of
+    // the first.
+    let scene = Scene::new("minds-pair").minds_regard("dwarf-1", "dwarf-0", -50);
+    let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let argued = |scene: &Scene| {
+        let world = scene.play(150);
+        (
+            noted(&world, second, 17, first),
+            warmth(&world, first, second).is_some_and(|warmth| warmth < 0),
+        )
+    };
+    // A: even, no argument.
+    assert_eq!(argued(&scene), (false, false));
+    // B: glum, it argues, and the first comes to think ill of it too.
+    assert_eq!(
+        argued(&scene.clone().minds_mood("dwarf-1", -300)),
+        (true, true)
+    );
+}
+
+#[test]
+fn a_miserable_dwarf_caring_little_strikes_whom_it_shoves_and_breaks_things() {
+    // D-423: the second miserable; caring little (100), its shove is a
+    // blow that harms the first; caring (700), only a shove.
+    let scene = Scene::new("minds-pair").minds_mood("dwarf-1", -900);
+    let health = |scene: &Scene| {
+        let world = scene.play(150);
+        values(&world, "Health")
+            .iter()
+            .map(|(_, health)| u64::from(health[0]))
+            .sum::<u64>()
+    };
+    let caring = health(&scene.clone().with("dwarf-1", "Temper", "care", "Int(700)"));
+    let callous = health(&scene.clone().with("dwarf-1", "Temper", "care", "Int(100)"));
+    assert!(callous < caring, "{callous} < {caring}");
+    // Alone, miserable and caring little, it breaks a block lying by it;
+    // caring, it leaves it be.
+    let block = format!(
+        r#"(id: "block", at: (17, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-block")
+    );
+    let alone = Scene::new("minds-one")
+        .minds_mood("dwarf-0", -900)
+        .work_add(&block);
+    let broke = |scene: &Scene| {
+        let world = scene.play(150);
+        values(&world, "Note").iter().any(|(_, note)| note[2] == 16)
+    };
+    assert!(broke(
+        &alone.clone().with("dwarf-0", "Temper", "care", "Int(100)")
+    ));
+    assert!(!broke(&alone.with("dwarf-0", "Temper", "care", "Int(700)")));
+}
+
+#[test]
 fn a_dwarf_that_cannot_find_its_pick_searches_where_it_last_held_it() {
     // A dwarf, its pick no longer in its hand, the stall out of its sight.
     let scene = Scene::new("minds-pick");

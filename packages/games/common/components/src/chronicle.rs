@@ -36,6 +36,10 @@ pub const BUILT: u32 = 14;
 /// Slipped on a wet step and fell, hurting the part it landed on, a
 /// limb or a hand, `other`, by `amount` (D-217).
 pub const SLIPPED: u32 = 15;
+/// Broke a thing lying by it, of the kind `amount`, miserable (D-423).
+pub const BROKE: u32 = 16;
+/// Argued with `other`, glum (D-423).
+pub const ARGUED: u32 = 17;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

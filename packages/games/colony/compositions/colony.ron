@@ -77,6 +77,12 @@
             // as many as it minds, by its care; a thing on a stockpile
             // weighs one in `piled_share` (D-422).
             "clutter": -1, "clutter_seen": 6, "piled_share": 3,
+            // A glum dwarf now and then argues with one beside it it
+            // dislikes: what it sinks it, and cools each to the other; a
+            // miserable one caring less than `callous` strikes the one it
+            // shoves, harming it by `blow`, and with none beside it breaks
+            // a thing lying by it (D-423).
+            "argued": -40, "argue_cold": -150, "blow": 8, "callous": 300,
         }),
         // How vividly each dwarf holds each memory: food the more the hungrier
         // it is, and what it saw by what it felt seeing it. Its own tool it
