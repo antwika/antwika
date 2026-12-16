@@ -2462,6 +2462,46 @@ impl CpuKernel for Planner {
                 .map(|(_, words)| Recipe::read(words))
                 .filter(|recipe| !recipe.mends)
                 .collect();
+            // Only a workshop whose parts the colony can come by (D-414):
+            // each what there is of now, or what a workshop built makes of
+            // what it can come by, three steps deep. So the first are the
+            // rough benches, of what the cave gives, and each later one
+            // waits on those that make its parts. Before, a kiln was sited
+            // for clay none had dug, and waited for ever, its work held in
+            // the plan's budget, and no room was drawn.
+            let mut obtainable: BTreeSet<u32> = entries(reading.stack)
+                .map(|(_, words)| Stack::read(words).kind)
+                .collect();
+            for _ in 0..3 {
+                let more: Vec<u32> = recipes
+                    .iter()
+                    .filter(|recipe| {
+                        workshops.contains_key(&recipe.at)
+                            && !obtainable.contains(&recipe.makes)
+                            && crate::craft::makings(recipe)
+                                .iter()
+                                .all(|(kind, _)| obtainable.contains(kind))
+                    })
+                    .map(|recipe| recipe.makes)
+                    .collect();
+                if more.is_empty() {
+                    break;
+                }
+                obtainable.extend(more);
+            }
+            let can_come_by = |kind: u32| obtainable.contains(&kind);
+            let missing: Vec<(u32, u32)> = missing
+                .into_iter()
+                .filter(|&(number, _)| {
+                    let site = Mark {
+                        kind: SITE_MARK,
+                        what: number,
+                    };
+                    crate::parts_for(&site, &prints)
+                        .iter()
+                        .all(|&(kind, _)| can_come_by(kind))
+                })
+                .collect();
             // The roles each living dwarf holds.
             let held: Vec<u32> = living
                 .iter()

@@ -457,6 +457,8 @@ impl CpuKernel for Craft {
             crate::tuning::tuned(kernel, "build_work")?,
         );
         let water_worth: u32 = crate::tuning::tuned(kernel, "water_worth")?;
+        // How near a site its parts lie for its builder (D-320, D-414).
+        let site_reach: u32 = crate::tuning::tuned(kernel, "site_reach")?;
         // How many things a workshop's store holds of what is worked there
         // and of what it makes, each as many as its stack; and in
         // hundredths, its pace with both full (D-413).
@@ -543,6 +545,46 @@ impl CpuKernel for Craft {
             return Err(1);
         };
         let mut commands = Vec::new();
+        // The parts workshops' sites lack, lying beside them (D-414): one
+        // made goes into its workshop's store, for the haulers to carry
+        // there, not into its maker's pack.
+        let lying: Vec<(u32, u32, Spot)> = stacks
+            .slots
+            .iter()
+            .copied()
+            .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+            .filter_map(|thing| {
+                let tile = Tile::read(reading.tile.get(thing)?);
+                let stack = Stack::read(stacks.get(thing)?);
+                Some((stack.kind, stack.count, (tile.x, tile.y, tile.z)))
+            })
+            .collect();
+        let site_prints = blueprints(reading.blueprint);
+        let site_awaits: BTreeSet<u32> = entries(reading.mark)
+            .filter_map(|(slot, words)| {
+                let mark = Mark::read(words);
+                let tile = Tile::read(reading.tile.get(slot)?);
+                (mark.kind == SITE_MARK).then_some((mark, (tile.x, tile.y, tile.z)))
+            })
+            .flat_map(|(mark, (x, y, z))| {
+                let lying = &lying;
+                parts_for(&mark, &site_prints)
+                    .into_iter()
+                    .filter(move |&(kind, count)| {
+                        lying
+                            .iter()
+                            .filter(|&&(of, _, (lx, ly, lz))| {
+                                of == kind
+                                    && lz == z
+                                    && lx.abs_diff(x).max(ly.abs_diff(y)) <= site_reach
+                            })
+                            .map(|&(_, count, _)| count)
+                            .fold(0, u32::saturating_add)
+                            < count
+                    })
+                    .map(|(kind, _)| kind)
+            })
+            .collect();
         // Every workshop's store as the settings say (D-413): counted by
         // items, its inputs and outputs together at most.
         let held_as = Container {
@@ -596,7 +638,12 @@ impl CpuKernel for Craft {
                 number.is_some_and(|number| {
                     entries(recipes)
                         .map(|(_, words)| Recipe::read(words))
-                        .any(|recipe| recipe.at == number && recipe.makes == kind)
+                        .any(|recipe| {
+                            recipe.at == number
+                                && recipe.makes == kind
+                                && !recipe.apart
+                                && !recipe.mends
+                        })
                 })
             };
             links
@@ -839,6 +886,19 @@ impl CpuKernel for Craft {
                             .map_or(0, |print| print.blocks);
                         commands
                             .extend((blocks > 0).then(|| set_down(STONE_BLOCK, blocks, (x, y, z))));
+                        // And its parts, given back (D-414): a kind that
+                        // does not stack, each a thing of its own.
+                        let site = Mark {
+                            kind: SITE_MARK,
+                            what: mark.what,
+                        };
+                        for (kind, count) in parts_for(&site, &prints) {
+                            if catalogue.stacks(kind) {
+                                commands.push(set_down(kind, count, (x, y, z)));
+                            } else {
+                                commands.extend((0..count).map(|_| set_down(kind, 1, (x, y, z))));
+                            }
+                        }
                     }
                     craft.write(value);
                     continue;
@@ -924,17 +984,55 @@ impl CpuKernel for Craft {
                 let clear = clear && bare && !standing && fits;
                 let bed = mark.kind == BED_MARK;
                 let takes = blocks_for(&mark, &prints);
-                let blocks = supply(&links, stacks, containers, slot, STONE_BLOCK, takes);
-                if let Some((pack, thing, held)) =
-                    blocks.filter(|_| clear && craft.progress >= build_work.saturating_mul(PACE))
-                {
+                // None at all, for a bench built rough of what the cave
+                // gives (D-414).
+                let blocks = if takes == 0 {
+                    Some(None)
+                } else {
+                    supply(&links, stacks, containers, slot, STONE_BLOCK, takes).map(Some)
+                };
+                // A workshop's parts, lying beside its site, as many as its
+                // blueprint says, or it waits (D-414): each stack taken, what
+                // is left of the last set down where it lay.
+                let beside: Vec<(u32, u32, u32, Spot)> = stacks
+                    .slots
+                    .iter()
+                    .copied()
+                    .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                    .filter_map(|thing| {
+                        let tile = Tile::read(reading.tile.get(thing)?);
+                        let stack = Stack::read(stacks.get(thing)?);
+                        (tile.z == z && tile.x.abs_diff(x).max(tile.y.abs_diff(y)) <= site_reach)
+                            .then_some((thing, stack.kind, stack.count, (tile.x, tile.y, tile.z)))
+                    })
+                    .collect();
+                let mut used_parts: Vec<PluginCommand> = Vec::new();
+                let parts_lie = parts_for(&mark, &prints).into_iter().all(|(kind, count)| {
+                    let mut wanted = count;
+                    for &(thing, _, held, at) in beside.iter().filter(|&&(_, of, ..)| of == kind) {
+                        if wanted == 0 {
+                            break;
+                        }
+                        used_parts.push(PluginCommand::Despawn(entity(generations, thing)));
+                        let left = held.saturating_sub(wanted);
+                        wanted = wanted.saturating_sub(held);
+                        used_parts.extend((left > 0).then(|| set_down(kind, left, at)));
+                    }
+                    wanted == 0
+                });
+                if let Some(found) = blocks.filter(|_| {
+                    clear && parts_lie && craft.progress >= build_work.saturating_mul(PACE)
+                }) {
+                    commands.append(&mut used_parts);
                     finish(&mut craft, roles::MASON, now);
                     if let Some(fixture) = fixture {
                         space.claim(fixture, (x, y, z), slot, Some(dwarf.aid.slot));
                     }
-                    commands.push(PluginCommand::Despawn(entity(generations, thing)));
-                    let left = held.saturating_sub(takes);
-                    commands.extend((left > 0).then(|| made(STONE_BLOCK, left, pack, 0, 0)));
+                    if let Some((pack, thing, held)) = found {
+                        commands.push(PluginCommand::Despawn(entity(generations, thing)));
+                        let left = held.saturating_sub(takes);
+                        commands.extend((left > 0).then(|| made(STONE_BLOCK, left, pack, 0, 0)));
+                    }
                     // A bed, a well, a door, or a workshop with its store.
                     let what = if bed {
                         vec![
@@ -1247,7 +1345,7 @@ impl CpuKernel for Craft {
                     let coffer = reading.coffer.slots.first().copied();
                     let into = if recipe.makes == COIN {
                         coffer.or(store)
-                    } else if recipe.keeps {
+                    } else if recipe.keeps && !site_awaits.contains(&recipe.makes) {
                         pack_with_room.or(store)
                     } else {
                         store

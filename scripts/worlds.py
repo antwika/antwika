@@ -480,6 +480,10 @@ assert len(KIND) == len(KINDS), "each kind named once"
 # their entities stay where they were, and the rest come last, so that
 # they move no other entity.
 FIRST_KINDS, FIRST_RECIPES, FIRST_WORKSHOPS = 20, 8, 7
+# The stone blocks the first workshops took, before they took parts
+# (D-414): the forge, the anvil, the mason's bench, the hearth, the still,
+# the jeweller's bench and the drafting table.
+FIRST_BLOCKS = [4, 3, 3, 3, 3, 3, 3]
 # The kinds the colony was first made with, before its belts (D-151):
 # written first; the rest, the belt too, after all else.
 OLDEST_KINDS = 19
@@ -1494,10 +1498,26 @@ def colony(scene=None, crowd=None):
     first = bool(scene) and scene.get("catalogue") != "all"
     marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
-        if workshop.get("blocks"):
+        if first:
+            # A scene with the first catalogue keeps the first blueprints,
+            # of stone blocks alone, as its test expects (D-414): most
+            # parts are of kinds it has not.
             entities.append(
                 f'(id: "blueprint-{workshop["name"]}", components: {{"Blueprint": {{"mark": Int({marks["site"]}), '
-                f'"number": Int({number}), "blocks": Int({workshop["blocks"]})}}}})'
+                f'"number": Int({number}), "blocks": Int({FIRST_BLOCKS[number]})}}}})'
+            )
+            continue
+        if workshop.get("blocks") or workshop.get("parts"):
+            # Its parts, up to three kinds (D-414).
+            parts = workshop.get("parts", [])
+            assert len(parts) <= 3, workshop["name"]
+            fields = "".join(
+                f', "{field}": Int({KIND[kind]}), "{field}_count": Int({count})'
+                for field, (kind, count) in zip(("part", "part2", "part3"), parts)
+            )
+            entities.append(
+                f'(id: "blueprint-{workshop["name"]}", components: {{"Blueprint": {{"mark": Int({marks["site"]}), '
+                f'"number": Int({number}), "blocks": Int({workshop.get("blocks", 0)}){fields}}}}})'
             )
     # Beds and wells, as `content/builds.ron` says (D-157).
     for build in content("builds"):
@@ -1637,7 +1657,7 @@ def appearance():
     assert count == 3
     # Each workshop's tile: of those the colony starts with or builds,
     # not felling, which is none (D-153).
-    drawn = [w for number, w in enumerate(WORKSHOPS) if number < FIRST_WORKSHOPS or w.get("blocks")]
+    drawn = [w for number, w in enumerate(WORKSHOPS) if number < FIRST_WORKSHOPS or w.get("blocks") or w.get("parts")]
     tiles = ", ".join(f'"{workshop["name"]}"' for workshop in drawn)
     text, count = re.subn(r'(\(component: "Workshop", field: "number", values: \[)[^\]]*(\])', rf"\g<1>{tiles}\g<2>", text)
     assert count == 1

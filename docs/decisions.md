@@ -9599,6 +9599,49 @@ simulated.
   carried on, inputs left unused not to fill a store, and a full
   workshop slower than an emptier one.
 
+### D-414 A workshop is built of its parts
+
+- **Date:** 2026-12-16
+- **Decision:** Each workshop's blueprint names, besides the stone blocks
+  its builder fetches, up to three kinds of parts and how many
+  (`workshops.ron`, a Blueprint's `part`, `part2`, `part3`): a brewery
+  two barrels, a kitchen a copper pot, the anvil four iron bars, the
+  smelter four clay. The first three are built rough of what the cave
+  gives (the drafting table two logs, the mason's bench three stone, the
+  carpenter's bench two logs and two stone); each later one of what those
+  before it make, in five tiers, checked to reach every workshop with no
+  part made only where it is needed.
+  - The plan sites a workshop only once the colony can come by its
+    parts: each there is of now, or made at a workshop built of what it
+    can come by, three steps deep. Before that, a kiln was sited for
+    clay none had dug and waited for ever, its work held in the plan's
+    budget, and no room was drawn.
+  - A part a site lacks, lying beside it, is wanted as a thing asked
+    for aloud is, while the sites lack more of it than lies in stores
+    or about, so that it is made; one made goes into its workshop's
+    store, not its maker's pack, though its recipe keeps; and the things
+    of that kind in stores, lying about or on a stockpile are loads,
+    carried to a tile beside the first site that lacks it, as blocks for
+    a site below are (D-320). Parts lying beside a site are no loads.
+  - A site is built at once its parts lie beside it, its builder using
+    them up; none is chosen to build at before. A workshop taken apart
+    gives its parts back where it stood.
+  - A scene with the first catalogue keeps the first blueprints, of
+    blocks alone: most parts are of kinds it has not.
+  - D-413 put right: what taking a thing apart or mending it gives is
+    no workshop's output: the mason's stone, which a stool broken up
+    gives back, was, and its store filled past its space. And a put
+    into a store with no room for it sets the thing down beside it:
+    before, one more at a time went in.
+  - The viewer's `marks LEVEL` says of a workshop's site which it is,
+    its parts, and what lies beside it.
+  - In 36,000 ticks, with the colony's first five workshops still given:
+    nine workshops (sixteen before, every one of blocks alone), six
+    rooms, sixteen levels deep, its slowest tick under 16 milliseconds.
+- **Why:** The owner wants a workshop built of what its work needs, an
+  anvil of iron, a brewery of barrels, and the colony to climb to its
+  workshops step by step.
+
 ## Open questions
 
 - **The license** (D-33).

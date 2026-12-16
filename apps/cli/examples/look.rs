@@ -1051,7 +1051,8 @@ fn workshops(look: &Look) -> String {
             let made: Vec<u32> = look
                 .column("Recipe")
                 .iter()
-                .filter(|(_, recipe)| recipe[1] == w[0])
+                // Not what taking apart or mending gives.
+                .filter(|(_, recipe)| recipe[1] == w[0] && recipe[14] == 0 && recipe[19] == 0)
                 .map(|(_, recipe)| recipe[8])
                 .collect();
             let (inputs, outputs) = look
@@ -1909,6 +1910,39 @@ fn marks(look: &Look, args: &[&str]) -> String {
                     name(m[0]),
                     m[1]
                 ));
+                // A workshop's site: which, its parts, and what lies
+                // beside it (D-414).
+                if m[0] == 2 {
+                    let print = look
+                        .column("Blueprint")
+                        .into_iter()
+                        .find(|(_, b)| b[0] == 2 && b[1] == m[1]);
+                    if let Some((_, b)) = print {
+                        let parts: Vec<String> = [(b[5], b[6]), (b[7], b[8]), (b[9], b[10])]
+                            .iter()
+                            .filter(|&&(_, n)| n > 0)
+                            .map(|&(k, n)| format!("{n} {}", Words::of(&look.words.kinds, k)))
+                            .collect();
+                        out.push_str(&format!(
+                            "    {}: {} blocks, parts {}\n",
+                            Words::of(&look.words.workshops, m[1]),
+                            b[2],
+                            parts.join(", ")
+                        ));
+                    }
+                    let beside: Vec<String> = look
+                        .column("Stack")
+                        .iter()
+                        .filter(|(thing, _)| look.link(*thing).1 == LOOSE)
+                        .filter(|(thing, _)| {
+                            look.tile(*thing).is_some_and(|(tx, ty, tz)| {
+                                tz == z && tx.abs_diff(x).max(ty.abs_diff(y)) <= 2
+                            })
+                        })
+                        .map(|(_, s)| format!("{} {}", s[1], Words::of(&look.words.kinds, s[0])))
+                        .collect();
+                    out.push_str(&format!("    beside: {}\n", beside.join(", ")));
+                }
             }
         }
         return if out.is_empty() {
