@@ -1915,11 +1915,15 @@ fn mind<'a>(
         // each to the store of the first workshop whose recipe takes it,
         // or else to a tile of a stockpile the plan marks that holds none
         // of another kind; and the haulers, each with the load it holds.
-        let piles: Vec<Spot> = marks
+        // The stockpiles, the deepest first (D-421): what is stocked goes
+        // down where the colony has moved its work.
+        let mut piles: Vec<Spot> = marks
             .iter()
             .filter(|(_, mark, _)| mark.kind == PILE_MARK)
             .map(|&(_, _, at)| at)
             .collect();
+        piles.sort_by_key(|&(x, y, z)| (std::cmp::Reverse(z), y, x));
+        let deepest_pile = piles.first().map(|&(_, _, z)| z);
         // What any recipe takes, and the first recipe of a built workshop
         // that takes each kind, of any it takes (D-137).
         let taken = || {
@@ -1970,7 +1974,15 @@ fn mind<'a>(
                     .iter()
                     .copied()
                     .filter(|&(item, at, kind)| {
-                        material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
+                        // On a stockpile above the deepest, moved down to it
+                        // (D-421).
+                        // with room for it there.
+                        let above = piles.contains(&at)
+                            && deepest_pile.is_some_and(|z| at.2 < z)
+                            && pile_for(kind).is_some_and(|to| to.2 > at.2);
+                        material(kind)
+                            && (!piles.contains(&at) || above)
+                            && reading.owner.get(item).is_none()
                     })
                     // Not the blocks carried to a site for it (D-320), nor
                     // the chain lying in the cell (D-331).
