@@ -5351,7 +5351,8 @@ fn mind<'a>(
                 .filter(|&item| spare(item))
                 // Each the less the more worn it is (D-142).
                 .filter_map(|item| {
-                    let kind = catalogue.kind(item)?;
+                    // Coins are what is paid, never a ware (D-419).
+                    let kind = catalogue.kind(item).filter(|&kind| kind != COIN)?;
                     let (mine, _) = personal(kind, have_of(kind).saturating_sub(1));
                     let mine = worn.left_of(&catalogue, item, mine);
                     let market = worn.left_of(&catalogue, item, market(kind));
@@ -5484,7 +5485,9 @@ fn mind<'a>(
                     .filter(|&(kind, count)| packed.get(&kind).copied().unwrap_or(0) < count)
                     .map(|(kind, _)| kind),
                 )
-                .next();
+                // Coins are what is paid, never a ware asked for (D-419):
+                // a recipe that takes them, the mint's, asked for them.
+                .find(|&kind| kind != COIN);
             // It asks a coin more than the thing is worth to it, and
             // toward the best bid it heard, the less the more others offer
             // one.
