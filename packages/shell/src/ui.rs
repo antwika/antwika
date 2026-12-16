@@ -88,6 +88,10 @@ pub struct Ui {
     /// What watches have said (D-403), and where on the shown level what
     /// it was said of is drawn: shown over it.
     pub said: Vec<((f32, f32), String)>,
+    /// Where what is picked (or what holds it) is drawn between the
+    /// ticks, if it is drawn: its frame and the dots from it go there, as
+    /// the camera that follows it does, or they shook (D-416).
+    pub picked_at: Option<(f32, f32)>,
 }
 
 impl Ui {
@@ -292,7 +296,8 @@ impl Ui {
         let placed = inspect
             .zip(self.picked)
             .and_then(|(inspect, picked)| whereabouts(world, inspect, position, picked))
-            .filter(|&(_, at)| at == level);
+            .filter(|&(_, at)| at == level)
+            .map(|(at, on)| (self.picked_at.unwrap_or(at), on));
         // Round all it covers, a workshop's three by three (D-292).
         if let Some((at, _)) = placed {
             let span = inspect

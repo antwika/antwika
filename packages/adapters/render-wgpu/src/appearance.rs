@@ -152,9 +152,10 @@ pub struct Through {
     pub component: String,
 }
 
-/// The tiles drawn while an entity walks north, east or west, in place
-/// of its rule's (D-243); walking south, or still, it shows its rule's
-/// own, which faces south. One left empty is its rule's own.
+/// The tiles drawn while an entity walks north, east, south or west, in
+/// place of its rule's (D-243); still, it shows its rule's own, which
+/// faces south. One left empty is its rule's own. With a `pose`, it is
+/// drawn walking until that field is set, even standing (D-416).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Facing {
     /// Walking up the screen: its back.
@@ -166,6 +167,15 @@ pub struct Facing {
     /// Walking left.
     #[serde(default)]
     pub west: String,
+    /// Walking down the screen.
+    #[serde(default)]
+    pub south: String,
+    /// A field of the rule's component, set once it has come to where it
+    /// is going (a dwarf's `working`): until then it is drawn walking, so
+    /// that it shows what it does only there (D-416). None: standing, it
+    /// shows its rule's own tile.
+    #[serde(default)]
+    pub pose: String,
 }
 
 /// Ground drawn from bits (D-84): every entity with `component`, which has

@@ -70,9 +70,12 @@ struct Rule {
     /// Its tiles drawn otherwise over another rule's: its tile, the other
     /// rule, and the tile drawn instead (D-243).
     over: Vec<(u16, usize, u16)>,
-    /// The tiles it draws walking north, east and west, if not its own
-    /// (D-243).
-    facing: [Option<u16>; 3],
+    /// The tiles it draws walking north, east, west and south, if not
+    /// its own (D-243, D-416).
+    facing: [Option<u16>; 4],
+    /// The field of its component set once its entity has come to where
+    /// it goes: until then it is drawn walking (D-416).
+    pose: Option<usize>,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -147,7 +150,7 @@ struct Drawn {
 const SNAP: f32 = 2.0;
 
 /// How high, of a tile, what walks rises at each step (D-404).
-const BOB: f32 = 0.06;
+const BOB: f32 = 0.1;
 
 /// The steps what walks takes to cross a tile (D-404).
 const STEPS_PER_TILE: f32 = 2.0;
@@ -419,18 +422,26 @@ impl Scene {
                         ))
                     })
                     .collect::<Result<Vec<_>, SceneError>>()?;
-                let facing = match &rule.facing {
+                let (facing, pose) = match &rule.facing {
                     Some(facing) => {
                         let named = |name: &String| {
                             (!name.is_empty()).then(|| tile(tileset, name)).transpose()
                         };
-                        [
-                            named(&facing.north)?,
-                            named(&facing.east)?,
-                            named(&facing.west)?,
-                        ]
+                        let pose = (!facing.pose.is_empty())
+                            .then(|| field_index(world, &rule.component, &facing.pose))
+                            .transpose()?
+                            .map(|(_, at)| at);
+                        (
+                            [
+                                named(&facing.north)?,
+                                named(&facing.east)?,
+                                named(&facing.west)?,
+                                named(&facing.south)?,
+                            ],
+                            pose,
+                        )
                     }
-                    None => [None; 3],
+                    None => ([None; 4], None),
                 };
                 let joins = rule
                     .joins
@@ -495,6 +506,7 @@ impl Scene {
                     without,
                     over,
                     facing,
+                    pose,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -740,18 +752,34 @@ impl Scene {
             })
     }
 
-    /// The tile an entity is drawn with: picked by its field's value when
-    /// the rule lists values, otherwise by its level.
-    /// The tile `rule` draws for `tile` walking from `from` to `to`
-    /// (D-243): its tile for the way it walks most, north, east or west;
-    /// its own walking south, or still.
-    fn facing(&self, rule: usize, tile: u16, from: (f32, f32), to: (f32, f32)) -> u16 {
-        let [north, east, west] = self.rules[rule].facing;
+    /// The tile `rule` draws for `tile` at `slot` walking from `from` to
+    /// `to` (D-243): its tile for the way it walks most, north, east,
+    /// west or south; still, its own, unless the rule's pose is not yet
+    /// set: then it is drawn walking south, as it shows what it does only
+    /// where it does it (D-416).
+    fn facing(
+        &self,
+        world: &World,
+        (rule, slot): (usize, u32),
+        tile: u16,
+        (from, to): ((f32, f32), (f32, f32)),
+    ) -> u16 {
+        let rule = &self.rules[rule];
+        let [north, east, west, south] = rule.facing;
         let (across, down) = (to.0 - from.0, to.1 - from.1);
+        let arrived = rule.pose.is_none_or(|at| {
+            world
+                .set(rule.component)
+                .and_then(|set| set.get(slot))
+                .and_then(|words| words.get(at).copied())
+                .is_some_and(|value| value != 0)
+        });
         let way = if across.abs() > down.abs() {
             if across > 0.0 { east } else { west }
         } else if down < 0.0 {
             north
+        } else if down > 0.0 || !arrived {
+            south
         } else {
             None
         };
@@ -1090,7 +1118,7 @@ impl Scene {
                 })
                 .map_or(to, |from| (from.0, from.1 - raise));
             let moving = from != to || dx != 0 || dy != 0 || self.rules[rule].follow.is_some();
-            let tile = self.facing(rule, tile, from, to);
+            let tile = self.facing(world, (rule, slot), tile, (from, to));
             let (w, h) = self.rules[rule].size;
             // A picture in pieces from its corner, up and left of its tile
             // (D-292).
@@ -2640,6 +2668,7 @@ mod tests {
                         north: "segment-off".into(),
                         east: "wire-on".into(),
                         west: "wire-off".into(),
+                        ..crate::appearance::Facing::default()
                     }),
                     ..marker("Mind", "nand-on")
                 },
@@ -2683,6 +2712,94 @@ mod tests {
         // So is a component without that the world does not know.
         let mut stray = appearance.clone();
         stray.tiles[0].without = vec!["Nope".into()];
+        assert!(Scene::new(&world, &stray, &tiles).is_err());
+    }
+
+    #[test]
+    fn what_has_not_come_where_it_goes_is_drawn_walking_even_standing() {
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema(
+                    "Mind",
+                    &[("task", FieldKind::U32), ("working", FieldKind::Bool)],
+                ),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, mind) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Mind").unwrap(),
+        );
+        // A dwarf at (1, 0) on its way, not yet working.
+        world
+            .spawn(vec![(pos, vec![1, 0]), (mind, vec![0, 0])])
+            .unwrap();
+        let rule = TileRule {
+            component: "Mind".into(),
+            field: String::new(),
+            off: String::new(),
+            on: "nand-on".into(),
+            values: Vec::new(),
+            group: String::new(),
+            size: None,
+            pieces: false,
+            autotile: false,
+            joins: Vec::new(),
+            through: None,
+            follow: None,
+            only: None,
+            sign: false,
+            fit: None,
+            period: 0,
+            without: Vec::new(),
+            over: Vec::new(),
+            facing: Some(crate::appearance::Facing {
+                south: "wire-on".into(),
+                pose: "working".into(),
+                ..crate::appearance::Facing::default()
+            }),
+        };
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![rule],
+            terrain: Vec::new(),
+            floor: None,
+            fog: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 3, 3)),
+        };
+        let tiles = tileset();
+        let named = |name: &str| tiles.index(name).unwrap();
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        let top = |scene: &Scene| crate::index(scene.keys()[1]);
+        // Standing, not yet where it goes: walking, facing the viewer.
+        scene.update(&world);
+        assert_eq!(top(&scene), named("wire-on"));
+        // Walking south, the same.
+        let step = |world: &mut World, y: u32, working: u32| {
+            world.sets_mut()[pos as usize].values_mut()[1] = y;
+            world.sets_mut()[mind as usize].values_mut()[1] = working;
+            let tick = world.tick() + 1;
+            world.set_tick(tick);
+        };
+        step(&mut world, 1, 0);
+        scene.update(&world);
+        assert_eq!(scene.sprites()[0][0].tile, named("wire-on"));
+        // Come where it goes, at work: its own tile.
+        step(&mut world, 1, 1);
+        scene.update(&world);
+        assert_eq!(crate::index(scene.keys()[4]), named("nand-on"));
+        // A pose naming a field the component lacks is an error.
+        let mut stray = appearance.clone();
+        if let Some(facing) = stray.tiles[0].facing.as_mut() {
+            facing.pose = "nope".into();
+        }
         assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 

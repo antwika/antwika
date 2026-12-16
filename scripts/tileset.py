@@ -819,7 +819,7 @@ ART_SIZE = 32
 ART_COLUMNS = 32
 # The keys of the appearance's tile rules whose value is a tile's name,
 # and its lists of them (D-243).
-TILE_KEYS = re.compile(r'\b(?:on|off|tile|draws|north|east|west):\s*"([^"]*)"')
+TILE_KEYS = re.compile(r'\b(?:on|off|tile|draws|north|east|west|south):\s*"([^"]*)"')
 TILE_LISTS = re.compile(r'\bvalues:\s*\[([^\]]*)\]')
 
 
