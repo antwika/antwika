@@ -35,6 +35,21 @@ pub enum KeyName {
     Char(String),
 }
 
+impl KeyName {
+    /// Whether holding the key down repeats it (D-424): what moves the
+    /// view, the levels up and down, the zoom and the pan, so that a player
+    /// goes far without tapping; nothing a game claims, which counts a key
+    /// held as one press.
+    #[must_use]
+    pub fn repeats(&self) -> bool {
+        match self {
+            Self::Left | Self::Right | Self::Up | Self::Down => true,
+            Self::Char(c) => matches!(c.as_str(), "<" | ">" | "+" | "=" | "-"),
+            _ => false,
+        }
+    }
+}
+
 /// One input.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Input {
@@ -226,5 +241,25 @@ impl Controls {
     #[must_use]
     pub fn title(&self) -> String {
         format!("{}   {}", self.session.status(), self.message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_keys_that_move_the_view_repeat_held_down() {
+        // D-424.
+        for key in [
+            KeyName::Left,
+            KeyName::Char("<".into()),
+            KeyName::Char("-".into()),
+        ] {
+            assert!(key.repeats(), "{key:?}");
+        }
+        for key in [KeyName::Space, KeyName::Char("f".into()), KeyName::Escape] {
+            assert!(!key.repeats(), "{key:?}");
+        }
     }
 }
