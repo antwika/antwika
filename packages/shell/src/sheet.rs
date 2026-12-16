@@ -1895,6 +1895,16 @@ mod tests {
             .map(|line| line.text)
             .collect();
         assert_eq!(lines.len(), 1, "{lines:?}");
+        // By a field its things lack, nothing.
+        let fieldless = Board {
+            group: Some(antwika_render_wgpu::appearance::Group {
+                field: "nope".into(),
+                count: String::new(),
+                values: Vec::new(),
+            }),
+            ..counted
+        };
+        assert!(board(&world, &looked, &fieldless).is_empty());
         let lines: Vec<String> = board(&world, &looked, &said)
             .into_iter()
             .map(|line| line.text)
@@ -2063,8 +2073,16 @@ mod tests {
                 "",
             )
         };
-        let unshown = graphed(&mut ui);
+        // A fresh look: nothing sampled yet draws nothing; then the
+        // figures, sampled, drawn.
+        let mut ui = crate::ui::Ui::default();
         ui.graphs = true;
+        let empty = ui.overlay(&world, None, "Position", &camera, (400, 300), 0, "");
+        let unshown = {
+            let mut plain = crate::ui::Ui::default();
+            graphed(&mut plain)
+        };
         assert_ne!(graphed(&mut ui), unshown);
+        assert_ne!(empty, unshown);
     }
 }

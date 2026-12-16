@@ -9844,8 +9844,9 @@ simulated.
   - **Stockpiles down.** With one, the architect offers another down
     where most workshops are, once that is below every stockpile: nine
     free tiles nearest their middle, worth the climb spared each trip.
-    Haulers fill the deepest first, and what lies on a stockpile above
-    it is a load while the deepest has room for it.
+    Haulers fill the deepest first. What lies on a stockpile above stays
+    there till it is used: carrying it down was tried, but haulers take
+    only loads asked for while any waits, and no scene showed it carried.
   - **Rooms floored.** Each room built is offered a floor of stone on its
     free tiles not yet paved, worth the finer look as a room laid out
     with one is (D-333).

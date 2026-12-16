@@ -1151,6 +1151,15 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         ..Framing::default()
     };
     screenshot(&assets, controls.session.world(), &unopened).unwrap();
+    // A map over the ground, and the figures over time (D-420).
+    for key in ["t", "g"] {
+        let shown = Framing {
+            size: (320, 200),
+            open: Some(key.into()),
+            ..Framing::default()
+        };
+        screenshot(&assets, controls.session.world(), &shown).unwrap();
+    }
 }
 
 #[test]

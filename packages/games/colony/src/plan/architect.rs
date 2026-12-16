@@ -128,6 +128,8 @@ impl Economy {
 /// `cost` for something `apart` tiles from a bay's middle, as near as
 /// touching it, three; less the farther, to none at `reach` (D-421).
 fn graded(cost: u32, apart: u32, reach: u32) -> i64 {
+    /// Not tuning: how far apart two bays' middles are when they touch,
+    /// three by three each (D-292).
     const TOUCHING: u32 = 3;
     if apart >= reach {
         return 0;
@@ -2618,9 +2620,7 @@ mod tests {
         plan.rooms = vec![(3, 3, 4, 4, 0)];
         let offers = plan.refloored((0, 0, 0));
         assert_eq!(offers.len(), 1);
-        let Step::Marks(marks) = &offers[0].step else {
-            panic!("marks");
-        };
+        let marks = &marks(&offers[0].step);
         // Each of its tiles that is free floor.
         let free = (3..=4)
             .flat_map(|y| (3..=4).map(move |x| (x, y, 0)))
@@ -2649,9 +2649,7 @@ mod tests {
         plan.weights.trips = 3;
         plan.shops = vec![(3, (5, 5, 0)), (0, (5, 5, 1)), (12, (9, 5, 1))];
         let offer = plan.pile_below().expect("a stockpile below");
-        let Step::Marks(marks) = &offer.step else {
-            panic!("marks");
-        };
+        let marks = marks(&offer.step);
         assert!(!marks.is_empty());
         assert!(
             marks
