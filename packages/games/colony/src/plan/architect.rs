@@ -1085,10 +1085,13 @@ impl Survey {
     }
 
     /// A stockpile while there is none, or it is full (D-128, D-275), a
-    /// must-have: the nine free tiles nearest the drafting table.
+    /// must-have: the nine free tiles nearest the drafting table. With one,
+    /// another down where most of the workshops are, once that is below
+    /// every stockpile (D-421): the nine free tiles nearest the middle of
+    /// those workshops, worth the climb it spares each trip.
     fn pile(&self, _: Spot) -> Vec<Offer> {
         if self.piled {
-            return Vec::new();
+            return self.pile_below().into_iter().collect();
         }
         let tiles: Vec<(u32, u32, Spot)> = self
             .nearest(self.table)
@@ -1101,6 +1104,45 @@ impl Survey {
             .then(|| Self::offer(tiles, 0, true))
             .into_iter()
             .collect()
+    }
+
+    /// A stockpile down where most of the colony's workshops are, if that
+    /// is below every stockpile it has (D-421).
+    fn pile_below(&self) -> Option<Offer> {
+        let mut by_level: BTreeMap<i32, Vec<Spot>> = BTreeMap::new();
+        for &(_, at) in &self.shops {
+            by_level.entry(at.2).or_default().push(at);
+        }
+        // The level with the most workshops; of equals, the deepest.
+        let (level, shops) = by_level
+            .into_iter()
+            .max_by_key(|(level, shops)| (shops.len(), *level))?;
+        // Levels count down: the deepest stockpile's is the most.
+        let deepest = self.pile_levels.iter().copied().max()?;
+        if level <= deepest {
+            return None;
+        }
+        let count = i32::try_from(shops.len()).unwrap_or(i32::MAX).max(1);
+        let mean = |of: fn(&Spot) -> i32| {
+            shops
+                .iter()
+                .map(of)
+                .fold(0_i32, i32::saturating_add)
+                .checked_div(count)
+                .unwrap_or(0)
+        };
+        let middle = (mean(|at| at.0), mean(|at| at.1), level);
+        let tiles: Vec<(u32, u32, Spot)> = self
+            .nearest(middle)
+            .into_iter()
+            .filter(|&at| self.free(at) && self.keeps_joined(at))
+            .take(9)
+            .map(|at| (PILE_MARK, 0, at))
+            .collect();
+        let climbs =
+            u64::from(level.abs_diff(deepest)).saturating_mul(u64::from(self.economy.climb));
+        let worth = climbs.saturating_mul(u64::from(self.weights.trips));
+        (!tiles.is_empty()).then(|| Self::offer(tiles, worth, false))
     }
 
     /// A well while the pools run low (D-153), worth clean water's mood
@@ -2539,6 +2581,38 @@ mod tests {
         );
         // A quiet one, the hearth, minds no bed.
         assert_eq!(plan.neighbours(alone, 3), 0);
+    }
+
+    #[test]
+    fn with_most_workshops_below_its_stockpiles_a_stockpile_goes_down_to_them() {
+        // D-421: a stockpile on the first level, and two workshops on the
+        // level below to one on the first.
+        let mut plan = hall();
+        plan.pile_levels = BTreeSet::from([0]);
+        plan.economy.climb = plan_tuned("climb");
+        plan.weights.trips = 3;
+        plan.shops = vec![(3, (5, 5, 0)), (0, (5, 5, 1)), (12, (9, 5, 1))];
+        let offer = plan.pile_below().expect("a stockpile below");
+        let Step::Marks(marks) = &offer.step else {
+            panic!("marks");
+        };
+        assert!(!marks.is_empty());
+        assert!(
+            marks
+                .iter()
+                .all(|&(kind, _, at)| kind == PILE_MARK && at.2 == 1),
+            "{marks:?}"
+        );
+        assert_eq!(offer.worth, u64::from(plan_tuned("climb")) * 3);
+        // With one down there already, or most workshops up here, none.
+        plan.pile_levels = BTreeSet::from([0, 1]);
+        assert!(plan.pile_below().is_none());
+        plan.pile_levels = BTreeSet::from([0]);
+        plan.shops = vec![(3, (5, 5, 0)), (4, (9, 5, 0)), (0, (5, 5, 1))];
+        assert!(plan.pile_below().is_none());
+        // With none at all, the first goes by the drafting table instead.
+        plan.pile_levels = BTreeSet::new();
+        assert!(plan.pile_below().is_none());
     }
 
     #[test]
