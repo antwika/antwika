@@ -554,7 +554,14 @@
             (title: "Relations", key: "w", select: "Regard", columns: [
                 (label: "", component: "Regard", fields: [(field: "who", then: " -> "), (field: "whom", then: ": "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])]),
             ], order: Some(Strongest("Regard", "warmth")), last: 60),
+            // The colony as a whole (D-420): all it has, by kind; what its
+            // dwarves are at; the work its plan marks.
+            (title: "Inventory", key: "n", select: "Stack", columns: [], group: Some((field: "kind", count: "count"))),
+            (title: "Tasks", key: "j", select: "Mind", columns: [], skip: [(component: "Species", field: "number", values: [1])], group: Some((field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"]))),
+            (title: "Work", key: "k", select: "Mark", columns: [], group: Some((field: "kind"))),
         ],
+        // The bar's figures over time (D-420).
+        graphs: "g",
         // Maps over the ground, a key each (D-420): the colony's own maps
         // (D-245), where the dwarves walk, where their thirst, hunger and
         // tiredness strike them, and where they work; and what stands in
@@ -577,6 +584,8 @@
             Sum(label: "coins", component: "Stack", field: "count", only: Some(("kind", 0))),
             Count(label: "food", with: ["Stack", "Energy"]),
             Mean(label: "mood", component: "Mood", field: "level"),
+            // The work the plan marks (D-420).
+            Count(label: "work", with: ["Mark"]),
         ],
         names: [
             (component: "Name", field: "index", values: ["Dorna", "Brakk", "Helvi", "Torgun", "Masa", "Odelia", "Ragna", "Bjarki", "Sigrun", "Thrain", "Ylva", "Kili", "Astrid", "Durin", "Inga", "Gromm", "Freyja", "Balin", "Hild", "Orri", "Edda", "Varin", "Solveig", "Nain", "Gudrun", "Fili", "Runa", "Dvalin", "Ase", "Bruni", "Tova", "Hrolf", "Saga", "Knurr", "Embla", "Ulfar", "Disa", "Torvi", "Ketil", "Vigdis", "Borin", "Alva", "Grimr", "Ylfa", "Hakon", "Liv", "Snorri", "Brynja"]),

@@ -107,12 +107,19 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         });
         ui.click(&here);
     }
-    if let Some(open) = options
-        .open
-        .as_deref()
-        .and_then(|key| opening(inspect, key))
-    {
-        ui.toggle(open);
+    if let Some(key) = options.open.as_deref() {
+        // A map over the ground, or the figures over time (D-420), or a
+        // board.
+        if let Some(at) =
+            inspect.and_then(|inspect| inspect.heats.iter().position(|heat| heat.key == key))
+        {
+            ui.heat = Some(at);
+        } else if inspect.is_some_and(|inspect| !inspect.graphs.is_empty() && inspect.graphs == key)
+        {
+            ui.graphs = true;
+        } else if let Some(open) = opening(inspect, key) {
+            ui.toggle(open);
+        }
     }
     if let Some(at) = options.hover {
         ui.offer(&Input::Hover(at));
@@ -257,6 +264,15 @@ impl View {
             .and_then(|inspect| inspect.heats.iter().position(|heat| heat.key == key));
         if let Some(at) = heat {
             self.ui.heat = (self.ui.heat != Some(at)).then_some(at);
+            return true;
+        }
+        // The bar's figures over time, shown or hidden (D-420).
+        if self
+            .inspect
+            .as_ref()
+            .is_some_and(|inspect| !inspect.graphs.is_empty() && inspect.graphs == key)
+        {
+            self.ui.graphs = !self.ui.graphs;
             return true;
         }
         let open = opening(self.inspect.as_ref(), key);

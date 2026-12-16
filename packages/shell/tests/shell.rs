@@ -875,6 +875,15 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
     assert!(view.toggle("t"));
     assert_eq!(view.ui.heat, None);
     assert!(!view.toggle("z"));
+    // The bar's figures over time likewise; the colony's whole boards.
+    assert!(view.toggle("g"));
+    assert!(view.ui.graphs);
+    assert!(view.toggle("g"));
+    assert!(!view.ui.graphs);
+    assert!(
+        !view.board_lines(session.world(), "n").is_empty(),
+        "the inventory"
+    );
     // Framed round them, it shows them closer than the whole cave.
     let whole = view.camera;
     view.frame_on(session.world(), &dwarves, 2, screen);

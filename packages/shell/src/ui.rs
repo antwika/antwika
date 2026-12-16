@@ -95,7 +95,18 @@ pub struct Ui {
     /// The map over the ground shown, by its place in the appearance's
     /// list, if any (D-420).
     pub heat: Option<usize>,
+    /// Whether the bar's figures are shown over time, and what they were,
+    /// a sample a minute of play, the newest last (D-420).
+    pub graphs: bool,
+    sampled: Vec<(u64, Vec<(String, i64)>)>,
 }
+
+/// The ticks between two samples of the bar's figures: a minute of play
+/// at fifteen ticks a second (D-420).
+const SAMPLE_EVERY: u64 = 900;
+
+/// How many samples a graph shows, the newest: two hours of play.
+const SAMPLES: usize = 120;
 
 impl Ui {
     /// What is picked.
@@ -384,6 +395,24 @@ impl Ui {
         items.push("h: help".into());
         let (paints, height) = bar(&items, size);
         paint(&mut overlay, &paints);
+        // The bar's figures over time (D-420): sampled a minute of play
+        // apart, and drawn, each a row of bars, while shown.
+        if let Some(inspect) = inspect {
+            let now = world.tick();
+            let due = self
+                .sampled
+                .last()
+                .is_none_or(|&(at, _)| now >= at.saturating_add(SAMPLE_EVERY) || now < at);
+            if due {
+                self.sampled
+                    .push((now, crate::sheet::figures(world, inspect)));
+                let over = self.sampled.len().saturating_sub(SAMPLES);
+                self.sampled.drain(..over);
+            }
+        }
+        if self.graphs {
+            graphs(&mut overlay, &self.sampled, (8.0, height + 8.0));
+        }
         let area = Rect {
             x: 0.0,
             y: height,
@@ -497,6 +526,50 @@ fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32) {
     }
 }
 
+/// The bar's figures over time in `overlay` from `at`, its top left
+/// (D-420): a row for each, its label, its newest value and its least and
+/// most, over a bar for each sample, as high as its share between them.
+fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32, f32)) {
+    const SCALE: f32 = 2.0;
+    const ROW: f32 = 56.0;
+    const WIDTH: f32 = 360.0;
+    const BARS: f32 = 28.0;
+    let Some((_, newest)) = history.last() else {
+        return;
+    };
+    let rows = newest.len() as f32;
+    overlay.fill(at, (WIDTH + 16.0, rows * ROW + 8.0), [20, 18, 26, 220]);
+    let width = (WIDTH / SAMPLES as f32).max(1.0);
+    for (row, (label, value)) in newest.iter().enumerate() {
+        let values: Vec<i64> = history
+            .iter()
+            .filter_map(|(_, figures)| figures.get(row).map(|&(_, value)| value))
+            .collect();
+        let (least, most) = (
+            values.iter().copied().min().unwrap_or(0),
+            values.iter().copied().max().unwrap_or(0),
+        );
+        let top = at.1 + 4.0 + row as f32 * ROW;
+        overlay.text(
+            (at.0 + 8.0, top),
+            SCALE,
+            [230, 225, 210, 255],
+            &format!("{label} {value}  ({least} to {most})"),
+        );
+        let base = top + 18.0 + BARS;
+        let span = (most - least).max(1) as f32;
+        for (at_x, &sampled) in values.iter().enumerate() {
+            let share = (sampled - least) as f32 / span;
+            let high = (share * BARS).max(1.0);
+            overlay.fill(
+                (at.0 + 8.0 + at_x as f32 * width, base - high),
+                (width.max(1.0), high),
+                [120, 200, 170, 230],
+            );
+        }
+    }
+}
+
 /// The help board: the controls, and the boards the appearance lists.
 fn help(inspect: Option<&Inspect>) -> Vec<Line> {
     let mut lines = vec![Line::heading("Help"), Line::heading("Controls")];
@@ -510,7 +583,15 @@ fn help(inspect: Option<&Inspect>) -> Vec<Line> {
                 .map(|board| Line::text(format!("{}: {}", board.key, board.title))),
         );
     }
-    // The maps over the ground, a key each (D-420).
+    // The figures over time, and the maps over the ground, a key each
+    // (D-420).
+    if let Some(key) = inspect
+        .map(|inspect| &inspect.graphs)
+        .filter(|key| !key.is_empty())
+    {
+        lines.push(Line::heading("Graphs"));
+        lines.push(Line::text(format!("{key}: the bar's figures over time")));
+    }
     let heats = inspect.map_or(&[][..], |inspect| &inspect.heats[..]);
     if !heats.is_empty() {
         lines.push(Line::heading("Maps"));
