@@ -124,6 +124,10 @@ pub(crate) fn group(renown: i32, group_renown: i32) -> u32 {
     u32::try_from(more).unwrap_or(0).saturating_add(1)
 }
 
+/// How many draws a newcomer's nature takes at most, so that each of a
+/// group draws its own (D-424). Not tuning: room enough for its traits.
+const DRAWS: u32 = 100;
+
 /// What a piece of a newcomer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum What {
@@ -1119,22 +1123,29 @@ impl CpuKernel for Arrive {
             // What a newcomer is (D-162): drawn within its species'
             // bounds; born, taking after its parents; even-tempered and
             // plain where the world says nothing of natures.
+            // The `nth` of those who come at once draws its own (D-424):
+            // before, a group came as one dwarf thrice, name and all.
+            let fresh = |nth: u32| {
+                let roll = |salt: u32| {
+                    random_u32(seed, tick, salt.wrapping_add(nth.wrapping_mul(DRAWS)), 10)
+                };
+                bounds.map(|bounds| nature::draw(&bounds, &choices, role, &roll))
+            };
             let roll = |salt: u32| random_u32(seed, tick, salt, 10);
-            let fresh = bounds.map(|bounds| nature::draw(&bounds, &choices, role, &roll));
             let made_of = |parent: Entity| {
                 let temper = Temper::read(reading.temper.get(parent.slot)?);
                 Some((temper, Nature::read(reading.nature.get(parent.slot)?)))
             };
-            let newcomer = |at, (mother, father): (Entity, Entity), grown| {
+            let newcomer = |at, (mother, father): (Entity, Entity), grown, nth: u32| {
                 let (temper, nature) = made_of(mother)
                     .zip(made_of(father))
                     .map(|parents| nature::inherit(parents, &choices, &roll))
-                    .or(fresh)
+                    .or(fresh(nth))
                     .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
                 Newcomer {
                     at,
                     role,
-                    name,
+                    name: name.saturating_add(nth),
                     temper,
                     nature,
                     parents: (mother, father),
@@ -1180,14 +1191,15 @@ impl CpuKernel for Arrive {
                     at,
                     (thing(mother), thing(father)),
                     Some(now.saturating_add(grow_up)),
+                    0,
                 );
                 commands.push(PluginCommand::Spawn(body(&child, &physique, fills)));
             } else if drawn(renown, random_u32(seed, tick, 3, 9), odds) {
                 // A small group, the larger the better the colony is spoken
                 // of, never past its most (D-424).
                 let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
-                for _ in 0..group(renown, group_renown).min(room) {
-                    let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None);
+                for nth in 0..group(renown, group_renown).min(room) {
+                    let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None, nth);
                     commands.push(PluginCommand::Spawn(body(&comer, &physique, fills)));
                 }
             }
