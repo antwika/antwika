@@ -64,6 +64,7 @@ antwika_abi::reads! {
         door: crate::Door,
         wall: crate::Wall,
         recipe: crate::Recipe,
+        owner: crate::Owner,
     }
 }
 
@@ -528,6 +529,8 @@ impl CpuKernel for Feel {
                     noted,
                     shove: None,
                     upset: None,
+                    blow: None,
+                    broke: None,
                 };
             }
             // Miserable, it now and then shoves one beside it, living and
@@ -547,12 +550,77 @@ impl CpuKernel for Feel {
                 })
                 .flatten();
             let mut shove = None;
+            let mut blow = None;
+            // How much it cares, which holds a miserable one back from
+            // striking and breaking (D-423).
+            let care = tempers
+                .get(slot)
+                .map_or(MIND_CARE, |words| Temper::read(words).care);
+            let callous = i64::from(care) < i64::from(felt.callous);
             if let Some((other, (x, y), _)) = victim {
                 let away = (x.saturating_sub(here.0), y.saturating_sub(here.1));
                 let (dx, dy) = if away == (0, 0) { (1, 0) } else { away };
                 shove = Some((other, Shove { dx, dy }));
                 warm(&mut warms, (other, slot), felt.wronged);
                 noted.push(note(thing(other), chronicle::SHOVED, thing(slot), when, 0));
+                // Caring little, it strikes too, harming a part of it.
+                if callous {
+                    blow = links
+                        .parts_of(other)
+                        .iter()
+                        .copied()
+                        .find(|&part| healths.get(part).is_some())
+                        .map(|part| (part, u32::try_from(felt.blow).unwrap_or(0)));
+                }
+            }
+            // Glum, it now and then argues with one beside it it dislikes,
+            // which sinks it and cools each to the other (D-423).
+            let turn = tick
+                .wrapping_add(u64::from(slot))
+                .is_multiple_of(lash_every);
+            let glum = mind::look(mood, faces) == 1;
+            let argued = (glum && turn)
+                .then(|| {
+                    beside(here).into_iter().find(|&(other, at, _)| {
+                        other != slot && living(other) && near(at, here) && warmth(slot, other) < 0
+                    })
+                })
+                .flatten();
+            if let Some((other, ..)) = argued {
+                feeling = feeling.saturating_add(felt.argued);
+                warm(&mut warms, (slot, other), felt.argue_cold);
+                warm(&mut warms, (other, slot), felt.argue_cold);
+                noted.push(note(thing(slot), chronicle::ARGUED, thing(other), when, 0));
+            }
+            // Miserable, caring little, with nobody beside it to shove, it
+            // breaks a thing made lying by it that nobody owns and that
+            // holds nothing (D-423).
+            let broke =
+                (lashing && callous && victim.is_none())
+                    .then(|| {
+                        stacks.slots.iter().copied().find(|&item| {
+                            links.of(item).is_some_and(|link| link.how == LOOSE)
+                                && reading.owner.get(item).is_none()
+                                && !catalogue.is(item, COIN)
+                                && links.inside(item).is_empty()
+                                && catalogue
+                                    .kind(item)
+                                    .is_some_and(|kind| made.contains(&kind))
+                                && reading.tile.get(item).map(Tile::read).is_some_and(|tile| {
+                                    tile.z == level && near((tile.x, tile.y), here)
+                                })
+                        })
+                    })
+                    .flatten();
+            if let Some(item) = broke {
+                let kind = catalogue.kind(item).unwrap_or(0);
+                noted.push(note(
+                    thing(slot),
+                    chronicle::BROKE,
+                    Entity::NONE,
+                    when,
+                    i32::try_from(kind).unwrap_or(0),
+                ));
             }
             // Its own pick, as it remembers it, believing
             // nothing told it by one it thinks ill of (D-92).
@@ -704,9 +772,12 @@ impl CpuKernel for Feel {
                 noted,
                 shove,
                 upset,
+                blow,
+                broke,
             }
         };
         let felts = crate::tasks::side_by_side(&others, felt_by);
+        let mut broken: Vec<Entity> = Vec::new();
         for (&(slot, ..), felt) in others.iter().zip(felts) {
             for (key, change) in felt.warms {
                 warm(&mut warming, key, change);
@@ -723,6 +794,16 @@ impl CpuKernel for Feel {
                     .into_iter()
                     .for_each(|words| shove.write(words));
             }
+            // A blow struck (D-423), added to any other harm (D-90).
+            if let Some((part, amount)) = felt.blow {
+                value_mut(harms, part)
+                    .into_iter()
+                    .for_each(|words| Harm { amount }.write(words));
+            }
+            // A thing broken, gone (D-423).
+            if let Some(item) = felt.broke {
+                broken.push(thing(item));
+            }
             value_mut(moods, slot)
                 .into_iter()
                 .for_each(|words| felt.mood.write(words));
@@ -730,6 +811,9 @@ impl CpuKernel for Feel {
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
         let mut commands = regard(&warming, &bonds, regards, thing, keeping);
+        broken.sort_unstable();
+        broken.dedup();
+        commands.extend(broken.into_iter().map(PluginCommand::Despawn));
         commands.extend(
             noted
                 .into_iter()
@@ -749,6 +833,10 @@ pub(crate) struct Felt {
     shove: Option<(u32, Shove)>,
     /// Its stomach, and the harm nature's food and water did it (D-340).
     upset: Option<(u32, u32)>,
+    /// The part of another it struck, and the harm (D-423).
+    blow: Option<(u32, u32)>,
+    /// A thing it broke (D-423).
+    broke: Option<u32>,
 }
 
 /// How regards are kept (D-101): the ticks one takes to fade a point
