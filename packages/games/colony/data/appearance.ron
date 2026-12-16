@@ -570,6 +570,9 @@
         ],
         // The bar's figures over time (D-420).
         graphs: "g",
+        // How full a pack, a belt or a purse is, where it is carried
+        // (D-424).
+        fill: Some(("Load", "full")),
         // Maps over the ground, a key each (D-420): the colony's own maps
         // (D-245), where the dwarves walk, where their thirst, hunger and
         // tiredness strike them, and where they work; and what stands in

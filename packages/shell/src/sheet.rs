@@ -448,8 +448,18 @@ impl<'a> Reader<'a> {
                     .into_iter()
                     .map(|item| ("worn".to_string(), item));
                 for (holder, item) in held.chain(worn) {
-                    // A thing alone is no count.
-                    lines.push(self.thing(&format!("{holder}: "), item));
+                    // A thing alone is no count; how full it is, if it
+                    // says (D-424).
+                    let mut line = self.thing(&format!("{holder}: "), item);
+                    if let Some(full) = self
+                        .inspect
+                        .fill
+                        .as_ref()
+                        .and_then(|(component, field)| self.word(component, item, field))
+                    {
+                        line.text.push_str(&format!(" ({full}% full)"));
+                    }
+                    lines.push(line);
                     // Things inside by name, a stack as many.
                     let mut inside: BTreeMap<String, (u64, u32)> = BTreeMap::new();
                     for thing in self.hanging(item, links.inside) {
@@ -1533,6 +1543,20 @@ mod tests {
         // Of a most of nothing or below, no gauge at all (D-424).
         let below = sheet_of(None).into_iter().find(|line| line.text == "Below");
         assert_eq!(below, None);
+        // How full what it holds is, as the appearance reads it (D-424):
+        // here, by how the purse hangs, the hand's word for held.
+        let filled = Inspect {
+            fill: Some(("Attached".into(), "how".into())),
+            ..inspect()
+        };
+        let held: Vec<String> = sheet(&world, &filled, entities[0], None)
+            .unwrap()
+            .into_iter()
+            .map(|line| line.text)
+            .filter(|text| text.starts_with("hand: purse"))
+            .collect();
+        assert_eq!(held.len(), 1);
+        assert!(held[0].ends_with("% full)"), "{held:?}");
         // A section that lists nothing is left out, and its tab too; a tab
         // shows its own sections and those of none (D-291).
         assert_eq!(tabs(&world, &inspect(), entities[0]), vec!["Talk"]);
