@@ -45,6 +45,11 @@ antwika_abi::reads! {
         stair: crate::Stair,
         air: crate::Air,
         hollow: crate::Hollow,
+        workshop: crate::Workshop,
+        wall: crate::Wall,
+        coffer: crate::Coffer,
+        pool: crate::Pool,
+        mark: crate::Mark,
     }
 }
 
@@ -123,6 +128,17 @@ impl CpuKernel for Sprout {
             .filter(|tile| tile.z == 0)
             .map(|tile| (tile.x, tile.y))
             .collect();
+        let space = crate::space::Space::of(&crate::space::Fixtures {
+            tile: reading.tile,
+            workshop: reading.workshop,
+            stair: reading.stair,
+            bed: reading.bed,
+            wall: reading.wall,
+            door: reading.door,
+            coffer: reading.coffer,
+            pool: reading.pool,
+            mark: reading.mark,
+        });
         let mut commands: Vec<PluginCommand> = Vec::new();
         for attempt_of in 0..tries {
             // The one that sprouts this try, by its odds; with no crops,
@@ -142,10 +158,13 @@ impl CpuKernel for Sprout {
             let food = catalogue.food(crop);
             // Not under a tree's crown, in a bed or a doorway either
             // (D-348).
+            // Nor on what is built, or held for it (D-405, D-419): a
+            // workshop's bay, a wall, a stair.
             let taken = |(x, y): (i32, i32)| {
                 !ground.open((x, y, 0))
                     || crowded((x, y, 0), &growing, crowding)
                     || trees.contains(&(x, y))
+                    || !space.free((x, y, 0))
             };
             // A few tries at a tile inside the border, open and bare.
             let spot = (0..8).find_map(|attempt| {

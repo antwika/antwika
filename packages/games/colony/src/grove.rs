@@ -36,6 +36,9 @@ antwika_abi::reads! {
         bed: crate::Bed,
         workshop: crate::Workshop,
         mark: crate::Mark,
+        wall: crate::Wall,
+        door: crate::Door,
+        coffer: crate::Coffer,
         walker: crate::Walker,
         kind: crate::Kind,
         stack: crate::Stack,
@@ -145,7 +148,23 @@ impl CpuKernel for Grove {
             &[],
             None,
         );
-        let open = |at: (i32, i32)| ground.open((at.0, at.1, 0)) && !standing.contains(&at);
+        // Nor on any tile a workshop, a stair, a wall or anything built
+        // takes, nor one the plan holds for it (D-405, D-419): before, a
+        // tree took root on a workshop's bay, which only its middle kept.
+        let space = crate::space::Space::of(&crate::space::Fixtures {
+            tile: reading.tile,
+            workshop: reading.workshop,
+            stair: reading.stair,
+            bed: reading.bed,
+            wall: reading.wall,
+            door: reading.door,
+            coffer: reading.coffer,
+            pool: reading.pool,
+            mark: reading.mark,
+        });
+        let open = |at: (i32, i32)| {
+            ground.open((at.0, at.1, 0)) && !standing.contains(&at) && space.free((at.0, at.1, 0))
+        };
         let Some(GroveWrites { tree: trees, .. }) = GroveWrites::of(kernel) else {
             return Err(1);
         };
