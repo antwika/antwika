@@ -113,7 +113,11 @@ impl Words {
             roles: list(&vocabulary, "roles"),
             names: {
                 let text = read("colony/data/appearance.ron");
-                let at = text.find("(component: \"Name\"").unwrap_or(0);
+                // The rule listing them, not one that names the component
+                // for another end, as the dwarves' looks do (D-419).
+                let at = text
+                    .find("(component: \"Name\", field: \"index\", values:")
+                    .unwrap_or(0);
                 list(&text[at..], "values")
             },
             workshops: entries(&read("colony/data/content/workshops.ron"), "")
