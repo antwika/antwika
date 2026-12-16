@@ -336,6 +336,12 @@ fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
         .collect();
     assert!(dwarves.len() > 5, "newcomers came");
     assert!(values(&world, "Arrival").is_empty(), "whole");
+    // Each of its own name, though several came at once (D-424).
+    let names: std::collections::BTreeSet<u32> = values(&world, "Name")
+        .iter()
+        .map(|(_, name)| name[0])
+        .collect();
+    assert_eq!(names.len(), values(&world, "Name").len(), "{names:?}");
     let newcomer = *dwarves.iter().max().unwrap();
     let pieces = values(&world, "Piece")
         .iter()
