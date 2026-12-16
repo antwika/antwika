@@ -88,6 +88,9 @@
             // clash: working beside each other cools each to the other, a
             // tick, and a word from the other cools too (D-425).
             "clash_apart": 750, "clashed": -2, "clash_chat": -20,
+            // The cold past which one dwarf hates another, noted when it is
+            // crossed, as a friendship is at `fond` (D-424).
+            "hated": -400,
         }),
         // How vividly each dwarf holds each memory: food the more the hungrier
         // it is, and what it saw by what it felt seeing it. Its own tool it

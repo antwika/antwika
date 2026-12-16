@@ -40,6 +40,14 @@ pub const SLIPPED: u32 = 15;
 pub const BROKE: u32 = 16;
 /// Argued with `other`, glum (D-423).
 pub const ARGUED: u32 = 17;
+/// Came to be friends with `other` (D-424).
+pub const BEFRIENDED: u32 = 18;
+/// Came to hate `other` (D-424).
+pub const HATED: u32 = 19;
+/// Was seen stealing from `other`, a thing worth `amount` (D-424).
+pub const STOLE: u32 = 20;
+/// Was convicted of stealing from `other`, and fined `amount` (D-424).
+pub const CONVICTED: u32 = 21;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

@@ -116,6 +116,13 @@ fn a_theft_seen_is_a_crime() {
             1
         )
     );
+    // And noted, in the colony's story (D-424).
+    let thief = scene.slot("dwarf-0");
+    assert!(
+        values(&world, "Note")
+            .iter()
+            .any(|(_, note)| note[0] == thief && note[2] == 20)
+    );
 }
 
 #[test]
@@ -172,6 +179,13 @@ fn the_judge_tries_a_thief_seen_who_gives_the_thing_back_and_pays_the_fine() {
         "set down"
     );
     assert_eq!(justice(&world).1, 1);
+    // The fine noted, in the colony's story (D-424).
+    let thief = scene.slot("dwarf-0");
+    assert!(
+        values(&world, "Note")
+            .iter()
+            .any(|(_, note)| note[0] == thief && note[2] == 21)
+    );
 }
 
 #[test]
