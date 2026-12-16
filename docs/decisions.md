@@ -9724,6 +9724,41 @@ simulated.
   ticks from 18,000 on seed 1, no dwarf switches task more often than
   its work asks.
 
+### D-418 A workshop's store holds any number of what it makes, the slower the fuller
+
+- **Date:** 2026-12-16
+- **Decision:** A workshop's outputs have no limit: its store holds any
+  number of what it makes, and it is worked on however many lie there,
+  dwarves sent to craft at it as at any. The fuller the store, the
+  slower: down a straight line to `full_pace` hundredths (50) with its
+  inputs full and `store_out` (10) of its outputs there, as before
+  (D-413); past that, slower again, by that pace times the share those
+  are of what lies there (a quarter at twice as many), never stopped,
+  at least a point of work a tick (`craft::paced_by_store`). The store's
+  Container bounds nothing of its own; its inputs are kept to
+  `store_in` by what is carried in.
+  - `store_out` is now how many of its outputs crowd it: past them they
+    are carried out first, to another workshop or a stockpile, or laid
+    beside it.
+  - What it makes and works too (the carpenter's planks and pegs, the
+    mason's blocks for its beds) is carried in up to the largest batch
+    of it a recipe there takes, and carried out, crowded, only so much
+    as leaves that batch. Before, only as many as left its outputs
+    short of ten were carried in: a timber table takes four planks and
+    ten pegs, and the table, the bench, the chest and the bed were never
+    begun (`every_recipe_is_made_by_a_dwarf_of_its_trade`, failing since
+    D-413). A store keeps one stack of a kind, so such a kind leaves by
+    use: builders take blocks from the mason's store, sites their parts.
+  - A curve slower from the first item (the pace times the crowd's
+    share of a store holding as much again) was tried: the carpenter
+    with eighteen logs in its store never came to a chest in 3,000
+    ticks, so the line up to crowded stays as it was.
+  - Scenes: the mason dresses sixteen blocks by 2,400 ticks (six), and
+    twenty stored stay, kept for builders and its beds, the bench
+    worked on (before, worked no more and carried out).
+- **Why:** The owner asked that a workshop's outputs not be limited, a
+  workshop with too many things in it only the slower.
+
 ## Open questions
 
 - **The license** (D-33).

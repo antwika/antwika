@@ -124,9 +124,11 @@
     // (D-142).
     "worn_at": 50, "spent_at": 75,
     // How many things a workshop's store holds of what is worked there,
-    // its inputs, and of what it makes, its outputs, each counted as many
-    // as its stack (D-413): its outputs full, it is worked at no more. Its
-    // pace, in hundredths, with both full: the fuller, the slower.
+    // its inputs, each counted as many as its stack (D-413); how many of
+    // what it makes, its outputs, crowd it: past them they are carried out
+    // first, but it holds any number and is worked on (D-418). Its pace,
+    // in hundredths, with its inputs full and its outputs crowding it: the
+    // fuller, the slower, with no end.
     "store_in": 25, "store_out": 10, "full_pace": 50,
     // An input lain in a store unused this many ticks, four minutes, is
     // carried out to a stockpile or another workshop that works it.

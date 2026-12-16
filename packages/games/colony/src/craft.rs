@@ -459,9 +459,10 @@ impl CpuKernel for Craft {
         let water_worth: u32 = crate::tuning::tuned(kernel, "water_worth")?;
         // How near a site its parts lie for its builder (D-320, D-414).
         let site_reach: u32 = crate::tuning::tuned(kernel, "site_reach")?;
-        // How many things a workshop's store holds of what is worked there
-        // and of what it makes, each as many as its stack; and in
-        // hundredths, its pace with both full (D-413).
+        // How many things a workshop's store holds of what is worked
+        // there, each as many as its stack, and how many of what it makes
+        // crowd it; and in hundredths, its pace with both so (D-413,
+        // D-418).
         let (store_in, store_out, full_pace): (u32, u32, u32) = (
             crate::tuning::tuned(kernel, "store_in")?,
             crate::tuning::tuned(kernel, "store_out")?,
@@ -586,9 +587,11 @@ impl CpuKernel for Craft {
             })
             .collect();
         // Every workshop's store as the settings say (D-413): counted by
-        // items, its inputs and outputs together at most.
+        // items, and bounded by nothing of its own (D-418): what it makes
+        // goes in however much is there, and its inputs are kept to their
+        // space by what is carried in.
         let held_as = Container {
-            capacity: store_in.saturating_add(store_out),
+            capacity: u32::MAX,
             items: true,
         };
         commands.extend(
@@ -1229,29 +1232,13 @@ impl CpuKernel for Craft {
                 tool_pace(&links, &catalogue, reading.tool, slot, recipe.at),
             );
             let store = workshop_of(recipe.at, stands(slot));
-            // A workshop whose outputs are full is worked at no more till
-            // they have room again, its work waiting; and the fuller its
-            // store, the slower, at `full_pace` hundredths with all full
-            // (D-413).
+            // The fuller its store, the slower a workshop is worked (D-413),
+            // with no end (D-418): at `full_pace` hundredths with its inputs
+            // full and as many of what it makes as crowd it, and slower
+            // again as more lie there, never stopping. Before, its outputs
+            // full, it was worked at no more.
             let (inputs, outputs) = store.map_or((0, 0), held);
-            if outputs >= store_out {
-                craft.write(value);
-                continue;
-            }
-            let room = u64::from(store_in.saturating_add(store_out)).max(1);
-            let filled = u64::from(inputs.min(store_in).saturating_add(outputs)).min(room);
-            let slowed = u64::from(100_u32.saturating_sub(full_pace))
-                .saturating_mul(filled)
-                .checked_div(room)
-                .unwrap_or(0);
-            let pace = u32::try_from(
-                u64::from(pace)
-                    .saturating_mul(100_u64.saturating_sub(slowed))
-                    .checked_div(100)
-                    .unwrap_or(0),
-            )
-            .unwrap_or(pace)
-            .max(1);
+            let pace = paced_by_store(pace, (inputs, outputs), (store_in, store_out, full_pace));
             begin(&mut craft, now);
             craft.progress = craft.progress.saturating_add(pace);
             // The makings from its pack, or else the workshop's store (D-128);
@@ -1479,6 +1466,44 @@ impl CpuKernel for Craft {
     }
 }
 
+/// `pace` slowed by a workshop's store holding `inputs` and `outputs`
+/// (D-413, D-418): the fuller, the slower, by a straight line down to
+/// `full_pace` hundredths of it when the store holds `crowded`, its
+/// inputs' space and the outputs that crowd it; past that, slower again
+/// as more lie there, by the crowd's share of what lies there, never
+/// stopped. At least one, so work goes on.
+#[must_use]
+pub fn paced_by_store(
+    pace: u32,
+    (inputs, outputs): (u32, u32),
+    (store_in, store_out, full_pace): (u32, u32, u32),
+) -> u32 {
+    let crowded = u64::from(store_in.saturating_add(store_out)).max(1);
+    let filled = u64::from(inputs.min(store_in).saturating_add(outputs));
+    let full_pace = u64::from(full_pace.min(100));
+    // In hundredths: along the line while not yet crowded, then the
+    // crowded pace by the crowd's share of what lies there.
+    let hundredths = if filled <= crowded {
+        100_u64.saturating_sub(
+            100_u64
+                .saturating_sub(full_pace)
+                .saturating_mul(filled)
+                .checked_div(crowded)
+                .unwrap_or(0),
+        )
+    } else {
+        full_pace
+            .saturating_mul(crowded)
+            .checked_div(filled)
+            .unwrap_or(0)
+    };
+    let slowed = u64::from(pace)
+        .saturating_mul(hundredths)
+        .checked_div(100)
+        .unwrap_or(0);
+    u32::try_from(slowed).unwrap_or(pace).max(1)
+}
+
 #[cfg(test)]
 #[allow(clippy::as_conversions)]
 mod tests {
@@ -1487,6 +1512,26 @@ mod tests {
     use antwika_host_static::load_alone;
     use antwika_test_kit::{column, despawned, run_system};
     use common_components::hold::WORN;
+
+    #[test]
+    fn a_fuller_store_slows_its_workshop_without_end() {
+        let settings = (25, 10, 50);
+        let at = |inputs, outputs| paced_by_store(100, (inputs, outputs), settings);
+        // Empty, at its pace; its inputs full and its outputs crowding it,
+        // at half; past that, slower still, never stopped (D-418).
+        assert_eq!(at(0, 0), 100);
+        assert_eq!(at(25, 10), 50);
+        assert!(at(25, 20) < at(25, 10));
+        assert!(at(25, 10_000) >= 1);
+        // Halfway to crowded, three quarters, as before (D-413); twice
+        // crowded, a quarter.
+        assert_eq!(at(10, 7), 76);
+        assert_eq!(at(25, 45), 25);
+        // Inputs past their space weigh no more than it.
+        assert_eq!(at(40, 10), 50);
+        // So slow a pace stays at least one.
+        assert_eq!(paced_by_store(1, (25, 10), settings), 1);
+    }
 
     /// Recipe 0, at workshop 1: two ore into a thing of kind 11, a tick's
     /// work, kept if `keeps`, else stored.
