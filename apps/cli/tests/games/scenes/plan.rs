@@ -417,6 +417,100 @@ fn a_workshop_marked_to_take_apart_is_its_store_emptied_first() {
     assert!(stands(&scene.play(600)), "unmarked, it stands");
 }
 
+/// `scene` with the blueprint of the workshop `name` given `parts`, each
+/// its kind and how many (D-414).
+fn with_parts(scene: Scene, name: &str, parts: &[(&str, u32)]) -> Scene {
+    let line = scene.line(&format!("blueprint-{name}")).to_string();
+    let fields: String = ["part", "part2", "part3"]
+        .iter()
+        .zip(parts)
+        .map(|(field, (kind, count))| {
+            format!(
+                r#", "{field}": Int({}), "{field}_count": Int({count})"#,
+                kind_number(kind)
+            )
+        })
+        .collect();
+    let cut = line.replacen("}}),", &format!("{fields}}}}}),"), 1);
+    Scene(scene.0.replacen(&line, &cut, 1))
+}
+
+#[test]
+fn a_workshop_taken_apart_gives_back_its_parts() {
+    // D-414: the mason's bench, built of three stone and two picks, taken
+    // apart: the stone laid down where it stood, a stack, and the picks,
+    // which do not stack, each a thing of its own.
+    let scene = with_parts(
+        Scene::new("plan-pair").housed(2),
+        "mason-bench",
+        &[("stone", 3), ("pick", 2)],
+    )
+    .work_add(
+        r#"(id: "apart", at: (17, 13), components: {"Mark": {"kind": Int(9), "what": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}}),"#,
+    );
+    let stands = |world: &World| {
+        values(world, "Workshop")
+            .iter()
+            .any(|(_, shop)| shop[0] == 2)
+    };
+    let (world, gone) = scene.play_until(2400, |world| !stands(world));
+    assert!(gone, "taken apart");
+    let lying = |kind: &str| {
+        values(&world, "Stack")
+            .into_iter()
+            .filter(|(slot, stack)| {
+                // Loose, by how it hangs.
+                stack[0] == kind_number(kind) && value(&world, "Attached", *slot).unwrap()[2] == 0
+            })
+            .map(|(_, stack)| stack[1])
+            .collect::<Vec<u32>>()
+    };
+    assert!(lying("stone").contains(&3), "{:?}", lying("stone"));
+    assert!(
+        lying("pick").iter().filter(|&&count| count == 1).count() >= 2,
+        "{:?}",
+        lying("pick")
+    );
+}
+
+#[test]
+fn a_workshop_is_built_once_its_parts_lie_beside_its_site_and_takes_only_as_many() {
+    // D-414: a hearth's site, its blueprint two steel bars besides its
+    // blocks, which no workshop there takes, three beside it and two more:
+    // built, two of the first three used, the rest left lying.
+    let scene = with_parts(Scene::new("plan-pair").housed(2), "hearth", &[("steel-bar", 2)])
+        .work_stack("blocks", "stone-block", 6, "workshop-2")
+        .work_add(
+            r#"(id: "site", at: (23, 14), components: {"Mark": {"kind": Int(2), "what": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#,
+        )
+        .work_add(&loose("bars-a", "steel-bar", 3, (21, 14)))
+        .work_add(&loose("bars-b", "steel-bar", 2, (21, 15)));
+    let built = |world: &World| {
+        values(world, "Workshop")
+            .iter()
+            .any(|(_, shop)| shop[0] == 3)
+    };
+    let (world, done) = scene.play_until(4800, built);
+    assert!(done, "built");
+    let bars: u32 = values(&world, "Stack")
+        .into_iter()
+        .filter(|(slot, stack)| {
+            stack[0] == kind_number("steel-bar")
+                && value(&world, "Attached", *slot).unwrap()[2] == 0
+        })
+        .map(|(_, stack)| stack[1])
+        .sum();
+    assert_eq!(bars, 3, "three left of five");
+}
+
+/// A stack of `count` of `kind`, `id`, lying loose at `(x, y)`.
+fn loose(id: &str, kind: &str, count: u32, (x, y): (i32, i32)) -> String {
+    format!(
+        r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int({count})}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number(kind)
+    )
+}
+
 #[test]
 fn a_stairs_place_the_plan_marked_is_rubbed_out_once_the_stair_stands() {
     // The architect's hall over a level of rock, a stair built in it where

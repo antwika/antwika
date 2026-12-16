@@ -756,8 +756,10 @@ impl Survey {
             return Vec::new();
         }
         let anchors = self.bedroom_anchors(anchor);
-        (0..layout::BEDROOMS.len())
-            .flat_map(|number| self.bedrooms_of(number, &anchors))
+        layout::BEDROOMS
+            .iter()
+            .enumerate()
+            .flat_map(|(number, pattern)| self.bedrooms_of(number, pattern, &anchors))
             .collect()
     }
 
@@ -789,12 +791,12 @@ impl Survey {
         anchors
     }
 
-    /// The options for a bedroom of the pattern numbered `number`, laid
+    /// The options for a bedroom of `pattern`, numbered `number`, laid
     /// out from `anchors`.
-    fn bedrooms_of(&self, number: usize, anchors: &[Spot]) -> Vec<Offer> {
+    fn bedrooms_of(&self, number: usize, pattern: &Pattern, anchors: &[Spot]) -> Vec<Offer> {
         let home = self.mood_worth(self.economy.home_mood, 1);
         let mut offers = Vec::new();
-        if let Some(pattern) = layout::BEDROOMS.get(number) {
+        {
             let floor = self.floor_worth(pattern);
             let stream = u32::try_from(number)
                 .map_or(1, |number| number.saturating_mul(16).saturating_add(1));
@@ -1679,17 +1681,20 @@ impl Survey {
                 );
                 let from = chunk.saturating_mul(ANCHORS_A_PIECE).min(anchors.len());
                 let to = from.saturating_add(ANCHORS_A_PIECE).min(anchors.len());
-                self.bedrooms_of(number, &anchors[from..to])
+                layout::BEDROOMS
+                    .get(number)
+                    .map_or_else(Vec::new, |pattern| {
+                        self.bedrooms_of(number, pattern, &anchors[from..to])
+                    })
             } else {
                 Vec::new()
             }
-        } else if part == 0 {
+        } else {
+            // One piece of each other kind, all of it.
             usize::try_from(kind)
                 .ok()
                 .and_then(|kind| Self::KINDS.get(kind))
                 .map_or_else(Vec::new, |options| options(self, anchor))
-        } else {
-            Vec::new()
         };
         let priced: Vec<(Offer, Price)> = offers
             .into_iter()
@@ -2176,6 +2181,11 @@ mod tests {
         let dug = plan.way_out((3, 9, 0)).expect("a way out");
         assert!(dug.iter().all(|&(kind, ..)| kind == DIG_MARK), "{dug:?}");
         assert_eq!(dug.len(), 2, "{dug:?}");
+        // Its next step, whatever else, the ladder's or the weighing
+        // architect's.
+        plan.stood = vec![(3, 9, 0)];
+        assert_eq!(plan.next(), Step::Marks(dug.clone()));
+        plan.stood.clear();
         for y in 4..=6 {
             plan.walls.insert((8, y, 0));
             plan.solid.insert((8, y, 0));
@@ -2793,6 +2803,159 @@ mod tests {
         plan.ore.insert((3, 3, 1));
         assert!(marks(&Step::Open(1)).is_empty());
         assert_eq!(plan.weighed(), Step::Open(1));
+        // Its next step, the weighing architect's (D-332); and only
+        // looking whether it would draft, the first of its kinds worth
+        // its price will do.
+        assert_eq!(plan.next(), Step::Open(1));
+        plan.scoring = false;
+        assert_ne!(plan.weighed(), REST);
+    }
+
+    /// The sweep of `plan` over `survey` once, a piece a tick (D-412), a
+    /// spell of drafting `done` or not: the Drafts as the commands leave
+    /// them in `drafted`, and the marks set down.
+    fn swept(
+        plan: &mut Plan,
+        survey: &Survey,
+        drafted: &mut Vec<(u32, crate::Draft)>,
+        done: bool,
+    ) -> Vec<(u32, u32, Spot)> {
+        use antwika_abi::command_words::PluginCommand;
+        let generations = vec![0_u32; 4096];
+        let commands = super::super::sweep(plan, survey, drafted, done, &generations);
+        let mut set_down = Vec::new();
+        for command in commands {
+            match command {
+                PluginCommand::Despawn(entity) | PluginCommand::Remove { entity, .. } => {
+                    drafted.retain(|&(slot, _)| slot != entity.slot);
+                }
+                PluginCommand::Insert { entity, value, .. } => {
+                    for (slot, draft) in drafted.iter_mut() {
+                        if *slot == entity.slot {
+                            *draft = crate::Draft::read(&value);
+                        }
+                    }
+                }
+                PluginCommand::Spawn(parts) => {
+                    let of = |write: u32| {
+                        parts
+                            .iter()
+                            .find(|(of, _)| *of == write)
+                            .map(|(_, words)| words.clone())
+                    };
+                    if let Some(words) = of(super::super::PlanWrites::draft) {
+                        let slot = drafted
+                            .iter()
+                            .map(|&(slot, _)| slot)
+                            .max()
+                            .map_or(1, |slot| slot.saturating_add(1));
+                        drafted.push((slot, crate::Draft::read(&words)));
+                    }
+                    if let (Some(mark), Some(tile)) = (
+                        of(super::super::PlanWrites::mark),
+                        of(super::super::PlanWrites::tile),
+                    ) {
+                        let (mark, tile) = (crate::Mark::read(&mark), crate::Tile::read(&tile));
+                        set_down.push((mark.kind, mark.what, (tile.x, tile.y, tile.z)));
+                    }
+                }
+            }
+        }
+        set_down
+    }
+
+    #[test]
+    fn the_architect_sweeps_its_options_a_piece_a_tick_and_sets_down_its_choice() {
+        // D-412: the hall, a way down worth the most: swept a piece a
+        // tick, its choice drafted; a spell done, set down.
+        let mut plan = hall();
+        plan.rock
+            .extend((0..15).flat_map(|y| (0..15).map(move |x| (x, y, 1))));
+        plan.ore.insert((3, 3, 1));
+        let mut state = Plan::default();
+        let mut drafted = Vec::new();
+        let mut ticks = 0;
+        while state.chosen == 0 {
+            assert!(swept(&mut state, &plan, &mut drafted, false).is_empty());
+            ticks += 1;
+            assert!(ticks < 200, "a sweep ends");
+        }
+        assert!(state.wants);
+        assert_eq!(
+            (state.chosen, state.chosen_z),
+            (2, 1),
+            "a way opened to level 1"
+        );
+        state.progress = 1;
+        swept(&mut state, &plan, &mut drafted, true);
+        assert_eq!((state.open, state.toward, state.progress), (true, 1, 0));
+        assert!(drafted.is_empty());
+        // A room, its marks drafted, set down once done; but not where a
+        // mark stands since: then it waits for its next sweep.
+        let mut rooms = hall();
+        rooms.short_of_rooms = true;
+        rooms.dwarves = 6;
+        let mut state = Plan::default();
+        let mut drafted = Vec::new();
+        let mut ticks = 0;
+        while state.chosen != 1 {
+            swept(&mut state, &rooms, &mut drafted, false);
+            ticks += 1;
+            assert!(ticks < 400, "a sweep chooses marks");
+        }
+        assert!(
+            drafted.iter().all(|(_, draft)| draft.set == 1),
+            "the whole sweep's"
+        );
+        let first = drafted
+            .first()
+            .map(|(_, draft)| (draft.x, draft.y, draft.z))
+            .unwrap();
+        rooms.marked.insert(first);
+        rooms.forget();
+        let mut waiting = state;
+        let mut kept = drafted.clone();
+        assert!(swept(&mut waiting, &rooms, &mut kept, true).is_empty());
+        assert_eq!(waiting.chosen, 0);
+        rooms.marked.remove(&first);
+        rooms.forget();
+        state.progress = 7;
+        assert!(
+            !swept(&mut state, &rooms, &mut drafted, true).is_empty(),
+            "set down"
+        );
+        assert_eq!(state.progress, 0);
+        // A bed's place, the one option there is, found in the sweep's
+        // first piece: its drafts, the best so far, are the step chosen
+        // once the sweep ends.
+        let mut beds = survey(&[(1, 1), (2, 1), (3, 1), (4, 1), (5, 1)], &[]);
+        beds.weigh = true;
+        beds.short_of_beds = true;
+        let mut state = Plan::default();
+        let mut drafted = Vec::new();
+        swept(&mut state, &beds, &mut drafted, false);
+        assert!(!drafted.is_empty(), "a bed's place drafted");
+        assert!(
+            drafted.iter().all(|(_, draft)| draft.set == 0),
+            "the best so far"
+        );
+        while state.kind != 0 || state.chosen == 0 {
+            swept(&mut state, &beds, &mut drafted, false);
+        }
+        assert_eq!(state.chosen, 1);
+        assert!(drafted.iter().all(|(_, draft)| draft.set == 1), "chosen");
+        // Nothing worth its price: a spell done drafted nothing.
+        let mut empty = survey(&[], &[]);
+        empty.weigh = true;
+        let mut state = Plan {
+            progress: 9,
+            ..Plan::default()
+        };
+        let mut drafted = Vec::new();
+        for _ in 0..Survey::kinds() + 2 {
+            swept(&mut state, &empty, &mut drafted, true);
+        }
+        assert_eq!((state.chosen, state.progress), (0, 0));
     }
 
     #[test]

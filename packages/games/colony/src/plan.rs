@@ -966,9 +966,8 @@ impl Survey {
     /// beside it, a workshop or the pool, keeps a side of that floor to
     /// be reached from (D-197).
     fn joined_round(&self, footprint: &BTreeSet<Spot>) -> bool {
-        let Some(&(_, _, z)) = footprint.first() else {
-            return true;
-        };
+        // With none, no side either, and nothing is cut off.
+        let z = footprint.first().map_or(0, |&(_, _, z)| z);
         // The level's open floor, worked out once a survey, and what is
         // seen of it, as grids (D-411): the flood looks at each tile only
         // in a grid, not in the sets of rock, air, things and marks.
@@ -2006,9 +2005,6 @@ fn sweep(
         return commands;
     }
     // A piece of the sweep.
-    if plan.kind >= Survey::kinds() {
-        (plan.kind, plan.part) = (0, 0);
-    }
     let mut short = u64::from(plan.short);
     let options = survey.piece(plan.kind, plan.part, &mut short);
     plan.short = u32::try_from(short).unwrap_or(u32::MAX);
@@ -2058,17 +2054,17 @@ fn sweep(
     }
     if ended {
         commands.extend(rub_out(1));
-        if found.is_none() {
-            commands.extend(
-                of_set(0)
-                    .into_iter()
-                    .map(|&(slot, draft)| PluginCommand::Insert {
-                        entity: entity(generations, slot),
-                        write: PlanWrites::draft,
-                        value: Draft { set: 1, ..draft }.to_words(),
-                    }),
-            );
-        }
+        // The best found in an earlier piece, its drafts the step chosen.
+        commands.extend(
+            of_set(0)
+                .into_iter()
+                .filter(|_| found.is_none())
+                .map(|&(slot, draft)| PluginCommand::Insert {
+                    entity: entity(generations, slot),
+                    write: PlanWrites::draft,
+                    value: Draft { set: 1, ..draft }.to_words(),
+                }),
+        );
         plan.chosen = match plan.best {
             0 => 0,
             _ if plan.best_open => 2,
@@ -3916,6 +3912,12 @@ pub(super) mod tests {
         plan.stairs.insert((2, 3, 0));
         plan.forget();
         assert!(plan.reached(0).contains(&(2, 3, 0)));
+        // Two levels up from the table, the way worked out level by level
+        // (D-411): the level between reaches nothing, and so neither does
+        // the one above it.
+        plan.table = (4, 3, 2);
+        plan.forget();
+        assert!(plan.reached(0).is_empty());
         plan.stairs.clear();
         plan.forget();
         plan.table = table;
