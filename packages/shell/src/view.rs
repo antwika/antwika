@@ -170,6 +170,9 @@ pub struct View {
     renderer: Renderer,
     /// Where the view looks.
     pub camera: Camera,
+    /// Where it is drawn looking, easing toward `camera` frame by frame
+    /// (D-426): a zoom or a jump glides, and following, the view slides.
+    shown: Camera,
     position: String,
     inspect: Option<Inspect>,
     /// What the player looks at over the world (D-146).
@@ -209,6 +212,7 @@ impl View {
             scene,
             renderer,
             camera,
+            shown: camera,
             position: assets.appearance.position.clone(),
             inspect: assets.appearance.inspect.clone(),
             ui: Ui::default(),
@@ -421,18 +425,19 @@ impl View {
                 })
                 .collect()
         });
+        self.shown = eased(self.shown, self.camera);
         let overlay = self.ui.overlay(
             world,
             self.inspect.as_ref(),
             &self.position,
-            &self.camera,
+            &self.shown,
             screen,
             level,
             status,
         );
         self.renderer.draw(
             target,
-            &self.camera,
+            &self.shown,
             screen,
             self.scene.sprites(),
             blend,
@@ -441,9 +446,55 @@ impl View {
     }
 }
 
+/// How far a shown camera goes toward where it should look, a frame
+/// (D-426).
+const EASE: f32 = 0.25;
+
+/// `shown` a frame nearer `target` (D-426): its zoom by a share of the
+/// way as a ratio, its center by a share of the way; there once near.
+fn eased(shown: Camera, target: Camera) -> Camera {
+    let ratio = target.zoom / shown.zoom;
+    let (dx, dy) = (
+        target.center.0 - shown.center.0,
+        target.center.1 - shown.center.1,
+    );
+    if (ratio - 1.0).abs() < 0.002 && dx.abs() < 0.01 && dy.abs() < 0.01 {
+        return target;
+    }
+    Camera {
+        zoom: shown.zoom * ratio.powf(EASE),
+        center: (shown.center.0 + dx * EASE, shown.center.1 + dy * EASE),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{eased, resolve};
+    use antwika_render_wgpu::camera::Camera;
+
+    #[test]
+    fn the_view_eases_toward_where_it_should_look() {
+        // D-426: a quarter of the way a frame, the zoom as a ratio; there
+        // once near.
+        let (from, to) = (
+            Camera {
+                center: (0.0, 0.0),
+                zoom: 16.0,
+            },
+            Camera {
+                center: (8.0, 4.0),
+                zoom: 256.0,
+            },
+        );
+        let next = eased(from, to);
+        assert_eq!(next.center, (2.0, 1.0));
+        assert!((next.zoom - 32.0).abs() < 1e-3);
+        let near = Camera {
+            center: (8.001, 4.0),
+            zoom: 256.1,
+        };
+        assert_eq!(eased(near, to), to);
+    }
 
     #[test]
     fn resolves_paths_against_a_file() {
