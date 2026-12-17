@@ -778,11 +778,12 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                     .unwrap();
                 let words = positions.words() as usize;
                 let position = &positions.values()[index * words..][..words];
-                let camera = view.camera;
-                let tile = (
-                    position[0] as i32 as f32 + 0.5,
-                    position[1] as i32 as f32 + 0.5,
-                );
+                // Where it was drawn, through the camera as shown (D-427).
+                let camera = view.shown();
+                let drawn = view
+                    .drawn(world.entities().entity_at(dwarf).unwrap())
+                    .unwrap_or((position[0] as i32 as f32, position[1] as i32 as f32));
+                let tile = (drawn.0 + 0.5, drawn.1 + 0.5);
                 let pixel = (
                     (tile.0 - camera.center.0) * camera.zoom + size.0 / 2.0,
                     (tile.1 - camera.center.1) * camera.zoom + size.1 / 2.0,

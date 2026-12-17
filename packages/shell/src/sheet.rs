@@ -735,6 +735,45 @@ pub fn pick_all(
         .collect()
 }
 
+/// Everything a click at the point `at` of level `level` hits, as
+/// [`pick_all`] finds it, but where each is `drawn`, if it is drawn
+/// between two tiles (D-427): a dwarf sliding from its tile to the next
+/// is hit where it is seen, not where it already stands, so that a
+/// click need not lead it. What is on the clicked tile first, then
+/// what is drawn over it from a tile beside.
+#[must_use]
+pub fn pick_drawn(
+    world: &World,
+    inspect: &Inspect,
+    position: &str,
+    at: (f32, f32),
+    level: i32,
+    drawn: impl Fn(Entity) -> Option<(f32, f32)>,
+) -> Vec<Entity> {
+    let tile = (at.0.floor() as i32, at.1.floor() as i32);
+    // Drawn between tiles, and so hit where it is drawn, or not.
+    let between =
+        |entity: Entity| drawn(entity).filter(|&(x, y)| x.fract() != 0.0 || y.fract() != 0.0);
+    let hit = |(x, y): (f32, f32)| at.0 >= x && at.0 < x + 1.0 && at.1 >= y && at.1 < y + 1.0;
+    let mut found: Vec<Entity> = pick_all(world, inspect, position, tile, level)
+        .into_iter()
+        .filter(|&entity| between(entity).is_none_or(hit))
+        .collect();
+    for dy in -1..=1 {
+        for dx in -1..=1 {
+            if (dx, dy) == (0, 0) {
+                continue;
+            }
+            for entity in pick_all(world, inspect, position, (tile.0 + dx, tile.1 + dy), level) {
+                if between(entity).is_some_and(hit) && !found.contains(&entity) {
+                    found.push(entity);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// What a click on the tile `tile` of level `level` picks: the first
 /// entity there, by its `position`, that a sheet can show.
 #[must_use]
@@ -1682,6 +1721,27 @@ mod tests {
             "not a dwarf"
         );
         assert_eq!(pick(&world, &inspect, "Nowhere", (2, 3), 0), None);
+    }
+
+    #[test]
+    fn a_thing_drawn_between_tiles_is_picked_where_it_is_drawn() {
+        // D-427: Dorna at (2, 3), drawn half way to (3, 3): a click on
+        // (3.2, 3.5) hits it, one on (2.2, 3.5) does not; standing, on
+        // its tile, it is hit there.
+        let (world, entities) = world();
+        let inspect = inspect();
+        let sliding = |entity: Entity| (entity == entities[0]).then_some((2.5, 3.0));
+        assert_eq!(
+            pick_drawn(&world, &inspect, "Position", (3.2, 3.5), 0, sliding),
+            vec![entities[0]]
+        );
+        assert!(pick_drawn(&world, &inspect, "Position", (2.2, 3.5), 0, sliding).is_empty());
+        let standing = |entity: Entity| (entity == entities[0]).then_some((2.0, 3.0));
+        assert_eq!(
+            pick_drawn(&world, &inspect, "Position", (2.2, 3.5), 0, standing),
+            vec![entities[0]]
+        );
+        assert!(pick_drawn(&world, &inspect, "Position", (3.2, 3.5), 0, standing).is_empty());
     }
 
     #[test]

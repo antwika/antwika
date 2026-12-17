@@ -2,7 +2,7 @@
 
 use crate::Framing;
 use crate::controls::Input;
-use crate::sheet::pick_all;
+use crate::sheet::{pick_all, pick_drawn};
 use crate::ui::{Open, Ui};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
@@ -179,6 +179,9 @@ pub struct View {
     pub ui: Ui,
     /// What watches have said over what (D-403).
     said: Vec<(Entity, String)>,
+    /// How far between the ticks the last frame was drawn, for a click
+    /// to hit what moves where it was seen (D-427).
+    blend: f32,
 }
 
 impl View {
@@ -217,6 +220,7 @@ impl View {
             inspect: assets.appearance.inspect.clone(),
             ui: Ui::default(),
             said: Vec::new(),
+            blend: 0.0,
         })
     }
 
@@ -224,13 +228,17 @@ impl View {
     /// appearance has a sheet for it, the next thing there clicked again;
     /// otherwise picks nothing (D-146).
     pub fn pick(&mut self, world: &World, pixel: (f32, f32), screen: (u32, u32)) {
+        // Through the camera as shown, easing, as the world is drawn
+        // (D-427).
         let at = self
-            .camera
+            .shown
             .world_at(pixel, (screen.0 as f32, screen.1 as f32));
-        let tile = (at.0.floor() as i32, at.1.floor() as i32);
         let level = self.level();
+        let (scene, blend) = (&self.scene, self.blend);
         let here = self.inspect.as_ref().map_or_else(Vec::new, |inspect| {
-            pick_all(world, inspect, &self.position, tile, level)
+            pick_drawn(world, inspect, &self.position, at, level, |entity| {
+                scene.drawn_at(entity, blend)
+            })
         });
         self.ui.click(&here);
     }
@@ -250,6 +258,20 @@ impl View {
     #[must_use]
     pub fn board(&self) -> Option<&Laid> {
         self.ui.board_laid()
+    }
+
+    /// The camera as shown this frame, easing toward [`Self::camera`]
+    /// (D-426): what a pixel on the screen shows.
+    #[must_use]
+    pub fn shown(&self) -> Camera {
+        self.shown
+    }
+
+    /// Where `entity` was drawn last frame, its top left corner, between
+    /// the ticks (D-427).
+    #[must_use]
+    pub fn drawn(&self, entity: Entity) -> Option<(f32, f32)> {
+        self.scene.drawn_at(entity, self.blend)
     }
 
     /// What is picked.
@@ -392,6 +414,7 @@ impl View {
         {
             self.scene.show_level(level);
         }
+        self.blend = blend;
         let changed = self.scene.update(world);
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
