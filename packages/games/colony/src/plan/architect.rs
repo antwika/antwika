@@ -1697,7 +1697,12 @@ impl Survey {
                 } else {
                     self.explore_worth(&dug)
                 };
-                Self::offer(dug, worth, false)
+                // A must-have while less than half what the crowd would dig
+                // is marked (D-426): weighed with the rest, one step a
+                // sweep, a hundred dwarves stood waiting for rock.
+                let starved = self.to_dig.saturating_mul(2) < self.dig_low()
+                    && self.dig_low() > self.economy.dig_low;
+                Self::offer(dug, worth, starved)
             })
             .into_iter()
             .collect()
@@ -3124,6 +3129,21 @@ mod tests {
             plan.take_apart(),
             Some(vec![(APART_MARK, DRAFTING_TABLE, (3, 6, 1))])
         );
+    }
+
+    #[test]
+    fn a_crowd_starved_of_rock_has_it_marked_first() {
+        // D-426: sixty dwarves, nothing marked to dig: the dig a must-have;
+        // four, weighed with the rest.
+        let mut plan = hall();
+        plan.ore.insert((7, 2, 0));
+        plan.to_dig = 0;
+        plan.dwarves = 60;
+        let dug = plan.ore_dug((0, 0, 0));
+        assert_eq!(dug.len(), 1);
+        assert!(dug[0].must);
+        plan.dwarves = 4;
+        assert!(!plan.ore_dug((0, 0, 0))[0].must);
     }
 
     /// [`hall`], with a stair down from (3, 5) to a level of rock below.
