@@ -313,11 +313,13 @@ fn composed(edits: &[(&str, &str)]) -> (World, antwika_use_cases::wiring::Schedu
 }
 
 /// How newcomers come (D-145): every ten seconds, at once, however the
-/// colony does, and children only to dwarves fond past `bond`.
-fn welcoming(bond: &str) -> (World, antwika_use_cases::wiring::Schedule) {
+/// colony does, one more at once for each `group` of its renown, and
+/// children only to dwarves fond past `bond`.
+fn welcoming(bond: &str, group: &str) -> (World, antwika_use_cases::wiring::Schedule) {
     composed(&[
+        (r#""group_renown": 100"#, &format!(r#""group_renown": {group}"#)),
         (
-            r#""look_every": 9000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,"#,
+            r#""look_every": 4500, "odds": 1, "food": 1500, "mood": 100, "bond": 200,"#,
             &format!(r#""look_every": 600, "odds": 1, "food": 0, "mood": -1000, "bond": {bond},"#),
         ),
         (r#""grow_up": 36000"#, r#""grow_up": 1200"#),
@@ -327,7 +329,7 @@ fn welcoming(bond: &str) -> (World, antwika_use_cases::wiring::Schedule) {
 #[test]
 fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
     // The colony as newcomers come at once (D-145), none born.
-    let (world, schedule) = welcoming("100000");
+    let (world, schedule) = welcoming("100000", "100");
     let start = coins(&world);
     let world = run(world, &schedule, vec![], 700);
     let dwarves: Vec<u32> = values(&world, "Mind")
@@ -376,7 +378,9 @@ fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
 fn two_dwarves_fond_of_each_other_have_a_child_who_plays_and_grows_up() {
     // The colony as newcomers come at once, any two dwarves with a regard
     // for each other parents (D-145).
-    let (mut world, schedule) = welcoming("-100000");
+    // As few at once as before the colony grew to a hundred and twenty
+    // (D-426): with more, the beds fell short, and none was born.
+    let (mut world, schedule) = welcoming("-100000", "150");
     let mut child = None;
     // Within four minutes: dwarves felling trees see less of each other,
     // and grow fond later (D-153); two-handed picks, set aside for other
