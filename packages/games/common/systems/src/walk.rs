@@ -17,6 +17,12 @@
 //! when a drier step gains it ground too, and never round the tile it is
 //! going to (D-220). Each walker notes whether it `moved` this tick, for
 //! the water and the slips a step brings, read the tick after (D-218).
+//!
+//! With `crowd` set, walkers take up room (D-427): a step onto a tile an
+//! awake, living walker stands on goes round it by a free tile that
+//! gains as much ground, or else waits, but every `crowd`th tick, by its
+//! turn, squeezes past, so that two meeting in a passage one wide are
+//! never held for good.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
@@ -166,6 +172,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             u32::try_from(setting("flap", i64::from(step_work).saturating_mul(2))).unwrap_or(0);
         let fall = u32::try_from(setting("fall", 1)).unwrap_or(1);
         let bruise = u32::try_from(setting("bruise", 5)).unwrap_or(0);
+        let crowd = u64::try_from(setting("crowd", 0)).unwrap_or(0);
         let (generations, tick) = (kernel.generations(), kernel.tick());
         let (destinations, energies, rests) = (reading.destination, reading.energy, reading.rest);
         let changed = ways.terrain.refresh(
@@ -395,10 +402,56 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 .min_by_key(|&spot| (estimate(spot, toward), spot));
             Some(round.unwrap_or(next))
         });
+        // Where each awake, living walker stands, as they step in turn
+        // (D-427).
+        let standing = |slot: u32| {
+            living.lives(slot)
+                && !rests
+                    .get(slot)
+                    .is_some_and(|words| Rest::read(words).asleep)
+        };
+        let mut occupied: BTreeMap<Spot, u32> = if crowd > 0 {
+            going
+                .iter()
+                .filter(|&&(slot, _)| standing(slot))
+                .map(|&(slot, ref going)| (going.at(), slot))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
         let mut commands = Vec::new();
         for (((slot, value), (_, going)), next) in walkers.entries().zip(going).zip(nexts) {
             let mut walker = going.walker;
-            if let (Some(target), Some(toward)) = (going.target, going.toward) {
+            // Another standing on the tile it would step to: round it, or
+            // wait, but squeezing past by its turn (D-427).
+            let blocked_from = next;
+            let next = next.and_then(|next| {
+                let by_another = |at: Spot| occupied.get(&at).is_some_and(|&other| other != slot);
+                if !by_another(next) {
+                    return Some(next);
+                }
+                let toward = going.toward?;
+                let ground = estimate(going.at(), toward);
+                let round = terrain
+                    .steps(going.at(), going.gait)
+                    .into_iter()
+                    .map(|(spot, _)| spot)
+                    .filter(|&spot| !by_another(spot) && estimate(spot, toward) < ground)
+                    .min_by_key(|&spot| (estimate(spot, toward), spot));
+                let squeeze = tick.wrapping_add(u64::from(slot)).checked_rem(crowd) == Some(0);
+                round.or(squeeze.then_some(next))
+            });
+            if let Some(to) = next.filter(|_| crowd > 0 && standing(slot)) {
+                if occupied.get(&going.at()) == Some(&slot) {
+                    occupied.remove(&going.at());
+                }
+                occupied.entry(to).or_insert(slot);
+            }
+            // Waiting its turn, it keeps its way.
+            let blocked = blocked_from.is_some() && next.is_none();
+            if let (Some(target), Some(toward)) = (going.target, going.toward)
+                && !blocked
+            {
                 if let Some((x, y, z)) = next {
                     (walker.step_x, walker.step_y) =
                         (x.saturating_sub(walker.x), y.saturating_sub(walker.y));
@@ -479,7 +532,7 @@ mod tests {
     use crate::testing::system;
     use antwika_domain::command::Command;
     use antwika_domain::storage::SparseSet;
-    use antwika_test_kit::{column, run_system, run_system_in};
+    use antwika_test_kit::{column, run_system, run_system_at, run_system_in};
     use common_components::terrain::chunk_of;
     use common_components::{Air, Attached, Chunk, Health, Size, Solid, Tile};
 
@@ -631,6 +684,40 @@ mod tests {
         run_system(system.as_ref(), &reads, &mut writes, 10, &config).unwrap();
         let walker = Walker::read(writes[0].get(0).unwrap());
         assert_eq!((walker.x, walker.y), (0, 1));
+    }
+
+    #[test]
+    fn with_a_crowd_a_walker_goes_round_one_standing_in_its_way_or_waits_its_turn() {
+        // D-427: walker 0 heads east past walker 1, standing at (1, 1):
+        // in the open it goes round; in a passage one wide it waits, and
+        // squeezes past on its turn, every fourth tick.
+        let system = system("walk");
+        let walker = |x: i32, y: i32| Walker {
+            x,
+            y,
+            period: 1,
+            ..Walker::default()
+        };
+        let step = |height: i64, y: i32, tick: u64| {
+            let reads = [column(
+                Destination::WORDS as u32,
+                &[(0, &Destination::to(4, y).to_words())],
+            )];
+            let mut writes =
+                writes(&[(0, &walker(0, y).to_words()), (1, &walker(1, y).to_words())]);
+            let config = BTreeMap::from([
+                ("width".to_string(), 5),
+                ("height".to_string(), height),
+                ("crowd".to_string(), 4),
+            ]);
+            run_system_at(tick, system.as_ref(), &reads, &mut writes, 2, &config).unwrap();
+            let walker = Walker::read(writes[0].get(0).unwrap());
+            (walker.x, walker.y)
+        };
+        let round = step(3, 1, 1);
+        assert!(round == (1, 0) || round == (1, 2), "{round:?}");
+        assert_eq!(step(1, 0, 1), (0, 0), "waits");
+        assert_eq!(step(1, 0, 4), (1, 0), "squeezes past");
     }
 
     #[test]

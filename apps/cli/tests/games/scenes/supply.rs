@@ -284,5 +284,7 @@ fn blocks_a_site_below_asks_for_are_carried_down_and_set_beside_it() {
             (sz == 1 && sx.abs_diff(x).max(sy.abs_diff(y)) <= 2).then_some(stack[1])
         })
         .sum();
-    assert!(beside >= 4, "{beside} blocks beside the site");
+    // The kitchen's three blocks (D-427): before, a fourth, a stray, lay
+    // there too as the dwarves happened to walk, and was counted.
+    assert!(beside >= 3, "{beside} blocks beside the site");
 }
