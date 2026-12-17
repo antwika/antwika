@@ -2369,3 +2369,13 @@ fn a_stair_is_not_built_where_a_workshops_bay_lies() {
     assert_eq!(stair_at((16, 12)), 0, "in a bay");
     assert_eq!(stair_at((17, 10)), 1, "beyond the bays");
 }
+
+#[test]
+fn a_pack_is_as_full_as_the_places_in_it_taken() {
+    // D-427: a pack of six places holding coins and a waterskin, two of
+    // them, is a third full, not its weight in grams against its places.
+    let scene = Scene::new("carry-pair");
+    let world = scene.play_with(1, &["craft"]);
+    let pack = scene.slot("backpack-0");
+    assert_eq!(value(&world, "Load", pack).unwrap()[0], 33);
+}
