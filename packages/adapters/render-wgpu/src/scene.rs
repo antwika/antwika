@@ -1460,6 +1460,30 @@ impl Scene {
         &self.sprites
     }
 
+    /// The tile `slot` is drawn as by the first rule that draws it on its
+    /// own, wherever it is, in a pack or a hand (D-427): what an inventory
+    /// shows of it. None if no rule draws it so.
+    #[must_use]
+    pub fn icon(&self, world: &World, slot: u32) -> Option<u16> {
+        let has = |component: u32| world.set(component).is_some_and(|set| set.contains(slot));
+        let word = |component: u32, at: usize| {
+            world
+                .set(component)
+                .and_then(|set| set.get(slot))
+                .and_then(|words| words.get(at).copied())
+        };
+        let rule = self.rules.iter().position(|rule| {
+            rule.follow.is_none()
+                && rule.through.is_none()
+                && has(rule.component)
+                && !rule.without.iter().any(|&other| has(other))
+                && rule.only.as_ref().is_none_or(|(at, values)| {
+                    word(rule.component, *at).is_some_and(|value| values.contains(&value))
+                })
+        })?;
+        Some(self.tile_of(world, slot, rule))
+    }
+
     /// Where `entity`'s top left corner is drawn `blend` of the way from
     /// the tick before to now, as its sprites are; none if it is not
     /// drawn. A camera that follows it looks here, so that it and what it
@@ -2978,6 +3002,70 @@ mod tests {
             ..crate::appearance::Facing::default()
         });
         assert!(Scene::new(&world, &stray, &tiles).is_err());
+    }
+
+    #[test]
+    fn a_thing_has_the_icon_its_first_rule_draws_it_as() {
+        // D-427: a dwarf drawn by its Mind's rule, as it is in the world;
+        // a thing no rule draws, none.
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Mind", &[("task", FieldKind::U32)]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, mind) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Mind").unwrap(),
+        );
+        let dwarf = world
+            .spawn(vec![(pos, vec![0, 0]), (mind, vec![0])])
+            .unwrap();
+        let bare = world.spawn(vec![(pos, vec![1, 0])]).unwrap();
+        let appearance = Appearance {
+            position: "Position".into(),
+            tileset: String::new(),
+            tiles: vec![TileRule {
+                component: "Mind".into(),
+                field: String::new(),
+                off: String::new(),
+                on: "nand-on".into(),
+                values: Vec::new(),
+                group: String::new(),
+                size: None,
+                pieces: false,
+                autotile: false,
+                joins: Vec::new(),
+                through: None,
+                follow: None,
+                only: None,
+                sign: false,
+                fit: None,
+                period: 0,
+                without: Vec::new(),
+                over: Vec::new(),
+                below: String::new(),
+                variety: None,
+                facing: None,
+            }],
+            terrain: Vec::new(),
+            floor: None,
+            fog: None,
+            wires: None,
+            background: (0, 0, 0),
+            dynamic: true,
+            inspect: None,
+            bounds: Some((0, 0, 3, 3)),
+        };
+        let tiles = tileset();
+        let scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        assert_eq!(
+            scene.icon(&world, dwarf.slot),
+            Some(tiles.index("nand-on").unwrap())
+        );
+        assert_eq!(scene.icon(&world, bare.slot), None);
     }
 
     #[test]
