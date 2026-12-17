@@ -14,7 +14,7 @@
 # lost its reserve fix this way).
 #
 # Usage: ab.sh FILE OLD NEW [--scene NAME]... [--worlds] -- CARGO TEST ARGS...
-# e.g.   ab.sh packages/games/colony/src/plan.rs 'at == top &&' 'true ||' \
+# e.g.   ab.sh packages/games/colony/crates/plan/src/plan.rs 'at == top &&' 'true ||' \
 #          -- -p game-colony a_cave_below
 #        ab.sh packages/games/colony/data/minds/dwarf.ron \
 #          '"thirst + thirst_reserve - away' '"thirst + reserve - away' \

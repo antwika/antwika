@@ -162,11 +162,17 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## Where things live
 
-- `packages/games/colony/src/tasks/mod.rs`: `think` and `tasks`, the
-  minds (large); `tasks/choice.rs` how a choice is weighed;
-  `tasks/supply.rs` supplies; `tasks/ground.rs` the ground a mind sees.
-- `plan.rs` the plan; `craft.rs`, `apart.rs`, `dig.rs`, `wear.rs`,
-  `slip.rs`; `society/` property, treasury, votes, housing, heirs.
+- The colony is in crates under `packages/games/colony/crates/` (D-431):
+  `core/src` holds what every system shares, each module's helpers, and
+  the other crates only kernels. `tasks/src/tasks.rs`: `think` and
+  `tasks`, the minds (large); `core/src/tasks/choice.rs` how a choice is
+  weighed; `core/src/tasks/supply.rs` supplies; `core/src/tasks/ground.rs`
+  the ground a mind sees.
+- `plan/src/plan.rs` the plan and `plan/src/plan/architect.rs`;
+  `craft/`, `mood/`, `body/`, `land/`, `society/` the other kernels, each
+  over its module of the same name in `core/src` (`craft.rs`, `apart.rs`,
+  `dig.rs`, `wear.rs`, `slip.rs`; `society/` property, treasury, votes,
+  housing, heirs).
 - `packages/games/common/systems/src/`: shared `water`, `walk`,
   `health`, `rest`, `energy`, `perceive`, `hear`.
 - Data: `data/content` (kinds, recipes, workshops, builds, strata),

@@ -32,7 +32,9 @@ table drops that prefix.
 | `fixture` | `packages/fixture` | The engine's test fixture, not a game: rings of blinking lamps, on the CPU or the GPU (D-430); dev only |
 | `common-components` | `packages/games/common/components` | The component types games share, generated from `common/data/schemas`, the rules games share (D-68), and ground and finding a way across it (D-84, D-85, D-87) |
 | `common-*` | `packages/games/common/*` | Plugins games share: `common-systems`: place, walk, readout, grasp, perceive, energy, water, rest, hear, health and chronicle (D-70, D-73, D-87) |
-| `game-*` | `packages/games/<game>` | One game each: its plugin and its own component types, generated from its `data/schemas` (D-68) |
+| `game-colony` | `packages/games/colony` | The colony's plugin: its schemas and every system, from the crates below (D-431) |
+| `colony-core` | `packages/games/colony/crates/core` | The colony's component types, generated from its `data/schemas`, its words, catalogue, tuning and every helper its systems share (D-68, D-431) |
+| `colony-*` | `packages/games/colony/crates/<group>` | The colony's systems by group, each crate only their kernels: `tasks` (think, tasks), `plan`, `craft`, `society` (society, roles, practice), `mood` (feel, talk, faces, heed, unwind, discover), `body` (arrive, injury, slip, wear, burn) and `land` (dig, grove, sprout, maps, market) (D-431) |
 | `xtask` | `xtask` | Build and check tasks |
 
 The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`. The
@@ -95,7 +97,8 @@ packages/
       systems/         the shared systems: place, walk, grasp, perceive,
                        readout and the bodies' own
       data/            shared schemas and templates (readout, wall)
-    colony/            the game: Cargo.toml, build.rs, src/lib.rs,
+    colony/            the game: Cargo.toml, src/lib.rs (the plugin),
+                       crates/ (core and the systems' crates),
                        data/ (schemas, templates, world.ron,
                        appearance.ron, tilesets) and compositions/
 scripts/       tileset.py, and worlds.py for the worlds drawn as maps

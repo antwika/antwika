@@ -17,11 +17,17 @@ export = []
 antwika-abi.workspace = true
 antwika-domain.workspace = true
 common-components.workspace = true
-
-[build-dependencies]
-antwika-codegen.workspace = true
+colony-core.workspace = true
+colony-tasks.workspace = true
+colony-plan.workspace = true
+colony-society.workspace = true
+colony-land.workspace = true
+colony-body.workspace = true
+colony-mood.workspace = true
+colony-craft.workspace = true
 
 [dev-dependencies]
+colony-core = { workspace = true, features = ["testing"] }
 antwika-host-static.workspace = true
 antwika-ports.workspace = true
 antwika-test-kit.workspace = true

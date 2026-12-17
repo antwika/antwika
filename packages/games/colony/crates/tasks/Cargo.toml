@@ -1,0 +1,22 @@
+[package]
+name = "colony-tasks"
+description = "The colony's minds: `think` chooses each dwarf's task, and `tasks` carries it out (D-100, D-131)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+common-components.workspace = true
+colony-core.workspace = true
+
+[dev-dependencies]
+colony-core = { workspace = true, features = ["testing"] }
+antwika-host-static.workspace = true
+antwika-ports.workspace = true
+antwika-test-kit.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "colony-plan"
+description = "The colony's plan: where to dig, build and lay out its rooms, and its architect (D-127, D-157, D-332)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+common-components.workspace = true
+colony-core.workspace = true
+
+[dev-dependencies]
+colony-core = { workspace = true, features = ["testing"] }
+antwika-host-static.workspace = true
+antwika-ports.workspace = true
+antwika-test-kit.workspace = true
+
+[lints]
+workspace = true
