@@ -102,6 +102,12 @@ impl CpuKernel for Feel {
             tuned(kernel, "clutter_seen")?,
             tuned::<i32>(kernel, "piled_share")?.max(1),
         );
+        // What sleeping under the open sky sinks a dwarf, and how often
+        // (D-426).
+        let (open_sky, open_sky_every): (i32, u64) = (
+            tuned(kernel, "open_sky")?,
+            tuned::<u64>(kernel, "open_sky_every")?.max(1),
+        );
         // How far a dwarf sees another lying spent.
         let spent_sight: u32 = tuned(kernel, "spent_sight")?;
         let felt = mind::Feelings::of(|key| kernel.setting_given(key))?;
@@ -584,6 +590,13 @@ impl CpuKernel for Feel {
                 }
             };
             // The spent, the sleeping and the dead feel only that.
+            // Asleep on the surface, under the open sky (D-426).
+            let outdoors = walkers
+                .get(slot)
+                .is_some_and(|words| Walker::read(words).z == 0);
+            if rest.asleep && outdoors && tick.is_multiple_of(open_sky_every) {
+                feeling = feeling.saturating_add(open_sky);
+            }
             if spent || rest.asleep || !living(slot) {
                 return Felt {
                     mood: moved(feeling),
