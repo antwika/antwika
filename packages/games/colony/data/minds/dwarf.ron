@@ -323,9 +323,11 @@
         (name: "lie in a hospital bed", task: "convalesce", places: "hospital_beds",
             when: "hurt_badly && free",
             score: "convalesce_want - away - climb"),
-        // Its lamp low on fuel, it refills it at a lit torch (D-428).
+        // Its lamp low on fuel, it refills it at a lit torch with fuel to
+        // give, a quarter of a lamp's at least (D-428): at a torch burnt
+        // out, a crowd stood waiting for ever.
         (name: "refill its lamp", task: "refill", places: "torches",
-            when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most",
+            when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
             score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",
             when: "has_worker && treats && known && free && not_me && same_level",
