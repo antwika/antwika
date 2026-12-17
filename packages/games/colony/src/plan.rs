@@ -73,6 +73,7 @@ antwika_abi::reads! {
         lease: crate::Lease,
         worth: crate::Worth,
         colony: crate::Colony,
+        grow: crate::Grow,
     }
 }
 
@@ -2811,6 +2812,10 @@ impl CpuKernel for Planner {
                 .copied()
                 .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
                 .filter(|&thing| !catalogue.edible(thing) && reading.owner.get(thing).is_none())
+                // Not what grows where it sprouted (D-426): moss on every
+                // tile of open ground, the stockpile was never free, and
+                // grew by nine tiles at each look.
+                .filter(|&thing| reading.grow.get(thing).is_none())
                 .filter_map(|thing| Some((place_of(thing)?, catalogue.kind(thing)?)))
                 .collect();
             let pile_at: Vec<Spot> = kept
