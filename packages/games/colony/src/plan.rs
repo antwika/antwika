@@ -4285,7 +4285,12 @@ pub(super) mod tests {
         ));
         assert!(!piles_full(&[(a, 5), (b, 6)], &[a, b], homeless, stacks));
         // A tile with nothing on it takes any kind.
-        assert!(!piles_full(&[(a, 5), ((9, 9, 0), 7)], &[a, b], homeless, stacks));
+        assert!(!piles_full(
+            &[(a, 5), ((9, 9, 0), 7)],
+            &[a, b],
+            homeless,
+            stacks
+        ));
     }
 
     #[test]
