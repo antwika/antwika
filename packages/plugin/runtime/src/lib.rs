@@ -257,6 +257,24 @@ impl EngineInstance {
         self.call(|api, error| unsafe { (api.tick)(self.instance, count, error) })
     }
 
+    /// The time each system and step took since the last call, each
+    /// name with its time and its runs (D-427).
+    pub fn timings(&mut self) -> Vec<(String, std::time::Duration, u64)> {
+        let mut bytes = Vec::new();
+        // SAFETY: the instance is live; `bytes` outlives the call.
+        unsafe { (self.runtime.engine_api().timings)(self.instance, ByteSink::into(&mut bytes)) };
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .filter_map(|line| {
+                let mut fields = line.split('\t');
+                let name = fields.next()?.to_string();
+                let nanos: u64 = fields.next()?.parse().ok()?;
+                let runs: u64 = fields.next()?.parse().ok()?;
+                Some((name, std::time::Duration::from_nanos(nanos), runs))
+            })
+            .collect()
+    }
+
     /// The state as snapshot bytes.
     #[must_use]
     pub fn snapshot(&self) -> Vec<u8> {

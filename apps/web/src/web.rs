@@ -397,6 +397,7 @@ fn key_name(key: &Key) -> Option<KeyName> {
     Some(match key {
         Key::Named(NamedKey::Space) => KeyName::Space,
         Key::Named(NamedKey::Escape) => KeyName::Escape,
+        Key::Named(NamedKey::F3) => KeyName::F3,
         Key::Named(NamedKey::F5) => KeyName::F5,
         Key::Named(NamedKey::F9) => KeyName::F9,
         Key::Named(NamedKey::F10) => KeyName::F10,
@@ -531,6 +532,7 @@ impl App {
         }
         if let Some(view) = self.view.as_mut() {
             view.say(self.controls.session.sayings());
+            view.pace(self.controls.session.pace());
             let blend = self.controls.session.blend();
             let status = self.controls.session.status();
             view.draw(

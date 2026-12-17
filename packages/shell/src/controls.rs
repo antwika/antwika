@@ -11,6 +11,8 @@ pub enum KeyName {
     Escape,
     /// Pause or resume.
     Space,
+    /// The engine's pace and load, shown or hidden (D-427).
+    F3,
     /// Save; with Shift, save a state texture.
     F5,
     /// Reload plugins.
@@ -210,6 +212,7 @@ impl Controls {
                 KeyName::Escape if view.ui.close() => {}
                 KeyName::Escape => return false,
                 KeyName::Space => self.act(Action::TogglePause),
+                KeyName::F3 => view.ui.pacing = !view.ui.pacing,
                 KeyName::F5 if self.shift => self.act(Action::SaveTexture),
                 KeyName::F5 => self.act(Action::Save),
                 KeyName::F6 => self.act(Action::Reload),

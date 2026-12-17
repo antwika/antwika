@@ -84,6 +84,7 @@ fn key_name(key: &Key) -> Option<KeyName> {
     Some(match key {
         Key::Named(NamedKey::Escape) => KeyName::Escape,
         Key::Named(NamedKey::Space) => KeyName::Space,
+        Key::Named(NamedKey::F3) => KeyName::F3,
         Key::Named(NamedKey::F5) => KeyName::F5,
         Key::Named(NamedKey::F6) => KeyName::F6,
         Key::Named(NamedKey::F7) => KeyName::F7,
@@ -184,6 +185,7 @@ impl App {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         gpu.view.say(self.controls.session.sayings());
+        gpu.view.pace(self.controls.session.pace());
         gpu.view.draw(
             self.controls.session.world(),
             &target,

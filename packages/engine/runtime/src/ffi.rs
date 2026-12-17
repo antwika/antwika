@@ -19,6 +19,7 @@ pub(crate) static API: EngineApi = EngineApi {
     load,
     delta,
     push_input,
+    timings,
 };
 
 /// # Safety
@@ -115,4 +116,9 @@ unsafe extern "C" fn push_input(instance: *mut c_void, tick: u64, kind: u32, wor
     let words = unsafe { words.as_slice() }.to_vec();
     // SAFETY: as above.
     unsafe { engine(instance) }.push_input(antwika_domain::input::InputEvent { tick, kind, words });
+}
+
+unsafe extern "C" fn timings(instance: *mut c_void, out: ByteSink) {
+    // SAFETY: the caller passes a live instance and a sink valid for the call.
+    unsafe { out.send(engine(instance).timings().as_bytes()) };
 }

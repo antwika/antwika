@@ -14,7 +14,7 @@ mod view;
 mod watch;
 
 pub use controls::{Controls, Input, KeyName, Pointer};
-pub use session::{Action, RuntimeLoader, SPEEDS, Session};
+pub use session::{Action, PACES, Pace, RuntimeLoader, SPEEDS, Session};
 pub use sheet::{
     Line, board, brief, frame, paint, panel, pick, pick_all, pick_drawn, place, sheet, status,
 };
