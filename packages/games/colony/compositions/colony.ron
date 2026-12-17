@@ -327,7 +327,9 @@
         (name: "faces"),
         // Walkers step toward where they are going, by the shortest way they
         // know, at half pace when spent.
-        (name: "walk", config: {"step": 1}),
+        // Walkers take up room: round one another, or waiting, every
+        // fourth tick squeezing past (D-427).
+        (name: "walk", config: {"step": 1, "crowd": 4}),
         // Where each thing is drawn: what is held or worn is where its holder
         // is, and what is inside a container is out of sight.
         (name: "place"),

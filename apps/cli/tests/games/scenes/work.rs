@@ -538,12 +538,13 @@ fn with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down() {
     // take turns at the bench (D-406): a block fewer dressed than when
     // both worked it at once.
     assert_eq!(beds(&scene), ((1, 1), 6));
-    // B: a bed each: it dresses its stones into blocks instead.
+    // B: a bed each: it dresses its stones into blocks instead, one fewer
+    // since the two step round each other at the bench (D-427).
     let second = format!(
         r#"(id: "bed-1", at: (17, 12), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
         offer("beds")
     );
-    assert_eq!(beds(&scene.clone().work_add(&second)), ((0, 0), 9));
+    assert_eq!(beds(&scene.clone().work_add(&second)), ((0, 0), 8));
 }
 
 #[test]
@@ -1578,17 +1579,22 @@ fn a_miner_goes_below_only_to_rock_the_stairs_lead_to() {
     // Before, rock marked anywhere on the level drew it down the first
     // stair, and back up from the corridor, without end.
     let (corridor, pocket, rock) = ([(16, 12), (17, 12)], [(24, 12), (25, 12)], (26, 12));
-    let mark = format!(
-        r#"(id: "dig-rock", at: ({}, {}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#,
-        rock.0, rock.1
-    );
+    // And another tile of rock over the pocket, so that the opener and
+    // the miner each have one: a tile another is headed for is not to be
+    // had (D-427).
+    let marks = [rock, (25, 11)].map(|(x, y)| {
+        format!(
+            r#"(id: "dig-{x}-{y}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#
+        )
+    });
     let scene = |pocket_stair: bool| {
         let scene = Scene::new("work-pocket")
             .work_dig(0, |_| true)
             .work_level(1, 2, true)
             .work_dig(1, move |at| corridor.contains(&at) || pocket.contains(&at))
             .work_stair(corridor[0])
-            .work_add(&mark);
+            .work_add(&marks[0])
+            .work_add(&marks[1]);
         let scene = if pocket_stair {
             scene.work_add(&format!(
                 r#"(id: "stair-pocket", at: ({}, {}), components: {{"Stair": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
