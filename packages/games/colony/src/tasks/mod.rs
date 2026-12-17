@@ -121,6 +121,7 @@ macro_rules! mind_reads {
                 known: crate::Known,
                 kept: crate::Kept,
                 grow: crate::Grow,
+                wound: crate::Wound,
                 $($extra: $component,)*
             }
         }
@@ -3137,6 +3138,31 @@ fn mind<'a>(
             .filter(|dwarf| dwarf.task == FEED)
             .map(|dwarf| dwarf.aid.slot)
             .collect();
+        // The living with a wound that wants tending, and where (D-427):
+        // a deep cut or a broken bone not tended.
+        let wounded: Vec<(u32, (i32, i32))> = reading
+            .wound
+            .slots
+            .iter()
+            .zip(reading.wound.values.chunks(Wound::WORDS))
+            .filter(|&(_, words)| {
+                let wound = Wound::read(words);
+                crate::injury::needs_tending(wound.kind) && !wound.tended
+            })
+            .filter_map(|(&part, _)| links.body(part))
+            .collect::<BTreeSet<u32>>()
+            .into_iter()
+            .filter(|&body| living(body))
+            .filter_map(where_lies)
+            .collect();
+        // Those a healer goes to.
+        let healed: Vec<u32> = dwarves
+            .values
+            .chunks(Mind::WORDS)
+            .map(Mind::read)
+            .filter(|dwarf| dwarf.task == HEAL)
+            .map(|dwarf| dwarf.aid.slot)
+            .collect();
         // What each dwarf asks of its body: to drink from, to lie down.
         let mut drinking: Vec<(u32, Entity)> = Vec::new();
         let mut pouring: Vec<(u32, Pour)> = Vec::new();
@@ -4911,6 +4937,23 @@ fn mind<'a>(
                 ];
                 place(places::FALLEN, at, false, other, &senses)
             }));
+            // A wound another has that wants tending, where it is, the
+            // healer's (D-427).
+            weighed.extend(wounded.iter().map(|&(other, at)| {
+                let senses = [
+                    (place_sensors::SAME_LEVEL, so(level_of(other) == level)),
+                    (place_sensors::NOT_ME, so(other != slot)),
+                    (
+                        place_sensors::FREE,
+                        so(dwarf.aid.slot == other || !healed.contains(&other)),
+                    ),
+                    (
+                        place_sensors::SUITS,
+                        so(trades::holds(role_of(slot), roles::HEALER)),
+                    ),
+                ];
+                place(places::WOUNDED, at, false, other, &senses)
+            }));
             // A friend on another level is a climb away, by how many
             // levels, as a load there is (D-172, D-196).
             weighed.extend(friend.map(|(other, at)| {
@@ -6393,7 +6436,7 @@ fn mind<'a>(
                     };
                 }
                 (dwarf.paid, dwarf.price) = (0, chosen.price);
-                if chosen.task == FEED {
+                if chosen.task == FEED || chosen.task == HEAL {
                     dwarf.aid = thing(chosen.aid);
                 }
                 if chosen.task == CHAT
@@ -6633,6 +6676,18 @@ fn mind<'a>(
                 .iter()
                 .min_by_key(|(_, at)| at.0.abs_diff(here.0).max(at.1.abs_diff(here.1)))
                 .copied();
+            // Tending a wound: to the patient, while it still wants it
+            // (D-427).
+            if dwarf.task == HEAL {
+                match wounded
+                    .iter()
+                    .find(|&&(other, _)| thing(other) == dwarf.aid)
+                    .map(|&(_, at)| at)
+                {
+                    Some(at) => target = on_level(at),
+                    None => stop(&mut dwarf, &mut target, MINE),
+                }
+            }
             if dwarf.task == FEED {
                 match (patient_at.filter(|_| !fed), has_food, nearest_mushroom) {
                     (Some((x, y)), true, _) | (Some(_), false, Some((_, (x, y)))) => {
@@ -7841,6 +7896,11 @@ fn mind<'a>(
                     .count();
                 calling.work = u32::try_from(due).unwrap_or(u32::MAX);
                 calling.shops = u32::try_from(well_list.len()).unwrap_or(u32::MAX);
+            }
+            // A healer for each wound that wants tending (D-427).
+            if calling.role == roles::HEALER {
+                calling.work = u32::try_from(wounded.len()).unwrap_or(u32::MAX);
+                calling.shops = calling.work;
             }
             for &took in finished.get(&calling.role).into_iter().flatten() {
                 calling.time = trades::learned(calling.time, calling.jobs, took, learn_memory);

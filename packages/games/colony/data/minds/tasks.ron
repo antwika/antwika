@@ -55,5 +55,8 @@
         // A well kept: its tag put at the price of a draught now, and the
         // coins in its box carried to the coffer (D-328).
         (name: "keep", doing: "keeping a well", look: "dwarf-mine", work: true),
+        // A wound another has that bleeds or is broken, tended where the
+        // patient is: then it heals (D-427).
+        (name: "heal", doing: "tending a wound", look: "dwarf-chat", work: true),
     ],
 )

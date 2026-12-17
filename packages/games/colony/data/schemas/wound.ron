@@ -1,0 +1,7 @@
+// A wound on a body's part (D-427), from harm done to it: its `kind`, 1 a
+// bruise, 2 a cut, 3 a deep cut, 4 a broken bone, the worse the more harm
+// it took; the ticks `left` before it is healed; and whether a healer has
+// `tended` it. A bruise and a cut heal of themselves; a deep cut and a
+// broken bone only once tended, the faster abed. A cut or a deep cut not
+// tended bleeds on the floor the body walks over.
+(name: "Wound", version: 1, fields: [(name: "kind", kind: U32), (name: "left", kind: U32), (name: "tended", kind: Bool)])
