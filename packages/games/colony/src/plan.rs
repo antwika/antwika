@@ -792,7 +792,7 @@ impl Survey {
         // On the surface, only with nothing else to dig, lest it keep the
         // miners from a bedroom (D-297).
         let room = if anchor.2 > 0 {
-            self.to_dig < self.economy.dig_low
+            self.to_dig < self.dig_low()
         } else {
             self.to_dig == 0
         };
@@ -893,6 +893,15 @@ impl Survey {
             Some(bay) => Some(vec![(SITE_MARK, number, bay)]),
             None => self.room_for_bay(anchor),
         }
+    }
+
+    /// The rock left marked below which more is marked (D-127): the
+    /// setting's, or one a dwarf, so that a crowd is not left idle with
+    /// one tile to dig among them (D-426).
+    fn dig_low(&self) -> usize {
+        self.economy
+            .dig_low
+            .max(usize::try_from(self.dwarves).unwrap_or(usize::MAX))
     }
 
     /// Whether the colony knows `at` (D-293).
@@ -1811,7 +1820,7 @@ impl Survey {
                 .all(|&(kind, _, _)| kind == DIG_MARK)
                 .then_some(marks)
         };
-        if let Some(marks) = (self.to_dig < self.economy.dig_low)
+        if let Some(marks) = (self.to_dig < self.dig_low())
             .then(|| {
                 self.to_build
                     .and_then(site)
@@ -1824,7 +1833,7 @@ impl Survey {
         }
         // Ore first (D-151): a corridor to the nearest, along a level the
         // colony reaches, while little is marked to dig.
-        if let Some(marks) = (self.to_dig < self.economy.dig_low)
+        if let Some(marks) = (self.to_dig < self.dig_low())
             .then(|| self.corridor().or_else(|| self.prospect()))
             .flatten()
         {
@@ -4276,6 +4285,16 @@ pub(super) mod tests {
         assert_eq!(plan.next(), Step::Open(-1));
         plan.blocks = 3;
         assert!(matches!(plan.next(), Step::Marks(_)), "a room first");
+    }
+
+    #[test]
+    fn a_crowd_has_rock_marked_for_each_of_it() {
+        // D-426: the setting's, or one a dwarf.
+        let mut plan = survey(&HALL, &[]);
+        plan.dwarves = 4;
+        assert_eq!(plan.dig_low(), plan.economy.dig_low);
+        plan.dwarves = 60;
+        assert_eq!(plan.dig_low(), 60);
     }
 
     #[test]

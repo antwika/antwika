@@ -976,7 +976,7 @@ impl Survey {
     fn workshops_of(&self, chosen: &[(u32, u64)], anchor: Spot, anchors: &[Spot]) -> Vec<Offer> {
         let must = self.mint.is_some();
         let mut layouts = self.layouts(&layout::BAY, anchors, 2, true);
-        if layouts.is_empty() && self.to_dig < self.economy.dig_low {
+        if layouts.is_empty() && self.to_dig < self.dig_low() {
             layouts = self.layouts(&layout::BAY, anchors, 3, false);
         }
         let middles: Vec<Spot> = layouts
@@ -1683,7 +1683,7 @@ impl Survey {
     /// A corridor to ore, or into rock not yet seen, while little is
     /// marked to dig (D-151, D-293), worth the ore it reaches.
     fn ore_dug(&self, _: Spot) -> Vec<Offer> {
-        if self.to_dig >= self.economy.dig_low {
+        if self.to_dig >= self.dig_low() {
             return Vec::new();
         }
         self.chamber()
