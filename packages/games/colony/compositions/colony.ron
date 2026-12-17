@@ -119,8 +119,9 @@
             // larger the better the colony is spoken of: one more for each
             // `group_renown` (D-424).
             "look_every": 9000, "odds": 2, "food": 1500, "mood": 100, "bond": 200,
-            "group_renown": 300,
-            "grow_up": 36000, "most": 40, "gate_x": 20, "gate_y": 15,
+            "group_renown": 150,
+            // Up to a hundred and twenty, as the colony grows (D-426).
+            "grow_up": 36000, "most": 120, "gate_x": 20, "gate_y": 15,
             // How fast a newcomer's body fills from the earth, a tick, and
             // each of its parts.
             "body_fill": 60, "part_fill": 2,

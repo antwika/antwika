@@ -992,9 +992,20 @@ impl CpuKernel for Craft {
                     continue;
                 }
                 // Nobody on the site, nor another beside it, who might
-                // step onto it as it is built and be walled in (D-197).
+                // step onto it as it is built and be walled in (D-197). One
+                // at work on a site of their own stays where they are: two
+                // masons side by side do not wait on each other for ever
+                // (D-426).
+                let busy = |other: u32| {
+                    dwarves
+                        .get(other)
+                        .map(Mind::read)
+                        .is_some_and(|mind| mind.task == BUILD && mind.working)
+                };
                 let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
-                    sz == z && ((sx, sy) == (x, y) || (other != slot && near((sx, sy), (x, y))))
+                    sz == z
+                        && ((sx, sy) == (x, y)
+                            || (other != slot && near((sx, sy), (x, y)) && !busy(other)))
                 });
                 // Nothing lying loose where a wall, a well, a door or a bed
                 // is to stand: the builder clears it off first (D-348).
