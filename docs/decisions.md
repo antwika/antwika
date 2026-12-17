@@ -10071,6 +10071,21 @@ simulated.
 - **Not yet:** a supply used a whole stack at a time; production of
   bandages and splints only as the workshops' demand has them made.
 
+### D-429 CI runs the tests in parts side by side
+
+- **Date:** 2026-12-17
+- **Decision:** CI runs the tests under coverage in six parts at once,
+  each a share of them by cargo-nextest's partition, each part's coverage
+  an lcov file; `cargo xtask coverage-merge` merges them, a line covered
+  if any part ran it, and checks them against `coverage.ron` as `cargo
+  xtask coverage` checks one run. Windows runs its tests in three parts
+  with nextest, the doc tests once. Lint is a job of its own, now with
+  the numbers check, and a run of a pull request a newer push replaces is
+  cancelled. Locally, `cargo xtask check` is as before.
+- **Why:** The owner found CI slow: the one job testing under coverage
+  took a quarter of an hour, nearly all of it running the tests on four
+  cores; spread over six runners it takes a share of that.
+
 ## Open questions
 
 - **The license** (D-33).
