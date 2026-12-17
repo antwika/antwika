@@ -851,8 +851,14 @@ impl Survey {
         if !self.sited.is_empty() {
             return None;
         }
-        let (_, anchor) = self.traffic();
-        let anchor = anchor?;
+        // Down by the drafting table once the colony has moved below to
+        // live (D-426), its workshops following it; on the surface, where
+        // the dwarves walk most.
+        let anchor = if self.table.2 > 0 {
+            self.table
+        } else {
+            self.traffic().1?
+        };
         let busy = anchor.2;
         let mut used: BTreeMap<u32, u64> = BTreeMap::new();
         for &(number, at) in &self.shops {
@@ -3914,6 +3920,21 @@ pub(super) mod tests {
         plan.sited.insert(HEARTH);
         assert_eq!(plan.expand(), None);
         plan.sited.clear();
+        // The colony moved below to live, its table there: the hearth is
+        // sited by it, though the dwarves walk most on the surface
+        // (D-426).
+        let table = plan.table;
+        plan.table = (4, 3, 1);
+        plan.footfall = vec![((2, 3, 0), tread(100)), ((1, 2, 0), tread(10))];
+        plan.forget();
+        let built = plan.expand().unwrap();
+        assert!(
+            matches!(built[..], [(SITE_MARK, HEARTH, (_, _, 1))]),
+            "{built:?}"
+        );
+        plan.table = table;
+        plan.footfall = walked.clone();
+        plan.forget();
         // Built below: the table, used too, next to be built below (D-297);
         // but first the hearth on the surface taken apart, one at a time.
         plan.shops.push((HEARTH, (4, 3, 1)));
