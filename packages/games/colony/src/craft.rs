@@ -109,6 +109,7 @@ antwika_abi::reads! {
         stored: crate::Stored,
         load: crate::Load,
         torch: crate::Torch,
+        skill: crate::Skill,
     }
 }
 
@@ -483,9 +484,19 @@ impl CpuKernel for Craft {
         );
         // A dwarf's pace at the trade of `role`, as its nature has it, at
         // `plain` (D-162).
+        // And by its practice at it (D-428).
+        let practice: (u32, u32) = (
+            crate::tuning::tuned(kernel, "skill_step")?,
+            crate::tuning::tuned(kernel, "skill_most")?,
+        );
         let gifted = |slot: u32, role: u32, plain: u32| {
             let nature = reading.nature.get(slot).map(Nature::read);
-            nature::paced(plain, nature::pace(nature, role, paces))
+            let jobs = crate::practice::jobs(reading.skill.get(slot), role);
+            crate::practice::skilled(
+                nature::paced(plain, nature::pace(nature, role, paces)),
+                jobs,
+                practice,
+            )
         };
         let tick = kernel.tick();
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);

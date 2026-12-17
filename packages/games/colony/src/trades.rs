@@ -40,6 +40,7 @@ antwika_abi::reads! {
         youth: crate::Youth,
         calling: crate::Calling,
         nature: crate::Nature,
+        skill: crate::Skill,
     }
 }
 
@@ -112,6 +113,38 @@ pub(crate) struct Hand {
     pub(crate) since: u32,
     pub(crate) knack: u32,
     pub(crate) fumble: u32,
+    /// The roles it likes and dislikes the work of, and those it is
+    /// practised at, a bit each (D-428).
+    pub(crate) likes: u32,
+    pub(crate) dislikes: u32,
+    pub(crate) practised: u32,
+}
+
+impl Hand {
+    /// Whether it would rather not do the work of `role`: its fumble, or
+    /// work it dislikes (D-428).
+    pub(crate) fn shuns(&self, role: u32) -> bool {
+        role == self.fumble || holds(self.dislikes, role)
+    }
+
+    /// Whether it takes to the work of `role`: its knack, or work it likes
+    /// (D-428).
+    pub(crate) fn takes_to(&self, role: u32) -> bool {
+        role == self.knack || holds(self.likes, role)
+    }
+}
+
+/// The roles `skill`, the words of a Skill, has `at` jobs or more of, a
+/// bit each (D-428).
+pub(crate) fn practised_in(skill: Option<&[u32]>, at: u32) -> u32 {
+    skill.map_or(0, |skill| {
+        skill
+            .iter()
+            .enumerate()
+            .filter(|&(_, &jobs)| jobs >= at.max(1))
+            .map(|(role, _)| bit(u32::try_from(role).unwrap_or(u32::MAX)))
+            .fold(0, |bits, role| bits | role)
+    })
 }
 
 /// What the colony asks of a role: the work waiting, the workshops where
@@ -197,13 +230,16 @@ pub(crate) fn change(
             .map(|role| (role, false));
     }
     let balance = balance(hands, calls, weights);
+    // Its taste and its practice first (D-428): a role it dislikes last,
+    // one it likes or is practised at first, then the colony's want.
     let short = balance
         .iter()
         .filter(|&(&role, &by)| by > 0 && !holds(hand.held, role))
         .max_by_key(|&(&role, &by)| {
             (
-                role != hand.fumble,
-                role == hand.knack,
+                !hand.shuns(role),
+                hand.takes_to(role),
+                holds(hand.practised, role),
                 by,
                 std::cmp::Reverse(role),
             )
@@ -219,7 +255,15 @@ pub(crate) fn change(
             .iter()
             .filter(|&(&role, _)| holds(hand.held, role))
             .filter(|_| now.wrapping_sub(hand.since) >= weights.keep)
-            .min_by_key(|&(&role, &by)| (role != hand.fumble, role == hand.knack, by, role))
+            .min_by_key(|&(&role, &by)| {
+                (
+                    !hand.shuns(role),
+                    hand.takes_to(role),
+                    holds(hand.practised, role),
+                    by,
+                    role,
+                )
+            })
             .filter(|&(_, &by)| by.saturating_add(1) < wanted_by)
             .map(|(&role, _)| (role, false))
     };
@@ -228,7 +272,15 @@ pub(crate) fn change(
             .iter()
             .filter(|&(&role, &by)| by < 0 && holds(hand.held, role))
             .filter(|_| count(hand.held) > 1 && now.wrapping_sub(hand.since) >= weights.keep)
-            .min_by_key(|&(&role, &by)| (role != hand.fumble, role == hand.knack, by, role))
+            .min_by_key(|&(&role, &by)| {
+                (
+                    !hand.shuns(role),
+                    hand.takes_to(role),
+                    holds(hand.practised, role),
+                    by,
+                    role,
+                )
+            })
             .map(|(&role, _)| (role, false))
     };
     take.or_else(swap).or_else(spare)
@@ -313,6 +365,8 @@ impl CpuKernel for Roles {
             tuned::<u32>(kernel, "observe")?.max(1),
             tuned::<u32>(kernel, "manage")?.max(1),
         );
+        // The jobs of a role that make a dwarf practised at it (D-428).
+        let practised_at: u32 = tuned(kernel, "practised_at")?;
         let mut weights = Weights {
             keep: tuned(kernel, "keep")?,
             most: tuned(kernel, "most")?,
@@ -372,6 +426,9 @@ impl CpuKernel for Roles {
                 since: 0,
                 knack: nature.map_or(u32::MAX, |nature| nature.knack),
                 fumble: nature.map_or(u32::MAX, |nature| nature.fumble),
+                likes: nature.map_or(0, |nature| nature.likes),
+                dislikes: nature.map_or(0, |nature| nature.dislikes),
+                practised: practised_in(reading.skill.get(slot), practised_at),
             }
         };
         let hands = |roles_now: &BTreeMap<u32, Role>| -> Vec<Hand> {
@@ -643,6 +700,9 @@ mod tests {
             since,
             knack: u32::MAX,
             fumble: u32::MAX,
+            likes: 0,
+            dislikes: 0,
+            practised: 0,
         }
     }
 
@@ -657,6 +717,42 @@ mod tests {
             change(keeping, &[keeping], &calls, 0, W),
             Some((roles::KEEPER, false))
         );
+    }
+
+    #[test]
+    fn a_dwarf_takes_up_work_it_likes_or_is_practised_at_first_and_what_it_dislikes_last() {
+        // D-428: a cook and a smith short of hands alike; the dwarf likes
+        // cooking: the cook's; dislikes it: the smith's; practised at
+        // smithing, the smith's; and drops what it dislikes first.
+        let calls = Calls::from([(roles::SMITH, (1, 1, 0)), (roles::COOK, (1, 1, 0))]);
+        let plain = hand(1, &[roles::MINER], 0);
+        let hands = [plain, hand(2, &[roles::MINER], 0)];
+        let likes = Hand {
+            likes: bit(roles::COOK),
+            ..plain
+        };
+        assert_eq!(
+            change(likes, &hands, &calls, 0, W),
+            Some((roles::COOK, true))
+        );
+        let dislikes = Hand {
+            dislikes: bit(roles::COOK),
+            ..plain
+        };
+        assert_eq!(
+            change(dislikes, &hands, &calls, 0, W),
+            Some((roles::SMITH, true))
+        );
+        let practised = Hand {
+            practised: bit(roles::SMITH),
+            ..plain
+        };
+        assert_eq!(
+            change(practised, &hands, &calls, 0, W),
+            Some((roles::SMITH, true))
+        );
+        assert_eq!(practised_in(Some(&[25, 3, 40]), 20), bit(0) | bit(2));
+        assert_eq!(practised_in(None, 20), 0);
     }
 
     #[test]

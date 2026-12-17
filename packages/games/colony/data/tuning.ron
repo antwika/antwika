@@ -186,4 +186,7 @@
     // A dwarf's pace at the trade it has a knack for and at the one it
     // fumbles, in hundredths (D-162).
     "knack": 150, "fumble": 70,
+    // Practice (D-428): a job of a role done quickens its work by
+    // `skill_step` hundredths, `skill_most` at the most.
+    "skill_step": 1, "skill_most": 60,
 }

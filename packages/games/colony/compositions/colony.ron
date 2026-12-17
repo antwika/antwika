@@ -87,6 +87,10 @@
             // Below the surface, out of any torch's light, what the dark
             // sinks a dwarf every `dark_every` ticks (D-427).
             "dark": -1, "dark_every": 10,
+            // At work it likes, what it lifts a dwarf every
+            // `work_taste_every` ticks; at work it dislikes, what it sinks
+            // it (D-428).
+            "work_taste": 1, "work_taste_every": 12,
             // A glum dwarf now and then argues with one beside it it
             // dislikes: what it sinks it, and cools each to the other; a
             // miserable one caring less than `callous` strikes the one it
@@ -113,6 +117,9 @@
         (name: "craft"),
         // Picks and tools wear with work, and wear through (D-142).
         (name: "wear"),
+        // Each job a dwarf finishes counts toward its skill at its role,
+        // which quickens its work (D-428).
+        (name: "practice"),
         // Wounds (D-427): harm a tick of `cut_at` or more cuts, of
         // `deep_at` cuts deep, of `broken_at` breaks a bone, less bruises;
         // each heals in its time, a deep cut and a broken bone once
@@ -178,6 +185,10 @@
         // ticks, ten seconds (D-152, D-153).
         (name: "roles", config: {
             "observe": 3600, "manage": 120, "keep": 3600, "most": 3,
+            // A dwarf is practised at a role once it has done so many of
+            // its jobs, and takes it up the sooner, drops it the later
+            // (D-428).
+            "practised_at": 20,
             "dig_share": 6, "managed_from": 6, "horizon": 600,
         }),
         // A bedroom marked below that every miner at work is farther from

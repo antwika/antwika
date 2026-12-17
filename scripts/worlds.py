@@ -627,10 +627,16 @@ def nature_of(i, comes, creature="dwarf"):
     fumble = one([r for r in TALENTS if r not in (knack, ROLE[comes])], 1)
     fare = one(FOODS, 2)
     least, most = creature_of(creature)["nature"]["strength"]
+    # Two kinds of work it likes besides its knack, and one it dislikes
+    # besides its fumble, never the role it comes for (D-428).
+    liked = [one([r for r in TALENTS if r not in (knack, fumble)], 6)]
+    liked.append(one([r for r in TALENTS if r not in (knack, fumble, liked[0])], 7))
+    disliked = one([r for r in TALENTS if r not in (knack, fumble, ROLE[comes], *liked)], 8)
     return {
         "knack": knack, "fumble": fumble, "fare": fare,
         "loathes": one([f for f in FOODS if f != fare], 3), "pastime": one(PASTIMES, 4),
         "strength": least + _hash(i, 5, 162) % (most - least + 1),
+        "likes": sum(1 << r for r in liked), "dislikes": 1 << disliked,
     }
 
 
@@ -1278,7 +1284,7 @@ def colony(scene=None, crowd=None):
             f'"Rest": {{"amount": Int({most_rest - r}), "most": Int({most_rest})}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Leisure": {{"amount": Int({LEISURE[i % 5]}), "most": Int(6000)}}, '
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
-            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Mood": {{}}, "Light": {{"radius": Int(2)}}, '
+            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Mood": {{}}, "Light": {{"radius": Int(2)}}, {'' if scene else '"Skill": {}, '}'
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
             f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
