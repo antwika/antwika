@@ -131,8 +131,11 @@ impl Stocking<'_> {
             .iter()
             .map(|&(supply, to)| {
                 let workers = self.workers.get(&to.2).copied().unwrap_or(0);
-                let here: Vec<&(u32, Spot, Water)> =
-                    self.casks.iter().filter(|&&(_, at, _)| at_supply(at, to)).collect();
+                let here: Vec<&(u32, Spot, Water)> = self
+                    .casks
+                    .iter()
+                    .filter(|&&(_, at, _)| at_supply(at, to))
+                    .collect();
                 let coming: Vec<u32> = self
                     .carried
                     .iter()
@@ -197,8 +200,11 @@ impl Stocking<'_> {
                 .collect();
             // Water: a cask's worth a worker, less what its casks hold and
             // the casks on their way to it, as full.
-            let here: Vec<&(u32, Spot, Water)> =
-                self.casks.iter().filter(|&&(_, at, _)| at_supply(at, to)).collect();
+            let here: Vec<&(u32, Spot, Water)> = self
+                .casks
+                .iter()
+                .filter(|&&(_, at, _)| at_supply(at, to))
+                .collect();
             let coming: u64 = theirs.iter().flatten().map(|&most| u64::from(most)).sum();
             let held: u64 = here
                 .iter()
@@ -236,7 +242,11 @@ impl Stocking<'_> {
             }
             // Food: a dish or a drink a worker, less what lies there and
             // what is on its way to it.
-            let food_here = self.lying.iter().filter(|&&(_, at)| at_supply(at, to)).count();
+            let food_here = self
+                .lying
+                .iter()
+                .filter(|&&(_, at)| at_supply(at, to))
+                .count();
             let food_coming = theirs.iter().filter(|most| most.is_none()).count();
             let short = workers.saturating_sub(food_here.saturating_add(food_coming));
             let spared = self.spared(to, std::iter::once(0));
