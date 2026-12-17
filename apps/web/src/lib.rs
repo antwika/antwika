@@ -57,20 +57,20 @@ pub fn seeded(seed: Option<u64>) -> Result<Session, String> {
     let Some(seed) = seed else {
         return session(COMPOSITION);
     };
-    let text = String::from_utf8_lossy(
-        &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION)
-            .map_err(|error| error.reason)?,
-    )
-    .lines()
-    .map(|line| {
-        if line.trim_start().starts_with("seed:") {
-            format!("    seed: {seed},")
-        } else {
-            line.to_string()
-        }
-    })
-    .collect::<Vec<_>>()
-    .join("\n");
+    // Built in, it is there; were it not, the session would say so.
+    let bytes =
+        antwika_ports::data_source::DataSource::read(&data(), COMPOSITION).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes)
+        .lines()
+        .map(|line| {
+            if line.trim_start().starts_with("seed:") {
+                format!("    seed: {seed},")
+            } else {
+                line.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let files = scene::Overlay::new(data(), [(COMPOSITION.to_string(), text)].into());
     let loader = Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api()));
     Session::new(

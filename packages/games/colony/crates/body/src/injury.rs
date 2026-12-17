@@ -155,12 +155,13 @@ impl CpuKernel for Injure {
                 .wrapping_add(u64::from(part))
                 .is_multiple_of(bleed_every);
             let at = stands(body).filter(|_| due && bleeds(wound.kind, wound.tended));
-            if let Some(&slot) = at.and_then(|at| bloodied.get(&at)) {
-                if let Some(words) = value_mut(bloods, slot) {
-                    let mut blood = Blood::read(words);
-                    blood.left = blood.left.saturating_add(blood_lasts).min(pool_lasts);
-                    blood.write(words);
-                }
+            let pooled = at
+                .and_then(|at| bloodied.get(&at).copied())
+                .and_then(|slot| value_mut(bloods, slot));
+            if let Some(words) = pooled {
+                let mut blood = Blood::read(words);
+                blood.left = blood.left.saturating_add(blood_lasts).min(pool_lasts);
+                blood.write(words);
             } else if let Some(at) = at {
                 bloodied.insert(at, u32::MAX);
                 let (x, y, z) = at;
