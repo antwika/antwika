@@ -4967,6 +4967,13 @@ fn mind<'a>(
                                 place_sensors::JUICE => juice(thing),
                                 place_sensors::FREE => so(open_to_me(at)),
                                 place_sensors::LIKING => liked(thing),
+                                // A torch's fuel (D-428).
+                                place_sensors::FUEL => many(
+                                    reading
+                                        .light
+                                        .get(thing)
+                                        .map_or(0, |words| Light::read(words).fuel),
+                                ),
                                 _ => so(trades::holds(role, gathered.suits)),
                             };
                             (sensor, value)

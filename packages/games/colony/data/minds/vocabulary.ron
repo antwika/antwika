@@ -132,6 +132,8 @@
         // at; whether the dwarf weighing it holds the role that treats it,
         // and the diagnostician's.
         "known", "treats", "diagnoses",
+        // The fuel a torch holds, to refill a lamp from (D-428).
+        "fuel",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
