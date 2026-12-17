@@ -166,8 +166,9 @@ cargo xtask serve --port 9000   # or another port
 ```
 
 The page runs the colony with the plugins linked in and its files
-built in (D-430); `#scene=<name>` after the address plays a scene
-test's recording instead; saves last until the page closes. It draws with
+built in (D-430); `?seed=N` starts another colony, from seed `N`
+(D-432); `#scene=<name>` after the address plays a scene test's
+recording instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ### On GitHub Pages

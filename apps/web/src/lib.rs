@@ -36,6 +36,52 @@ pub fn host() -> StaticHost {
         .with("game_colony", game_colony::descriptor)
 }
 
+/// The seed an address asks for, `seed=N` in its query or its `#` part,
+/// if any (D-432): a different colony to start than the composition's.
+#[must_use]
+pub fn seed_in(address: &str) -> Option<u64> {
+    address
+        .split(['?', '#', '&'])
+        .find_map(|part| part.strip_prefix("seed="))
+        .and_then(|seed| seed.parse().ok())
+}
+
+/// Starts a session of the colony, from `seed` if given and otherwise
+/// from its composition's: the composition's `seed:` line put in its
+/// place over the built-in files (D-432).
+///
+/// # Errors
+///
+/// A composition that does not load.
+pub fn seeded(seed: Option<u64>) -> Result<Session, String> {
+    let Some(seed) = seed else {
+        return session(COMPOSITION);
+    };
+    let text = String::from_utf8_lossy(
+        &antwika_ports::data_source::DataSource::read(&data(), COMPOSITION)
+            .map_err(|error| error.reason)?,
+    )
+    .lines()
+    .map(|line| {
+        if line.trim_start().starts_with("seed:") {
+            format!("    seed: {seed},")
+        } else {
+            line.to_string()
+        }
+    })
+    .collect::<Vec<_>>()
+    .join("\n");
+    let files = scene::Overlay::new(data(), [(COMPOSITION.to_string(), text)].into());
+    let loader = Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api()));
+    Session::new(
+        loader,
+        COMPOSITION,
+        &files,
+        Box::new(host()),
+        Box::new(MemoryStorage::default()),
+    )
+}
+
 /// Starts a session of `composition`: the linked engine and composition, the
 /// built-in plugins and files, and saves in memory.
 ///
@@ -56,6 +102,18 @@ pub fn session(composition: &str) -> Result<Session, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_address_may_name_a_seed_to_start_another_colony() {
+        assert_eq!(seed_in("https://x/?seed=42"), Some(42));
+        assert_eq!(seed_in("#seed=7"), Some(7));
+        assert_eq!(seed_in("?a=1&seed=9#b"), Some(9));
+        assert_eq!(seed_in("?seed=x"), None);
+        assert_eq!(seed_in(""), None);
+        let other = seeded(Some(42)).unwrap();
+        assert_eq!(other.world().seed(), 42);
+        assert_eq!(seeded(None).unwrap().world().seed(), 1);
+    }
 
     #[test]
     fn starts_the_colony_from_built_in_files() {
