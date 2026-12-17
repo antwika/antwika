@@ -993,14 +993,14 @@ impl CpuKernel for Craft {
                 }
                 // Nobody on the site, nor another beside it, who might
                 // step onto it as it is built and be walled in (D-197). One
-                // at work on a site of their own stays where they are: two
-                // masons side by side do not wait on each other for ever
-                // (D-426).
+                // come where it does what it does stays there: two masons
+                // side by side, or one stood talking to the builder, are
+                // not waited on for ever (D-426).
                 let busy = |other: u32| {
                     dwarves
                         .get(other)
                         .map(Mind::read)
-                        .is_some_and(|mind| mind.task == BUILD && mind.working)
+                        .is_some_and(|mind| mind.working)
                 };
                 let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
                     sz == z

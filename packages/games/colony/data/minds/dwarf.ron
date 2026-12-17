@@ -113,8 +113,10 @@
         // (D-327). A well's is sold, and
         // drawn only with coins to pay a draught, as dear to it as a meal's
         // price (D-325), paid into its box at the price on its tag (D-326).
+        // Not once it has drunk its fill: at the pool, full, it stood on
+        // where nothing outscored the drink by its inertia (D-426).
         (name: "drink", task: "drink", places: "pools",
-            when: "has_mouth && water >= wet && coins >= price",
+            when: "has_mouth && water >= wet && coins >= price && thirst_empty > 0",
             score: "thirst + thirst_reserve - max(0, wild - thirst / wild_fades) + clean * max(0, wild - thirst / wild_fades) - price * thrift - away - climb",
             pays: "price"),
         (name: "buy a meal", task: "eat", places: "stall",
@@ -125,7 +127,8 @@
         // hungrier it is, none at four times as hungry (D-327).
         (name: "eat a mushroom", task: "eat", places: "mushrooms",
             when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / liked_food_share - max(0, wild - hunger / wild_fades) - away - climb"),
-        (name: "sleep", task: "sleep", places: "beds", when: "free", score: "weariness + weary_reserve - away - climb"),
+        // Nor, rested, does it lie on in bed (D-426).
+        (name: "sleep", task: "sleep", places: "beds", when: "free && rested < rested_most", score: "weariness + weary_reserve - away - climb"),
         // Or, tired, below half its rest, on the floor where it is, when
         // the walk and the climb to a bed outweigh what a bed is worth to
         // it (D-230); the climb back weighs on it alike, so that of the
