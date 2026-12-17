@@ -12,8 +12,18 @@
 //! An empty cask at the supply goes up to be filled and comes back; a
 //! cask from elsewhere comes only while the supply has fewer than one a
 //! worker, so that the casks a supply holds are as many as its workers.
+//!
+//! A supply is its tile and the eight round it on its level, as a
+//! stockpile is nine (D-426): what lies on any of them is at it, and a
+//! thing is set down on one with nothing lying on it.
 
 use super::*;
+
+/// Whether `at` is at the supply on `to` (D-426): its tile, or one of
+/// the eight round it, on its level.
+pub(crate) fn at_supply(at: Spot, to: Spot) -> bool {
+    at.2 == to.2 && at.0.abs_diff(to.0) <= 1 && at.1.abs_diff(to.1) <= 1
+}
 
 /// What a supply's lack weighs, and the climb a level, in the walk it is
 /// weighed as.
@@ -112,8 +122,8 @@ impl Stocking<'_> {
     /// a supply with fewer casks than workers, by its lack of water, as
     /// [`Stocking::provisions`] weighs it.
     pub(crate) fn cask_wanted(&self) -> i32 {
-        let at_supply = |at: Spot| self.supplies.iter().any(|&(_, to)| to == at);
-        if self.casks.iter().any(|&(_, at, _)| !at_supply(at)) {
+        let at_any = |at: Spot| self.supplies.iter().any(|&(_, to)| at_supply(at, to));
+        if self.casks.iter().any(|&(_, at, _)| !at_any(at)) {
             return 0;
         }
         let most_cask = self.most_cask();
@@ -122,7 +132,7 @@ impl Stocking<'_> {
             .map(|&(supply, to)| {
                 let workers = self.workers.get(&to.2).copied().unwrap_or(0);
                 let here: Vec<&(u32, Spot, Water)> =
-                    self.casks.iter().filter(|&&(_, at, _)| at == to).collect();
+                    self.casks.iter().filter(|&&(_, at, _)| at_supply(at, to)).collect();
                 let coming: Vec<u32> = self
                     .carried
                     .iter()
@@ -172,7 +182,7 @@ impl Stocking<'_> {
                 best.insert(provision.item, provision);
             }
         };
-        let at_supply = |at: Spot| self.supplies.iter().any(|&(_, to)| to == at);
+        let at_any = |at: Spot| self.supplies.iter().any(|&(_, to)| at_supply(at, to));
         let most_cask = self.most_cask();
         for &(supply, to) in self.supplies {
             let workers = self.workers.get(&to.2).copied().unwrap_or(0);
@@ -188,7 +198,7 @@ impl Stocking<'_> {
             // Water: a cask's worth a worker, less what its casks hold and
             // the casks on their way to it, as full.
             let here: Vec<&(u32, Spot, Water)> =
-                self.casks.iter().filter(|&&(_, at, _)| at == to).collect();
+                self.casks.iter().filter(|&&(_, at, _)| at_supply(at, to)).collect();
             let coming: u64 = theirs.iter().flatten().map(|&most| u64::from(most)).sum();
             let held: u64 = here
                 .iter()
@@ -202,8 +212,8 @@ impl Stocking<'_> {
             let want = Self::want(workers, short, whole, spared);
             let casks_now = here.len().saturating_add(theirs.iter().flatten().count());
             for &(cask, at, water) in self.casks {
-                let empty_here = at == to && water.amount < self.wet;
-                let spare = !at_supply(at) && casks_now < workers;
+                let empty_here = at_supply(at, to) && water.amount < self.wet;
+                let spare = !at_any(at) && casks_now < workers;
                 if !(empty_here || spare) {
                     continue;
                 }
@@ -226,7 +236,7 @@ impl Stocking<'_> {
             }
             // Food: a dish or a drink a worker, less what lies there and
             // what is on its way to it.
-            let food_here = self.lying.iter().filter(|&&(_, at)| at == to).count();
+            let food_here = self.lying.iter().filter(|&&(_, at)| at_supply(at, to)).count();
             let food_coming = theirs.iter().filter(|most| most.is_none()).count();
             let short = workers.saturating_sub(food_here.saturating_add(food_coming));
             let spared = self.spared(to, std::iter::once(0));
@@ -254,6 +264,16 @@ impl Stocking<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_supply_is_its_tile_and_the_eight_round_it() {
+        // D-426: as a stockpile is nine tiles.
+        let to = (5, 5, 2);
+        assert!(at_supply((5, 5, 2), to));
+        assert!(at_supply((4, 6, 2), to));
+        assert!(!at_supply((3, 5, 2), to));
+        assert!(!at_supply((5, 5, 1), to));
+    }
 
     fn water(amount: u32) -> Water {
         Water { amount, most: 6000 }
