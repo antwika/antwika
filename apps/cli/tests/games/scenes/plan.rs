@@ -378,9 +378,9 @@ fn a_full_stockpile_is_given_nine_tiles_more() {
             .filter(|(_, mark)| mark[0] == 3)
             .count()
     };
-    // Six, of the nine it would: the rest of the hall is the workshops'
-    // bays (D-292).
-    assert_eq!(piles((17, 11)), 7, "full: six more");
+    // Five, of the nine it would: the rest of the hall is the workshops'
+    // bays (D-292), and none where the clay lies (D-426).
+    assert_eq!(piles((17, 11)), 6, "full: five more");
     assert_eq!(piles((19, 13)), 1, "the clay on the ore: not full");
 }
 

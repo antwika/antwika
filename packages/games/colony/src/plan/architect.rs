@@ -100,6 +100,9 @@ pub(crate) struct Economy {
     /// The rock the colony has mined, and the ore of it (D-395).
     pub(crate) rock_dug: u64,
     pub(crate) ore_dug: u64,
+    /// How deep the colony goes to live (D-426): none, it stays where its
+    /// drafting table is.
+    pub(crate) home_depth: i32,
 }
 
 #[cfg(test)]
@@ -1090,6 +1093,52 @@ impl Survey {
             .collect()
     }
 
+    /// The drafting table built again down where the colony is to live
+    /// (D-426), a must-have: on the deepest level it reaches as far down as
+    /// `home_depth`, below the table, in a bay nearest the foot of the
+    /// stair down to it, or a room dug there for one. Built, the one above
+    /// is taken apart (D-296), and the plan is drawn from below.
+    fn descend(&self, _: Spot) -> Vec<Offer> {
+        let depth = self.economy.home_depth;
+        if depth <= self.table.2
+            || self.sited.contains(&DRAFTING_TABLE)
+            || self
+                .shops
+                .iter()
+                .any(|&(number, (_, _, z))| number == DRAFTING_TABLE && z > self.table.2)
+            || self
+                .site_blocks
+                .get(&DRAFTING_TABLE)
+                .is_none_or(|&blocks| blocks > self.spare)
+        {
+            return Vec::new();
+        }
+        let Some(home) = (self.table.2.saturating_add(1)..=depth)
+            .rev()
+            .find(|&z| self.floor_on(z))
+        else {
+            return Vec::new();
+        };
+        let Some(foot) = self
+            .stairs
+            .iter()
+            .filter(|&&(_, _, z)| z.saturating_add(1) == home)
+            .map(|&(x, y, z)| (x, y, z.saturating_add(1)))
+            .min()
+        else {
+            return Vec::new();
+        };
+        let bay = self
+            .nearest(foot)
+            .into_iter()
+            .find(|&at| square(at, 1).all(|tile| self.free(tile)));
+        bay.map(|bay| vec![(SITE_MARK, DRAFTING_TABLE, bay)])
+            .or_else(|| self.room(foot))
+            .map(|marks| Self::offer(marks, 0, true))
+            .into_iter()
+            .collect()
+    }
+
     /// A stockpile while there is none, or it is full (D-128, D-275), a
     /// must-have: the nine free tiles nearest the drafting table. With one,
     /// another down where most of the workshops are, once that is below
@@ -1102,7 +1151,7 @@ impl Survey {
         let tiles: Vec<(u32, u32, Spot)> = self
             .nearest(self.table)
             .into_iter()
-            .filter(|&at| self.free(at))
+            .filter(|&at| self.free(at) && !self.strewn.contains(&at))
             .take(9)
             .map(|at| (PILE_MARK, 0, at))
             .collect();
@@ -1204,7 +1253,7 @@ impl Survey {
         let tiles: Vec<(u32, u32, Spot)> = self
             .nearest(middle)
             .into_iter()
-            .filter(|&at| self.free(at) && self.keeps_joined(at))
+            .filter(|&at| self.free(at) && !self.strewn.contains(&at) && self.keeps_joined(at))
             .take(9)
             .map(|at| (PILE_MARK, 0, at))
             .collect();
@@ -1690,11 +1739,13 @@ impl Survey {
             .collect()
     }
 
-    /// A workshop taken apart where nobody walks to it (D-296), worth
-    /// the blocks it gives back; and another of a number in use built
-    /// where the dwarves now walk, worth the walk it spares.
-    fn moved(&self, _: Spot) -> Vec<Offer> {
-        let mut offers = Vec::new();
+    /// The drafting table built down where the colony is to live
+    /// (D-426); a workshop taken apart where nobody walks to it (D-296),
+    /// worth the blocks it gives back; and another of a number in use
+    /// built where the dwarves now walk, worth the walk it spares.
+    fn moved(&self, anchor: Spot) -> Vec<Offer> {
+        // The colony gone down to live, first (D-426).
+        let mut offers = self.descend(anchor);
         if let Some(apart) = self.take_apart() {
             let blocks: u32 = apart
                 .iter()
@@ -1715,18 +1766,17 @@ impl Survey {
         offers
     }
 
-    /// With nothing marked to dig, a room dug for its stone by the
-    /// deepest stair's foot (D-150), worth its stone.
+    /// With nothing marked to dig, a corridor dug for its stone into rock
+    /// the colony has not seen (D-150, D-426), worth its stone; or a room
+    /// by the drafting table.
     fn stone(&self, _: Spot) -> Vec<Offer> {
         if self.to_dig != 0 {
             return Vec::new();
         }
-        let foot = self
-            .stairs
-            .iter()
-            .max_by_key(|&&(_, _, z)| z)
-            .map(|&(x, y, z)| (x, y, z.saturating_add(1)));
-        foot.and_then(|foot| self.room(foot))
+        // A corridor into rock it has not seen, its stone and what lies
+        // there both (D-426): a room dug round the stair's foot opened
+        // the ground about every stair, which was never asked for.
+        self.prospect()
             .or_else(|| self.room(self.table))
             .map(|room| {
                 let worth = u64::try_from(room.len())
@@ -3008,16 +3058,40 @@ mod tests {
                     kind == SITE_MARK && number == 3 && z == 1
                 })
         }));
-        // Rock dug for its stone by the deepest stair's foot.
+        // Rock dug for its stone, below too, but not round the stair's
+        // foot (D-426).
         let mut stone = hall_with_stair();
         stone.to_dig = 0;
-        assert!(stone.options().iter().any(|offer| {
-            let dug = marks(&offer.step);
-            dug.len() > 3
-                && dug
-                    .iter()
-                    .all(|&(kind, _, (_, _, z))| kind == DIG_MARK && z == 1)
-        }));
+        let dug = stone.stone((0, 0, 0));
+        assert_eq!(dug.len(), 1);
+        let dug = marks(&dug[0].step);
+        assert!(dug.iter().all(|&(kind, _, _)| kind == DIG_MARK), "{dug:?}");
+        assert!(
+            !dug.iter()
+                .any(|&(_, _, (x, y, z))| z == 1 && x.abs_diff(3) <= 1 && y.abs_diff(5) <= 1),
+            "{dug:?}"
+        );
+    }
+
+    #[test]
+    fn reaching_a_level_below_the_colony_builds_its_drafting_table_there() {
+        // D-426: a stair down to level 1, its foot dug: the table is built
+        // again there, or a room dug for it, a must-have; not with no
+        // depth to live at, nor with the table there already.
+        let mut plan = hall_with_stair();
+        plan.site_blocks.insert(DRAFTING_TABLE, 3);
+        plan.economy.home_depth = 3;
+        let down = plan.descend((0, 0, 0));
+        assert_eq!(down.len(), 1);
+        assert!(down[0].must);
+        let marks = marks(&down[0].step);
+        assert!(!marks.is_empty());
+        assert!(marks.iter().all(|&(_, _, (_, _, z))| z == 1), "{marks:?}");
+        plan.economy.home_depth = 0;
+        assert!(plan.descend((0, 0, 0)).is_empty());
+        plan.economy.home_depth = 3;
+        plan.shops.push((DRAFTING_TABLE, (3, 6, 1)));
+        assert!(plan.descend((0, 0, 0)).is_empty());
     }
 
     /// [`hall`], with a stair down from (3, 5) to a level of rock below.
