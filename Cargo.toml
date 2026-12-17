@@ -28,6 +28,14 @@ members = [
     "packages/games/common/components",
     "packages/games/common/systems",
     "packages/games/colony",
+    "packages/games/colony/crates/core",
+    "packages/games/colony/crates/tasks",
+    "packages/games/colony/crates/plan",
+    "packages/games/colony/crates/society",
+    "packages/games/colony/crates/land",
+    "packages/games/colony/crates/body",
+    "packages/games/colony/crates/mood",
+    "packages/games/colony/crates/craft",
 ]
 
 [workspace.package]
@@ -59,6 +67,14 @@ antwika-fixture = { path = "packages/fixture" }
 common-components = { path = "packages/games/common/components" }
 common-systems = { path = "packages/games/common/systems" }
 game-colony = { path = "packages/games/colony" }
+colony-core = { path = "packages/games/colony/crates/core" }
+colony-tasks = { path = "packages/games/colony/crates/tasks" }
+colony-plan = { path = "packages/games/colony/crates/plan" }
+colony-society = { path = "packages/games/colony/crates/society" }
+colony-land = { path = "packages/games/colony/crates/land" }
+colony-body = { path = "packages/games/colony/crates/body" }
+colony-mood = { path = "packages/games/colony/crates/mood" }
+colony-craft = { path = "packages/games/colony/crates/craft" }
 blake3 = { version = "1", default-features = false }
 libloading = "0.9"
 png = "0.18"

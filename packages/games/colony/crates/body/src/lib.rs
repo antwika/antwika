@@ -1,0 +1,97 @@
+//! The colony's systems of bodies: newcomers arrive, wounds, slips, wear and fuel burnt (D-76, D-217, D-423, D-428).
+#![deny(
+    clippy::float_arithmetic,
+    clippy::as_conversions,
+    clippy::arithmetic_side_effects
+)]
+
+mod arrive;
+mod burn;
+mod injury;
+mod slip;
+mod wear;
+
+use antwika_abi::descriptor::{FfiSlice, FfiStr, SystemEntry};
+use antwika_abi::kernel::run_kernel;
+use arrive::Arrive;
+use burn::Burn;
+use colony_core::*;
+use injury::Injure;
+use slip::Slip;
+use wear::Wearing;
+
+/// The `arrive` system.
+pub const ARRIVE_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("arrive"),
+    reads: FfiSlice::new(&ArriveReads::NAMES),
+    writes: FfiSlice::new(&ArriveWrites::NAMES),
+    spawns: FfiSlice::new(&ArriveWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Arrive>,
+};
+
+/// The `injury` system.
+pub const INJURY_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("injury"),
+    reads: FfiSlice::new(&InjuryReads::NAMES),
+    writes: FfiSlice::new(&InjuryWrites::NAMES),
+    spawns: FfiSlice::new(&InjuryWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Injure>,
+};
+
+/// The `slip` system.
+pub const SLIP_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("slip"),
+    reads: FfiSlice::new(&colony_core::slip::SlipReads::NAMES),
+    writes: FfiSlice::new(&colony_core::slip::SlipWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::slip::SlipWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Slip>,
+};
+
+/// The `wear` system.
+pub const WEAR_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("wear"),
+    reads: FfiSlice::new(&WearReads::NAMES),
+    writes: FfiSlice::new(&WearWrites::NAMES),
+    spawns: FfiSlice::new(&WearWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Wearing>,
+};
+
+/// The `burn` system.
+pub const BURN_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("burn"),
+    reads: FfiSlice::new(&BurnReads::NAMES),
+    writes: FfiSlice::new(&BurnWrites::NAMES),
+    spawns: FfiSlice::new(&BurnWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Burn>,
+};
+
+/// This crate's systems as a plugin, for its tests.
+#[cfg(test)]
+fn descriptor() -> &'static antwika_abi::descriptor::PluginDescriptor {
+    use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
+    static SYSTEMS: [SystemEntry; 5] = [
+        ARRIVE_SYSTEM,
+        INJURY_SYSTEM,
+        SLIP_SYSTEM,
+        WEAR_SYSTEM,
+        BURN_SYSTEM,
+    ];
+    static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
+        abi_version: antwika_abi::ABI_VERSION,
+        name: FfiStr::new("game_colony"),
+        version: FfiStr::new(env!("CARGO_PKG_VERSION")),
+        schemas: FfiSlice::new(&colony_core::SCHEMAS),
+        systems: FfiSlice::new(&SYSTEMS),
+    };
+    &DESCRIPTOR
+}

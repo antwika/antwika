@@ -10107,6 +10107,32 @@ simulated.
   without a fixture the GPU path, `parity` and `--gpu` would go
   untested; the owner chose a tiny fixture over dropping them.
 
+### D-431 The colony in crates that build side by side
+
+- **Date:** 2026-12-17
+- **Decision:** The colony is eight crates under
+  `packages/games/colony/crates` and the plugin that joins them.
+  `colony-core` holds what every system shares: the generated component
+  types, words, content and layout rules, the catalogue, tuning, policy
+  and minds, and every helper a system calls, its column lists
+  (`reads!`, `writes!`) among them. Each other crate holds only kernels:
+  `colony-tasks` (think and tasks, and the mind they run), `colony-plan`
+  (the plan and its architect, all but the few helpers others use),
+  `colony-craft`, `colony-society` (society, roles, practice),
+  `colony-mood` (feel, talk, faces, heed, unwind, discover), `colony-body`
+  (arrive, injury, slip, wear, burn) and `colony-land` (dig, grove,
+  sprout, maps, market). Each exports a `SystemEntry` per system;
+  `game-colony` lists them all and is still the one plugin, so the
+  compositions and the apps are as before. A crate's tests load its own
+  systems through a test descriptor; core's test helpers (its policy,
+  its tuning) are under a `testing` feature for the others' tests.
+- **Why:** The owner wanted the colony split so that it builds in
+  parallel. The seven kernel crates build side by side once core is
+  built: a clean build of the colony took 17.5 s and now 11.7 s, its
+  tests 20.7 s and now 15.2 s, and a change to one system's kernel
+  builds only its crate and the plugin. `think` and `tasks` are one
+  function of 7,600 lines, which stays the longest single crate.
+
 ## Open questions
 
 - **The license** (D-33).

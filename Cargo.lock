@@ -610,6 +610,110 @@ dependencies = [
 ]
 
 [[package]]
+name = "colony-body"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
+name = "colony-core"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-codegen",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "common-components",
+]
+
+[[package]]
+name = "colony-craft"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
+name = "colony-land"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
+name = "colony-mood"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
+name = "colony-plan"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
+name = "colony-society"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
+name = "colony-tasks"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
+ "colony-core",
+ "common-components",
+]
+
+[[package]]
 name = "combine"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -912,11 +1016,18 @@ name = "game-colony"
 version = "0.1.0"
 dependencies = [
  "antwika-abi",
- "antwika-codegen",
  "antwika-domain",
  "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
+ "colony-body",
+ "colony-core",
+ "colony-craft",
+ "colony-land",
+ "colony-mood",
+ "colony-plan",
+ "colony-society",
+ "colony-tasks",
  "common-components",
 ]
 

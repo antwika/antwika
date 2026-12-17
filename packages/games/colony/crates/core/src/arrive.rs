@@ -1,0 +1,780 @@
+//! Newcomers (D-145): migrants drawn to a colony that does well, and
+//! children born to two dwarves fond of each other.
+//!
+//! A dwarf is many things linked together, its body's parts and what it
+//! carries, and a system cannot know the entity of a thing it spawns
+//! until the tick after; so a newcomer is made a layer a tick, by its
+//! body's plan, its world's Anatomy (D-157): its body first, on the
+//! tick after its chest, its face and its pack, then what hangs on those, and so on, each piece
+//! noting its place in the plan, so that the next is put on it. Energy and
+//! water are never made (D-79): its body starts with none, and draws both
+//! from the earth until it has its fill, as growing things do; it comes
+//! with an empty waterskin and no purse, its things its own, and an
+//! account with the treasury (D-164, D-174).
+//!
+//! Now and then a migrant comes, the likelier the better word of the
+//! colony goes (D-153): of its mood, whether its dwarves are fed and
+//! watered, have beds and food in store, and how many have died; of the
+//! trade the colony most wants and lacks. And while the colony has a bed
+//! for each, a good meal for each besides what they carry, is half fed
+//! and watered on the whole, none spent, and is content, two dwarves fond
+//! of each other, both content, with no child yet growing up, have one,
+//! which grows up at play and starts work once grown.
+
+use super::*;
+
+/// What weighs in how the colony stands (D-153), as `arrive`'s settings
+/// say (D-390): its dwarves' mood on average, by a `mood_share`th; more
+/// or less by `fed` for whether they are fed and watered, by `bedded` for
+/// beds for all and by `stocked` for food in store; less `loss` for each
+/// dead since the last look. Word of it carries a `carries`th of the way
+/// from what was said before.
+#[derive(Clone, Copy)]
+pub struct Standing {
+    pub mood_share: i32,
+    pub fed: i32,
+    pub bedded: i32,
+    pub stocked: i32,
+    pub loss: i32,
+    pub carries: i32,
+}
+
+impl Standing {
+    /// The weights `setting` gives, each by its key; `UNTUNED` if one is
+    /// missing.
+    pub fn of(setting: impl Fn(&str) -> Option<i64>) -> Result<Self, u32> {
+        let get = |key: &str| {
+            setting(key)
+                .and_then(|value| i32::try_from(value).ok())
+                .ok_or(crate::tuning::UNTUNED)
+        };
+        Ok(Self {
+            mood_share: get("standing_mood_share")?,
+            fed: get("standing_fed")?,
+            bedded: get("standing_bedded")?,
+            stocked: get("standing_stocked")?,
+            loss: get("standing_loss")?,
+            carries: get("word_carries")?,
+        })
+    }
+}
+
+/// How the colony stands, from -1000 to 1000 (D-153), by `weights`: its
+/// dwarves' mood on average, whether they are `fed` and watered, have
+/// `beds` for all and food `stored`, and how many `died` since the last
+/// look.
+pub fn standing(
+    mood: i32,
+    (fed, beds, stored): (bool, bool, bool),
+    died: u32,
+    weights: Standing,
+) -> i32 {
+    let either = |good: bool, by: i32| if good { by } else { by.saturating_neg() };
+    let losses = i32::try_from(died)
+        .unwrap_or(i32::MAX)
+        .saturating_mul(weights.loss);
+    mood.clamp(-1000, 1000)
+        .checked_div(weights.mood_share)
+        .unwrap_or(0)
+        .saturating_add(either(fed, weights.fed))
+        .saturating_add(either(beds, weights.bedded))
+        .saturating_add(either(stored, weights.stocked))
+        .saturating_sub(losses)
+        .clamp(-1000, 1000)
+}
+
+/// What is said of the colony after a look at how it `stands` (D-153):
+/// at the first, just that; after, word carries a `carries`th of the way
+/// from what was said before.
+pub fn heard(said: Renown, stands: i32, carries: i32) -> i32 {
+    if said.looks == 0 {
+        return stands;
+    }
+    let toward = stands
+        .saturating_sub(said.renown)
+        .checked_div(carries)
+        .unwrap_or(0);
+    said.renown.saturating_add(toward)
+}
+
+/// Whether a migrant comes, with `renown`, of `draw`, a number from 0 to
+/// a thousand times `odds`: the likelier the better the colony is spoken
+/// of, never if ill (D-153).
+pub fn drawn(renown: i32, draw: u32, odds: u32) -> bool {
+    let renown = u32::try_from(renown).unwrap_or(0);
+    draw.checked_rem(odds.max(1).saturating_mul(1000))
+        .is_some_and(|draw| draw < renown)
+}
+
+/// How many migrants come at once to a colony as well spoken of as
+/// `renown` (D-424): one, and one more for each `group_renown` of it.
+pub fn group(renown: i32, group_renown: i32) -> u32 {
+    let more = renown.max(0).checked_div(group_renown.max(1)).unwrap_or(0);
+    u32::try_from(more).unwrap_or(0).saturating_add(1)
+}
+
+/// How many draws a newcomer's nature takes at most, so that each of a
+/// group draws its own (D-424). Not tuning: room enough for its traits.
+pub const DRAWS: u32 = 100;
+
+/// What a piece of a newcomer is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum What {
+    /// A part of its body: a limb of a kind lending its strength, if any,
+    /// and what else it is.
+    Part(Option<(u32, u32)>, Organ),
+    /// Fat, keeping what its blood can spare.
+    Fat,
+    /// Its face, and the heart shown near a friend.
+    Face,
+    Fond,
+    /// A thing of a kind, a container holding so much if any, and with
+    /// water room if it holds water.
+    Thing(u32, u32, u32, u32),
+    /// What it knows of a thing of its own: the thing, and the hand it
+    /// is held by, each by its place in the plan.
+    Knows(usize, usize),
+}
+
+/// What else a part of the body is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Organ {
+    Plain,
+    Head,
+    Heart,
+    Stomach,
+    Mouth,
+    Eye,
+    Ear,
+    Hand,
+    Foot,
+}
+
+/// A piece of a newcomer: on which piece before it, by its place in the
+/// plan, the body itself first, and what it is.
+pub type Planned = (usize, What);
+
+/// How a thing is held in a hand.
+pub const HELD: u32 = common_components::hold::HELD;
+
+/// The layer of the plan's piece at `index`: one past the piece it is
+/// on, the body being 0; the plan's first piece, unused, standing for
+/// the body.
+pub fn stage(plan: &[Planned], index: usize) -> u32 {
+    if index == 0 {
+        return 0;
+    }
+    let (on, _) = plan.get(index).copied().unwrap_or((0, What::Fat));
+    stage(plan, on).saturating_add(1)
+}
+
+/// The plan of a creature's body and belongings, as its world's Anatomy
+/// entities say (D-157), by their index: the first place the body
+/// itself.
+pub fn plan_of(anatomy: ColumnRef<'_>) -> Vec<Planned> {
+    let mut pieces: Vec<Anatomy> = entries(anatomy)
+        .map(|(_, words)| Anatomy::read(words))
+        .collect();
+    pieces.sort_by_key(|piece| piece.index);
+    let at = |index: u32| usize::try_from(index).unwrap_or(usize::MAX);
+    let organs = [
+        Organ::Plain,
+        Organ::Head,
+        Organ::Heart,
+        Organ::Stomach,
+        Organ::Mouth,
+        Organ::Eye,
+        Organ::Ear,
+        Organ::Hand,
+        Organ::Foot,
+    ];
+    let body = (0, What::Face);
+    std::iter::once(body)
+        .chain(pieces.iter().map(|piece| {
+            let what = match piece.what {
+                1 => What::Fat,
+                2 => What::Face,
+                3 => What::Fond,
+                4 => What::Thing(piece.kind, piece.room, piece.how, piece.water),
+                5 => What::Knows(at(piece.thing), at(piece.by)),
+                _ => What::Part(
+                    (piece.limb != u32::MAX).then_some((piece.limb, piece.brawn)),
+                    organs.get(at(piece.organ)).copied().unwrap_or(Organ::Plain),
+                ),
+            };
+            (at(piece.on), what)
+        }))
+        .collect()
+}
+
+/// How fast a newcomer's body fills from the earth, a tick, and each of
+/// its parts, as `arrive`'s settings say (D-390).
+pub type Fills = (u32, u32);
+
+/// What a creature's body holds, as the world's Physique says (D-158).
+pub fn physique_of(physique: ColumnRef<'_>) -> Physique {
+    entries(physique)
+        .next()
+        .map(|(_, words)| Physique::read(words))
+        .unwrap_or_default()
+}
+
+/// The energy and water a piece at `index` fills to from the earth,
+/// the body's at 0, as its `body` holds (D-158).
+pub fn fill(plan: &[Planned], body: &Physique, index: usize) -> (u32, u32) {
+    match plan.get(index).map(|&(_, what)| what) {
+        _ if index == 0 => (body.energy, body.water),
+        Some(What::Part(_, Organ::Stomach)) => (0, body.part_water),
+        Some(What::Part(..)) => (body.part_energy, body.part_water),
+        Some(What::Fat) => (body.fat, 0),
+        Some(What::Thing(.., water)) => (0, water),
+        _ => (0, 0),
+    }
+}
+
+antwika_abi::reads! {
+    /// The components `arrive` reads.
+    pub struct ArriveReads {
+        dwarf: crate::Mind,
+        walker: crate::Walker,
+        attached: crate::Attached,
+        health: crate::Health,
+        vital: crate::Vital,
+        mood: crate::Mood,
+        regard: crate::Regard,
+        barter: crate::Barter,
+        recipe: crate::Recipe,
+        role: crate::Role,
+        name: crate::Name,
+        bed: crate::Bed,
+        workshop: crate::Workshop,
+        kind: crate::Kind,
+        stack: crate::Stack,
+        edible: crate::Edible,
+        digs: crate::Digs,
+        piece: crate::Piece,
+        energy: crate::Energy,
+        water: crate::Water,
+        pool: crate::Pool,
+        anatomy: crate::Anatomy,
+        physique: crate::Physique,
+        species: crate::Species,
+        sweat: crate::Sweat,
+        natures: crate::Natures,
+        nature: crate::Nature,
+        temper: crate::Temper,
+        pastime: crate::Pastime,
+    }
+}
+
+antwika_abi::writes! {
+    /// The components `arrive` writes, and those it spawns with.
+    pub struct ArriveWrites {
+        arrival: crate::Arrival,
+        youth: crate::Youth,
+        renown: crate::Renown,
+        grow: crate::Grow,
+        seep: crate::Seep,
+    }
+    spawns {
+        dwarf: crate::Mind,
+        thought: crate::Thought,
+        water: crate::Water,
+        sweat: crate::Sweat,
+        rest: crate::Rest,
+        drink: crate::Drink,
+        lie: crate::Lie,
+        leisure: crate::Leisure,
+        temper: crate::Temper,
+        nature: crate::Nature,
+        mood: crate::Mood,
+        light: crate::Light,
+        skill: crate::Skill,
+        energy: crate::Energy,
+        exertion: crate::Exertion,
+        toil: crate::Toil,
+        crafting: crate::Crafting,
+        errand: crate::Errand,
+        intent: crate::Intent,
+        role: crate::Role,
+        shove: crate::Shove,
+        barter: crate::Barter,
+        name: crate::Name,
+        chatter: crate::Chatter,
+        walker: crate::Walker,
+        destination: crate::Destination,
+        position: crate::Position,
+        tile: crate::Tile,
+        piece: crate::Piece,
+        limb: crate::Limb,
+        brawn: crate::Brawn,
+        vital: crate::Vital,
+        heart: crate::Heart,
+        stomach: crate::Stomach,
+        mouth: crate::Mouth,
+        eye: crate::Eye,
+        ear: crate::Ear,
+        hand: crate::Hand,
+        grip: crate::Grip,
+        deed: crate::Deed,
+        foot: crate::Foot,
+        fat: crate::Fat,
+        health: crate::Health,
+        harm: crate::Harm,
+        upkeep: crate::Upkeep,
+        face: crate::Face,
+        fond: crate::Fond,
+        hide: crate::Hide,
+        stack: crate::Stack,
+        container: crate::Container,
+        recall: crate::Recall,
+        regard: crate::Regard,
+        attached: crate::Attached,
+        kin: crate::Kin,
+        note: crate::Note,
+        owner: crate::Owner,
+        account: crate::Account,
+    }
+}
+
+/// The components of a thing spawned, each by its column.
+pub type Parts = Vec<(u32, Vec<u32>)>;
+
+/// A newcomer's body: who it is, where, what it does best, its temper
+/// and nature (D-162), and, born in the colony, its parents and when it
+/// grows up.
+#[derive(Clone, Copy, Debug)]
+pub struct Newcomer {
+    pub at: Spot,
+    pub role: u32,
+    pub name: u32,
+    pub temper: Temper,
+    pub nature: Option<Nature>,
+    pub parents: (Entity, Entity),
+    pub grown: Option<u32>,
+    /// How far the lamp it carries lights (D-427), and the fuel it holds,
+    /// full (D-428).
+    pub lamp: (u32, u32),
+}
+
+/// The components of a newcomer's body, as it comes, empty of energy and
+/// water and filling from the earth, to hold what its `physique` says.
+/// It fills `body_fill` a tick, of `(body_fill, part_fill)`.
+pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> Parts {
+    let (x, y, z) = newcomer.at;
+    let mut parts = vec![
+        (
+            ArriveWrites::dwarf,
+            Mind {
+                aid: Entity::NONE,
+                tool: Entity::NONE,
+                ..Mind::default()
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::thought,
+            Thought {
+                habit: u32::MAX,
+                first: u32::MAX,
+                second: u32::MAX,
+                third: u32::MAX,
+                ..Thought::default()
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::water,
+            Water {
+                amount: 0,
+                most: physique.most_water,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::seep, Seep { rate: body_fill }.to_words()),
+        (
+            ArriveWrites::sweat,
+            Sweat {
+                amount: 1,
+                every: physique.sweat,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::rest,
+            Rest {
+                amount: physique.rest,
+                most: physique.most_rest,
+                asleep: false,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::drink, Drink { from: Entity::NONE }.to_words()),
+        (ArriveWrites::lie, Lie::default().to_words()),
+        // An account with the treasury, nothing owed either way (D-164).
+        (ArriveWrites::account, Account::default().to_words()),
+        (
+            ArriveWrites::leisure,
+            Leisure {
+                amount: 4000,
+                most: 6000,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::temper, newcomer.temper.to_words()),
+        (ArriveWrites::mood, Mood::default().to_words()),
+        (ArriveWrites::skill, Skill::default().to_words()),
+        (
+            ArriveWrites::light,
+            Light {
+                radius: newcomer.lamp.0,
+                fuel: newcomer.lamp.1,
+                most: newcomer.lamp.1,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::energy,
+            Energy {
+                amount: 0,
+                most: physique.most_energy,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::grow, Grow { rate: body_fill }.to_words()),
+        (ArriveWrites::exertion, Exertion::default().to_words()),
+        (ArriveWrites::toil, Toil::default().to_words()),
+        (ArriveWrites::crafting, Crafting::default().to_words()),
+        (
+            ArriveWrites::errand,
+            Errand {
+                item: Entity::NONE,
+                into: Entity::NONE,
+                ..Errand::default()
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::intent, Intent::default().to_words()),
+        (
+            ArriveWrites::role,
+            Role {
+                held: crate::trades::bit(newcomer.role),
+                whom: Entity::NONE,
+                ..Role::default()
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::shove, Shove::default().to_words()),
+        (
+            ArriveWrites::barter,
+            Barter {
+                offer: Entity::NONE,
+                ..Barter::default()
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::name,
+            Name {
+                index: newcomer.name,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::chatter,
+            Chatter {
+                company: 1000,
+                most: 1000,
+                spoke: 0,
+                last: Entity::NONE,
+                bargain: Entity::NONE,
+                bargained: 0,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::walker,
+            Walker {
+                x,
+                y,
+                z,
+                period: 4,
+                ..Walker::default()
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::destination, Destination::default().to_words()),
+        (
+            ArriveWrites::position,
+            Position {
+                z,
+                ..Position::at(x, y)
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::arrival,
+            Arrival {
+                stage: 0,
+                mother: newcomer.parents.0,
+                father: newcomer.parents.1,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::piece,
+            Piece {
+                index: 0,
+                of: Entity::NONE,
+            }
+            .to_words(),
+        ),
+    ];
+    parts.extend(
+        newcomer
+            .grown
+            .map(|until| (ArriveWrites::youth, Youth { until }.to_words())),
+    );
+    parts.extend(
+        newcomer
+            .nature
+            .map(|nature| (ArriveWrites::nature, nature.to_words())),
+    );
+    parts
+}
+
+/// The components of the plan's piece at `index`, of the newcomer
+/// `root` standing at `at`, put on `on`; a thing it knows of, `knows`,
+/// held by the hand `by`. A limb lends the strength the plan says, in
+/// the newcomer's `strength` hundredths of it (D-162).
+pub fn piece(
+    (plan, physique, strength, (body_fill, part_fill)): (&[Planned], &Physique, u32, Fills),
+    (index, what): (usize, What),
+    root: Entity,
+    on: Entity,
+    at: Spot,
+    held: (Entity, Entity),
+) -> Parts {
+    let (x, y, z) = at;
+    let mark = (
+        ArriveWrites::piece,
+        Piece {
+            index: u32::try_from(index).unwrap_or(u32::MAX),
+            of: root,
+        }
+        .to_words(),
+    );
+    let link = |how| (ArriveWrites::attached, Attached { to: on, how }.to_words());
+    let shown = (
+        ArriveWrites::position,
+        Position {
+            z,
+            ..Position::at(x, y)
+        }
+        .to_words(),
+    );
+    let (energy, _) = fill(plan, physique, index);
+    let mut parts = match what {
+        What::Part(limb, organ) => {
+            let mut parts = vec![
+                link(common_components::hold::PART),
+                (
+                    ArriveWrites::health,
+                    Health {
+                        amount: physique.health,
+                        most: physique.health,
+                    }
+                    .to_words(),
+                ),
+                (ArriveWrites::harm, Harm::default().to_words()),
+                (
+                    ArriveWrites::energy,
+                    Energy {
+                        amount: 0,
+                        most: if organ == Organ::Stomach {
+                            physique.stomach
+                        } else {
+                            physique.part_most_energy
+                        },
+                    }
+                    .to_words(),
+                ),
+                (
+                    ArriveWrites::upkeep,
+                    Upkeep {
+                        amount: 1,
+                        every: physique.burn,
+                    }
+                    .to_words(),
+                ),
+                (
+                    ArriveWrites::water,
+                    Water {
+                        amount: 0,
+                        most: physique.part_most_water,
+                    }
+                    .to_words(),
+                ),
+                (ArriveWrites::seep, Seep { rate: part_fill }.to_words()),
+                (
+                    ArriveWrites::sweat,
+                    Sweat {
+                        amount: 1,
+                        every: physique.part_sweat,
+                    }
+                    .to_words(),
+                ),
+            ];
+            if energy > 0 {
+                parts.push((ArriveWrites::grow, Grow { rate: part_fill }.to_words()));
+            }
+            if let Some((kind, brawn)) = limb {
+                parts.push((ArriveWrites::limb, Limb { kind }.to_words()));
+                if brawn > 0 {
+                    let amount = nature::paced(brawn, strength);
+                    parts.push((ArriveWrites::brawn, Brawn { amount }.to_words()));
+                }
+            }
+            let idle = || Grip {
+                item: Entity::NONE,
+                into: Entity::NONE,
+                ..Grip::default()
+            };
+            parts.extend(match organ {
+                Organ::Plain => vec![],
+                Organ::Head => vec![(ArriveWrites::vital, Vital::default().to_words())],
+                Organ::Heart => vec![
+                    (ArriveWrites::heart, Heart::default().to_words()),
+                    (ArriveWrites::vital, Vital::default().to_words()),
+                ],
+                Organ::Stomach => vec![(ArriveWrites::stomach, Stomach::default().to_words())],
+                Organ::Mouth => vec![(ArriveWrites::mouth, Mouth::default().to_words())],
+                Organ::Eye => vec![(ArriveWrites::eye, Eye::default().to_words())],
+                Organ::Ear => vec![(ArriveWrites::ear, Ear::default().to_words())],
+                Organ::Foot => vec![(ArriveWrites::foot, Foot::default().to_words())],
+                Organ::Hand => vec![
+                    (ArriveWrites::hand, Hand { grip: 4000 }.to_words()),
+                    (ArriveWrites::grip, idle().to_words()),
+                    (
+                        ArriveWrites::deed,
+                        Deed {
+                            item: Entity::NONE,
+                            into: Entity::NONE,
+                            ..Deed::default()
+                        }
+                        .to_words(),
+                    ),
+                ],
+            });
+            parts
+        }
+        What::Fat => vec![
+            (ArriveWrites::fat, Fat::default().to_words()),
+            link(common_components::hold::PART),
+            (
+                ArriveWrites::energy,
+                Energy {
+                    amount: 0,
+                    most: physique.most_fat,
+                }
+                .to_words(),
+            ),
+            (ArriveWrites::grow, Grow { rate: part_fill }.to_words()),
+        ],
+        What::Face => vec![
+            (ArriveWrites::face, Face { look: 2 }.to_words()),
+            link(common_components::hold::PART),
+            shown,
+        ],
+        What::Fond => vec![
+            (ArriveWrites::fond, Fond::default().to_words()),
+            (ArriveWrites::hide, Hide { hidden: true }.to_words()),
+            link(common_components::hold::PART),
+            shown,
+        ],
+        What::Thing(kind, room, how, water_room) => {
+            // Its own, as all see (D-164).
+            let mut parts = vec![
+                (ArriveWrites::stack, Stack { kind, count: 1 }.to_words()),
+                (ArriveWrites::owner, Owner { by: root }.to_words()),
+                link(how),
+                (ArriveWrites::tile, Tile { x, y, z }.to_words()),
+                shown,
+            ];
+            if room > 0 {
+                parts.push((
+                    ArriveWrites::container,
+                    Container {
+                        capacity: room,
+                        items: false,
+                    }
+                    .to_words(),
+                ));
+            }
+            if water_room > 0 {
+                parts.push((
+                    ArriveWrites::water,
+                    Water {
+                        amount: 0,
+                        most: water_room,
+                    }
+                    .to_words(),
+                ));
+                parts.push((ArriveWrites::drink, Drink { from: Entity::NONE }.to_words()));
+                parts.push((ArriveWrites::seep, Seep { rate: body_fill }.to_words()));
+            }
+            parts
+        }
+        What::Knows(..) => vec![(
+            ArriveWrites::recall,
+            Recall {
+                who: root,
+                what: held.0,
+                by: held.1,
+                x,
+                y,
+                z,
+                how: HELD,
+                mine: true,
+                told: Entity::NONE,
+                ..Recall::default()
+            }
+            .to_words(),
+        )],
+    };
+    parts.push(mark);
+    parts
+}
+
+/// Of the roles none of the `held` has, the one whose work the colony
+/// asks for most aloud, by `wants`, each a kind and its bid; asked for
+/// nothing, the first of `wanted` none has; with every one held, a
+/// miner's.
+pub fn wanted_role(held: &BTreeSet<u32>, recipes: &[Recipe], wants: &[(u32, u32)]) -> u32 {
+    let mut asked: BTreeMap<u32, u64> = BTreeMap::new();
+    for &(kind, bid) in wants {
+        for recipe in recipes.iter().filter(|recipe| recipe.makes == kind) {
+            let total = asked.entry(recipe.role).or_insert(0);
+            *total = total.saturating_add(u64::from(bid.max(1)));
+        }
+    }
+    asked
+        .into_iter()
+        .filter(|(role, _)| !held.contains(role))
+        .max_by_key(|&(role, bid)| (bid, std::cmp::Reverse(role)))
+        .map(|(role, _)| role)
+        .or_else(|| {
+            [
+                roles::MINER,
+                roles::MASON,
+                roles::SMITH,
+                roles::COOK,
+                roles::BREWER,
+                roles::CARPENTER,
+                roles::SCRIBE,
+            ]
+            .into_iter()
+            .find(|role| !held.contains(role))
+        })
+        .unwrap_or(roles::MINER)
+}

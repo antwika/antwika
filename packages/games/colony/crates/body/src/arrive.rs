@@ -1,0 +1,665 @@
+//! The `arrive` system.
+
+use colony_core::arrive::{
+    ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, What, body, drawn, fill,
+    group, heard, physique_of, piece, plan_of, stage, standing, wanted_role,
+};
+#[allow(unused_imports)]
+use colony_core::*;
+#[allow(unused_imports)]
+use colony_core::*;
+
+/// The arrive kernel. Settings, each defaulting to the constant of its
+/// name: `look_every`, the ticks between looks for a newcomer (`every`
+/// being the engine's, how often a system runs); `odds`, one
+/// look in so many brings one; `food`, the energy in food no dwarf
+/// carries for each dwarf, and
+/// `mood`, the dwarves' mood, on average, the colony wants for one;
+/// `bond`, the regard two dwarves have for each other each way to have
+/// a child; `grow_up`, the ticks a child takes to grow up; `most`, the
+/// most dwarves; and `gate_x` and `gate_y`, where migrants come in.
+pub struct Arrive;
+
+impl CpuKernel for Arrive {
+    #[allow(clippy::too_many_lines)]
+    fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
+        let reading = ArriveReads::of(kernel);
+        // Every setting from the composition, none in the code (D-390).
+        use colony_core::tuning::tuned;
+        let (every, odds, food, grow_up, most): (u32, u32, u32, u32, u32) = (
+            tuned(kernel, "look_every")?,
+            tuned(kernel, "odds")?,
+            tuned(kernel, "food")?,
+            tuned(kernel, "grow_up")?,
+            tuned(kernel, "most")?,
+        );
+        let (mood_wanted, bond): (i32, i32) = (tuned(kernel, "mood")?, tuned(kernel, "bond")?);
+        // How much better word of the colony brings one more migrant with
+        // the first (D-424).
+        let group_renown: i32 = tuned::<i32>(kernel, "group_renown")?.max(1);
+        let gate: (i32, i32, i32) = (tuned(kernel, "gate_x")?, tuned(kernel, "gate_y")?, 0);
+        let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
+        // The lamp a newcomer carries (D-427).
+        let lamp: (u32, u32) = (tuned(kernel, "lamp_light")?, tuned(kernel, "lamp_fuel")?);
+        let weights = Standing::of(|key| kernel.setting_given(key))?;
+        let even = mind::even(|key| kernel.setting_given(key))?;
+        let (tick, seed) = (kernel.tick(), kernel.seed());
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        let generations = kernel.generations();
+        let links = Links::shared(kernel.frame(), reading.attached, generations);
+        let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
+        let alive = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
+        let thing = |slot: u32| entity(generations, slot);
+        // A newcomer's body and belongings, as the world's anatomy says
+        // (D-157).
+        let plan = plan_of(reading.anatomy);
+        let physique = physique_of(reading.physique);
+        // What natures are drawn within and from (D-162): the roles, the
+        // kinds of food and of pastime of the catalogue's.
+        let bounds = nature::natures_of(reading.natures);
+        let kinds_with = |column: ColumnRef<'_>| -> Vec<u32> {
+            entries(column)
+                .filter_map(|(slot, _)| {
+                    reading.kind.get(slot).map(|words| Kind::read(words).number)
+                })
+                .collect()
+        };
+        let choices = nature::Choices {
+            roles: colony_core::trades::talents(),
+            foods: kinds_with(reading.edible),
+            pastimes: kinds_with(reading.pastime),
+        };
+        let strength = |slot: u32| {
+            reading
+                .nature
+                .get(slot)
+                .map_or(nature::PLAIN, |words| Nature::read(words).strength)
+        };
+        // Each piece of a newcomer, by its newcomer and place in the plan.
+        let pieces: BTreeMap<(u32, u32), u32> = entries(reading.piece)
+            .map(|(slot, words)| {
+                let piece = Piece::read(words);
+                let of = if piece.of == Entity::NONE {
+                    slot
+                } else {
+                    piece.of.slot
+                };
+                ((of, piece.index), slot)
+            })
+            .collect();
+        // The colony's dwarves: bodies with minds of no other species
+        // (D-157).
+        let dwarves: Vec<u32> = entries(reading.dwarf)
+            .map(|(slot, _)| slot)
+            .filter(|&slot| reading.species.get(slot).is_none())
+            .collect();
+        let living: Vec<u32> = dwarves
+            .iter()
+            .copied()
+            .filter(|&slot| alive.lives(slot))
+            .collect();
+        let spot = |slot: u32| {
+            reading
+                .walker
+                .get(slot)
+                .map(Walker::read)
+                .map(|walker| (walker.x, walker.y, walker.z))
+        };
+        let Some(ArriveWrites {
+            arrival: arrivals,
+            youth: youths,
+            grow: grows,
+            seep: seeps,
+            renown: renowns,
+            ..
+        }) = ArriveWrites::of(kernel)
+        else {
+            return Err(1);
+        };
+        let mut commands: Vec<PluginCommand> = Vec::new();
+        // Each newcomer still arriving gains its next layer, or, whole,
+        // is done arriving.
+        for (slot, words) in arrivals.entries() {
+            let mut arrival = Arrival::read(words);
+            let next = arrival.stage.saturating_add(1);
+            let at = spot(slot).unwrap_or(gate);
+            let root = thing(slot);
+            let of = |index: usize| {
+                pieces
+                    .get(&(slot, u32::try_from(index).unwrap_or(u32::MAX)))
+                    .map(|&piece| thing(piece))
+            };
+            let layer: Vec<(usize, Planned)> = plan
+                .iter()
+                .copied()
+                .enumerate()
+                .skip(1)
+                .filter(|&(index, _)| stage(&plan, index) == next)
+                .collect();
+            if layer.is_empty() {
+                commands.push(PluginCommand::Remove {
+                    entity: root,
+                    write: ArriveWrites::arrival,
+                });
+                continue;
+            }
+            for (index, (on, what)) in layer {
+                let on = if on == 0 { Some(root) } else { of(on) };
+                let held = match what {
+                    What::Knows(what, by) => of(what).zip(of(by)),
+                    _ => Some((Entity::NONE, Entity::NONE)),
+                };
+                let made = on.zip(held).map(|(on, held)| {
+                    piece(
+                        (&plan, &physique, strength(slot), fills),
+                        (index, what),
+                        root,
+                        on,
+                        at,
+                        held,
+                    )
+                });
+                commands.extend(made.map(PluginCommand::Spawn));
+            }
+            // Come, it is noted, and born, each parent is its kin (D-146).
+            if next == 1 {
+                let (what, other) = if arrival.mother == Entity::NONE {
+                    (chronicle::ARRIVED, Entity::NONE)
+                } else {
+                    (chronicle::BORN, arrival.mother)
+                };
+                let noted = note(root, what, other, now, 0);
+                commands.push(PluginCommand::Spawn(vec![(
+                    ArriveWrites::note,
+                    noted.to_words(),
+                )]));
+                for parent in [arrival.mother, arrival.father]
+                    .into_iter()
+                    .filter(|&parent| parent != Entity::NONE)
+                {
+                    let kin = Kin {
+                        parent,
+                        child: root,
+                    };
+                    commands.push(PluginCommand::Spawn(vec![(
+                        ArriveWrites::kin,
+                        kin.to_words(),
+                    )]));
+                }
+            }
+            // Born, it and its parents are fond of each other.
+            if next == 1 {
+                for parent in [arrival.mother, arrival.father]
+                    .into_iter()
+                    .filter(|&parent| parent != Entity::NONE)
+                {
+                    for (who, whom) in [(parent, root), (root, parent)] {
+                        let regard = Regard {
+                            who,
+                            whom,
+                            warmth: bond.saturating_mul(2),
+                        };
+                        commands.push(PluginCommand::Spawn(vec![(
+                            ArriveWrites::regard,
+                            regard.to_words(),
+                        )]));
+                    }
+                }
+            }
+            arrival.stage = next;
+            arrival.write(words);
+        }
+        // Each piece filled from the earth stops drawing on it.
+        for (&(_, index), &slot) in &pieces {
+            let index = usize::try_from(index).unwrap_or(usize::MAX);
+            let (energy, water) = fill(&plan, &physique, index);
+            let has = |column: ColumnRef<'_>| {
+                column
+                    .get(slot)
+                    .and_then(|words| words.first().copied())
+                    .unwrap_or(0)
+            };
+            if grows.slots.binary_search(&slot).is_ok() && has(reading.energy) >= energy {
+                commands.push(PluginCommand::Remove {
+                    entity: thing(slot),
+                    write: ArriveWrites::grow,
+                });
+            }
+            if seeps.slots.binary_search(&slot).is_ok() && has(reading.water) >= water {
+                commands.push(PluginCommand::Remove {
+                    entity: thing(slot),
+                    write: ArriveWrites::seep,
+                });
+            }
+        }
+        // A child grown up goes to work.
+        for (slot, words) in youths.entries() {
+            if Youth::read(words).until <= now {
+                commands.push(PluginCommand::Remove {
+                    entity: thing(slot),
+                    write: ArriveWrites::youth,
+                });
+            }
+        }
+        // Now and then, a newcomer, if the colony does well: a bed for
+        // each, which the plan then builds the newcomer, food in its stores, its dwarves content, no other
+        // arriving and room for more.
+        // Not at the start (D-426): with the likelier odds, a newcomer
+        // walked in on the first tick.
+        let looking = now > 0
+            && now.checked_rem(every.max(1)) == Some(0)
+            && arrivals.slots.is_empty()
+            && u32::try_from(living.len()).unwrap_or(u32::MAX) < most;
+        if looking {
+            // A Bed holds no words, so its column is read by its slots.
+            let beds = reading
+                .bed
+                .slots
+                .iter()
+                .filter(|&&slot| links.of(slot).is_none_or(|link| link.how == LOOSE))
+                .count();
+            // The energy in food no dwarf carries: growing, lying about, or
+            // in a store.
+            let stored = reading
+                .stack
+                .slots
+                .iter()
+                .filter(|&&item| catalogue.edible(item))
+                .filter(|&&item| reading.dwarf.get(links.root(item).0).is_none())
+                .filter_map(|&item| {
+                    reading
+                        .energy
+                        .get(item)
+                        .map(|words| Energy::read(words).amount)
+                })
+                .fold(0_u32, u32::saturating_add);
+            let moods: Vec<i32> = living
+                .iter()
+                .filter_map(|&slot| reading.mood.get(slot).map(|words| Mood::read(words).level))
+                .collect();
+            let content = i64::from(mood_wanted)
+                .saturating_mul(i64::try_from(moods.len()).unwrap_or(i64::MAX))
+                <= moods.iter().map(|&mood| i64::from(mood)).sum::<i64>();
+            // Fed and watered: on the whole half full of each, and none
+            // spent.
+            let fill_of = |column: ColumnRef<'_>| {
+                living.iter().filter_map(|&slot| column.get(slot)).fold(
+                    (0_u64, 0_u64, false),
+                    |(amount, most, spent), words| {
+                        let has = words.first().copied().unwrap_or(0);
+                        let room = words.get(1).copied().unwrap_or(0);
+                        (
+                            amount.saturating_add(u64::from(has)),
+                            most.saturating_add(u64::from(room)),
+                            spent || has == 0,
+                        )
+                    },
+                )
+            };
+            let well = |(amount, most, spent): (u64, u64, bool)| {
+                !spent && amount.saturating_mul(2) >= most
+            };
+            let fed = well(fill_of(reading.energy)) && well(fill_of(reading.water));
+            let enough = u32::try_from(living.len())
+                .unwrap_or(u32::MAX)
+                .saturating_mul(food);
+            let thriving = beds >= living.len() && stored >= enough && content && fed;
+            // What is said of the colony (D-153): how it stands now, and
+            // word of it, a quarter of the way there.
+            let mood = moods
+                .iter()
+                .map(|&mood| i64::from(mood))
+                .sum::<i64>()
+                .checked_div(i64::try_from(moods.len()).unwrap_or(1).max(1))
+                .and_then(|mood| i32::try_from(mood).ok())
+                .unwrap_or(0);
+            let dead =
+                u32::try_from(dwarves.len().saturating_sub(living.len())).unwrap_or(u32::MAX);
+            let said = renowns
+                .entries()
+                .map(|(_, words)| Renown::read(words))
+                .next()
+                .unwrap_or_default();
+            let stands = standing(
+                mood,
+                (fed, beds >= living.len(), stored >= enough),
+                dead.saturating_sub(said.dead),
+                weights,
+            );
+            let renown = heard(said, stands, weights.carries);
+            for (_, words) in renowns.entries() {
+                Renown {
+                    stands,
+                    renown,
+                    dead,
+                    looks: said.looks.saturating_add(1),
+                }
+                .write(words);
+            }
+            let youth_growing = !youths.slots.is_empty();
+            let lucky = |salt| random_u32(seed, tick, salt, 9).checked_rem(odds.max(1)) == Some(0);
+            let recipes: Vec<Recipe> = entries(reading.recipe)
+                .map(|(_, words)| Recipe::read(words))
+                .filter(|recipe| !recipe.mends)
+                .collect();
+            let wants: Vec<(u32, u32)> = living
+                .iter()
+                .filter_map(|&slot| reading.barter.get(slot).map(Barter::read))
+                .filter_map(|barter| (barter.want != 0).then_some((barter.want, barter.bid)))
+                .collect();
+            let roles_held: Vec<u32> = living
+                .iter()
+                .filter_map(|&slot| reading.role.get(slot).map(|words| Role::read(words).held))
+                .collect();
+            let held: BTreeSet<u32> = (0..u32::try_from(roles::NAMES.len()).unwrap_or(u32::MAX))
+                .filter(|&role| {
+                    roles_held
+                        .iter()
+                        .any(|&of| colony_core::trades::holds(of, role))
+                })
+                .collect();
+            // While fewer than a third of the colony mine, a newcomer
+            // comes to mine, digging for ore first (D-151).
+            let miners = roles_held
+                .iter()
+                .filter(|&&of| colony_core::trades::holds(of, roles::MINER))
+                .count();
+            let short_of_miners = miners.saturating_mul(3) < roles_held.len();
+            let name = entries(reading.name)
+                .map(|(_, words)| Name::read(words).index.saturating_add(1))
+                .max()
+                .unwrap_or(0);
+            let role = if short_of_miners {
+                roles::MINER
+            } else {
+                wanted_role(&held, &recipes, &wants)
+            };
+            // What a newcomer is (D-162): drawn within its species'
+            // bounds; born, taking after its parents; even-tempered and
+            // plain where the world says nothing of natures.
+            // The `nth` of those who come at once draws its own (D-424):
+            // before, a group came as one dwarf thrice, name and all.
+            let fresh = |nth: u32| {
+                let roll = |salt: u32| {
+                    random_u32(seed, tick, salt.wrapping_add(nth.wrapping_mul(DRAWS)), 10)
+                };
+                bounds.map(|bounds| nature::draw(&bounds, &choices, role, &roll))
+            };
+            let roll = |salt: u32| random_u32(seed, tick, salt, 10);
+            let made_of = |parent: Entity| {
+                let temper = Temper::read(reading.temper.get(parent.slot)?);
+                Some((temper, Nature::read(reading.nature.get(parent.slot)?)))
+            };
+            let newcomer = |at, (mother, father): (Entity, Entity), grown, nth: u32| {
+                let (temper, nature) = made_of(mother)
+                    .zip(made_of(father))
+                    .map(|parents| nature::inherit(parents, &choices, &roll))
+                    .or(fresh(nth))
+                    .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
+                Newcomer {
+                    at,
+                    role,
+                    name: name.saturating_add(nth),
+                    temper,
+                    nature,
+                    parents: (mother, father),
+                    grown,
+                    lamp,
+                }
+            };
+            // Two content dwarves, grown, each fond of the other: the
+            // fondest pair.
+            let warmth: BTreeMap<(u32, u32), i32> = entries(reading.regard)
+                .map(|(_, words)| Regard::read(words))
+                .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
+                .collect();
+            let grown = |slot: &u32| youths.slots.binary_search(slot).is_err();
+            let glad = |slot: u32| {
+                reading
+                    .mood
+                    .get(slot)
+                    .is_some_and(|words| Mood::read(words).level >= 0)
+            };
+            let pair = living
+                .iter()
+                .copied()
+                .filter(grown)
+                .filter(|&slot| glad(slot))
+                .flat_map(|a| {
+                    living
+                        .iter()
+                        .copied()
+                        .filter(move |&b| b > a)
+                        .map(move |b| (a, b))
+                })
+                .filter(|&(_, b)| grown(&b) && glad(b))
+                .filter_map(|(a, b)| {
+                    let each = warmth.get(&(a, b))?.min(warmth.get(&(b, a))?);
+                    (*each >= bond).then_some((*each, a, b))
+                })
+                .max_by_key(|&(each, a, b)| (each, std::cmp::Reverse((a, b))));
+            let born = pair
+                .filter(|_| thriving && !youth_growing && lucky(2))
+                .and_then(|(_, a, b)| Some((a, b, spot(a)?)));
+            if let Some((mother, father, at)) = born {
+                let child = newcomer(
+                    at,
+                    (thing(mother), thing(father)),
+                    Some(now.saturating_add(grow_up)),
+                    0,
+                );
+                commands.push(PluginCommand::Spawn(body(&child, &physique, fills)));
+            } else if drawn(renown, random_u32(seed, tick, 3, 9), odds) {
+                // A small group, the larger the better the colony is spoken
+                // of, never past its most (D-424).
+                let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
+                for nth in 0..group(renown, group_renown).min(room) {
+                    let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None, nth);
+                    commands.push(PluginCommand::Spawn(body(&comer, &physique, fills)));
+                }
+            }
+        }
+        commands.iter().for_each(|command| kernel.command(command));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// How the colony stands, as `arrive`'s settings weigh it.
+    fn weights() -> Standing {
+        Standing::of(|key| colony_core::tuning::given::setting("arrive", key)).unwrap()
+    }
+
+    use super::*;
+
+    #[test]
+    fn the_better_word_of_the_colony_goes_the_more_come_at_once() {
+        // D-424.
+        assert_eq!(group(0, 300), 1);
+        assert_eq!(group(299, 300), 1);
+        assert_eq!(group(650, 300), 3);
+        assert_eq!(group(-50, 300), 1);
+    }
+
+    #[test]
+    fn how_the_colony_stands_is_its_mood_its_needs_met_and_its_dead() {
+        // Glad, fed, bedded and stocked.
+        assert_eq!(standing(400, (true, true, true), 0, weights()), 600);
+        // Gloomy, hungry, with no beds nor stores: as ill as can be.
+        assert_eq!(standing(-2000, (false, false, false), 0, weights()), -900);
+        // Each death since the last look weighs heavily.
+        assert_eq!(standing(400, (true, true, true), 2, weights()), 0);
+        assert_eq!(standing(0, (false, false, false), 9, weights()), -1000);
+    }
+
+    #[test]
+    fn word_of_the_colony_goes_a_quarter_of_the_way_to_how_it_stands() {
+        let first = Renown::default();
+        assert_eq!(heard(first, 600, weights().carries), 600);
+        let said = Renown {
+            renown: 600,
+            looks: 1,
+            ..Renown::default()
+        };
+        assert_eq!(heard(said, -200, weights().carries), 400);
+        assert_eq!(heard(said, 600, weights().carries), 600);
+    }
+
+    #[test]
+    fn a_migrant_comes_the_likelier_the_better_the_colony_is_spoken_of() {
+        assert!(drawn(600, 599, 1));
+        assert!(!drawn(600, 600, 1));
+        // With odds of two, a draw from two thousand.
+        assert!(!drawn(600, 1599, 2));
+        assert!(drawn(600, 2599, 2));
+        // Spoken ill of, nobody comes.
+        assert!(!drawn(-300, 0, 1));
+    }
+
+    /// The values of each of the colony's world's `component`s, in its
+    /// order, as `data/creatures/dwarf.ron` made them (D-157).
+    fn in_world(component: &str) -> Vec<Vec<u32>> {
+        let world = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/world.ron"),
+        )
+        .unwrap();
+        world
+            .lines()
+            .filter(|line| line.contains(&format!("\"{component}\": {{")))
+            .map(|line| {
+                line.split("Int(")
+                    .skip(1)
+                    .map(|value| value.split(')').next().unwrap().parse().unwrap())
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// What the dwarf's body holds, as the colony's world has it (D-158).
+    fn dwarf_physique() -> Physique {
+        Physique::read(&in_world("Physique")[0])
+    }
+
+    /// The dwarf's plan, as the colony's world has it from
+    /// `data/creatures/dwarf.ron` (D-157).
+    fn dwarf_plan() -> Vec<Planned> {
+        let pieces = in_world("Anatomy");
+        let rows: Vec<(u32, &[u32])> = (1..).zip(pieces.iter().map(Vec::as_slice)).collect();
+        let words = u32::try_from(Anatomy::WORDS).unwrap();
+        plan_of(antwika_test_kit::column(words, &rows).view())
+    }
+
+    #[test]
+    fn a_newcomer_is_made_a_layer_at_a_time_each_piece_after_what_it_is_on() {
+        let plan = dwarf_plan();
+        assert!(
+            plan.iter()
+                .enumerate()
+                .skip(1)
+                .all(|(index, &(on, _))| on < index)
+        );
+        assert_eq!(stage(&plan, 1), 1, "its chest on its body");
+        assert_eq!(stage(&plan, 30), 5, "its pick in its hand");
+        assert_eq!(stage(&plan, 33), 6, "what it knows of its pick");
+        let body = dwarf_physique();
+        assert_eq!(fill(&plan, &body, 0), (2000, 1800), "its body fills most");
+        assert_eq!(fill(&plan, &body, 12), (0, 40), "its stomach, no energy");
+        assert_eq!(fill(&plan, &body, 10), (0, 1200), "its waterskin, full");
+        assert_eq!(fill(&plan, &body, 4), (0, 0), "its pack, nothing");
+        assert_eq!(fill(&plan, &body, 28), (300, 0), "its fat, energy only");
+    }
+
+    #[test]
+    fn a_newcomers_limbs_lend_strength_in_the_hundredths_its_nature_has() {
+        let plan = dwarf_plan();
+        let body = dwarf_physique();
+        // Its chest, which the dwarf's file has lend 4000.
+        let brawn = |strength| {
+            piece(
+                (&plan, &body, strength, (60, 2)),
+                (1, plan[1].1),
+                Entity::NONE,
+                Entity::NONE,
+                (0, 0, 0),
+                (Entity::NONE, Entity::NONE),
+            )
+            .into_iter()
+            .find(|&(column, _)| column == ArriveWrites::brawn)
+            .map(|(_, words)| Brawn::read(&words).amount)
+        };
+        assert_eq!(brawn(nature::PLAIN), Some(4000));
+        assert_eq!(brawn(120), Some(4800));
+        assert_eq!(brawn(80), Some(3200));
+    }
+
+    #[test]
+    fn a_newcomer_comes_with_its_nature_and_the_world_bounds_a_dwarfs() {
+        let comer = |nature| Newcomer {
+            at: (0, 0, 0),
+            role: 0,
+            name: 0,
+            temper: mind::even(|key| colony_core::tuning::given::setting("arrive", key)).unwrap(),
+            nature,
+            parents: (Entity::NONE, Entity::NONE),
+            grown: None,
+            lamp: (2, 6000),
+        };
+        let its_nature = |nature| {
+            body(&comer(nature), &dwarf_physique(), (60, 2))
+                .into_iter()
+                .find(|&(column, _)| column == ArriveWrites::nature)
+                .map(|(_, words)| Nature::read(&words))
+        };
+        let nature = Nature {
+            knack: 3,
+            strength: 110,
+            ..Nature::default()
+        };
+        assert_eq!(its_nature(Some(nature)), Some(nature));
+        assert_eq!(its_nature(None), None, "plain, it has none");
+        // The bounds, after its Physique on the same entity, as its file
+        // says.
+        let bounds = Natures::read(&in_world("Natures")[0][Physique::WORDS..]);
+        assert_eq!(
+            (
+                bounds.work_least,
+                bounds.work_most,
+                bounds.strength_least,
+                bounds.strength_most
+            ),
+            (100, 220, 80, 125)
+        );
+    }
+
+    #[test]
+    fn a_migrant_brings_the_trade_the_colony_asks_for_most_that_none_has() {
+        let making = |makes, role| Recipe {
+            makes,
+            role,
+            ..Recipe::default()
+        };
+        let recipes = [making(70, roles::SCRIBE), making(71, roles::BREWER)];
+        let none = BTreeSet::new();
+        assert_eq!(
+            wanted_role(&none, &recipes, &[(70, 5), (71, 9)]),
+            roles::BREWER
+        );
+        let brewing = BTreeSet::from([roles::BREWER]);
+        assert_eq!(
+            wanted_role(&brewing, &recipes, &[(70, 5), (71, 9)]),
+            roles::SCRIBE
+        );
+        assert_eq!(
+            wanted_role(&none, &recipes, &[]),
+            roles::MINER,
+            "asked nothing"
+        );
+        let all: BTreeSet<u32> = (0..20).collect();
+        assert_eq!(
+            wanted_role(&all, &recipes, &[]),
+            roles::MINER,
+            "every trade held"
+        );
+    }
+}

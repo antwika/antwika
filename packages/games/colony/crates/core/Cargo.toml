@@ -1,0 +1,27 @@
+[package]
+name = "colony-core"
+description = "The colony's component types, words and catalogue, and what its systems share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# What other crates' tests of the colony share: its policy, its tuning.
+testing = []
+
+[dependencies]
+antwika-abi.workspace = true
+antwika-domain.workspace = true
+common-components.workspace = true
+
+[build-dependencies]
+antwika-codegen.workspace = true
+
+[dev-dependencies]
+antwika-host-static.workspace = true
+antwika-ports.workspace = true
+antwika-test-kit.workspace = true
+
+[lints]
+workspace = true

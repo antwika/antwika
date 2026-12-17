@@ -7,7 +7,7 @@ built, and where it differs from this plan, in section 13.
 
 ## 1. What changes, and why
 
-Today the architect (`packages/games/colony/src/plan.rs`, `Survey::next`)
+Today the architect (`packages/games/colony/crates/plan/src/plan.rs`, `Survey::next`)
 walks a fixed ladder: a well if parched, else a bed if short of beds,
 else a supply, else a room for a bay, else a corridor to ore, else a way
 down, and so on. The first rung that has something to do wins. Each rung
@@ -64,7 +64,7 @@ All four stages are pure functions over the `Survey`, tested on their
 own. The kernel only gathers the survey (as it does now), runs them when
 a spell of drafting is done, and writes the commands.
 
-New code, all in `packages/games/colony/src/`:
+New code, all in `packages/games/colony/crates/plan/src/`:
 
 | File | What |
 | --- | --- |
