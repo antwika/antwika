@@ -121,6 +121,7 @@ macro_rules! mind_reads {
                 kept: crate::Kept,
                 grow: crate::Grow,
                 wound: crate::Wound,
+                blood: crate::Blood,
                 $($extra: $component,)*
             }
         }

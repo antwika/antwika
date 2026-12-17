@@ -18,9 +18,20 @@ stairs-down 1 0
 puddle 2 0
   tags: ground
 # Blood left on the floor by a bleeding wound (D-427): a pool and its
-# drops, darker at the edge, lit from the top left.
+# drops, darker at the edge, lit from the top left. Blood beside it joins
+# it: an arm of the pool reaches across to the edge on that side, as wide
+# there as every arm is, so the two meet in one pool (D-433).
 blood 4 0
   tags: ground
+  sides: n=blood-arm-n e=blood-arm-e s=blood-arm-s w=blood-arm-w
+blood-arm-n 0 1
+  tags: layer
+blood-arm-e 1 1
+  tags: layer
+blood-arm-s 2 1
+  tags: layer
+blood-arm-w 3 1
+  tags: layer
 # Stairs up from the level below to a stair down above (D-419): the
 # stair down flipped and open, steps on the floor; drawn by a throwaway
 # script, then the sheet is the source.

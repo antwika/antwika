@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the game worlds too big to keep by hand: the platformer's
-level, the race track (D-65), the ants' field (D-71) and the dwarf
-colony's cave (D-75). Each is drawn as a map, kept as a
+"""Writes the dwarf colony's cave (D-75), too big to keep by hand, and
+its scenes. It is drawn as a map, kept as a
 comment at the top of its world file, and written out as entities and
 template instances, a row's run of equal tiles as one repeated
 instance. Edit the map here, not the world file.
@@ -9,29 +8,12 @@ instance. Edit the map here, not the world file.
 Run from the repository root: python3 scripts/worlds.py, or
 python3 scripts/worlds.py scene <name> for one of the colony's scenes.
 """
-import math
 import os
 import re
 import sys
 
 POSITION = '"Position": {"x": X(0), "y": Y(0)}'
 TILE = '"Tile": {"x": X(0), "y": Y(0)}'
-
-
-def runs(row, joins=None):
-    """A row as (column, tile, length) runs; only tiles in `joins` (all
-    when None) join into runs longer than one."""
-    x = 0
-    while x < len(row):
-        tile, length = row[x], 1
-        while x + length < len(row) and row[x + length] == tile and (joins is None or tile in joins):
-            length += 1
-        yield x, tile, length
-        x += length
-
-
-def repeat(length):
-    return f", repeat: Some((columns: {length}, rows: 1, step: (1, 0)))" if length > 1 else ""
 
 
 def world(name, comment, rows, entities, instances):
@@ -43,286 +25,6 @@ def world(name, comment, rows, entities, instances):
     out += ["        " + instance + "," for instance in instances]
     out += ["    ],", ")", ""]
     return "\n".join(out)
-
-
-def platformer():
-    """The level, 160 by 16: row 0 for the readouts, ground at 14 and 15."""
-    width = 160
-    grid = [["."] * width for _ in range(16)]
-
-    def put(x, y, tile):
-        assert grid[y][x] == ".", (x, y, grid[y][x], tile)
-        grid[y][x] = tile
-
-    def row(x0, x1, y, tile):
-        for x in range(x0, x1 + 1):
-            put(x, y, tile)
-
-    def column(x, height, tile="T"):
-        for y in range(14 - height, 14):
-            put(x, y, tile)
-
-    gaps = [(43, 45), (71, 73), (107, 110)]
-    for x in range(width):
-        if not any(a <= x <= b for a, b in gaps):
-            put(x, 14, "G")
-            put(x, 15, "S")
-    put(3, 13, "@")
-    for x, y in [(4, 2), (26, 3), (38, 2), (62, 3), (79, 2), (98, 3), (118, 2), (138, 3)]:
-        put(x, y, "c")
-    for x in [7, 33, 51, 77, 92, 120, 141]:
-        put(x, 13, "b")
-    for x, tile in zip(range(9, 14), "MCMCM"):
-        put(x, 10, tile)
-    put(10, 9, "o")
-    put(12, 9, "o")
-    put(21, 10, "C")
-    put(19, 13, "e")
-    for x, height in [(27, 1), (28, 2), (29, 3)]:
-        column(x, height)
-    row(31, 35, 10, "o")
-    column(41, 2)
-    row(46, 50, 11, "M")
-    row(46, 47, 10, "o")
-    row(49, 50, 10, "o")
-    put(48, 10, "e")
-    put(55, 13, "e")
-    column(58, 2)
-    column(59, 4)
-    put(65, 13, "e")
-    put(68, 13, "e")
-    row(76, 78, 11, "M")
-    row(76, 78, 10, "o")
-    row(84, 88, 11, "M")
-    row(84, 88, 10, "o")
-    for x, tile in zip(range(82, 86), "MCCM"):
-        put(x, 7, tile)
-    put(81, 13, "e")
-    put(90, 13, "e")
-    for x, height in [(102, 1), (103, 2), (104, 3), (105, 4), (106, 4)]:
-        column(x, height)
-    row(103, 105, 6, "o")
-    for x, tile in zip(range(113, 118), "MCMCM"):
-        put(x, 10, tile)
-    put(117, 13, "e")
-    put(124, 13, "e")
-    row(122, 125, 10, "o")
-    for x, height in [(130, 1), (131, 2), (132, 3), (133, 3), (134, 3), (135, 2), (136, 1)]:
-        column(x, height)
-    row(131, 135, 8, "o")
-    for y in range(5, 14):
-        put(150, y, "|")
-    put(150, 4, "p")
-
-    rows = ["".join(r) for r in grid[1:]]
-    blocks = {"G": 0, "S": 1, "M": 2, "C": 3, "T": 5}
-    scenery = {"c": 3, "b": 4}
-    mark = '"Tile": {"x": X(0), "y": Y(0)}'
-    level = f'{mark}, "Scrolls": {{}}, {POSITION}'
-    entities = [
-        '(id: "keyboard", components: {"Held": {"bits": Int(0)}})',
-        '(id: "game", components: {"Platformer": {}})',
-        '(id: "view", components: {"View": {}})',
-        '(id: "coins-number", components: {"Number": {"source": Int(0)}})',
-        '(id: "lives-number", components: {"Number": {"source": Int(1)}})',
-        '(id: "clears-number", components: {"Number": {"source": Int(2)}})',
-        f'(id: "coin-icon", at: (1, 0), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
-        f'(id: "heart-icon", at: (8, 0), components: {{"Icon": {{"kind": Int(1)}}, {POSITION}}})',
-        f'(id: "flag-icon", at: (13, 0), components: {{"Icon": {{"kind": Int(2)}}, {POSITION}}})',
-    ]
-    instances = [
-        '(id: "coins", template: "readout", at: (2, 0), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}})',
-        '(id: "lives", template: "readout", at: (9, 0), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}})',
-        '(id: "clears", template: "readout", at: (14, 0), repeat: Some((columns: 3, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(2)}})',
-    ]
-    for i, line in enumerate(rows):
-        y = i + 1
-        for x, tile, length in runs(line, "GSMCTo|"):
-            at = f"at: ({x}, {y}){repeat(length)}"
-            if tile in blocks:
-                instances.append(f'(id: "{tile.lower()}-{x}-{y}", template: "block", {at}, set: {{"Block": {{"kind": Int({blocks[tile]})}}}})')
-            elif tile == "o":
-                instances.append(f'(id: "coins-{x}-{y}", template: "coin", {at})')
-            elif tile in scenery:
-                instances.append(f'(id: "scenery-{x}-{y}", template: "scenery", {at}, set: {{"Icon": {{"kind": Int({scenery[tile]})}}}})')
-            elif tile == "e":
-                entities.append(f'(id: "beetle-{x}", {at}, components: {{"Start": {{"kind": Int(1)}}, {mark}}})')
-            elif tile == "@":
-                entities.append(f'(id: "hero", {at}, components: {{"Start": {{"kind": Int(0)}}, {mark}}})')
-            elif tile == "|":
-                entities.append(f'(id: "goal-{y}", {at}, components: {{"Goal": {{}}, {level}}})')
-            elif tile == "p":
-                entities.append(f'(id: "pennant", {at}, components: {{"Goal": {{}}, "Icon": {{"kind": Int(5)}}, {level}}})')
-            else:
-                assert tile == ".", tile
-    # The ends of the level: solid, unseen.
-    for x in (-1, width):
-        instances.append(f'(id: "edge-{x}", template: "edge", at: ({x}, 0), repeat: Some((columns: 1, rows: 16, step: (0, 1))))')
-    comment = [
-        f"The platformer's level, {width} tiles wide, made from this map: G grass, S soil,",
-        "M masonry, C crates, T stone, o coins, e beetles, @ the hero, | and p",
-        "the goal, c clouds, b bushes. Row 0 is for the readouts. The hero and",
-        "the beetles start at their marks; solid edges close both ends.",
-    ]
-    return world("platformer", comment, rows, entities, instances)
-
-
-def race():
-    """The track, 48 by 27, and a row of readouts below it: the road is
-    within ROAD of a closed racing line, with barriers around it."""
-    width, height = 48, 27
-    line = [(10, 5), (37, 5), (42, 10), (42, 19), (38, 23), (32, 23), (27, 14), (19, 14), (14, 23), (10, 23), (5, 18), (5, 10)]
-    road, barrier, finish_x = 2.4, 3.4, 14
-
-    def segment(p, a, b):
-        (ax, ay), (bx, by), (px, py) = a, b, p
-        dx, dy = bx - ax, by - ay
-        t = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-        return math.hypot(px - ax - t * dx, py - ay - t * dy)
-
-    def distance(p):
-        return min(segment(p, line[i], line[(i + 1) % len(line)]) for i in range(len(line)))
-
-    grid = [["."] * width for _ in range(height)]
-    for y in range(height):
-        for x in range(width):
-            d = distance((x + 0.5, y + 0.5))
-            if d <= road:
-                grid[y][x] = "F" if x == finish_x and y < 10 else "#"
-            elif d <= barrier:
-                grid[y][x] = "B"
-    # Waypoints: the line in pieces of at most 4 tiles, from just past
-    # the finish line round to it.
-    points = []
-    for i in range(len(line)):
-        a, b = line[i], line[(i + 1) % len(line)]
-        n = max(1, math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / 4))
-        points += [(round(a[0] + (b[0] - a[0]) * k / n), round(a[1] + (b[1] - a[1]) * k / n)) for k in range(n)]
-    first = next(i for i, (x, y) in enumerate(points) if y == 5 and x > finish_x)
-    points = points[first:] + points[:first]
-    points = [(x, y) for x, y in points if not (y == 5 and finish_x - 4 < x <= finish_x)]
-    points.append((finish_x, 5))
-    for x, y in points:
-        assert grid[y][x] in "#F", (x, y)
-    trees = [(x, y) for y in range(1, 26, 4) for x in range(1 + (y // 4) % 2 * 2, 47, 5) if distance((x + 0.5, y + 0.5)) > 4.2]
-    for x, y in trees:
-        assert grid[y][x] == ".", (x, y, grid[y][x])
-        grid[y][x] = "t"
-    cars, drivers = [(12, 4), (12, 6), (10, 4), (10, 6)], [1, 2, 0, 3]
-    for x, y in cars:
-        assert grid[y][x] == "#"
-
-    rows = ["".join(r) for r in grid]
-    entities = [
-        '(id: "keyboard", components: {"Held": {"bits": Int(0)}})',
-        '(id: "race", components: {"Race": {"laps": Int(3)}})',
-    ]
-    entities += [f'(id: "number-{i}", components: {{"Number": {{"source": Int({i})}}}})' for i in range(3)]
-    entities += [
-        f'(id: "clock", at: (1, 27), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
-        f'(id: "lap", at: (8, 27), components: {{"Icon": {{"kind": Int(1)}}, {POSITION}}})',
-        f'(id: "place", at: (13, 27), components: {{"Icon": {{"kind": Int(2)}}, {POSITION}}})',
-    ]
-    entities += [f'(id: "lamp-{i}", at: ({22 + i}, 27), components: {{"Lamp": {{"index": Int({i})}}, {POSITION}}})' for i in range(3)]
-    entities += [f'(id: "car-{i}", at: ({x}, {y}), components: {{"Car": {{"driver": Int({d})}}, {TILE}, {POSITION}}})'
-                 for i, ((x, y), d) in enumerate(zip(cars, drivers))]
-    entities += [f'(id: "waypoint-{i}", at: ({x}, {y}), components: {{"Waypoint": {{"order": Int({i})}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(points)]
-    entities += [f'(id: "tree-{i}", at: ({x}, {y}), components: {{"Ground": {{"kind": Int(2)}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(trees)]
-    instances = [
-        '(id: "time", template: "readout", at: (2, 27), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(0)}})',
-        '(id: "laps", template: "readout", at: (9, 27), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(1)}})',
-        '(id: "standing", template: "readout", at: (14, 27), repeat: Some((columns: 2, rows: 1, step: (1, 0))), set: {"Readout": {"source": Int(2)}})',
-    ]
-    for y, row in enumerate(rows):
-        for x, tile, length in runs(row):
-            at = f"at: ({x}, {y}){repeat(length)}"
-            if tile == ".":
-                instances.append(f'(id: "grass-{x}-{y}", template: "ground", {at})')
-            elif tile == "F":
-                instances.append(f'(id: "finish-{x}-{y}", template: "ground", {at}, set: {{"Ground": {{"kind": Int(1)}}}})')
-            elif tile == "B":
-                instances.append(f'(id: "barrier-{x}-{y}", template: "wall", {at})')
-    comment = [
-        f"The race track, {width} by {height}: . grass, # tarmac, F the finish line, B barriers,",
-        "t trees.",
-        "The racing line runs clockwise through " + ", ".join(f"({x}, {y})" for x, y in line) + ";",
-        "waypoints split it into pieces. The cars start behind the finish line;",
-        "the player's is the third. Below the track: time, lap, place and the",
-        "start lights.",
-    ]
-    return world("race", comment, rows, entities, instances)
-
-
-def ants():
-    """The ants' field, 64 by 40, and a row of readouts below it: a nest
-    on the left, two piles of sugar on the right and rocks between. Every
-    tile is a patch, made row by row, so the n-th patch is at (n mod 64,
-    n div 64): the ants find the tile under them by index (D-71)."""
-    width, height = 64, 40
-    grid = [["."] * width for _ in range(height)]
-
-    def area(x0, y0, x1, y1, tile):
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                grid[y][x] = tile
-
-    area(0, 0, width - 1, 0, "#")
-    area(0, height - 1, width - 1, height - 1, "#")
-    area(0, 0, 0, height - 1, "#")
-    area(width - 1, 0, width - 1, height - 1, "#")
-    area(8, 18, 10, 20, "N")
-    area(53, 7, 55, 9, "S")
-    area(50, 30, 52, 32, "S")
-    area(30, 4, 31, 22, "#")
-    area(40, 18, 41, 36, "#")
-    area(18, 28, 30, 29, "#")
-    rows = ["".join(r) for r in grid]
-    kinds = {".": 0, "N": 1, "S": 2, "#": 3}
-    nest = (9, 19)
-    half = 1 << 15
-    entities = [
-        '(id: "haul", components: {"Haul": {}})',
-        '(id: "hill", components: {"Hill": {}})',
-        '(id: "delivered", components: {"Number": {"source": Int(0)}})',
-        f'(id: "sugar-icon", at: (1, {height}), components: {{"Icon": {{"kind": Int(0)}}, {POSITION}}})',
-    ]
-    instances = [
-        f'(id: "delivered-readout", template: "readout", at: (2, {height}), repeat: Some((columns: 5, rows: 1, step: (1, 0))), set: {{"Readout": {{"source": Int(0)}}}})',
-    ]
-    for y, row in enumerate(rows):
-        for x, tile, length in runs(row):
-            instances.append(f'(id: "patch-{x}-{y}", template: "patch", at: ({x}, {y}){repeat(length)}, set: {{"Patch": {{"kind": Int({kinds[tile]})}}}})')
-    # 1024 ants at the nest, 128 setting off in each of 8 directions.
-    for heading in range(8):
-        body = (f'"Body": {{"x": FxBits({(nest[0] << 16) + half}), "y": FxBits({(nest[1] << 16) + half}), '
-                f'"w": FxBits({half}), "h": FxBits({half})}}')
-        instances.append(f'(id: "ants-{heading}", template: "ant", at: {nest}, repeat: Some((columns: 128, rows: 1, step: (0, 0))), '
-                         f'set: {{"Ant": {{"heading": Int({heading})}}, {body}}})')
-    comment = [
-        f"The ants' field, {width} by {height}: . earth, N the nest, S sugar, # rock. Below",
-        "it, the sugar brought home. 1024 ants start at the nest.",
-    ]
-    return world("ants", comment, rows, entities, instances)
-
-
-# The colony's catalogue of things (D-109): each kind's number, name,
-# what one weighs in grams (D-107), whether they stack (D-106), and what
-# the kind does besides. The colony's appearance draws and names the
-# kinds by number, in this order.
-
-# The colony's scenes (D-119) are in `scripts/scenes`, one file each:
-# a small map drawn from the cavern's corner into solid rock, in the
-# colony's letters, with what it says of its dwarves, in reading order:
-# `needs`, thirst, hunger and tiredness as the colony's dwarves have
-# them; `temper`, work, care, thrift, sloth and, if it says, how
-# talkative (D-409), else as an even dwarf; `coins` in its purse,
-# none for no stack; its `pick`, of the catalogue's kinds; and the water
-# in its `skin`. `meals` the stall's larder holds, `takings` the coins
-# in its till, none unless it says, `below`, whether a
-# level of solid rock lies under the map, and `workshops`, the numbers of
-# its workshops in reading order, if not 0 on, and `known`, whether its
-# colony knows its ground from the start, as it does unless it says not
-# (D-293). A dwarf's `role` is a miner's unless it says (D-124).
 
 
 def scenes(only=None):
@@ -1708,11 +1410,10 @@ def main():
     text = appearance()
     with open("packages/games/colony/data/appearance.ron", "w") as file:
         file.write(text)
-    for name, make in [("platformer", platformer), ("race", race), ("ants", ants), ("colony", colony)]:
-        # Made first, so a mistake in the map leaves the old file whole.
-        text = make()
-        with open(f"packages/games/{name}/data/world.ron", "w") as file:
-            file.write(text)
+    # Made first, so a mistake in the map leaves the old file whole.
+    text = colony()
+    with open("packages/games/colony/data/world.ron", "w") as file:
+        file.write(text)
     # The colony at scale, to measure (D-126).
     for crowd in [50, 200]:
         with open(f"packages/games/colony/data/scenes/scale-{crowd}.ron", "w") as file:

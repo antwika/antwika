@@ -3,14 +3,17 @@
 //! its own time. A bruise and a cut heal of themselves; a deep cut and a
 //! broken bone only once a healer has tended them, and the faster with
 //! the body asleep in a bed. A cut or a deep cut not tended bleeds on the
-//! floor the body walks over, now and then, and the blood lies there a
-//! while. Healed, the wound is gone.
+//! floor the body walks over, now and then: a drop, soon dry, where no
+//! blood lies, and where it does, a pool that grows and lasts, as it does
+//! under a body that stays there bleeding (D-433). Blood a dwarf scrubs up
+//! is gone. Healed, the wound is gone.
 //!
 //! Settings: `cut_at`, `deep_at` and `broken_at`, the harm a tick that
 //! makes each kind, a bruise below; `bruise_heal`, `cut_heal`,
 //! `deep_heal` and `broken_heal`, the ticks each takes to heal;
-//! `bleed_every`, how often a bleeding wound leaves blood; and
-//! `blood_lasts`, how long the blood lies.
+//! `bleed_every`, how often a bleeding wound leaves blood; `drop_lasts`,
+//! how long a drop lies; `blood_lasts`, how much longer blood shed again
+//! on it lies, and `pool_lasts`, the longest a pool lies.
 
 use super::*;
 

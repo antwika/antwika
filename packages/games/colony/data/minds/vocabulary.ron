@@ -11,7 +11,7 @@
     grown_places: [
         "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
         "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
-        "puddles", "provisions", "helpees", "wounded",
+        "puddles", "provisions", "helpees", "wounded", "blood",
     ],
     places: [
         "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
@@ -37,6 +37,8 @@
         "torches",
         // A hospital bed, to lie in badly wounded (D-428).
         "hospital_beds",
+        // Blood lying on the floor, to scrub up (D-433).
+        "blood",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -139,7 +141,7 @@
     // (D-159): what offers to be one of the set (D-161), and the food a
     // mind knows of below and on the surface.
     // And the puddles lying on the floor (D-219).
-    sources: ["offered", "cave_food", "surface_food", "puddles"],
+    sources: ["offered", "cave_food", "surface_food", "puddles", "blood"],
     settings: [
         "inertia", "wet", "craft_eager", "unload_room", "role_bonus", "haul_eager", "thirst_urge",
         "hunger_urge", "social_urge",
@@ -184,6 +186,9 @@
         "lamp_low_parts",
         // How much a badly wounded dwarf wants a hospital bed (D-428).
         "convalesce_want",
+        // How much a dwarf's care weighs blood on the floor to scrub up,
+        // in thousandths (D-433).
+        "blood_care",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

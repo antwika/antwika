@@ -10148,6 +10148,23 @@ simulated.
   press: the canvas is in physical pixels, three to a point, so the
   scale reckoned from them left a tab eight points tall.
 
+### D-433 Blood pools, is scrubbed up, and is unpleasant to see
+
+- **Date:** 2026-12-17
+- **Decision:** Blood is drawn by its neighbours: a tile of blood
+  reaches an arm to each side with blood beside it, full across at the
+  edge, so blood side by side, two by two or three by three, is one
+  pool. A bleeding wound leaves a drop where no blood lies, which dries
+  in `drop_lasts`; bleeding again where blood lies adds `blood_lasts` to
+  it, up to `pool_lasts`, so a body that stays bleeds a pool and a walk
+  leaves drops that soon go. Dwarves scrub blood up (`scrub`, a place set
+  of the blood on their level), by their care weighed a `blood_care`th
+  of a thousand, less the walk; the blood a dwarf at it scrubs is gone.
+  Each blood a dwarf sees, of as many as `blood_seen`, lowers its mood
+  `saw_blood` a tick.
+- **Why:** The owner saw lines of blood everywhere, single tiles that did
+  not join, and asked that blood pool, be cleaned up and be disliked.
+
 ## Open questions
 
 - **The license** (D-33).

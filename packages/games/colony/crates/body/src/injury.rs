@@ -6,8 +6,6 @@ use colony_core::injury::{
 use colony_core::tuning::tuned;
 #[allow(unused_imports)]
 use colony_core::*;
-#[allow(unused_imports)]
-use colony_core::*;
 
 /// The injury kernel.
 pub struct Injure;
@@ -27,7 +25,11 @@ impl CpuKernel for Injure {
             ],
         };
         let bleed_every = tuned::<u64>(kernel, "bleed_every")?.max(1);
+        // A drop lies `drop_lasts`; blood shed again where blood lies
+        // pools, `blood_lasts` more, up to `pool_lasts` (D-433).
         let blood_lasts: u32 = tuned(kernel, "blood_lasts")?;
+        let drop_lasts: u32 = tuned(kernel, "drop_lasts")?;
+        let pool_lasts: u32 = tuned(kernel, "pool_lasts")?;
         let (tick, generations) = (kernel.tick(), kernel.generations());
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         // Where each body stands, and whether it sleeps in a bed.
@@ -75,6 +77,8 @@ impl CpuKernel for Injure {
                 .collect()
         };
         let (tending, examining) = (at_work(HEAL), at_work(DIAGNOSE));
+        // The blood a dwarf scrubs up, at it now (D-433).
+        let scrubbed = at_work(SCRUB);
         let Some(InjuryWrites {
             wound: wounds,
             blood: bloods,
@@ -85,11 +89,14 @@ impl CpuKernel for Injure {
             return Err(1);
         };
         let mut commands: Vec<PluginCommand> = Vec::new();
-        // The blood lying, drying away.
-        let mut bloodied: BTreeSet<Spot> = BTreeSet::new();
+        // The blood lying, drying away, or scrubbed up (D-433).
+        let mut bloodied: BTreeMap<Spot, u32> = BTreeMap::new();
         for (slot, words) in bloods.entries() {
             let mut blood = Blood::read(words);
             blood.left = blood.left.saturating_sub(1);
+            if scrubbed.contains(&slot) {
+                blood.left = 0;
+            }
             blood.write(words);
             let gone = blood.left == 0;
             commands.extend(gone.then(|| PluginCommand::Despawn(entity(generations, slot))));
@@ -99,7 +106,7 @@ impl CpuKernel for Injure {
                     .get(slot)
                     .map(Tile::read)
                     .filter(|_| !gone)
-                    .map(|tile| (tile.x, tile.y, tile.z)),
+                    .map(|tile| ((tile.x, tile.y, tile.z), slot)),
             );
         }
         // The wounds there are, healing; tended where a healer is.
@@ -141,17 +148,24 @@ impl CpuKernel for Injure {
             if heals {
                 wound.left = wound.left.saturating_sub(pace);
             }
-            // Bleeding, now and then, where it stands, if no blood is
-            // there yet.
+            // Bleeding, now and then, where it stands: a drop, soon dry,
+            // where none lies; where blood lies, a pool that grows and
+            // lasts, as a body that stays bleeds there again (D-433).
             let due = tick
                 .wrapping_add(u64::from(part))
                 .is_multiple_of(bleed_every);
-            if let Some(at) = stands(body)
-                .filter(|&at| due && bleeds(wound.kind, wound.tended) && bloodied.insert(at))
-            {
+            let at = stands(body).filter(|_| due && bleeds(wound.kind, wound.tended));
+            if let Some(&slot) = at.and_then(|at| bloodied.get(&at)) {
+                if let Some(words) = value_mut(bloods, slot) {
+                    let mut blood = Blood::read(words);
+                    blood.left = blood.left.saturating_add(blood_lasts).min(pool_lasts);
+                    blood.write(words);
+                }
+            } else if let Some(at) = at {
+                bloodied.insert(at, u32::MAX);
                 let (x, y, z) = at;
                 commands.push(PluginCommand::Spawn(vec![
-                    (InjuryWrites::blood, Blood { left: blood_lasts }.to_words()),
+                    (InjuryWrites::blood, Blood { left: drop_lasts }.to_words()),
                     (InjuryWrites::tile, Tile { x, y, z }.to_words()),
                     (
                         InjuryWrites::position,
