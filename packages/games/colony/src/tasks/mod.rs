@@ -120,6 +120,7 @@ macro_rules! mind_reads {
                 earth: crate::Earth,
                 known: crate::Known,
                 kept: crate::Kept,
+                grow: crate::Grow,
                 $($extra: $component,)*
             }
         }
@@ -1947,12 +1948,14 @@ fn mind<'a>(
                 .and_then(|at| workshops.get(at).copied())
         };
         // One thing a tile of it (D-426): before, a tile took any number
-        // of one kind, piled high.
+        // of one kind, piled high. What grows there is no matter.
         let pile_for = |_kind: u32| {
-            piles
-                .iter()
-                .copied()
-                .find(|&at| view().loose.iter().all(|&(_, there, _)| there != at))
+            piles.iter().copied().find(|&at| {
+                view()
+                    .loose
+                    .iter()
+                    .all(|&(item, there, _)| there != at || reading.grow.get(item).is_some())
+            })
         };
         // Nothing a dwarf owns (D-167).
         let loads = || {
