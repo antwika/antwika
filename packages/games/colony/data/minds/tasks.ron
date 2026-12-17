@@ -60,5 +60,7 @@
         (name: "heal", doing: "tending a wound", look: "dwarf-chat", work: true),
         // Its lamp refilled at a lit torch, low on fuel (D-428).
         (name: "refill", doing: "refilling its lamp", look: "dwarf-chat", work: false),
+        // A wound another has looked at, to say who is to tend it (D-428).
+        (name: "diagnose", doing: "examining a wound", look: "dwarf-chat", work: true),
     ],
 )

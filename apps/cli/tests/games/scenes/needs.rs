@@ -677,7 +677,7 @@ fn a_mushroom_eaten_raw_upsets_the_stomach_and_a_bought_meal_does_not() {
 }
 
 #[test]
-fn a_deep_cut_bleeds_till_a_healer_tends_it() {
+fn a_deep_cut_bleeds_till_it_is_looked_at_and_sewn_up() {
     // D-427: harm of 20 to a dwarf's hand cuts it deep: a wound, not
     // tended, and blood on the floor where it stands, now and then. The
     // other dwarf a healer: it goes to the wounded and tends the cut, and
@@ -700,14 +700,31 @@ fn a_deep_cut_bleeds_till_a_healer_tends_it() {
         0,
         "nobody tends it"
     );
-    // A healer (D-427), the twenty-second role.
-    let healing = scene.with("dwarf-1", "Role", "held", &format!("Int({})", 1u32 << 21));
+    // A diagnostician who is a suturer too (D-428): it looks at the cut
+    // first, then sews it up.
+    let roles = (1u32 << word("roles", "suturer")) | (1u32 << word("roles", "diagnostician"));
+    let healing = scene
+        .clone()
+        .with("dwarf-1", "Role", "held", &format!("Int({roles})"));
+    let (_, known) = healing.play_until(1200, |world| {
+        value(world, "Wound", hand).is_some_and(|wound| wound[3] == 1 && wound[2] == 0)
+    });
+    assert!(known, "looked at, not yet tended");
     let (world, tended) = healing.play_until(1200, |world| {
         value(world, "Wound", hand).is_some_and(|wound| wound[2] == 1)
     });
-    assert!(tended, "the healer tends it");
+    assert!(tended, "the suturer tends it");
     let healer = value(&world, "Mind", healing.slot("dwarf-1")).unwrap();
     assert_eq!(healer[0], word("tasks", "heal"));
+    // A suturer alone: nobody looks at it, and it is not tended.
+    let suturer = scene.with(
+        "dwarf-1",
+        "Role",
+        "held",
+        &format!("Int({})", 1u32 << word("roles", "suturer")),
+    );
+    let world = suturer.play(600);
+    assert_eq!(value(&world, "Wound", hand).unwrap()[2], 0, "not looked at");
 }
 
 #[test]

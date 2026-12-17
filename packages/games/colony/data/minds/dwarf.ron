@@ -315,7 +315,8 @@
         // rules before it keep their numbers.
         (name: "keep a well", task: "keep", places: "wells", when: "has_worker && suits",
             score: "work + eager + role_bonus - away - climb"),
-        // The healer's work: a wound another has that will not heal of
+        // The suturer's and the bone setter's work: a wound another has
+        // that will not heal of
         // itself, a deep cut or a broken bone, tended where the patient is
         // (D-427). Last, as the keeper's.
         // Its lamp low on fuel, it refills it at a lit torch (D-428).
@@ -323,7 +324,11 @@
             when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most",
             score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",
-            when: "has_worker && suits && free && not_me && same_level",
+            when: "has_worker && treats && known && free && not_me && same_level",
+            score: "work + eager + role_bonus + care - away"),
+        // The diagnostician's: a wound not yet looked at (D-428).
+        (name: "examine a wound", task: "diagnose", places: "wounded",
+            when: "has_worker && diagnoses && !known && free && not_me && same_level",
             score: "work + eager + role_bonus + care - away"),
     ],
     habits: [

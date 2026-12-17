@@ -57,6 +57,16 @@ impl Healing {
     }
 }
 
+/// The role that treats a wound of `kind` (D-428): a broken bone the bone
+/// setter's, a cut the suturer's.
+pub(crate) fn treated_by(kind: u32) -> u32 {
+    if kind == BROKEN {
+        roles::BONESETTER
+    } else {
+        roles::SUTURER
+    }
+}
+
 /// Whether a wound of `kind` heals only once tended.
 pub(crate) fn needs_tending(kind: u32) -> bool {
     kind >= DEEP_CUT
@@ -131,16 +141,19 @@ impl CpuKernel for Injure {
                 .is_some_and(|words| Rest::read(words).asleep)
                 && stands(body).is_some_and(|at| beds.contains(&at))
         };
-        // Those a healer is at, tending them now.
-        let tending: BTreeSet<u32> = reading
-            .dwarf
-            .slots
-            .iter()
-            .zip(reading.dwarf.values.chunks(Mind::WORDS))
-            .map(|(_, words)| Mind::read(words))
-            .filter(|mind| mind.task == HEAL && mind.working)
-            .map(|mind| mind.aid.slot)
-            .collect();
+        // Those a healer is at, tending them now, and those a
+        // diagnostician is looking at (D-428).
+        let at_work = |task: u32| -> BTreeSet<u32> {
+            reading
+                .dwarf
+                .values
+                .chunks(Mind::WORDS)
+                .map(Mind::read)
+                .filter(|mind| mind.task == task && mind.working)
+                .map(|mind| mind.aid.slot)
+                .collect()
+        };
+        let (tending, examining) = (at_work(HEAL), at_work(DIAGNOSE));
         let Some(InjuryWrites {
             wound: wounds,
             blood: bloods,
@@ -169,7 +182,9 @@ impl CpuKernel for Injure {
             wounded.insert(part);
             let mut wound = Wound::read(words);
             let body = links.body(part).unwrap_or(part);
-            wound.tended = wound.tended || tending.contains(&body);
+            // Looked at first, then tended (D-428).
+            wound.known = wound.known || examining.contains(&body);
+            wound.tended = wound.tended || (wound.known && tending.contains(&body));
             let heals = !needs_tending(wound.kind) || wound.tended;
             let pace = if abed(body) { 2 } else { 1 };
             if heals {
@@ -237,10 +252,13 @@ impl CpuKernel for Injure {
             if had.is_some_and(|had| had.kind > kind) {
                 continue;
             }
+            let same = had.filter(|had| had.kind == kind);
             let wound = Wound {
                 kind,
                 left: healing.time(kind),
-                tended: had.is_some_and(|had| had.kind == kind && had.tended),
+                tended: same.is_some_and(|had| had.tended),
+                known: same.is_some_and(|had| had.known),
+                dressed: same.is_some_and(|had| had.dressed),
             };
             match value_mut(wounds, *part) {
                 Some(words) if wounded.contains(part) => wound.write(words),
