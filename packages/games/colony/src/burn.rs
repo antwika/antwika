@@ -84,19 +84,27 @@ impl CpuKernel for Burn {
         }
         // Lamps refilled at a torch, from its fuel.
         for (dwarf, torch) in refilling {
-            let Some(mut source) = value_mut(lights, torch).map(|words| Light::read(words)) else {
-                continue;
+            let read = |lights: &mut WriteColumn<'_>, slot: u32| {
+                value_mut(lights, slot).map(|words| Light::read(words))
             };
-            let Some(words) = value_mut(lights, dwarf) else {
-                continue;
-            };
-            let lamp = Light::read(words);
-            let taken = lamp.most.saturating_sub(lamp.fuel).min(source.fuel);
-            fed(lamp, taken).write(words);
-            source.fuel = source.fuel.saturating_sub(taken);
-            if let Some(words) = value_mut(lights, torch) {
-                source.write(words);
-            }
+            let (source, lamp) = (read(lights, torch), read(lights, dwarf));
+            let taken = source.zip(lamp).map_or(0, |(source, lamp)| {
+                lamp.most.saturating_sub(lamp.fuel).min(source.fuel)
+            });
+            lamp.into_iter().for_each(|lamp| {
+                value_mut(lights, dwarf)
+                    .into_iter()
+                    .for_each(|words| fed(lamp, taken).write(words));
+            });
+            source.into_iter().for_each(|source| {
+                let left = Light {
+                    fuel: source.fuel.saturating_sub(taken),
+                    ..source
+                };
+                value_mut(lights, torch)
+                    .into_iter()
+                    .for_each(|words| left.write(words));
+            });
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())

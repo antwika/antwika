@@ -26,6 +26,16 @@ const MIND_CARE: u32 = 1000;
 /// (D-425). Not tuning: a unit numbers are counted in.
 const THOUSANDTHS: u64 = 1000;
 
+/// Whether `at` is in the dark (D-427): below the surface, out of the
+/// light of every torch of `torchlight`, each where it is and how far it
+/// lights.
+pub(crate) fn dark_at(torchlight: &[(Spot, u32)], (x, y, z): Spot) -> bool {
+    z > 0
+        && !torchlight
+            .iter()
+            .any(|&((tx, ty, tz), radius)| tz == z && tx.abs_diff(x).max(ty.abs_diff(y)) <= radius)
+}
+
 antwika_abi::reads! {
     /// The components `feel` reads.
     pub struct FeelReads {
@@ -647,12 +657,10 @@ impl CpuKernel for Feel {
                 feeling = feeling.saturating_add(work_taste.saturating_mul(taste));
             }
             // In the dark below, by no torch (D-427).
-            let in_dark = walkers.get(slot).map(Walker::read).is_some_and(|walker| {
-                walker.z > 0
-                    && !torchlight.iter().any(|&((x, y, z), radius)| {
-                        z == walker.z && x.abs_diff(walker.x).max(y.abs_diff(walker.y)) <= radius
-                    })
-            });
+            let in_dark = walkers
+                .get(slot)
+                .map(Walker::read)
+                .is_some_and(|walker| dark_at(&torchlight, (walker.x, walker.y, walker.z)));
             if in_dark && !rest.asleep && tick.is_multiple_of(dark_every) {
                 feeling = feeling.saturating_add(dark);
             }
@@ -1111,6 +1119,16 @@ pub(crate) fn regard(
 #[allow(clippy::as_conversions)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn below_the_surface_it_is_dark_out_of_every_torchs_light() {
+        // D-427: a torch at (5, 5) on level 2 lighting 3 tiles.
+        let torches = [((5, 5, 2), 3)];
+        assert!(!dark_at(&torches, (7, 5, 2)), "in its light");
+        assert!(dark_at(&torches, (9, 5, 2)), "past it");
+        assert!(dark_at(&torches, (5, 5, 3)), "another level");
+        assert!(!dark_at(&[], (5, 5, 0)), "the surface");
+    }
 
     /// Dwarf 0's regards, in slots 40 on, for dwarves 1 on, so warm,
     /// kept so at `tick`: what `regard` commands, and the warmth of each
