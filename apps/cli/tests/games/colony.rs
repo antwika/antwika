@@ -317,7 +317,10 @@ fn composed(edits: &[(&str, &str)]) -> (World, antwika_use_cases::wiring::Schedu
 /// children only to dwarves fond past `bond`.
 fn welcoming(bond: &str, group: &str) -> (World, antwika_use_cases::wiring::Schedule) {
     composed(&[
-        (r#""group_renown": 100"#, &format!(r#""group_renown": {group}"#)),
+        (
+            r#""group_renown": 100"#,
+            &format!(r#""group_renown": {group}"#),
+        ),
         (
             r#""look_every": 4500, "odds": 1, "food": 1500, "mood": 100, "bond": 200,"#,
             &format!(r#""look_every": 600, "odds": 1, "food": 0, "mood": -1000, "bond": {bond},"#),
