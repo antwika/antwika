@@ -3074,6 +3074,7 @@ impl CpuKernel for Planner {
                     door: reading.door,
                     coffer: reading.coffer,
                     pool: reading.pool,
+                    torch: reading.torch,
                     mark: reading.mark,
                 }),
                 to_dig: count(DIG_MARK),

@@ -43,6 +43,7 @@ macro_rules! mind_reads {
                 solid: crate::Solid,
                 tile: crate::Tile,
                 pool: crate::Pool,
+                torch: crate::Torch,
                 bed: crate::Bed,
                 kind: crate::Kind,
                 market: crate::Market,
@@ -835,6 +836,7 @@ fn mind<'a>(
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            torch: reading.torch,
             mark: reading.mark,
         });
         // Whether something built takes `at`, a workshop's bay, a stair, a

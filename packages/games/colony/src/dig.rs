@@ -48,6 +48,7 @@ antwika_abi::reads! {
         door: crate::Door,
         coffer: crate::Coffer,
         pool: crate::Pool,
+        torch: crate::Torch,
         mark: crate::Mark,
         vein: crate::Vein,
     }
@@ -303,6 +304,7 @@ impl CpuKernel for Dig {
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            torch: reading.torch,
             mark: reading.mark,
         });
         for (slot, value) in toils.entries() {

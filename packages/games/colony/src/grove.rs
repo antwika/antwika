@@ -33,6 +33,7 @@ antwika_abi::reads! {
         size: crate::Size,
         stair: crate::Stair,
         pool: crate::Pool,
+        torch: crate::Torch,
         bed: crate::Bed,
         workshop: crate::Workshop,
         mark: crate::Mark,
@@ -160,6 +161,7 @@ impl CpuKernel for Grove {
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            torch: reading.torch,
             mark: reading.mark,
         });
         let open = |at: (i32, i32)| {

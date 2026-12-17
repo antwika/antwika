@@ -77,6 +77,7 @@ antwika_abi::reads! {
         dwarf: crate::Mind,
         bed: crate::Bed,
         tile: crate::Tile,
+        foot: crate::Foot,
     }
 }
 
@@ -85,6 +86,7 @@ antwika_abi::writes! {
     pub struct InjuryWrites {
         wound: crate::Wound,
         blood: crate::Blood,
+        lame: crate::Lame,
     }
     spawns {
         tile: crate::Tile,
@@ -142,6 +144,7 @@ impl CpuKernel for Injure {
         let Some(InjuryWrites {
             wound: wounds,
             blood: bloods,
+            lame: lames,
             ..
         }) = InjuryWrites::of(kernel)
         else {
@@ -198,6 +201,22 @@ impl CpuKernel for Injure {
                 commands.push(PluginCommand::Remove {
                     entity: entity(generations, part),
                     write: InjuryWrites::wound,
+                });
+            }
+            // A broken foot is lame till it heals (D-428).
+            let lame = wound.kind == BROKEN && wound.left > 0 && reading.foot.get(part).is_some();
+            if lame != lames.slots.binary_search(&part).is_ok() {
+                commands.push(if lame {
+                    PluginCommand::Insert {
+                        entity: entity(generations, part),
+                        write: InjuryWrites::lame,
+                        value: Vec::new(),
+                    }
+                } else {
+                    PluginCommand::Remove {
+                        entity: entity(generations, part),
+                        write: InjuryWrites::lame,
+                    }
                 });
             }
             wound.write(words);

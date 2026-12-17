@@ -197,10 +197,10 @@ use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP, OFFER, WANT};
 use common_components::terrain::{SIDE, Spot, Terrain, chunk_of, set_rock};
 use common_components::{
     Air, Attached, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy, Exertion,
-    Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Hide, Kind, Lie,
-    Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Recall, Rest, Rots, Seep, Shove, Size,
-    Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Vital, Vivid, Walker, Wall,
-    Wary, Water,
+    Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Hide, Kind, Lame,
+    Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Recall, Rest, Rots, Seep, Shove,
+    Size, Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Vital, Vivid, Walker,
+    Wall, Wary, Water,
 };
 use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling, Chatter,
@@ -445,7 +445,7 @@ const TRADE_ATTACHED: u32 = TradeWrites::attached;
 const TRADE_TILE: u32 = TradeWrites::tile;
 const TRADE_POSITION: u32 = TradeWrites::position;
 
-static SCHEMAS: [SchemaEntry; 88] = [
+static SCHEMAS: [SchemaEntry; 89] = [
     Footfall::SCHEMA,
     Doing::SCHEMA,
     Soaks::SCHEMA,
@@ -454,6 +454,7 @@ static SCHEMAS: [SchemaEntry; 88] = [
     Sole::SCHEMA,
     Pour::SCHEMA,
     Wary::SCHEMA,
+    Lame::SCHEMA,
     Earth::SCHEMA,
     Toil::SCHEMA,
     Wall::SCHEMA,

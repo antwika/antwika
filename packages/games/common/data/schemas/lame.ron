@@ -1,0 +1,4 @@
+// A foot that bears no weight (D-428), a broken bone's: the walker limps
+// on its other foot, at half pace, as on one that does not work, and
+// walks not at all with none to stand on.
+(name: "Lame", version: 1, fields: [])

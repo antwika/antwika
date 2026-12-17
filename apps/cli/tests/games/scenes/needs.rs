@@ -709,3 +709,17 @@ fn a_deep_cut_bleeds_till_a_healer_tends_it() {
     let healer = value(&world, "Mind", healing.slot("dwarf-1")).unwrap();
     assert_eq!(healer[0], word("tasks", "heal"));
 }
+
+#[test]
+fn a_broken_foot_is_lame_till_it_heals() {
+    // D-428: harm of 30 to a foot breaks it: a broken bone, and the foot
+    // lame, bearing no weight.
+    let scene = Scene::new("carry-pair");
+    let line = scene.line("dwarf-0-foot-0").to_string();
+    let broken = line.replacen(r#""Harm": {}"#, r#""Harm": {"amount": Int(30)}"#, 1);
+    let scene = Scene(scene.0.replacen(&line, &broken, 1));
+    let foot = scene.slot("dwarf-0-foot-0");
+    let world = scene.play_with(2, &["injury"]);
+    assert_eq!(value(&world, "Wound", foot).unwrap()[0], 4, "broken");
+    assert!(value(&world, "Lame", foot).is_some(), "lame");
+}
