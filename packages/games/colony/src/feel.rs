@@ -113,6 +113,7 @@ impl CpuKernel for Feel {
         // How far, every way, music is heard (D-92, D-143).
         let hearing: u32 = tuned(kernel, "earshot")?;
         let ebb: (i32, u64) = (tuned(kernel, "mood_fade")?, tuned(kernel, "ebb_every")?);
+        let steady: i32 = tuned(kernel, "mood_steady")?;
         let faces: (i32, i32) = (tuned(kernel, "face_even")?, tuned(kernel, "face_strong")?);
         let keeping = Keeping {
             fade: tuned(kernel, "fade")?,
@@ -311,6 +312,14 @@ impl CpuKernel for Feel {
                 (slot, level)
             })
             .collect();
+        // The level each mood's sheet tells (D-426).
+        let shown_of: BTreeMap<u32, i32> = others
+            .iter()
+            .map(|&(slot, ..)| {
+                let shown = value_mut(moods, slot).map_or(0, |words| Mood::read(words).shown);
+                (slot, shown)
+            })
+            .collect();
         // Each dwarf felt out side by side, from the world as it was, and
         // what it comes to applied after in order of slot (D-135).
         // Decor lying about: where, and how beautiful (D-137).
@@ -445,6 +454,7 @@ impl CpuKernel for Feel {
                 urges,
             );
             let mood = mood_of.get(&slot).copied().unwrap_or(0);
+            let shown = shown_of.get(&slot).copied().unwrap_or(0);
             let mut feeling: i32 = 0;
             // What it heard said to it last tick: talk warms it to the
             // speaker; gossip moves it toward the speaker's feeling for
@@ -566,8 +576,12 @@ impl CpuKernel for Feel {
                 feeling = feeling.saturating_add(felt.fed_by_another);
                 warm(&mut warms, (slot, feeder), felt.fed_me);
             }
-            let moved = |feeling| Mood {
-                level: mind::moved(mood, feeling, tick, ebb),
+            let moved = |feeling| {
+                let level = mind::moved(mood, feeling, tick, ebb);
+                Mood {
+                    level,
+                    shown: mind::shown(shown, level, steady),
+                }
             };
             // The spent, the sleeping and the dead feel only that.
             if spent || rest.asleep || !living(slot) {

@@ -2,4 +2,7 @@
 // raised by eating, drinking, waking rested, finding gold and being
 // cared for; lowered by hardship, loss and seeing another fall; drifting
 // back toward nothing. It bends how much the dwarf works and cares.
-(name: "Mood", version: 1, fields: [(name: "level", kind: I32)])
+// `shown`, the level as the dwarf's sheet tells it: moved to the level
+// only once that is `steady` from it, so that a mood hovering on the line
+// between two words is not told by turns as one and the other (D-426).
+(name: "Mood", version: 1, fields: [(name: "level", kind: I32), (name: "shown", kind: I32)])

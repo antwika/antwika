@@ -401,7 +401,11 @@ mod tests {
         };
         let none = column(Vivid::WORDS as u32, &[]);
         let (_, calm) = heed(vec![memory()], none.clone());
-        let glad = Mood { level: 800 }.to_words();
+        let glad = Mood {
+            level: 800,
+            shown: 800,
+        }
+        .to_words();
         let moody = (1, column(Mood::WORDS as u32, &[(1, &glad)]));
         let (_, stirred) = heed(vec![memory(), moody], none);
         assert_eq!((calm, stirred), (vec![inserted(0)], vec![inserted(400)]));

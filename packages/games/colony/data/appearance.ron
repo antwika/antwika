@@ -488,7 +488,7 @@
         // A glance at a dwarf (D-146).
         brief: [
             (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"]), (field: "working", values: [" (on the way)", ""])]),
-            (label: "mood", component: "Mood", fields: [(field: "level", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
+            (label: "mood", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
             (label: "", component: "Youth", fields: [(field: "until", values: ["a child"])]),
         ],
         // Sheets for all else there is to look at (D-146): a part of a
@@ -552,7 +552,7 @@
         boards: [
             (title: "Dwarves", key: "r", select: "Mind", own: true, columns: [
                 (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"])]),
-                (label: "", component: "Mood", fields: [(field: "level", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
+                (label: "", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
                 (label: "", component: "Youth", fields: [(field: "until", values: ["child"])]),
             // The colony's dwarves only, not its goats (D-157).
             ], skip: [(component: "Species", field: "number", values: [1])]),
@@ -780,7 +780,7 @@
                 (label: "Telling", component: "Role", fields: [(field: "whom")]),
             ])),
             (title: "Needs", tab: "Now", rows: Fields([
-                (label: "Mood", component: "Mood", fields: [(field: "level", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
+                (label: "Mood", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
                 (label: "Food", component: "Energy", gauge: Some(("amount", "most")), fields: []),
                 (label: "Water", component: "Water", gauge: Some(("amount", "most")), fields: []),
                 (label: "Rest", component: "Rest", gauge: Some(("amount", "most")), fields: [(field: "asleep", values: ["", "asleep"])]),
