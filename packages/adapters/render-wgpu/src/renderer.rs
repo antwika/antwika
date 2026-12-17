@@ -220,6 +220,7 @@ fn overlay_parts(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     format: wgpu::TextureFormat,
+    atlas: &wgpu::TextureView,
 ) -> (wgpu::RenderPipeline, wgpu::Buffer, wgpu::BindGroup) {
     let font = texture(
         device,
@@ -250,11 +251,23 @@ fn overlay_parts(
                 },
                 count: None,
             },
+            // The tileset's atlas, for things drawn as they are in the
+            // world (D-427).
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     });
     let uniform = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("overlay view"),
-        size: 16,
+        size: 32,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
@@ -269,6 +282,10 @@ fn overlay_parts(
             wgpu::BindGroupEntry {
                 binding: 1,
                 resource: wgpu::BindingResource::TextureView(&font),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(atlas),
             },
         ],
     });
@@ -535,7 +552,7 @@ impl Renderer {
         let (sprite_pipeline, sprite_uniform, sprite_group) =
             sprite_parts(&device, format, &atlas, &colors);
         let (overlay_pipeline, overlay_uniform, overlay_group) =
-            overlay_parts(&device, &queue, format);
+            overlay_parts(&device, &queue, format, &atlas);
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -864,7 +881,16 @@ impl Renderer {
         }
         let instances = self.overlay_instances.as_ref().expect("made above");
         self.queue.write_buffer(instances, 0, &bytes);
-        let view = [screen.0 as f32, screen.1 as f32, CELL.0, CELL.1];
+        let view = [
+            screen.0 as f32,
+            screen.1 as f32,
+            CELL.0,
+            CELL.1,
+            self.columns as f32,
+            self.tile_size as f32,
+            0.0,
+            0.0,
+        ];
         let view: Vec<u8> = view.iter().flat_map(|v| v.to_le_bytes()).collect();
         self.queue.write_buffer(&self.overlay_uniform, 0, &view);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

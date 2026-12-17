@@ -4,10 +4,13 @@
 struct View {
     // Screen size in pixels, then the font's cell size in its texture.
     screen: vec4<f32>,
+    // The tileset atlas's columns and its tiles' size in pixels (D-427).
+    atlas: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var font: texture_2d<f32>;
+@group(0) @binding(2) var tiles: texture_2d<f32>;
 
 struct Out {
     @builtin(position) position: vec4<f32>,
@@ -37,6 +40,17 @@ fn vertex(
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     var alpha = in.color.a;
+    // A tile of the tileset, as the sprites draw it (D-427).
+    if (in.glyph != 0xffffffffu && (in.glyph & 0x80000000u) != 0u) {
+        let tile = in.glyph & 0x7fffffffu;
+        let size = view.atlas.y;
+        let columns = u32(view.atlas.x);
+        let origin = vec2<u32>(tile % columns, tile / columns) * u32(size);
+        let inside = clamp(in.local, vec2<f32>(0.0), vec2<f32>(1.0));
+        let pixel = vec2<i32>(origin) + vec2<i32>(min(floor(inside * size), vec2<f32>(size - 1.0)));
+        let color = textureLoad(tiles, pixel, 0);
+        return vec4<f32>(color.rgb * color.a, color.a);
+    }
     if (in.glyph != 0xffffffffu) {
         let cell = view.screen.zw;
         let inside = min(floor(clamp(in.local, vec2<f32>(0.0), vec2<f32>(1.0)) * cell), cell - 1.0);

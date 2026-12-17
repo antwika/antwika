@@ -310,6 +310,10 @@ pub struct Quad {
     pub size: (f32, f32),
     /// The character it shows, or none for a solid box.
     pub glyph: Option<u8>,
+    /// The tile of the tileset it shows, if any, in place of a glyph or a
+    /// fill (D-427): a thing in a hand or a pack, drawn as it is in the
+    /// world.
+    pub tile: Option<u16>,
     /// Its color, red, green, blue and opacity.
     pub color: [u8; 4],
 }
@@ -327,7 +331,20 @@ impl Overlay {
             at,
             size,
             glyph: None,
+            tile: None,
             color,
+        });
+    }
+
+    /// The tile `tile` of the tileset, drawn into the box at `at` of
+    /// `size` (D-427).
+    pub fn icon(&mut self, at: (f32, f32), size: (f32, f32), tile: u16) {
+        self.quads.push(Quad {
+            at,
+            size,
+            glyph: None,
+            tile: Some(tile),
+            color: [255; 4],
         });
     }
 
@@ -346,6 +363,7 @@ impl Overlay {
                     at: (x, at.1),
                     size: (width, height),
                     glyph: Some(code),
+                    tile: None,
                     color,
                 });
             }
@@ -386,6 +404,10 @@ pub fn font_image() -> crate::Image {
 }
 
 /// The quads as instance bytes: corner and size in pixels, the glyph's
+/// The bit an overlay instance's glyph has set for a tile of the
+/// tileset (D-427). Not tuning: the top bit of a word.
+pub(crate) const TILE_BIT: u32 = 1 << 31;
+
 /// place in the font, or `u32::MAX` for a solid box, and the color.
 #[must_use]
 pub(crate) fn instances(overlay: &Overlay) -> Vec<u8> {
@@ -394,7 +416,13 @@ pub(crate) fn instances(overlay: &Overlay) -> Vec<u8> {
         for value in [quad.at.0, quad.at.1, quad.size.0, quad.size.1] {
             bytes.extend(value.to_le_bytes());
         }
-        let glyph = quad.glyph.map_or(u32::MAX, |code| u32::from(code - FIRST));
+        // A glyph by its number, a tile by its with the top bit set, a
+        // fill all bits set.
+        let glyph = match (quad.tile, quad.glyph) {
+            (Some(tile), _) => TILE_BIT | u32::from(tile),
+            (None, Some(code)) => u32::from(code - FIRST),
+            (None, None) => u32::MAX,
+        };
         bytes.extend(glyph.to_le_bytes());
         bytes.extend(quad.color);
     }
@@ -404,6 +432,22 @@ pub(crate) fn instances(overlay: &Overlay) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bytes of one instance: four floats, a word and a color.
+    const OVERLAY_STRIDE: usize = 24;
+
+    #[test]
+    fn an_icon_is_a_tile_with_the_top_bit_set() {
+        // D-427: a fill all bits, a glyph its number, a tile the top bit.
+        let mut overlay = Overlay::default();
+        overlay.icon((1.0, 2.0), (16.0, 16.0), 7);
+        overlay.fill((0.0, 0.0), (1.0, 1.0), [0; 4]);
+        let bytes = instances(&overlay);
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        assert_eq!(word(16), TILE_BIT | 7);
+        assert_eq!(word(OVERLAY_STRIDE + 16), u32::MAX);
+        assert_eq!(overlay.quads()[0].tile, Some(7));
+    }
 
     #[test]
     fn text_is_laid_out_a_cell_a_character_and_spaces_are_skipped() {
