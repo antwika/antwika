@@ -188,6 +188,14 @@ pub(crate) fn change(
     now: u32,
     weights: Weights,
 ) -> Option<(u32, bool)> {
+    // The architect takes up no other role, and lets any go (D-426): every
+    // mark of the plan waits on its drafting, and a hundred dwarves stood
+    // idle while it kept a well.
+    if holds(hand.held, roles::ARCHITECT) {
+        return (0..u32::try_from(roles::NAMES.len()).unwrap_or(0))
+            .find(|&role| role != roles::ARCHITECT && holds(hand.held, role))
+            .map(|role| (role, false));
+    }
     let balance = balance(hands, calls, weights);
     let short = balance
         .iter()
@@ -636,6 +644,19 @@ mod tests {
             knack: u32::MAX,
             fumble: u32::MAX,
         }
+    }
+
+    #[test]
+    fn the_architect_takes_up_no_other_role_and_lets_one_go() {
+        // D-426.
+        let calls = Calls::from([(roles::KEEPER, (5, 1, 0))]);
+        let architect = hand(1, &[roles::ARCHITECT], 0);
+        assert_eq!(change(architect, &[architect], &calls, 0, W), None);
+        let keeping = hand(1, &[roles::ARCHITECT, roles::KEEPER], 0);
+        assert_eq!(
+            change(keeping, &[keeping], &calls, 0, W),
+            Some((roles::KEEPER, false))
+        );
     }
 
     #[test]
