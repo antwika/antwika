@@ -299,6 +299,7 @@ antwika_abi::writes! {
         temper: crate::Temper,
         nature: crate::Nature,
         mood: crate::Mood,
+        light: crate::Light,
         energy: crate::Energy,
         exertion: crate::Exertion,
         toil: crate::Toil,
@@ -361,6 +362,8 @@ pub(crate) struct Newcomer {
     pub(crate) nature: Option<Nature>,
     pub(crate) parents: (Entity, Entity),
     pub(crate) grown: Option<u32>,
+    /// How far the lamp it carries lights (D-427).
+    pub(crate) lamp: u32,
 }
 
 /// The components of a newcomer's body, as it comes, empty of energy and
@@ -429,6 +432,13 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fil
         ),
         (ArriveWrites::temper, newcomer.temper.to_words()),
         (ArriveWrites::mood, Mood::default().to_words()),
+        (
+            ArriveWrites::light,
+            Light {
+                radius: newcomer.lamp,
+            }
+            .to_words(),
+        ),
         (
             ArriveWrites::energy,
             Energy {
@@ -794,6 +804,8 @@ impl CpuKernel for Arrive {
         let group_renown: i32 = tuned::<i32>(kernel, "group_renown")?.max(1);
         let gate: (i32, i32, i32) = (tuned(kernel, "gate_x")?, tuned(kernel, "gate_y")?, 0);
         let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
+        // The lamp a newcomer carries (D-427).
+        let lamp: u32 = tuned(kernel, "lamp_light")?;
         let weights = Standing::of(|key| kernel.setting_given(key))?;
         let even = mind::even(|key| kernel.setting_given(key))?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
@@ -1153,6 +1165,7 @@ impl CpuKernel for Arrive {
                     nature,
                     parents: (mother, father),
                     grown,
+                    lamp,
                 }
             };
             // Two content dwarves, grown, each fond of the other: the
@@ -1351,6 +1364,7 @@ mod tests {
             nature,
             parents: (Entity::NONE, Entity::NONE),
             grown: None,
+            lamp: 2,
         };
         let its_nature = |nature| {
             body(&comer(nature), &dwarf_physique(), (60, 2))

@@ -372,6 +372,11 @@ impl Overlay {
         x - at.0
     }
 
+    /// Draws `other`'s boxes after its own, over them (D-427).
+    pub fn append(&mut self, other: Overlay) {
+        self.quads.extend(other.quads);
+    }
+
     /// The boxes, in the order they are drawn.
     #[must_use]
     pub fn quads(&self) -> &[Quad] {

@@ -598,6 +598,46 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
 /// A row of the pace's graphs: its label, its figure and its colour.
 type PaceRow = (&'static str, fn(&crate::Pace) -> f32, [u8; 4]);
 
+/// The dark over the tiles on screen, by `camera` (D-427): each tile as
+/// dark as `dark` of opaque, less the nearer it is to a light of `lights`,
+/// each where it is and how far it reaches, none within half its reach.
+pub fn darkness(
+    overlay: &mut Overlay,
+    lights: &[((f32, f32), u32)],
+    camera: &Camera,
+    screen: (u32, u32),
+    dark: u8,
+) {
+    let size = (screen.0 as f32, screen.1 as f32);
+    let (left, top) = camera.world_at((0.0, 0.0), size);
+    let (right, bottom) = camera.world_at(size, size);
+    let shade = |x: f32, y: f32| {
+        let lit = lights
+            .iter()
+            .map(|&((lx, ly), radius)| {
+                let reach = radius.max(1) as f32;
+                let away = ((x - lx).powi(2) + (y - ly).powi(2)).sqrt();
+                // Full light within half its reach, none past it.
+                (1.0 - (away - reach / 2.0).max(0.0) / (reach / 2.0)).clamp(0.0, 1.0)
+            })
+            .fold(0.0_f32, f32::max);
+        (f32::from(dark) * (1.0 - lit)).round() as u8
+    };
+    for y in top.floor() as i32..=bottom.ceil() as i32 {
+        for x in left.floor() as i32..=right.ceil() as i32 {
+            let alpha = shade(x as f32, y as f32);
+            if alpha == 0 {
+                continue;
+            }
+            let at = (
+                (x as f32 - camera.center.0) * camera.zoom + size.0 / 2.0,
+                (y as f32 - camera.center.1) * camera.zoom + size.1 / 2.0,
+            );
+            overlay.fill(at, (camera.zoom, camera.zoom), [6, 5, 10, alpha]);
+        }
+    }
+}
+
 /// How large a place of an inventory is drawn, in pixels, and how many
 /// a row (D-427).
 const BOX: f32 = 36.0;
@@ -810,6 +850,30 @@ impl Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_dark_is_drawn_over_each_tile_but_where_a_light_reaches() {
+        // D-427: a camera over tiles 0 to 9, a light of reach 4 at (2, 2):
+        // none of the dark within half its reach, some at three tiles, all
+        // past it.
+        let camera = Camera {
+            center: (5.0, 5.0),
+            zoom: 10.0,
+        };
+        let mut overlay = Overlay::default();
+        darkness(&mut overlay, &[((2.0, 2.0), 4)], &camera, (100, 100), 200);
+        let at = |x: f32, y: f32| {
+            overlay
+                .quads()
+                .iter()
+                .find(|quad| quad.at == ((x - 5.0) * 10.0 + 50.0, (y - 5.0) * 10.0 + 50.0))
+                .map_or(0, |quad| quad.color[3])
+        };
+        assert_eq!(at(2.0, 2.0), 0);
+        assert_eq!(at(3.0, 2.0), 0);
+        assert!((1..200).contains(&at(5.0, 2.0)), "{}", at(5.0, 2.0));
+        assert_eq!(at(9.0, 9.0), 200);
+    }
 
     #[test]
     fn an_inventory_draws_a_box_for_each_place_and_each_thing_as_it_looks() {

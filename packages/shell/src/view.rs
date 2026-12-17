@@ -79,6 +79,41 @@ fn resolve(file: &str, relative: &str) -> String {
     parts.join("/")
 }
 
+/// `overlay`, under it the dark of level `level` where no light reaches,
+/// if the inspection says it is dark there (D-427); each light where it
+/// is `drawn`, or where it stands.
+#[allow(clippy::too_many_arguments)]
+fn darkened(
+    overlay: Overlay,
+    world: &World,
+    inspect: Option<&Inspect>,
+    position: &str,
+    camera: &Camera,
+    screen: (u32, u32),
+    level: i32,
+    drawn: impl Fn(Entity) -> Option<(f32, f32)>,
+) -> Overlay {
+    let Some((inspect, lighting)) = inspect
+        .and_then(|inspect| Some((inspect, inspect.lighting.as_ref()?)))
+        .filter(|(_, lighting)| level > lighting.below)
+    else {
+        return overlay;
+    };
+    let lights: Vec<((f32, f32), u32)> = crate::sheet::lights(world, inspect, position, level)
+        .into_iter()
+        .filter_map(|(entity, radius)| {
+            let at = drawn(entity).or_else(|| {
+                crate::sheet::place(world, inspect, position, entity).map(|(at, _)| at)
+            })?;
+            Some((at, radius))
+        })
+        .collect();
+    let mut dark = Overlay::default();
+    crate::ui::darkness(&mut dark, &lights, camera, screen, lighting.dark);
+    dark.append(overlay);
+    dark
+}
+
 /// What the picked carries, drawn in `overlay` as boxes left of its
 /// sheet, if a sheet is open and the inspection reads an inventory
 /// (D-427).
@@ -156,6 +191,16 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         &session,
     );
     carried(&mut overlay, &ui, inspect, world, &scene);
+    let overlay = darkened(
+        overlay,
+        world,
+        inspect,
+        position,
+        &camera,
+        options.size,
+        options.level,
+        |entity| scene.drawn_at(entity, 0.0),
+    );
     let background = assets.appearance.background;
     render_offscreen(
         &assets.tileset,
@@ -494,6 +539,17 @@ impl View {
             self.inspect.as_ref(),
             world,
             &self.scene,
+        );
+        let scene = &self.scene;
+        let overlay = darkened(
+            overlay,
+            world,
+            self.inspect.as_ref(),
+            &self.position,
+            &self.shown,
+            screen,
+            level,
+            |entity| scene.drawn_at(entity, blend),
         );
         self.renderer.draw(
             target,

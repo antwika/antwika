@@ -792,6 +792,40 @@ pub fn inventory(world: &World, inspect: &Inspect, picked: Entity) -> Option<Vec
     (!places.is_empty()).then_some(places)
 }
 
+/// The lights on level `level`, as the inspection's lighting reads them
+/// (D-427): each entity with a light, and its radius in tiles. None if the
+/// level is not dark.
+#[must_use]
+pub fn lights(world: &World, inspect: &Inspect, position: &str, level: i32) -> Vec<(Entity, u32)> {
+    let Some(lighting) = inspect
+        .lighting
+        .as_ref()
+        .filter(|lighting| level > lighting.below)
+    else {
+        return Vec::new();
+    };
+    let reader = Reader::new(world, inspect);
+    let Some(set) = world
+        .component_id(&lighting.component)
+        .and_then(|id| world.set(id))
+    else {
+        return Vec::new();
+    };
+    set.slots()
+        .iter()
+        .copied()
+        .filter(|&slot| {
+            reader
+                .word(position, slot, "z")
+                .is_some_and(|z| z.cast_signed() == level)
+        })
+        .filter_map(|slot| {
+            let radius = reader.word(&lighting.component, slot, &lighting.radius)?;
+            Some((reader.entity(slot), radius))
+        })
+        .collect()
+}
+
 /// Everything a click at the point `at` of level `level` hits, as
 /// [`pick_all`] finds it, but where each is `drawn`, if it is drawn
 /// between two tiles (D-427): a dwarf sliding from its tile to the next

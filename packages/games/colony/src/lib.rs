@@ -206,10 +206,10 @@ use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling, Chatter,
     Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible,
     Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease,
-    Leisure, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner,
-    Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense,
-    Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree,
-    Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens,
+    Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule,
+    Sense, Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
+    Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -326,6 +326,7 @@ pub(crate) fn to_build_at(kind: u32) -> bool {
         || kind == FLOOR_MARK
         || kind == APART_MARK
         || kind == RAZE_MARK
+        || kind == TORCH_MARK
 }
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
@@ -368,6 +369,10 @@ const FLOOR_MARK: u32 = 10;
 /// a wall, a door, a bed or a floor; its blocks laid down where it stood.
 /// Not tuning: a number that names it (D-390).
 const RAZE_MARK: u32 = 11;
+/// A torch's place (D-427): where the colony walks below, far from any
+/// light, a torch built of a stone block.
+/// Not tuning: a number that names it (D-390).
+const TORCH_MARK: u32 = 12;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.
 /// Not tuning: a number that names it (D-390).

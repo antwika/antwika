@@ -25,3 +25,7 @@ barrel-standing 3 0
   old: barrel
 chest 4 0
   tags: furniture
+# A torch on an iron foot, set where the colony walks below to light the
+# way (D-427): its flame lit, the post wood.
+torch 5 0
+  tags: furniture

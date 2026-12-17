@@ -333,6 +333,10 @@ pub struct Inspect {
     /// and what it wears with `capacity` holds as many as that field says.
     #[serde(default)]
     pub inventory: Option<Inventory>,
+    /// What lights the world below a level, and how dark it is where no
+    /// light reaches (D-427).
+    #[serde(default)]
+    pub lighting: Option<Lighting>,
     /// What the ground under the pointer is called, where nothing else is
     /// (D-424).
     #[serde(default)]
@@ -343,6 +347,17 @@ pub struct Inspect {
     /// Where what is picked is headed, marked on the map (D-291).
     #[serde(default)]
     pub aim: Option<Aim>,
+}
+
+/// What lights the world (D-427): the component and field of a light's
+/// radius, in tiles; the levels deeper than `below` are dark where no
+/// light reaches, `dark` of opaque at most.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Lighting {
+    pub component: String,
+    pub radius: String,
+    pub below: i32,
+    pub dark: u8,
 }
 
 /// What an inventory reads (D-427): the component its parts that hold a
