@@ -59,6 +59,9 @@ jobs:
         with:
           shared-key: coverage
           save-if: ${{ matrix.part == 1 }}
+          # The workspace's own crates kept too, not only its dependencies:
+          # a push recompiles only the crates it changed and those on them.
+          cache-workspace-crates: true
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov,cargo-nextest
@@ -66,6 +69,11 @@ jobs:
         env:
           ANTWIKA_DISPLAY_TESTS: "1"
           WGPU_BACKEND: vulkan
+          # Incremental, as built locally: without, which the cache sets,
+          # small functions came out of the test binaries and the desktop
+          # app's alike under different hashes, llvm-cov dropped their
+          # counts as mismatched, and lines run read as never run (D-429).
+          CARGO_INCREMENTAL: "1"
         run: >-
           xvfb-run -a cargo llvm-cov nextest --workspace --no-fail-fast
           --partition count:${{ matrix.part }}/6
@@ -105,6 +113,9 @@ jobs:
         with:
           shared-key: windows
           save-if: ${{ matrix.part == 1 }}
+          # The workspace's own crates kept too, not only its dependencies:
+          # a push recompiles only the crates it changed and those on them.
+          cache-workspace-crates: true
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
