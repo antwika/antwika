@@ -171,19 +171,24 @@ pub(crate) fn demand(number: u32, recipes: &[Recipe], wants: &[(u32, u32)]) -> u
 /// Whether the stockpile is full (D-275): a load lies loose, `loose`
 /// each where and of what kind, whose kind `homeless` says no workshop's
 /// store takes, on no tile of the stockpile, `piles`, and no tile there is
-/// free for it, as each holds one thing only (D-128, D-426).
+/// free for it, as each holds one stack only, of a kind that `stacks`, or
+/// one thing (D-128, D-426).
 pub(crate) fn piles_full(
     loose: &[(Spot, u32)],
     piles: &[Spot],
     homeless: impl Fn(u32) -> bool,
+    stacks: impl Fn(u32) -> bool,
 ) -> bool {
-    let free = piles
+    let free_for = |kind: u32| {
+        piles.iter().any(|&pile| {
+            loose
+                .iter()
+                .all(|&(there, other)| there != pile || (other == kind && stacks(kind)))
+        })
+    };
+    loose
         .iter()
-        .any(|&pile| loose.iter().all(|&(there, _)| there != pile));
-    !free
-        && loose
-            .iter()
-            .any(|&(at, kind)| homeless(kind) && !piles.contains(&at))
+        .any(|&(at, kind)| homeless(kind) && !piles.contains(&at) && !free_for(kind))
 }
 
 /// The workshop to build next while the colony is short of rooms
@@ -433,6 +438,9 @@ pub(crate) struct Survey {
     pub(crate) pile_levels: BTreeSet<i32>,
     /// The floor laid, slabs of stone (D-333, D-421).
     pub(crate) paved: BTreeSet<Spot>,
+    /// Where anything lies loose (D-426): no tile of a stockpile is
+    /// marked there, lest moss grown on it fill the stockpile at once.
+    pub(crate) strewn: BTreeSet<Spot>,
     /// Whether its pools on the surface hold less than half what they
     /// could, with no well marked yet (D-153).
     pub(crate) parched: bool,
@@ -2150,6 +2158,7 @@ impl CpuKernel for Planner {
             kin: tuned(kernel, "kin_bay")?,
             crowd: tuned(kernel, "crowd_bay")?,
             zone_apart: tuned(kernel, "zone_apart")?,
+            home_depth: tuned(kernel, "home_depth")?,
             zone: tuned(kernel, "zone_bay")?,
             loud_apart: tuned(kernel, "loud_apart")?,
             loud: tuned(kernel, "loud_bed")?,
@@ -2199,7 +2208,13 @@ impl CpuKernel for Planner {
         let shops: Vec<(u32, Spot)> = entries(reading.workshop)
             .filter_map(|(slot, words)| Some((Workshop::read(words).number, place_of(slot)?)))
             .collect();
-        let table = workshops.get(&DRAFTING_TABLE).map(|&(_, at)| at);
+        // The deepest drafting table, while another above it is taken
+        // apart (D-426).
+        let table = shops
+            .iter()
+            .filter(|&&(number, _)| number == DRAFTING_TABLE)
+            .map(|&(_, at)| at)
+            .max_by_key(|&(x, y, z)| (z, std::cmp::Reverse((y, x))));
         // The level the plan is drawn on, the drafting table's: the first
         // level till it moves down (D-297).
         let home = table.map_or(0, |(_, _, z)| z);
@@ -2812,9 +2827,7 @@ impl CpuKernel for Planner {
                 .copied()
                 .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
                 .filter(|&thing| !catalogue.edible(thing) && reading.owner.get(thing).is_none())
-                // Not what grows where it sprouted (D-426): moss on every
-                // tile of open ground, the stockpile was never free, and
-                // grew by nine tiles at each look.
+                // Not what grows where it sprouted (D-426).
                 .filter(|&thing| reading.grow.get(thing).is_none())
                 .filter_map(|thing| Some((place_of(thing)?, catalogue.kind(thing)?)))
                 .collect();
@@ -3045,9 +3058,18 @@ impl CpuKernel for Planner {
                 // A stockpile while there is none on the level the plan is
                 // drawn on (D-297), and another nine tiles while it is full
                 // (D-275).
-                piled: piled_home && !piles_full(&loose, &pile_at, homeless),
+                piled: piled_home
+                    && !piles_full(&loose, &pile_at, homeless, |kind| catalogue.stacks(kind)),
                 pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
                 paved: paved.clone(),
+                strewn: reading
+                    .stack
+                    .slots
+                    .iter()
+                    .copied()
+                    .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                    .filter_map(place_of)
+                    .collect(),
                 parched: low && count(WELL_MARK) == 0,
                 well_blocks: prints
                     .get(&(WELL_MARK, 0))
@@ -3298,6 +3320,7 @@ pub(super) mod tests {
             piled: true,
             pile_levels: BTreeSet::new(),
             paved: BTreeSet::new(),
+            strewn: BTreeSet::new(),
             parched: false,
             well_blocks: 4,
             wall_blocks: 1,
@@ -4225,28 +4248,39 @@ pub(super) mod tests {
     fn a_stockpile_is_full_when_a_load_it_takes_has_no_tile_free() {
         let (a, b) = ((1, 1, 0), (2, 1, 0));
         let homeless = |kind: u32| kind != 9;
+        let stacks = |_| true;
         // Kind 5 lies on tile a, kind 6 on tile b: kind 7 lying off the
-        // stockpile has no tile free, nor kind 5, one thing a tile
-        // (D-426).
+        // stockpile has no tile free, kind 5 has its own, its stack one
+        // with it there (D-426).
         assert!(piles_full(
             &[(a, 5), (b, 6), ((9, 9, 0), 7)],
             &[a, b],
-            homeless
+            homeless,
+            stacks
         ));
+        assert!(!piles_full(
+            &[(a, 5), (b, 6), ((9, 9, 0), 5)],
+            &[a, b],
+            homeless,
+            stacks
+        ));
+        // Of a kind that does not stack, one a tile.
         assert!(piles_full(
             &[(a, 5), (b, 6), ((9, 9, 0), 5)],
             &[a, b],
-            homeless
+            homeless,
+            |_| false
         ));
         // A kind a store takes, or one on the stockpile, is no matter.
         assert!(!piles_full(
             &[(a, 5), (b, 6), ((9, 9, 0), 9)],
             &[a, b],
-            homeless
+            homeless,
+            stacks
         ));
-        assert!(!piles_full(&[(a, 5), (b, 6)], &[a, b], homeless));
+        assert!(!piles_full(&[(a, 5), (b, 6)], &[a, b], homeless, stacks));
         // A tile with nothing on it takes any kind.
-        assert!(!piles_full(&[(a, 5), ((9, 9, 0), 7)], &[a, b], homeless));
+        assert!(!piles_full(&[(a, 5), ((9, 9, 0), 7)], &[a, b], homeless, stacks));
     }
 
     #[test]

@@ -220,6 +220,11 @@
             // of each costs its bay, less the farther, in ticks of work
             // (D-421).
             "zone_apart": 6, "loud_apart": 7, "zone_bay": 600, "loud_bed": 600,
+            // How deep the colony goes to live (D-426): once it reaches a
+            // level so far down, or the deepest above it, its drafting
+            // table is built again there, and its beds, its stockpile and
+            // its wells follow; the mines go on below.
+            "home_depth": 3,
         }),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved

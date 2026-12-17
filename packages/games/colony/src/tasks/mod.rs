@@ -1904,7 +1904,7 @@ fn mind<'a>(
         // Hauling (D-128): loose materials, what a recipe takes and no food,
         // each to the store of the first workshop whose recipe takes it,
         // or else to a tile of a stockpile the plan marks that holds
-        // nothing yet; and the haulers, each with the load it holds.
+        // nothing, or a stack of its kind; and the haulers, each with the load it holds.
         // The stockpiles, the deepest first (D-421): what is stocked goes
         // down where the colony has moved its work.
         let mut piles: Vec<Spot> = marks
@@ -1947,14 +1947,15 @@ fn mind<'a>(
                 .get(&kind)
                 .and_then(|at| workshops.get(at).copied())
         };
-        // One thing a tile of it (D-426): before, a tile took any number
-        // of one kind, piled high. What grows there is no matter.
-        let pile_for = |_kind: u32| {
+        // One stack a tile of it, or one thing of a kind that does not
+        // stack (D-426). What grows there is no matter.
+        let pile_for = |kind: u32| {
             piles.iter().copied().find(|&at| {
-                view()
-                    .loose
-                    .iter()
-                    .all(|&(item, there, _)| there != at || reading.grow.get(item).is_some())
+                view().loose.iter().all(|&(item, there, other)| {
+                    there != at
+                        || (other == kind && catalogue.stacks(kind))
+                        || reading.grow.get(item).is_some()
+                })
             })
         };
         // Nothing a dwarf owns (D-167).
