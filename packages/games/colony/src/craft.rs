@@ -71,8 +71,9 @@ fn finish(craft: &mut Crafting, role: u32, now: u32) {
 /// haulers bring at once, one each, two.
 const TORCH_FUEL_ROOM: u32 = 2;
 
-/// The kinds of supply a hospital bed is stocked with (D-428). Not
-/// tuning: a stack of each, bandages and splints, and as many again.
+/// The stacks of supply a hospital bed is stocked with (D-428).
+/// Not tuning: a stack of each kind, bandages and splints, and as many
+/// again.
 const HOSPITAL_STOCK_ROOM: u32 = 4;
 
 antwika_abi::reads! {
