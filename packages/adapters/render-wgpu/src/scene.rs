@@ -3066,6 +3066,17 @@ mod tests {
             Some(tiles.index("nand-on").unwrap())
         );
         assert_eq!(scene.icon(&world, bare.slot), None);
+        // A rule only for one task: the dwarf at task 0 drawn by it, at
+        // task 1 by none.
+        let mut only = appearance.clone();
+        only.tiles[0].only = Some(crate::appearance::Only {
+            field: "task".into(),
+            values: vec![0],
+        });
+        let scene = Scene::new(&world, &only, &tiles).unwrap();
+        assert!(scene.icon(&world, dwarf.slot).is_some());
+        world.sets_mut()[mind as usize].values_mut()[0] = 1;
+        assert_eq!(scene.icon(&world, dwarf.slot), None);
     }
 
     #[test]

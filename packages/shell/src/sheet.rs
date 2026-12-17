@@ -1846,6 +1846,37 @@ mod tests {
     }
 
     #[test]
+    fn lights_are_found_only_on_a_dark_level_by_a_component_there_is() {
+        // D-427: Dorna's and Brakk's Stat as lights, by its amount, burning
+        // by its most; on the surface, below which none is dark, none;
+        // with no such component, none.
+        let (world, entities) = world();
+        let mut inspect = inspect();
+        assert!(
+            lights(&world, &inspect, "Position", 0).is_empty(),
+            "no lighting"
+        );
+        inspect.lighting = Some(antwika_render_wgpu::appearance::Lighting {
+            component: "Stat".into(),
+            radius: "amount".into(),
+            below: -1,
+            dark: 200,
+            fuel: "most".into(),
+        });
+        let lit = lights(&world, &inspect, "Position", 0);
+        assert!(lit.contains(&(entities[0], 5)), "{lit:?}");
+        assert!(
+            lights(&world, &inspect, "Position", -1).is_empty(),
+            "not dark"
+        );
+        inspect.lighting.as_mut().unwrap().component = "Nope".into();
+        assert!(
+            lights(&world, &inspect, "Position", 0).is_empty(),
+            "no such light"
+        );
+    }
+
+    #[test]
     fn a_thing_drawn_between_tiles_is_picked_where_it_is_drawn() {
         // D-427: Dorna at (2, 3), drawn half way to (3, 3): a click on
         // (3.2, 3.5) hits it, one on (2.2, 3.5) does not; standing, on

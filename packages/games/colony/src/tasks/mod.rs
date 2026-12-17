@@ -1942,9 +1942,13 @@ fn mind<'a>(
             })
         };
         // Coins struck from ore, too, to the coffer (D-164).
+        // And bandages and splints, to a hospital bed's stock (D-428):
+        // no recipe takes them, and they lay where they were made.
         let material = |kind: u32| {
             (taken().0.contains(&kind) && catalogue.food(kind).is_none())
                 || (kind == COIN && coffer.is_some())
+                || kind == crate::content::kinds::BANDAGE
+                || kind == crate::content::kinds::SPLINT
         };
         // Torches burnt half down with room for fuel (D-428): a log or a
         // lump of charcoal is carried to the first.
@@ -3193,9 +3197,7 @@ fn mind<'a>(
                 && let Some(body) = links.body(part)
             {
                 let had = worst.entry(body).or_insert(wound);
-                if wound.kind > had.kind {
-                    *had = wound;
-                }
+                *had = if wound.kind > had.kind { wound } else { *had };
             }
         }
         // Those with a wound that will not heal of itself, not yet healed,
@@ -7982,6 +7984,16 @@ fn mind<'a>(
         {
             finished.entry(role).or_default().push(took);
         }
+        // The wounds waiting for a diagnostician, a suturer and a bone
+        // setter (D-428).
+        let count_of = |want: &dyn Fn(bool, u32) -> bool| {
+            u32::try_from(wounded.iter().filter(|w| want(w.2, w.3)).count()).unwrap_or(u32::MAX)
+        };
+        let waiting = (
+            count_of(&|known, _| !known),
+            count_of(&|known, treater| known && treater == roles::SUTURER),
+            count_of(&|known, treater| known && treater == roles::BONESETTER),
+        );
         for (_, words) in callings.into_iter().flat_map(WriteColumn::entries) {
             let mut calling = Calling::read(words);
             (calling.work, calling.shops) = calls.get(&calling.role).copied().unwrap_or((0, 0));
@@ -7997,20 +8009,10 @@ fn mind<'a>(
             }
             // A diagnostician for each wound not looked at, and a suturer
             // or a bone setter for each looked at that it treats (D-428).
-            let waiting = |want: &dyn Fn(bool, u32) -> bool| {
-                u32::try_from(
-                    wounded
-                        .iter()
-                        .filter(|&&(_, _, known, treater)| want(known, treater))
-                        .count(),
-                )
-                .unwrap_or(u32::MAX)
-            };
             let healing = match calling.role {
-                roles::DIAGNOSTICIAN => Some(waiting(&|known, _| !known)),
-                roles::SUTURER | roles::BONESETTER => {
-                    Some(waiting(&|known, treater| known && treater == calling.role))
-                }
+                roles::DIAGNOSTICIAN => Some(waiting.0),
+                roles::SUTURER => Some(waiting.1),
+                roles::BONESETTER => Some(waiting.2),
                 _ => None,
             };
             if let Some(work) = healing {

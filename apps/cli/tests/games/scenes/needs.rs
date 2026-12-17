@@ -834,3 +834,48 @@ fn the_badly_wounded_lie_in_a_hospital_bed_where_a_cut_is_dressed_from_its_stock
         "used up"
     );
 }
+
+#[test]
+fn blood_dries_away_and_a_foot_healed_is_lame_no_more() {
+    // D-427, D-428: blood with a tick left lying is gone; a broken foot a
+    // tick from healed, tended, lame, walks again.
+    let blood = r#"(id: "blood", at: (17, 13), components: {"Blood": {"left": Int(1)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("carry-pair").work_add(blood);
+    let line = scene.line("dwarf-0-foot-0").to_string();
+    let mending = line.replacen(
+        r#""Harm": {}"#,
+        r#""Harm": {}, "Lame": {}, "Wound": {"kind": Int(4), "left": Int(1), "tended": Bool(true), "known": Bool(true)}"#,
+        1,
+    );
+    let scene = Scene(scene.0.replacen(&line, &mending, 1));
+    let foot = scene.slot("dwarf-0-foot-0");
+    let world = scene.play_with(2, &["injury"]);
+    assert!(values(&world, "Blood").is_empty(), "dried away");
+    assert!(value(&world, "Wound", foot).is_none(), "healed");
+    assert!(value(&world, "Lame", foot).is_none(), "lame no more");
+}
+
+#[test]
+fn a_bandage_lying_about_is_carried_into_a_hospital_beds_stock() {
+    // D-428: no recipe takes a bandage, but a hospital bed with room in
+    // its stock does.
+    let bed = format!(
+        r#"(id: "ward", at: (19, 14), components: {{"Bed": {{}}, "Hospital": {{}}, "Container": {{"capacity": Int(4)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        offer("hospital_beds")
+    );
+    let bandage = format!(
+        r#"(id: "bandage", at: (16, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("bandage")
+    );
+    let scene = Scene::new("carry-pair").work_add(&bed).work_add(&bandage);
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let (ward, item) = (scene.slot("ward"), scene.slot("bandage"));
+    let (_, stocked) = scene.play_until(1500, |world| {
+        value(world, "Attached", item).is_some_and(|link| link[0] == ward)
+    });
+    assert!(stocked, "in the hospital bed's stock");
+}

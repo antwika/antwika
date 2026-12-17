@@ -1181,6 +1181,60 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         };
         screenshot(&assets, controls.session.world(), &shown).unwrap();
     }
+    // The surface as dark as below (D-427): lit only by the dwarves'
+    // lamps, burning, in a screenshot and in a frame drawn.
+    let mut lit = assets.clone();
+    if let Some(lighting) = lit
+        .appearance
+        .inspect
+        .as_mut()
+        .and_then(|inspect| inspect.lighting.as_mut())
+    {
+        lighting.below = -1;
+    }
+    let dark = Framing {
+        size: (320, 200),
+        ..Framing::default()
+    };
+    screenshot(&lit, controls.session.world(), &dark).unwrap();
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let mut view = View::new(
+        device.clone(),
+        queue,
+        format,
+        &lit,
+        controls.session.world(),
+        screen,
+    )
+    .unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: screen.0,
+            height: screen.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    view.draw(
+        controls.session.world(),
+        &target.create_view(&Default::default()),
+        screen,
+        1.0,
+        "colony",
+    );
+    let lights = antwika_shell::lights(
+        controls.session.world(),
+        lit.appearance.inspect.as_ref().unwrap(),
+        &lit.appearance.position,
+        0,
+    );
+    assert_eq!(lights.len(), 5, "a lamp a dwarf");
 }
 
 #[test]

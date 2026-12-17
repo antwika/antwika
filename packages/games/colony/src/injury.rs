@@ -67,6 +67,16 @@ pub(crate) fn treated_by(kind: u32) -> u32 {
     }
 }
 
+/// What dresses a wound of `kind` (D-428): a broken bone a splint, a cut
+/// a bandage.
+pub(crate) fn supply_for(kind: u32) -> u32 {
+    if kind == BROKEN {
+        crate::content::kinds::SPLINT
+    } else {
+        crate::content::kinds::BANDAGE
+    }
+}
+
 /// Whether a wound of `kind` heals only once tended.
 pub(crate) fn needs_tending(kind: u32) -> bool {
     kind >= DEEP_CUT
@@ -147,13 +157,7 @@ impl CpuKernel for Injure {
                 Some(((tile.x, tile.y, tile.z), bed))
             })
             .collect();
-        let supply = |kind: u32| {
-            if kind == BROKEN {
-                crate::content::kinds::SPLINT
-            } else {
-                crate::content::kinds::BANDAGE
-            }
-        };
+        let supply = supply_for;
         let mut used: BTreeSet<u32> = BTreeSet::new();
         let abed = |body: u32| {
             reading
@@ -191,11 +195,16 @@ impl CpuKernel for Injure {
             let mut blood = Blood::read(words);
             blood.left = blood.left.saturating_sub(1);
             blood.write(words);
-            if blood.left == 0 {
-                commands.push(PluginCommand::Despawn(entity(generations, slot)));
-            } else if let Some(tile) = reading.tile.get(slot).map(Tile::read) {
-                bloodied.insert((tile.x, tile.y, tile.z));
-            }
+            let gone = blood.left == 0;
+            commands.extend(gone.then(|| PluginCommand::Despawn(entity(generations, slot))));
+            bloodied.extend(
+                reading
+                    .tile
+                    .get(slot)
+                    .map(Tile::read)
+                    .filter(|_| !gone)
+                    .map(|tile| (tile.x, tile.y, tile.z)),
+            );
         }
         // The wounds there are, healing; tended where a healer is.
         let mut wounded: BTreeSet<u32> = BTreeSet::new();
@@ -344,5 +353,10 @@ mod tests {
         assert!(!needs_tending(CUT) && needs_tending(DEEP_CUT) && needs_tending(BROKEN));
         assert!(bleeds(CUT, false) && bleeds(DEEP_CUT, false));
         assert!(!bleeds(DEEP_CUT, true) && !bleeds(BROKEN, false) && !bleeds(BRUISE, false));
+        // D-428: who treats it, and what dresses it.
+        assert_eq!(treated_by(BROKEN), roles::BONESETTER);
+        assert_eq!(treated_by(DEEP_CUT), roles::SUTURER);
+        assert_eq!(supply_for(BROKEN), crate::content::kinds::SPLINT);
+        assert_eq!(supply_for(DEEP_CUT), crate::content::kinds::BANDAGE);
     }
 }
