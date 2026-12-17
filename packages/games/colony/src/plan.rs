@@ -76,6 +76,8 @@ antwika_abi::reads! {
         grow: crate::Grow,
         sprouts: crate::Sprouts,
         torch: crate::Torch,
+        hospital: crate::Hospital,
+        wound: crate::Wound,
     }
 }
 
@@ -442,6 +444,9 @@ pub(crate) struct Survey {
     pub(crate) paved: BTreeSet<Spot>,
     /// The torches set, and those marked (D-427).
     pub(crate) torches: BTreeSet<Spot>,
+    /// The hospital beds built and marked, and the badly wounded (D-428).
+    pub(crate) wards: u32,
+    pub(crate) hurt: u32,
     /// Where anything lies loose (D-426): no tile of a stockpile is
     /// marked there, lest moss grown on it fill the stockpile at once.
     pub(crate) strewn: BTreeSet<Spot>,
@@ -2306,10 +2311,18 @@ impl CpuKernel for Planner {
                 .copied()
                 .filter(|&item| bed_kind(item))
                 .collect();
+            // A hospital bed none sleeps in (D-428).
+            let wards: Vec<Spot> = reading
+                .hospital
+                .slots
+                .iter()
+                .filter_map(|&slot| place_of(slot))
+                .collect();
             let beds: Vec<Spot> = reading
                 .bed
                 .slots
                 .iter()
+                .filter(|&&slot| reading.hospital.get(slot).is_none())
                 .filter_map(|&slot| place_of(slot))
                 .chain(
                     made_beds
@@ -2407,6 +2420,7 @@ impl CpuKernel for Planner {
                 WALL_MARK => walls.contains(&at),
                 FLOOR_MARK => paved.contains(&at),
                 TORCH_MARK => torches.contains(&at),
+                HOSPITAL_MARK => wards.contains(&at),
                 // Done once what it was built at is gone (D-335).
                 RAZE_MARK => match mark.what {
                     WALL_MARK => !walls.contains(&at),
@@ -3115,6 +3129,20 @@ impl CpuKernel for Planner {
                     && !piles_full(&loose, &pile_at, homeless, |kind| catalogue.stacks(kind)),
                 pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
                 paved: paved.clone(),
+                wards: u32::try_from(wards.len().saturating_add(count(HOSPITAL_MARK)))
+                    .unwrap_or(u32::MAX),
+                hurt: u32::try_from(
+                    reading
+                        .wound
+                        .slots
+                        .iter()
+                        .zip(reading.wound.values.chunks(Wound::WORDS))
+                        .filter(|&(_, words)| crate::injury::needs_tending(Wound::read(words).kind))
+                        .filter_map(|(&part, _)| links.body(part))
+                        .collect::<BTreeSet<u32>>()
+                        .len(),
+                )
+                .unwrap_or(u32::MAX),
                 torches: torches
                     .iter()
                     .copied()
@@ -3384,6 +3412,8 @@ pub(super) mod tests {
             paved: BTreeSet::new(),
             strewn: BTreeSet::new(),
             torches: BTreeSet::new(),
+            wards: 0,
+            hurt: 0,
             parched: false,
             well_blocks: 4,
             wall_blocks: 1,

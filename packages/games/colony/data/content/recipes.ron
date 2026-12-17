@@ -195,6 +195,8 @@
         // ---- The carpenter: stalk into planks, handles and furniture ----
         (at: "carpenters-bench", takes: [("fungus-stalk", 1)], makes: "stalk-plank", yields: 4, work: 80, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 1)], makes: "tool-handle", yields: 3, work: 50, keeps: true, role: "carpenter"),
+        // Splints for a hospital bed (D-428).
+        (at: "carpenters-bench", takes: [("stalk-plank", 1)], makes: "splint", yields: 2, work: 40, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 2), ("iron-nails", 4)], makes: "stalk-chair", work: 120, most: 3, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 4), ("iron-nails", 8)], makes: "stalk-table", work: 180, most: 2, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 3), ("iron-nails", 6)], makes: "stalk-bench", work: 150, most: 2, role: "carpenter"),
@@ -334,6 +336,8 @@
 
         // ---- The tailor ----
         (at: "tailors-table", takes: [("cloth", 2), ("moss-thread", 1)], makes: "work-tunic", work: 120, keeps: true, role: "tailor"),
+        // Bandages for a hospital bed (D-428).
+        (at: "tailors-table", takes: [("cloth", 1)], makes: "bandage", yields: 3, work: 40, keeps: true, role: "tailor"),
         (at: "tailors-table", takes: [("black-cloth", 1), ("moss-thread", 1)], makes: "miners-hood", work: 80, keeps: true, role: "tailor"),
         (at: "tailors-table", takes: [("red-cloth", 1), ("yellow-cloth", 1)], makes: "red-sash", work: 60, keeps: true, role: "tailor"),
         (at: "tailors-table", takes: [("green-cloth", 3), ("brass-wire", 1)], makes: "green-cloak", work: 180, keeps: true, role: "tailor"),

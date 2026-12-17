@@ -209,11 +209,11 @@ use common_components::{
 use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling, Chatter,
     Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible,
-    Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease,
-    Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens,
-    Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule,
-    Sense, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool,
-    Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
+    Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op,
+    Opens, Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room,
+    Rule, Sense, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil,
+    Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -335,6 +335,7 @@ pub(crate) fn to_build_at(kind: u32) -> bool {
         || kind == APART_MARK
         || kind == RAZE_MARK
         || kind == TORCH_MARK
+        || kind == HOSPITAL_MARK
 }
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
@@ -381,6 +382,10 @@ const RAZE_MARK: u32 = 11;
 /// light, a torch built of a stone block.
 /// Not tuning: a number that names it (D-390).
 const TORCH_MARK: u32 = 12;
+/// A hospital bed's place (D-428): a bed where the badly wounded lie,
+/// stocked with bandages and splints.
+/// Not tuning: a number that names it (D-390).
+const HOSPITAL_MARK: u32 = 13;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.
 /// Not tuning: a number that names it (D-390).

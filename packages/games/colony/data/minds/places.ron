@@ -35,5 +35,7 @@
         (set: "puddles", source: "puddles", senses: ["water", "free"]),
         // A lit torch on any level, to refill a lamp at (D-428).
         (set: "torches", source: "offered", climbs: true, aims: true, senses: ["free"]),
+        // A hospital bed on any level, to lie in badly wounded (D-428).
+        (set: "hospital_beds", source: "offered", climbs: true, senses: ["free"]),
     ],
 )

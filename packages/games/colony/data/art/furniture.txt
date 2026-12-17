@@ -29,3 +29,7 @@ chest 4 0
 # way (D-427): its flame lit, the post wood.
 torch 5 0
   tags: furniture
+# A hospital bed (D-428): a bed with a red cross on its blanket, where
+# the badly wounded lie.
+hospital-bed 6 0
+  tags: furniture

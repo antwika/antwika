@@ -71,6 +71,10 @@ fn finish(craft: &mut Crafting, role: u32, now: u32) {
 /// haulers bring at once, one each, two.
 const TORCH_FUEL_ROOM: u32 = 2;
 
+/// The kinds of supply a hospital bed is stocked with (D-428). Not
+/// tuning: a stack of each, bandages and splints, and as many again.
+const HOSPITAL_STOCK_ROOM: u32 = 4;
+
 antwika_abi::reads! {
     /// The components `craft` reads.
     pub struct CraftReads {
@@ -141,6 +145,7 @@ antwika_abi::writes! {
         offer: crate::Offer,
         torch: crate::Torch,
         light: crate::Light,
+        hospital: crate::Hospital,
         water: crate::Water,
         seep: crate::Seep,
         fill: crate::Fill,
@@ -1032,7 +1037,8 @@ impl CpuKernel for Craft {
                 });
                 // Nothing lying loose where a wall, a well, a door or a bed
                 // is to stand: the builder clears it off first (D-348).
-                let bare = ![WALL_MARK, WELL_MARK, DOOR_MARK, BED_MARK].contains(&mark.kind)
+                let bare = ![WALL_MARK, WELL_MARK, DOOR_MARK, BED_MARK, HOSPITAL_MARK]
+                    .contains(&mark.kind)
                     || !stacks.slots.iter().any(|&thing| {
                         links.of(thing).is_some_and(|link| link.how == LOOSE)
                             && reading.door.get(thing).is_none()
@@ -1054,7 +1060,7 @@ impl CpuKernel for Craft {
                 let standing = match mark.kind {
                     WALL_MARK => reading.wall.slots.iter().any(at_site),
                     DOOR_MARK => reading.door.slots.iter().any(at_site),
-                    BED_MARK => reading.bed.slots.iter().any(at_site),
+                    BED_MARK | HOSPITAL_MARK => reading.bed.slots.iter().any(at_site),
                     TORCH_MARK => reading.torch.slots.iter().any(at_site),
                     _ => false,
                 };
@@ -1068,6 +1074,7 @@ impl CpuKernel for Craft {
                     DOOR_MARK => Some(crate::space::Fixture::Door),
                     WALL_MARK => Some(crate::space::Fixture::Wall),
                     TORCH_MARK => Some(crate::space::Fixture::Torch),
+                    HOSPITAL_MARK => Some(crate::space::Fixture::Bed),
                     _ => None,
                 };
                 let fits = fixture
@@ -1197,6 +1204,22 @@ impl CpuKernel for Craft {
                             ),
                             (CraftWrites::attached, Attached::default().to_words()),
                         ]
+                    } else if mark.kind == HOSPITAL_MARK {
+                        // A bed for the badly wounded, with room for its
+                        // stock of bandages and splints (D-428).
+                        vec![
+                            (CraftWrites::bed, Bed::default().to_words()),
+                            (CraftWrites::hospital, Hospital::default().to_words()),
+                            (
+                                CraftWrites::container,
+                                Container {
+                                    capacity: HOSPITAL_STOCK_ROOM,
+                                    items: false,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::offer, offer(places::HOSPITAL_BEDS)),
+                        ]
                     } else if mark.kind == TORCH_MARK {
                         // A torch, lit, lighting what is about it (D-427).
                         // Full, with room for two loads of fuel, which the
@@ -1268,6 +1291,7 @@ impl CpuKernel for Craft {
                         && mark.kind != WALL_MARK
                         && mark.kind != FLOOR_MARK
                         && mark.kind != TORCH_MARK
+                        && mark.kind != HOSPITAL_MARK
                     {
                         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                         let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);

@@ -186,6 +186,9 @@
     // A lamp below a `lamp_low_parts`th of its fuel is low, and refilling
     // it weighs `lamp_want` with a dwarf, as a need does (D-428).
     "lamp_want": 400, "lamp_low_parts": 4,
+    // A badly wounded dwarf wants a hospital bed `convalesce_want`, as a
+    // need (D-428).
+    "convalesce_want": 600,
     // How often each dwarf thinks again: every tick, and in a crowd of
     // over 500, every tick for each 500 (D-131, D-135).
     "think_every": 1, "think_crowd": 500,

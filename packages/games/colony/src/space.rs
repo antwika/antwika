@@ -100,6 +100,7 @@ pub(crate) fn holds_space(kind: u32) -> bool {
         crate::SUPPLY_MARK,
         crate::STAIR_MARK,
         crate::TORCH_MARK,
+        crate::HOSPITAL_MARK,
     ]
     .contains(&kind)
 }
