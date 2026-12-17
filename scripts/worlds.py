@@ -1518,7 +1518,7 @@ def colony(scene=None, crowd=None):
     # recipes and workshops, and plain rock, as its test expects, unless
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
-    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12}
+    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if first:
             # A scene with the first catalogue keeps the first blueprints,

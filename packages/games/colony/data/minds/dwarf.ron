@@ -319,6 +319,10 @@
         // that will not heal of
         // itself, a deep cut or a broken bone, tended where the patient is
         // (D-427). Last, as the keeper's.
+        // Badly wounded, it lies in a hospital bed till it heals (D-428).
+        (name: "lie in a hospital bed", task: "convalesce", places: "hospital_beds",
+            when: "hurt_badly && free",
+            score: "convalesce_want - away - climb"),
         // Its lamp low on fuel, it refills it at a lit torch (D-428).
         (name: "refill its lamp", task: "refill", places: "torches",
             when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most",
@@ -634,6 +638,10 @@
         // In bed it lies down to sleep, until it is rested: lying on, it
         // fell asleep again each tick it woke, by turns (D-424).
         (name: "sleeping", part: "body", when: "task == sleep && arrived && rested < rested_most", branches: [
+            (holding: "always", act: "lie"),
+        ]),
+        // In a hospital bed it lies, convalescing (D-428).
+        (name: "convalescing", part: "body", when: "task == convalesce && arrived", branches: [
             (holding: "always", act: "lie"),
         ]),
         // Sleeping rough, it lies down where it is (D-230).

@@ -677,5 +677,9 @@
         // A floor of stone laid on the ground, a slab of a stone block,
         // finer to look at than the ground as dug (D-333).
         (name: "stone-floor", weight: 40000, decor: 1, worth: 1, look: ("block", (175, 170, 160), (125, 120, 115)), label: "stone floor"),
+        // What a hospital bed is stocked with (D-428): a bandage for a cut
+        // sewn up, a splint for a bone set.
+        (name: "bandage", weight: 100, stacks: true, worth: 1, look: ("bolt", (235, 230, 215), (200, 60, 60))),
+        (name: "splint", weight: 300, stacks: true, worth: 1, look: ("plank", (200, 165, 115), (235, 230, 215))),
     ],
 )

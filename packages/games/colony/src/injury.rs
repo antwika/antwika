@@ -88,6 +88,8 @@ antwika_abi::reads! {
         bed: crate::Bed,
         tile: crate::Tile,
         foot: crate::Foot,
+        hospital: crate::Hospital,
+        stack: crate::Stack,
     }
 }
 
@@ -134,6 +136,25 @@ impl CpuKernel for Injure {
             .filter_map(|&bed| reading.tile.get(bed).map(Tile::read))
             .map(|tile| (tile.x, tile.y, tile.z))
             .collect();
+        // The hospital beds, where each stands, and the bandages and
+        // splints in each (D-428).
+        let wards: BTreeMap<Spot, u32> = reading
+            .hospital
+            .slots
+            .iter()
+            .filter_map(|&bed| {
+                let tile = Tile::read(reading.tile.get(bed)?);
+                Some(((tile.x, tile.y, tile.z), bed))
+            })
+            .collect();
+        let supply = |kind: u32| {
+            if kind == BROKEN {
+                crate::content::kinds::SPLINT
+            } else {
+                crate::content::kinds::BANDAGE
+            }
+        };
+        let mut used: BTreeSet<u32> = BTreeSet::new();
         let abed = |body: u32| {
             reading
                 .rest
@@ -184,9 +205,34 @@ impl CpuKernel for Injure {
             let body = links.body(part).unwrap_or(part);
             // Looked at first, then tended (D-428).
             wound.known = wound.known || examining.contains(&body);
-            wound.tended = wound.tended || (wound.known && tending.contains(&body));
+            let tends = wound.known && tending.contains(&body);
+            // Tended, by a hospital bed, it is dressed with a bandage or a
+            // splint from the bed's stock, used up (D-428).
+            let ward = stands(body).and_then(|(x, y, z)| {
+                wards
+                    .iter()
+                    .find(|&(&(bx, by, bz), _)| bz == z && bx.abs_diff(x).max(by.abs_diff(y)) <= 1)
+                    .map(|(_, &bed)| bed)
+            });
+            let stocked = ward.and_then(|bed| {
+                links.inside(bed).into_iter().find(|&thing| {
+                    !used.contains(&thing)
+                        && reading
+                            .stack
+                            .get(thing)
+                            .is_some_and(|words| Stack::read(words).kind == supply(wound.kind))
+                })
+            });
+            wound.tended = wound.tended || tends;
+            if let Some(thing) = stocked.filter(|_| wound.tended && !wound.dressed) {
+                used.insert(thing);
+                commands.push(PluginCommand::Despawn(entity(generations, thing)));
+                wound.dressed = true;
+            }
             let heals = !needs_tending(wound.kind) || wound.tended;
-            let pace = if abed(body) { 2 } else { 1 };
+            let pace = 1_u32
+                .saturating_add(u32::from(abed(body) || ward.is_some()))
+                .saturating_add(u32::from(wound.dressed));
             if heals {
                 wound.left = wound.left.saturating_sub(pace);
             }

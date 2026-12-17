@@ -35,6 +35,8 @@
         "wounded",
         // A lit torch, to refill a lamp at (D-428).
         "torches",
+        // A hospital bed, to lie in badly wounded (D-428).
+        "hospital_beds",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -97,6 +99,9 @@
         "shut_in",
         // The fuel in the lamp it carries, and the most it holds (D-428).
         "lamp_fuel", "lamp_most",
+        // Whether it has a wound that will not heal of itself, not yet
+        // healed (D-428).
+        "hurt_badly",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -175,6 +180,8 @@
         // (D-428); and below what share of its fuel it is low.
         "lamp_want",
         "lamp_low_parts",
+        // How much a badly wounded dwarf wants a hospital bed (D-428).
+        "convalesce_want",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

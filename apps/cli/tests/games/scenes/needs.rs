@@ -784,3 +784,53 @@ fn a_torch_burnt_low_is_fed_a_log_and_a_low_lamp_is_refilled_at_a_torch() {
     });
     assert!(refilled, "the lamp refilled at the torch");
 }
+
+#[test]
+fn the_badly_wounded_lie_in_a_hospital_bed_where_a_cut_is_dressed_from_its_stock() {
+    // D-428: a hospital bed in the hall, a bandage in its stock; dwarf-0
+    // cut deep goes to lie in it; dwarf-1, a diagnostician and a suturer,
+    // looks at the cut and sews it up there, dressed with the bandage,
+    // used up.
+    let bed = format!(
+        r#"(id: "ward", at: (19, 14), components: {{"Bed": {{}}, "Hospital": {{}}, "Container": {{"capacity": Int(4)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        offer("hospital_beds")
+    );
+    let bandage = format!(
+        r#"(id: "bandage", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("ward")), "how": Int({INSIDE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("bandage")
+    );
+    let scene = Scene::new("carry-pair").work_add(&bed).work_add(&bandage);
+    let line = scene.line("dwarf-0-hand-0").to_string();
+    let cut = line.replacen(r#""Harm": {}"#, r#""Harm": {"amount": Int(20)}"#, 1);
+    let roles = (1u32 << word("roles", "suturer")) | (1u32 << word("roles", "diagnostician"));
+    let scene = Scene(scene.0.replacen(&line, &cut, 1)).with(
+        "dwarf-1",
+        "Role",
+        "held",
+        &format!("Int({roles})"),
+    );
+    let (hand, patient) = (scene.slot("dwarf-0-hand-0"), scene.slot("dwarf-0"));
+    let (_, lying) = scene.play_until(600, |world| {
+        value(world, "Mind", patient).is_some_and(|mind| mind[0] == word("tasks", "convalesce"))
+    });
+    assert!(lying, "to the hospital bed");
+    for t in [300, 800, 1600, 2400] {
+        let w = scene.play(t);
+        eprintln!(
+            "{t}: wound {:?} p {:?} pw {:?} h {:?} hw {:?}",
+            value(&w, "Wound", hand),
+            value(&w, "Mind", patient),
+            value(&w, "Walker", patient).map(|v| v[..3].to_vec()),
+            value(&w, "Mind", scene.slot("dwarf-1")),
+            value(&w, "Walker", scene.slot("dwarf-1")).map(|v| v[..3].to_vec())
+        );
+    }
+    let (world, dressed) = scene.play_until(2400, |world| {
+        value(world, "Wound", hand).is_some_and(|wound| wound[4] == 1)
+    });
+    assert!(dressed, "dressed from the stock");
+    assert!(
+        value(&world, "Stack", scene.slot("bandage")).is_none(),
+        "used up"
+    );
+}

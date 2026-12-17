@@ -292,6 +292,7 @@ impl Survey {
             BED_MARK => self.bed_blocks,
             FLOOR_MARK => self.floor_blocks,
             TORCH_MARK => self.torch_blocks,
+            HOSPITAL_MARK => self.bed_blocks,
             WELL_MARK => self.well_blocks,
             STAIR_MARK => self.economy.stair_blocks,
             SITE_MARK => self.site_blocks.get(&what).copied().unwrap_or(0),
@@ -1138,6 +1139,23 @@ impl Survey {
     /// A bed's place for a dwarf short of one (D-122), a must-have: free
     /// floor nearest `anchor`, or a room dug there.
     fn bed(&self, anchor: Spot) -> Vec<Offer> {
+        let mut offers: Vec<Offer> = self.ward(anchor).into_iter().collect();
+        offers.extend(self.sleeping_bed(anchor));
+        offers
+    }
+
+    /// A hospital bed while the badly wounded are more than the hospital
+    /// beds, a must-have (D-428): free floor nearest `anchor`.
+    fn ward(&self, anchor: Spot) -> Option<Offer> {
+        if self.hurt <= self.wards {
+            return None;
+        }
+        let at = self.nearest(anchor).into_iter().find(|&at| self.free(at))?;
+        Some(Self::offer(vec![(HOSPITAL_MARK, 0, at)], 0, true))
+    }
+
+    /// A bed for a dwarf short of one (D-122).
+    fn sleeping_bed(&self, anchor: Spot) -> Vec<Offer> {
         if !self.short_of_beds {
             return Vec::new();
         }
@@ -3262,6 +3280,21 @@ mod tests {
         plan.strewn = BTreeSet::from([(5, 5, 0), (7, 6, 0), (12, 5, 0)]);
         assert_eq!(plan.crowding((6, 5, 0)), busier + 100);
         assert!(plan.neighbours((6, 5, 0), 3) <= -(busier + 100));
+    }
+
+    #[test]
+    fn a_hospital_bed_is_wanted_while_the_badly_wounded_outnumber_them() {
+        // D-428: one badly wounded and no hospital bed: one, a must-have;
+        // as many beds as wounded, none.
+        let mut plan = hall();
+        plan.hurt = 1;
+        let ward = plan.ward(plan.table).unwrap();
+        assert!(ward.must);
+        assert!(matches!(&ward.step, Step::Marks(marks) if marks[0].0 == HOSPITAL_MARK));
+        assert_eq!(plan.blocks_of(HOSPITAL_MARK, 0), plan.bed_blocks);
+        plan.wards = 1;
+        assert!(plan.ward(plan.table).is_none());
+        assert!(plan.bed(plan.table).is_empty());
     }
 
     #[test]

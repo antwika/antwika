@@ -45,6 +45,7 @@ macro_rules! mind_reads {
                 pool: crate::Pool,
                 torch: crate::Torch,
                 light: crate::Light,
+                hospital: crate::Hospital,
                 bed: crate::Bed,
                 kind: crate::Kind,
                 market: crate::Market,
@@ -355,7 +356,7 @@ pub(crate) struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 59] = [
+const MIND_SETTINGS: [&str; 60] = [
     "width",
     "height",
     "inertia",
@@ -415,6 +416,7 @@ const MIND_SETTINGS: [&str; 59] = [
     "unwound_below",
     "lamp_want",
     "lamp_low_parts",
+    "convalesce_want",
 ];
 
 impl<'a> Info<'a> {
@@ -1955,6 +1957,18 @@ fn mind<'a>(
                 (light.fuel.saturating_mul(2) < light.most && fed < room)
                     .then_some((torch, (tile.x, tile.y, tile.z)))
             });
+        // A hospital bed with room in its stock for `kind` (D-428): none of
+        // it there, or a stack of it with room.
+        let hospital_wants = |kind: u32| -> Option<(u32, Spot)> {
+            reading.hospital.slots.iter().copied().find_map(|bed| {
+                let room = containers.get(bed).map(Container::read)?.capacity;
+                let stock = links.inside(bed);
+                let has = stock.iter().any(|&thing| catalogue.is(thing, kind));
+                let full = u32::try_from(stock.len()).unwrap_or(u32::MAX) >= room;
+                let tile = Tile::read(tiles.get(bed)?);
+                (!has && !full).then_some((bed, (tile.x, tile.y, tile.z)))
+            })
+        };
         let store_for = |kind: u32| {
             if kind == COIN {
                 return coffer.map(|(coffer, (x, y))| (coffer, (x, y, 0)));
@@ -1963,6 +1977,10 @@ fn mind<'a>(
                 && let Some(torch) = torch_wants
             {
                 return Some(torch);
+            }
+            // Bandages and splints to the hospital beds' stock (D-428).
+            if kind == crate::content::kinds::BANDAGE || kind == crate::content::kinds::SPLINT {
+                return hospital_wants(kind);
             }
             taken()
                 .1
@@ -3180,6 +3198,16 @@ fn mind<'a>(
                 }
             }
         }
+        // Those with a wound that will not heal of itself, not yet healed,
+        // tended or not: they want a hospital bed (D-428).
+        let hurt_badly: BTreeSet<u32> = reading
+            .wound
+            .slots
+            .iter()
+            .zip(reading.wound.values.chunks(Wound::WORDS))
+            .filter(|&(_, words)| crate::injury::needs_tending(Wound::read(words).kind))
+            .filter_map(|(&part, _)| links.body(part))
+            .collect();
         let wounded: Vec<(u32, (i32, i32), bool, u32)> = worst
             .into_iter()
             .filter(|&(body, _)| living(body))
@@ -4631,6 +4659,8 @@ fn mind<'a>(
                 // Shut in on its level, from the stairs and from water
                 // there are on it (D-385, D-386): on a level with neither,
                 // none is.
+                // Badly wounded (D-428).
+                (sensors::HURT_BADLY, so(hurt_badly.contains(&slot))),
                 // The lamp it carries, its fuel and the most (D-428).
                 (
                     sensors::LAMP_FUEL,

@@ -14,5 +14,8 @@
         (name: "floor", mark: "floor", blocks: 1),
         // A torch where the colony walks below, to light the way (D-427).
         (name: "torch", mark: "torch", blocks: 1),
+        // A hospital bed, where the badly wounded lie, stocked with
+        // bandages and splints (D-428).
+        (name: "hospital-bed", mark: "hospital", blocks: 2),
     ],
 )

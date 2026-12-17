@@ -1,0 +1,4 @@
+// A hospital bed (D-428): a bed where the badly wounded lie to heal,
+// stocked with bandages and splints the haulers bring, which a wound
+// tended there is dressed with.
+(name: "Hospital", version: 1, fields: [])

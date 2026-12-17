@@ -1874,7 +1874,7 @@ mod tests {
         let site = generate(&sources).expect("the wiki is made");
         assert_eq!(site.atlas, "colony.png");
         let wiki = Wiki::new(&sources).unwrap();
-        assert_eq!(wiki.kinds.len(), 501);
+        assert_eq!(wiki.kinds.len(), 503);
         // Every kind and creature has its tile, and every workshop but
         // felling, which is the trees themselves.
         assert_eq!(wiki.kind_tiles.len(), wiki.kinds.len());
@@ -2222,9 +2222,11 @@ mod tests {
             .iter()
             .filter(|(name, _)| name.ends_with(".html"))
         {
+            let at = text.find("sprite none").unwrap_or(0);
             assert!(
                 !text.contains("sprite none"),
-                "{name} has a picture missing"
+                "{name} has a picture missing: {}",
+                &text[at.saturating_sub(300)..(at + 50).min(text.len())]
             );
         }
         assert!(file(&site, "workshop-forge.html").contains("sprite group"));

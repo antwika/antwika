@@ -143,6 +143,7 @@
             "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
+            "bandage", "splint",
         ], through: Some((field: "about", component: "Stack")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "number", values: [
             "coin", "purse", "mining-pick", "mushroom", "meal", "key",
@@ -264,6 +265,7 @@
             "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
+            "bandage", "splint",
         ], through: Some((field: "about", component: "Kind")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "task", values: [
             "bubble-help", "bubble-waterskin", "bubble-meal",
@@ -275,6 +277,7 @@
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
+            "bubble-help",
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [2])), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "task", values: [
             "bubble-dwarf-mine", "bubble-dwarf-drink", "bubble-dwarf-eat",
@@ -288,7 +291,7 @@
             "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-mine",
             "bubble-dwarf-chat", "bubble-dwarf-sleep", "bubble-dwarf-mine",
             "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-chat",
-            "bubble-dwarf-chat", "bubble-dwarf-chat",
+            "bubble-dwarf-chat", "bubble-dwarf-chat", "bubble-dwarf-sleep",
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [4])), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-frame", "bubble-help", "bubble-chat", "bubble-gossip", "bubble-frame", "bubble-frame"], follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Fond", field: "", on: "fond"),
@@ -303,7 +306,7 @@
         // that, always facing the viewer (D-416); asleep on a bed, in it;
         // not a goat, which has a mind too but is drawn by its species
         // (D-243).
-        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat"], without: ["Species"],
+        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep"], without: ["Species"],
             over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
             facing: Some((south: "dwarf-walk", pose: "working")),
             // Five looks, by its name (D-419).
@@ -430,6 +433,7 @@
             "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
+            "bandage", "splint",
         ], without: ["Wall", "Door"]),
         // A built wall by the walls round it, so that a run of them reads
         // as one, with faces only at its ends and sides (D-346), running
@@ -453,8 +457,10 @@
         // its own, in the order of the code's numbers.
         // A floor's place and a thing to take apart as a workshop to take
         // apart; a torch's place as a door's (D-427).
-        (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well", "mark-door", "mark-wall", "mark-supply", "mark-stair", "mark-apart", "mark-apart", "mark-apart", "mark-door"]),
-        (component: "Bed", field: "", on: "bed"),
+        (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well", "mark-door", "mark-wall", "mark-supply", "mark-stair", "mark-apart", "mark-apart", "mark-apart", "mark-door", "mark-bed"]),
+        // A hospital bed, by its cross (D-428).
+        (component: "Hospital", field: "", on: "hospital-bed"),
+        (component: "Bed", field: "", on: "bed", without: ["Hospital"]),
         // A pool by the pools round it, so that its banks show only at
         // its edges (D-241).
         (component: "Pool", field: "", on: "water", autotile: true),
@@ -494,7 +500,7 @@
         kinds: Some((component: "Stack", field: "kind", kind: "Kind", number: "number")),
         // A glance at a dwarf (D-146).
         brief: [
-            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound"]), (field: "working", values: [" (on the way)", ""])]),
+            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing"]), (field: "working", values: [" (on the way)", ""])]),
             (label: "mood", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
             (label: "", component: "Youth", fields: [(field: "until", values: ["a child"])]),
         ],
@@ -558,7 +564,7 @@
         // Lists of the colony, each opened by its key (D-146).
         boards: [
             (title: "Dwarves", key: "r", select: "Mind", own: true, columns: [
-                (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound"])]),
+                (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing"])]),
                 (label: "", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
                 (label: "", component: "Youth", fields: [(field: "until", values: ["child"])]),
             // The colony's dwarves only, not its goats (D-157).
@@ -636,7 +642,7 @@
             (component: "Puddle", name: "puddle"),
             (component: "Stair", name: "stair"),
             (component: "Tree", field: "stage", values: ["sapling", "young tree", "tree"]),
-            (component: "Mark", field: "kind", values: ["rock to dig", "a bed's place", "a workshop's site", "a stockpile", "a well's place", "a door's place", "a wall's place", "a supply for the miners below", "a stair's place", "a workshop to take apart", "a floor's place", "something to take apart", "a torch's place"]),
+            (component: "Mark", field: "kind", values: ["rock to dig", "a bed's place", "a workshop's site", "a stockpile", "a well's place", "a door's place", "a wall's place", "a supply for the miners below", "a stair's place", "a workshop to take apart", "a floor's place", "something to take apart", "a torch's place", "a hospital bed's place"]),
             // A workshop by its number (D-146).
             (component: "Workshop", name: "workshop", field: "number", values: ["forge", "anvil", "mason-bench", "hearth", "still", "jeweller-bench", "drafting-table", "smelter", "kiln", "potters-wheel", "glass-furnace", "sculptors-block", "carpenters-bench", "spinning-wheel", "loom", "dye-vat", "tailors-table", "kitchen", "brewery", "millstone", "apothecary", "toolmakers-bench", "goldsmiths-bench", "tannery", "paper-press", "scriptorium", "mint", "felling"]),
             (component: "Stack", field: "kind", values: [
@@ -768,20 +774,21 @@
                 "plum juice", "tree", "plum tree", "tin scrap", "lead scrap",
                 "pewter scrap", "electrum scrap", "bright steel scrap",
                 "offcuts", "cullet", "sherds", "rags", "leather scraps",
-                "stone door", "stone wall", "mop", "stone floor",
+                "stone door", "stone wall", "mop", "stone floor", "bandage",
+                "splint",
             ]),
         ],
         sections: [
             // At a glance (D-291): what it does and with whom, its needs
             // as bars, its mood, and any hurt.
             (title: "Doing", tab: "Now", rows: Fields([
-                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound"], then: " "),
+                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing"], then: " "),
                     // And what (D-410): the rock it mines, what it
                     // crafts, the thing it hauls, what it builds.
                     (field: "act", when: [("Mind", "task", [0])], values: ["rock", "out a floor", "through a roof", "a stair"], then: " "),
                     (field: "make", when: [("Mind", "task", [6])], via: Some(("Recipe", "number", "makes")), named: "Stack", then: " "),
                     (component: "Errand", field: "item", when: [("Mind", "task", [12, 29]), ("Errand", "step", [1, 2, 3])], then: " "),
-                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", values: ["rock", "a bed", "a", "a stockpile", "a well", "a door", "a wall", "a supply", "a stair", "a", "a floor", "something to take apart", "a torch"], then: " "),
+                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", values: ["rock", "a bed", "a", "a stockpile", "a well", "a door", "a wall", "a supply", "a stair", "a", "a floor", "something to take apart", "a torch", "a hospital bed"], then: " "),
                     (component: "Mark", through: Some(("Mind", "aid")), field: "what", when: [("Mark", "kind", [2, 9])], named: "Workshop", then: " "),
                     (component: "Mark", through: Some(("Mind", "aid")), field: "kind", when: [("Mark", "kind", [9])], values: ["(taking it apart)"], then: " "),
                     // Whom, for what is done with another dwarf (D-424):
@@ -957,7 +964,7 @@
                     "plum tree", "tin scrap", "lead scrap", "pewter scrap",
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
-                    "stone wall", "mop", "stone floor",
+                    "stone wall", "mop", "stone floor", "bandage", "splint",
                 ])]),
                 (label: "Loathes", component: "Nature", fields: [(field: "loathes", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1097,7 +1104,7 @@
                     "plum tree", "tin scrap", "lead scrap", "pewter scrap",
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
-                    "stone wall", "mop", "stone floor",
+                    "stone wall", "mop", "stone floor", "bandage", "splint",
                 ])]),
                 (label: "Loves", component: "Nature", fields: [(field: "pastime", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1237,7 +1244,7 @@
                     "plum tree", "tin scrap", "lead scrap", "pewter scrap",
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
-                    "stone wall", "mop", "stone floor",
+                    "stone wall", "mop", "stone floor", "bandage", "splint",
                 ])]),
                 // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "suturer", "bonesetter", "diagnostician"])]),
@@ -1283,14 +1290,14 @@
                 (label: "", component: "Energy", fields: [(field: "amount", then: " en")]),
                 (label: "", component: "Water", fields: [(field: "amount", then: " wa")]),
                 // Its wound, if any, and whether it is tended (D-427).
-                (label: "", component: "Wound", fields: [(field: "kind", values: ["", "bruised", "cut", "cut deep", "broken"]), (field: "tended", values: ["", " (tended)"])]),
+                (label: "", component: "Wound", fields: [(field: "kind", values: ["", "bruised", "cut", "cut deep", "broken"]), (field: "known", values: ["", ", looked at"]), (field: "tended", values: ["", ", tended"]), (field: "dressed", values: ["", ", dressed"])]),
             ])),
             // Why (D-117, D-291): the rule it chose, by what it scored, the
             // two after it, and the habit its working hand follows.
             (title: "Why", tab: "Mind", rows: Fields([
-                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "refill its lamp", "tend a wound", "examine a wound", "nothing"], then: " "), (field: "first_score")]),
-                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "refill its lamp", "tend a wound", "examine a wound", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "refill its lamp", "tend a wound", "examine a wound", "nothing"], then: " "), (field: "third_score")]),
-                (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["giving back", "feeding", "foraging", "stocking", "emptying its mouth", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying at a well", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "helping carry", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "paying wages", "emptying a well's box", "a well's coins into the coffer", "pocketing coins", "dressing", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "hanging a tool on its belt", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "sleeping", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "clearing a site", "resting"])]),
+                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "nothing"], then: " "), (field: "first_score")]),
+                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "drink what it carries", "eat for the thirst", "a drink from a store", "pay its dues", "store its things", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "nothing"], then: " "), (field: "third_score")]),
+                (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["giving back", "feeding", "foraging", "stocking", "emptying its mouth", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying at a well", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "helping carry", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "paying wages", "emptying a well's box", "a well's coins into the coffer", "pocketing coins", "dressing", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "hanging a tool on its belt", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "sleeping", "convalescing", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "clearing a site", "resting"])]),
             ])),
         ],
     )),

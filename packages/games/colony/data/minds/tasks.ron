@@ -62,5 +62,7 @@
         (name: "refill", doing: "refilling its lamp", look: "dwarf-chat", work: false),
         // A wound another has looked at, to say who is to tend it (D-428).
         (name: "diagnose", doing: "examining a wound", look: "dwarf-chat", work: true),
+        // Lying in a hospital bed, badly wounded (D-428).
+        (name: "convalesce", doing: "convalescing", look: "dwarf-sleep", work: false),
     ],
 )
