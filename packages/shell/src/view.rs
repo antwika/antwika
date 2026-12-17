@@ -81,7 +81,7 @@ fn resolve(file: &str, relative: &str) -> String {
 
 /// `overlay`, under it the dark of level `level` where no light reaches,
 /// if the inspection says it is dark there (D-427); each light where it
-/// is `drawn`, or where it stands.
+/// is `drawn`.
 #[allow(clippy::too_many_arguments)]
 fn darkened(
     overlay: Overlay,
@@ -101,12 +101,8 @@ fn darkened(
     };
     let lights: Vec<((f32, f32), u32)> = crate::sheet::lights(world, inspect, position, level)
         .into_iter()
-        .filter_map(|(entity, radius)| {
-            let at = drawn(entity).or_else(|| {
-                crate::sheet::place(world, inspect, position, entity).map(|(at, _)| at)
-            })?;
-            Some((at, radius))
-        })
+        // Where it is drawn: one not drawn lights nothing seen.
+        .filter_map(|(entity, radius)| Some((drawn(entity)?, radius)))
         .collect();
     let mut dark = Overlay::default();
     crate::ui::darkness(&mut dark, &lights, camera, screen, lighting.dark);

@@ -18,6 +18,7 @@ const USAGE: &str = "usage: cargo xtask <task>
   check-numbers                     the colony's code and minds hold no magic numbers
   check-art                         the art lints, its tests pass, the atlases are drawn
   coverage                          every line is covered, apart from coverage.ron
+  coverage-merge <lcov files>       the same, of the tests run in parts, each its lcov file
   check [--quick]                   everything CI checks; --quick: no coverage, slow tests nor web build";
 
 fn root() -> PathBuf {
@@ -166,6 +167,28 @@ fn check_coverage() -> Result<(), String> {
     report(
         "coverage",
         coverage::uncovered(&report_text, &root, &exceptions),
+    )
+}
+
+/// The coverage of the tests run in parts, each its lcov file of `files`,
+/// merged and checked as [`check_coverage`] checks one run's (CI runs the
+/// tests in parts side by side).
+fn merge_coverage(files: &[String]) -> Result<(), String> {
+    let exceptions = coverage::parse(
+        &std::fs::read_to_string(root().join("coverage.ron")).map_err(|e| e.to_string())?,
+    )?;
+    let parts = files
+        .iter()
+        .map(|file| std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}")))
+        .collect::<Result<Vec<String>, String>>()?;
+    if parts.is_empty() {
+        return Err("coverage-merge: give the lcov files of the parts".into());
+    }
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let root = root().display().to_string();
+    report(
+        "coverage",
+        coverage::uncovered(&coverage::merged(&parts), &root, &exceptions),
     )
 }
 
@@ -497,6 +520,7 @@ fn main() -> ExitCode {
         Some("check-numbers") => check_numbers(),
         Some("check-art") => check_art(),
         Some("coverage") => check_coverage(),
+        Some("coverage-merge") => merge_coverage(&args[1..]),
         Some("check") => check(flag("--quick")),
         _ => Err(USAGE.to_string()),
     };
