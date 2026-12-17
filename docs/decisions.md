@@ -9943,6 +9943,47 @@ simulated.
 - **Why:** The owner saw everybody like everybody, and asked for some
   animosity, clashing personalities.
 
+### D-426 What the owner saw in a long run: crowds, water, stockpiles, the move down, the view
+
+- **Date:** 2026-12-17
+- **Decision:** The wheel's button held pans the view, and the view eases
+  a quarter of the way toward where it should look each frame, in its
+  zoom and its follow. Migrants are looked for every 4,500 ticks at even
+  odds, one more at once for each 100 of renown, up to 120 dwarves; no
+  look at the very start. The colony's earth holds 1,000,000 water, not
+  50,000: every body, skin, cask and pool holds a share, and with fifty
+  dwarves its pools ran dry. A stockpile's tile takes one stack, or one
+  thing of a kind that does not stack; no tile of one is marked where
+  anything lies, and what grows where it sprouted is no matter (moss on
+  every tile had the stockpile marked nine more tiles at every look).
+  Once the colony reaches a level as far down as `home_depth` (3), or the
+  deepest above it, its drafting table is built there, a must-have of the
+  `moved` option, and the one above taken apart; the plan is drawn from
+  the deepest table, so beds, stockpiles and wells follow. With nothing
+  to dig, the stone option tunnels into rock the colony has not seen,
+  not a room round the deepest stair's foot. The architect paves with
+  stone the nine busiest tiles of bare floor walked on more than the
+  floor is on the whole, worth what a room's floor is. A builder finishes
+  though another stands beside the site, if that one is settled at what
+  it does: two masons side by side, or one stood talking, waited on each
+  other for ever at full progress. A dwarf drinks only while not full,
+  and sleeps only while not rested, so it never stands at a pool or in
+  a bed with nothing to do there. A walker is drawn walking, facing the
+  viewer, whichever way it heads before it is where it goes: heading
+  east, west or north it showed its task's own tile, asleep while walking
+  to bed. A mood's sheet tells `shown`, which follows the level only
+  once it is `mood_steady` (60) from it, so a mood on the line between
+  glad and content is not told as each by turns.
+- **Why:** The owner, watching a long run, saw dwarves asleep on their
+  way to bed, flickering between glad and content, stuck at a full
+  wall, at a pool while full and in bed while rested; asked for paths
+  paved, a smoother view, panning with the wheel, the colony down below
+  by 70,000 ticks, stockpiles one thing a tile and underground, sixty
+  to a hundred dwarves and more, and the stair's surroundings left as
+  they were.
+- **Not yet:** houses of wood and stone on the surface, roofs, a dining
+  hall and a hospital; dwarves disliking the open sky.
+
 ## Open questions
 
 - **The license** (D-33).
