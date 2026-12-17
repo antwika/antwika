@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# No debug info in CI's builds: coverage and the tests need none, and it
+# made each build and its link the slower by minutes (D-429).
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 # A run a newer push to the same pull request replaces is cancelled: its
 # result would no longer be looked at.
 concurrency:
@@ -106,9 +111,17 @@ jobs:
       # Golden hashes must match Linux (R-03); GPU tests use WARP.
       # On past a failing test, so that one run shows every failure.
       - run: cargo nextest run --workspace --no-fail-fast --partition count:${{ matrix.part }}/3
-      # The doc tests, which nextest does not run, once.
-      - if: matrix.part == 1
-        run: cargo test --workspace --doc
+
+  # The doc tests, which nextest does not run.
+  doc:
+    name: Doc tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --doc
 
   wasm:
     name: Build the web app
