@@ -315,6 +315,12 @@
         // rules before it keep their numbers.
         (name: "keep a well", task: "keep", places: "wells", when: "has_worker && suits",
             score: "work + eager + role_bonus - away - climb"),
+        // The healer's work: a wound another has that will not heal of
+        // itself, a deep cut or a broken bone, tended where the patient is
+        // (D-427). Last, as the keeper's.
+        (name: "tend a wound", task: "heal", places: "wounded",
+            when: "has_worker && suits && free && not_me && same_level",
+            score: "work + eager + role_bonus + care - away"),
     ],
     habits: [
         // A thing it stole, that the judge gave back to its owner, set

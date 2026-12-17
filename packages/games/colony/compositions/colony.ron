@@ -81,6 +81,9 @@
             // dwarf every `open_sky_every` ticks (D-426): a dwarf would
             // rather live below, in the rock.
             "open_sky": -1, "open_sky_every": 6,
+            // An open wound, a cut or worse not tended, what it sinks a
+            // dwarf every `pain_every` ticks (D-427).
+            "pain": -1, "pain_every": 4,
             // A glum dwarf now and then argues with one beside it it
             // dislikes: what it sinks it, and cools each to the other; a
             // miserable one caring less than `callous` strikes the one it
@@ -107,6 +110,14 @@
         (name: "craft"),
         // Picks and tools wear with work, and wear through (D-142).
         (name: "wear"),
+        // Wounds (D-427): harm a tick of `cut_at` or more cuts, of
+        // `deep_at` cuts deep, of `broken_at` breaks a bone, less bruises;
+        // each heals in its time, a deep cut and a broken bone once
+        // tended; a cut not tended bleeds every `bleed_every` ticks, and
+        // the blood lies `blood_lasts`.
+        (name: "injury", config: {"cut_at": 8, "deep_at": 15, "broken_at": 25,
+            "bruise_heal": 1800, "cut_heal": 3600, "deep_heal": 9000, "broken_heal": 18000,
+            "bleed_every": 90, "blood_lasts": 9000}),
         // A step onto wet floor, or with wet feet, may slip (D-217): the
         // odds, in millionths, a point of water on the floor and on the
         // feet, and the thousandths more a kilogram carried; boots grip as

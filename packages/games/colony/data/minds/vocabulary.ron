@@ -11,7 +11,7 @@
     grown_places: [
         "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
         "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
-        "puddles", "provisions", "helpees",
+        "puddles", "provisions", "helpees", "wounded",
     ],
     places: [
         "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
@@ -31,6 +31,8 @@
         // A well to keep: its tag behind the price, or coins in its box
         // (D-328).
         "wells",
+        // A dwarf with a wound that wants tending (D-427).
+        "wounded",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -220,6 +222,8 @@
         "woodcutter",
         // Keeps the colony's wells: puts on each the price a draught of its water fetches now, and carries the coins paid into its box to the coffer.
         "keeper",
+        // Tends the wounds that will not heal of themselves, deep cuts and broken bones, wherever the wounded is; they heal faster abed.
+        "healer",
     ],
     // What a habit drives: the hand that works, any as able as another
     // (D-174), the mouth, the waterskin, or the whole body; the mop it

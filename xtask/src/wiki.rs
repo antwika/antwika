@@ -1892,7 +1892,7 @@ mod tests {
         let pages = wiki.kinds.len() + wiki.workshops.len() + wiki.roles.len();
         // Besides, each mind, the style, the index, the rock and the
         // settings.
-        assert_eq!(wiki.roles.len(), 21, "every role of the vocabulary");
+        assert_eq!(wiki.roles.len(), 22, "every role of the vocabulary");
         assert_eq!(wiki.minds.len(), 2);
         // Besides, the home page and the catalogue.
         // And the scene tests, and their notes for the web app (D-402).
@@ -2089,7 +2089,12 @@ mod tests {
             );
         }
         // Every system is described where it is composed.
-        assert!(systems.values().all(|note| !note.is_empty()));
+        let bare: Vec<&String> = systems
+            .iter()
+            .filter(|(_, note)| note.is_empty())
+            .map(|(name, _)| name)
+            .collect();
+        assert!(bare.is_empty(), "{bare:?} undescribed");
         let site = generate(&sources).unwrap();
         let society = file(&site, "topic-society.html");
         assert!(society.contains("<h1>Society and government</h1>"));
@@ -2259,7 +2264,7 @@ mod tests {
         // (D-317).
         assert_eq!(lf("a\r\nb\n"), "a\nb\n");
         let windows = colony().vocabulary.replace('\n', "\r\n");
-        assert_eq!(how::roles(&lf(&windows)).unwrap().len(), 21);
+        assert_eq!(how::roles(&lf(&windows)).unwrap().len(), 22);
     }
 
     #[test]

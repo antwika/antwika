@@ -675,3 +675,37 @@ fn a_mushroom_eaten_raw_upsets_the_stomach_and_a_bought_meal_does_not() {
         stomach(3)
     );
 }
+
+#[test]
+fn a_deep_cut_bleeds_till_a_healer_tends_it() {
+    // D-427: harm of 20 to a dwarf's hand cuts it deep: a wound, not
+    // tended, and blood on the floor where it stands, now and then. The
+    // other dwarf a healer: it goes to the wounded and tends the cut, and
+    // it bleeds no more.
+    let hurt = |scene: Scene| {
+        let line = scene.line("dwarf-0-hand-0").to_string();
+        let cut = line.replacen(r#""Harm": {}"#, r#""Harm": {"amount": Int(20)}"#, 1);
+        Scene(scene.0.replacen(&line, &cut, 1))
+    };
+    let scene = hurt(Scene::new("carry-pair"));
+    let hand = scene.slot("dwarf-0-hand-0");
+    let world = scene.play_with(1, &["injury"]);
+    let wound = value(&world, "Wound", hand).unwrap();
+    assert_eq!((wound[0], wound[2]), (3, 0), "a deep cut, not tended");
+    let systems = ["injury", "tasks", "think", "walk", "place", "grasp"];
+    let world = scene.play_with(200, &systems);
+    assert!(!values(&world, "Blood").is_empty(), "it bleeds");
+    assert_eq!(
+        value(&world, "Wound", hand).unwrap()[2],
+        0,
+        "nobody tends it"
+    );
+    // A healer (D-427), the twenty-second role.
+    let healing = scene.with("dwarf-1", "Role", "held", &format!("Int({})", 1u32 << 21));
+    let (world, tended) = healing.play_until(1200, |world| {
+        value(world, "Wound", hand).is_some_and(|wound| wound[2] == 1)
+    });
+    assert!(tended, "the healer tends it");
+    let healer = value(&world, "Mind", healing.slot("dwarf-1")).unwrap();
+    assert_eq!(healer[0], word("tasks", "heal"));
+}

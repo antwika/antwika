@@ -70,6 +70,7 @@ antwika_abi::reads! {
         recipe: crate::Recipe,
         owner: crate::Owner,
         natures: crate::Natures,
+        wound: crate::Wound,
     }
 }
 
@@ -107,6 +108,12 @@ impl CpuKernel for Feel {
         let (open_sky, open_sky_every): (i32, u64) = (
             tuned(kernel, "open_sky")?,
             tuned::<u64>(kernel, "open_sky_every")?.max(1),
+        );
+        // What an open wound sinks a dwarf, and how often (D-427): a cut
+        // or worse, not tended.
+        let (pain, pain_every): (i32, u64) = (
+            tuned(kernel, "pain")?,
+            tuned::<u64>(kernel, "pain_every")?.max(1),
         );
         // How far a dwarf sees another lying spent.
         let spent_sight: u32 = tuned(kernel, "spent_sight")?;
@@ -590,6 +597,21 @@ impl CpuKernel for Feel {
                 }
             };
             // The spent, the sleeping and the dead feel only that.
+            // A wound that hurts, open (D-427).
+            let hurting = reading
+                .wound
+                .slots
+                .iter()
+                .zip(reading.wound.values.chunks(Wound::WORDS))
+                .any(|(&part, words)| {
+                    let wound = Wound::read(words);
+                    wound.kind >= crate::injury::CUT
+                        && !wound.tended
+                        && links.body(part) == Some(slot)
+                });
+            if hurting && tick.is_multiple_of(pain_every) {
+                feeling = feeling.saturating_add(pain);
+            }
             // Asleep on the surface, under the open sky (D-426).
             let outdoors = walkers
                 .get(slot)

@@ -88,6 +88,7 @@ mod feel;
 /// Trees on the surface, growing and sowing (D-153).
 mod grove;
 mod heed;
+mod injury;
 /// The architect's layouts, solved by wave function collapse (D-332).
 mod layout;
 /// The colony's maps: distance fields, traffic and needs (D-245).
@@ -124,6 +125,7 @@ use faces::{Faces, FacesReads, FacesWrites};
 use feel::{Feel, FeelReads, FeelWrites};
 use grove::{Grove, GroveReads, GroveWrites};
 use heed::{Heed, HeedReads, HeedWrites};
+use injury::{Injure, InjuryReads, InjuryWrites};
 use maps::{Maps, MapsReads, MapsWrites};
 use market::{Trade, TradeReads, TradeWrites};
 use plan::{PlanReads, PlanWrites, Planner};
@@ -201,13 +203,13 @@ use common_components::{
     Wary, Water,
 };
 use components::{
-    Account, Anatomy, Arrival, Barter, Bears, Bed, Blueprint, Branch, Calling, Chatter, Cheer,
-    Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible, Errand,
-    Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease, Leisure,
-    Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner, Pastime,
-    Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Soaks,
-    Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree, Vein,
-    Wear, Wears, Workshop, Worth, Youth,
+    Account, Anatomy, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling, Chatter,
+    Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible,
+    Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease,
+    Leisure, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens, Owner,
+    Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense,
+    Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Trader, Tree,
+    Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -239,6 +241,8 @@ const PAY: u32 = words::tasks::PAY;
 /// A well kept: its tag put right and its coins carried to the coffer
 /// (D-328).
 const KEEP_WELL: u32 = words::tasks::KEEP;
+/// A wound tended (D-427).
+const HEAL: u32 = words::tasks::HEAL;
 const STORE: u32 = words::tasks::STORE;
 const STEAL: u32 = words::tasks::STEAL;
 const TRY: u32 = words::tasks::TRY;
@@ -526,7 +530,7 @@ static SCHEMAS: [SchemaEntry; 88] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 20] = [
+static SYSTEMS: [SystemEntry; 21] = [
     SystemEntry {
         name: FfiStr::new("maps"),
         reads: FfiSlice::new(&MapsReads::NAMES),
@@ -643,6 +647,15 @@ static SYSTEMS: [SystemEntry; 20] = [
         wgsl: FfiStr::EMPTY,
         split: true,
         cpu: run_kernel::<Think>,
+    },
+    SystemEntry {
+        name: FfiStr::new("injury"),
+        reads: FfiSlice::new(&InjuryReads::NAMES),
+        writes: FfiSlice::new(&InjuryWrites::NAMES),
+        spawns: FfiSlice::new(&InjuryWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Injure>,
     },
     SystemEntry {
         name: FfiStr::new("slip"),
