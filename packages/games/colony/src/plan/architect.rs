@@ -945,7 +945,13 @@ impl Survey {
         if chosen.is_empty() {
             return None;
         }
-        let anchor = self.traffic().1.unwrap_or(self.table);
+        // By the drafting table once the colony lives below (D-426); on
+        // the surface, by the traffic.
+        let anchor = if self.table.2 > 0 {
+            self.table
+        } else {
+            self.traffic().1.unwrap_or(self.table)
+        };
         // By the traffic, and in line with the workshops on its level:
         // beside one of a kind wanted, or a tile from one of another, along
         // its row or its column (D-352).
@@ -2659,6 +2665,11 @@ mod tests {
         plan.mint = None;
         plan.spare = 2;
         assert_eq!(plan.weighed(), REST);
+        // The colony living below, laid out from its drafting table there
+        // (D-426).
+        plan.table = (3, 5, 1);
+        let (_, anchor, _) = plan.workshop_anchors().unwrap();
+        assert_eq!(anchor, (3, 5, 1));
     }
 
     #[test]
