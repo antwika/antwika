@@ -103,6 +103,11 @@ pub(crate) struct Economy {
     /// How deep the colony goes to live (D-426): none, it stays where its
     /// drafting table is.
     pub(crate) home_depth: i32,
+    /// What a bay costs, in ticks of work, for each time busier its tiles
+    /// are than the level's floor on the whole, and for each thing lying
+    /// about near it (D-427).
+    pub(crate) throng: u32,
+    pub(crate) litter: u32,
 }
 
 #[cfg(test)]
@@ -1073,7 +1078,47 @@ impl Survey {
         } else {
             0
         };
-        shops.saturating_add(beds)
+        shops
+            .saturating_add(beds)
+            .saturating_sub(self.crowding(middle))
+    }
+
+    /// What a bay at `middle` costs for the crowd about it (D-427): its
+    /// tiles' steps for each time the level's walked floor is outdone by
+    /// them, and the things lying within two tiles.
+    pub(crate) fn crowding(&self, middle: Spot) -> i64 {
+        let level: Vec<u64> = self
+            .footfall
+            .iter()
+            .filter(|&&((_, _, z), tile)| z == middle.2 && tile.steps > 0)
+            .map(|&(_, tile)| u64::from(tile.steps))
+            .collect();
+        let mean = level
+            .iter()
+            .sum::<u64>()
+            .checked_div(u64::try_from(level.len()).unwrap_or(u64::MAX))
+            .unwrap_or(0);
+        let bay: Vec<Spot> = square(middle, 1).collect();
+        let here = self
+            .footfall
+            .iter()
+            .filter(|&&(at, _)| bay.contains(&at))
+            .map(|&(_, tile)| u64::from(tile.steps))
+            .sum::<u64>();
+        let busier = here
+            .checked_div(mean.saturating_mul(u64::try_from(bay.len()).unwrap_or(1)))
+            .unwrap_or(0);
+        let lying = square(middle, 2)
+            .filter(|at| self.strewn.contains(at))
+            .count();
+        let cost = busier
+            .saturating_mul(u64::from(self.economy.throng))
+            .saturating_add(
+                u64::try_from(lying)
+                    .unwrap_or(u64::MAX)
+                    .saturating_mul(u64::from(self.economy.litter)),
+            );
+        i64::try_from(cost).unwrap_or(i64::MAX)
     }
 
     /// An option of marks.
@@ -3143,6 +3188,33 @@ mod tests {
             plan.take_apart(),
             Some(vec![(APART_MARK, DRAFTING_TABLE, (3, 6, 1))])
         );
+    }
+
+    #[test]
+    fn a_bay_where_the_dwarves_throng_or_things_lie_about_costs_it() {
+        // D-427: the hall walked a step a tile, but thrice that about
+        // (6, 5): thrice busier, its cost thrice `throng`; two things lying
+        // by it, twice `litter` more. Nobody walking, nothing lying: none.
+        let mut plan = hall();
+        plan.economy.throng = 300;
+        plan.economy.litter = 50;
+        assert_eq!(plan.crowding((6, 5, 0)), 0);
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = (1..=13)
+            .flat_map(|x: i32| (4..=6).map(move |y| (x, y)))
+            .map(|(x, y)| {
+                let busy = x.abs_diff(6) <= 1;
+                ((x, y, 0), tread(if busy { 10 } else { 1 }))
+            })
+            .collect();
+        let busier = plan.crowding((6, 5, 0));
+        assert!(busier >= 600, "{busier}");
+        plan.strewn = BTreeSet::from([(5, 5, 0), (7, 6, 0), (12, 5, 0)]);
+        assert_eq!(plan.crowding((6, 5, 0)), busier + 100);
+        assert!(plan.neighbours((6, 5, 0), 3) <= -(busier + 100));
     }
 
     #[test]

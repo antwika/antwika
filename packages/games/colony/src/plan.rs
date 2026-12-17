@@ -2180,6 +2180,8 @@ impl CpuKernel for Planner {
             crowd: tuned(kernel, "crowd_bay")?,
             zone_apart: tuned(kernel, "zone_apart")?,
             home_depth: tuned(kernel, "home_depth")?,
+            throng: tuned(kernel, "throng_bay")?,
+            litter: tuned(kernel, "litter_bay")?,
             zone: tuned(kernel, "zone_bay")?,
             loud_apart: tuned(kernel, "loud_apart")?,
             loud: tuned(kernel, "loud_bed")?,
