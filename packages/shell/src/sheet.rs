@@ -819,6 +819,13 @@ pub fn lights(world: &World, inspect: &Inspect, position: &str, level: i32) -> V
                 .word(position, slot, "z")
                 .is_some_and(|z| z.cast_signed() == level)
         })
+        // Burning, if it burns (D-428).
+        .filter(|&slot| {
+            lighting.fuel.is_empty()
+                || reader
+                    .word(&lighting.component, slot, &lighting.fuel)
+                    .is_some_and(|fuel| fuel > 0)
+        })
         .filter_map(|slot| {
             let radius = reader.word(&lighting.component, slot, &lighting.radius)?;
             Some((reader.entity(slot), radius))

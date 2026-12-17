@@ -33,5 +33,7 @@
         (set: "trees", source: "offered", nearest: 3, aims: true, senses: ["free", "suits"], suits: "woodcutter"),
         // Water lying on the floor, by how much, to mop up (D-219).
         (set: "puddles", source: "puddles", senses: ["water", "free"]),
+        // A lit torch on any level, to refill a lamp at (D-428).
+        (set: "torches", source: "offered", climbs: true, aims: true, senses: ["free"]),
     ],
 )

@@ -1,4 +1,6 @@
 // A light (D-427): a torch's, or the lamp a dwarf carries, lighting the
 // tiles within `radius` of it, the less the farther. Below the surface,
-// what no light reaches is dark.
-(name: "Light", version: 1, fields: [(name: "radius", kind: U32)])
+// what no light reaches is dark. It burns its `fuel` a tick, lit while
+// it has any, `most` when full (D-428): a torch is fed logs or charcoal
+// carried into it, and a dwarf refills its lamp at a lit torch.
+(name: "Light", version: 2, fields: [(name: "radius", kind: U32), (name: "fuel", kind: U32), (name: "most", kind: U32)])

@@ -318,6 +318,10 @@
         // The healer's work: a wound another has that will not heal of
         // itself, a deep cut or a broken bone, tended where the patient is
         // (D-427). Last, as the keeper's.
+        // Its lamp low on fuel, it refills it at a lit torch (D-428).
+        (name: "refill its lamp", task: "refill", places: "torches",
+            when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most",
+            score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",
             when: "has_worker && suits && free && not_me && same_level",
             score: "work + eager + role_bonus + care - away"),

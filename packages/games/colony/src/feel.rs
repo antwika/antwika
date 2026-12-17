@@ -136,8 +136,9 @@ impl CpuKernel for Feel {
             .iter()
             .filter_map(|&torch| {
                 let tile = Tile::read(reading.tile.get(torch)?);
-                let radius = Light::read(reading.light.get(torch)?).radius;
-                Some(((tile.x, tile.y, tile.z), radius))
+                // Lit, burning (D-428).
+                let light = Light::read(reading.light.get(torch)?);
+                (light.fuel > 0).then_some(((tile.x, tile.y, tile.z), light.radius))
             })
             .collect();
         // How far a dwarf sees another lying spent.

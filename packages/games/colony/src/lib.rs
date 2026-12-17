@@ -77,6 +77,7 @@
 mod apart;
 /// Newcomers: migrants and children (D-145).
 mod arrive;
+mod burn;
 /// The colony's catalogue of things (D-109).
 mod catalogue;
 /// Crafting at workshops (D-115).
@@ -119,6 +120,7 @@ mod unwind;
 mod wear;
 
 use arrive::{Arrive, ArriveReads, ArriveWrites};
+use burn::{Burn, BurnReads, BurnWrites};
 use craft::{Craft, CraftReads, CraftWrites, makings, supply};
 use dig::{Dig, DigReads, DigWrites};
 use discover::{Discover, DiscoverReads, DiscoverWrites};
@@ -245,6 +247,8 @@ const PAY: u32 = words::tasks::PAY;
 const KEEP_WELL: u32 = words::tasks::KEEP;
 /// A wound tended (D-427).
 const HEAL: u32 = words::tasks::HEAL;
+/// A lamp refilled at a torch (D-428).
+const REFILL: u32 = words::tasks::REFILL;
 const STORE: u32 = words::tasks::STORE;
 const STEAL: u32 = words::tasks::STEAL;
 const TRY: u32 = words::tasks::TRY;
@@ -538,7 +542,7 @@ static SCHEMAS: [SchemaEntry; 89] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 22] = [
+static SYSTEMS: [SystemEntry; 23] = [
     SystemEntry {
         name: FfiStr::new("maps"),
         reads: FfiSlice::new(&MapsReads::NAMES),
@@ -655,6 +659,15 @@ static SYSTEMS: [SystemEntry; 22] = [
         wgsl: FfiStr::EMPTY,
         split: true,
         cpu: run_kernel::<Think>,
+    },
+    SystemEntry {
+        name: FfiStr::new("burn"),
+        reads: FfiSlice::new(&BurnReads::NAMES),
+        writes: FfiSlice::new(&BurnWrites::NAMES),
+        spawns: FfiSlice::new(&BurnWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Burn>,
     },
     SystemEntry {
         name: FfiStr::new("practice"),

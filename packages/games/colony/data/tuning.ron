@@ -74,6 +74,9 @@
     // how far apart the plan sets torches where the colony walks below
     // (D-427).
     "torch_light": 5, "lamp_light": 2, "torch_apart": 6,
+    // The fuel a torch and a lamp hold, a tick's burning each, and what a
+    // log or a lump of charcoal fed to a torch gives it (D-428).
+    "torch_fuel": 9000, "lamp_fuel": 6000, "fuel_given": 4500,
     // What a dwarf digs a tick with its bare hands, its pick worn through
     // (D-142), in hundredths of a plain pick's.
     "bare_hands": 30,
@@ -180,6 +183,9 @@
     // A drive bent by mood, by a `mood_sway`th of it: up to half as
     // strong again in the best, down to half in the worst (D-82).
     "mood_sway": 2,
+    // A lamp below a `lamp_low_parts`th of its fuel is low, and refilling
+    // it weighs `lamp_want` with a dwarf, as a need does (D-428).
+    "lamp_want": 400, "lamp_low_parts": 4,
     // How often each dwarf thinks again: every tick, and in a crowd of
     // over 500, every tick for each 500 (D-131, D-135).
     "think_every": 1, "think_crowd": 500,

@@ -358,6 +358,10 @@ pub struct Lighting {
     pub radius: String,
     pub below: i32,
     pub dark: u8,
+    /// The field a light burns while it has any of, if it burns (D-428):
+    /// out of it, it gives none.
+    #[serde(default)]
+    pub fuel: String,
 }
 
 /// What an inventory reads (D-427): the component its parts that hold a

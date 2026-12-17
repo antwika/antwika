@@ -117,6 +117,9 @@
         (name: "craft"),
         // Picks and tools wear with work, and wear through (D-142).
         (name: "wear"),
+        // Lights burn their fuel, torches feed on what is carried into
+        // them, and lamps are refilled at torches (D-428).
+        (name: "burn"),
         // Each job a dwarf finishes counts toward its skill at its role,
         // which quickens its work (D-428).
         (name: "practice"),
