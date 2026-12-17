@@ -3109,6 +3109,20 @@ mod tests {
         let marks = marks(&down[0].step);
         assert!(!marks.is_empty());
         assert!(marks.iter().all(|&(_, _, (_, _, z))| z == 1), "{marks:?}");
+        // Room for a bay below: the table's site there.
+        for y in 3..=7 {
+            for x in 5..=9 {
+                plan.rock.remove(&(x, y, 1));
+            }
+        }
+        plan.forget();
+        let down = plan.descend((0, 0, 0));
+        assert!(
+            matches!(&down[0].step, Step::Marks(site)
+                if matches!(site[..], [(SITE_MARK, DRAFTING_TABLE, (_, _, 1))])),
+            "{:?}",
+            down[0].step
+        );
         plan.economy.home_depth = 0;
         assert!(plan.descend((0, 0, 0)).is_empty());
         plan.economy.home_depth = 1;
