@@ -896,6 +896,7 @@ impl CpuKernel for Craft {
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            torch: reading.torch,
             mark: reading.mark,
         });
         for (slot, value) in crafts.entries() {
@@ -1050,6 +1051,7 @@ impl CpuKernel for Craft {
                     WELL_MARK => Some(crate::space::Fixture::Pool),
                     DOOR_MARK => Some(crate::space::Fixture::Door),
                     WALL_MARK => Some(crate::space::Fixture::Wall),
+                    TORCH_MARK => Some(crate::space::Fixture::Torch),
                     _ => None,
                 };
                 let fits = fixture

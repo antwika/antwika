@@ -39,6 +39,8 @@ pub(crate) enum Fixture {
     Coffer,
     /// A pool, of nature or a well.
     Pool,
+    /// A torch (D-428).
+    Torch,
     /// A mark of the plan's, of its kind, for what is to be built there.
     Mark(u32),
 }
@@ -61,6 +63,7 @@ pub(crate) struct Fixtures<'a> {
     pub(crate) door: ColumnRef<'a>,
     pub(crate) coffer: ColumnRef<'a>,
     pub(crate) pool: ColumnRef<'a>,
+    pub(crate) torch: ColumnRef<'a>,
     pub(crate) mark: ColumnRef<'a>,
 }
 
@@ -96,6 +99,7 @@ pub(crate) fn holds_space(kind: u32) -> bool {
         crate::WALL_MARK,
         crate::SUPPLY_MARK,
         crate::STAIR_MARK,
+        crate::TORCH_MARK,
     ]
     .contains(&kind)
 }
@@ -119,6 +123,7 @@ impl Space {
             (fixtures.door, Fixture::Door),
             (fixtures.coffer, Fixture::Coffer),
             (fixtures.pool, Fixture::Pool),
+            (fixtures.torch, Fixture::Torch),
         ] {
             for &slot in column.slots {
                 if let Some(at) = place(slot) {

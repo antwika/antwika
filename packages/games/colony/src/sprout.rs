@@ -49,6 +49,7 @@ antwika_abi::reads! {
         wall: crate::Wall,
         coffer: crate::Coffer,
         pool: crate::Pool,
+        torch: crate::Torch,
         mark: crate::Mark,
     }
 }
@@ -137,6 +138,7 @@ impl CpuKernel for Sprout {
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            torch: reading.torch,
             mark: reading.mark,
         });
         let mut commands: Vec<PluginCommand> = Vec::new();

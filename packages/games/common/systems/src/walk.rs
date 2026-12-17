@@ -137,6 +137,7 @@ antwika_abi::reads! {
         puddle: crate::Puddle,
         water: crate::Water,
         wary: crate::Wary,
+        lame: crate::Lame,
     }
 }
 
@@ -224,7 +225,9 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         for (body, foot) in with_body {
             let (all, standing) = feet.entry(body).or_default();
             all.push(foot);
-            *standing = standing.saturating_add(usize::from(working(foot)));
+            // A lame foot, broken, bears no weight (D-428).
+            let bears = working(foot) && reading.lame.get(foot).is_none();
+            *standing = standing.saturating_add(usize::from(bears));
         }
         let gait_of = |slot: u32| {
             if wings.get(&slot).is_some_and(|&count| count >= WINGS) {

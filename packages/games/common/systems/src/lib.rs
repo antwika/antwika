@@ -69,15 +69,15 @@ use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
     Air, Attached, Body, Bouncy, Brawn, Chunk, Contact, Container, Deed, Destination, Drink, Ear,
     Earth, Energy, Exertion, Eye, Fat, Fill, Film, Follow, Foot, Gravity, Grip, Grow, Hand, Harm,
-    Health, Heard, Heart, Held, Hide, Kick, Kind, Lie, Limb, Lock, Motor, Mouth, Note, Number,
-    Paddle, Position, Pour, Puddle, Readout, Recall, Rest, Rots, Route, Scrolls, Seep, Shove, Size,
-    Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Velocity, View, Vital,
-    Vivid, Walker, Wary, Water, Wing,
+    Health, Heard, Heart, Held, Hide, Kick, Kind, Lame, Lie, Limb, Lock, Motor, Mouth, Note,
+    Number, Paddle, Position, Pour, Puddle, Readout, Recall, Rest, Rots, Route, Scrolls, Seep,
+    Shove, Size, Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Velocity,
+    View, Vital, Vivid, Walker, Wary, Water, Wing,
 };
 
 pub use physics::{advance, span};
 
-static SCHEMAS: [SchemaEntry; 70] = [
+static SCHEMAS: [SchemaEntry; 71] = [
     Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -148,6 +148,7 @@ static SCHEMAS: [SchemaEntry; 70] = [
     Wary::SCHEMA,
     Rest::SCHEMA,
     Lie::SCHEMA,
+    Lame::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 14] = [
     SystemEntry {
