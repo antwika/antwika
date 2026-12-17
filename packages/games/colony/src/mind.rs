@@ -141,6 +141,16 @@ pub fn moved(mood: i32, change: i32, tick: u64, (fade, ebb_every): (i32, u64)) -
         .clamp(-MOOD, MOOD)
 }
 
+/// The level of a mood its sheet tells (D-426): `shown` as it was, till
+/// the `level` is `steady` from it, then the level.
+pub fn shown(shown: i32, level: i32, steady: i32) -> i32 {
+    if level.abs_diff(shown) >= steady.unsigned_abs() {
+        level
+    } else {
+        shown
+    }
+}
+
 /// The face a mood shows (D-83): 0 miserable, 1 glum, 2 even, 3 glad,
 /// 4 content; even within `even` either way, glad or glum past it, and
 /// content or miserable past `strong`.
@@ -165,6 +175,15 @@ mod tests {
     const EBB: (i32, u64) = (500, 8);
 
     use super::*;
+
+    #[test]
+    fn a_moods_sheet_tells_its_level_only_once_it_moves_steadily() {
+        // D-426: within `steady` of what it told, it tells that still.
+        assert_eq!(shown(500, 530, 60), 500);
+        assert_eq!(shown(500, 441, 60), 500);
+        assert_eq!(shown(500, 560, 60), 560);
+        assert_eq!(shown(500, 440, 60), 440);
+    }
 
     #[test]
     fn a_feeling_comes_from_the_setting_of_its_name() {

@@ -98,6 +98,10 @@
     // itself and, every `ebb_every`th tick, by one more, so that even a
     // slight one fades.
     "mood_fade": 500, "ebb_every": 8,
+    // The level a mood's sheet tells follows it only once it is
+    // `mood_steady` away (D-426): hovering on the line between two words,
+    // it was told by turns as one and the other.
+    "mood_steady": 60,
     // The face a mood shows (D-83): within `face_even` either way, even;
     // past it glad or glum; past `face_strong`, content or miserable.
     "face_even": 100, "face_strong": 500,
