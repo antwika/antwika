@@ -378,9 +378,9 @@ fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
 fn two_dwarves_fond_of_each_other_have_a_child_who_plays_and_grows_up() {
     // The colony as newcomers come at once, any two dwarves with a regard
     // for each other parents (D-145).
-    // As few at once as before the colony grew to a hundred and twenty
-    // (D-426): with more, the beds fell short, and none was born.
-    let (mut world, schedule) = welcoming("-100000", "150");
+    // One at a time (D-426): with more at once, the beds fell short of
+    // the newcomers, and none was born.
+    let (mut world, schedule) = welcoming("-100000", "1000");
     let mut child = None;
     // Within four minutes: dwarves felling trees see less of each other,
     // and grow fond later (D-153); two-handed picks, set aside for other

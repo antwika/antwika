@@ -174,6 +174,10 @@ fn margin_tiles() -> u64 {
 /// whether it is the layout's own.
 type Cell = (Spot, u64, u8, bool);
 
+/// The tiles of a path paved at once (D-426). Not tuning: a stockpile's
+/// and a mark's batch, nine.
+const PATH_TILES: usize = 9;
+
 /// The kind of option that is a bedroom, among the architect's kinds
 /// (D-412). Not tuning: its place in the list of kinds.
 const BEDROOMS_KIND: u32 = 10;
@@ -1131,6 +1135,46 @@ impl Survey {
             .collect()
     }
 
+    /// A path of stone where the dwarves walk most (D-426): the busiest
+    /// tiles of bare floor, those walked on more than the floor is on
+    /// the whole, worth the finer look to those who pass over them, as a
+    /// room's floor is (D-421).
+    fn paved_paths(&self, _: Spot) -> Vec<Offer> {
+        if self.economy.finish_mood == 0 {
+            return Vec::new();
+        }
+        let walked: Vec<(Spot, u32)> = self
+            .footfall
+            .iter()
+            .map(|&(at, tile)| (at, tile.steps))
+            .filter(|&(at, steps)| steps > 0 && !self.paved.contains(&at) && self.free(at))
+            .collect();
+        let count = u64::try_from(walked.len()).unwrap_or(u64::MAX).max(1);
+        let mean = walked
+            .iter()
+            .map(|&(_, steps)| u64::from(steps))
+            .fold(0_u64, u64::saturating_add)
+            .checked_div(count)
+            .unwrap_or(0);
+        let mut busy: Vec<(Spot, u32)> = walked
+            .into_iter()
+            .filter(|&(_, steps)| u64::from(steps) > mean)
+            .collect();
+        busy.sort_by_key(|&(at, steps)| (std::cmp::Reverse(steps), at));
+        let path: Marks = busy
+            .into_iter()
+            .take(PATH_TILES)
+            .map(|(at, _)| (FLOOR_MARK, 0, at))
+            .collect();
+        (!path.is_empty())
+            .then(|| {
+                let worth = self.finish_worth(&path);
+                Self::offer(path, worth, false)
+            })
+            .into_iter()
+            .collect()
+    }
+
     /// A stockpile down where most of the colony's workshops are, if that
     /// is below every stockpile it has (D-421).
     fn pile_below(&self) -> Option<Offer> {
@@ -1720,7 +1764,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 14] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 15] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -1735,6 +1779,7 @@ impl Survey {
         Self::razed,
         Self::widened,
         Self::refloored,
+        Self::paved_paths,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -2637,6 +2682,38 @@ mod tests {
         plan.paved.clear();
         plan.economy.finish_mood = 0;
         assert!(plan.refloored((0, 0, 0)).is_empty());
+    }
+
+    #[test]
+    fn the_floor_walked_on_most_is_offered_a_path_of_stone() {
+        // D-426: of three tiles walked on, the two walked on more than the
+        // floor is on the whole are paved; paved, none; worth nothing to
+        // look at, none.
+        let mut plan = hall();
+        plan.economy.finish_mood = plan_tuned("finish_mood");
+        plan.economy.seen = plan_tuned("seen");
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = vec![
+            ((6, 5, 0), tread(100)),
+            ((7, 5, 0), tread(90)),
+            ((8, 5, 0), tread(1)),
+        ];
+        let offers = plan.paved_paths((0, 0, 0));
+        assert_eq!(offers.len(), 1);
+        let marks = &marks(&offers[0].step);
+        assert_eq!(
+            marks,
+            &vec![(FLOOR_MARK, 0, (6, 5, 0)), (FLOOR_MARK, 0, (7, 5, 0))]
+        );
+        assert_eq!(offers[0].worth, plan.finish_worth(marks));
+        plan.paved = BTreeSet::from([(6, 5, 0), (7, 5, 0)]);
+        assert!(plan.paved_paths((0, 0, 0)).is_empty());
+        plan.paved.clear();
+        plan.economy.finish_mood = 0;
+        assert!(plan.paved_paths((0, 0, 0)).is_empty());
     }
 
     #[test]
