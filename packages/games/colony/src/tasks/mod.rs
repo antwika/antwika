@@ -4587,11 +4587,19 @@ fn mind<'a>(
                 // Rock to mine in its region, a stair to rock elsewhere, on
                 // a level reached with rock it may dig (D-206), or a way to
                 // open (D-128).
+                // Rock nobody else is headed for (D-427): with a few tiles
+                // marked among many miners, all set out for them, and the
+                // most stood about in a crowd, a step now and then.
                 (
                     sensors::CAN_MINE,
                     so(!young
-                        && (may_mine(level, here)
-                            || rock_elsewhere(&|_| true).is_some()
+                        && ((may_mine(level, here)
+                            && (!planning
+                                || to_dig.iter().any(|&spot| {
+                                    spot.2 == level && !by_another(claims.get(&spot), slot)
+                                })))
+                            || rock_elsewhere(&|spot| !by_another(claims.get(&spot), slot))
+                                .is_some()
                             || (Some(slot) == opener && !planning)
                             || opens_way)),
                 ),
@@ -7009,6 +7017,10 @@ fn mind<'a>(
                                             other.order.contains(&tile)
                                                 && inner(tile)
                                                 && marked(tile, z)
+                                                && !by_another(
+                                                    claims.get(&(tile.0, tile.1, z)),
+                                                    slot,
+                                                )
                                         })
                                     })
                                     .is_some()

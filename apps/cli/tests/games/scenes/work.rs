@@ -1490,16 +1490,23 @@ fn a_miner_in_a_pocket_with_no_rock_it_may_dig_on_any_level_reached_does_not_min
             r#"(id: "dig-{x}-{y}-{z}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}}}),"#
         )
     };
+    // And a tile beside it for the opener, who would go to the one tile
+    // first, the other then finding none free (D-427).
+    let spare_rock = (21, 11);
     let scene = |rock_in_cave: bool| {
         let scene = Scene::new("work-pocket")
-            .work_dig(0, |at| !rock_in_cave || at != cave_rock)
+            .work_dig(0, |at| {
+                !rock_in_cave || (at != cave_rock && at != spare_rock)
+            })
             .work_level(1, 2, true)
             .work_dig(1, |at| at == foot)
             .work_stair(foot)
             .work_on_level("dwarf-1", 1)
             .work_add(&mark((16, 13), 2));
         let scene = if rock_in_cave {
-            scene.work_add(&mark(cave_rock, 0))
+            scene
+                .work_add(&mark(cave_rock, 0))
+                .work_add(&mark(spare_rock, 0))
         } else {
             scene
         };
@@ -1627,9 +1634,16 @@ fn a_miner_whose_pack_is_full_of_its_own_things_still_mines_first() {
     // back: in this iteration's first run Helvi, a miner, hauled on the
     // surface for half an hour, her pack full with her pick, coins, skin,
     // flute, mallet and key, while rock lay marked below.
-    let cave_rock = (20, 11);
+    // And a tile beside it for the other, the first to it (D-427).
+    let (cave_rock, spare_rock) = ((20, 11), (21, 11));
     let scene = |owned: u32, stone: bool| {
-        let mut scene = Scene::new("work-pocket").work_dig(0, |at| at != cave_rock).work_add(
+        let mut scene = Scene::new("work-pocket")
+            .work_dig(0, |at| at != cave_rock && at != spare_rock)
+            .work_add(&format!(
+                r#"(id: "dig-spare", at: ({}, {}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#,
+                spare_rock.0, spare_rock.1
+            ))
+            .work_add(
             &format!(
                 r#"(id: "dig-rock", at: ({}, {}), components: {{"Mark": {{"kind": Int(0), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#,
                 cave_rock.0, cave_rock.1
