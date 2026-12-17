@@ -6761,6 +6761,17 @@ fn mind<'a>(
                     }
                     (Some((x, y, z)), true) => {
                         errand.step = DELIVER;
+                        // A tile of the supply with nothing lying on it,
+                        // open floor, the supply's own first (D-426).
+                        let (x, y) = crate::plan::square((x, y, z), 1)
+                            .filter(|&at| {
+                                ground.get(&z).is_some_and(|on| on.grid.open((at.0, at.1)))
+                                    && !loose.iter().any(|&(other, there, _)| {
+                                        there == at && other != item
+                                    })
+                            })
+                            .min_by_key(|&(sx, sy, _)| (sx != x || sy != y, sy, sx))
+                            .map_or((x, y), |(sx, sy, _)| (sx, sy));
                         target = Destination {
                             z,
                             ..Destination::to(x, y)
