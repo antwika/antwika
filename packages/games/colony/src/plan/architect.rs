@@ -108,6 +108,10 @@ pub(crate) struct Economy {
     /// about near it (D-427).
     pub(crate) throng: u32,
     pub(crate) litter: u32,
+    /// How far apart torches are set below, and what one lifts the mood of
+    /// a dwarf who walks in its light, as a home does (D-427).
+    pub(crate) torch_apart: u32,
+    pub(crate) light_mood: u32,
 }
 
 #[cfg(test)]
@@ -287,6 +291,7 @@ impl Survey {
             DOOR_MARK => self.door_blocks,
             BED_MARK => self.bed_blocks,
             FLOOR_MARK => self.floor_blocks,
+            TORCH_MARK => self.torch_blocks,
             WELL_MARK => self.well_blocks,
             STAIR_MARK => self.economy.stair_blocks,
             SITE_MARK => self.site_blocks.get(&what).copied().unwrap_or(0),
@@ -1273,6 +1278,37 @@ impl Survey {
             .collect()
     }
 
+    /// [`Self::paved_paths`], and [`Self::torches`] (D-427): both what
+    /// finishes where the dwarves walk.
+    fn paved_paths_and_torches(&self, anchor: Spot) -> Vec<Offer> {
+        let mut offers = self.paved_paths(anchor);
+        offers.extend(self.torches());
+        offers
+    }
+
+    /// A torch where the colony walks most below the surface, out of any
+    /// torch's light, `torch_apart` from the nearest (D-427): worth what
+    /// walking in light lifts the dwarves.
+    fn torches(&self) -> Option<Offer> {
+        if self.economy.light_mood == 0 {
+            return None;
+        }
+        let apart = i32::try_from(self.economy.torch_apart).unwrap_or(i32::MAX);
+        let lit = |(x, y, z): Spot| {
+            self.torches.iter().any(|&(tx, ty, tz)| {
+                tz == z && tx.abs_diff(x).max(ty.abs_diff(y)) < apart.unsigned_abs()
+            })
+        };
+        let (at, _) = self
+            .footfall
+            .iter()
+            .filter(|&&(at, tile)| at.2 > 0 && tile.steps > 0 && self.free(at) && !lit(at))
+            .map(|&(at, tile)| (at, tile.steps))
+            .max_by_key(|&(at, steps)| (steps, std::cmp::Reverse(at)))?;
+        let worth = self.mood_worth(self.economy.light_mood, self.dwarves);
+        Some(Self::offer(vec![(TORCH_MARK, 0, at)], worth, false))
+    }
+
     /// A stockpile down where most of the colony's workshops are, if that
     /// is below every stockpile it has (D-421).
     fn pile_below(&self) -> Option<Offer> {
@@ -1887,7 +1923,7 @@ impl Survey {
         Self::razed,
         Self::widened,
         Self::refloored,
-        Self::paved_paths,
+        Self::paved_paths_and_torches,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -3215,6 +3251,40 @@ mod tests {
         plan.strewn = BTreeSet::from([(5, 5, 0), (7, 6, 0), (12, 5, 0)]);
         assert_eq!(plan.crowding((6, 5, 0)), busier + 100);
         assert!(plan.neighbours((6, 5, 0), 3) <= -(busier + 100));
+    }
+
+    #[test]
+    fn a_torch_is_set_where_the_colony_walks_most_below_out_of_any_torchs_light() {
+        // D-427: walked on level 1 at (4, 5) and (8, 5), the first the
+        // more: a torch there; a torch there already, the other, apart
+        // enough; nothing walked below, or nothing worth it, none.
+        let mut plan = hall_with_stair();
+        plan.economy.light_mood = 100;
+        plan.economy.torch_apart = 3;
+        plan.dwarves = 4;
+        for x in 3..=9 {
+            plan.rock.remove(&(x, 5, 1));
+        }
+        plan.forget();
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = vec![
+            ((4, 5, 1), tread(9)),
+            ((8, 5, 1), tread(5)),
+            ((6, 5, 0), tread(50)),
+        ];
+        let torch = |plan: &Survey| plan.torches().map(|offer| marks(&offer.step));
+        assert_eq!(torch(&plan), Some(vec![(TORCH_MARK, 0, (4, 5, 1))]));
+        plan.torches.insert((4, 5, 1));
+        assert_eq!(torch(&plan), Some(vec![(TORCH_MARK, 0, (8, 5, 1))]));
+        plan.torches.insert((7, 5, 1));
+        assert_eq!(torch(&plan), None);
+        plan.torches.clear();
+        plan.economy.light_mood = 0;
+        assert_eq!(torch(&plan), None);
+        assert_eq!(plan.blocks_of(TORCH_MARK, 0), plan.torch_blocks);
     }
 
     #[test]

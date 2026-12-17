@@ -71,6 +71,8 @@ antwika_abi::reads! {
         owner: crate::Owner,
         natures: crate::Natures,
         wound: crate::Wound,
+        torch: crate::Torch,
+        light: crate::Light,
     }
 }
 
@@ -115,6 +117,22 @@ impl CpuKernel for Feel {
             tuned(kernel, "pain")?,
             tuned::<u64>(kernel, "pain_every")?.max(1),
         );
+        // What the dark below sinks a dwarf, out of any torch's light, and
+        // how often (D-427): its own lamp lights its feet, not the way.
+        let (dark, dark_every): (i32, u64) = (
+            tuned(kernel, "dark")?,
+            tuned::<u64>(kernel, "dark_every")?.max(1),
+        );
+        let torchlight: Vec<(Spot, u32)> = reading
+            .torch
+            .slots
+            .iter()
+            .filter_map(|&torch| {
+                let tile = Tile::read(reading.tile.get(torch)?);
+                let radius = Light::read(reading.light.get(torch)?).radius;
+                Some(((tile.x, tile.y, tile.z), radius))
+            })
+            .collect();
         // How far a dwarf sees another lying spent.
         let spent_sight: u32 = tuned(kernel, "spent_sight")?;
         let felt = mind::Feelings::of(|key| kernel.setting_given(key))?;
@@ -597,6 +615,16 @@ impl CpuKernel for Feel {
                 }
             };
             // The spent, the sleeping and the dead feel only that.
+            // In the dark below, by no torch (D-427).
+            let in_dark = walkers.get(slot).map(Walker::read).is_some_and(|walker| {
+                walker.z > 0
+                    && !torchlight.iter().any(|&((x, y, z), radius)| {
+                        z == walker.z && x.abs_diff(walker.x).max(y.abs_diff(walker.y)) <= radius
+                    })
+            });
+            if in_dark && !rest.asleep && tick.is_multiple_of(dark_every) {
+                feeling = feeling.saturating_add(dark);
+            }
             // A wound that hurts, open (D-427).
             let hurting = reading
                 .wound

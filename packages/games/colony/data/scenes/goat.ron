@@ -1809,6 +1809,7 @@
         (id: "blueprint-door", components: {"Blueprint": {"mark": Int(5), "blocks": Int(2), "water": Int(0), "seep": Int(0)}}),
         (id: "blueprint-wall", components: {"Blueprint": {"mark": Int(6), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
         (id: "blueprint-floor", components: {"Blueprint": {"mark": Int(10), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
+        (id: "blueprint-torch", components: {"Blueprint": {"mark": Int(12), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
         (id: "kind-leather-belt", components: {"Kind": {"number": Int(19), "weight": Int(300), "stacks": Bool(false), "hands": Int(1)}, "Worth": {"coins": Int(2)}}),
         (id: "anatomy-dwarf-chest", components: {"Anatomy": {"index": Int(1), "on": Int(0), "what": Int(0), "limb": Int(2), "brawn": Int(4000), "organ": Int(0), "kind": Int(0), "room": Int(0), "how": Int(0), "water": Int(0), "thing": Int(0), "by": Int(0)}}),
         (id: "anatomy-dwarf-face", components: {"Anatomy": {"index": Int(2), "on": Int(0), "what": Int(2), "limb": Int(4294967295), "brawn": Int(0), "organ": Int(0), "kind": Int(0), "room": Int(0), "how": Int(0), "water": Int(0), "thing": Int(0), "by": Int(0)}}),

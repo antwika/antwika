@@ -450,11 +450,15 @@
         // workshop's site, a stockpile, a well's place, a door's place, a
         // wall's place, a supply (D-270), a stair's place (D-276): each kind
         // its own, in the order of the code's numbers.
-        (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well", "mark-door", "mark-wall", "mark-supply", "mark-stair", "mark-apart"]),
+        // A floor's place and a thing to take apart as a workshop to take
+        // apart; a torch's place as a door's (D-427).
+        (component: "Mark", field: "kind", values: ["mark-dig", "mark-bed", "mark-site", "mark-pile", "mark-well", "mark-door", "mark-wall", "mark-supply", "mark-stair", "mark-apart", "mark-apart", "mark-apart", "mark-door"]),
         (component: "Bed", field: "", on: "bed"),
         // A pool by the pools round it, so that its banks show only at
         // its edges (D-241).
         (component: "Pool", field: "", on: "water", autotile: true),
+        // A torch set below, lit (D-427).
+        (component: "Torch", field: "", on: "torch"),
         // Blood lying on the floor from a bleeding wound (D-427).
         (component: "Blood", field: "", on: "blood"),
         // Water lying on the floor (D-216).
@@ -578,6 +582,9 @@
         // A dwarf's hands, and the places in what it wears, drawn as boxes
         // beside its sheet, each thing in its place as it looks (D-427).
         inventory: Some((hand: "Hand", capacity: ("Container", "capacity"))),
+        // Below the surface it is dark but by a torch or a dwarf's lamp
+        // (D-427).
+        lighting: Some((component: "Light", radius: "radius", below: 0, dark: 230)),
         // What the ground under the pointer is, where nothing else is: rock,
         // ore or floor, and of what stone (D-424); under fog, unknown.
         ground: Some((
@@ -628,7 +635,7 @@
             (component: "Puddle", name: "puddle"),
             (component: "Stair", name: "stair"),
             (component: "Tree", field: "stage", values: ["sapling", "young tree", "tree"]),
-            (component: "Mark", field: "kind", values: ["rock to dig", "a bed's place", "a workshop's site", "a stockpile", "a well's place", "a door's place", "a wall's place", "a supply for the miners below", "a stair's place", "a workshop to take apart"]),
+            (component: "Mark", field: "kind", values: ["rock to dig", "a bed's place", "a workshop's site", "a stockpile", "a well's place", "a door's place", "a wall's place", "a supply for the miners below", "a stair's place", "a workshop to take apart", "a floor's place", "something to take apart", "a torch's place"]),
             // A workshop by its number (D-146).
             (component: "Workshop", name: "workshop", field: "number", values: ["forge", "anvil", "mason-bench", "hearth", "still", "jeweller-bench", "drafting-table", "smelter", "kiln", "potters-wheel", "glass-furnace", "sculptors-block", "carpenters-bench", "spinning-wheel", "loom", "dye-vat", "tailors-table", "kitchen", "brewery", "millstone", "apothecary", "toolmakers-bench", "goldsmiths-bench", "tannery", "paper-press", "scriptorium", "mint", "felling"]),
             (component: "Stack", field: "kind", values: [
@@ -773,7 +780,7 @@
                     (field: "act", when: [("Mind", "task", [0])], values: ["rock", "out a floor", "through a roof", "a stair"], then: " "),
                     (field: "make", when: [("Mind", "task", [6])], via: Some(("Recipe", "number", "makes")), named: "Stack", then: " "),
                     (component: "Errand", field: "item", when: [("Mind", "task", [12, 29]), ("Errand", "step", [1, 2, 3])], then: " "),
-                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", values: ["rock", "a bed", "a", "a stockpile", "a well", "a door", "a wall", "a supply", "a stair", "a", "a floor", "something to take apart"], then: " "),
+                    (component: "Mark", through: Some(("Mind", "aid")), field: "kind", values: ["rock", "a bed", "a", "a stockpile", "a well", "a door", "a wall", "a supply", "a stair", "a", "a floor", "something to take apart", "a torch"], then: " "),
                     (component: "Mark", through: Some(("Mind", "aid")), field: "what", when: [("Mark", "kind", [2, 9])], named: "Workshop", then: " "),
                     (component: "Mark", through: Some(("Mind", "aid")), field: "kind", when: [("Mark", "kind", [9])], values: ["(taking it apart)"], then: " "),
                     // Whom, for what is done with another dwarf (D-424):

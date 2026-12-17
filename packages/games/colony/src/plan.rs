@@ -75,6 +75,7 @@ antwika_abi::reads! {
         colony: crate::Colony,
         grow: crate::Grow,
         sprouts: crate::Sprouts,
+        torch: crate::Torch,
     }
 }
 
@@ -439,6 +440,8 @@ pub(crate) struct Survey {
     pub(crate) pile_levels: BTreeSet<i32>,
     /// The floor laid, slabs of stone (D-333, D-421).
     pub(crate) paved: BTreeSet<Spot>,
+    /// The torches set, and those marked (D-427).
+    pub(crate) torches: BTreeSet<Spot>,
     /// Where anything lies loose (D-426): no tile of a stockpile is
     /// marked there, lest moss grown on it fill the stockpile at once.
     pub(crate) strewn: BTreeSet<Spot>,
@@ -517,6 +520,8 @@ pub(crate) struct Survey {
     /// The stone blocks a bed and a floor take, as their blueprints say.
     pub(crate) bed_blocks: u32,
     pub(crate) floor_blocks: u32,
+    /// The stone blocks a torch takes (D-427).
+    pub(crate) torch_blocks: u32,
     /// The rooms nobody owns, rents or walks in, each what taking it
     /// apart marks (D-335).
     pub(crate) idle_rooms: Vec<Vec<(u32, u32, Spot)>>,
@@ -2181,6 +2186,8 @@ impl CpuKernel for Planner {
             zone_apart: tuned(kernel, "zone_apart")?,
             home_depth: tuned(kernel, "home_depth")?,
             throng: tuned(kernel, "throng_bay")?,
+            torch_apart: tuned(kernel, "torch_apart")?,
+            light_mood: tuned(kernel, "light_mood")?,
             litter: tuned(kernel, "litter_bay")?,
             zone: tuned(kernel, "zone_bay")?,
             loud_apart: tuned(kernel, "loud_apart")?,
@@ -2349,6 +2356,13 @@ impl CpuKernel for Planner {
                 .iter()
                 .filter_map(|&slot| place_of(slot))
                 .collect();
+            // The torches set (D-427).
+            let torches: BTreeSet<Spot> = reading
+                .torch
+                .slots
+                .iter()
+                .filter_map(|&slot| place_of(slot))
+                .collect();
             // Clean water: the wells' (D-322). Nature's pools are poor
             // drink, so that with no well, or the wells low, one is built.
             let (held, could) = reading
@@ -2392,6 +2406,7 @@ impl CpuKernel for Planner {
                 DOOR_MARK => doors.contains(&at),
                 WALL_MARK => walls.contains(&at),
                 FLOOR_MARK => paved.contains(&at),
+                TORCH_MARK => torches.contains(&at),
                 // Done once what it was built at is gone (D-335).
                 RAZE_MARK => match mark.what {
                     WALL_MARK => !walls.contains(&at),
@@ -2997,6 +3012,7 @@ impl CpuKernel for Planner {
                 seed,
                 dwarves: u32::try_from(living.len()).unwrap_or(u32::MAX),
                 bed_blocks: takes(BED_MARK),
+                torch_blocks: takes(TORCH_MARK),
                 floor_blocks: takes(FLOOR_MARK),
                 supplies: supply_at,
                 busy,
@@ -3098,6 +3114,15 @@ impl CpuKernel for Planner {
                     && !piles_full(&loose, &pile_at, homeless, |kind| catalogue.stacks(kind)),
                 pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
                 paved: paved.clone(),
+                torches: torches
+                    .iter()
+                    .copied()
+                    .chain(
+                        kept.iter()
+                            .filter(|(_, mark, _)| mark.kind == TORCH_MARK)
+                            .map(|(_, _, at)| *at),
+                    )
+                    .collect(),
                 strewn: reading
                     .stack
                     .slots
@@ -3357,6 +3382,7 @@ pub(super) mod tests {
             pile_levels: BTreeSet::new(),
             paved: BTreeSet::new(),
             strewn: BTreeSet::new(),
+            torches: BTreeSet::new(),
             parched: false,
             well_blocks: 4,
             wall_blocks: 1,
@@ -3389,6 +3415,7 @@ pub(super) mod tests {
             dwarves: 1,
             bed_blocks: 2,
             floor_blocks: 1,
+            torch_blocks: 1,
             idle_rooms: Vec::new(),
         }
     }

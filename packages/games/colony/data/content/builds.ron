@@ -12,5 +12,7 @@
         (name: "wall", mark: "wall", blocks: 1),
         // A floor laid of a stone block, on floor or rock dug (D-333).
         (name: "floor", mark: "floor", blocks: 1),
+        // A torch where the colony walks below, to light the way (D-427).
+        (name: "torch", mark: "torch", blocks: 1),
     ],
 )

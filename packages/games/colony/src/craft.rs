@@ -108,6 +108,7 @@ antwika_abi::reads! {
         pool: crate::Pool,
         stored: crate::Stored,
         load: crate::Load,
+        torch: crate::Torch,
     }
 }
 
@@ -133,6 +134,8 @@ antwika_abi::writes! {
         note: crate::Note,
         pool: crate::Pool,
         offer: crate::Offer,
+        torch: crate::Torch,
+        light: crate::Light,
         water: crate::Water,
         seep: crate::Seep,
         fill: crate::Fill,
@@ -465,6 +468,8 @@ impl CpuKernel for Craft {
             crate::tuning::tuned(kernel, "build_work")?,
         );
         let water_worth: u32 = crate::tuning::tuned(kernel, "water_worth")?;
+        // How far a torch built lights (D-427).
+        let torch_light: u32 = crate::tuning::tuned(kernel, "torch_light")?;
         // How near a site its parts lie for its builder (D-320, D-414).
         let site_reach: u32 = crate::tuning::tuned(kernel, "site_reach")?;
         // How many things a workshop's store holds of what is worked
@@ -1033,6 +1038,7 @@ impl CpuKernel for Craft {
                     WALL_MARK => reading.wall.slots.iter().any(at_site),
                     DOOR_MARK => reading.door.slots.iter().any(at_site),
                     BED_MARK => reading.bed.slots.iter().any(at_site),
+                    TORCH_MARK => reading.torch.slots.iter().any(at_site),
                     _ => false,
                 };
                 // Where nothing else stands, nor anything but its own mark
@@ -1173,6 +1179,18 @@ impl CpuKernel for Craft {
                             ),
                             (CraftWrites::attached, Attached::default().to_words()),
                         ]
+                    } else if mark.kind == TORCH_MARK {
+                        // A torch, lit, lighting what is about it (D-427).
+                        vec![
+                            (CraftWrites::torch, Torch::default().to_words()),
+                            (
+                                CraftWrites::light,
+                                Light {
+                                    radius: torch_light,
+                                }
+                                .to_words(),
+                            ),
+                        ]
                     } else if mark.kind == DOOR_MARK {
                         // Of stone, lying where it was built, to walk
                         // through (D-168).
@@ -1217,6 +1235,7 @@ impl CpuKernel for Craft {
                         && mark.kind != DOOR_MARK
                         && mark.kind != WALL_MARK
                         && mark.kind != FLOOR_MARK
+                        && mark.kind != TORCH_MARK
                     {
                         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                         let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);

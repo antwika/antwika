@@ -1827,6 +1827,7 @@
         (id: "blueprint-door", components: {"Blueprint": {"mark": Int(5), "blocks": Int(2), "water": Int(0), "seep": Int(0)}}),
         (id: "blueprint-wall", components: {"Blueprint": {"mark": Int(6), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
         (id: "blueprint-floor", components: {"Blueprint": {"mark": Int(10), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
+        (id: "blueprint-torch", components: {"Blueprint": {"mark": Int(12), "blocks": Int(1), "water": Int(0), "seep": Int(0)}}),
         (id: "kind-leather-belt", components: {"Kind": {"number": Int(19), "weight": Int(300), "stacks": Bool(false), "hands": Int(1)}, "Worth": {"coins": Int(2)}}),
         (id: "kind-limestone", components: {"Kind": {"number": Int(20), "weight": Int(2100), "stacks": Bool(true), "hands": Int(1)}, "Worth": {"coins": Int(1)}}),
         (id: "kind-sandstone", components: {"Kind": {"number": Int(21), "weight": Int(1900), "stacks": Bool(true), "hands": Int(1)}, "Worth": {"coins": Int(1)}}),

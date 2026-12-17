@@ -84,6 +84,9 @@
             // An open wound, a cut or worse not tended, what it sinks a
             // dwarf every `pain_every` ticks (D-427).
             "pain": -1, "pain_every": 4,
+            // Below the surface, out of any torch's light, what the dark
+            // sinks a dwarf every `dark_every` ticks (D-427).
+            "dark": -1, "dark_every": 10,
             // A glum dwarf now and then argues with one beside it it
             // dislikes: what it sinks it, and cools each to the other; a
             // miserable one caring less than `callous` strikes the one it
@@ -249,6 +252,10 @@
             // whole, and so much for each thing lying about within two
             // tiles of its middle (D-427).
             "throng_bay": 300, "litter_bay": 50,
+            // What walking in a torch's light below lifts a dwarf's mood, on
+            // the average over the horizon, for the plan to weigh a torch
+            // (D-427).
+            "light_mood": 100,
         }),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved

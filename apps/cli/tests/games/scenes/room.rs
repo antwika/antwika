@@ -68,6 +68,20 @@ fn walls_built_round_open_floor_make_a_room_as_rock_does() {
 }
 
 #[test]
+fn a_mason_sets_a_torch_where_the_plan_marks_one() {
+    // D-427: as a wall, of a block, a torch lit where it is marked.
+    let mark = r#"(id: "torch-mark", at: (19, 15), components: {"Mark": {"kind": Int(12), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(mark);
+    let (world, built) = scene.play_until(2000, |world| !values(world, "Torch").is_empty());
+    assert!(built);
+    let torch = values(&world, "Torch")[0].0;
+    assert_eq!(value(&world, "Tile", torch).unwrap()[..2], [19, 15]);
+    assert!(value(&world, "Light", torch).unwrap()[0] > 0, "lit");
+}
+
+#[test]
 fn a_mason_builds_a_wall_where_the_plan_marks_one() {
     // An architect and a mason in a hall, blocks in the mason's store,
     // a wall marked on open floor, below the workshops' bays: in one,
