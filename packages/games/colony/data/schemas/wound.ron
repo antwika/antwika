@@ -4,4 +4,7 @@
 // `tended` it. A bruise and a cut heal of themselves; a deep cut and a
 // broken bone only once tended, the faster abed. A cut or a deep cut not
 // tended bleeds on the floor the body walks over.
-(name: "Wound", version: 1, fields: [(name: "kind", kind: U32), (name: "left", kind: U32), (name: "tended", kind: Bool)])
+// A diagnostician `known`s it first, and the suturer or bone setter then
+// tends it; `dressed`, with a bandage or a splint from a hospital bed's
+// stock, it heals the faster (D-428).
+(name: "Wound", version: 2, fields: [(name: "kind", kind: U32), (name: "left", kind: U32), (name: "tended", kind: Bool), (name: "known", kind: Bool), (name: "dressed", kind: Bool)])

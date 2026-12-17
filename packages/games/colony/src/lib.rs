@@ -247,6 +247,8 @@ const PAY: u32 = words::tasks::PAY;
 const KEEP_WELL: u32 = words::tasks::KEEP;
 /// A wound tended (D-427).
 const HEAL: u32 = words::tasks::HEAL;
+/// A wound looked at (D-428).
+const DIAGNOSE: u32 = words::tasks::DIAGNOSE;
 /// A lamp refilled at a torch (D-428).
 const REFILL: u32 = words::tasks::REFILL;
 const STORE: u32 = words::tasks::STORE;

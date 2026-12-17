@@ -3160,28 +3160,40 @@ fn mind<'a>(
             .map(|dwarf| dwarf.aid.slot)
             .collect();
         // The living with a wound that wants tending, and where (D-427):
-        // a deep cut or a broken bone not tended.
-        let wounded: Vec<(u32, (i32, i32))> = reading
+        // a deep cut or a broken bone not tended; whether it has been
+        // looked at, and the role that treats it (D-428), of its worst.
+        let mut worst: BTreeMap<u32, Wound> = BTreeMap::new();
+        for (&part, words) in reading
             .wound
             .slots
             .iter()
             .zip(reading.wound.values.chunks(Wound::WORDS))
-            .filter(|&(_, words)| {
-                let wound = Wound::read(words);
-                crate::injury::needs_tending(wound.kind) && !wound.tended
-            })
-            .filter_map(|(&part, _)| links.body(part))
-            .collect::<BTreeSet<u32>>()
+        {
+            let wound = Wound::read(words);
+            if crate::injury::needs_tending(wound.kind)
+                && !wound.tended
+                && let Some(body) = links.body(part)
+            {
+                let had = worst.entry(body).or_insert(wound);
+                if wound.kind > had.kind {
+                    *had = wound;
+                }
+            }
+        }
+        let wounded: Vec<(u32, (i32, i32), bool, u32)> = worst
             .into_iter()
-            .filter(|&body| living(body))
-            .filter_map(where_lies)
+            .filter(|&(body, _)| living(body))
+            .filter_map(|(body, wound)| {
+                let (_, at) = where_lies(body)?;
+                Some((body, at, wound.known, crate::injury::treated_by(wound.kind)))
+            })
             .collect();
-        // Those a healer goes to.
+        // Those a healer or a diagnostician goes to.
         let healed: Vec<u32> = dwarves
             .values
             .chunks(Mind::WORDS)
             .map(Mind::read)
-            .filter(|dwarf| dwarf.task == HEAL)
+            .filter(|dwarf| dwarf.task == HEAL || dwarf.task == DIAGNOSE)
             .map(|dwarf| dwarf.aid.slot)
             .collect();
         // What each dwarf asks of its body: to drink from, to lie down.
@@ -4979,7 +4991,8 @@ fn mind<'a>(
             }));
             // A wound another has that wants tending, where it is, the
             // healer's (D-427).
-            weighed.extend(wounded.iter().map(|&(other, at)| {
+            weighed.extend(wounded.iter().map(|&(other, at, known, treater)| {
+                let held = role_of(slot);
                 let senses = [
                     (place_sensors::SAME_LEVEL, so(level_of(other) == level)),
                     (place_sensors::NOT_ME, so(other != slot)),
@@ -4987,9 +5000,13 @@ fn mind<'a>(
                         place_sensors::FREE,
                         so(dwarf.aid.slot == other || !healed.contains(&other)),
                     ),
+                    // Looked at, and whether this dwarf treats it or looks
+                    // at it (D-428).
+                    (place_sensors::KNOWN, so(known)),
+                    (place_sensors::TREATS, so(trades::holds(held, treater))),
                     (
-                        place_sensors::SUITS,
-                        so(trades::holds(role_of(slot), roles::HEALER)),
+                        place_sensors::DIAGNOSES,
+                        so(trades::holds(held, roles::DIAGNOSTICIAN)),
                     ),
                 ];
                 place(places::WOUNDED, at, false, other, &senses)
@@ -6476,7 +6493,11 @@ fn mind<'a>(
                     };
                 }
                 (dwarf.paid, dwarf.price) = (0, chosen.price);
-                if chosen.task == FEED || chosen.task == HEAL || chosen.task == REFILL {
+                if chosen.task == FEED
+                    || chosen.task == HEAL
+                    || chosen.task == DIAGNOSE
+                    || chosen.task == REFILL
+                {
                     dwarf.aid = thing(chosen.aid);
                 }
                 if chosen.task == CHAT
@@ -6718,11 +6739,11 @@ fn mind<'a>(
                 .copied();
             // Tending a wound: to the patient, while it still wants it
             // (D-427).
-            if dwarf.task == HEAL {
+            if dwarf.task == HEAL || dwarf.task == DIAGNOSE {
                 match wounded
                     .iter()
-                    .find(|&&(other, _)| thing(other) == dwarf.aid)
-                    .map(|&(_, at)| at)
+                    .find(|&&(other, ..)| thing(other) == dwarf.aid)
+                    .map(|&(_, at, ..)| at)
                 {
                     Some(at) => target = on_level(at),
                     None => stop(&mut dwarf, &mut target, MINE),
@@ -7937,10 +7958,26 @@ fn mind<'a>(
                 calling.work = u32::try_from(due).unwrap_or(u32::MAX);
                 calling.shops = u32::try_from(well_list.len()).unwrap_or(u32::MAX);
             }
-            // A healer for each wound that wants tending (D-427).
-            if calling.role == roles::HEALER {
-                calling.work = u32::try_from(wounded.len()).unwrap_or(u32::MAX);
-                calling.shops = calling.work;
+            // A diagnostician for each wound not looked at, and a suturer
+            // or a bone setter for each looked at that it treats (D-428).
+            let waiting = |want: &dyn Fn(bool, u32) -> bool| {
+                u32::try_from(
+                    wounded
+                        .iter()
+                        .filter(|&&(_, _, known, treater)| want(known, treater))
+                        .count(),
+                )
+                .unwrap_or(u32::MAX)
+            };
+            let healing = match calling.role {
+                roles::DIAGNOSTICIAN => Some(waiting(&|known, _| !known)),
+                roles::SUTURER | roles::BONESETTER => {
+                    Some(waiting(&|known, treater| known && treater == calling.role))
+                }
+                _ => None,
+            };
+            if let Some(work) = healing {
+                (calling.work, calling.shops) = (work, work);
             }
             for &took in finished.get(&calling.role).into_iter().flatten() {
                 calling.time = trades::learned(calling.time, calling.jobs, took, learn_memory);

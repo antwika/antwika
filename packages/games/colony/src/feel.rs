@@ -631,7 +631,8 @@ impl CpuKernel for Feel {
                 BUILD => Some(roles::MASON),
                 DRAFT => Some(roles::ARCHITECT),
                 CHOP => Some(roles::WOODCUTTER),
-                HEAL => Some(roles::HEALER),
+                HEAL => Some(roles::SUTURER),
+                DIAGNOSE => Some(roles::DIAGNOSTICIAN),
                 KEEP_WELL => Some(roles::KEEPER),
                 CRAFT => reading
                     .crafting

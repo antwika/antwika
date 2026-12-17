@@ -123,6 +123,10 @@
         // Whether water is clean (D-322): 1 a well's, or a cask's; 0 a
         // pool as nature has it.
         "clean",
+        // Of a wounded dwarf (D-428): whether its wound has been looked
+        // at; whether the dwarf weighing it holds the role that treats it,
+        // and the diagnostician's.
+        "known", "treats", "diagnoses",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -230,8 +234,12 @@
         "woodcutter",
         // Keeps the colony's wells: puts on each the price a draught of its water fetches now, and carries the coins paid into its box to the coffer.
         "keeper",
-        // Tends the wounds that will not heal of themselves, deep cuts and broken bones, wherever the wounded is; they heal faster abed.
-        "healer",
+        // Sews up deep cuts, once a diagnostician has looked at them, wherever the wounded is; with a bandage from a hospital bed's stock, the cut heals the faster.
+        "suturer",
+        // Sets broken bones, once a diagnostician has looked at them; with a splint from a hospital bed's stock, the bone heals the faster.
+        "bonesetter",
+        // Looks at a wound that will not heal of itself and says what it wants, a suturer or a bone setter.
+        "diagnostician",
     ],
     // What a habit drives: the hand that works, any as able as another
     // (D-174), the mouth, the waterskin, or the whole body; the mop it
