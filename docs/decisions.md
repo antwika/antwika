@@ -9973,7 +9973,17 @@ simulated.
   east, west or north it showed its task's own tile, asleep while walking
   to bed. A mood's sheet tells `shown`, which follows the level only
   once it is `mood_steady` (60) from it, so a mood on the line between
-  glad and content is not told as each by turns.
+  glad and content is not told as each by turns. Asleep on the surface,
+  a dwarf is sunk `open_sky` every `open_sky_every` ticks. Once the
+  colony lives below, its workshops are built again and laid out by the
+  drafting table, and a table left above is taken apart as a must. Two
+  fell trees at a time (`fell_at_once`), the first by slot; a crop lying
+  wild on the surface goes only to a workshop that takes it, never to
+  the stockpile, where it had grown without end. A supply is its tile and
+  the eight round it, each thing set down on a bare one. The architect
+  holds no other role: every mark waits on its drafting. Rock is marked
+  while less than one tile a dwarf is (`dig_low` at least), the dig a
+  must-have while less than half that is.
 - **Why:** The owner, watching a long run, saw dwarves asleep on their
   way to bed, flickering between glad and content, stuck at a full
   wall, at a pool while full and in bed while rested; asked for paths
@@ -9982,7 +9992,7 @@ simulated.
   to a hundred dwarves and more, and the stair's surroundings left as
   they were.
 - **Not yet:** houses of wood and stone on the surface, roofs, a dining
-  hall and a hospital; dwarves disliking the open sky.
+  hall and a hospital; a supply drawn as its nine tiles.
 
 ## Open questions
 
