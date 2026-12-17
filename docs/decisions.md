@@ -10034,6 +10034,43 @@ simulated.
   and the healer's trades apart (suturer, bone setter, diagnostician);
   a broken bone that limps.
 
+### D-428 Round seven: the hospital and its trades, fuel, tastes and practice
+
+- **Date:** 2026-12-17
+- **Decision:** A broken foot is Lame (a common component the walk
+  reads) till its bone heals: the dwarf limps on the other, at half
+  pace. A torch built takes its tile in space. The healer is three
+  trades: a diagnostician looks at a wound that will not heal of itself
+  (`known`), then a suturer sews a deep cut or a bone setter sets a broken
+  bone; each is called for by the wounds waiting for it. The badly
+  wounded lie in a hospital bed (a new mark, a bed with a Hospital, built
+  of two blocks; the architect wants one while the badly wounded outnumber
+  them, a must-have), drawn with a red cross; a hospital bed holds four
+  stacks of stock, bandages (from cloth at the tailor's table) and splints
+  (from planks at the carpenter's bench), which the haulers bring; a
+  wound tended by a hospital bed is dressed with its kind's supply, a
+  stack used up, and heals a step faster, as abed does. A light burns a
+  tick of `fuel` a tick and gives none without: a torch holds
+  `torch_fuel` (9,000), and when burnt down by `fuel_given` (4,500) eats
+  a log or a lump of charcoal the haulers carry into it (room for two); a
+  dwarf's lamp holds `lamp_fuel` (6,000), and below a quarter it is
+  refilled at a lit torch from the torch's fuel. Each dwarf likes two
+  kinds of work and dislikes one besides its knack and fumble (Nature
+  `likes`, `dislikes`, a bit a role): at work it likes it is gladder, at
+  work it dislikes sourer (`work_taste`), and it takes up roles it likes
+  or is practised at (`practised_at`, 20 jobs) first and those it
+  dislikes last; the manager assigns roles by the colony's needs, as
+  before, three at most a dwarf. Each job finished counts in its Skill at
+  that role (`practice` system), quickening it by `skill_step` (1)
+  hundredth a job, `skill_most` (60) at most; scenes have no Skill, so
+  their timings stand.
+- **Why:** The owner asked for what D-427 left undone, for lamps and
+  torches that run out and are refilled, and for dwarves who like and
+  dislike kinds of work, grow skilled with practice, and hold a few roles
+  the manager assigns by need.
+- **Not yet:** a supply used a whole stack at a time; production of
+  bandages and splints only as the workshops' demand has them made.
+
 ## Open questions
 
 - **The license** (D-33).
