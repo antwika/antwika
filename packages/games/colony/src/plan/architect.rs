@@ -1778,12 +1778,11 @@ impl Survey {
                 } else {
                     self.explore_worth(&dug)
                 };
-                // A must-have while less than half what the crowd would dig
-                // is marked (D-426): weighed with the rest, one step a
-                // sweep, a hundred dwarves stood waiting for rock.
-                let starved = self.to_dig.saturating_mul(2) < self.dig_low()
-                    && self.dig_low() > self.economy.dig_low;
-                Self::offer(dug, worth, starved)
+                // Weighed with the rest (D-427): a must-have while the crowd
+                // was short of rock, it was marked every sweep, and nothing
+                // else was built; the architect drafts faster for a crowd
+                // instead.
+                Self::offer(dug, worth, false)
             })
             .into_iter()
             .collect()
@@ -2204,6 +2203,18 @@ mod tests {
 
     fn count(marks: &[(u32, u32, Spot)], kind: u32) -> usize {
         marks.iter().filter(|&&(of, _, _)| of == kind).count()
+    }
+
+    /// [`hall`], with a stair down from (3, 5) to a level of rock below.
+    fn hall_with_stair() -> Survey {
+        let mut plan = hall();
+        plan.stairs.insert((3, 5, 0));
+        plan.rock.extend(
+            (0..15)
+                .flat_map(|y| (0..15).map(move |x| (x, y, 1)))
+                .filter(|&(x, y, _)| (x, y) != (3, 5)),
+        );
+        plan
     }
 
     #[test]
@@ -3285,33 +3296,6 @@ mod tests {
         plan.economy.light_mood = 0;
         assert_eq!(torch(&plan), None);
         assert_eq!(plan.blocks_of(TORCH_MARK, 0), plan.torch_blocks);
-    }
-
-    #[test]
-    fn a_crowd_starved_of_rock_has_it_marked_first() {
-        // D-426: sixty dwarves, nothing marked to dig: the dig a must-have;
-        // four, weighed with the rest.
-        let mut plan = hall();
-        plan.ore.insert((7, 2, 0));
-        plan.to_dig = 0;
-        plan.dwarves = 60;
-        let dug = plan.ore_dug((0, 0, 0));
-        assert_eq!(dug.len(), 1);
-        assert!(dug[0].must);
-        plan.dwarves = 4;
-        assert!(!plan.ore_dug((0, 0, 0))[0].must);
-    }
-
-    /// [`hall`], with a stair down from (3, 5) to a level of rock below.
-    fn hall_with_stair() -> Survey {
-        let mut plan = hall();
-        plan.stairs.insert((3, 5, 0));
-        plan.rock.extend(
-            (0..15)
-                .flat_map(|y| (0..15).map(move |x| (x, y, 1)))
-                .filter(|&(x, y, _)| (x, y) != (3, 5)),
-        );
-        plan
     }
 
     #[test]
