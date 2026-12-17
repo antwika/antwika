@@ -860,7 +860,9 @@ impl Scene {
         } else {
             None
         };
-        way.unwrap_or(tile)
+        // A way it has no tile for is drawn walking south, while it is on
+        // its way: never its task's own tile before it is there (D-426).
+        way.or(south.filter(|_| !arrived)).unwrap_or(tile)
     }
 
     /// `tile` as `slot` looks, by `rule`'s variety, if it has one and a
@@ -2958,6 +2960,12 @@ mod tests {
         step(&mut world, 1, 1);
         scene.update(&world);
         assert_eq!(crate::index(scene.keys()[4]), named("nand-on"));
+        // Walking east, a way it has no tile for, on its way again: walking
+        // still, never its own tile before it is there (D-426).
+        world.sets_mut()[pos as usize].values_mut()[0] = 2;
+        step(&mut world, 1, 0);
+        scene.update(&world);
+        assert_eq!(scene.sprites()[0][0].tile, named("wire-on"));
         // A pose naming a field the component lacks is an error.
         let mut stray = appearance.clone();
         stray.tiles[0].facing = Some(crate::appearance::Facing {
