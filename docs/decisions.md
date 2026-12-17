@@ -9994,6 +9994,46 @@ simulated.
 - **Not yet:** houses of wood and stone on the surface, roofs, a dining
   hall and a hospital; a supply drawn as its nine tiles.
 
+### D-427 Round six: clicks on movers, an inventory of boxes, wounds and healers, the crowd, the dark
+
+- **Date:** 2026-12-17
+- **Decision:** A pack's fill is its places taken of its places, not its
+  grams against them (it read 3,333%). A click hits what moves where it
+  is drawn between ticks, through the camera as shown. A miner sets out
+  only for rock nobody else is headed for, on its level or by a stair:
+  before, a crowd went for the one tile marked and stood about. The
+  architect drafts one tick's work more for each `draft_crowd` (25)
+  dwarves, and weighs a bay where the dwarves throng (`throng_bay` a
+  time busier than the level's floor) or things lie about (`litter_bay`
+  each, within two tiles) against it. F3 graphs ticks and frames a
+  second, a tick's milliseconds and the busiest systems', from timings
+  the engine now gives across its API (ABI version 9). A dwarf's sheet
+  has beside it its hands and what it wears drawn as boxes, a place for
+  each its capacity says, each thing drawn as its tile in the world,
+  counted; the overlay draws tiles of the atlas for it. With `crowd`
+  set (4 in the colony) walkers take up room: a step onto a tile an awake
+  walker stands on goes round it by a free tile that gains ground, or
+  waits, squeezing past on every fourth tick by its turn. Harm leaves a
+  Wound on the part: a bruise, a cut (8), a deep cut (15) or a broken
+  bone (25); a bruise and a cut heal of themselves, a deep cut and a
+  broken bone once a healer, a new role, tends them where the wounded
+  is, twice as fast abed; a cut or deep cut not tended bleeds Blood on
+  the floor every 90 ticks; an open cut or worse lowers the mood. Below
+  the surface it is dark but within reach of a Light: each dwarf carries
+  a lamp (2), and the plan sets torches (5) built of a block where the
+  colony walks most out of any torch's light, `torch_apart` (6) from the
+  next; a dwarf below out of torchlight is uneasy, and the dark is drawn
+  over each tile the less the nearer a light.
+- **Why:** The owner, watching: moving dwarves hard to click; asked for
+  an inventory to look at, not a list; a fill of 3333%; wounds that
+  heal fast or slowly, bleeding, a hospital and healers; dwarves that
+  bump into each other; lamps and torches and a fear of the dark;
+  miners in a crowd; a graph of the engine's load; crowding weighed by
+  the architect; and an architect that keeps up with a hundred dwarves.
+- **Not yet:** a hospital room with hospital beds and stocked supplies,
+  and the healer's trades apart (suturer, bone setter, diagnostician);
+  a broken bone that limps.
+
 ## Open questions
 
 - **The license** (D-33).
