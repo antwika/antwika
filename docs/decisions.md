@@ -10165,6 +10165,21 @@ simulated.
 - **Why:** The owner saw lines of blood everywhere, single tiles that did
   not join, and asked that blood pool, be cleaned up and be disliked.
 
+### D-434 A walker leaves its region from where it stands
+
+- **Date:** 2026-12-17
+- **Decision:** The atlas's search over regions weighs the way out of
+  the walker's own region from the walker's tile, not from the region's
+  tile; out of every other region, from its tile, as before.
+- **Why:** The owner saw dwarves early in a run walk all the way round
+  the rock east of the hall when they could go straight. The hall's
+  region's tile was its east gate, the nearest to the chunk's middle:
+  from there the way out north and west looked long and the way east
+  free, and the architect went out east to the edge of the map and
+  back. Weighing every region from where the way came in instead set
+  walkers in a maze turning back and forth between two ways as they
+  stepped; the walker's own region alone does not.
+
 ## Open questions
 
 - **The license** (D-33).

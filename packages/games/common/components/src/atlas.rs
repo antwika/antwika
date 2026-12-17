@@ -342,15 +342,21 @@ impl Atlas {
         Some((*reps.get(index)?, exits.get(index)?.as_slice()))
     }
 
-    /// The way over the regions of `tier` from `start` to `goal`,
-    /// through regions within those of `within`, a tier up, if any are
-    /// named: A*, each way out costing what it takes to walk from the
-    /// region's tile to it, across, and on to the next region's tile.
+    /// The way over the regions of `tier` from `start`, which the
+    /// walker on `from` is in, to `goal`, through regions within those of
+    /// `within`, a tier up, if any are named: A*, each way out costing
+    /// what it takes to walk from the region's tile to it, across, and on
+    /// to the next region's tile; out of the walker's own region, from
+    /// where it stands (D-434). From its region's tile, one at the far
+    /// side of it, the way out the other side looked long, and it went
+    /// round.
+    #[allow(clippy::too_many_arguments)]
     fn search(
         &mut self,
         terrain: &Terrain,
         tier: u8,
         start: Region,
+        from: Spot,
         goal: &Goal,
         within: &[Region],
         aims: &[Spot],
@@ -366,6 +372,9 @@ impl Atlas {
             self.searched = self.searched.saturating_add(1);
             let (rep, exits) = self.of(region)?;
             let exits = exits.to_vec();
+            // Out of the walker's own region from where it stands; out of
+            // any other from the region's tile (D-434).
+            let entry = if region == start { from } else { rep };
             let found = match goal {
                 Goal::Among(goals) => goals.contains(&region),
                 Goal::Into(above) => {
@@ -390,7 +399,7 @@ impl Atlas {
                 }
                 let (there, _) = self.of(next)?;
                 let total = cost
-                    .saturating_add(estimate(rep, gate))
+                    .saturating_add(estimate(entry, gate))
                     .saturating_add(step)
                     .saturating_add(estimate(to, there));
                 if costs.get(&next).is_none_or(|&known| total < known) {
@@ -547,7 +556,10 @@ impl Atlas {
             None => {
                 let mine = self.region_of(terrain, TIERS, start)?;
                 let goal = Goal::Among(regions(self, TIERS));
-                (TIERS, self.search(terrain, TIERS, mine, &goal, &[], ends)?)
+                (
+                    TIERS,
+                    self.search(terrain, TIERS, mine, from, &goal, &[], ends)?,
+                )
             }
         };
         // Down again, each tier searching within the first two regions of
@@ -560,7 +572,7 @@ impl Atlas {
                 None => (Goal::Among(regions(self, tier)), ends.to_vec()),
             };
             let mine = self.region_of(terrain, tier, start)?;
-            way = self.search(terrain, tier, mine, &goal, &within, &aims)?;
+            way = self.search(terrain, tier, mine, from, &goal, &within, &aims)?;
         }
         let gates = self.gates_toward(terrain, from, here, *way.first()?, *way.get(1)?)?;
         gates
@@ -861,5 +873,67 @@ mod tests {
         }
         assert!(atlas.charted <= 16 * 16, "{}", atlas.charted);
         assert!(most < 300, "{most} at most in a plan");
+    }
+
+    #[test]
+    fn a_walker_goes_the_short_way_though_its_regions_tile_lies_the_other_way() {
+        // D-434: a room with a door north and one east, its region's tile
+        // the east one, nearer its middle. Out of the room from that tile,
+        // the north door looked the longer way, and a walker by it went
+        // out east and round; from where it stands, it goes north.
+        let map: &[&str] = &[
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "................................................",
+            "#################.##############................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################...............................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "#################..............#................",
+            "################################................",
+        ];
+        let terrain = ground(&[map]);
+        let mut atlas = Atlas::new(WALK);
+        let (from, end) = ((18, 18, 0), (2, 2, 0));
+        let (mut at, mut walked, mut east) = (from, 0, 0);
+        for _ in 0..40 {
+            if at == end {
+                break;
+            }
+            let next = atlas.plan(&terrain, at, &[end]).unwrap();
+            walked += estimate(at, next);
+            east = east.max(next.0);
+            at = next;
+        }
+        assert_eq!(at, end);
+        assert!(east < 31, "went out east to {east}");
+        assert!(
+            walked < estimate(from, end) * 3 / 2,
+            "{walked} for {}",
+            estimate(from, end)
+        );
     }
 }
