@@ -72,6 +72,7 @@ antwika_abi::reads! {
         torch: crate::Torch,
         light: crate::Light,
         crafting: crate::Crafting,
+        blood: crate::Blood,
     }
 }
 

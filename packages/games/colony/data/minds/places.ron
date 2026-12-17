@@ -37,5 +37,7 @@
         (set: "torches", source: "offered", climbs: true, aims: true, senses: ["free", "fuel"]),
         // A hospital bed on any level, to lie in badly wounded (D-428).
         (set: "hospital_beds", source: "offered", climbs: true, senses: ["free"]),
+        // Blood lying on the floor, to scrub up (D-433).
+        (set: "blood", source: "blood", aims: true, senses: ["free"]),
     ],
 )

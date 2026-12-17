@@ -64,5 +64,7 @@
         (name: "diagnose", doing: "examining a wound", look: "dwarf-chat", work: true),
         // Lying in a hospital bed, badly wounded (D-428).
         (name: "convalesce", doing: "convalescing", look: "dwarf-sleep", work: false),
+        // Blood lying on the floor scrubbed up (D-433).
+        (name: "scrub", doing: "scrubbing up blood", look: "dwarf-mine", work: true),
     ],
 )

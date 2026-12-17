@@ -29,6 +29,10 @@ impl CpuKernel for Feel {
         // What each thing lying about out of place sinks a dwarf who sees
         // it, a tick, the most of them it minds, and the share of that a
         // thing on a stockpile weighs, one in so many (D-422).
+        // Each blood on the floor a dwarf sees sinks it, of as many as
+        // `blood_seen` (D-433).
+        let (saw_blood, blood_seen): (i32, usize) =
+            (tuned(kernel, "saw_blood")?, tuned(kernel, "blood_seen")?);
         let (clutter, clutter_seen, piled_share): (i32, usize, i32) = (
             tuned(kernel, "clutter")?,
             tuned(kernel, "clutter_seen")?,
@@ -302,6 +306,14 @@ impl CpuKernel for Feel {
                 Some(((tile.x, tile.y, tile.z), i32::try_from(beauty).unwrap_or(0)))
             })
             .collect();
+        // Blood lying on the floor (D-433).
+        let blood: Vec<Spot> = reading
+            .blood
+            .slots
+            .iter()
+            .filter_map(|&slot| reading.tile.get(slot).map(Tile::read))
+            .map(|tile| (tile.x, tile.y, tile.z))
+            .collect();
         // Things made lying about (D-422): where, and whether on a
         // stockpile; not decor, a floor's slab, nor a bed, a door or a
         // wall, which lie where they stand, nor food, which grows where it
@@ -461,6 +473,15 @@ impl CpuKernel for Feel {
                 .take(decor_seen)
                 .fold(0, i32::saturating_add);
             feeling = feeling.saturating_add(beauty.min(beauty_most));
+            // Blood it sees sinks it, any dwarf, a little for each of a
+            // few (D-433).
+            let bloody = blood
+                .iter()
+                .filter(|&&(x, y, z)| z == level && in_sight(&grid, here, (x, y), spent_sight))
+                .take(blood_seen)
+                .count();
+            feeling = feeling
+                .saturating_add(saw_blood.saturating_mul(i32::try_from(bloody).unwrap_or(0)));
             // What it sees lying about out of place sinks it, the more the
             // more it cares (D-422): a thing loose in a workshop or on the
             // floor, each; on a stockpile, a share of one.

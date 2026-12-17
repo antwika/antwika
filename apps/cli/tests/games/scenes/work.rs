@@ -255,8 +255,9 @@ fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // since its store holds any number of what it makes, the slower the
     // more (D-418), and nothing a site lacks is set on its bay (D-419): before, ten at most, and six were stored once a
     // hauler carried out the part of the blocks its hands could take
-    // (D-417).
-    assert_eq!(dressed(&scene, 2400), (17, 1));
+    // (D-417). No stone left in hand at the end since it scrubs up the
+    // blood its hands shed digging (D-433).
+    assert_eq!(dressed(&scene, 2400), (17, 0));
     // B: twenty blocks stored, past the ten that crowd it (D-413). The
     // bench works them too, into stone beds, so they are not carried out
     // but kept for that and for builders, who fetch them from its store;
@@ -492,8 +493,8 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // (One before workshops were walked through, D-292, which changed
     // where the dwarf stands and digs; two before needs ran down at a third
     // of the pace, D-401; three before a store's fullness slowed its work,
-    // D-413.)
-    assert_eq!(cut(&scene), ((0, 0), 2));
+    // D-413; two before the blood of a cut it sees sank its mood, D-433.)
+    assert_eq!(cut(&scene), ((0, 0), 1));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401).
     let forge = scene

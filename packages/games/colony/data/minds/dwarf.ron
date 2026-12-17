@@ -336,6 +336,10 @@
         (name: "examine a wound", task: "diagnose", places: "wounded",
             when: "has_worker && diagnoses && !known && free && not_me && same_level",
             score: "work + eager + role_bonus + care - away"),
+        // Blood lying on the floor scrubbed up, by the dwarves who care,
+        // the more the more they do (D-433). Last, as the healers'.
+        (name: "scrub up blood", task: "scrub", places: "blood", when: "has_worker && free",
+            score: "care_drive * blood_care / 1000 - away - climb"),
     ],
     habits: [
         // A thing it stole, that the judge gave back to its owner, set

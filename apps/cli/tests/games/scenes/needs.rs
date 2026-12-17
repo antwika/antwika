@@ -856,6 +856,35 @@ fn blood_dries_away_and_a_foot_healed_is_lame_no_more() {
 }
 
 #[test]
+fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up() {
+    // D-433: a deep cut on a dwarf that stays where it is bleeds again on
+    // the blood it shed: one pool, lasting past a drop's while.
+    let line = |scene: &Scene| scene.line("dwarf-0-hand-0").to_string();
+    let scene = Scene::new("carry-pair");
+    let cut = line(&scene).replacen(r#""Harm": {}"#, r#""Harm": {"amount": Int(20)}"#, 1);
+    let bleeding = Scene(scene.0.replacen(&line(&scene), &cut, 1));
+    let world = bleeding.play_with(400, &["injury"]);
+    let pools = values(&world, "Blood");
+    assert_eq!(pools.len(), 1, "one pool where it stands");
+    assert!(pools[0].1[0] > 1200, "longer than a drop: {:?}", pools);
+    // Blood in sight sinks a dwarf's mood; with none, it holds.
+    let blood = r#"(id: "blood", at: (17, 13), components: {"Blood": {"left": Int(20000)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let bloody = Scene::new("carry-pair").work_add(blood);
+    let mood = |scene: &Scene| {
+        let dwarf = scene.slot("dwarf-1");
+        value(&scene.play_with(60, &["feel"]), "Mood", dwarf).unwrap()[0] as i32
+    };
+    assert!(
+        mood(&bloody) < mood(&Scene::new("carry-pair")),
+        "blood seen sinks it"
+    );
+    // A dwarf that cares scrubs it up long before it would dry.
+    let caring = bloody.with("dwarf-1", "Temper", "care", "Int(900)");
+    let (_, scrubbed) = caring.play_until(1500, |world| values(world, "Blood").is_empty());
+    assert!(scrubbed, "scrubbed up");
+}
+
+#[test]
 fn a_bandage_lying_about_is_carried_into_a_hospital_beds_stock() {
     // D-428: no recipe takes a bandage, but a hospital bed with room in
     // its stock does.

@@ -715,6 +715,17 @@ fn mind<'a>(
                 Some((slot, (tile.x, tile.y, tile.z)))
             })
             .collect();
+        // The blood lying on the floor, each where it lies, to scrub up
+        // (D-433).
+        let bloods: Vec<(u32, Spot)> = reading
+            .blood
+            .slots
+            .iter()
+            .filter_map(|&slot| {
+                let tile = Tile::read(tiles.get(slot)?);
+                Some((slot, (tile.x, tile.y, tile.z)))
+            })
+            .collect();
         // The earth, where water poured out on the surface goes (D-219).
         let earth = reading
             .earth
@@ -4488,6 +4499,13 @@ fn mind<'a>(
                         })
                         .map(|&(puddle, (x, y, z))| (puddle, (x, y), z == 0))
                         .collect(),
+                    // Blood on its own level, where it can walk to it
+                    // (D-433).
+                    sources::BLOOD => bloods
+                        .iter()
+                        .filter(|&&(_, (x, y, z))| z == level && reachable((x, y)))
+                        .map(|&(blood, (x, y, _))| (blood, (x, y), false))
+                        .collect(),
                     _ => surface_food
                         .iter()
                         .filter(|_| climbs)
@@ -6104,6 +6122,7 @@ fn mind<'a>(
                     || chosen.task == HEAL
                     || chosen.task == DIAGNOSE
                     || chosen.task == REFILL
+                    || chosen.task == SCRUB
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
