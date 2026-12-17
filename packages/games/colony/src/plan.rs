@@ -170,22 +170,19 @@ pub(crate) fn demand(number: u32, recipes: &[Recipe], wants: &[(u32, u32)]) -> u
 /// Whether the stockpile is full (D-275): a load lies loose, `loose`
 /// each where and of what kind, whose kind `homeless` says no workshop's
 /// store takes, on no tile of the stockpile, `piles`, and no tile there is
-/// free for it, as each holds things of one kind only (D-128).
+/// free for it, as each holds one thing only (D-128, D-426).
 pub(crate) fn piles_full(
     loose: &[(Spot, u32)],
     piles: &[Spot],
     homeless: impl Fn(u32) -> bool,
 ) -> bool {
-    let free_for = |kind: u32| {
-        piles.iter().any(|&pile| {
-            loose
-                .iter()
-                .all(|&(there, other)| there != pile || other == kind)
-        })
-    };
-    loose
+    let free = piles
         .iter()
-        .any(|&(at, kind)| homeless(kind) && !piles.contains(&at) && !free_for(kind))
+        .any(|&pile| loose.iter().all(|&(there, _)| there != pile));
+    !free
+        && loose
+            .iter()
+            .any(|&(at, kind)| homeless(kind) && !piles.contains(&at))
 }
 
 /// The workshop to build next while the colony is short of rooms
@@ -4224,13 +4221,14 @@ pub(super) mod tests {
         let (a, b) = ((1, 1, 0), (2, 1, 0));
         let homeless = |kind: u32| kind != 9;
         // Kind 5 lies on tile a, kind 6 on tile b: kind 7 lying off the
-        // stockpile has no tile free, kind 5 has its own.
+        // stockpile has no tile free, nor kind 5, one thing a tile
+        // (D-426).
         assert!(piles_full(
             &[(a, 5), (b, 6), ((9, 9, 0), 7)],
             &[a, b],
             homeless
         ));
-        assert!(!piles_full(
+        assert!(piles_full(
             &[(a, 5), (b, 6), ((9, 9, 0), 5)],
             &[a, b],
             homeless
