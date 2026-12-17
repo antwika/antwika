@@ -830,9 +830,14 @@ impl Survey {
                 // was built for the work the other has more of (D-407).
                 let used = places.iter().any(|&at| self.worked(at) > 0)
                     && !places.iter().any(|at| self.busy.contains(at));
-                let gone = places
-                    .into_iter()
-                    .find(|&at| (at.2 == 0 && below) || (used && self.worked(at) == 0))?;
+                // A drafting table above the deepest, the plan drawn from
+                // that one (D-426).
+                let deepest = places.iter().map(|&(_, _, z)| z).max().unwrap_or(0);
+                let gone = places.into_iter().find(|&at| {
+                    (at.2 == 0 && below)
+                        || (used && self.worked(at) == 0)
+                        || (number == DRAFTING_TABLE && at.2 < deepest)
+                })?;
                 Some(vec![(APART_MARK, number, gone)])
             })
     }

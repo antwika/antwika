@@ -1094,8 +1094,8 @@ impl Survey {
     }
 
     /// The drafting table built again down where the colony is to live
-    /// (D-426), a must-have: on the deepest level it reaches as far down as
-    /// `home_depth`, below the table, in a bay nearest the foot of the
+    /// (D-426), a must-have: on the level `home_depth` down, once the
+    /// colony reaches it, below the table, in a bay nearest the foot of the
     /// stair down to it, or a room dug there for one. Built, the one above
     /// is taken apart (D-296), and the plan is drawn from below.
     fn descend(&self, _: Spot) -> Vec<Offer> {
@@ -1113,12 +1113,12 @@ impl Survey {
         {
             return Vec::new();
         }
-        let Some(home) = (self.table.2.saturating_add(1)..=depth)
-            .rev()
-            .find(|&z| self.floor_on(z))
-        else {
+        // Straight to its depth, once it reaches it: moved a level at a
+        // time, it left a table on each on its way down.
+        let home = depth;
+        if !self.floor_on(home) {
             return Vec::new();
-        };
+        }
         let Some(foot) = self
             .stairs
             .iter()
@@ -3080,7 +3080,11 @@ mod tests {
         // depth to live at, nor with the table there already.
         let mut plan = hall_with_stair();
         plan.site_blocks.insert(DRAFTING_TABLE, 3);
+        // Not before it reaches the level it lives at: no table left on
+        // each level on its way down.
         plan.economy.home_depth = 3;
+        assert!(plan.descend((0, 0, 0)).is_empty());
+        plan.economy.home_depth = 1;
         let down = plan.descend((0, 0, 0));
         assert_eq!(down.len(), 1);
         assert!(down[0].must);
@@ -3089,9 +3093,21 @@ mod tests {
         assert!(marks.iter().all(|&(_, _, (_, _, z))| z == 1), "{marks:?}");
         plan.economy.home_depth = 0;
         assert!(plan.descend((0, 0, 0)).is_empty());
-        plan.economy.home_depth = 3;
+        plan.economy.home_depth = 1;
         plan.shops.push((DRAFTING_TABLE, (3, 6, 1)));
         assert!(plan.descend((0, 0, 0)).is_empty());
+        // Built, the one above is taken apart; of three, the one on the
+        // level between too.
+        plan.shops.push((DRAFTING_TABLE, (1, 5, 0)));
+        assert_eq!(
+            plan.take_apart(),
+            Some(vec![(APART_MARK, DRAFTING_TABLE, (1, 5, 0))])
+        );
+        plan.shops = vec![(DRAFTING_TABLE, (3, 6, 1)), (DRAFTING_TABLE, (3, 6, 2))];
+        assert_eq!(
+            plan.take_apart(),
+            Some(vec![(APART_MARK, DRAFTING_TABLE, (3, 6, 1))])
+        );
     }
 
     /// [`hall`], with a stair down from (3, 5) to a level of rock below.
