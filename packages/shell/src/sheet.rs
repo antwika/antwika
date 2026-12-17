@@ -735,6 +735,63 @@ pub fn pick_all(
         .collect()
 }
 
+/// A place a thing carries something in (D-427): a hand, holding one
+/// thing, or what it wears, holding so many, each with its things.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Carrier {
+    /// What it is called: the hand's name, or what is worn.
+    pub label: String,
+    /// The hand's thing, or what is worn itself.
+    pub item: Option<Entity>,
+    /// How many things fit in it; none for a hand.
+    pub room: u32,
+    /// What is in it, each with how many it is.
+    pub inside: Vec<(Entity, u32)>,
+}
+
+/// The places `picked` carries things in, as the inspection's inventory
+/// reads them (D-427): its hands first, each with what it holds, then
+/// what it wears, each with what is in it. None if the inspection draws
+/// no inventory, or it has no hands and wears nothing.
+#[must_use]
+pub fn inventory(world: &World, inspect: &Inspect, picked: Entity) -> Option<Vec<Carrier>> {
+    let setting = inspect.inventory.as_ref()?;
+    let reader = Reader::new(world, inspect);
+    let links = &inspect.links;
+    let slot = picked.slot;
+    let many = |thing: u32| reader.counted(thing).unwrap_or(1);
+    let mut places: Vec<Carrier> = reader
+        .parts(slot)
+        .into_iter()
+        .filter(|&part| reader.value(&setting.hand, part).is_some())
+        .map(|part| {
+            let held = reader.hanging(part, links.held).first().copied();
+            Carrier {
+                label: reader.name(reader.entity(part)),
+                item: held.map(|thing| reader.entity(thing)),
+                room: 0,
+                inside: held
+                    .map(|thing| vec![(reader.entity(thing), many(thing))])
+                    .unwrap_or_default(),
+            }
+        })
+        .collect();
+    places.extend(reader.hanging(slot, links.worn).into_iter().map(|worn| {
+        let (component, field) = &setting.capacity;
+        Carrier {
+            label: reader.name(reader.entity(worn)),
+            item: Some(reader.entity(worn)),
+            room: reader.word(component, worn, field).unwrap_or(0),
+            inside: reader
+                .hanging(worn, links.inside)
+                .into_iter()
+                .map(|thing| (reader.entity(thing), many(thing)))
+                .collect(),
+        }
+    }));
+    (!places.is_empty()).then_some(places)
+}
+
 /// Everything a click at the point `at` of level `level` hits, as
 /// [`pick_all`] finds it, but where each is `drawn`, if it is drawn
 /// between two tiles (D-427): a dwarf sliding from its tile to the next
@@ -1721,6 +1778,30 @@ mod tests {
             "not a dwarf"
         );
         assert_eq!(pick(&world, &inspect, "Nowhere", (2, 3), 0), None);
+    }
+
+    #[test]
+    fn what_a_thing_carries_is_its_hands_and_what_it_wears() {
+        // D-427: Dorna's hand holds the bag, the arm is no hand; it wears
+        // the pouch with a coin in it, room for as many as its Stack's
+        // count says, none here. No inventory read, none.
+        let (world, entities) = world();
+        let mut inspect = inspect();
+        assert_eq!(inventory(&world, &inspect, entities[0]), None);
+        inspect.inventory = Some(antwika_render_wgpu::appearance::Inventory {
+            hand: "Hand".into(),
+            capacity: ("Stack".into(), "count".into()),
+        });
+        let places = inventory(&world, &inspect, entities[0]).unwrap();
+        let (bag, pouch) = (entities[4], entities[7]);
+        assert_eq!(places.len(), 2, "{places:?}");
+        assert_eq!(places[0].item, Some(bag));
+        assert_eq!(places[0].inside, vec![(bag, 1)]);
+        assert_eq!(places[0].room, 0);
+        assert_eq!(places[1].item, Some(pouch));
+        assert_eq!(places[1].inside, vec![(entities[8], 1)]);
+        // Brakk has no hands and wears nothing.
+        assert_eq!(inventory(&world, &inspect, entities[1]), None);
     }
 
     #[test]

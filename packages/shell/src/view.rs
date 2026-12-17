@@ -10,6 +10,7 @@ use antwika_gui::Laid;
 use antwika_ports::data_source::DataSource;
 use antwika_render_wgpu::appearance::{Appearance, Inspect, parse_appearance};
 use antwika_render_wgpu::camera::Camera;
+use antwika_render_wgpu::overlay::Overlay;
 use antwika_render_wgpu::scene::Scene;
 use antwika_render_wgpu::tileset::{Tileset, parse_tileset};
 use antwika_render_wgpu::{Image, Layers, Renderer, render_offscreen};
@@ -78,6 +79,26 @@ fn resolve(file: &str, relative: &str) -> String {
     parts.join("/")
 }
 
+/// What the picked carries, drawn in `overlay` as boxes left of its
+/// sheet, if a sheet is open and the inspection reads an inventory
+/// (D-427).
+fn carried(
+    overlay: &mut Overlay,
+    ui: &Ui,
+    inspect: Option<&Inspect>,
+    world: &World,
+    scene: &Scene,
+) {
+    let places = inspect
+        .zip(ui.picked())
+        .and_then(|(inspect, picked)| crate::sheet::inventory(world, inspect, picked));
+    if let (Some(places), Some(frame)) = (places, ui.sheet_laid().map(|laid| laid.frame)) {
+        crate::ui::inventory(overlay, &places, (frame.x - 8.0, frame.y), |thing| {
+            scene.icon(world, thing.slot)
+        });
+    }
+}
+
 /// Draws `world` without a window, framed as asked.
 ///
 /// # Errors
@@ -125,7 +146,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         ui.offer(&Input::Hover(at));
     }
     let session = format!("tick {}", world.tick());
-    let overlay = ui.overlay(
+    let mut overlay = ui.overlay(
         world,
         inspect,
         position,
@@ -134,6 +155,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         options.level,
         &session,
     );
+    carried(&mut overlay, &ui, inspect, world, &scene);
     let background = assets.appearance.background;
     render_offscreen(
         &assets.tileset,
@@ -457,7 +479,7 @@ impl View {
                 .collect()
         });
         self.shown = eased(self.shown, self.camera);
-        let overlay = self.ui.overlay(
+        let mut overlay = self.ui.overlay(
             world,
             self.inspect.as_ref(),
             &self.position,
@@ -465,6 +487,13 @@ impl View {
             screen,
             level,
             status,
+        );
+        carried(
+            &mut overlay,
+            &self.ui,
+            self.inspect.as_ref(),
+            world,
+            &self.scene,
         );
         self.renderer.draw(
             target,
