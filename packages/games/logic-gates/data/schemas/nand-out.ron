@@ -1,2 +1,0 @@
-// The output level of a NAND gate.
-(name: "NandOut", version: 1, fields: [(name: "level", kind: Bool)])

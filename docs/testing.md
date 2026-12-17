@@ -9,10 +9,9 @@
 | Determinism | The same input gives the same hash with one thread, many chunks, or systems reversed | `use-cases` tick tests, `antwika-cli check` |
 | Golden | Known ticks of known worlds have known hashes | `apps/cli/tests/golden/hashes.ron` |
 | Replay | A snapshot, binary or texture, plus an input log reaches the recorded hash | `apps/cli/tests/commands.rs`, `packages/shell/tests/shell.rs` |
-| CPU/GPU parity | GPU kernels give the same state as CPU kernels, the clock and the ants' merging among them (R-48) | `antwika-cli parity`, `apps/cli/tests/commands.rs` |
+| CPU/GPU parity | GPU kernels give the same state as CPU kernels: the fixture's `blink` (R-48, D-430) | `antwika-cli parity`, `apps/cli/tests/commands.rs` |
 | Boundary | Crates depend only on what `boundaries.ron` allows; state crates have no floats | `cargo xtask check-boundaries`, `check-floats` |
-| Game behavior | The clock shows 0–7 and repeats; every part has its truth table (R-32 to R-35) | `apps/cli/tests/logic_clock.rs` |
-| Game behavior | Each game plays from scripted key presses, one a tick (R-42 to R-48) | `apps/cli/tests/games/`, a module per game |
+| Game behavior | The colony plays out whole runs and small scenes made for one case | `apps/cli/tests/games/` |
 | Fares | The colony fares well from several seeds: nobody dies, runs dry or lies spent, coins are kept and spent (D-103) | `apps/cli/tests/games/colony.rs` |
 | ABI layout | Every type crossing the plugin boundary keeps its size and field offsets (D-104) | `packages/plugin/abi/layout.txt` |
 | Art | The sheets use only the palette's colours (with the ramps derived from looks), are whole cells each named once by their indexes, which know their every field, and `palette.gpl` is the palette's (D-244); things read on the ground, every autotile a family needs and every look's shape is drawn, every tile the appearance names is drawn, tiles drawn alike share a cell, and every committed atlas is what `scripts/tileset.py` draws (D-241 to D-243); the loader resolves a shared cell, and the colony's atlas loads within WebGL 2's limits (D-243) | `cargo xtask check-art`: `scripts/art/lint.py --strict`, `scripts/art/test_art.py`, `scripts/tileset.py --check`; `render-wgpu` `tileset` tests; `apps/web` `loads_the_colonys_atlas_within_what_webgl_2_promises` |
@@ -23,12 +22,18 @@ required (D-26); the render tests draw a few tiles on the software GPU
 and check chosen pixels, among them a tile showing through the clear
 pixels of the layer above it (R-47).
 
+The engine's own tests (composition, runtime, shell, cli, inspector,
+golden hashes) run `packages/fixture`: rings of lamps, each lit the tick
+after the one it follows is dark, with a CPU and a GPU kernel, a
+CPU-only tally a key press raises, and an appearance (D-430). It is
+small, fast and fixed, so its hash changes only when the engine does.
+
 ## Determinism tests
 
 - **Twice:** run a world N ticks two times in one process and compare
   hashes.
 - **Scheduling:** run with one thread and with many, and with systems in
-  reverse registration order; the hashes must match. Every game is run
+  reverse registration order; the hashes must match. The colony is run
   this way in many small chunks (D-97).
 - **Platforms:** CI checks the golden hashes on Linux and Windows.
   Checking them in WASM is not set up yet.
@@ -37,18 +42,6 @@ pixels of the layer above it (R-47).
 
 A golden file names a composition, a tick count and the expected hash.
 Updating one is a deliberate change with its reason in the commit body.
-
-## The prototype's behavior
-
-The game tests run the clock composition in the `cli` and read the segment
-components at chosen ticks. They check that:
-
-- the digit passes 0 through 7 in order and wraps to 0;
-- it changes exactly every 60 ticks, and every tick from the first digit
-  on shows a whole digit, never a mix of two;
-- AND, OR, XOR and XNOR, each made of NANDs, have their truth tables,
-  fed every pair of constant levels in one small world; the flip-flops
-  and the decoder are proven by the clock's digits.
 
 ## Fakes and headless runs
 

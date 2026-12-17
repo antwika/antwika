@@ -1,6 +1,6 @@
 //! Golden hashes: the same states on every platform and every build.
 
-use antwika_cli::run;
+use antwika_cli::run_with;
 
 #[test]
 fn known_worlds_reach_their_recorded_hashes() {
@@ -25,15 +25,16 @@ fn known_worlds_reach_their_recorded_hashes() {
             )
         })
         .collect();
-    assert_eq!(entries.len(), 2);
+    assert_eq!(entries.len(), 1);
     for (composition, ticks, hash) in entries {
-        let path = format!("../../packages/games/logic-gates/compositions/{composition}");
+        let path = format!("../../packages/fixture/compositions/{composition}");
         let args: Vec<String> = ["run", "--composition", &path, "--ticks", &ticks.to_string()]
             .iter()
             .map(|s| s.to_string())
             .collect();
         let mut out = Vec::new();
-        run(&args, &mut out).unwrap();
+        let mut plugins = antwika_cli::host().with("fixture", antwika_fixture::descriptor);
+        run_with(&mut plugins, &args, &mut out).unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
             format!("tick {ticks} hash {hash}\n"),

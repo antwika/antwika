@@ -1,2 +1,0 @@
-// A ball: a body that bounces, moved by the shared physics (D-70).
-(name: "Ball", version: 2, fields: [])

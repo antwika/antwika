@@ -1,3 +1,0 @@
-// An enemy: its kind (0 goblin, 1 orc) and hit points. It walks to the
-// castle as a Walker, the shared walk system's (D-70).
-(name: "Enemy", version: 2, fields: [(name: "kind", kind: U32), (name: "hp", kind: U32)])

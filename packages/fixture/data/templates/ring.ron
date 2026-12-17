@@ -1,0 +1,25 @@
+// A ring of 15 lamps, each following the one before. They start
+// alternating, which leaves one place where a lamp agrees with the one
+// it follows; that place travels one lamp a tick, so every lamp turns
+// every 15 ticks.
+(
+    name: "ring",
+    outputs: {"out": Out("l14", "out")},
+    instances: [
+        (id: "l0", template: "lamp", at: (0, 0), inputs: {"in": Out("l14", "out")}),
+        (id: "l1", template: "lamp", at: (1, 0), inputs: {"in": Out("l0", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l2", template: "lamp", at: (2, 0), inputs: {"in": Out("l1", "out")}),
+        (id: "l3", template: "lamp", at: (3, 0), inputs: {"in": Out("l2", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l4", template: "lamp", at: (4, 0), inputs: {"in": Out("l3", "out")}),
+        (id: "l5", template: "lamp", at: (5, 0), inputs: {"in": Out("l4", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l6", template: "lamp", at: (6, 0), inputs: {"in": Out("l5", "out")}),
+        (id: "l7", template: "lamp", at: (7, 0), inputs: {"in": Out("l6", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l8", template: "lamp", at: (8, 0), inputs: {"in": Out("l7", "out")}),
+        (id: "l9", template: "lamp", at: (9, 0), inputs: {"in": Out("l8", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l10", template: "lamp", at: (10, 0), inputs: {"in": Out("l9", "out")}),
+        (id: "l11", template: "lamp", at: (11, 0), inputs: {"in": Out("l10", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l12", template: "lamp", at: (12, 0), inputs: {"in": Out("l11", "out")}),
+        (id: "l13", template: "lamp", at: (13, 0), inputs: {"in": Out("l12", "out")}, set: {"Lamp": {"lit": Bool(false)}}),
+        (id: "l14", template: "lamp", at: (14, 0), inputs: {"in": Out("l13", "out")}),
+    ],
+)

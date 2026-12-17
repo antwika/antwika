@@ -245,7 +245,7 @@ fn run() -> Result<(), String> {
         });
         return Ok(());
     }
-    let session = crate::session(crate::composition(&hash))?;
+    let session = crate::session(crate::COMPOSITION)?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
     launch(session, assets, None)
 }

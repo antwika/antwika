@@ -22,27 +22,12 @@ pub const USAGE: &str = "usage:
 `step` runs the composition's systems on the snapshot for --ticks ticks
 (default 1) and lists what changed.";
 
-fn host() -> StaticHost {
+/// The plugins the tool has built in: the colony's.
+#[must_use]
+pub fn host() -> StaticHost {
     StaticHost::new()
-        .with("logic_gates_nand", logic_gates_nand::descriptor)
-        .with(
-            "logic_gates_segment_display",
-            logic_gates_segment_display::descriptor,
-        )
-        .with("common_input", common_input::descriptor)
         .with("common_systems", common_systems::descriptor)
-        .with("game_pong", game_pong::descriptor)
-        .with("game_breakout", game_breakout::descriptor)
-        .with("game_snake", game_snake::descriptor)
-        .with("game_gems", game_gems::descriptor)
-        .with("game_ants", game_ants::descriptor)
-        .with("game_race", game_race::descriptor)
-        .with("game_platformer", game_platformer::descriptor)
         .with("game_colony", game_colony::descriptor)
-        .with("game_idle", game_idle::descriptor)
-        .with("game_dungeon", game_dungeon::descriptor)
-        .with("game_defense", game_defense::descriptor)
-        .with("game_sudoku", game_sudoku::descriptor)
 }
 
 /// Runs the tool; returns what to print.
@@ -51,17 +36,27 @@ fn host() -> StaticHost {
 ///
 /// Bad arguments or files that do not load.
 pub fn run(args: &[String]) -> Result<String, String> {
+    run_with(&mut host(), args)
+}
+
+/// As [`run`], with the plugins of `plugins` in place of the built-in
+/// ones.
+///
+/// # Errors
+///
+/// Bad arguments or files that do not load.
+pub fn run_with(plugins: &mut StaticHost, args: &[String]) -> Result<String, String> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["show", path] => Ok(show(&read_snapshot(path)?)),
         ["diff", a, b] => Ok(diff(&read_snapshot(a)?, &read_snapshot(b)?)),
-        ["step", path, rest @ ..] => step(path, rest),
+        ["step", path, rest @ ..] => step(plugins, path, rest),
         [] | ["help" | "--help" | "-h"] => Ok(format!("{USAGE}\n")),
         _ => Err(format!("unknown arguments\n\n{USAGE}")),
     }
 }
 
-fn step(path: &str, rest: &[&str]) -> Result<String, String> {
+fn step(plugins: &mut StaticHost, path: &str, rest: &[&str]) -> Result<String, String> {
     let (mut composition, mut ticks) = (None, 1);
     for pair in rest.chunks(2) {
         match pair {
@@ -76,8 +71,8 @@ fn step(path: &str, rest: &[&str]) -> Result<String, String> {
     }
     let composition = composition.ok_or("--composition is required")?;
     let before = read_snapshot(path)?;
-    let instance = compose(composition, &FsData, &mut host()).map_err(|error| error.to_string())?;
-    let schedule = rewire(&instance, &before, &mut host()).map_err(|error| error.to_string())?;
+    let instance = compose(composition, &FsData, plugins).map_err(|error| error.to_string())?;
+    let schedule = rewire(&instance, &before, plugins).map_err(|error| error.to_string())?;
     let after =
         run_ticks(before.clone(), &schedule, None, ticks).map_err(|error| format!("{error:?}"))?;
     Ok(diff(&before, &after))

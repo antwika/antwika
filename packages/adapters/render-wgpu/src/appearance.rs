@@ -814,7 +814,7 @@ mod tests {
 
     #[test]
     fn parses_the_game_appearance() {
-        let text = include_str!("../../../games/logic-gates/data/appearance.ron");
+        let text = include_str!("../tests/data/appearance.ron");
         let appearance = parse_appearance(text).unwrap();
         assert_eq!(appearance.position, "Position");
         assert_eq!(appearance.tiles[0].on, "nand-on");

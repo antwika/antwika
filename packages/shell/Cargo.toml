@@ -18,9 +18,8 @@ serde.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
-common-input.workspace = true
+antwika-fixture.workspace = true
 common-systems.workspace = true
-game-snake.workspace = true
 game-colony.workspace = true
 antwika-composition.workspace = true
 antwika-domain.workspace = true
@@ -28,8 +27,6 @@ antwika-compute-wgpu.workspace = true
 antwika-engine.workspace = true
 antwika-host-static.workspace = true
 antwika-test-kit.workspace = true
-logic-gates-nand.workspace = true
-logic-gates-segment-display.workspace = true
 ron.workspace = true
 tempfile.workspace = true
 

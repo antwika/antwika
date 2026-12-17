@@ -1,0 +1,7 @@
+// Twelve rings of lamps, one under the other.
+(
+    name: "rings",
+    instances: [
+        (id: "rings", template: "ring", repeat: Some((columns: 1, rows: 12, step: (0, 2)))),
+    ],
+)

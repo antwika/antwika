@@ -1,0 +1,2 @@
+// How many ticks a lamp has been lit.
+(name: "Tally", version: 1, fields: [(name: "count", kind: U32)])

@@ -1,2 +1,0 @@
-// The signal a gate reads on its first input.
-(name: "InputA", version: 1, fields: [(name: "source", kind: Entity)])

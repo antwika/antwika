@@ -1,17 +1,21 @@
 //! The app's commands, through its library and its binary.
 
-use antwika_cli::{CliError, load, run, save_inputs};
+use antwika_cli::{CliError, load, run, run_with, save_inputs};
 use antwika_domain::input::InputEvent;
 use std::process::Command;
 
-const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
+const RINGS: &str = "../../packages/fixture/compositions/rings.ron";
+const COLONY: &str = "../../packages/games/colony/compositions/colony.ron";
 
+fn strings(args: &[&str]) -> Vec<String> {
+    args.iter().map(|s| s.to_string()).collect()
+}
+
+/// Runs the app with the engine's fixture beside its built-in plugins.
 fn call(args: &[&str]) -> Result<String, CliError> {
     let mut out = Vec::new();
-    run(
-        &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
-        &mut out,
-    )?;
+    let mut plugins = antwika_cli::host().with("fixture", antwika_fixture::descriptor);
+    run_with(&mut plugins, &strings(args), &mut out)?;
     Ok(String::from_utf8(out).unwrap())
 }
 
@@ -27,6 +31,9 @@ fn gpu() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn prints_usage() {
     assert!(call(&["help"]).unwrap().starts_with("usage:"));
+    let mut out = Vec::new();
+    run(&strings(&["help"]), &mut out).unwrap();
+    assert!(out.starts_with(b"usage:"));
 }
 
 #[test]
@@ -36,7 +43,7 @@ fn runs_saves_and_replays_to_the_same_hash() {
     let full = call(&[
         "run",
         "--composition",
-        SINGLE_CLOCK,
+        RINGS,
         "--ticks",
         "300",
         "--threads",
@@ -48,7 +55,7 @@ fn runs_saves_and_replays_to_the_same_hash() {
     call(&[
         "run",
         "--composition",
-        SINGLE_CLOCK,
+        RINGS,
         "--ticks",
         "150",
         "--save",
@@ -71,7 +78,7 @@ fn runs_saves_and_replays_to_the_same_hash() {
         let rest = call(&[
             "run",
             "--composition",
-            SINGLE_CLOCK,
+            RINGS,
             "--ticks",
             "150",
             "--snapshot",
@@ -86,52 +93,24 @@ fn runs_saves_and_replays_to_the_same_hash() {
 
 #[test]
 fn checks_determinism() {
-    let out = call(&["check", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();
+    let out = call(&["check", "--composition", RINGS, "--ticks", "250"]).unwrap();
     assert!(out.ends_with("deterministic after 250 ticks\n"));
 }
 
 #[test]
-fn every_game_is_the_same_however_many_threads_run_it() {
-    // A game's systems split across threads only where they can (D-17):
-    // these runs force many small chunks.
-    for game in [
-        "colony",
-        "pong",
-        "breakout",
-        "snake",
-        "sudoku",
-        "defense",
-        "dungeon",
-        "idle",
-        "platformer",
-        "race",
-        "gems",
-    ] {
-        let composition = format!("../../packages/games/{game}/compositions/{game}.ron");
-        let out = call(&["check", "--composition", &composition, "--ticks", "120"]);
-        assert!(out.is_ok_and(|out| out.contains("deterministic")), "{game}");
-    }
+fn the_colony_is_the_same_however_many_threads_run_it() {
+    // Its systems split across threads only where they can (D-17): this
+    // run forces many small chunks.
+    let out = call(&["check", "--composition", COLONY, "--ticks", "120"]);
+    assert!(out.is_ok_and(|out| out.contains("deterministic")));
 }
 
 #[test]
 fn cpu_and_gpu_kernels_agree() {
     let _gpu = gpu();
-    let out = call(&["parity", "--composition", SINGLE_CLOCK, "--ticks", "250"]).unwrap();
+    let out = call(&["parity", "--composition", RINGS, "--ticks", "250"]).unwrap();
     assert!(
         out.ends_with("CPU and GPU agree after 250 ticks\n"),
-        "{out}"
-    );
-}
-
-#[test]
-fn ants_merging_on_the_gpu_agree_with_the_cpu() {
-    let _gpu = gpu();
-    // A thousand ants, many to a tile, merge their scent atomically on
-    // the GPU (D-71).
-    let ants = "../../packages/games/ants/compositions/ants.ron";
-    let out = call(&["parity", "--composition", ants, "--ticks", "300"]).unwrap();
-    assert!(
-        out.ends_with("CPU and GPU agree after 300 ticks\n"),
         "{out}"
     );
 }
@@ -150,30 +129,21 @@ fn names_what_failed() {
         Err(CliError("--composition is required".into()))
     );
     assert!(call(&["run", "--composition", &missing]).is_err());
-    assert!(call(&["run", "--composition", SINGLE_CLOCK, "--snapshot", &missing]).is_err());
-    assert!(call(&["run", "--composition", SINGLE_CLOCK, "--snapshot", &junk]).is_err());
-    assert!(
-        call(&[
-            "run",
-            "--composition",
-            SINGLE_CLOCK,
-            "--snapshot",
-            &junk_bin
-        ])
-        .is_err()
-    );
-    assert!(call(&["run", "--composition", SINGLE_CLOCK, "--inputs", &missing]).is_err());
-    assert!(call(&["run", "--composition", SINGLE_CLOCK, "--inputs", &junk]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--snapshot", &missing]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--snapshot", &junk]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--snapshot", &junk_bin]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--inputs", &missing]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--inputs", &junk]).is_err());
     let no_dir = dir.path().join("no/x").to_string_lossy().to_string();
-    assert!(call(&["run", "--composition", SINGLE_CLOCK, "--save", &no_dir]).is_err());
-    assert!(call(&["run", "--composition", SINGLE_CLOCK, "--texture", &no_dir]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--save", &no_dir]).is_err());
+    assert!(call(&["run", "--composition", RINGS, "--texture", &no_dir]).is_err());
     assert_eq!(CliError("x".into()).to_string(), "x");
 
-    // NAND placed on the GPU, with no GPU adapter in this app.
+    // Blink placed on the GPU, with no GPU adapter in this app.
     // Absolute, not canonical: Windows' canonical `\\?\` paths take no `/`,
     // which the composition's own paths are joined with.
-    let game = std::path::absolute("../../packages/games/logic-gates").unwrap();
-    let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
+    let game = std::path::absolute("../../packages/fixture").unwrap();
+    let composition = std::fs::read_to_string(game.join("compositions/rings.ron"))
         .unwrap()
         // Backslashes escaped, as a RON string needs a Windows path's.
         .replace(
@@ -181,18 +151,18 @@ fn names_what_failed() {
             &game.join("data").to_string_lossy().replace('\\', "\\\\"),
         )
         .replace(
-            "(name: \"nand\", run_on: Cpu",
-            "(name: \"nand\", run_on: Gpu",
+            "(name: \"blink\", run_on: Cpu",
+            "(name: \"blink\", run_on: Gpu",
         );
     let gpu = dir.path().join("gpu.ron").to_string_lossy().to_string();
     std::fs::write(&gpu, composition).unwrap();
     assert_eq!(
         call(&["run", "--composition", &gpu, "--ticks", "1"]),
-        Err(CliError("NoCompute(\"nand\")".into()))
+        Err(CliError("NoCompute(\"blink\")".into()))
     );
     assert_eq!(
         call(&["check", "--composition", &gpu, "--ticks", "1"]),
-        Err(CliError("NoCompute(\"nand\")".into()))
+        Err(CliError("NoCompute(\"blink\")".into()))
     );
     // With --gpu it runs. Its hash differs from a CPU run's because the
     // snapshot records each system's placement (D-12); `parity` compares
@@ -205,7 +175,7 @@ fn names_what_failed() {
 fn the_binary_reports_success_and_failure() {
     let binary = env!("CARGO_BIN_EXE_antwika-cli");
     let ok = Command::new(binary)
-        .args(["run", "--composition", SINGLE_CLOCK, "--ticks", "3"])
+        .args(["run", "--composition", COLONY, "--ticks", "3"])
         .output()
         .unwrap();
     assert!(ok.status.success());

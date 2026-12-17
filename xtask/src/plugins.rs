@@ -31,14 +31,8 @@ mod tests {
 
     #[test]
     fn names_libraries_and_folders() {
-        assert_eq!(
-            library_file("logic-gates-nand", false),
-            "liblogic_gates_nand.so"
-        );
-        assert_eq!(
-            library_file("logic-gates-nand", true),
-            "logic_gates_nand.dll"
-        );
+        assert_eq!(library_file("game-colony", false), "libgame_colony.so");
+        assert_eq!(library_file("game-colony", true), "game_colony.dll");
         assert_eq!(build_dir(false, true), "release");
         assert_eq!(build_dir(true, false), "x86_64-pc-windows-gnu/debug");
     }

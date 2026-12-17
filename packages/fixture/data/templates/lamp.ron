@@ -1,0 +1,18 @@
+// One lamp, lit the tick after the lamp it follows is dark. It starts
+// lit, unless an instance sets it otherwise.
+(
+    name: "lamp",
+    inputs: ["in"],
+    outputs: {"out": Entity("lamp")},
+    entities: [
+        (
+            id: "lamp",
+            components: {
+                "Follows": {"source": Signal(Input("in"))},
+                "Lamp": {"lit": Bool(true)},
+                "Tally": {"count": Int(0)},
+                "Position": {"x": X(0), "y": Y(0)},
+            },
+        ),
+    ],
+)

@@ -2,7 +2,7 @@
 
 use std::process::Command;
 
-const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
+const COLONY: &str = "../../packages/games/colony/compositions/colony.ron";
 
 fn run(args: &[&str]) -> Result<(), String> {
     antwika_desktop::run(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
@@ -14,7 +14,7 @@ fn writes_screenshots() {
     let out = dir.path().join("shot.png");
     run(&[
         "--composition",
-        SINGLE_CLOCK,
+        COLONY,
         "--screenshot",
         &out.to_string_lossy(),
         "--ticks",
@@ -28,7 +28,7 @@ fn writes_screenshots() {
     assert!(
         run(&[
             "--composition",
-            SINGLE_CLOCK,
+            COLONY,
             "--screenshot",
             &nowhere.to_string_lossy()
         ])
@@ -38,7 +38,7 @@ fn writes_screenshots() {
 
 #[test]
 fn refuses_bad_starts() {
-    let engine = run(&["--composition", SINGLE_CLOCK, "--engine", "/nonexistent"]).unwrap_err();
+    let engine = run(&["--composition", COLONY, "--engine", "/nonexistent"]).unwrap_err();
     assert!(engine.starts_with("NotFound"), "{engine}");
     assert!(
         run(&[])
@@ -47,7 +47,7 @@ fn refuses_bad_starts() {
     );
     assert!(run(&["--fly", "x"]).is_err());
     assert!(
-        run(&["--composition", SINGLE_CLOCK, "--plugins", "/nonexistent"])
+        run(&["--composition", COLONY, "--plugins", "/nonexistent"])
             .unwrap_err()
             .starts_with("plugin:")
     );
@@ -63,7 +63,7 @@ fn the_binary_reports_success_and_failure() {
     let ok = Command::new(binary)
         .args([
             "--composition",
-            SINGLE_CLOCK,
+            COLONY,
             "--screenshot",
             &out,
             "--size",
@@ -91,7 +91,7 @@ fn opens_a_window_for_a_few_frames() {
     // In its own process: winit needs the main thread.
     let binary = env!("CARGO_BIN_EXE_antwika-desktop");
     let ok = Command::new(binary)
-        .args(["--composition", SINGLE_CLOCK, "--frames", "30"])
+        .args(["--composition", COLONY, "--frames", "30"])
         .output()
         .unwrap();
     assert!(

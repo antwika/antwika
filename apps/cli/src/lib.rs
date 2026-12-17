@@ -14,6 +14,7 @@ use antwika_domain::snapshot::{SnapshotHash, encode, to_texture};
 use antwika_domain::system_config::Placement;
 use antwika_domain::system_config::Threads;
 use antwika_domain::world::World;
+use antwika_host_static::StaticHost;
 use antwika_ports::compute::Compute;
 use antwika_storage_fs::{FsData, encode_png};
 use antwika_use_cases::tick::run_ticks;
@@ -58,29 +59,46 @@ fn err(error: impl fmt::Display) -> CliError {
 ///
 /// Bad arguments, or a composition, file or tick that fails.
 pub fn run(args: &[String], out: &mut dyn Write) -> Result<(), CliError> {
+    run_with(&mut host(), args, out)
+}
+
+/// As [`run`], with the plugins of `plugins` in place of the built-in
+/// ones.
+///
+/// # Errors
+///
+/// Bad arguments, or a composition, file or tick that fails.
+pub fn run_with(
+    plugins: &mut StaticHost,
+    args: &[String],
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
     let options = Options::parse(args)?;
     match options.command {
         Command::Help => writeln!(out, "{USAGE}").map_err(err),
-        Command::Run => run_command(&options, out),
-        Command::Check => check_command(&options, out),
-        Command::Parity => parity_command(&options, out),
+        Command::Run => run_command(&instance(&options, plugins)?, &options, out),
+        Command::Check => check_command(&instance(&options, plugins)?, &options, out),
+        Command::Parity => parity_command(&instance(&options, plugins)?, &options, out),
     }
 }
 
-fn instance(options: &Options) -> Result<Instance, CliError> {
+fn instance(options: &Options, plugins: &mut StaticHost) -> Result<Instance, CliError> {
     let path = options
         .composition
         .as_deref()
         .ok_or_else(|| CliError("--composition is required".into()))?;
-    compose(path, &FsData, &mut host()).map_err(err)
+    compose(path, &FsData, plugins).map_err(err)
 }
 
 fn hash(world: &World) -> SnapshotHash {
     SnapshotHash::of(&encode(world))
 }
 
-fn run_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError> {
-    let instance = instance(options)?;
+fn run_command(
+    instance: &Instance,
+    options: &Options,
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
     let mut schedule = instance.schedule.clone();
     if let Some(threads) = options.threads {
         schedule = schedule.threaded(Threads::Count(threads));
@@ -113,8 +131,11 @@ fn run_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError> {
     writeln!(out, "tick {} hash {}", world.tick(), hash(&world)).map_err(err)
 }
 
-fn check_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError> {
-    let instance = instance(options)?;
+fn check_command(
+    instance: &Instance,
+    options: &Options,
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
     let schedules = [
         (
             "one thread",
@@ -147,8 +168,11 @@ fn check_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError>
     writeln!(out, "deterministic after {} ticks", options.ticks).map_err(err)
 }
 
-fn parity_command(options: &Options, out: &mut dyn Write) -> Result<(), CliError> {
-    let instance = instance(options)?;
+fn parity_command(
+    instance: &Instance,
+    options: &Options,
+    out: &mut dyn Write,
+) -> Result<(), CliError> {
     let compute = WgpuCompute::new().map_err(|error| CliError(error.0))?;
     writeln!(out, "GPU: {}", compute.adapter()).map_err(err)?;
     let mut hashes = Vec::new();

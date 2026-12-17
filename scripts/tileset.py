@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Draws the tilesets: PNG atlases 16 tiles wide of 16x16 tiles, each
 with a RON index giving every tile's name and average color (D-40).
-Every game but the logic gates draws from one list of tiles, and gets an
-atlas of the tiles its appearance names, directly or by group (D-68).
+The renderer's test tiles and the engine fixture's lamps are drawn here.
 A game with art kept as data, the colony, is drawn from it alone: every
 tile its appearance's rules name, compiled from its sheets by
 scripts/art/sprites.py, 32 tiles of 32 pixels across, tiles drawn alike
@@ -806,7 +805,7 @@ GROUPS = {
     "cars": [name for name, _ in RACE if name.startswith("car-")],
 }
 
-GAMES = ["pong", "breakout", "snake", "sudoku", "defense", "dungeon", "idle", "colony", "platformer", "race", "gems", "ants"]
+GAMES = ["colony"]
 
 
 # Where a game's art is kept as data, its sheets (D-241, D-244). A game
@@ -888,7 +887,19 @@ def game_tileset(game):
     return out, tiles, groups, SIZE, COLUMNS, False
 
 
-TILESETS = {"gates": ("packages/games/logic-gates/data/tilesets", GATES, {}, SIZE, COLUMNS, False)}
+LAMPS = [
+    ("empty", blank()),
+    ("lamp-off", gate((40, 52, 70, 255), (110, 130, 160, 255))),
+    ("lamp-on", gate((60, 200, 110, 255), (170, 255, 200, 255))),
+    ("wire-off", wire((70, 78, 92, 255))),
+    ("wire-on", wire((90, 220, 255, 255))),
+]
+
+TILESETS = {
+    # The renderer's own test tiles, and the engine fixture's lamps.
+    "tiles": ("packages/adapters/render-wgpu/tests/data", GATES, {}, SIZE, COLUMNS, False),
+    "lamps": ("packages/fixture/data/tilesets", LAMPS, {}, SIZE, COLUMNS, False),
+}
 TILESETS.update({game: game_tileset(game) for game in GAMES})
 
 

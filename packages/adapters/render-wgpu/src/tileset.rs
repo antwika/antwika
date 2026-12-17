@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn parses_the_game_tileset() {
-        let text = include_str!("../../../games/logic-gates/data/tilesets/gates.ron");
+        let text = include_str!("../tests/data/tiles.ron");
         let tileset = parse_tileset(text).unwrap();
         assert_eq!((tileset.tile_size, tileset.columns), (16, 16));
         assert_eq!(tileset.index("empty"), Some(0));
