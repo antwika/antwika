@@ -1958,6 +1958,16 @@ fn mind<'a>(
                 })
             })
         };
+        // A crop lying wild on the surface, where it sprouted (D-426):
+        // nature's, carried to a workshop that takes it, not a load for
+        // the stockpile; carried down, it sprouted again, and the
+        // stockpile grew without end.
+        let wild = |kind: u32, (_, _, z): Spot| {
+            z == 0
+                && catalogue
+                    .entity(kind)
+                    .is_some_and(|entity| reading.sprouts.get(entity).is_some())
+        };
         // Nothing a dwarf owns (D-167).
         let loads = || {
             common.loads.get_or_init(|| {
@@ -1967,6 +1977,12 @@ fn mind<'a>(
                     .copied()
                     .filter(|&(item, at, kind)| {
                         material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
+                    })
+                    // Wild, only to a workshop's store that takes it.
+                    .filter(|&(_, at, kind)| {
+                        !wild(kind, at)
+                            || store_for(kind)
+                                .is_some_and(|(store, _)| room_for_input(store, kind))
                     })
                     // Not the blocks carried to a site for it (D-320), nor
                     // the chain lying in the cell (D-331).
@@ -1982,6 +1998,17 @@ fn mind<'a>(
                     .collect()
             })
         };
+        // Those felling trees (D-426): logs are wanted only while fewer
+        // than `fell_at_once` others fell, those first by slot, so that of
+        // more who chose it at once the first keep at it; before, with
+        // trees all over the surface, nearly every dwarf went felling.
+        let fellers: Vec<u32> = dwarves
+            .slots
+            .iter()
+            .zip(dwarves.values.chunks(Mind::WORDS))
+            .filter(|(_, words)| Mind::read(words).task == crate::CHOP)
+            .map(|(&slot, _)| slot)
+            .collect();
         let haulers: Vec<(u32, u32)> = dwarves
             .slots
             .iter()
@@ -4605,7 +4632,8 @@ fn mind<'a>(
                 // Logs its work wants while too few lie about (D-159).
                 (
                     sensors::LOGS_WANTED,
-                    so((wanted(LOG) && logs_had < logs_ahead) || parts_wanted().contains(&LOG)),
+                    so(((wanted(LOG) && logs_had < logs_ahead) || parts_wanted().contains(&LOG))
+                        && fellers.iter().filter(|&&other| other < slot).count() < fell_at_once),
                 ),
                 // What the climb back to the first level costs it, its
                 // needs weighing the more for it, so that far below it

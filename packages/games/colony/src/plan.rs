@@ -74,6 +74,7 @@ antwika_abi::reads! {
         worth: crate::Worth,
         colony: crate::Colony,
         grow: crate::Grow,
+        sprouts: crate::Sprouts,
     }
 }
 
@@ -2838,9 +2839,16 @@ impl CpuKernel for Planner {
                 .copied()
                 .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
                 .filter(|&thing| !catalogue.edible(thing) && reading.owner.get(thing).is_none())
-                // Not what grows where it sprouted (D-426).
+                // Not what grows where it sprouted, nor a crop lying wild
+                // on the surface, nature's, not hauled (D-426).
                 .filter(|&thing| reading.grow.get(thing).is_none())
                 .filter_map(|thing| Some((place_of(thing)?, catalogue.kind(thing)?)))
+                .filter(|&((_, _, z), kind)| {
+                    z != 0
+                        || !catalogue
+                            .entity(kind)
+                            .is_some_and(|entity| reading.sprouts.get(entity).is_some())
+                })
                 .collect();
             let pile_at: Vec<Spot> = kept
                 .iter()
