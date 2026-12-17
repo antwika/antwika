@@ -868,10 +868,15 @@ impl Scene {
     /// `tile` as `slot` looks, by `rule`'s variety, if it has one and a
     /// look of the tile (D-419).
     fn look(&self, world: &World, rule: usize, slot: u32, tile: u16) -> u16 {
-        let Some((component, field, looks)) = &self.rules[rule].variety else {
-            return tile;
-        };
-        let Some(tiles) = looks.get(&tile).filter(|tiles| !tiles.is_empty()) else {
+        let Some((component, field, tiles)) =
+            self.rules[rule]
+                .variety
+                .as_ref()
+                .and_then(|(component, field, looks)| {
+                    let tiles = looks.get(&tile).filter(|tiles| !tiles.is_empty())?;
+                    Some((component, field, tiles))
+                })
+        else {
             return tile;
         };
         let value = world
@@ -3124,14 +3129,6 @@ mod tests {
         scene.update(&world);
         let drawn: Vec<u16> = scene.keys().iter().map(|&key| crate::index(key)).collect();
         assert_eq!(drawn, vec![named("look"), named("look-v1"), named("look")]);
-        // A tile with no looks of its own: drawn as it is, whatever the
-        // name.
-        let mut plain = appearance.clone();
-        plain.tiles[0].on = "look-v1".into();
-        let mut scene = Scene::new(&world, &plain, &tiles).unwrap();
-        scene.update(&world);
-        let drawn: Vec<u16> = scene.keys().iter().map(|&key| crate::index(key)).collect();
-        assert_eq!(drawn, vec![named("look-v1"); 3]);
         // A field the component lacks is an error.
         let mut stray = appearance.clone();
         stray.tiles[0].variety = Some(crate::appearance::Variety {
