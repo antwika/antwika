@@ -1125,21 +1125,19 @@ impl Survey {
         if !self.floor_on(home) {
             return Vec::new();
         }
-        let Some(foot) = self
-            .stairs
+        let sited = |foot: Spot| {
+            self.nearest(foot)
+                .into_iter()
+                .find(|&at| square(at, 1).all(|tile| self.free(tile)))
+                .map(|bay| vec![(SITE_MARK, DRAFTING_TABLE, bay)])
+                .or_else(|| self.room(foot))
+        };
+        self.stairs
             .iter()
             .filter(|&&(_, _, z)| z.saturating_add(1) == home)
             .map(|&(x, y, z)| (x, y, z.saturating_add(1)))
             .min()
-        else {
-            return Vec::new();
-        };
-        let bay = self
-            .nearest(foot)
-            .into_iter()
-            .find(|&at| square(at, 1).all(|tile| self.free(tile)));
-        bay.map(|bay| vec![(SITE_MARK, DRAFTING_TABLE, bay)])
-            .or_else(|| self.room(foot))
+            .and_then(sited)
             .map(|marks| Self::offer(marks, 0, true))
             .into_iter()
             .collect()

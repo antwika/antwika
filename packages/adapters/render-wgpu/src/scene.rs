@@ -3124,6 +3124,14 @@ mod tests {
         scene.update(&world);
         let drawn: Vec<u16> = scene.keys().iter().map(|&key| crate::index(key)).collect();
         assert_eq!(drawn, vec![named("look"), named("look-v1"), named("look")]);
+        // A tile with no looks of its own: drawn as it is, whatever the
+        // name.
+        let mut plain = appearance.clone();
+        plain.tiles[0].on = "look-v1".into();
+        let mut scene = Scene::new(&world, &plain, &tiles).unwrap();
+        scene.update(&world);
+        let drawn: Vec<u16> = scene.keys().iter().map(|&key| crate::index(key)).collect();
+        assert_eq!(drawn, vec![named("look-v1"); 3]);
         // A field the component lacks is an error.
         let mut stray = appearance.clone();
         stray.tiles[0].variety = Some(crate::appearance::Variety {
