@@ -997,7 +997,10 @@ impl CpuKernel for Arrive {
         // Now and then, a newcomer, if the colony does well: a bed for
         // each, which the plan then builds the newcomer, food in its stores, its dwarves content, no other
         // arriving and room for more.
-        let looking = now.checked_rem(every.max(1)) == Some(0)
+        // Not at the start (D-426): with the likelier odds, a newcomer
+        // walked in on the first tick.
+        let looking = now > 0
+            && now.checked_rem(every.max(1)) == Some(0)
             && arrivals.slots.is_empty()
             && u32::try_from(living.len()).unwrap_or(u32::MAX) < most;
         if looking {

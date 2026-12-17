@@ -1367,9 +1367,13 @@ def colony(scene=None, crowd=None):
     # could ever draw down, so that what grows is bounded by how thick it
     # grows, not by what the earth has left (D-153).
     earth = 50000 if scene else 1_000_000_000
+    # Its water, which every body, skin, cask and pool holds a share of:
+    # the colony's enough for a hundred and twenty dwarves and their
+    # wells; before, at fifty it ran dry, its pools empty (D-426).
+    waters = 50000 if scene else 1_000_000
     entities.append(
         f'(id: "earth", components: {{"Earth": {{}}, "Energy": {{"amount": Int({earth}), "most": Int({max(earth, 1000000)})}}, '
-        '"Water": {"amount": Int(50000), "most": Int(1000000)}})'
+        f'"Water": {{"amount": Int({waters}), "most": Int(1000000)}}}})'
     )
     # The colony's counts are in the bar along the top, labelled (D-146),
     # not drawn in the world.
