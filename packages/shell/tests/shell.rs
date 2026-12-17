@@ -76,6 +76,23 @@ impl RawPluginHost for Flaky {
 }
 
 #[test]
+fn the_engines_pace_is_sampled_a_second_of_real_time_apart() {
+    // D-427: the first frame starts the count; a second later, a sample:
+    // ticks and frames a second, a tick's time and the busiest systems.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    session.advance(Duration::ZERO).unwrap();
+    assert!(session.pace().is_empty());
+    session.advance(Duration::from_millis(500)).unwrap();
+    assert!(session.pace().is_empty(), "half a second");
+    session.advance(Duration::from_millis(500)).unwrap();
+    let pace = session.pace().last().unwrap();
+    assert!((pace.tps - 60.0).abs() < 0.5, "{pace:?}");
+    assert!((pace.fps - 2.0).abs() < 0.01, "{pace:?}");
+    assert!(pace.tick_ms >= 0.0 && !pace.systems.is_empty(), "{pace:?}");
+}
+
+#[test]
 fn runs_at_the_composition_rate_and_speed() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path());
@@ -760,8 +777,11 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 30 => inputs.push(Input::Key(KeyName::Char(">".into()))),
                 31 => inputs.push(Input::Key(KeyName::Char("<".into()))),
                 40 => inputs.push(Input::Key(KeyName::Home)),
+                // The engine's pace shown, and in time hidden (D-427).
+                41 if frame < 300 => inputs.push(Input::Key(KeyName::F3)),
                 _ => {}
             }
+            view.pace(controls.session.pace());
             // Every so often, straight onto a dwarf, where it is drawn: its
             // Position, which a click picks by, a tick behind its walking.
             if frame % 100 == 45 {

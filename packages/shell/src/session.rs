@@ -88,7 +88,28 @@ pub struct Session {
     watcher: crate::Watcher,
     said: Vec<Said>,
     hold: Duration,
+    /// The engine's pace and load, a sample a second of real time, and
+    /// what is counted toward the next (D-427).
+    pace: Vec<Pace>,
+    counted: (u32, Option<u64>, Duration),
 }
+
+/// The engine's pace and load over a second of real time (D-427): ticks
+/// and frames a second, a tick's time in milliseconds, and the systems
+/// that took the most of it, each its milliseconds a tick.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pace {
+    pub tps: f32,
+    pub fps: f32,
+    pub tick_ms: f32,
+    pub systems: Vec<(String, f32)>,
+}
+
+/// How many samples of the pace are kept: a minute's.
+pub const PACES: usize = 60;
+
+/// How many systems a sample of the pace names, the busiest.
+const PACE_SYSTEMS: usize = 6;
 
 /// `seconds` of real time, none if it is not a time.
 fn seconds_of(seconds: f32) -> Duration {
@@ -147,6 +168,8 @@ impl Session {
             watcher: crate::Watcher::default(),
             said: Vec::new(),
             hold: Duration::ZERO,
+            pace: Vec::new(),
+            counted: (0, None, Duration::ZERO),
         })
     }
 
@@ -269,6 +292,56 @@ impl Session {
         self.refresh()
     }
 
+    /// The engine's pace and load, a sample a second, the newest last
+    /// (D-427).
+    #[must_use]
+    pub fn pace(&self) -> &[Pace] {
+        &self.pace
+    }
+
+    /// Counts a frame `elapsed` after the last, and, a second on, takes
+    /// a sample of the pace (D-427).
+    fn pace_frame(&mut self, elapsed: Duration) {
+        let now = self.world.tick();
+        let (frames, from, time) = &mut self.counted;
+        let Some(from) = *from else {
+            self.counted = (0, Some(now), Duration::ZERO);
+            self.engine.timings();
+            return;
+        };
+        *frames = frames.saturating_add(1);
+        *time = time.saturating_add(elapsed);
+        if *time < Duration::from_secs(1) {
+            return;
+        }
+        let seconds = time.as_secs_f32();
+        let ticks = now.saturating_sub(from);
+        let fps = *frames as f32 / seconds;
+        self.counted = (0, Some(now), Duration::ZERO);
+        // The tick's steps, in brackets, hold the systems' runs: the tick
+        // is their time, and the systems are named apart.
+        let (steps, mut spent): (Vec<_>, Vec<_>) = self
+            .engine
+            .timings()
+            .into_iter()
+            .partition(|(name, ..)| name.starts_with('('));
+        let per_tick = |took: Duration| took.as_secs_f32() * 1000.0 / ticks.max(1) as f32;
+        let tick_ms = per_tick(steps.iter().map(|(_, took, _)| *took).sum());
+        spent.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        self.pace.push(Pace {
+            tps: ticks as f32 / seconds,
+            fps,
+            tick_ms,
+            systems: spent
+                .into_iter()
+                .take(PACE_SYSTEMS)
+                .map(|(name, took, _)| (name, per_tick(took)))
+                .collect(),
+        });
+        let over = self.pace.len().saturating_sub(PACES);
+        self.pace.drain(..over);
+    }
+
     /// Runs the ticks due after `elapsed` of real time, at most
     /// [`MAX_TICKS_PER_FRAME`]; time beyond that is dropped. Returns how
     /// many ran.
@@ -277,6 +350,13 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn advance(&mut self, elapsed: Duration) -> Result<u32, String> {
+        let due = self.advance_ticks(elapsed);
+        self.pace_frame(elapsed);
+        due
+    }
+
+    /// [`Self::advance`], but for the pace.
+    fn advance_ticks(&mut self, elapsed: Duration) -> Result<u32, String> {
         // What watches had said fades with real time, held or paused;
         // what lasts, not while its entity matches the watch still.
         for said in &mut self.said {

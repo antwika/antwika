@@ -385,6 +385,14 @@ impl View {
         self.camera = Camera::fit(bounds, (screen.0 as f32, screen.1 as f32));
     }
 
+    /// Takes the engine's pace and load to show, if there is a sample
+    /// newer than it has (D-427).
+    pub fn pace(&mut self, pace: &[crate::Pace]) {
+        if self.ui.pace.last() != pace.last() {
+            self.ui.pace = pace.to_vec();
+        }
+    }
+
     /// What watches have said over what, to show over each (D-403).
     pub fn say(&mut self, said: Vec<(Entity, String)>) {
         self.said = said;

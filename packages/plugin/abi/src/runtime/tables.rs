@@ -49,6 +49,10 @@ pub struct EngineApi {
     /// ticks are dropped.
     pub push_input:
         unsafe extern "C" fn(instance: *mut c_void, tick: u64, kind: u32, words: FfiSlice<u32>),
+    /// Writes the time each system and step took since the last call, a
+    /// line each, its name, a tab, its nanoseconds, a tab and its runs,
+    /// and starts counting again (D-427).
+    pub timings: unsafe extern "C" fn(instance: *mut c_void, out: ByteSink),
 }
 
 /// The composition: builds tick 0 and says what the instance needs.

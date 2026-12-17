@@ -9,7 +9,7 @@ use antwika_domain::snapshot::{decode, encode};
 use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
 use antwika_ports::system::System;
-use antwika_use_cases::tick::tick;
+use antwika_use_cases::tick::{Timings, tick_timed};
 use antwika_use_cases::wiring::{Schedule, wire};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -22,6 +22,9 @@ pub struct Engine {
     /// What changed since the last [`Engine::delta`].
     changed: Changed,
     compute: Option<Box<dyn Compute>>,
+    /// The time each system and step took since [`Engine::timings`]
+    /// was last asked (D-427).
+    timings: Timings,
 }
 
 impl Engine {
@@ -38,6 +41,7 @@ impl Engine {
             schedule: None,
             compute: None,
             changed: Changed::Everything,
+            timings: Timings::default(),
         })
     }
 
@@ -97,8 +101,13 @@ impl Engine {
     pub fn tick(&mut self, count: u64) -> Result<(), String> {
         let schedule = self.schedule.as_ref().ok_or("wire the systems first")?;
         for _ in 0..count {
-            let report = tick(&mut self.world, schedule, self.compute.as_deref())
-                .map_err(|error| format!("tick: {error:?}"))?;
+            let report = tick_timed(
+                &mut self.world,
+                schedule,
+                self.compute.as_deref(),
+                &mut self.timings,
+            )
+            .map_err(|error| format!("tick: {error:?}"))?;
             match &mut self.changed {
                 Changed::Columns(ids) if report.applied == 0 => {
                     ids.extend(
@@ -112,6 +121,17 @@ impl Engine {
             }
         }
         Ok(())
+    }
+
+    /// The time each system and step took since the last call, a line
+    /// each: its name, a tab, its nanoseconds, a tab, its runs; and counts
+    /// again from now (D-427).
+    pub fn timings(&mut self) -> String {
+        std::mem::take(&mut self.timings)
+            .spent
+            .into_iter()
+            .map(|(name, (took, runs))| format!("{name}\t{}\t{runs}\n", took.as_nanos()))
+            .collect()
     }
 
     /// The state, as snapshot bytes.

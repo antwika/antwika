@@ -30,6 +30,7 @@ pub const HELP: &[&str] = &[
     "Space: pause; .: a tick; [ and ]: slower, faster",
     "h or ?: this help; Esc: close, then quit",
     "F5 save, F9 load, F10 replay",
+    "F3: ticks and frames a second, and what the systems take",
 ];
 
 /// A panel on screen: where it was laid, how far it is scrolled, and
@@ -98,6 +99,9 @@ pub struct Ui {
     /// Whether the bar's figures are shown over time, and what they were,
     /// a sample a minute of play, the newest last (D-420).
     pub graphs: bool,
+    /// The engine's pace and load, shown or not, and its samples (D-427).
+    pub pacing: bool,
+    pub pace: Vec<crate::Pace>,
     sampled: Vec<(u64, Vec<(String, i64)>)>,
 }
 
@@ -424,6 +428,13 @@ impl Ui {
         if self.graphs {
             graphs(&mut overlay, &self.sampled, (8.0, height + 8.0));
         }
+        if self.pacing {
+            pacing(
+                &mut overlay,
+                &self.pace,
+                (size.0 - PACE_WIDTH - 24.0, height + 8.0),
+            );
+        }
         let area = Rect {
             x: 0.0,
             y: height,
@@ -581,6 +592,84 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
                 [120, 200, 170, 230],
             );
         }
+    }
+}
+
+/// A row of the pace's graphs: its label, its figure and its colour.
+type PaceRow = (&'static str, fn(&crate::Pace) -> f32, [u8; 4]);
+
+/// How wide the pace's graphs are drawn, in pixels.
+const PACE_WIDTH: f32 = 300.0;
+
+/// The engine's pace and load over the last minute, in `overlay` from
+/// `at`, its top left (D-427): ticks and frames a second and a tick's
+/// time, each a row of bars over its newest figure, and the systems
+/// that took the most of the newest second's ticks, each its share of a
+/// tick drawn as a bar.
+fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32)) {
+    const SCALE: f32 = 2.0;
+    const ROW: f32 = 50.0;
+    const BARS: f32 = 26.0;
+    const LINE: f32 = 18.0;
+    let Some(newest) = pace.last() else {
+        overlay.fill(at, (PACE_WIDTH + 16.0, 30.0), [20, 18, 26, 220]);
+        overlay.text(
+            (at.0 + 8.0, at.1 + 6.0),
+            SCALE,
+            [230, 225, 210, 255],
+            "pace: a second...",
+        );
+        return;
+    };
+    let rows: [PaceRow; 3] = [
+        ("ticks/s", |sample| sample.tps, [120, 200, 170, 230]),
+        ("frames/s", |sample| sample.fps, [130, 170, 230, 230]),
+        ("ms a tick", |sample| sample.tick_ms, [230, 170, 110, 230]),
+    ];
+    let systems = newest.systems.len() as f32;
+    overlay.fill(
+        at,
+        (
+            PACE_WIDTH + 16.0,
+            rows.len() as f32 * ROW + systems * LINE + 12.0,
+        ),
+        [20, 18, 26, 220],
+    );
+    let width = (PACE_WIDTH / crate::PACES as f32).max(1.0);
+    for (row, (label, of, color)) in rows.iter().enumerate() {
+        let top = at.1 + 4.0 + row as f32 * ROW;
+        let most = pace.iter().map(of).fold(f32::EPSILON, f32::max);
+        overlay.text(
+            (at.0 + 8.0, top),
+            SCALE,
+            [230, 225, 210, 255],
+            &format!("{label} {:.1}  (most {most:.1})", of(newest)),
+        );
+        let base = top + 16.0 + BARS;
+        for (x, sample) in pace.iter().enumerate() {
+            let high = (of(sample) / most * BARS).max(1.0);
+            overlay.fill(
+                (at.0 + 8.0 + x as f32 * width, base - high),
+                (width, high),
+                *color,
+            );
+        }
+    }
+    let top = at.1 + 8.0 + rows.len() as f32 * ROW;
+    let whole = newest.tick_ms.max(f32::EPSILON);
+    for (line, (name, ms)) in newest.systems.iter().enumerate() {
+        let y = top + line as f32 * LINE;
+        overlay.fill(
+            (at.0 + 8.0, y),
+            ((ms / whole).min(1.0) * PACE_WIDTH, LINE - 4.0),
+            [90, 80, 120, 200],
+        );
+        overlay.text(
+            (at.0 + 10.0, y),
+            SCALE,
+            [230, 225, 210, 255],
+            &format!("{name} {ms:.2} ms"),
+        );
     }
 }
 

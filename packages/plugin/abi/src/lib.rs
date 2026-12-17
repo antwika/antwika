@@ -17,7 +17,7 @@ mod layout;
 
 /// The ABI version this crate speaks. A plugin built for another
 /// version is refused.
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 9;
 
 /// The symbol every native plugin exports.
 pub const ENTRY_SYMBOL: &str = "antwika_plugin_v1";

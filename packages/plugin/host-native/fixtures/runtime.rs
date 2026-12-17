@@ -9,7 +9,7 @@ const VERSION: u32 = if cfg!(wrong_abi) { 99 } else { 8 };
 #[repr(C)]
 pub struct EngineApi {
     abi_version: u32,
-    functions: [extern "C" fn(); 11],
+    functions: [extern "C" fn(); 12],
 }
 
 #[repr(C)]
@@ -18,7 +18,7 @@ pub struct CompositionApi {
     compose: extern "C" fn(),
 }
 
-static ENGINE: EngineApi = EngineApi { abi_version: VERSION, functions: [stub; 11] };
+static ENGINE: EngineApi = EngineApi { abi_version: VERSION, functions: [stub; 12] };
 static COMPOSITION: CompositionApi = CompositionApi { abi_version: VERSION, compose: stub };
 
 #[cfg(engine)]
