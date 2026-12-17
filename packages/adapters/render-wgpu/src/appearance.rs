@@ -328,6 +328,11 @@ pub struct Inspect {
     /// (D-424).
     #[serde(default)]
     pub fill: Option<(String, String)>,
+    /// The places of what a thing carries, drawn as boxes beside its
+    /// sheet (D-427): if set, its parts with `hand` hold a thing each,
+    /// and what it wears with `capacity` holds as many as that field says.
+    #[serde(default)]
+    pub inventory: Option<Inventory>,
     /// What the ground under the pointer is called, where nothing else is
     /// (D-424).
     #[serde(default)]
@@ -338,6 +343,15 @@ pub struct Inspect {
     /// Where what is picked is headed, marked on the map (D-291).
     #[serde(default)]
     pub aim: Option<Aim>,
+}
+
+/// What an inventory reads (D-427): the component its parts that hold a
+/// thing each have, and the component and field of what it wears that
+/// says how many things it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Inventory {
+    pub hand: String,
+    pub capacity: (String, String),
 }
 
 /// Where a thing is headed: the tile `x`, `y` on level `z` of its

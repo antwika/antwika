@@ -573,6 +573,9 @@
         // How full a pack, a belt or a purse is, where it is carried
         // (D-424).
         fill: Some(("Load", "full")),
+        // A dwarf's hands, and the places in what it wears, drawn as boxes
+        // beside its sheet, each thing in its place as it looks (D-427).
+        inventory: Some((hand: "Hand", capacity: ("Container", "capacity"))),
         // What the ground under the pointer is, where nothing else is: rock,
         // ore or floor, and of what stone (D-424); under fog, unknown.
         ground: Some((

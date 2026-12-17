@@ -598,6 +598,99 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
 /// A row of the pace's graphs: its label, its figure and its colour.
 type PaceRow = (&'static str, fn(&crate::Pace) -> f32, [u8; 4]);
 
+/// How large a place of an inventory is drawn, in pixels, and how many
+/// a row (D-427).
+const BOX: f32 = 36.0;
+const BOXES_A_ROW: usize = 6;
+
+/// The places `places` carries things in, drawn from `at`, its top
+/// right (D-427): a row each, its label over a box for each thing it
+/// may hold, each thing drawn in its box as it looks, `icon` says, with
+/// how many it is if more than one; what is worn drawn first, before
+/// its boxes. Returns how wide and high it was drawn.
+pub fn inventory(
+    overlay: &mut Overlay,
+    places: &[crate::Carrier],
+    at: (f32, f32),
+    icon: impl Fn(Entity) -> Option<u16>,
+) -> (f32, f32) {
+    const SCALE: f32 = 2.0;
+    const LABEL: f32 = 18.0;
+    const GAP: f32 = 4.0;
+    let rows = |place: &crate::Carrier| {
+        let boxes = usize::try_from(place.room.max(1)).unwrap_or(1);
+        boxes.div_ceil(BOXES_A_ROW)
+    };
+    let width = (BOX + GAP) * (BOXES_A_ROW as f32 + 1.0) + GAP * 2.0;
+    let height: f32 = places
+        .iter()
+        .map(|place| LABEL + rows(place) as f32 * (BOX + GAP) + GAP)
+        .sum::<f32>()
+        + GAP * 2.0;
+    let left = at.0 - width;
+    overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
+    let mut y = at.1 + GAP * 2.0;
+    let draw = |overlay: &mut Overlay, corner: (f32, f32), thing: Option<(Entity, u32)>| {
+        overlay.fill(corner, (BOX, BOX), [60, 54, 70, 255]);
+        overlay.fill(
+            (corner.0 + 2.0, corner.1 + 2.0),
+            (BOX - 4.0, BOX - 4.0),
+            [36, 32, 44, 255],
+        );
+        if let Some((thing, count)) = thing {
+            if let Some(tile) = icon(thing) {
+                overlay.icon(
+                    (corner.0 + 2.0, corner.1 + 2.0),
+                    (BOX - 4.0, BOX - 4.0),
+                    tile,
+                );
+            }
+            if count > 1 {
+                overlay.text(
+                    (corner.0 + 3.0, corner.1 + BOX - 16.0),
+                    SCALE,
+                    [250, 245, 220, 255],
+                    &count.to_string(),
+                );
+            }
+        }
+    };
+    for place in places {
+        overlay.text(
+            (left + GAP * 2.0, y),
+            SCALE,
+            [230, 225, 210, 255],
+            &place.label,
+        );
+        y += LABEL;
+        if place.room == 0 {
+            // A hand: the one thing it holds.
+            draw(
+                overlay,
+                (left + GAP * 2.0, y),
+                place.inside.first().copied(),
+            );
+        } else {
+            // What is worn, then its places.
+            draw(
+                overlay,
+                (left + GAP * 2.0, y),
+                place.item.map(|item| (item, 1)),
+            );
+            for at in 0..usize::try_from(place.room).unwrap_or(0) {
+                let (column, row) = (at % BOXES_A_ROW, at / BOXES_A_ROW);
+                let corner = (
+                    left + GAP * 2.0 + (BOX + GAP) * (column as f32 + 1.0),
+                    y + (BOX + GAP) * row as f32,
+                );
+                draw(overlay, corner, place.inside.get(at).copied());
+            }
+        }
+        y += rows(place) as f32 * (BOX + GAP) + GAP;
+    }
+    (width, height)
+}
+
 /// How wide the pace's graphs are drawn, in pixels.
 const PACE_WIDTH: f32 = 300.0;
 
@@ -717,6 +810,48 @@ impl Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_inventory_draws_a_box_for_each_place_and_each_thing_as_it_looks() {
+        // D-427: a hand holding three of a thing, its icon 5; a pack of
+        // eight places with one thing in it, which no rule draws: a box
+        // for the hand, one for the pack and eight for its places, two
+        // rows of them; the hand's thing drawn and counted.
+        let (coins, pack, flute) = (Entity::new(1, 0), Entity::new(2, 0), Entity::new(3, 0));
+        let places = vec![
+            crate::Carrier {
+                label: "hand".into(),
+                item: Some(coins),
+                room: 0,
+                inside: vec![(coins, 3)],
+            },
+            crate::Carrier {
+                label: "backpack".into(),
+                item: Some(pack),
+                room: 8,
+                inside: vec![(flute, 1)],
+            },
+        ];
+        let mut overlay = Overlay::default();
+        let (width, height) = inventory(&mut overlay, &places, (500.0, 10.0), |thing| {
+            (thing == coins).then_some(5)
+        });
+        let quads = overlay.quads();
+        assert_eq!(quads.iter().filter(|quad| quad.tile == Some(5)).count(), 1);
+        // The backdrop, and two boxes for each of the ten places.
+        assert_eq!(
+            quads
+                .iter()
+                .filter(|quad| quad.glyph.is_none() && quad.tile.is_none())
+                .count(),
+            1 + 2 * 10
+        );
+        assert!(quads.iter().any(|quad| quad.glyph == Some(b'3')));
+        assert!(
+            width > BOX * BOXES_A_ROW as f32 && height > BOX * 3.0,
+            "{width} {height}"
+        );
+    }
 
     #[test]
     fn going_nowhere_back_from_nothing_and_closing_nothing_change_nothing() {
