@@ -1981,8 +1981,7 @@ fn mind<'a>(
                     // Wild, only to a workshop's store that takes it.
                     .filter(|&(_, at, kind)| {
                         !wild(kind, at)
-                            || store_for(kind)
-                                .is_some_and(|(store, _)| room_for_input(store, kind))
+                            || store_for(kind).is_some_and(|(store, _)| room_for_input(store, kind))
                     })
                     // Not the blocks carried to a site for it (D-320), nor
                     // the chain lying in the cell (D-331).
@@ -4632,8 +4631,10 @@ fn mind<'a>(
                 // Logs its work wants while too few lie about (D-159).
                 (
                     sensors::LOGS_WANTED,
-                    so(((wanted(LOG) && logs_had < logs_ahead) || parts_wanted().contains(&LOG))
-                        && fellers.iter().filter(|&&other| other < slot).count() < fell_at_once),
+                    so(
+                        ((wanted(LOG) && logs_had < logs_ahead) || parts_wanted().contains(&LOG))
+                            && fellers.iter().filter(|&&other| other < slot).count() < fell_at_once,
+                    ),
                 ),
                 // What the climb back to the first level costs it, its
                 // needs weighing the more for it, so that far below it
@@ -6766,9 +6767,9 @@ fn mind<'a>(
                         let (x, y) = crate::plan::square((x, y, z), 1)
                             .filter(|&at| {
                                 ground.get(&z).is_some_and(|on| on.grid.open((at.0, at.1)))
-                                    && !loose.iter().any(|&(other, there, _)| {
-                                        there == at && other != item
-                                    })
+                                    && !loose
+                                        .iter()
+                                        .any(|&(other, there, _)| there == at && other != item)
                             })
                             .min_by_key(|&(sx, sy, _)| (sx != x || sy != y, sy, sx))
                             .map_or((x, y), |(sx, sy, _)| (sx, sy));

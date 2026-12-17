@@ -1752,7 +1752,11 @@ impl Survey {
                 .map(|&(_, number, _)| self.blocks_of(SITE_MARK, number))
                 .sum();
             let worth = u64::from(blocks).saturating_mul(u64::from(self.economy.block));
-            offers.push(Self::offer(apart, worth, false));
+            // The drafting table left above once the colony lives below, a
+            // must-have: weighed by its blocks alone, it stood on for ever
+            // (D-426).
+            let table = apart.iter().any(|&(_, number, _)| number == DRAFTING_TABLE);
+            offers.push(Self::offer(apart, worth, table));
         }
         if let Some(moved) = self.expand() {
             let at: Vec<Spot> = moved.iter().map(|&(_, _, at)| at).take(1).collect();
@@ -3096,9 +3100,12 @@ mod tests {
         plan.economy.home_depth = 1;
         plan.shops.push((DRAFTING_TABLE, (3, 6, 1)));
         assert!(plan.descend((0, 0, 0)).is_empty());
-        // Built, the one above is taken apart; of three, the one on the
-        // level between too.
+        // Built, the one above is taken apart, a must-have; of three, the
+        // one on the level between too.
         plan.shops.push((DRAFTING_TABLE, (1, 5, 0)));
+        assert!(plan.moved((0, 0, 0)).iter().any(|offer| offer.must
+            && matches!(&offer.step, Step::Marks(apart)
+                        if apart.first().is_some_and(|mark| mark.0 == APART_MARK))));
         assert_eq!(
             plan.take_apart(),
             Some(vec![(APART_MARK, DRAFTING_TABLE, (1, 5, 0))])
