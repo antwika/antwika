@@ -73,6 +73,7 @@ antwika_abi::reads! {
         wound: crate::Wound,
         torch: crate::Torch,
         light: crate::Light,
+        crafting: crate::Crafting,
     }
 }
 
@@ -119,6 +120,12 @@ impl CpuKernel for Feel {
         );
         // What the dark below sinks a dwarf, out of any torch's light, and
         // how often (D-427): its own lamp lights its feet, not the way.
+        // What work it likes or dislikes does to its mood, at it, and how
+        // often (D-428).
+        let (work_taste, work_taste_every): (i32, u64) = (
+            tuned(kernel, "work_taste")?,
+            tuned::<u64>(kernel, "work_taste_every")?.max(1),
+        );
         let (dark, dark_every): (i32, u64) = (
             tuned(kernel, "dark")?,
             tuned::<u64>(kernel, "dark_every")?.max(1),
@@ -615,6 +622,28 @@ impl CpuKernel for Feel {
                 }
             };
             // The spent, the sleeping and the dead feel only that.
+            // At work it likes, or dislikes (D-428): the role of the work
+            // it is at.
+            let at_role = match dwarf.task {
+                _ if !dwarf.working => None,
+                MINE => Some(roles::MINER),
+                BUILD => Some(roles::MASON),
+                DRAFT => Some(roles::ARCHITECT),
+                CHOP => Some(roles::WOODCUTTER),
+                HEAL => Some(roles::HEALER),
+                KEEP_WELL => Some(roles::KEEPER),
+                CRAFT => reading
+                    .crafting
+                    .get(slot)
+                    .map(|words| Crafting::read(words).job),
+                _ => None,
+            };
+            let taste = at_role.map_or(0, |role| {
+                nature::taste_for(reading.nature.get(slot).map(Nature::read), role)
+            });
+            if taste != 0 && tick.is_multiple_of(work_taste_every) {
+                feeling = feeling.saturating_add(work_taste.saturating_mul(taste));
+            }
             // In the dark below, by no torch (D-427).
             let in_dark = walkers.get(slot).map(Walker::read).is_some_and(|walker| {
                 walker.z > 0

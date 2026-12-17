@@ -1,0 +1,4 @@
+// How practised a dwarf is at each role's work (D-428): the jobs of it it
+// has finished, a field each, in the order the vocabulary lists the
+// roles. The more, the faster it works at it, up to a most.
+(name: "Skill", version: 1, fields: [(name: "miner", kind: U32), (name: "architect", kind: U32), (name: "mason", kind: U32), (name: "smith", kind: U32), (name: "cook", kind: U32), (name: "brewer", kind: U32), (name: "jeweller", kind: U32), (name: "potter", kind: U32), (name: "glazier", kind: U32), (name: "sculptor", kind: U32), (name: "carpenter", kind: U32), (name: "weaver", kind: U32), (name: "tailor", kind: U32), (name: "miller", kind: U32), (name: "herbalist", kind: U32), (name: "tanner", kind: U32), (name: "scribe", kind: U32), (name: "trader", kind: U32), (name: "manager", kind: U32), (name: "woodcutter", kind: U32), (name: "keeper", kind: U32), (name: "healer", kind: U32)])

@@ -100,6 +100,7 @@ mod nature;
 /// The colony's plan, drafted by its architect (D-125).
 mod plan;
 mod policy;
+mod practice;
 mod prices;
 /// What dwarves own, the treasury, and how the colony governs itself
 /// (D-164 to D-171).
@@ -129,6 +130,7 @@ use injury::{Injure, InjuryReads, InjuryWrites};
 use maps::{Maps, MapsReads, MapsWrites};
 use market::{Trade, TradeReads, TradeWrites};
 use plan::{PlanReads, PlanWrites, Planner};
+use practice::{PracticeReads, PracticeWrites, Practise};
 use society::{Society, SocietyReads, SocietyWrites};
 use sprout::{Sprout, SproutReads, SproutWrites};
 use tasks::*;
@@ -208,8 +210,8 @@ use components::{
     Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Intent, Kept, Kin, Known, Lease,
     Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op, Opens,
     Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule,
-    Sense, Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
-    Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Sense, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil, Tool,
+    Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 use std::collections::{BTreeMap, BTreeSet};
@@ -536,7 +538,7 @@ static SCHEMAS: [SchemaEntry; 89] = [
     Exertion::SCHEMA,
     Grow::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 21] = [
+static SYSTEMS: [SystemEntry; 22] = [
     SystemEntry {
         name: FfiStr::new("maps"),
         reads: FfiSlice::new(&MapsReads::NAMES),
@@ -653,6 +655,15 @@ static SYSTEMS: [SystemEntry; 21] = [
         wgsl: FfiStr::EMPTY,
         split: true,
         cpu: run_kernel::<Think>,
+    },
+    SystemEntry {
+        name: FfiStr::new("practice"),
+        reads: FfiSlice::new(&PracticeReads::NAMES),
+        writes: FfiSlice::new(&PracticeWrites::NAMES),
+        spawns: FfiSlice::new(&PracticeWrites::SPAWNS),
+        wgsl: FfiStr::EMPTY,
+        split: false,
+        cpu: run_kernel::<Practise>,
     },
     SystemEntry {
         name: FfiStr::new("injury"),

@@ -300,6 +300,7 @@ antwika_abi::writes! {
         nature: crate::Nature,
         mood: crate::Mood,
         light: crate::Light,
+        skill: crate::Skill,
         energy: crate::Energy,
         exertion: crate::Exertion,
         toil: crate::Toil,
@@ -432,6 +433,7 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fil
         ),
         (ArriveWrites::temper, newcomer.temper.to_words()),
         (ArriveWrites::mood, Mood::default().to_words()),
+        (ArriveWrites::skill, Skill::default().to_words()),
         (
             ArriveWrites::light,
             Light {

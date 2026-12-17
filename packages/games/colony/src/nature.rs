@@ -71,6 +71,9 @@ pub(crate) fn draw(
     };
     let (knack, fumble) = talents(choices, comes, &|salt| roll(salt.saturating_add(4)));
     let fare = one_of(&choices.foods, roll(6));
+    let (likes, dislikes) = tastes(choices, comes, (knack, fumble), &|salt| {
+        roll(salt.saturating_add(11))
+    });
     let nature = Nature {
         knack,
         fumble,
@@ -78,6 +81,8 @@ pub(crate) fn draw(
         loathes: other_than(&choices.foods, fare, roll(7)).unwrap_or(u32::MAX),
         pastime: one_of(&choices.pastimes, roll(8)).unwrap_or(u32::MAX),
         strength: within(bounds.strength_least, bounds.strength_most, roll(9)),
+        likes,
+        dislikes,
     };
     (temper, nature)
 }
@@ -93,6 +98,31 @@ fn talents(choices: &Choices, comes: u32, roll: &dyn Fn(u32) -> u32) -> (u32, u3
         .filter(|&role| role != knack && role != comes)
         .collect();
     (knack, one_of(&open, roll(1)).unwrap_or(u32::MAX))
+}
+
+/// The kinds of work a dwarf likes and dislikes besides its knack and
+/// fumble, a bit a role, by `roll` (D-428): two of `choices`' roles it
+/// likes, and one it dislikes, never the role it `comes` for.
+fn tastes(
+    choices: &Choices,
+    comes: u32,
+    (knack, fumble): (u32, u32),
+    roll: &dyn Fn(u32) -> u32,
+) -> (u32, u32) {
+    let open = |not: &[u32]| -> Vec<u32> {
+        choices
+            .roles
+            .iter()
+            .copied()
+            .filter(|role| !not.contains(role))
+            .collect()
+    };
+    let first = one_of(&open(&[knack, fumble]), roll(0)).unwrap_or(u32::MAX);
+    let second = one_of(&open(&[knack, fumble, first]), roll(1)).unwrap_or(u32::MAX);
+    let disliked =
+        one_of(&open(&[knack, fumble, first, second, comes]), roll(2)).unwrap_or(u32::MAX);
+    let bit = |role: u32| 1_u32.checked_shl(role).unwrap_or(0);
+    (bit(first) | bit(second), bit(disliked))
 }
 
 /// A child's temper and nature, of its parents' `mother` and `father`:
@@ -116,6 +146,10 @@ pub(crate) fn inherit(
     let (_, pastime) = from(2);
     let (_, strength) = from(3);
     let (knack, fumble) = talents(choices, u32::MAX, &|salt| roll(salt.saturating_add(4)));
+    // Its likes and dislikes of work its own, as its talents (D-428).
+    let (likes, dislikes) = self::tastes(choices, u32::MAX, (knack, fumble), &|salt| {
+        roll(salt.saturating_add(11))
+    });
     let nature = Nature {
         knack,
         fumble,
@@ -123,6 +157,8 @@ pub(crate) fn inherit(
         loathes: tastes.loathes,
         pastime: pastime.pastime,
         strength: strength.strength,
+        likes,
+        dislikes,
     };
     (temper, nature)
 }
@@ -154,12 +190,14 @@ pub(crate) fn liking(nature: Option<Nature>, kind: u32) -> i32 {
     }
 }
 
-/// What a dwarf of `nature` makes of the work of `role`: 1 at its knack,
-/// -1 at its fumble, 0 else.
+/// What a dwarf of `nature` makes of the work of `role`: 1 at its knack
+/// or a kind of work it likes, -1 at its fumble or one it dislikes
+/// (D-428), 0 else.
 pub(crate) fn taste_for(nature: Option<Nature>, role: u32) -> i32 {
+    let bit = |bits: u32| bits.checked_shr(role).is_some_and(|bits| bits & 1 == 1);
     match nature {
-        Some(nature) if nature.knack == role => 1,
-        Some(nature) if nature.fumble == role => -1,
+        Some(nature) if nature.knack == role || bit(nature.likes) => 1,
+        Some(nature) if nature.fumble == role || bit(nature.dislikes) => -1,
         _ => 0,
     }
 }
@@ -250,6 +288,7 @@ mod tests {
                     loathes: fare.saturating_add(1),
                     pastime,
                     strength,
+                    ..Nature::default()
                 },
             )
         };
@@ -259,6 +298,36 @@ mod tests {
         assert_eq!((temper.work, nature.fare, nature.loathes), (100, 40, 41));
         assert_eq!((nature.pastime, nature.strength), (30, 110));
         assert!(choices().roles.contains(&nature.knack) && nature.knack != 9);
+    }
+
+    #[test]
+    fn a_dwarf_likes_two_kinds_of_work_and_dislikes_one_besides_its_talents() {
+        // D-428: never its knack, its fumble nor the role it comes for
+        // among them; glad at what it likes, sour at what it dislikes.
+        let choices = Choices {
+            roles: (0..8).collect(),
+            ..choices()
+        };
+        for seed in 0..20_u32 {
+            let roll = |salt: u32| seed.wrapping_mul(97).wrapping_add(salt.wrapping_mul(31));
+            let (_, nature) = draw(&bounds(), &choices, 2, &roll);
+            assert_eq!(nature.likes.count_ones(), 2, "{nature:?}");
+            assert_eq!(nature.dislikes.count_ones(), 1, "{nature:?}");
+            assert_eq!(nature.likes & nature.dislikes, 0);
+            for role in [nature.knack, nature.fumble] {
+                assert_eq!(
+                    (nature.likes | nature.dislikes) >> role & 1,
+                    0,
+                    "{nature:?}"
+                );
+            }
+            assert_eq!(nature.dislikes >> 2 & 1, 0, "not the role it comes for");
+            let liked = nature.likes.trailing_zeros();
+            let disliked = nature.dislikes.trailing_zeros();
+            assert_eq!(taste_for(Some(nature), liked), 1);
+            assert_eq!(taste_for(Some(nature), disliked), -1);
+        }
+        assert_eq!(taste_for(None, 3), 0);
     }
 
     #[test]

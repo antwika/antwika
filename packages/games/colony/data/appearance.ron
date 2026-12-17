@@ -813,6 +813,9 @@
                 (label: "Build", component: "Nature", fields: [(field: "strength", bands: [(115, "strong"), (95, "sturdy"), (0, "slight")])]),
                 (label: "Good at", component: "Nature", fields: [(field: "knack", values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "healer"])]),
                 (label: "Poor at", component: "Nature", fields: [(field: "fumble", values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "healer"])]),
+                // The kinds of work it likes and dislikes besides (D-428).
+                (label: "Likes", component: "Nature", fields: [(field: "likes", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "healer"])]),
+                (label: "Dislikes", component: "Nature", fields: [(field: "dislikes", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "healer"])]),
                 (label: "Relishes", component: "Nature", fields: [(field: "fare", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
                     "stone", "gold ore", "waterskin", "steel pick", "backpack",
@@ -1235,6 +1238,32 @@
                 ])]),
                 // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "healer"])]),
+            ])),
+            // How practised it is at each role's work, by the jobs of it done
+            // (D-428).
+            (title: "Practice", tab: "Self", rows: Fields([
+                (label: "Miner", component: "Skill", fields: [(field: "miner", then: " jobs")]),
+                (label: "Architect", component: "Skill", fields: [(field: "architect", then: " jobs")]),
+                (label: "Mason", component: "Skill", fields: [(field: "mason", then: " jobs")]),
+                (label: "Smith", component: "Skill", fields: [(field: "smith", then: " jobs")]),
+                (label: "Cook", component: "Skill", fields: [(field: "cook", then: " jobs")]),
+                (label: "Brewer", component: "Skill", fields: [(field: "brewer", then: " jobs")]),
+                (label: "Jeweller", component: "Skill", fields: [(field: "jeweller", then: " jobs")]),
+                (label: "Potter", component: "Skill", fields: [(field: "potter", then: " jobs")]),
+                (label: "Glazier", component: "Skill", fields: [(field: "glazier", then: " jobs")]),
+                (label: "Sculptor", component: "Skill", fields: [(field: "sculptor", then: " jobs")]),
+                (label: "Carpenter", component: "Skill", fields: [(field: "carpenter", then: " jobs")]),
+                (label: "Weaver", component: "Skill", fields: [(field: "weaver", then: " jobs")]),
+                (label: "Tailor", component: "Skill", fields: [(field: "tailor", then: " jobs")]),
+                (label: "Miller", component: "Skill", fields: [(field: "miller", then: " jobs")]),
+                (label: "Herbalist", component: "Skill", fields: [(field: "herbalist", then: " jobs")]),
+                (label: "Tanner", component: "Skill", fields: [(field: "tanner", then: " jobs")]),
+                (label: "Scribe", component: "Skill", fields: [(field: "scribe", then: " jobs")]),
+                (label: "Trader", component: "Skill", fields: [(field: "trader", then: " jobs")]),
+                (label: "Manager", component: "Skill", fields: [(field: "manager", then: " jobs")]),
+                (label: "Woodcutter", component: "Skill", fields: [(field: "woodcutter", then: " jobs")]),
+                (label: "Keeper", component: "Skill", fields: [(field: "keeper", then: " jobs")]),
+                (label: "Healer", component: "Skill", fields: [(field: "healer", then: " jobs")]),
             ])),
             (title: "Carrying", tab: "Things", rows: Held),
             (title: "Family", tab: "People", rows: Refers(component: "Kin", by: "child", fields: [(field: "parent")])),

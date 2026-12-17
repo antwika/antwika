@@ -49,6 +49,7 @@ antwika_abi::reads! {
         coffer: crate::Coffer,
         pool: crate::Pool,
         torch: crate::Torch,
+        skill: crate::Skill,
         mark: crate::Mark,
         vein: crate::Vein,
     }
@@ -160,6 +161,7 @@ impl CpuKernel for Dig {
         let (stone_odds, gem_odds): (u32, u32) =
             (tuned(kernel, "stone_odds")?, tuned(kernel, "gem_odds")?);
         let paces: (u32, u32) = (tuned(kernel, "knack")?, tuned(kernel, "fumble")?);
+        let practice: (u32, u32) = (tuned(kernel, "skill_step")?, tuned(kernel, "skill_most")?);
         let (bare_hands, stair_work, stair_blocks): (u32, u32, u32) = (
             tuned(kernel, "bare_hands")?,
             tuned(kernel, "stair_work")?,
@@ -354,6 +356,9 @@ impl CpuKernel for Dig {
             // At the pace the miner's nature has it (D-162).
             let nature = reading.nature.get(slot).map(Nature::read);
             let speed = nature::paced(speed, nature::pace(nature, roles::MINER, paces));
+            // And by its practice at mining (D-428).
+            let jobs = crate::practice::jobs(reading.skill.get(slot), roles::MINER);
+            let speed = crate::practice::skilled(speed, jobs, practice);
             if !weak || tick.is_multiple_of(weak_pace.max(1)) {
                 toil.progress = toil.progress.saturating_add(speed);
             }

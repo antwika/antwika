@@ -2399,3 +2399,16 @@ fn a_pack_is_as_full_as_the_places_in_it_taken() {
     let pack = scene.slot("backpack-0");
     assert_eq!(value(&world, "Load", pack).unwrap()[0], 33);
 }
+
+#[test]
+fn each_tile_a_miner_digs_counts_toward_its_skill_at_mining() {
+    // D-428: the miner by the jeweller's bench, given a Skill: each tile
+    // of rock it digs out is a job of mining practised.
+    let scene = Scene::new("work-jeweller");
+    let line = scene.line("dwarf-0").to_string();
+    let practised = line.replacen(r#""Mood": {}"#, r#""Mood": {}, "Skill": {}"#, 1);
+    let scene = Scene(scene.0.replacen(&line, &practised, 1));
+    let world = scene.play(3000);
+    let skill = value(&world, "Skill", scene.slot("dwarf-0")).unwrap();
+    assert!(skill[0] > 0, "{skill:?}");
+}
