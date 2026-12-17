@@ -229,6 +229,10 @@
             // table is built again there, and its beds, its stockpile and
             // its wells follow; the mines go on below.
             "home_depth": 3,
+            // The architect drafts the faster the more there are to plan
+            // for (D-427): one tick's drafting more for each `draft_crowd`
+            // dwarves, so that a hundred do not wait on it in a crowd.
+            "draft_crowd": 25,
         }),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved
