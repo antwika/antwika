@@ -233,6 +233,11 @@
             // for (D-427): one tick's drafting more for each `draft_crowd`
             // dwarves, so that a hundred do not wait on it in a crowd.
             "draft_crowd": 25,
+            // A bay where the dwarves throng costs it, in ticks of work, so
+            // much for each time busier than the level's floor is on the
+            // whole, and so much for each thing lying about within two
+            // tiles of its middle (D-427).
+            "throng_bay": 300, "litter_bay": 50,
         }),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved
