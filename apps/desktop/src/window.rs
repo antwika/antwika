@@ -249,6 +249,19 @@ impl ApplicationHandler for App {
                     self.input(input, event_loop);
                 }
             }
+            // Held, the wheel's button pans the view as the first does
+            // (D-426).
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Middle,
+                ..
+            } => {
+                if state == ElementState::Pressed {
+                    self.pointer.press_pan();
+                } else {
+                    self.pointer.release();
+                }
+            }
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,

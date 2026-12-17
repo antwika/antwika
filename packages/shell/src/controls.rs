@@ -103,6 +103,12 @@ impl Pointer {
         (self.held, self.travelled) = (true, 0.0);
     }
 
+    /// The wheel's button goes down (D-426): a drag pans as with the
+    /// first, and letting go is never a click.
+    pub fn press_pan(&mut self) {
+        (self.held, self.travelled) = (true, f32::MAX);
+    }
+
     /// The cursor moves to `now`: a drag, if the button is held, or
     /// else a hover there (D-146).
     pub fn moved(&mut self, now: (f32, f32)) -> Option<Input> {
@@ -247,6 +253,21 @@ impl Controls {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wheels_button_held_drags_and_is_never_a_click() {
+        // D-426.
+        let mut pointer = Pointer::default();
+        pointer.press_pan();
+        assert!(matches!(
+            pointer.moved((3.0, 4.0)),
+            Some(Input::Drag { .. })
+        ));
+        assert!(pointer.release().is_none());
+        // Without moving at all, still no click.
+        pointer.press_pan();
+        assert!(pointer.release().is_none());
+    }
 
     #[test]
     fn the_keys_that_move_the_view_repeat_held_down() {
