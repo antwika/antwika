@@ -245,7 +245,11 @@ fn run() -> Result<(), String> {
         });
         return Ok(());
     }
-    let session = crate::session(crate::COMPOSITION)?;
+    // `?seed=N` (or `#seed=N`) starts another colony (D-432).
+    let search = web_sys::window()
+        .and_then(|window| window.location().search().ok())
+        .unwrap_or_default();
+    let session = crate::seeded(crate::seed_in(&format!("{search}{hash}")))?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
     launch(session, assets, None)
 }
@@ -361,6 +365,7 @@ async fn open(window: Arc<Window>) -> Result<Gpu, String> {
         .await
         .map_err(|e| e.to_string())?;
     let size = window.inner_size();
+    antwika_gui::set_density(window.scale_factor() as f32);
     let mut config = surface
         .get_default_config(&adapter, size.width.max(1), size.height.max(1))
         .ok_or("the canvas does not fit the adapter")?;
@@ -578,6 +583,10 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::Resized(size) => {
+                // Panels sized in points, not the canvas's pixels (D-432).
+                if let Some(window) = &self.window {
+                    antwika_gui::set_density(window.scale_factor() as f32);
+                }
                 if let Some(gpu) = self.gpu.borrow_mut().as_mut() {
                     gpu.config.width = size.width.max(1);
                     gpu.config.height = size.height.max(1);

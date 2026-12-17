@@ -179,12 +179,48 @@ pub struct Laid {
     pub paints: Vec<Paint>,
 }
 
+/// The screen's pixels to one of its points (the browser's device pixel
+/// ratio), as `f32` bits; 0 for one (D-432).
+static DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// A density past which the screen is a phone's or a tablet's, read and
+/// touched up close.
+const DENSE: f32 = 1.5;
+/// The least scale, in points, on such a screen: what a finger can press.
+const FINGER: f32 = 2.0;
+
+/// Sets how many of the screen's pixels make one of its points (D-432):
+/// text and what is pressed are sized in points, so that a dense phone
+/// screen shows them as large as any other.
+pub fn set_density(pixels_per_point: f32) {
+    let density = if pixels_per_point.is_finite() && pixels_per_point >= 1.0 {
+        pixels_per_point
+    } else {
+        1.0
+    };
+    DENSITY.store(density.to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The density [`set_density`] set, one if none.
+fn density() -> f32 {
+    match DENSITY.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => 1.0,
+        bits => f32::from_bits(bits),
+    }
+}
+
 /// How large text is drawn on a screen of `screen` pixels: one step up
-/// for every few hundred pixels of its shorter side, so that it reads
-/// alike on a phone and a large monitor.
+/// for every few hundred points of its shorter side, so that it reads
+/// alike on a phone and a large monitor; on a dense screen, a phone's,
+/// never smaller than a finger can press (D-432).
 #[must_use]
 pub fn scale(screen: (f32, f32)) -> f32 {
-    (screen.0.min(screen.1) / STEP).floor().clamp(1.0, LARGEST)
+    let density = density();
+    let steps = (screen.0.min(screen.1) / density / STEP)
+        .floor()
+        .clamp(1.0, LARGEST);
+    let least = if density > DENSE { FINGER } else { 1.0 };
+    steps.max(least) * density
 }
 
 /// `text` broken into lines of at most `columns` characters, at spaces
@@ -781,6 +817,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_dense_screen_draws_in_points_and_a_finger_size_at_least() {
+        // One process a test (nextest): the density is the process's.
+        assert_eq!(scale((1000.0, 2000.0)), 2.0);
+        set_density(3.0);
+        // A phone 393 points across: two points a pixel of the font.
+        assert_eq!(scale((1179.0, 2556.0)), 6.0);
+        // A tablet 1,100 points across: three.
+        assert_eq!(scale((3300.0, 4400.0)), 9.0);
+        set_density(1.25);
+        assert_eq!(scale((1250.0, 900.0)), 2.5);
+        set_density(f32::NAN);
+        assert_eq!(scale((1000.0, 2000.0)), 2.0);
+        set_density(0.5);
+        assert_eq!(scale((360.0, 360.0)), 1.0);
     }
 
     #[test]

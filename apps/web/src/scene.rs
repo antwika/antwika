@@ -76,6 +76,14 @@ pub struct Overlay<D> {
     over: BTreeMap<String, String>,
 }
 
+impl<D> Overlay<D> {
+    /// `under`, with the files of `over` in place of its own.
+    #[must_use]
+    pub fn new(under: D, over: BTreeMap<String, String>) -> Self {
+        Self { under, over }
+    }
+}
+
 impl<D: DataSource> DataSource for Overlay<D> {
     fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
         self.over.get(path).map_or_else(

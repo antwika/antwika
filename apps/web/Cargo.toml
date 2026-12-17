@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 antwika-composition.workspace = true
 antwika-engine.workspace = true
 antwika-ports.workspace = true
+antwika-gui.workspace = true
 antwika-host-static.workspace = true
 antwika-runtime.workspace = true
 antwika-shell.workspace = true

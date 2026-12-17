@@ -10133,6 +10133,21 @@ simulated.
   builds only its crate and the plugin. `think` and `tasks` are one
   function of 7,600 lines, which stays the longest single crate.
 
+### D-432 A seed in the address, and panels a finger can press
+
+- **Date:** 2026-12-17
+- **Decision:** The web page starts the colony from `seed=N` in its
+  address's query or `#` part, the composition's `seed:` line put in its
+  place over the built-in files; without one, as before. The panels'
+  scale is reckoned in the screen's points, not its pixels: the web app
+  gives the gui the device pixel ratio, and on a dense screen (more than
+  1.5 pixels a point, a phone's or a tablet's) text, tabs and links are
+  never under two points a font pixel.
+- **Why:** The owner wants to start another colony from the address,
+  and on a phone the sheet's tabs ("Now", "Mind") were too small to
+  press: the canvas is in physical pixels, three to a point, so the
+  scale reckoned from them left a tab eight points tall.
+
 ## Open questions
 
 - **The license** (D-33).
