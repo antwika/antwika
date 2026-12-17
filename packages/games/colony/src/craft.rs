@@ -688,15 +688,16 @@ impl CpuKernel for Craft {
             })
         }));
         // How full each container is that is no workshop's store, a pack,
-        // a belt, a purse, for its holder's sheet (D-424): the weight in
-        // it, of what it holds, in hundredths.
-        let weigh = |slot: u32| catalogue.weight(slot);
+        // a belt, a purse, for its holder's sheet (D-424): the places in it
+        // taken, each thing or stack one, of the places it has, in
+        // hundredths. Before, the weight in grams was set against the
+        // places, and a pack of one kilogram was 3,333% full (D-427).
         commands.extend(entries(containers).filter_map(|(slot, words)| {
             let container = Container::read(words);
             if container.items || container.capacity == 0 || workshops.get(slot).is_some() {
                 return None;
             }
-            let within = links.load(slot, &weigh).saturating_sub(weigh(slot));
+            let within = u64::try_from(links.inside_of(slot).len()).unwrap_or(u64::MAX);
             let full = within
                 .saturating_mul(PERCENT)
                 .checked_div(u64::from(container.capacity))
