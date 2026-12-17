@@ -2212,6 +2212,12 @@ impl CpuKernel for Planner {
                 })
             })
             .collect();
+        // The drafting a tick, the more the more dwarves (D-427).
+        let pace = u32::try_from(living.len())
+            .unwrap_or(u32::MAX)
+            .checked_div(tuned::<u32>(kernel, "draft_crowd")?.max(1))
+            .unwrap_or(0)
+            .saturating_add(1);
         let drafting = architects.iter().any(|&slot| {
             reading
                 .dwarf
@@ -3151,7 +3157,7 @@ impl CpuKernel for Planner {
             }
             plan.active = active;
             if active && drafting {
-                plan.progress = plan.progress.saturating_add(1);
+                plan.progress = plan.progress.saturating_add(pace);
             }
             let done = plan.progress >= economy.draft_work;
             // The weighing architect weighs a piece of its options a tick,
