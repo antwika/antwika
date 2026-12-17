@@ -140,7 +140,7 @@
     },
     {
       "label": "web: build and serve",
-      "detail": "On http://localhost:<port>, 8080 unless another is chosen, forwarded from the container; add #colony, #pong and so on",
+      "detail": "On http://localhost:<port>, 8080 unless another is chosen, forwarded from the container; it runs the colony",
       "type": "shell",
       "command": "cargo xtask serve --port ${input:port}",
       "dependsOn": ["web: build"],
@@ -156,10 +156,10 @@
       }
     },
     {
-      "label": "desktop: run a game",
+      "label": "desktop: run the colony",
       "detail": "Needs a display: WSLg, or X forwarded into the container",
       "type": "shell",
-      "command": "cargo run -p antwika-desktop --release -- --composition ${input:composition}",
+      "command": "cargo run -p antwika-desktop --release -- --composition packages/games/colony/compositions/colony.ron",
       "problemMatcher": ["$rustc"]
     },
     {
@@ -196,28 +196,6 @@
       "id": "sceneName",
       "type": "promptString",
       "description": "Scene name, as in scripts/scenes/<name>.ron"
-    },
-    {
-      "id": "composition",
-      "type": "pickString",
-      "description": "Game",
-      "options": [
-        "packages/games/colony/compositions/colony.ron",
-        "packages/games/logic-gates/compositions/logic-clock.ron",
-        "packages/games/logic-gates/compositions/single-clock.ron",
-        "packages/games/ants/compositions/ants.ron",
-        "packages/games/breakout/compositions/breakout.ron",
-        "packages/games/defense/compositions/defense.ron",
-        "packages/games/dungeon/compositions/dungeon.ron",
-        "packages/games/gems/compositions/gems.ron",
-        "packages/games/idle/compositions/idle.ron",
-        "packages/games/platformer/compositions/platformer.ron",
-        "packages/games/pong/compositions/pong.ron",
-        "packages/games/race/compositions/race.ron",
-        "packages/games/snake/compositions/snake.ron",
-        "packages/games/sudoku/compositions/sudoku.ron"
-      ],
-      "default": "packages/games/colony/compositions/colony.ron"
     }
   ]
 }

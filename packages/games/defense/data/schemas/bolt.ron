@@ -1,3 +1,0 @@
-// A tower's bolt flying at an enemy: a Body the shared physics moves,
-// steered at its target through its Motor (D-70).
-(name: "Bolt", version: 2, fields: [(name: "target", kind: Entity)])

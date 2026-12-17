@@ -1,4 +1,4 @@
-//! The systems games share, one plugin of fourteen (D-70). Each owns the
+//! The systems games share, one plugin of eleven (D-70). Each owns the
 //! components it writes; a game drives them through the components it
 //! writes itself:
 //!
@@ -10,12 +10,6 @@
 //!   flying over and through Air on Wings or falling through it without,
 //!   planning long ways over an atlas of the ground it keeps (D-85,
 //!   D-87).
-//! - `physics` moves each Body by its Velocity, which its Motor, Kicks
-//!   and Gravity change, and stops it against Solid tiles, those a Size
-//!   covers too, or bounces it off them if it is Bouncy, noting the
-//!   Contact.
-//! - `camera` keeps the View on the body that is Followed.
-//! - `paddles` moves each Paddle's Tile while its keys are held.
 //! - `readout` shows each Number on the readouts of its source.
 //! - `grasp` carries out what hands are asked to do: take a thing, put
 //!   it in a container, a hand, a mouth or on the ground, as bodies can
@@ -47,16 +41,13 @@
     clippy::arithmetic_side_effects
 )]
 
-mod camera;
 mod chronicle;
 mod energy;
 mod flow;
 mod grasp;
 mod health;
 mod hear;
-mod paddles;
 mod perceive;
-mod physics;
 mod place;
 mod readout;
 mod rest;
@@ -67,17 +58,14 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Air, Attached, Body, Bouncy, Brawn, Chunk, Contact, Container, Deed, Destination, Drink, Ear,
-    Earth, Energy, Exertion, Eye, Fat, Fill, Film, Follow, Foot, Gravity, Grip, Grow, Hand, Harm,
-    Health, Heard, Heart, Held, Hide, Kick, Kind, Lame, Lie, Limb, Lock, Motor, Mouth, Note,
-    Number, Paddle, Position, Pour, Puddle, Readout, Recall, Rest, Rots, Route, Scrolls, Seep,
-    Shove, Size, Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Velocity,
-    View, Vital, Vivid, Walker, Wary, Water, Wing,
+    Air, Attached, Body, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy,
+    Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Held, Hide,
+    Kind, Lame, Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Readout, Recall,
+    Rest, Rots, Route, Scrolls, Seep, Shove, Size, Sole, Solid, Stack, Stair, Stomach, Sweat, Tile,
+    Upkeep, Utterance, View, Vital, Vivid, Walker, Wary, Water, Wing,
 };
 
-pub use physics::{advance, span};
-
-static SCHEMAS: [SchemaEntry; 71] = [
+static SCHEMAS: [SchemaEntry; 63] = [
     Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -97,24 +85,16 @@ static SCHEMAS: [SchemaEntry; 71] = [
     Stair::SCHEMA,
     Route::SCHEMA,
     Held::SCHEMA,
-    Paddle::SCHEMA,
-    Bouncy::SCHEMA,
-    Kick::SCHEMA,
     Size::SCHEMA,
     Body::SCHEMA,
-    Contact::SCHEMA,
     Destination::SCHEMA,
-    Follow::SCHEMA,
-    Gravity::SCHEMA,
     Hide::SCHEMA,
-    Motor::SCHEMA,
     Number::SCHEMA,
     Position::SCHEMA,
     Readout::SCHEMA,
     Scrolls::SCHEMA,
     Solid::SCHEMA,
     Tile::SCHEMA,
-    Velocity::SCHEMA,
     View::SCHEMA,
     Walker::SCHEMA,
     Attached::SCHEMA,
@@ -150,7 +130,7 @@ static SCHEMAS: [SchemaEntry; 71] = [
     Lie::SCHEMA,
     Lame::SCHEMA,
 ];
-static SYSTEMS: [SystemEntry; 14] = [
+static SYSTEMS: [SystemEntry; 11] = [
     SystemEntry {
         name: FfiStr::new("chronicle"),
         reads: FfiSlice::new(&chronicle::ChronicleReads::NAMES),
@@ -159,15 +139,6 @@ static SYSTEMS: [SystemEntry; 14] = [
         wgsl: FfiStr::EMPTY,
         split: false,
         cpu: run_kernel::<chronicle::Chronicle>,
-    },
-    SystemEntry {
-        name: FfiStr::new("paddles"),
-        reads: FfiSlice::new(&paddles::PaddlesReads::NAMES),
-        writes: FfiSlice::new(&paddles::PaddlesWrites::NAMES),
-        spawns: FfiSlice::new(&paddles::PaddlesWrites::SPAWNS),
-        wgsl: FfiStr::EMPTY,
-        split: false,
-        cpu: run_kernel::<paddles::Paddles>,
     },
     SystemEntry {
         name: FfiStr::new("place"),
@@ -186,24 +157,6 @@ static SYSTEMS: [SystemEntry; 14] = [
         wgsl: FfiStr::EMPTY,
         split: false,
         cpu: run_kernel::<walk::Walk>,
-    },
-    SystemEntry {
-        name: FfiStr::new("physics"),
-        reads: FfiSlice::new(&physics::PhysicsReads::NAMES),
-        writes: FfiSlice::new(&physics::PhysicsWrites::NAMES),
-        spawns: FfiSlice::new(&physics::PhysicsWrites::SPAWNS),
-        wgsl: FfiStr::EMPTY,
-        split: false,
-        cpu: run_kernel::<physics::Physics>,
-    },
-    SystemEntry {
-        name: FfiStr::new("camera"),
-        reads: FfiSlice::new(&camera::CameraReads::NAMES),
-        writes: FfiSlice::new(&camera::CameraWrites::NAMES),
-        spawns: FfiSlice::new(&camera::CameraWrites::SPAWNS),
-        wgsl: FfiStr::EMPTY,
-        split: false,
-        cpu: run_kernel::<camera::Camera>,
     },
     SystemEntry {
         name: FfiStr::new("readout"),

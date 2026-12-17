@@ -93,28 +93,15 @@ dependencies = [
  "antwika-composition",
  "antwika-compute-wgpu",
  "antwika-domain",
+ "antwika-fixture",
  "antwika-host-static",
  "antwika-ports",
  "antwika-storage-fs",
  "antwika-test-kit",
  "antwika-use-cases",
  "common-components",
- "common-input",
  "common-systems",
- "game-ants",
- "game-breakout",
  "game-colony",
- "game-defense",
- "game-dungeon",
- "game-gems",
- "game-idle",
- "game-platformer",
- "game-pong",
- "game-race",
- "game-snake",
- "game-sudoku",
- "logic-gates-nand",
- "logic-gates-segment-display",
  "tempfile",
 ]
 
@@ -133,13 +120,12 @@ version = "0.1.0"
 dependencies = [
  "antwika-abi",
  "antwika-domain",
+ "antwika-fixture",
  "antwika-host-static",
  "antwika-ports",
  "antwika-schema",
  "antwika-test-kit",
  "antwika-use-cases",
- "logic-gates-nand",
- "logic-gates-segment-display",
  "ron",
  "serde",
 ]
@@ -169,22 +155,8 @@ dependencies = [
  "antwika-runtime",
  "antwika-shell",
  "antwika-storage-fs",
- "common-input",
  "common-systems",
- "game-ants",
- "game-breakout",
  "game-colony",
- "game-defense",
- "game-dungeon",
- "game-gems",
- "game-idle",
- "game-platformer",
- "game-pong",
- "game-race",
- "game-snake",
- "game-sudoku",
- "logic-gates-nand",
- "logic-gates-segment-display",
  "pollster",
  "tempfile",
  "wgpu",
@@ -208,6 +180,18 @@ dependencies = [
  "antwika-domain",
  "antwika-ports",
  "antwika-use-cases",
+]
+
+[[package]]
+name = "antwika-fixture"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-codegen",
+ "antwika-domain",
+ "antwika-host-static",
+ "antwika-ports",
+ "antwika-test-kit",
 ]
 
 [[package]]
@@ -241,25 +225,12 @@ version = "0.1.0"
 dependencies = [
  "antwika-composition",
  "antwika-domain",
+ "antwika-fixture",
  "antwika-host-static",
  "antwika-storage-fs",
  "antwika-use-cases",
- "common-input",
  "common-systems",
- "game-ants",
- "game-breakout",
  "game-colony",
- "game-defense",
- "game-dungeon",
- "game-gems",
- "game-idle",
- "game-platformer",
- "game-pong",
- "game-race",
- "game-snake",
- "game-sudoku",
- "logic-gates-nand",
- "logic-gates-segment-display",
  "tempfile",
 ]
 
@@ -290,11 +261,10 @@ dependencies = [
  "antwika-composition",
  "antwika-domain",
  "antwika-engine",
+ "antwika-fixture",
  "antwika-host-static",
  "antwika-ports",
  "antwika-test-kit",
- "logic-gates-nand",
- "logic-gates-segment-display",
 ]
 
 [[package]]
@@ -314,6 +284,7 @@ dependencies = [
  "antwika-compute-wgpu",
  "antwika-domain",
  "antwika-engine",
+ "antwika-fixture",
  "antwika-gui",
  "antwika-host-static",
  "antwika-ports",
@@ -321,12 +292,8 @@ dependencies = [
  "antwika-runtime",
  "antwika-storage-fs",
  "antwika-test-kit",
- "common-input",
  "common-systems",
  "game-colony",
- "game-snake",
- "logic-gates-nand",
- "logic-gates-segment-display",
  "ron",
  "serde",
  "tempfile",
@@ -377,23 +344,9 @@ dependencies = [
  "antwika-runtime",
  "antwika-shell",
  "antwika-storage-web",
- "common-input",
  "common-systems",
  "console_error_panic_hook",
- "game-ants",
- "game-breakout",
  "game-colony",
- "game-defense",
- "game-dungeon",
- "game-gems",
- "game-idle",
- "game-platformer",
- "game-pong",
- "game-race",
- "game-snake",
- "game-sudoku",
- "logic-gates-nand",
- "logic-gates-segment-display",
  "ron",
  "serde",
  "wasm-bindgen",
@@ -676,18 +629,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "common-input"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
 name = "common-systems"
 version = "0.1.0"
 dependencies = [
@@ -967,150 +908,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "game-ants"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-breakout"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
 name = "game-colony"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-defense"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-dungeon"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-gems"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-idle"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-platformer"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-pong"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-race"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-snake"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "common-components",
-]
-
-[[package]]
-name = "game-sudoku"
 version = "0.1.0"
 dependencies = [
  "antwika-abi",
@@ -1418,39 +1216,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "logic-gates-components"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-codegen",
- "antwika-domain",
-]
-
-[[package]]
-name = "logic-gates-nand"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "logic-gates-components",
-]
-
-[[package]]
-name = "logic-gates-segment-display"
-version = "0.1.0"
-dependencies = [
- "antwika-abi",
- "antwika-domain",
- "antwika-host-static",
- "antwika-ports",
- "antwika-test-kit",
- "logic-gates-components",
-]
 
 [[package]]
 name = "memchr"

@@ -14,10 +14,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-const COMPOSITION: &str = "game/compositions/single-clock.ron";
+const COMPOSITION: &str = "game/compositions/rings.ron";
 
 fn data() -> MemoryData {
-    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games/logic-gates");
+    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixture");
     MemoryData::new()
         .with_dir(&game.join("data"), "game/data")
         .with_dir(&game.join("compositions"), "game/compositions")
@@ -28,12 +28,7 @@ fn runtime() -> Runtime {
 }
 
 fn host() -> StaticHost {
-    StaticHost::new()
-        .with("logic_gates_nand", logic_gates_nand::descriptor)
-        .with(
-            "logic_gates_segment_display",
-            logic_gates_segment_display::descriptor,
-        )
+    StaticHost::new().with("fixture", antwika_fixture::descriptor)
 }
 
 fn plugins(names: &[String]) -> Vec<RawPlugin> {
@@ -44,7 +39,7 @@ fn plugins(names: &[String]) -> Vec<RawPlugin> {
 fn composes_wires_ticks_saves_and_loads() {
     let runtime = runtime();
     let (world, manifest) = runtime.compose(COMPOSITION, &data()).unwrap();
-    assert_eq!(manifest.name, "single-clock");
+    assert_eq!(manifest.name, "rings");
     assert_eq!(manifest.ticks_per_second, 60);
     assert_eq!(
         manifest.appearance.as_deref(),
@@ -55,7 +50,7 @@ fn composes_wires_ticks_saves_and_loads() {
     for plugin in plugins(&manifest.plugins) {
         engine.add_plugin(plugin).unwrap();
     }
-    assert_eq!(engine.plugins().len(), 2);
+    assert_eq!(engine.plugins().len(), 1);
     engine.wire().unwrap();
     engine.tick(100).unwrap();
     let saved = engine.snapshot();
@@ -78,11 +73,9 @@ fn swaps_plugins_and_keeps_the_old_ones_when_the_new_do_not_wire() {
     let mut engine = runtime.engine(&world).unwrap();
     engine.replace_plugins(plugins(&manifest.plugins)).unwrap();
     engine.tick(5).unwrap();
-    let error = engine
-        .replace_plugins(plugins(&manifest.plugins[..1]))
-        .unwrap_err();
+    let error = engine.replace_plugins(plugins(&[])).unwrap_err();
     assert!(error.starts_with("wiring: UnknownSystem"), "{error}");
-    assert_eq!(engine.plugins().len(), 2);
+    assert_eq!(engine.plugins().len(), 1);
     engine.tick(5).unwrap();
 }
 
@@ -100,7 +93,7 @@ fn refuses_what_does_not_fit() {
     let empty = encode(&World::new(vec![], 0).unwrap());
     let mut engine = runtime.engine(&empty).unwrap();
     let error = engine
-        .add_plugin(host().raw("logic_gates_nand").unwrap())
+        .add_plugin(host().raw("fixture").unwrap())
         .unwrap_err();
     assert!(error.starts_with("plugin: SchemaMismatch"), "{error}");
     let null = RawPlugin {
@@ -175,8 +168,8 @@ fn lends_a_gpu_to_systems_placed_on_it() {
     )
     .unwrap();
     let gpu = text.replace(
-        "(name: \"nand\", run_on: Cpu",
-        "(name: \"nand\", run_on: Gpu",
+        "(name: \"blink\", run_on: Cpu",
+        "(name: \"blink\", run_on: Gpu",
     );
     let data = data().with(COMPOSITION, gpu.into_bytes());
     let runtime = runtime();

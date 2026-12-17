@@ -15,8 +15,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
-const APPEARANCE: &str = "../../packages/games/logic-gates/data/appearance.ron";
+const RINGS: &str = "../../packages/fixture/compositions/rings.ron";
+const APPEARANCE: &str = "../../packages/fixture/data/appearance.ron";
 
 /// One test at a time on the GPU: the software Vulkan driver the tests
 /// run on in CI crashes, now and then, with devices made on several
@@ -28,12 +28,7 @@ fn gpu() -> MutexGuard<'static, ()> {
 }
 
 fn built_in() -> StaticHost {
-    StaticHost::new()
-        .with("logic_gates_nand", logic_gates_nand::descriptor)
-        .with(
-            "logic_gates_segment_display",
-            logic_gates_segment_display::descriptor,
-        )
+    StaticHost::new().with("fixture", antwika_fixture::descriptor)
 }
 
 fn loader() -> RuntimeLoader {
@@ -52,7 +47,7 @@ fn session_at(path: &str, saves: &Path, host: impl RawPluginHost + 'static) -> S
 }
 
 fn session(saves: &Path) -> Session {
-    session_at(SINGLE_CLOCK, saves, built_in())
+    session_at(RINGS, saves, built_in())
 }
 
 fn assets() -> Assets {
@@ -98,7 +93,7 @@ fn runs_at_the_composition_rate_and_speed() {
     let mut session = session(dir.path());
     assert_eq!(session.manifest().appearance.as_deref(), Some(APPEARANCE));
     assert_eq!(session.advance(Duration::from_millis(500)).unwrap(), 30);
-    assert_eq!(session.status(), "single-clock · tick 30 · 1x");
+    assert_eq!(session.status(), "rings · tick 30 · 1x");
     // Half a tick on, things are drawn halfway from the last tick.
     assert_eq!(session.advance(Duration::from_micros(8_333)).unwrap(), 0);
     assert!((session.blend() - 0.5).abs() < 0.01, "{}", session.blend());
@@ -194,14 +189,7 @@ fn refuses_to_start_without_a_runtime_composition_or_plugins() {
     let dir = tempfile::tempdir().unwrap();
     let storage = || Box::new(FsStorage::new(dir.path()));
     let failing: RuntimeLoader = Box::new(|| Err("no engine".into()));
-    let error = Session::new(
-        failing,
-        SINGLE_CLOCK,
-        &FsData,
-        Box::new(built_in()),
-        storage(),
-    )
-    .err();
+    let error = Session::new(failing, RINGS, &FsData, Box::new(built_in()), storage()).err();
     assert_eq!(error.as_deref(), Some("no engine"));
     assert!(
         Session::new(
@@ -215,7 +203,7 @@ fn refuses_to_start_without_a_runtime_composition_or_plugins() {
     );
     let error = Session::new(
         loader(),
-        SINGLE_CLOCK,
+        RINGS,
         &FsData,
         Box::new(StaticHost::new()),
         storage(),
@@ -240,10 +228,10 @@ fn reports_what_could_not_be_done_and_keeps_running() {
     });
     let host = Flaky {
         inner: built_in(),
-        left: 2,
+        left: 1,
     };
     let storage = Box::new(FsStorage::new(&missing));
-    let mut session = Session::new(loader, SINGLE_CLOCK, &FsData, Box::new(host), storage).unwrap();
+    let mut session = Session::new(loader, RINGS, &FsData, Box::new(host), storage).unwrap();
     assert!(session.act(Action::Save).is_err());
     assert!(session.act(Action::SaveTexture).is_err());
     assert!(session.act(Action::Load).is_err());
@@ -282,8 +270,8 @@ fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
     let dir = tempfile::tempdir().unwrap();
     // Absolute, not canonical: Windows' canonical `\\?\` paths take no `/`,
     // which the composition's own paths are joined with.
-    let game = std::path::absolute("../../packages/games/logic-gates").unwrap();
-    let composition = std::fs::read_to_string(game.join("compositions/single-clock.ron"))
+    let game = std::path::absolute("../../packages/fixture").unwrap();
+    let composition = std::fs::read_to_string(game.join("compositions/rings.ron"))
         .unwrap()
         // Backslashes escaped, as a RON string needs a Windows path's.
         .replace(
@@ -291,8 +279,8 @@ fn fails_ticks_on_the_gpu_without_a_gpu_and_runs_them_with_one() {
             &game.join("data").to_string_lossy().replace('\\', "\\\\"),
         )
         .replace(
-            "(name: \"nand\", run_on: Cpu",
-            "(name: \"nand\", run_on: Gpu",
+            "(name: \"blink\", run_on: Cpu",
+            "(name: \"blink\", run_on: Gpu",
         );
     let path = dir.path().join("gpu.ron");
     std::fs::write(&path, composition).unwrap();
@@ -347,7 +335,7 @@ fn names_assets_that_do_not_load() {
             .unwrap_err()
             .contains("appearance.ron")
     );
-    let game = "../../packages/games/logic-gates";
+    let game = "../../packages/fixture";
     let read = |p: &str| std::fs::read(format!("{game}/{p}")).unwrap();
     let base = MemoryData::new();
     let appearance = "game/data/appearance.ron";
@@ -357,27 +345,27 @@ fn names_assets_that_do_not_load() {
         base.clone().with(appearance, read("data/appearance.ron")),
         base.clone()
             .with(appearance, read("data/appearance.ron"))
-            .with("game/data/tilesets/gates.ron", "("),
+            .with("game/data/tilesets/lamps.ron", "("),
         base.clone()
             .with(appearance, read("data/appearance.ron"))
             .with(
-                "game/data/tilesets/gates.ron",
-                read("data/tilesets/gates.ron"),
+                "game/data/tilesets/lamps.ron",
+                read("data/tilesets/lamps.ron"),
             ),
         base.with(appearance, read("data/appearance.ron"))
             .with(
-                "game/data/tilesets/gates.ron",
-                read("data/tilesets/gates.ron"),
+                "game/data/tilesets/lamps.ron",
+                read("data/tilesets/lamps.ron"),
             )
-            .with("game/data/tilesets/gates.png", "junk"),
+            .with("game/data/tilesets/lamps.png", "junk"),
     ];
     for data in cases {
         assert!(load_assets(Some(appearance), &data).is_err());
     }
     let whole = MemoryData::new()
         .with("a/data/appearance.ron", read("data/appearance.ron"))
-        .with("a/data/tilesets/gates.ron", read("data/tilesets/gates.ron"))
-        .with("a/data/tilesets/gates.png", read("data/tilesets/gates.png"));
+        .with("a/data/tilesets/lamps.ron", read("data/tilesets/lamps.ron"))
+        .with("a/data/tilesets/lamps.png", read("data/tilesets/lamps.png"));
     assert!(load_assets(Some("a/data/appearance.ron"), &whole).is_ok());
 }
 
@@ -462,7 +450,8 @@ fn controls_turn_input_into_actions_and_camera_moves() {
     assert!(controls.title().contains("reloaded plugins"));
     press(&mut controls, &mut view, KeyName::F7);
     assert!(controls.title().contains("reloaded the engine"));
-    for key in [KeyName::Left, KeyName::Right, KeyName::Up, KeyName::Down] {
+    // Up is the fixture's own key, so not this one's.
+    for key in [KeyName::Left, KeyName::Right] {
         press(&mut controls, &mut view, key);
     }
     assert_eq!(view.camera, fitted);
@@ -498,13 +487,8 @@ fn controls_turn_input_into_actions_and_camera_moves() {
 fn keys_the_game_claims_steer_it_and_replay_with_it() {
     let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
-    let host = StaticHost::new()
-        .with("common_input", common_input::descriptor)
-        .with("common_systems", common_systems::descriptor)
-        .with("game_snake", game_snake::descriptor);
-    let snake = "../../packages/games/snake/compositions/snake.ron";
-    let session = session_at(snake, dir.path(), host);
-    assert_eq!(session.input_kind("ArrowUp"), Some(2));
+    let session = session(dir.path());
+    assert_eq!(session.input_kind("ArrowUp"), Some(0));
     assert_eq!(session.input_kind("F1"), None);
     let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
@@ -514,7 +498,7 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
     let screen = (64, 48);
     let camera = view.camera;
     assert!(controls.handle(Input::Key(KeyName::F5), &mut view, screen));
-    // Up turns the snake instead of panning; its release goes to the
+    // Up raises the tallies instead of panning; its release goes to the
     // game too, and keys it does not claim are let go of quietly.
     assert!(controls.handle(Input::Key(KeyName::Up), &mut view, screen));
     assert!(controls.handle(Input::KeyUp(KeyName::Up), &mut view, screen));
@@ -527,16 +511,9 @@ fn keys_the_game_claims_steer_it_and_replay_with_it() {
     assert!(controls.handle(key("<"), &mut view, screen));
     assert_eq!(view.level(), 0);
     controls.session.run(13).unwrap();
-    let head = controls.session.world().component_id("SnakeHead").unwrap();
-    // Its tile, which place draws a tick later (D-70).
-    let tile = controls.session.world().component_id("Tile").unwrap();
     let world = controls.session.world();
-    let slot = world.set(head).unwrap().slots()[0];
-    assert_eq!(
-        world.set(tile).unwrap().get(slot).unwrap()[1],
-        13,
-        "turned up"
-    );
+    let tally = world.set(world.component_id("Tally").unwrap()).unwrap();
+    assert!(tally.values().iter().all(|count| *count >= 100), "pressed");
     assert!(controls.handle(Input::Key(KeyName::F10), &mut view, screen));
     assert_eq!(controls.message, "replayed 13 ticks: same state");
 }
@@ -588,6 +565,12 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     )
     .unwrap();
     let mut controls = Controls::new(session);
+    // The colony claims no keys: up and down pan the view, and back.
+    let before = view.camera;
+    for key in [KeyName::Up, KeyName::Down] {
+        assert!(controls.handle(Input::Key(key), &mut view, screen));
+    }
+    assert_eq!(view.camera, before);
     // The middle of a tile on screen.
     let pixel = |view: &View, (x, y): (f32, f32)| {
         let camera = view.camera;

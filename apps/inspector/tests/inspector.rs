@@ -1,4 +1,4 @@
-//! The inspector on real states of the logic-gate clock.
+//! The inspector on real states of the engine's fixture.
 
 use antwika_domain::command::Command;
 use antwika_domain::entity::Entity;
@@ -6,25 +6,27 @@ use antwika_domain::schema::{ComponentSchema, FieldKind, FieldSchema};
 use antwika_domain::snapshot::{encode, to_texture};
 use antwika_domain::system_config::SystemConfig;
 use antwika_domain::world::World;
-use antwika_inspector::{USAGE, diff, run, show};
+use antwika_host_static::StaticHost;
+use antwika_inspector::{USAGE, diff, run, run_with, show};
 use std::process::Command as Process;
 
-const SINGLE_CLOCK: &str = "../../packages/games/logic-gates/compositions/single-clock.ron";
+const RINGS: &str = "../../packages/fixture/compositions/rings.ron";
 
-fn call(args: &[&str]) -> Result<String, String> {
-    run(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+fn plugins() -> StaticHost {
+    antwika_inspector::host().with("fixture", antwika_fixture::descriptor)
 }
 
-/// Runs the single clock for `ticks` and saves it in both forms.
+fn call(args: &[&str]) -> Result<String, String> {
+    run_with(
+        &mut plugins(),
+        &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+    )
+}
+
+/// Runs the rings for `ticks` and saves them in both forms.
 fn saved(dir: &tempfile::TempDir, ticks: u64) -> (String, String) {
-    let mut host = antwika_host_static::StaticHost::new()
-        .with("logic_gates_nand", logic_gates_nand::descriptor)
-        .with(
-            "logic_gates_segment_display",
-            logic_gates_segment_display::descriptor,
-        );
     let instance =
-        antwika_composition::compose(SINGLE_CLOCK, &antwika_storage_fs::FsData, &mut host).unwrap();
+        antwika_composition::compose(RINGS, &antwika_storage_fs::FsData, &mut plugins()).unwrap();
     let world = antwika_use_cases::tick::run_ticks(instance.world, &instance.schedule, None, ticks)
         .unwrap();
     let bin = dir
@@ -52,15 +54,14 @@ fn shows_diffs_and_steps_saved_states() {
     let (bin, png) = saved(&dir, 60);
     let shown = call(&["show", &png]).unwrap();
     assert!(shown.starts_with("tick      60\n"), "{shown}");
-    assert!(shown.contains("NandOut"));
-    assert!(shown.contains("segment-display"));
+    assert!(shown.contains("Lamp"));
+    assert!(shown.contains("tally"));
     assert_eq!(call(&["diff", &bin, &png]).unwrap(), "no differences\n");
-    let stepped = call(&["step", &bin, "--composition", SINGLE_CLOCK, "--ticks", "3"]).unwrap();
+    let stepped = call(&["step", &bin, "--composition", RINGS, "--ticks", "3"]).unwrap();
     assert!(stepped.starts_with("tick: 60 -> 63\n"), "{stepped}");
-    assert!(stepped.contains("NandOut:"), "{stepped}");
-    assert!(stepped.contains("  ...") || stepped.contains("NandOut"));
+    assert!(stepped.contains("Lamp:"), "{stepped}");
     assert!(
-        call(&["step", &bin, "--composition", SINGLE_CLOCK])
+        call(&["step", &bin, "--composition", RINGS])
             .unwrap()
             .starts_with("tick: 60 -> 61")
     );
@@ -118,6 +119,7 @@ fn reports_every_kind_of_difference() {
 #[test]
 fn refuses_bad_arguments_and_files() {
     assert_eq!(call(&[]).unwrap(), format!("{USAGE}\n"));
+    assert_eq!(run(&[]).unwrap(), format!("{USAGE}\n"));
     assert!(call(&["fly"]).unwrap_err().starts_with("unknown arguments"));
     assert!(call(&["show", "/nonexistent"]).is_err());
     assert!(call(&["diff", "/nonexistent", "/nonexistent"]).is_err());
@@ -139,20 +141,12 @@ fn refuses_bad_arguments_and_files() {
     let dir = tempfile::tempdir().unwrap();
     let (bin, _) = saved(&dir, 1);
     assert!(call(&["step", &bin, "--composition", "/nonexistent"]).is_err());
-    assert!(call(&["step", "/nonexistent", "--composition", SINGLE_CLOCK]).is_err());
+    assert!(call(&["step", "/nonexistent", "--composition", RINGS]).is_err());
     // A state from another game cannot be stepped with this composition.
     let other = dir.path().join("other.bin");
     let world = World::new(vec![], 0).unwrap();
     std::fs::write(&other, encode(&world)).unwrap();
-    assert!(
-        call(&[
-            "step",
-            &other.to_string_lossy(),
-            "--composition",
-            SINGLE_CLOCK
-        ])
-        .is_err()
-    );
+    assert!(call(&["step", &other.to_string_lossy(), "--composition", RINGS]).is_err());
     let _ = to_texture(&encode(&world));
 }
 

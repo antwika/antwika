@@ -87,17 +87,17 @@ flowchart LR
 
 ```sh
 cargo run -p antwika-desktop --release -- \
-  --composition packages/games/logic-gates/compositions/logic-clock.ron
+  --composition packages/games/colony/compositions/colony.ron
 ```
 
 With everything native, the engine, the composition and the systems
 loaded from `.so` files, which F6 (systems) and F7 (engine and
-composition) load again while the clock runs:
+composition) load again while the colony runs:
 
 ```sh
 cargo xtask plugins
 cargo run -p antwika-desktop --release -- \
-  --composition packages/games/logic-gates/compositions/logic-clock.ron \
+  --composition packages/games/colony/compositions/colony.ron \
   --plugins target/debug/plugins --engine target/debug/plugins
 ```
 
@@ -107,45 +107,20 @@ through X11 (XWayland): WSLg's Wayland compositor drops the app's
 connection now and then, which shows as `Io error: Broken pipe`. Saves go to the working folder,
 or to `--saves <dir>`.
 
-### The other games
+### The colony
 
-Pong, breakout and snake (D-60); sudoku, castle defense, a dungeon
-generator and an idle game (D-63); a dwarf colony (D-64); and a
-platformer, a race and match three (D-65); and an ant colony (D-72) are
-each a package of their own under `packages/games`, built on what
-`packages/games/common` holds (D-68):
-
-```sh
-cargo run -p antwika-desktop --release -- \
-  --composition packages/games/pong/compositions/pong.ron
-```
-
-`breakout`, `snake`, `sudoku`, `defense`, `dungeon`, `idle`, `colony`,
-`platformer`, `race`, `gems` and `ants` start the others the same way:
-`packages/games/<game>/compositions/<game>.ron`. The keys each game
-claims (D-58) steer it instead of panning:
-
-| Game | Keys |
-| --- | --- |
-| Pong | W and S for the left paddle, the up and down arrows for the right |
-| Breakout | The left and right arrows, or A and D |
-| Snake | The arrows, or W, A, S and D |
-| Sudoku | The arrows (or W, A, S and D) move, 1 to 9 write, 0 clears, N makes a new puzzle |
-| Castle defense | The arrows (or W, A, S and D) move the cursor, Space builds a tower |
-| Dungeon | Space grows a new dungeon at once |
-| Idle | Space digs, 1 to 6 buy producers |
-| Dwarf colony | None: the dwarves look after themselves |
-| Platformer | The left and right arrows (or A and D) run, the up arrow, W or Space jumps |
-| Race | The up arrow (or W) speeds up, the down arrow (or S) brakes and backs up, the left and right arrows (or A and D) steer |
-| Match three | The arrows (or W, A, S and D) move the cursor, Space picks a gem up, an arrow then swaps it |
-| Ant colony | None: the ants run on the GPU |
+The colony is the one game, a package of its own under
+`packages/games/colony`, built on what `packages/games/common` holds
+(D-68, D-430). It claims no keys: the dwarves look after themselves.
+The engine's own tests run a tiny fixture of blinking lamps instead,
+`packages/fixture`, which is not a game (D-430).
 
 A screenshot without a window:
 
 ```sh
 cargo run -p antwika-desktop --release -- \
-  --composition packages/games/logic-gates/compositions/single-clock.ron \
-  --screenshot clock.png --ticks 461 --size 960x640
+  --composition packages/games/colony/compositions/colony.ron \
+  --screenshot colony.png --ticks 300 --size 960x640
 ```
 
 `--zoom <pixels per tile>` and `--center <x>,<y>` frame it.
@@ -159,7 +134,7 @@ interop, or built natively on Windows with the MSVC toolchain:
 cargo xtask plugins --windows
 cargo build -p antwika-desktop --release --target x86_64-pc-windows-gnu
 ./target/x86_64-pc-windows-gnu/release/antwika-desktop.exe \
-  --composition packages/games/logic-gates/compositions/logic-clock.ron
+  --composition packages/games/colony/compositions/colony.ron
 ```
 
 ### Controls
@@ -190,10 +165,9 @@ cargo xtask serve        # http://localhost:8080
 cargo xtask serve --port 9000   # or another port
 ```
 
-The page runs the grid of clocks with the plugins linked in and the
-game's files built in; `#pong`, `#breakout`, `#snake`, `#sudoku`,
-`#defense`, `#dungeon`, `#idle`, `#colony`, `#platformer`, `#race` or
-`#gems` or `#ants` after the address starts that game instead; saves last until the page closes. It draws with
+The page runs the colony with the plugins linked in and its files
+built in (D-430); `#scene=<name>` after the address plays a scene
+test's recording instead; saves last until the page closes. It draws with
 WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 
 ### On GitHub Pages
@@ -201,8 +175,7 @@ WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
 Every push to `main` publishes the web app and the colony's wiki
 (`.github/workflows/pages.yml`, D-273):
 
-- the app at <https://antwika.github.io/antwika/>, and a game by its
-  hash, <https://antwika.github.io/antwika/#colony>;
+- the colony at <https://antwika.github.io/antwika/>;
 - the wiki at <https://antwika.github.io/antwika/wiki/>.
 
 `cargo xtask pages` builds the same site into `target/pages/`. Pages

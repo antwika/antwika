@@ -1,4 +1,4 @@
-//! Composes the logic-gate game from its real data files.
+//! Composes the engine's fixture from its real data files.
 
 use antwika_composition::{ComposeError, compose, compose_world, rewire};
 use antwika_host_static::StaticHost;
@@ -8,44 +8,37 @@ use antwika_use_cases::tick::run_ticks;
 use antwika_use_cases::wiring::WiringError;
 use std::path::Path;
 
-const COMPOSITION: &str = "game/compositions/single-clock.ron";
+const COMPOSITION: &str = "game/compositions/rings.ron";
 
 fn data() -> MemoryData {
-    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../games/logic-gates");
+    let game = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixture");
     MemoryData::new()
         .with_dir(&game.join("data"), "game/data")
         .with_dir(&game.join("compositions"), "game/compositions")
 }
 
 fn host() -> StaticHost {
-    StaticHost::new()
-        .with("logic_gates_nand", logic_gates_nand::descriptor)
-        .with(
-            "logic_gates_segment_display",
-            logic_gates_segment_display::descriptor,
-        )
+    StaticHost::new().with("fixture", antwika_fixture::descriptor)
 }
 
 #[test]
-fn composes_and_runs_the_single_clock() {
+fn composes_and_runs_the_rings() {
     let instance = compose(COMPOSITION, &data(), &mut host()).unwrap();
-    assert_eq!(instance.composition.name, "single-clock");
+    assert_eq!(instance.composition.name, "rings");
     assert_eq!(instance.path, COMPOSITION);
-    assert_eq!(instance.plugins.len(), 2);
+    assert_eq!(instance.plugins.len(), 1);
     assert_eq!(instance.systems.len(), 2);
     assert_eq!(instance.schedule.systems().len(), 2);
-    let nand = instance.world.component_id("NandOut").unwrap();
-    // A 15-gate ring, a halving flip-flop and three counter flip-flops of
-    // 9 NANDs, 10 for the counter's logic, a decoder of 79 and a register
-    // of seven flip-flops.
-    assert_eq!(instance.world.set(nand).unwrap().len(), 203);
+    let lamp = instance.world.component_id("Lamp").unwrap();
+    // Twelve rings of fifteen lamps.
+    assert_eq!(instance.world.set(lamp).unwrap().len(), 180);
     let world = run_ticks(instance.world.clone(), &instance.schedule, None, 10).unwrap();
     assert_eq!(world.tick(), 10);
     assert!(rewire(&instance, &world, &mut host()).is_ok());
     assert_eq!(
         rewire(&instance, &world, &mut StaticHost::new()).err(),
         Some(ComposeError::Plugin(PluginError::NotFound(
-            "logic_gates_nand".into()
+            "fixture".into()
         )))
     );
 }
@@ -99,21 +92,21 @@ fn names_what_is_wrong() {
 
     let bad_world = message(
         with(
-            "game/data/worlds/single-clock.ron",
-            "(name: \"single-clock\", instances: [(id: \"x\", template: \"nope\")])",
+            "game/data/worlds/rings.ron",
+            "(name: \"rings\", instances: [(id: \"x\", template: \"nope\")])",
         ),
         &mut host(),
     );
     assert!(bad_world.to_string().starts_with("world: UnknownTemplate"));
 
     let two_writers = composition.replace(
-        "(name: \"segment-display\", run_on: Cpu)",
-        "(name: \"segment-display\", run_on: Gpu)",
+        "(name: \"tally\", run_on: Cpu)",
+        "(name: \"tally\", run_on: Gpu)",
     );
     let wiring = message(with(COMPOSITION, &two_writers), &mut host());
     assert_eq!(
         wiring,
-        ComposeError::Wiring(WiringError::NoGpuKernel("segment-display".into()))
+        ComposeError::Wiring(WiringError::NoGpuKernel("tally".into()))
     );
     assert!(wiring.to_string().starts_with("wiring: NoGpuKernel"));
 }
@@ -125,8 +118,8 @@ fn input_maps_are_read_in_order_under_the_composition_s_own_keys() {
     )
     .unwrap()
     .replace(
-        "    systems:",
-        "    input_maps: [\"../data/a.ron\", \"../data/b.ron\"],\n    inputs: {\"x\": 9},\n    systems:",
+        "    inputs: {\"ArrowUp\": 0},",
+        "    input_maps: [\"../data/a.ron\", \"../data/b.ron\"],\n    inputs: {\"x\": 9},",
     );
     let data = data()
         .with(COMPOSITION, composition.as_bytes().to_vec())
@@ -163,8 +156,8 @@ fn settings_files_are_given_to_every_system_under_its_own_config() {
         "    settings: [\"../data/a.ron\", \"../data/b.ron\"],\n    systems:",
     )
     .replace(
-        "(name: \"nand\", run_on: Cpu, threads: Auto)",
-        "(name: \"nand\", run_on: Cpu, threads: Auto, config: {\"x\": 9})",
+        "(name: \"blink\", run_on: Cpu, threads: Auto)",
+        "(name: \"blink\", run_on: Cpu, threads: Auto, config: {\"x\": 9})",
     );
     let data = data()
         .with(COMPOSITION, composition.as_bytes().to_vec())
@@ -180,9 +173,9 @@ fn settings_files_are_given_to_every_system_under_its_own_config() {
             .config
             .clone()
     };
-    assert_eq!(config("nand").get("x"), Some(&9));
-    assert_eq!(config("nand").get("w"), Some(&2));
-    assert_eq!(config("segment-display").get("x"), Some(&1));
+    assert_eq!(config("blink").get("x"), Some(&9));
+    assert_eq!(config("blink").get("w"), Some(&2));
+    assert_eq!(config("tally").get("x"), Some(&1));
     let missing = data.with("game/data/b.ron", b"(".to_vec());
     assert!(
         compose_world(COMPOSITION, &missing)
@@ -211,5 +204,5 @@ fn schemas_come_from_every_folder_listed() {
         );
     let (world, _) = compose_world(COMPOSITION, &data).unwrap();
     assert!(world.component_id("Extra").is_some());
-    assert!(world.component_id("NandOut").is_some());
+    assert!(world.component_id("Lamp").is_some());
 }

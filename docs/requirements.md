@@ -102,51 +102,22 @@ of computing it.
 - **R-31** The `inspector` app must open snapshots and state textures, step
   through ticks and compare two states (D-29).
 
-## The prototype game: a logic-gate clock
+## The game
 
-- **R-32** NAND must be the only primitive gate. NOT, AND, OR, XOR and
-  flip-flops must be templates composed of NANDs, defined in data (D-24).
-- **R-33** Each gate must read its inputs from tick N and write its output
-  to tick N+1. A wire passes a value with no delay (D-22).
-- **R-34** The world must contain a clock made of gates (a ring of NOT
-  gates and a flip-flop that halves it), a synchronous 3-bit counter, a
-  seven-segment decoder and a display register, all built from NANDs,
-  and seven segments showing the digit (D-54, D-55).
-- **R-35** The digit must count 0, 1, …, 7 and then start again at 0,
-  changing every 60 ticks, with every segment changing on the same tick
-  (D-54, D-55).
+The colony is the one game (D-430). The logic-gate clock and the other
+game prototypes are gone, and with them R-32 to R-35, R-37, R-42 to
+R-44 and R-46.
+
 - **R-36** The player must be able to pan, zoom, pause, step one tick,
   change the speed, save, load and replay (D-25).
-- **R-37** Editing circuits is out of scope for the prototype (D-25).
-
-**Signal components (D-43, D-54).** Every signal comes from a NAND
-gate's `NandOut`, written only by the NAND system. A gate input is a
-component holding the entity it reads from (`InputA`, `InputB`). A
-display segment's `SegmentInput` names a source and, optionally, its
-inverse (D-55).
-
-## Game prototypes
-
-- **R-42** Pong, breakout and snake must run as compositions of their
-  own packages, each played with the keys its composition claims
-  (D-58, D-60, D-68).
-- **R-43** Their moving entities must be drawn where they are each frame
-  (D-59).
-- **R-44** Sudoku, castle defense, the dungeon generator and the idle
-  game must run as compositions of their own packages; sudoku's puzzles
-  and the dungeons must come from the seed (D-63).
 - **R-45** In the dwarf colony, every dwarf must in turn mine, drink, eat
   and sleep, and no need may grow far past its limit (D-64).
-- **R-46** The platformer's view must follow the hero through a level
-  wider than it; a race lap must count only after every waypoint; the
-  gems must never wait for a move with a line on the board or without a
-  move to make (D-65).
 - **R-47** In a dynamic scene, an entity's clear pixels must show the
   entities drawn under it (D-66).
 - **R-48** A merged component must combine every system's
   contributions, and every invocation's on the GPU, to the same value in
-  any order; the ants must reach the same state on the CPU and the GPU
-  (D-71, D-72).
+  any order; a system with a GPU kernel must reach the same state on the
+  CPU and the GPU (D-71, D-72, D-430).
 
 ## Quality
 

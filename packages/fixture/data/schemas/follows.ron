@@ -1,0 +1,2 @@
+// The lamp a lamp follows, lit the tick after it is dark.
+(name: "Follows", version: 1, fields: [(name: "source", kind: Entity)])

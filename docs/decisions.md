@@ -10086,6 +10086,27 @@ simulated.
   took a quarter of an hour, nearly all of it running the tests on four
   cores; spread over six runners it takes a share of that.
 
+### D-430 The colony is the one game; the engine tests a fixture
+
+- **Date:** 2026-12-17
+- **Decision:** The other games are gone: pong, breakout, snake, sudoku,
+  castle defense, the dungeon, the idle game, the platformer, the race,
+  match three, the ants and the logic gates, with the input plugin, the
+  shared `paddles`, `physics` and `camera` systems and the schemas only
+  they used. The apps build in the colony alone, and the web app, and
+  so the published site's root, runs it. The engine's own tests, which
+  ran the logic-gate clock, run `packages/fixture` instead: rings of
+  lamps, each lit the tick after the lamp it follows is dark (`blink`,
+  with a CPU and a GPU kernel), a tally of the ticks each was lit
+  (`tally`, CPU only) that a key press raises, and an appearance. It is
+  a dev-only crate, as `test-kit` is; the cli and the inspector take it
+  through `run_with`, their built-in plugins and it, so neither ships
+  it. The renderer's own tests keep the gates' tiles as test data.
+- **Why:** The owner wants the colony to be the one game, and its own
+  crates smaller. The NAND was the only system with a GPU kernel, so
+  without a fixture the GPU path, `parity` and `--gpu` would go
+  untested; the owner chose a tiny fixture over dropping them.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -9,17 +9,11 @@ use antwika_render_wgpu::{Image, Layers, flags, key, render_offscreen};
 const BACKGROUND: (u8, u8, u8) = (12, 14, 20);
 
 fn tileset() -> antwika_render_wgpu::tileset::Tileset {
-    parse_tileset(include_str!(
-        "../../../games/logic-gates/data/tilesets/gates.ron"
-    ))
-    .unwrap()
+    parse_tileset(include_str!("data/tiles.ron")).unwrap()
 }
 
 fn atlas() -> Image {
-    Image::from_png(include_bytes!(
-        "../../../games/logic-gates/data/tilesets/gates.png"
-    ))
-    .unwrap()
+    Image::from_png(include_bytes!("data/tiles.png")).unwrap()
 }
 
 /// Two tiles side by side, a segment and a lit segment, at (10, 20).

@@ -29,10 +29,9 @@ table drops that prefix.
 | `gui` | `packages/gui` | Panels laid out to fit any screen, scrolled and closed by input (D-94) |
 | `shell` | `packages/shell` | Session, controls and view, shared by the apps with a screen |
 | `test-kit` | `packages/test-kit` | Running one system, data in memory; dev only |
-| `logic-gates-components` | `packages/games/logic-gates/components` | The game's generated component types and signal reading |
-| `logic-gates-*` | `packages/games/logic-gates/systems/*` | The game's systems, one plugin each |
+| `fixture` | `packages/fixture` | The engine's test fixture, not a game: rings of blinking lamps, on the CPU or the GPU (D-430); dev only |
 | `common-components` | `packages/games/common/components` | The component types games share, generated from `common/data/schemas`, the rules games share (D-68), and ground and finding a way across it (D-84, D-85, D-87) |
-| `common-*` | `packages/games/common/*` | Plugins games share: `common-input`, which keys are held, and `common-systems`: place, walk, physics, camera, paddles, readout, grasp, perceive, energy, water and rest (D-70, D-73, D-87) |
+| `common-*` | `packages/games/common/*` | Plugins games share: `common-systems`: place, walk, readout, grasp, perceive, energy, water, rest, hear, health and chronicle (D-70, D-73, D-87) |
 | `game-*` | `packages/games/<game>` | One game each: its plugin and its own component types, generated from its `data/schemas` (D-68) |
 | `xtask` | `xtask` | Build and check tasks |
 
@@ -89,29 +88,14 @@ packages/
   gui/
   shell/
   test-kit/
+  fixture/       the engine's test fixture: rings of lamps (D-430)
   games/
-    logic-gates/
-      data/
-        schemas/       one RON file per component
-        templates/     NAND-composed parts: not, and, or, xor, xnor, and3,
-                       d-latch, d-flip-flop, t-flip-flop, ring, counter3,
-                       decoder, display-register, display, clock
-        worlds/        single-clock, clock-grid
-        tilesets/      gates.png and its index, made by scripts/tileset.py
-        appearance.ron how entities are drawn
-      compositions/    single-clock.ron, logic-clock.ron
-      components/      generated component types
-      systems/         nand/  segment-display/
-    common/            what the other games share (D-68)
+    common/            what games share (D-68)
       components/      shared component types and rules
-      input/           the input plugin
-      systems/         the shared systems: place, walk, physics, camera,
+      systems/         the shared systems: place, walk, grasp, perceive,
                        readout and the bodies' own
-      data/            shared schemas, templates (readout, wall) and
-                       input maps
-    pong/  breakout/  snake/  sudoku/  defense/  dungeon/  idle/
-    colony/  platformer/  race/  gems/
-                       one game each: Cargo.toml, build.rs, src/lib.rs,
+      data/            shared schemas and templates (readout, wall)
+    colony/            the game: Cargo.toml, build.rs, src/lib.rs,
                        data/ (schemas, templates, world.ron,
                        appearance.ron, tilesets) and compositions/
 scripts/       tileset.py, and worlds.py for the worlds drawn as maps
@@ -194,17 +178,18 @@ world, tick rate, seed, and each system's placement and configuration:
 
 ```ron
 Composition(
-    name: "logic-clock",
-    plugins: ["logic_gates_nand", "logic_gates_segment_display"],
+    name: "rings",
+    plugins: ["fixture"],
     schemas: ["../data/schemas"],
     templates: ["../data/templates"],
     appearance: Some("../data/appearance.ron"),
-    world: "../data/worlds/clock-grid.ron",
+    world: "../data/worlds/rings.ron",
     ticks_per_second: 60,
     seed: 1,
+    inputs: {"ArrowUp": 0},
     systems: [
-        (name: "nand", run_on: Cpu, threads: Auto),
-        (name: "segment-display", run_on: Cpu),
+        (name: "blink", run_on: Cpu, threads: Auto),
+        (name: "tally", run_on: Cpu),
     ],
 )
 ```
@@ -213,8 +198,8 @@ A game that takes keys maps their names to input kinds, which its
 systems read as input events (D-58):
 `inputs: {"ArrowLeft": 0, "ArrowRight": 1, "a": 0, "d": 1}`. Maps that
 several games share live in files a composition lists first, its own
-`inputs` over them (D-67):
-`input_maps: ["../data/inputs/directions.ron"], inputs: {"Space": 4}`.
+`inputs` over them (D-67): `input_maps: ["../data/keys.ron"],
+inputs: {"Space": 4}`.
 
 ### Snapshot
 

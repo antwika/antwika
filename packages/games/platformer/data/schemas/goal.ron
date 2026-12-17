@@ -1,2 +1,0 @@
-// A tile of the platformer's goal: touching it clears the level.
-(name: "Goal", version: 1, fields: [])

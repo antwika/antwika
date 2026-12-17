@@ -12,13 +12,12 @@ antwika-domain.workspace = true
 antwika-ports.workspace = true
 
 [dev-dependencies]
+antwika-fixture.workspace = true
 antwika-composition.workspace = true
 antwika-domain.workspace = true
 antwika-engine.workspace = true
 antwika-host-static.workspace = true
 antwika-test-kit.workspace = true
-logic-gates-nand.workspace = true
-logic-gates-segment-display.workspace = true
 
 [lints]
 workspace = true

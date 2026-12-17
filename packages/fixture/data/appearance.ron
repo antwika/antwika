@@ -1,0 +1,15 @@
+// How the rings are drawn: a lamp by whether it is lit, and a wire from
+// each lamp to the one it follows, lit while that one is.
+(
+    position: "Position",
+    tileset: "tilesets/lamps.ron",
+    tiles: [
+        (component: "Lamp", field: "lit", off: "lamp-off", on: "lamp-on"),
+    ],
+    wires: Some((
+        sources: [(component: "Follows", field: "source")],
+        off: "wire-off",
+        on: "wire-on",
+    )),
+    background: (12, 14, 20),
+)

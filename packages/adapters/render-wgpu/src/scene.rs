@@ -1570,17 +1570,11 @@ mod tests {
     }
 
     fn tileset() -> Tileset {
-        parse_tileset(include_str!(
-            "../../../games/logic-gates/data/tilesets/gates.ron"
-        ))
-        .unwrap()
+        parse_tileset(include_str!("../tests/data/tiles.ron")).unwrap()
     }
 
     fn appearance() -> Appearance {
-        parse_appearance(include_str!(
-            "../../../games/logic-gates/data/appearance.ron"
-        ))
-        .unwrap()
+        parse_appearance(include_str!("../tests/data/appearance.ron")).unwrap()
     }
 
     /// A lit gate at (0, 0), a gate at (3, 2) reading it, and a gate
@@ -3218,7 +3212,7 @@ mod tests {
         };
         // Two tiles of the gates' named as a look and one of its looks.
         let tiles = parse_tileset(
-            &include_str!("../../../games/logic-gates/data/tilesets/gates.ron")
+            &include_str!("../tests/data/tiles.ron")
                 .replace("\"segment-off\"", "\"look\"")
                 .replace("\"segment-on\"", "\"look-v1\""),
         )

@@ -1,3 +1,0 @@
-// A brick: a ball breaks it. Its Tile and Size say where it is and how
-// wide; it is Solid, so the ball bounces off it.
-(name: "Brick", version: 2, fields: [])
