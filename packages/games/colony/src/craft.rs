@@ -67,6 +67,10 @@ fn finish(craft: &mut Crafting, role: u32, now: u32) {
     craft.progress = 0;
 }
 
+/// The loads of fuel a torch holds (D-428). Not tuning: as many as the
+/// haulers bring at once, one each, two.
+const TORCH_FUEL_ROOM: u32 = 2;
+
 antwika_abi::reads! {
     /// The components `craft` reads.
     pub struct CraftReads {
@@ -471,6 +475,7 @@ impl CpuKernel for Craft {
         let water_worth: u32 = crate::tuning::tuned(kernel, "water_worth")?;
         // How far a torch built lights (D-427).
         let torch_light: u32 = crate::tuning::tuned(kernel, "torch_light")?;
+        let torch_fuel: u32 = crate::tuning::tuned(kernel, "torch_fuel")?;
         // How near a site its parts lie for its builder (D-320, D-414).
         let site_reach: u32 = crate::tuning::tuned(kernel, "site_reach")?;
         // How many things a workshop's store holds of what is worked
@@ -1194,15 +1199,29 @@ impl CpuKernel for Craft {
                         ]
                     } else if mark.kind == TORCH_MARK {
                         // A torch, lit, lighting what is about it (D-427).
+                        // Full, with room for two loads of fuel, which the
+                        // haulers bring (D-428), and offered to a dwarf to
+                        // refill its lamp at.
                         vec![
                             (CraftWrites::torch, Torch::default().to_words()),
                             (
                                 CraftWrites::light,
                                 Light {
                                     radius: torch_light,
+                                    fuel: torch_fuel,
+                                    most: torch_fuel,
                                 }
                                 .to_words(),
                             ),
+                            (
+                                CraftWrites::container,
+                                Container {
+                                    capacity: TORCH_FUEL_ROOM,
+                                    items: false,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::offer, offer(places::TORCHES)),
                         ]
                     } else if mark.kind == DOOR_MARK {
                         // Of stone, lying where it was built, to walk

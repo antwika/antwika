@@ -44,6 +44,7 @@ macro_rules! mind_reads {
                 tile: crate::Tile,
                 pool: crate::Pool,
                 torch: crate::Torch,
+                light: crate::Light,
                 bed: crate::Bed,
                 kind: crate::Kind,
                 market: crate::Market,
@@ -354,7 +355,7 @@ pub(crate) struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 57] = [
+const MIND_SETTINGS: [&str; 59] = [
     "width",
     "height",
     "inertia",
@@ -412,6 +413,8 @@ const MIND_SETTINGS: [&str; 57] = [
     "ripe_at",
     "fit_to_mine",
     "unwound_below",
+    "lamp_want",
+    "lamp_low_parts",
 ];
 
 impl<'a> Info<'a> {
@@ -1941,9 +1944,25 @@ fn mind<'a>(
             (taken().0.contains(&kind) && catalogue.food(kind).is_none())
                 || (kind == COIN && coffer.is_some())
         };
+        // Torches burnt half down with room for fuel (D-428): a log or a
+        // lump of charcoal is carried to the first.
+        let torch_wants: Option<(u32, Spot)> =
+            reading.torch.slots.iter().copied().find_map(|torch| {
+                let light = Light::read(reading.light.get(torch)?);
+                let room = containers.get(torch).map(Container::read)?.capacity;
+                let fed = u32::try_from(links.inside(torch).len()).unwrap_or(u32::MAX);
+                let tile = Tile::read(tiles.get(torch)?);
+                (light.fuel.saturating_mul(2) < light.most && fed < room)
+                    .then_some((torch, (tile.x, tile.y, tile.z)))
+            });
         let store_for = |kind: u32| {
             if kind == COIN {
                 return coffer.map(|(coffer, (x, y))| (coffer, (x, y, 0)));
+            }
+            if (kind == LOG || kind == crate::content::kinds::CHARCOAL)
+                && let Some(torch) = torch_wants
+            {
+                return Some(torch);
             }
             taken()
                 .1
@@ -4600,6 +4619,25 @@ fn mind<'a>(
                 // Shut in on its level, from the stairs and from water
                 // there are on it (D-385, D-386): on a level with neither,
                 // none is.
+                // The lamp it carries, its fuel and the most (D-428).
+                (
+                    sensors::LAMP_FUEL,
+                    many(
+                        reading
+                            .light
+                            .get(slot)
+                            .map_or(0, |words| Light::read(words).fuel),
+                    ),
+                ),
+                (
+                    sensors::LAMP_MOST,
+                    many(
+                        reading
+                            .light
+                            .get(slot)
+                            .map_or(0, |words| Light::read(words).most),
+                    ),
+                ),
                 (
                     sensors::SHUT_IN,
                     so(here_region.is_some_and(|region| {
@@ -6438,7 +6476,7 @@ fn mind<'a>(
                     };
                 }
                 (dwarf.paid, dwarf.price) = (0, chosen.price);
-                if chosen.task == FEED || chosen.task == HEAL {
+                if chosen.task == FEED || chosen.task == HEAL || chosen.task == REFILL {
                     dwarf.aid = thing(chosen.aid);
                 }
                 if chosen.task == CHAT

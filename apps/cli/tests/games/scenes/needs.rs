@@ -723,3 +723,47 @@ fn a_broken_foot_is_lame_till_it_heals() {
     assert_eq!(value(&world, "Wound", foot).unwrap()[0], 4, "broken");
     assert!(value(&world, "Lame", foot).is_some(), "lame");
 }
+
+#[test]
+fn a_torch_burnt_low_is_fed_a_log_and_a_low_lamp_is_refilled_at_a_torch() {
+    // D-428: a torch on the hall's floor, a log lying by: burnt down to a
+    // hundred ticks' fuel, a hauler carries the log into it and it burns
+    // on; full, a dwarf whose lamp is low refills it there.
+    let torch = |fuel: u32| {
+        format!(
+            r#"(id: "torch", at: (18, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(5), "fuel": Int({fuel}), "most": Int(9000)}}, "Container": {{"capacity": Int(2)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            offer("torches")
+        )
+    };
+    let log = format!(
+        r#"(id: "log", at: (16, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("log")
+    );
+    // The plan in force, as hauling wants (D-128).
+    let planned = |scene: Scene| {
+        Scene(
+            scene
+                .0
+                .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+        )
+    };
+    let low = planned(
+        Scene::new("carry-pair")
+            .work_add(&torch(100))
+            .work_add(&log),
+    );
+    let slot = low.slot("torch");
+    let (_, fed) = low.play_until(1500, |world| {
+        value(world, "Light", slot).is_some_and(|light| light[1] > 1000)
+    });
+    assert!(fed, "the log burnt in it");
+    // A lamp low, a torch full.
+    let lamp = Scene::new("carry-pair")
+        .work_add(&torch(9000))
+        .with("dwarf-1", "Light", "fuel", "Int(100)");
+    let dwarf = lamp.slot("dwarf-1");
+    let (_, refilled) = lamp.play_until(1500, |world| {
+        value(world, "Light", dwarf).is_some_and(|light| light[1] > 5000)
+    });
+    assert!(refilled, "the lamp refilled at the torch");
+}

@@ -33,6 +33,8 @@
         "wells",
         // A dwarf with a wound that wants tending (D-427).
         "wounded",
+        // A lit torch, to refill a lamp at (D-428).
+        "torches",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.
@@ -93,6 +95,8 @@
         "site_litter",
         // Shut in on its level from water and the stairs (D-385).
         "shut_in",
+        // The fuel in the lamp it carries, and the most it holds (D-428).
+        "lamp_fuel", "lamp_most",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -163,6 +167,10 @@
         "mop_full",
         "wet_feet_care",
         "mood_sway",
+        // How much a dwarf whose lamp is low wants it refilled, as a need
+        // (D-428); and below what share of its fuel it is low.
+        "lamp_want",
+        "lamp_low_parts",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

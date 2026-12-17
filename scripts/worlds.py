@@ -601,6 +601,12 @@ with open("packages/games/colony/data/minds/vocabulary.ron") as _file:
 ROLE = {name: number for number, name in enumerate(re.findall(r'"([^"]+)"', _roles))}
 
 
+# The colony's shared tuning (D-390), each setting by its name: what the
+# founders are given as the systems would give a newcomer (D-428).
+with open("packages/games/colony/data/tuning.ron") as _file:
+    TUNING = {key: int(value) for key, value in re.findall(r'"([a-z_]+)":\s*(-?\d+)', _file.read())}
+
+
 def held(roles):
     return sum(1 << ROLE[role] for role in ([roles] if isinstance(roles, str) else roles))
 
@@ -1284,7 +1290,7 @@ def colony(scene=None, crowd=None):
             f'"Rest": {{"amount": Int({most_rest - r}), "most": Int({most_rest})}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Leisure": {{"amount": Int({LEISURE[i % 5]}), "most": Int(6000)}}, '
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
-            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Mood": {{}}, "Light": {{"radius": Int(2)}}, {'' if scene else '"Skill": {}, '}'
+            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Mood": {{}}, "Light": {{"radius": Int({TUNING["lamp_light"]}), "fuel": Int({TUNING["lamp_fuel"]}), "most": Int({TUNING["lamp_fuel"]})}}, {'' if scene else '"Skill": {}, '}'
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
             f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'

@@ -58,5 +58,7 @@
         // A wound another has that bleeds or is broken, tended where the
         // patient is: then it heals (D-427).
         (name: "heal", doing: "tending a wound", look: "dwarf-chat", work: true),
+        // Its lamp refilled at a lit torch, low on fuel (D-428).
+        (name: "refill", doing: "refilling its lamp", look: "dwarf-chat", work: false),
     ],
 )

@@ -363,8 +363,9 @@ pub(crate) struct Newcomer {
     pub(crate) nature: Option<Nature>,
     pub(crate) parents: (Entity, Entity),
     pub(crate) grown: Option<u32>,
-    /// How far the lamp it carries lights (D-427).
-    pub(crate) lamp: u32,
+    /// How far the lamp it carries lights (D-427), and the fuel it holds,
+    /// full (D-428).
+    pub(crate) lamp: (u32, u32),
 }
 
 /// The components of a newcomer's body, as it comes, empty of energy and
@@ -437,7 +438,9 @@ pub(crate) fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fil
         (
             ArriveWrites::light,
             Light {
-                radius: newcomer.lamp,
+                radius: newcomer.lamp.0,
+                fuel: newcomer.lamp.1,
+                most: newcomer.lamp.1,
             }
             .to_words(),
         ),
@@ -807,7 +810,7 @@ impl CpuKernel for Arrive {
         let gate: (i32, i32, i32) = (tuned(kernel, "gate_x")?, tuned(kernel, "gate_y")?, 0);
         let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
         // The lamp a newcomer carries (D-427).
-        let lamp: u32 = tuned(kernel, "lamp_light")?;
+        let lamp: (u32, u32) = (tuned(kernel, "lamp_light")?, tuned(kernel, "lamp_fuel")?);
         let weights = Standing::of(|key| kernel.setting_given(key))?;
         let even = mind::even(|key| kernel.setting_given(key))?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
@@ -1366,7 +1369,7 @@ mod tests {
             nature,
             parents: (Entity::NONE, Entity::NONE),
             grown: None,
-            lamp: 2,
+            lamp: (2, 6000),
         };
         let its_nature = |nature| {
             body(&comer(nature), &dwarf_physique(), (60, 2))
