@@ -333,6 +333,10 @@ pub struct Inspect {
     /// and what it wears with `capacity` holds as many as that field says.
     #[serde(default)]
     pub inventory: Option<Inventory>,
+    /// What a thing at work makes, drawn beside its sheet as what goes in
+    /// and what comes out (D-442).
+    #[serde(default)]
+    pub making: Option<Making>,
     /// What lights the world below a level, and how dark it is where no
     /// light reaches (D-427).
     #[serde(default)]
@@ -362,6 +366,25 @@ pub struct Lighting {
     /// out of it, it gives none.
     #[serde(default)]
     pub fuel: String,
+}
+
+/// What a thing at work makes (D-442): while the field `task` of the
+/// component `when` is one of `tasks`, the recipe its field `recipe` names,
+/// the entity of the component `of` whose field `number` is that; what it
+/// `takes` and `makes`, each a field of the kind and one of how many, none
+/// where it is none; the component and field whose value a kind is drawn
+/// by, as a thing of it is; and how far along it is, a component's
+/// `progress` of its `needs`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Making {
+    pub when: (String, String, Vec<u32>),
+    pub recipe: String,
+    pub of: (String, String),
+    pub takes: Vec<(String, String)>,
+    pub makes: Vec<(String, String)>,
+    pub kind: (String, String),
+    #[serde(default)]
+    pub progress: Option<(String, String, String)>,
 }
 
 /// What an inventory reads (D-427): the component its parts that hold a

@@ -750,6 +750,89 @@ pub fn inventory(
     (width, height)
 }
 
+/// How wide and high [`making`] draws what is being made beside panels
+/// drawn at `panels`: as wide as an inventory, a row of boxes under its
+/// label, and a bar of how far along under them (D-442).
+#[must_use]
+pub fn making_size(panels: f32) -> (f32, f32) {
+    let k = inventory_scale(panels);
+    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
+    let width = (cell + gap) * (BOXES_A_ROW as f32 + 1.0) + gap * 2.0;
+    (width, gap * 2.0 + label + cell + gap + 6.0 * k + gap * 2.0)
+}
+
+/// What is being made, drawn from `at`, its top right, as large as panels
+/// drawn at `panels` (D-442): under the label, a box for each thing that
+/// goes in, an arrow, a box for each that comes out, each drawn as a
+/// thing of its kind looks, `icon` says, with how many if more than one;
+/// and under them a bar of how far along it is.
+pub fn making(
+    overlay: &mut Overlay,
+    making: &crate::sheet::Making,
+    at: (f32, f32),
+    panels: f32,
+    icon: impl Fn(u32) -> Option<u16>,
+) -> (f32, f32) {
+    let k = inventory_scale(panels);
+    let (scale, label, gap, cell) = (2.0 * k, 18.0 * k, 4.0 * k, BOX * k);
+    let (width, height) = making_size(panels);
+    let left = at.0 - width;
+    overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
+    let text = [230, 225, 210, 255];
+    let mut y = at.1 + gap * 2.0;
+    overlay.text((left + gap * 2.0, y), scale, text, "making");
+    y += label;
+    // Each box: what goes in, then the arrow's room, then what comes out.
+    let boxes = making
+        .takes
+        .iter()
+        .map(|&kind| (Some(kind), 0))
+        .chain(std::iter::once((None, 1)))
+        .chain(making.makes.iter().map(|&kind| (Some(kind), 0)));
+    for (at, (kind, _)) in boxes.enumerate() {
+        let x = left + gap * 2.0 + (cell + gap) * at as f32;
+        let Some((kind, count)) = kind else {
+            let glyph = antwika_render_wgpu::overlay::CELL;
+            overlay.text(
+                (
+                    x + (cell - glyph.0 * 2.0 * scale) / 2.0,
+                    y + (cell - glyph.1 * scale) / 2.0,
+                ),
+                scale,
+                text,
+                "->",
+            );
+            continue;
+        };
+        overlay.fill((x, y), (cell, cell), [60, 54, 70, 255]);
+        let inside = ((x + 2.0 * k, y + 2.0 * k), (cell - 4.0 * k, cell - 4.0 * k));
+        overlay.fill(inside.0, inside.1, [36, 32, 44, 255]);
+        if let Some(tile) = icon(kind) {
+            overlay.icon(inside.0, inside.1, tile);
+        }
+        if count > 1 {
+            overlay.text(
+                (x + 3.0 * k, y + cell - 8.0 * scale),
+                scale,
+                [250, 245, 220, 255],
+                &count.to_string(),
+            );
+        }
+    }
+    y += cell + gap;
+    // How far along.
+    let bar = width - gap * 4.0;
+    overlay.fill((left + gap * 2.0, y), (bar, 6.0 * k), [48, 48, 60, 255]);
+    if let Some(done) = making.done.filter(|&done| done > 0) {
+        overlay.fill(
+            (left + gap * 2.0, y),
+            ((bar * f32::from(done) / 1000.0).max(k), 6.0 * k),
+            [220, 176, 60, 255],
+        );
+    }
+    (width, height)
+}
+
 /// How wide the pace's graphs are drawn, in pixels.
 const PACE_WIDTH: f32 = 300.0;
 
@@ -933,6 +1016,80 @@ mod tests {
         assert!(
             width > BOX * BOXES_A_ROW as f32 && height > BOX * 3.0,
             "{width} {height}"
+        );
+    }
+
+    #[test]
+    fn what_is_made_is_drawn_as_what_goes_in_an_arrow_and_what_comes_out() {
+        // D-442: two of kind 3 in, six of kind 9 out, a quarter along; the
+        // kinds drawn as their tiles.
+        let making = crate::sheet::Making {
+            takes: vec![(3, 2)],
+            makes: vec![(9, 6)],
+            done: Some(250),
+        };
+        let mut overlay = Overlay::default();
+        let (width, height) = super::making(&mut overlay, &making, (500.0, 10.0), 2.0, |kind| {
+            Some(u16::try_from(kind).unwrap())
+        });
+        assert_eq!((width, height), making_size(2.0));
+        let quads = overlay.quads();
+        for tile in [3, 9] {
+            assert_eq!(
+                quads.iter().filter(|quad| quad.tile == Some(tile)).count(),
+                1
+            );
+        }
+        for glyph in *b"26>" {
+            assert!(
+                quads.iter().any(|quad| quad.glyph == Some(glyph)),
+                "{glyph}"
+            );
+        }
+        // Nothing along: the bar's track alone.
+        let mut bare = Overlay::default();
+        super::making(
+            &mut bare,
+            &crate::sheet::Making {
+                done: None,
+                ..making
+            },
+            (500.0, 10.0),
+            2.0,
+            |_| None,
+        );
+        let fills = |overlay: &Overlay| {
+            overlay
+                .quads()
+                .iter()
+                .filter(|quad| quad.glyph.is_none() && quad.tile.is_none())
+                .count()
+        };
+        assert_eq!(fills(&overlay), fills(&bare) + 1);
+        // Three in and three out, the most a recipe has: every box within
+        // the panel, none over another.
+        let full = crate::sheet::Making {
+            takes: vec![(1, 6), (2, 2), (3, 10)],
+            makes: vec![(4, 1), (5, 1), (6, 2)],
+            done: None,
+        };
+        let mut most = Overlay::default();
+        let (width, _) = super::making(&mut most, &full, (500.0, 10.0), 2.0, |kind| {
+            Some(u16::try_from(kind).unwrap())
+        });
+        let tiles: Vec<_> = most
+            .quads()
+            .iter()
+            .filter(|quad| quad.tile.is_some())
+            .collect();
+        assert_eq!(tiles.len(), 6);
+        for (one, other) in tiles.iter().zip(tiles.iter().skip(1)) {
+            assert!(one.at.0 + one.size.0 <= other.at.0, "{one:?} {other:?}");
+        }
+        assert!(
+            tiles
+                .iter()
+                .all(|quad| quad.at.0 >= 500.0 - width && quad.at.0 + quad.size.0 <= 500.0)
         );
     }
 

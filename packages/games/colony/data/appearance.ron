@@ -591,6 +591,17 @@
         // A dwarf's hands, and the places in what it wears, drawn as boxes
         // beside its sheet, each thing in its place as it looks (D-427).
         inventory: Some((hand: "Hand", capacity: ("Container", "capacity"))),
+        // What a crafter makes, beside its sheet: what goes in, what comes
+        // out, and how far along (D-442).
+        making: Some((
+            when: ("Mind", "task", [6]),
+            recipe: "make",
+            of: ("Recipe", "number"),
+            takes: [("takes", "count"), ("takes2", "count2"), ("takes3", "count3")],
+            makes: [("makes", "yields"), ("makes2", "yields2"), ("makes3", "yields3")],
+            kind: ("Stack", "kind"),
+            progress: Some(("Crafting", "progress", "needs")),
+        )),
         // Below the surface it is dark but by a torch or a dwarf's lamp
         // (D-427).
         lighting: Some((component: "Light", radius: "radius", below: 0, dark: 230, fuel: "fuel")),
