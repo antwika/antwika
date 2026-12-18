@@ -5468,3 +5468,42 @@ lowest on average 216/70/128 (169/-191/214), tiles 1,361/1,407/965
 
 **Next:** the dark early (still the steadiest drain); talking with nothing
 to do, now that the miners have rock; tiles on seed 3 (965, 1,368).
+
+### Iteration 175: a tile several head for is the first's
+
+The owner asked for five next steps: the idle crowd, the dark early,
+seed 3's mining, the older briefing items and the run's speed. The
+idle crowd came first. At seed 1's 108,000th tick a dwarf changed its
+task some 12 times a minute: D-427 read a tile two dwarves were headed
+for as neither's, both turned away, and the next tick both chose it
+again. The first by slot now keeps it (D-449); the changes halved.
+The game ran at 4 ticks a second once the colony dug in earnest: every
+dwarf looked up, for every one of some 500 stones, whether a store
+asked for it. That is now worked out once a tick (D-450), 59 ticks a
+second there, and three side-by-side runs to 108,000 took a fifth less
+time. Not taken (D-451): the architect weighing every fourth tick (no
+rooms by 36,000) and rock marked to keep the miners busy (2,604 tiles
+dug by 36,000 and no room; once a sweep, late, the lowest mood fell).
+Runs `n1` to `n3` against `h1` to `h3` to 108,000: mean mood 857/789/798
+(825/798/774), lowest on average 452/-81/183 (220/101/75), tiles
+1,305/1,496/1,392 (1,469/1,668/1,228), rooms 19/26/30 (34/19/33). Seed 2
+lost Brakk at 99,000, a carpenter frozen on level 16 with a water cask,
+a step from a pool, never arriving and never turning to drink; seed 3
+ended with one dwarf at -1,000.
+
+```
+[1 brief]  PASS  focus: dwarves idle in crowds (owner's steps 1 and 5)
+[2 cause]  PASS  t108000 s1: 11.6 task changes a dwarf a minute; a tile two claim is neither's (D-427)
+[3 sweep]  PASS  first by slot keeps it: 5.6 a minute; mining 0 -> 2,620 looks with busy marks, but
+[3 sweep]  FAIL  keep_busy (every piece / once a sweep) and weigh_every 4: no rooms by 36,000 — not taken
+[4 speed]  PASS  asked loads and kinds once a tick: 4 -> 59 ticks/s at a busy colony
+[5 tests]  PASS  claimed_by_another unit test; check --quick
+[6 seeds]  PASS  3 seeds to 108,000: mood 857/789/798 (825/798/774); 1 dead on seed 2 (stuck cask carrier)
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests, web, coverage
+```
+
+**Next:** the cask carrier frozen a step from a deep pool (seed 2,
+`n2/t81000.snap`, Brakk at 6,5 L16 from the 93,000th tick: its walker
+never moves, the pool still counts as reachable); the dark early; seed
+3's mining; a hearth on seed 1; wages as coins for deep dwarves; a
+thief's returned thing carried to its owner.

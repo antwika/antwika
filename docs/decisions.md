@@ -10412,6 +10412,91 @@ simulated.
   the same tick, blood fell from some 100 to some 20, and the mean mood
   at the 36,000th tick rose from 486 to 793.
 
+### D-449 A tile several are headed for is the first's
+
+- **Date:** 2026-12-18
+- **Decision:** Of the dwarves headed for one tile, the first by slot
+  has it (`choice::claimed_by_another`), as D-133 had it for rock; the
+  claims by tile keep only that first slot, not how many.
+- **Why:** D-427 let a miner set out only for rock nobody else is
+  headed for, and read a tile two were headed for as neither's. Both
+  turned from it, the claims were gone the next tick, and both chose it
+  again. In seed 1 at the 108,000th tick each dwarf changed its task
+  some 12 times a minute, mining to hauling and back, to stocking a
+  supply and back, and 3,542 looks of 6,000 ticks were "stocking a
+  supply (on the way)" against 210 at it.
+- **Consequence:** The changes of task halved, to some 6 a minute. In
+  whole runs to the 108,000th tick (base iteration 174's) the mean mood
+  over the run was 857, 789 and 798 (base 825, 798, 774), the lowest on
+  average 452, −81 and 183 (220, 101, 75); seed 2 lost a dwarf at the
+  99,000th tick, frozen a step from a pool with a cask in its hand (not
+  yet understood), and seed 3 had one at −1,000 at the end.
+
+### D-450 Which loads are asked for, once a tick
+
+- **Date:** 2026-12-18
+- **Decision:** `tasks` works out once a tick which loads a workshop or
+  the treasury asks for, which kinds a store asks for, and which haulers
+  carry an asked load, before the dwarves think, not by each dwarf of
+  every load.
+- **Why:** With some 500 stones lying about and 120 dwarves, each
+  looked up every load's asking store, its recipes and its fullness,
+  twice: thinking took a tenth of a second a tick, and a colony at work
+  played at 4 ticks a second.
+- **Consequence:** Nothing the dwarves do changes. That colony plays at
+  59 ticks a second, and three runs side by side to the 108,000th tick
+  took 1,139 to 1,445 seconds (base 1,501 to 1,823).
+
+### D-451 Rock marked to keep miners busy, and an architect weighing less often (not taken)
+
+- **Date:** 2026-12-18
+- **Decision:** Not taken: (1) `weigh_every`, the weighing architect
+  weighing a piece of its options every fourth tick, as its survey was
+  a fifth of a tick's time; (2) `keep_busy`, rock marked to dig beside
+  the step weighed, a corridor, a prospect or the hall widened, while
+  less is marked than the colony has dwarves.
+- **Why:** (1) To the 36,000th tick of seed 1 it built no room (base
+  6): each sweep took four times as long, and the rooms waited. (2)
+  Marked at every piece weighed, the colony dug 2,604 tiles to the
+  36,000th tick (base 485), built no room, and its mood fell to −31
+  (base 562); marked once a sweep, late in the run it dug 5% more and
+  its lowest mood fell from 52 to −129. The idle crowd it was for was
+  mostly the crowd's churn (D-449); what is left of a late colony's
+  idle time is the walk to work far below.
+- **Consequence:** The architect weighs a piece every tick, and marks
+  as before.
+
+### D-452 A thousand dwarves: what every dwarf asked of all, asked once
+
+- **Date:** 2026-12-18
+- **Decision:** What does not depend on the dwarf asking is worked out
+  once a tick, or kept while what it is made of is the same:
+  - **The plan:** a dwarf shut in (D-385) is found by flooding each
+    level once from its water and stairs (`Survey::shut_in`); only a
+    dwarf the flood misses walks its own way out. The rock near the
+    colony is kept from tick to tick while its chunks are the same
+    (`ROCKS`, as D-371 keeps the reach).
+  - **Roles:** the manager weighs every hand against the colony's balance
+    worked out once (`trades::change_by`), not a balance a hand.
+  - **Thinking and tasks:** the owned things lying loose, by level; each
+    dwarf's things by owner; the living by level, for who sees a thief;
+    the living counted, for eaters and for hands to carry together.
+- **Why:** The owner asked for a stress test of 1,000 dwarves
+  (`scripts/worlds.py crowd 1000 FILE`, then the measurement
+  `a_crowd_from_a_file` with `CROWD=FILE`). Over 1,800 ticks a tick took
+  38.5 ms: the plan 35 ms, as each of its sweeps walked a way out from
+  every dwarf; tasks 22 and thinking 15, as each dwarf looked through
+  every owned thing and every other dwarf; roles 13, the manager
+  counting each role's holders once for each hand, a million counts a
+  tick. Timed by hand (no profiler is to be had): each system in parts,
+  and each dwarf's turn in parts, one dwarf in fifty.
+- **Consequence:** 11.3 ms a tick over the same 1,800 ticks (tasks 8,
+  thinking 7, plan 5, roles under 2), the world the same to the word
+  (its checksum unchanged). What is left is spread: talk, perceive and
+  feel some 5 ms each, reading thousands of memories, regards and bodies
+  into maps every tick. A test holds that the flood finds the dwarf shut
+  in that each dwarf's own walk found.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -133,6 +133,13 @@ impl CpuKernel for Think {
 /// besides, a thing to pour or a walker to step warily that has no say
 /// of it yet (D-219, D-220).
 #[allow(clippy::too_many_lines)]
+/// An owned thing lying loose, or in a chest lying loose: the thing, its
+/// owner, the chest, if it is in one, and where it lies (D-452).
+type LyingOwned = (u32, u32, Option<u32>, (i32, i32));
+
+/// A dwarf and where it stands on its level (D-452).
+type Standing = (u32, (i32, i32));
+
 fn mind<'a>(
     info: Info<'a>,
     columns: Columns<'_, '_>,
@@ -1267,23 +1274,22 @@ fn mind<'a>(
             .map(|(slot, destination)| (slot, (destination.x, destination.y, destination.z)))
             .collect();
         // The claims by tile, on its level and on any: the first by slot
-        // to claim it, and how many do, so that a dwarf asks once, not of
-        // every other (D-135).
-        let mut claims: BTreeMap<Spot, (u32, usize)> = BTreeMap::new();
-        let mut claims_across: BTreeMap<(i32, i32), (u32, usize)> = BTreeMap::new();
+        // to claim it, so that a dwarf asks once, not of every other
+        // (D-135).
+        let mut claims: BTreeMap<Spot, u32> = BTreeMap::new();
+        let mut claims_across: BTreeMap<(i32, i32), u32> = BTreeMap::new();
         for &(slot, (x, y, z)) in &claimed {
-            for entry in [
-                claims.entry((x, y, z)).or_insert((slot, 0)),
-                claims_across.entry((x, y)).or_insert((slot, 0)),
+            for first in [
+                claims.entry((x, y, z)).or_insert(slot),
+                claims_across.entry((x, y)).or_insert(slot),
             ] {
-                entry.0 = entry.0.min(slot);
-                entry.1 = entry.1.saturating_add(1);
+                *first = (*first).min(slot);
             }
         }
-        // Whether one but `slot` claims a tile.
-        let by_another = |claim: Option<&(u32, usize)>, slot: u32| {
-            claim.is_some_and(|&(first, many)| many > 1 || first != slot)
-        };
+        // Whether one but `slot` claims a tile: of several, the first's
+        // (D-449).
+        let by_another =
+            |claim: Option<&u32>, slot: u32| choice::claimed_by_another(claim.copied(), slot);
         // Each dwarf's role (D-124), and the colony's plan and its marks
         // (D-125): the rock to dig, the beds' places, the workshops' sites.
         // Each dwarf's roles, a bit each (D-152); with none, a miner's.
@@ -2540,6 +2546,52 @@ fn mind<'a>(
                     .copied(),
             )
             .collect();
+        // A load is asked for by a workshop that wants it (D-266). What
+        // a store to be taken apart holds waits as much (D-296):
+        // else it was never carried out, and the move stood still.
+        let emptying = |item: u32| {
+            let root = links.root(item).0;
+            apart_stores.iter().any(|&(store, _)| root == store)
+                // And what a store makes, its outputs full, cleared as
+                // much (D-413).
+                || (root != item && outputs_full(root) && is_output(root, item))
+        };
+        // And the colony's coins lying loose, which its treasury asks
+        // for as the plan asks for blocks (D-337): else, with any other
+        // load asked for waiting, they lay where they fell.
+        // The kinds a workshop asks for, of those lying about to haul,
+        // each looked up once a tick, not of every load by every dwarf
+        // (D-450).
+        let asked_kinds: BTreeSet<u32> = loads
+            .iter()
+            .chain(&store_loads)
+            .map(|&(.., kind)| kind)
+            .collect::<BTreeSet<u32>>()
+            .into_iter()
+            .filter(|&kind| asked_store(kind).is_some())
+            .collect();
+        let asked_load = |item: u32, kind: u32| {
+            asked_kinds.contains(&kind)
+                || emptying(item)
+                || (kind == COIN && coffer.is_some())
+                // And a part a workshop's site waits on (D-414).
+                || awaited(kind)
+        };
+        // Which loads are asked for, and who hauls one now, once a tick,
+        // not by every dwarf of every load (D-450): with thousands of
+        // stones lying about, each weighed them all, and a tick took a
+        // tenth of a second.
+        let asked_loads: BTreeSet<u32> = loads
+            .iter()
+            .chain(&store_loads)
+            .filter(|&&(item, _, kind)| asked_load(item, kind))
+            .map(|&(item, ..)| item)
+            .collect();
+        let asked_haulers: Vec<u32> = haulers
+            .iter()
+            .filter(|(_, held)| asked_loads.contains(held))
+            .map(|&(other, _)| other)
+            .collect();
         // Stone blocks asked for by a place the plan marks to build at on
         // another level than the mason's store (D-320): the first in the
         // plan's turn with fewer lying beside it than it takes asks for
@@ -3062,6 +3114,73 @@ fn mind<'a>(
                 .map(|(number, (_, shop))| (number, shop))
                 .collect()
         };
+        // Another's things a thief might take (D-170), by level, once a
+        // tick (D-452): each owned stack lying loose, or in a chest lying
+        // loose, its owner, the chest, if it is in one, and where it lies.
+        // Before, each dwarf looked through every owned thing in the
+        // colony, most of them worn or in packs.
+        let mut lying_owned: BTreeMap<i32, Vec<LyingOwned>> = BTreeMap::new();
+        let lying_loose = reading.owner.slots.iter().filter_map(|&item| {
+            let owner = Owner::read(reading.owner.get(item)?).by.slot;
+            let kept = stacks.get(item).is_some()
+                && reading.opens.get(item).is_none()
+                && reading.room.get(item).is_none()
+                && reading.door.get(item).is_none();
+            let link = links.of(item).filter(|_| kept)?;
+            let chest = match link.how {
+                LOOSE => None,
+                INSIDE if links.of(link.to.slot).is_some_and(|it| it.how == LOOSE) => {
+                    Some(link.to.slot)
+                }
+                _ => return None,
+            };
+            let tile = Tile::read(tiles.get(chest.unwrap_or(item))?);
+            Some((tile.z, (item, owner, chest, (tile.x, tile.y))))
+        });
+        for (z, lies) in lying_loose {
+            lying_owned.entry(z).or_default().push(lies);
+        }
+        // The living dwarves by level and where they stand, once a tick,
+        // for who sees a thief (D-452): before, each dwarf asked of every
+        // other whether it lives and on what level.
+        let mut living_by_level: BTreeMap<i32, Vec<Standing>> = BTreeMap::new();
+        for (&other, &at) in &others {
+            if alive_now.lives(other) {
+                living_by_level
+                    .entry(level_of(other))
+                    .or_default()
+                    .push((other, at));
+            }
+        }
+        // The living, counted once a tick (D-452).
+        let eaters = u32::try_from(
+            dwarves
+                .slots
+                .iter()
+                .filter(|&&dwarf| alive_now.lives(dwarf))
+                .count(),
+        )
+        .unwrap_or(u32::MAX);
+        // The hands about to carry a load together, counted once a tick
+        // (D-452).
+        let hands_about = u64::try_from(
+            others
+                .keys()
+                .filter(|&&other| alive_now.lives(other))
+                .count(),
+        )
+        .unwrap_or(1);
+        // Each dwarf's things, by owner, once a tick (D-452): before, each
+        // looked through every owned thing in the colony for its own.
+        let mut owned_by: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        let owners = reading
+            .owner
+            .slots
+            .iter()
+            .filter_map(|&item| Some((Owner::read(reading.owner.get(item)?).by.slot, item)));
+        for (owner, item) in owners {
+            owned_by.entry(owner).or_default().push(item);
+        }
         let one = |slot: u32, mut owned: Vec<u32>| -> Option<Outcome> {
             // Its species' mind (D-157).
             let policy = policy_of(slot)?;
@@ -3426,12 +3545,12 @@ fn mind<'a>(
             // How many see it where it is, others living on its level
             // within sight (D-170); and how often a thief is convicted,
             // as likely as not if it is not yet known.
-            let watched = others
-                .iter()
-                .filter(|&(&other, &at)| {
+            let watched = living_by_level
+                .get(&walker.z)
+                .into_iter()
+                .flatten()
+                .filter(|&&(other, at)| {
                     other != slot
-                        && alive_now.lives(other)
-                        && level_of(other) == walker.z
                         && at.0.abs_diff(walker.x).max(at.1.abs_diff(walker.y)) <= spent_sight
                 })
                 .count();
@@ -4445,14 +4564,6 @@ fn mind<'a>(
                     let kin = Kin::read(words);
                     kin.child.slot == slot && alive_now.lives(kin.parent.slot)
                 });
-            let eaters = u32::try_from(
-                dwarves
-                    .slots
-                    .iter()
-                    .filter(|&&dwarf| alive_now.lives(dwarf))
-                    .count(),
-            )
-            .unwrap_or(u32::MAX);
             // The simple sets of places, as `places.ron` declares them
             // (D-159): each thing found of its source, where, and whether
             // a climb to the first level away; the nearest so many, if the
@@ -5029,18 +5140,12 @@ fn mind<'a>(
             // kept elsewhere, in its chest or lying where it set it down
             // (D-300). Counting only what it carried, a thief that stowed
             // each thing in its chest valued the next as the first.
-            let owned_elsewhere: Vec<u32> = reading
-                .owner
-                .slots
-                .iter()
+            let owned_elsewhere: Vec<u32> = owned_by
+                .get(&slot)
+                .into_iter()
+                .flatten()
                 .copied()
-                .filter(|&item| {
-                    reading
-                        .owner
-                        .get(item)
-                        .is_some_and(|words| Owner::read(words).by.slot == slot)
-                        && !carried.contains(&item)
-                })
+                .filter(|item| !carried.contains(item))
                 .collect();
             let have_of = |kind: u32| {
                 carried
@@ -5389,37 +5494,14 @@ fn mind<'a>(
                     links.root(key).0 == slot
                 })
             };
-            let mut loot: Vec<(u32, (i32, i32), u32, u32)> = reading
-                .owner
-                .slots
-                .iter()
-                .copied()
+            let mut loot: Vec<(u32, (i32, i32), u32, u32)> = lying_owned
+                .get(&level)
+                .into_iter()
+                .flatten()
                 .filter(|_| pack_room)
-                .filter(|&item| {
-                    reading
-                        .owner
-                        .get(item)
-                        .is_some_and(|words| Owner::read(words).by.slot != slot)
-                        && stacks.get(item).is_some()
-                        && reading.opens.get(item).is_none()
-                        && reading.room.get(item).is_none()
-                        && reading.door.get(item).is_none()
-                })
-                .filter_map(|item| {
-                    let link = links.of(item)?;
-                    let lies = match link.how {
-                        LOOSE => item,
-                        INSIDE
-                            if links.of(link.to.slot).is_some_and(|it| it.how == LOOSE)
-                                && unlocked(link.to.slot) =>
-                        {
-                            link.to.slot
-                        }
-                        _ => return None,
-                    };
-                    let tile = Tile::read(tiles.get(lies)?);
-                    let at = (tile.x, tile.y);
-                    (tile.z == level && reachable(at) && lifts(item)).then_some(())?;
+                .filter(|&&(_, owner, chest, _)| owner != slot && chest.is_none_or(unlocked))
+                .filter_map(|&(item, _, _, at)| {
+                    (reachable(at) && lifts(item)).then_some(())?;
                     let kind = catalogue.kind(item)?;
                     let (value, _) = personal(kind, have_of(kind));
                     Some((item, at, value, coins_for(kind)))
@@ -5685,13 +5767,6 @@ fn mind<'a>(
             // A load too heavy for its hand it takes on too, if the
             // colony's hands together could grip it, and its body bear it
             // (D-265).
-            let hands_about = u64::try_from(
-                others
-                    .keys()
-                    .filter(|&&other| alive_now.lives(other))
-                    .count(),
-            )
-            .unwrap_or(1);
             let together = |item: u32| {
                 heft(item) <= carried_room.saturating_add(put_down)
                     && heft(item) <= grip.saturating_mul(hands_about)
@@ -5724,7 +5799,7 @@ fn mind<'a>(
             // work worth doing takes (D-182, D-266).
             let load_rank = |(item, (x, y, z), kind): (u32, Spot, u32)| {
                 (
-                    asked_store(kind).is_none(),
+                    !asked_kinds.contains(&kind),
                     choice::load_order(
                         worth_all.1.contains(&kind),
                         z.abs_diff(level),
@@ -5735,38 +5810,15 @@ fn mind<'a>(
             };
             // While a thing asked for waits on a load, only such loads:
             // ranked first, a nearer load would still score higher (D-266).
-            // What a store to be taken apart holds waits as much (D-296):
-            // else it was never carried out, and the move stood still.
-            let emptying = |item: u32| {
-                let root = links.root(item).0;
-                apart_stores.iter().any(|&(store, _)| root == store)
-                    // And what a store makes, its outputs full, cleared as
-                    // much (D-413).
-                    || (root != item && outputs_full(root) && is_output(root, item))
-            };
-            // And the colony's coins lying loose, which its treasury asks
-            // for as the plan asks for blocks (D-337): else, with any other
-            // load asked for waiting, they lay where they fell.
-            let asked = |item: u32, kind: u32| {
-                asked_store(kind).is_some()
-                    || emptying(item)
-                    || (kind == COIN && coffer.is_some())
-                    // And a part a workshop's site waits on (D-414).
-                    || awaited(kind)
-            };
+            let asked = |item: u32| asked_loads.contains(&item);
             // Or one another hauls now (D-424): it waits still, and this
             // dwarf takes no other load meanwhile, as before another took
             // it (D-286).
             let asked_waits = here_loads
                 .iter()
                 .chain(&there_loads)
-                .any(|&(item, _, kind)| asked(item, kind))
-                || loads.iter().chain(&store_loads).any(|&(item, _, kind)| {
-                    asked(item, kind)
-                        && haulers
-                            .iter()
-                            .any(|&(other, held)| other != slot && held == item)
-                });
+                .any(|&(item, ..)| asked(item))
+                || asked_haulers.iter().any(|&other| other != slot);
             // Its own load it keeps weighing, asked for or not (D-424):
             // else, as another's haul of a load asked for began and ended,
             // its own came and went from its choices, and it turned from
@@ -5775,7 +5827,7 @@ fn mind<'a>(
             let keep = |loads: Vec<(u32, Spot, u32)>| -> Vec<(u32, Spot, u32)> {
                 loads
                     .into_iter()
-                    .filter(|&(item, _, kind)| !asked_waits || asked(item, kind) || own_load(item))
+                    .filter(|&(item, ..)| !asked_waits || asked(item) || own_load(item))
                     .collect()
             };
             // The first few, and its own load whatever its rank (D-424):
@@ -5806,9 +5858,7 @@ fn mind<'a>(
             // it again, by turns.
             let load_free = |item: u32, at: (i32, i32)| {
                 own_load(item)
-                    || (claims_across
-                        .get(&at)
-                        .is_none_or(|&(first, _)| first >= slot)
+                    || (claims_across.get(&at).is_none_or(|&first| first >= slot)
                         && !haulers
                             .iter()
                             .any(|&(other, held)| held == item && other < slot))
@@ -6704,7 +6754,7 @@ fn mind<'a>(
             // (D-133).
             let shared_rock = claims
                 .get(&(at.0, at.1, level))
-                .is_some_and(|&(first, _)| first < slot);
+                .is_some_and(|&first| first < slot);
             let has_rock = target.set && order.contains(&at) && marked(at, level) && !shared_rock;
             let gone = fetch.is_none() && dwarf.task == MINE && !has_rock;
             if gone {
