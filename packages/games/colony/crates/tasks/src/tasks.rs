@@ -1755,7 +1755,7 @@ fn mind<'a>(
         // the same as last tick's, last tick's work is this tick's (D-371).
         let work_key = || {
             use std::hash::{Hash, Hasher};
-            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            let mut hash = colony_core::keyhash::KeyHasher::default();
             for column in [
                 stacks,
                 attached,
@@ -2325,7 +2325,7 @@ fn mind<'a>(
         // as last tick's, last tick's reach is this tick's (D-371).
         let reach_key = || {
             use std::hash::{Hash, Hasher};
-            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            let mut hash = colony_core::keyhash::KeyHasher::default();
             for column in [chunks, lodes, reading.air, solids] {
                 column.slots.hash(&mut hash);
                 column.values.hash(&mut hash);

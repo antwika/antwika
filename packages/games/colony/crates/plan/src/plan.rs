@@ -19,6 +19,7 @@
 
 pub use colony_core::plan::{INTO, room_middle, square};
 use colony_core::*;
+use common_components::tileset::TileSet;
 use std::collections::VecDeque;
 
 /// The architect weighing its options (D-332).
@@ -378,7 +379,7 @@ pub fn idle_wants(held: &[u32], missing: &[(u32, u32)], recipes: &[Recipe]) -> V
 pub struct Survey {
     pub width: i32,
     pub height: i32,
-    pub rock: BTreeSet<Spot>,
+    pub rock: TileSet,
     pub ore: BTreeSet<Spot>,
     pub air: BTreeSet<Spot>,
     /// What the colony knows of its levels (D-293): the plan builds only
@@ -657,7 +658,7 @@ impl Survey {
     /// (D-452). Before, each dwarf walked its own way to the nearest, a
     /// thousand walks a tick in a crowd.
     pub fn shut_in(&self) -> Option<Vec<(u32, u32, Spot)>> {
-        let mut levels: BTreeMap<i32, (BTreeSet<Spot>, BTreeSet<Spot>)> = BTreeMap::new();
+        let mut levels: BTreeMap<i32, (BTreeSet<Spot>, TileSet)> = BTreeMap::new();
         self.stood.iter().find_map(|&from| {
             let (outs, reached) = levels
                 .entry(from.2)
@@ -672,7 +673,7 @@ impl Survey {
     /// The water and stairs of level `z`, and the tiles of it from which
     /// a dwarf walks to one or stands beside one: the floor beside them,
     /// and the floor that leads there (D-452).
-    fn reaching_out(&self, z: i32) -> (BTreeSet<Spot>, BTreeSet<Spot>) {
+    fn reaching_out(&self, z: i32) -> (BTreeSet<Spot>, TileSet) {
         let outs: BTreeSet<Spot> = self
             .places
             .water
@@ -682,12 +683,12 @@ impl Survey {
             .copied()
             .filter(|at| at.2 == z)
             .collect();
-        let mut reached: BTreeSet<Spot> = outs
+        let mut reached: TileSet = outs
             .iter()
             .flat_map(|&at| std::iter::once(at).chain(around(at)))
             .filter(|&at| self.walks(at))
             .collect();
-        let mut queue: VecDeque<Spot> = reached.iter().copied().collect();
+        let mut queue: VecDeque<Spot> = reached.iter().collect();
         while let Some(at) = queue.pop_front() {
             for side in around(at) {
                 if self.walks(side) && reached.insert(side) {
@@ -1261,7 +1262,8 @@ impl Survey {
                     }
                 }
             }
-            for &at in self.rock.iter().chain(&self.air).chain(&self.solid) {
+            let air_or_solid = self.air.iter().chain(&self.solid).copied();
+            for at in self.rock.iter().chain(air_or_solid) {
                 ways.set(at, false);
             }
             // A stair is stood on, though its floor was dug away.
@@ -1635,8 +1637,7 @@ impl Survey {
     fn levels(&self) -> Vec<i32> {
         let mut levels: Vec<i32> = self
             .rock
-            .iter()
-            .map(|&(_, _, z)| z)
+            .levels()
             .chain(std::iter::once(0))
             .collect::<BTreeSet<i32>>()
             .into_iter()
@@ -2156,7 +2157,7 @@ fn sweep(
 #[derive(Default)]
 struct KeptRock {
     key: u64,
-    rock: Option<std::sync::Arc<BTreeSet<Spot>>>,
+    rock: Option<std::sync::Arc<TileSet>>,
 }
 
 /// The rock the architect keeps between ticks, for each world.
@@ -2325,7 +2326,7 @@ impl CpuKernel for Planner {
             let chunks_near: Vec<(u32, &[u32])> = on_levels(reading.chunk, &near).collect();
             let key = {
                 use std::hash::{Hash, Hasher};
-                let mut hash = std::collections::hash_map::DefaultHasher::new();
+                let mut hash = colony_core::keyhash::KeyHasher::default();
                 chunks_near.hash(&mut hash);
                 hash.finish()
             };
@@ -2333,13 +2334,17 @@ impl CpuKernel for Planner {
                 (kept.key == key).then(|| kept.rock.clone()).flatten()
             });
             let rock = kept.unwrap_or_else(|| {
-                let rock = std::sync::Arc::new(spots(bits_in(chunks_near.iter().copied(), 4)));
+                let rock: TileSet = bits_in(chunks_near.iter().copied(), 4)
+                    .into_iter()
+                    .map(|(_, at)| at)
+                    .collect();
+                let rock = std::sync::Arc::new(rock);
                 ROCKS.with(lineage, |kept| {
                     (kept.key, kept.rock) = (key, Some(std::sync::Arc::clone(&rock)));
                 });
                 rock
             });
-            let rock = BTreeSet::clone(&rock);
+            let rock = TileSet::clone(&rock);
             // Only the ore the colony has seen is sought (D-293).
             let known = spots(bits_in(on_levels(reading.known, &near), 3));
             let ore: BTreeSet<Spot> = spots(bits_in(on_levels(reading.lode, &near), 3))
@@ -2657,7 +2662,7 @@ impl CpuKernel for Planner {
                 .last()
                 .copied()
                 .unwrap_or(0);
-            let below = rock.iter().any(|&(_, _, z)| z > deepest);
+            let below = rock.levels().any(|z| z > deepest);
             let spare = if below {
                 blocks.saturating_sub(economy.stair_blocks)
             } else {
@@ -3537,7 +3542,7 @@ pub(super) mod tests {
         // (D-276). With nobody crossing, none.
         let planned = |crossings: u32| {
             let mut plan = survey(&HALL, &[]);
-            plan.rock = BTreeSet::from([(0, 0, 1)]);
+            plan.rock = TileSet::from([(0, 0, 1)]);
             plan.to_dig = plan.economy.dig_low;
             plan.stairs = BTreeSet::from([(2, 2, 0)]);
             plan.places.stair = vec![(2, 2, 0), (2, 2, 1)];
@@ -3576,7 +3581,7 @@ pub(super) mod tests {
         // Open ground, 11 by 9, the anchor at (1, 1).
         let mut plan = survey(&HALL, &[]);
         (plan.width, plan.height) = (11, 9);
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         // The drafting table, solid, at the anchor.
         plan.solid = BTreeSet::from([(1, 1, 0)]);
         plan.short_of_rooms = true;
@@ -3611,7 +3616,7 @@ pub(super) mod tests {
         // Walled across the corridor, its two ends are cut apart.
         assert!(!plan.joined_round(&square((5, 4, 0), 2).collect()));
         // Open ground all round: the floor round it stays joined (D-192).
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         plan.forget();
         assert!(plan.joined_round(&square((5, 4, 0), 2).collect()));
     }
@@ -3621,7 +3626,7 @@ pub(super) mod tests {
         // Open ground, 11 by 9, a room five by five round (5, 4).
         let mut plan = survey(&[], &[]);
         (plan.width, plan.height) = (11, 9);
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         let room: BTreeSet<Spot> = square((5, 4, 0), 2).collect();
         assert!(plan.joined_round(&room));
         // A pool beside it, whose only other sides are a workshop and
@@ -3647,7 +3652,7 @@ pub(super) mod tests {
         // round (4, 3) has its door on its left, at (2, 3).
         let mut plan = survey(&HALL, &[]);
         (plan.width, plan.height) = (11, 9);
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         plan.solid = BTreeSet::from([(1, 1, 0)]);
         plan.blocks = 17;
         let door = |plan: &Survey| {
@@ -3673,7 +3678,7 @@ pub(super) mod tests {
         // built across another's doorstep, and the dwarves inside died.
         let mut plan = survey(&[], &[]);
         (plan.width, plan.height) = (11, 9);
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         assert!(plan.free((5, 3, 0)));
         plan.doorways.insert((5, 4, 0));
         assert!(!plan.free((5, 3, 0)));

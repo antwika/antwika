@@ -5,6 +5,7 @@ use colony_core::feel::{
 };
 #[allow(unused_imports)]
 use colony_core::*;
+use common_components::grouped::Grouped;
 
 /// The feel kernel. Settings: the cave's `width` and `height`, which
 /// sight stays within; how much each event moves a mood or a regard,
@@ -177,21 +178,12 @@ impl CpuKernel for Feel {
         }
         // What each heard said last tick, by who heard it (D-92).
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
-        let mut lately: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
-        for one in heards
-            .values
-            .chunks(Heard::WORDS)
-            .map(Heard::read)
-            .filter(|heard| now.wrapping_sub(heard.said) == 2)
-        {
-            lately.entry(one.who.slot).or_default().push(one);
-        }
-        // What each dwarf remembers, by who remembers it (D-78).
-        let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
-        for words in memories.values.chunks(Recall::WORDS) {
-            let memory = Recall::read(words);
-            minds.entry(memory.who.slot).or_default().push(memory);
-        }
+        let lately = Grouped::by(heards.values, Heard::WORDS, |row| Heard::read(row).who.slot);
+        // What each dwarf remembers, by who remembers it (D-78), in a
+        // lookup table built by counting (D-453).
+        let minds = Grouped::by(memories.values, Recall::WORDS, |row| {
+            Recall::read(row).who.slot
+        });
         // The dead, the fallen, and every dwarf as it is.
         let alive = Living::shared(kernel.frame(), &links, healths, vitals);
         let living = |slot: u32| alive.lives(slot);
@@ -446,10 +438,9 @@ impl CpuKernel for Feel {
             // another, if it thinks well of the speaker.
             let fresh = |topic: u32| {
                 lately
-                    .get(&slot)
-                    .into_iter()
-                    .flatten()
-                    .filter(move |heard| heard.topic == topic)
+                    .of(slot, heards.values, Heard::WORDS)
+                    .map(Heard::read)
+                    .filter(move |heard| heard.topic == topic && now.wrapping_sub(heard.said) == 2)
             };
             for talk in fresh(CHAT_TALK) {
                 feeling = feeling.saturating_add(felt.chatted);
@@ -741,10 +732,8 @@ impl CpuKernel for Feel {
             // Its own pick, as it remembers it, believing
             // nothing told it by one it thinks ill of (D-92).
             let recalled: Vec<Recall> = minds
-                .get(&slot)
-                .into_iter()
-                .flatten()
-                .copied()
+                .of(slot, memories.values, Recall::WORDS)
+                .map(Recall::read)
                 .filter(|memory| memory.told == Entity::NONE || warmth(slot, memory.told.slot) >= 0)
                 .collect();
             let my_pick = own(&recalled, &|item| catalogue.digs(item).is_some());
