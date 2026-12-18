@@ -39,6 +39,10 @@
         "hospital_beds",
         // Blood lying on the floor, to scrub up (D-433).
         "blood",
+        // A barrel of lamp oil, to refill a lamp at (D-454).
+        "oil",
+        // A seed lying on the surface, to sow where it lies (D-454).
+        "seeds",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own.

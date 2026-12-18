@@ -23,6 +23,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   the architect weighing every fourth tick and rock marked to keep miners
   busy (D-451). The viewer's `fields COMPONENT` shows a component by its
   field names.
+- **Lamp oil** (D-454): lampnuts pressed into jars at the millstone or
+  the apothecary, poured into barrels on a stockpile; lamps refilled at a
+  barrel or a torch; oil cans hauled from a barrel to a torch burnt half
+  down; lampnuts sown on the surface grow into lampnut bushes. Oil is
+  still scarce: the dwarves eat most lampnuts, and torches mostly burn
+  logs.
 - **A thousand dwarves** play at some 90 ticks a second (D-452): make a
   crowd with `python3 scripts/worlds.py crowd 1000 FILE` and measure it
   with `CROWD=FILE TICKS=1800 cargo test --release -p antwika-cli --test

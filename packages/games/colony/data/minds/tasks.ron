@@ -66,5 +66,7 @@
         (name: "convalesce", doing: "convalescing", look: "dwarf-sleep", work: false),
         // Blood lying on the floor scrubbed up (D-433).
         (name: "scrub", doing: "scrubbing up blood", look: "dwarf-mine", work: true),
+        // A seed on the surface sown where it lies, for a grove (D-454).
+        (name: "sow", doing: "sowing", look: "dwarf-mine", work: true),
     ],
 )

@@ -788,6 +788,152 @@ fn a_torch_burnt_low_is_fed_a_log_and_a_low_lamp_is_refilled_at_a_torch() {
 }
 
 #[test]
+fn lamp_oil_is_poured_into_a_barrel_carried_in_a_can_to_a_torch_and_refills_a_lamp() {
+    // D-454: a barrel on the hall's floor. A jar of lampnut oil lying by
+    // is carried into it and poured in, the jar gone; an empty can lying
+    // by is carried into the barrel, filled, and carried to a torch burnt
+    // low, where it is poured in; and a dwarf whose lamp is low refills
+    // it at the barrel.
+    let barrel = |oil: u32| {
+        format!(
+            r#"(id: "barrel", at: (20, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Container": {{"capacity": Int(2)}}, "Oil": {{"amount": Int({oil}), "most": Int(45000)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("barrel"),
+            offer("oil")
+        )
+    };
+    let vessel = |id: &str, kind: &str, oil: u32, most: u32| {
+        format!(
+            r#"(id: "{id}", at: (16, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Oil": {{"amount": Int({oil}), "most": Int({most})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let torch = format!(
+        r#"(id: "torch", at: (18, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(5), "fuel": Int(100), "most": Int(9000)}}, "Container": {{"capacity": Int(2)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        offer("torches")
+    );
+    // The plan in force, as hauling wants (D-128).
+    let planned = |scene: Scene| {
+        Scene(
+            scene
+                .0
+                .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+        )
+    };
+    let poured = planned(
+        Scene::new("carry-pair")
+            .work_add(&barrel(0))
+            .work_add(&vessel("jar", "lamp-oil", 4500, 4500)),
+    );
+    // The water of its lampnuts, spilt by the barrel once it is gone.
+    let jar_line = poured.line("jar").to_string();
+    let watered = jar_line.replacen(
+        r#""Oil":"#,
+        r#""Water": {"amount": Int(300), "most": Int(300)}, "Oil":"#,
+        1,
+    );
+    let poured = Scene(poured.0.replacen(&jar_line, &watered, 1));
+    let (barrel_slot, jar) = (poured.slot("barrel"), poured.slot("jar"));
+    let (world, done) = poured.play_until(1500, |world| {
+        value(world, "Oil", barrel_slot).is_some_and(|oil| oil[0] == 4500)
+    });
+    assert!(done, "the jar poured into the barrel");
+    assert!(value(&world, "Stack", jar).is_none(), "the jar gone");
+    assert!(
+        values(&world, "Puddle")
+            .iter()
+            .any(|&(puddle, _)| value(&world, "Water", puddle).is_some_and(|water| water[0] == 300)),
+        "its water spilt"
+    );
+    // An empty can lying by is carried into the barrel and filled.
+    let filled = planned(
+        Scene::new("carry-pair")
+            .work_add(&barrel(20000))
+            .work_add(&vessel("can", "oil-can", 0, 9000)),
+    );
+    let can = filled.slot("can");
+    let (_, done) = filled.play_until(1500, |world| {
+        value(world, "Oil", can).is_some_and(|oil| oil[0] == 9000)
+    });
+    assert!(done, "the can filled at the barrel");
+    // A full can in the barrel is carried to the torch burnt low, and
+    // poured in.
+    let in_barrel = format!(
+        r#"(id: "can", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("barrel")), "how": Int({INSIDE})}}, "Oil": {{"amount": Int(9000), "most": Int(9000)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("oil-can")
+    );
+    // Carpenters, not miners, who would keep at the rock.
+    let carpenter = format!("Int({})", 1u32 << word("roles", "carpenter"));
+    let carried = planned(
+        Scene::new("carry-pair")
+            .work_add(&barrel(20000))
+            .work_add(&in_barrel)
+            .work_add(&torch)
+            .with("dwarf-0", "Role", "held", &carpenter)
+            .with("dwarf-1", "Role", "held", &carpenter),
+    );
+    let torch_slot = carried.slot("torch");
+    let (_, fed) = carried.play_until(1500, |world| {
+        value(world, "Light", torch_slot).is_some_and(|light| light[1] > 5000)
+    });
+    assert!(fed, "the can poured into the torch");
+    let lamp = Scene::new("carry-pair")
+        .work_add(&barrel(20000))
+        .with("dwarf-1", "Light", "fuel", "Int(100)");
+    let (dwarf, barrel_slot) = (lamp.slot("dwarf-1"), lamp.slot("barrel"));
+    let (world, refilled) = lamp.play_until(1500, |world| {
+        value(world, "Light", dwarf).is_some_and(|light| light[1] > 5000)
+    });
+    assert!(refilled, "the lamp refilled at the barrel");
+    assert!(
+        value(&world, "Oil", barrel_slot).unwrap()[0] < 20000,
+        "from its oil"
+    );
+}
+
+#[test]
+fn a_lampnut_is_sown_where_it_lies_and_takes_root_a_lampnut_bush() {
+    // D-454: a barrel with room for lamp oil and no lampnut bush: a
+    // woodcutter sows a lampnut lying on the floor of the first level
+    // where it lies, out in the open; it gives its little energy back to
+    // the earth and takes root, a lampnut bush, away from the hall.
+    let barrel = format!(
+        r#"(id: "barrel", at: (20, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Container": {{"capacity": Int(2)}}, "Oil": {{"amount": Int(0), "most": Int(45000)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("barrel"),
+        offer("oil")
+    );
+    let lampnut = format!(
+        r#"(id: "lampnut", at: (33, 24), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Energy": {{"amount": Int(20), "most": Int(400)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("lampnut")
+    );
+    let woodcutter = format!("Int({})", 1u32 << word("roles", "woodcutter"));
+    let scene = Scene::new("carry-pair")
+        .work_dig(0, |_| true)
+        .work_add(&barrel)
+        .work_add(&lampnut)
+        .with("dwarf-0", "Role", "held", &woodcutter)
+        .with("dwarf-1", "Role", "held", &woodcutter);
+    let seed = scene.slot("lampnut");
+    let (_, sown) = scene.play_until(1500, |world| value(world, "Sown", seed).is_some());
+    assert!(sown, "sown");
+    // One sown, then taken up, here put in the barrel, is sown no more.
+    let taken = format!(
+        r#"(id: "taken", components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(Entity("barrel")), "how": Int({INSIDE})}}, "Sown": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("lampnut")
+    );
+    let dug = scene.clone().work_add(&taken);
+    let taken = dug.slot("taken");
+    let world = dug.play_with(2, &["tasks", "think"]);
+    assert!(value(&world, "Sown", taken).is_none(), "sown no more");
+    let bush = kind_number("lampnut-bush");
+    let (_, rooted) = scene.play_until(3000, |world| {
+        values(world, "Tree")
+            .iter()
+            .any(|(_, tree)| tree[2] == bush)
+    });
+    assert!(rooted, "a lampnut bush");
+}
+
+#[test]
 fn the_badly_wounded_lie_in_a_hospital_bed_where_a_cut_is_dressed_from_its_stock() {
     // D-428: a hospital bed in the hall, a bandage in its stock; dwarf-0
     // cut deep goes to lie in it; dwarf-1, a diagnostician and a suturer,

@@ -7,7 +7,9 @@
 //! sowed it (D-158), and if its kind bears fruit, grown, now and then it
 //! drops one beside it, unless as many lie about it already as crowd one
 //! out, which ripens with energy and water drawn from the earth. A grown
-//! tree is felled for what its kind gives (see `craft`).
+//! tree is felled for what its kind gives (see `craft`). A seed a dwarf
+//! sowed, once it has given its energy and water back to the earth,
+//! takes root, a sapling of the tree its kind plants (D-454).
 
 use super::*;
 
@@ -42,6 +44,11 @@ antwika_abi::reads! {
         digs: crate::Digs,
         draught: crate::Draught,
         bears: crate::Bears,
+        sown: crate::Sown,
+        energy: crate::Energy,
+        water: crate::Water,
+        plants: crate::Plants,
+        attached: crate::Attached,
     }
 }
 

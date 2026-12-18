@@ -1,0 +1,5 @@
+// What a kind of thing holds of lamp oil (D-454), on the kind's entity
+// in the colony's catalogue: the `most` one holds, and whether one is
+// made `full`, a jar of oil the miller presses, poured out and gone, or
+// empty, a barrel or a can, filled and emptied again.
+(name: "Oils", version: 1, fields: [(name: "most", kind: U32), (name: "full", kind: Bool)])

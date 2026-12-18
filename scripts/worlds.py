@@ -151,6 +151,13 @@ def does(kind):
     if "soaks" in kind:
         water, grip, mops = kind["soaks"]
         parts.append(f'"Soaks": {{"water": Int({water}), "grip": Int({grip}), "mops": Bool({str(mops).lower()})}}')
+    # What it holds of lamp oil, and whether made full (D-454).
+    if "oils" in kind:
+        most, full = kind["oils"]
+        parts.append(f'"Oils": {{"most": Int({most}), "full": Bool({str(full).lower()})}}')
+    # What a seed of it grows into, sown (D-454).
+    if "plants" in kind:
+        parts.append(f'"Plants": {{"tree": Int({NUMBER[kind["plants"]]})}}')
     # What it is to pass the time with (D-143).
     if "pastime" in kind:
         how, joy = kind["pastime"]

@@ -123,7 +123,38 @@ impl CpuKernel for Grove {
                 span
             }
         };
-        for (slot, (x, y), kind) in sowers {
+        // Seeds sown by the dwarves, on the surface, that have given their
+        // energy and water back to the earth (D-454): each takes root, a
+        // sapling of the tree its kind plants, a few tiles off at most,
+        // where a sapling could be sown; then the seed is gone.
+        let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
+        let rooting: Vec<(u32, (i32, i32), u32)> = reading
+            .sown
+            .slots
+            .iter()
+            .copied()
+            .filter_map(|seed| {
+                let tree = catalogue
+                    .kind(seed)
+                    .and_then(|kind| catalogue.entity(kind))
+                    .and_then(|entity| reading.plants.get(entity))
+                    .map(|words| Plants::read(words).tree)?;
+                let energy = reading
+                    .energy
+                    .get(seed)
+                    .map_or(0, |words| Energy::read(words).amount);
+                let water = reading
+                    .water
+                    .get(seed)
+                    .map_or(0, |words| Water::read(words).amount);
+                let at = on_surface(seed).filter(|_| energy == 0 && water == 0)?;
+                Some((seed, at, tree))
+            })
+            .collect();
+        let generations = kernel.generations();
+        let seeds_at = sowers.len();
+        sowers.extend(rooting.iter().copied());
+        for (at, (slot, (x, y), kind)) in sowers.into_iter().enumerate() {
             let reach = reach_of(slot);
             let half = i32::try_from(reach / 2).unwrap_or(0);
             let spot = (0..6_u32).find_map(|attempt| {
@@ -144,11 +175,14 @@ impl CpuKernel for Grove {
                     .collect();
                 fit(at, &open, &all, (&kept, clearing)).then_some(at)
             });
+            // A seed taken root is gone.
+            if at >= seeds_at && spot.is_some() {
+                kernel.command(&PluginCommand::Despawn(entity(generations, slot)));
+            }
             sown.extend(spot.map(|at| (at, kind)));
         }
         // Fruit, beside a grown tree whose kind bears it now and then,
         // where no more of it lies about than crowds it out (D-153, D-158).
-        let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let bears = |kind: u32| {
             let fruit = Bears::read(reading.bears.get(catalogue.entity(kind)?)?).fruit;
             let food = catalogue.food(fruit)?;

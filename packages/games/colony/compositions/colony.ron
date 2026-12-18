@@ -342,7 +342,9 @@
         // A body burns its upkeep and work `burn_slow` times as seldom as
         // its kind says: three times, so that the colony is not hurried from one
         // need to the next (D-401).
-        (name: "energy", config: {"burn_slow": 3}),
+        // A sown seed gives its energy and its water back to the earth,
+        // `sow_rot` a tick, before it takes root (D-454).
+        (name: "energy", config: {"burn_slow": 3, "sow_rot": 1}),
         // Parts are hurt, starve when they hold nothing, and mend when they
         // have energy to spare; a vital part broken, the body is dead.
         (name: "health"),
@@ -356,7 +358,7 @@
         // earth.
         // A body sweats `sweat_slow` times as seldom as its kind says
         // (D-401).
-        (name: "water", config: {"soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10, "sweat_slow": 3}),
+        (name: "water", config: {"soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10, "sweat_slow": 3, "sow_rot": 1}),
         // Bodies tire while awake and fall asleep when they lie down or have
         // no rest left; asleep, they rest until they wake.
         // An awake body tires every `wear_every` ticks (D-401).

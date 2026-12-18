@@ -3,6 +3,13 @@
 //! by a load's worth feeds on a log or a lump of charcoal carried into it,
 //! `fuel_given` more; and a dwarf refilling its lamp at a torch takes from
 //! the torch's fuel what its lamp lacks.
+//!
+//! Lamp oil (D-454): a jar of oil carried into a barrel is poured into
+//! it, and gone once empty, the water of its lampnuts spilt by the
+//! barrel; a can carried into a barrel is filled from
+//! it, and carried into a torch poured into the torch's fuel; a dwarf
+//! refilling its lamp at a barrel takes from the barrel's oil what its
+//! lamp lacks.
 
 use super::*;
 
@@ -13,6 +20,12 @@ antwika_abi::reads! {
         attached: crate::Attached,
         stack: crate::Stack,
         dwarf: crate::Mind,
+        kind: crate::Kind,
+        edible: crate::Edible,
+        digs: crate::Digs,
+        oils: crate::Oils,
+        water: crate::Water,
+        tile: crate::Tile,
     }
 }
 
@@ -20,6 +33,13 @@ antwika_abi::writes! {
     /// The components `burn` writes.
     pub struct BurnWrites {
         light: crate::Light,
+        oil: crate::Oil,
+    }
+    spawns {
+        puddle: crate::Puddle,
+        water: crate::Water,
+        tile: crate::Tile,
+        position: crate::Position,
     }
 }
 
@@ -37,4 +57,20 @@ pub fn fed(light: Light, given: u32) -> Light {
         fuel: light.fuel.saturating_add(given).min(light.most),
         ..light
     }
+}
+
+/// Oil moved from what holds `from` into what holds `into`, as much as
+/// `into` has room for (D-454): both after.
+pub fn poured(from: Oil, into: Oil) -> (Oil, Oil) {
+    let moved = into.most.saturating_sub(into.amount).min(from.amount);
+    (
+        Oil {
+            amount: from.amount.saturating_sub(moved),
+            ..from
+        },
+        Oil {
+            amount: into.amount.saturating_add(moved),
+            ..into
+        },
+    )
 }

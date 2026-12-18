@@ -364,6 +364,23 @@ impl CpuKernel for Craft {
             }
             Some(parts)
         };
+        // What a thing of a kind holding lamp oil is made with (D-454): a
+        // jar full, a barrel or a can empty.
+        let oiled = |kind: u32| {
+            let oils = catalogue
+                .entity(kind)
+                .and_then(|entity| reading.oils.get(entity))
+                .map(Oils::read)?;
+            let amount = if oils.full { oils.most } else { 0 };
+            Some((
+                CraftWrites::oil,
+                Oil {
+                    amount,
+                    most: oils.most,
+                }
+                .to_words(),
+            ))
+        };
         let made = |kind, count, into, energy: u32, water: u32| {
             let link = Attached {
                 to: entity(generations, into),
@@ -412,6 +429,7 @@ impl CpuKernel for Craft {
                     .chain(food.into_iter().flatten())
                     .chain(drinkable(kind, water).into_iter().flatten())
                     .chain(soaked(kind).into_iter().flatten())
+                    .chain(oiled(kind))
                     .collect(),
             )
         };

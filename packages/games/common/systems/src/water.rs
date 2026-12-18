@@ -22,7 +22,8 @@
 //! with wet feet leaves a little of their water on a dry tile, a wet
 //! print (D-218). Every so often each puddle, each film and each pair of
 //! boots worn dries a little into the earth, as sweat goes (D-217); a
-//! puddle or a film dried away is taken away.
+//! puddle or a film dried away is taken away. A seed sown gives its
+//! water back to the earth, `sow_rot` a tick (D-454).
 //!
 //! Only this system writes Water, and the engine checks its total never
 //! changes: what it puts in a puddle or a film it makes, it took from
@@ -89,6 +90,7 @@ antwika_abi::reads! {
         film: crate::Film,
         sole: crate::Sole,
         pour: crate::Pour,
+        sown: crate::Sown,
     }
 }
 
@@ -115,6 +117,8 @@ impl CpuKernel for Waters {
             u32::try_from(kernel.setting(key, i64::from(default))).unwrap_or(default)
         };
         let (sip, flow) = (setting("sip", 25), setting("flow", 2));
+        // What a sown seed gives back to the earth a tick (D-454).
+        let sow_rot = setting("sow_rot", 0);
         let (soak, track, film_most) =
             (setting("soak", 0), setting("track", 0), setting("film", 0));
         let (dry, dry_every) = (setting("dry", 0), setting("dry_every", 1));
@@ -292,6 +296,11 @@ impl CpuKernel for Waters {
             {
                 things.pour(slot, pour.into.slot, sip, true);
             }
+        }
+        // A seed sown gives its water back to the earth, `sow_rot` a tick,
+        // till it takes root (D-454).
+        for &slot in reading.sown.slots {
+            things.pour(slot, earth, sow_rot, false);
         }
         // A step onto a tile (D-218): into water, the feet soak some of it
         // up, the boots worn on them, or else the bare feet; onto a dry

@@ -206,7 +206,11 @@
         (at: "carpenters-bench", takes: [("stalk-plank", 2), ("yellow-pigment", 1)], makes: "carved-panel", work: 240, most: 2, role: "carpenter"),
         (at: "carpenters-bench", takes: [("fungus-stalk", 1), ("red-ochre", 1), ("black-pigment", 1)], makes: "stalk-totem", work: 300, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("stalk-plank", 3), ("pillow", 1)], makes: "cradle", work: 180, most: 1, role: "carpenter"),
-        (at: "carpenters-bench", takes: [("stalk-plank", 4), ("iron-band", 2)], makes: "barrel", work: 160, keeps: true, role: "carpenter"),
+        // Barrels and cans for lamp oil, as many lying about as the most
+        // (D-454): of planks, or banded with iron.
+        (at: "carpenters-bench", takes: [("stalk-plank", 5)], makes: "barrel", work: 160, most: 2, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("stalk-plank", 4), ("iron-band", 2)], makes: "barrel", work: 160, most: 2, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("stalk-plank", 2)], makes: "oil-can", work: 60, most: 2, role: "carpenter"),
         // A cask for a supply below, of staves bound with stalk withies,
         // kept in the bench's store for whoever carries water down (D-235).
         (at: "carpenters-bench", takes: [("stalk-plank", 4)], makes: "water-cask", work: 120, most: 1, role: "carpenter"),
@@ -238,6 +242,8 @@
         (at: "millstone", takes: [("dusk-barley", 3)], makes: "flour", yields: 2, work: 60, keeps: true, role: "miller"),
         (at: "millstone", takes: [("sweetcap", 2)], makes: "cap-sugar", work: 70, keeps: true, role: "miller"),
         (at: "millstone", takes: [("emberroot", 1)], makes: "spice", yields: 2, work: 40, keeps: true, role: "miller"),
+        // Lamp oil, for the barrels while they have room (D-454).
+        (at: "millstone", takes: [("lampnut", 3)], makes: "lamp-oil", work: 80, most: 2, role: "miller"),
         (at: "millstone", takes: [("lampnut", 3)], makes: "nut-oil", work: 80, keeps: true, role: "miller"),
         (at: "millstone", takes: [("sandstone", 1)], makes: "sand", yields: 2, work: 60, keeps: true, role: "miller"),
         (at: "millstone", takes: [("rock-salt", 1)], makes: "salt", yields: 3, work: 50, keeps: true, role: "miller"),
@@ -419,6 +425,9 @@
         (at: "still", takes: [("glowmoss", 2), ("cap-sugar", 2), ("glass-bottle", 1)], makes: "glow-liqueur", work: 260, most: 2, role: "brewer"),
 
         // ---- The apothecary ----
+        // Lamp oil pressed at the apothecary too, where there is no
+        // millstone, its granite not to be had (D-454).
+        (at: "apothecary", takes: [("lampnut", 3)], makes: "lamp-oil", work: 100, most: 2, role: "herbalist"),
         (at: "apothecary", takes: [("bitterleaf", 3), ("glass-vial", 1)], makes: "bitter-tonic", work: 80, most: 3, role: "herbalist"),
         (at: "apothecary", takes: [("puffball", 1), ("sweetcap", 1), ("glass-vial", 1)], makes: "sleep-draught", work: 90, most: 2, role: "herbalist"),
         (at: "apothecary", takes: [("bluecap", 2), ("nut-oil", 1), ("tin-sheet", 1)], makes: "soothing-salve", work: 100, keeps: true, role: "herbalist"),

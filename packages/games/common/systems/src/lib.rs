@@ -61,11 +61,11 @@ use common_components::{
     Air, Attached, Body, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy,
     Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Held, Hide,
     Kind, Lame, Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Readout, Recall,
-    Rest, Rots, Route, Scrolls, Seep, Shove, Size, Sole, Solid, Stack, Stair, Stomach, Sweat, Tile,
-    Upkeep, Utterance, View, Vital, Vivid, Walker, Wary, Water, Wing,
+    Rest, Rots, Route, Scrolls, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stomach, Sweat,
+    Tile, Upkeep, Utterance, View, Vital, Vivid, Walker, Wary, Water, Wing,
 };
 
-static SCHEMAS: [SchemaEntry; 63] = [
+static SCHEMAS: [SchemaEntry; 64] = [
     Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -129,6 +129,7 @@ static SCHEMAS: [SchemaEntry; 63] = [
     Rest::SCHEMA,
     Lie::SCHEMA,
     Lame::SCHEMA,
+    Sown::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 11] = [
     SystemEntry {
