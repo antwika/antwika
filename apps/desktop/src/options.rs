@@ -32,6 +32,8 @@ pub struct Options {
     pub open: Option<String>,
     /// Where the screenshot's pointer is, a glance at what is under it.
     pub hover: Option<(f32, f32)>,
+    /// The screen's pixels a point, as a phone's (D-432, D-440).
+    pub density: f32,
 }
 
 impl Options {
@@ -56,6 +58,7 @@ impl Options {
             pick: None,
             open: None,
             hover: None,
+            density: 1.0,
         };
         let mut args = args.iter();
         while let Some(flag) = args.next() {
@@ -82,6 +85,7 @@ impl Options {
                 }
                 "--open" => options.open = Some(value.clone()),
                 "--hover" => options.hover = Some(pair(',')?),
+                "--density" => options.density = value.parse().map_err(|_| bad())?,
                 "--size" => {
                     let (width, height) = value.split_once('x').ok_or_else(bad)?;
                     options.size = (
@@ -135,8 +139,11 @@ mod tests {
             "r",
             "--hover",
             "10,20",
+            "--density",
+            "3",
         ])
         .unwrap();
+        assert_eq!(options.density, 3.0);
         assert_eq!((options.level, options.pick), (1, Some((4, 5))));
         assert_eq!(options.open.as_deref(), Some("r"));
         assert_eq!(options.hover, Some((10.0, 20.0)));
