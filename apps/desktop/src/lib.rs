@@ -21,6 +21,7 @@ pub const USAGE: &str = "usage:
                   [--size <width>x<height>] [--zoom <pixels per tile>]
                   [--center <x>,<y>] [--level <z>] [--pick <x>,<y>]
                   [--open <board key>] [--hover <px>,<py>]
+                  [--density <pixels a point>]
 
 Without --plugins the app uses the system plugins built into it, and
 without --engine its built-in engine and composition; with them, it
@@ -29,7 +30,8 @@ plugins`). F6 loads the plugins again and F7 the engine, keeping the
 state. --screenshot draws the state after --ticks ticks to a PNG
 without opening a window: with --pick, the sheet of what is on that
 tile; with --open, a board, or help with h; with --hover, a glance at
-what is under that pixel.
+what is under that pixel; with --density, as a screen of that many
+pixels a point draws its panels, a phone's 3.
 
 keys: click to look at a thing, again for the next there; names in a
       sheet or board lead to what they name; b back, f follow,
@@ -90,6 +92,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             open: options.open.clone(),
             hover: options.hover,
         };
+        antwika_gui::set_density(options.density);
         let image = screenshot(&assets, session.world(), &framing)?;
         let texture = antwika_domain::snapshot::StateTexture {
             width: image.width,

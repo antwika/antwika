@@ -149,6 +149,7 @@ dependencies = [
  "antwika-compute-wgpu",
  "antwika-domain",
  "antwika-engine",
+ "antwika-gui",
  "antwika-host-native",
  "antwika-host-static",
  "antwika-ports",
