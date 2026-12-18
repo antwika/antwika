@@ -211,11 +211,9 @@ impl CpuKernel for Injure {
             .zip(reading.harm.values.chunks(Harm::WORDS))
         {
             let kind = healing.kind(Harm::read(words).amount);
-            if kind == 0 {
-                continue;
-            }
             let had = value_mut(wounds, *part).map(|words| Wound::read(words));
-            if had.is_some_and(|had| had.kind > kind) {
+            // No wound of it, or a lesser one than it has.
+            if kind == 0 || had.is_some_and(|had| had.kind > kind) {
                 continue;
             }
             let same = had.filter(|had| had.kind == kind);

@@ -19,6 +19,7 @@
 //! marks           the plan's marks, by kind and level
 //! heat [Z]        the colony's maps on level Z: its traffic, and each
 //!                 level's needs (D-245)
+//! fields COMP    a component's fields by name, of each that has it
 //! blood           the blood on the floor: how much, pooled, scrubbed (D-433)
 //! spikes N        play N ticks timing each: how slow the slowest are, and
 //!                 what took the time in them
@@ -1733,6 +1734,35 @@ fn raw(look: &Look, args: &[&str]) -> String {
     }
 }
 
+/// A component's words by its schema's field names, of every entity that
+/// has it (`fields Plan`, iteration 170: what the plan wants).
+fn fields(look: &Look, args: &[&str]) -> String {
+    let Some(component) = args.first() else {
+        return "fields COMPONENT\n".to_string();
+    };
+    let Some(schema) = look
+        .world
+        .component_id(component)
+        .and_then(|id| look.world.schemas().get(id as usize))
+    else {
+        return format!("  no component {component}\n");
+    };
+    look.column(component)
+        .into_iter()
+        .map(|(slot, words)| {
+            let named: Vec<String> = schema
+                .fields
+                .iter()
+                .filter_map(|field| {
+                    let (at, _) = schema.field(&field.name)?;
+                    Some(format!("{}={}", field.name, words.get(at as usize)?))
+                })
+                .collect();
+            format!("  {component} #{slot}: {}\n", named.join(" "))
+        })
+        .collect()
+}
+
 fn crimes(look: &Look) -> String {
     let mut out = String::new();
     for (_, c) in look.column("Crime") {
@@ -2489,6 +2519,7 @@ fn main() {
                     "overlaps" => overlaps(&look),
                     "talk" => talk(&look),
                     "blood" => blood(&look),
+                    "fields" => fields(&look, args),
                     "score" => score(&look, deepest, founders, &mends, &slips, &stocks),
                     "raw" => raw(&look, args),
                     "find" => find(&look, &args.join(" ")),

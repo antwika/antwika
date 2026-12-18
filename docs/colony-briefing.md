@@ -6,17 +6,19 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 169 (a mood drifts by a thousandth of itself)",
-  D-435 to D-439, on seeds 1 to 3 to one hour (`i5s1` to `i5s3`; the
-  session's baseline `b1` to `b3`, the colony as D-434 left it).
-- **Over the hour:** mean mood 855/774/709 (baseline -386/197/-616),
-  lowest on average 224/161/118 (-673/-560/-956), none dead.
-- **What iterations 165 to 169 changed:** blood seen (D-435) and clutter
-  seen (D-437) sink the mood every fourth tick, of two and three at most,
-  not every tick; a miserable dwarf breaks no thing with water in it
-  (D-436, seed 1's water panic); a mood drifts back by its share of a
-  point below the fade, spread evenly (D-438), by a thousandth of itself
-  (D-439).
+- **Run:** "Iteration 174 (an upset stomach is no cut)", D-443 to D-448,
+  on seeds 1 to 3 to one hour (`h1` to `h3`; the session's baseline `c1`
+  to `c3`, the colony with D-443).
+- **To some 90,000 ticks:** mean mood 813/792/726, tiles mined
+  1,361/1,407/965, rooms 32/15/29, none dead (baseline mood 839/719/805,
+  tiles 555/588/720, rooms 1/1/18).
+- **What iterations 170 to 174 changed:** the architect drafts with its
+  role's bonus and `draft_eager` more (D-444, D-446): the plan, which only
+  it drafts, starved the miners; blood and clutter seen every eighth tick
+  (D-445); a raw mushroom's harm to the stomach below a cut (D-448): the
+  stomachs bled on the floor. Not taken: lamps of three times the fuel
+  (D-447). The viewer's `fields COMPONENT` shows a component by its
+  field names (`fields Plan`: whether the plan wants drafting).
 - **A two-hour run now takes some fifty minutes** with three side by
   side: judge iterations to one hour (`replay.sh DIR - 108000`).
 - **The mood ebbs a point every eight ticks** (`ebb_every`): a drain

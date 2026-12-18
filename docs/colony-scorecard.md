@@ -5353,3 +5353,118 @@ baseline lost two on seed 3).
 **Next:** the dark (a point every ten ticks) as slow as the ebb; whole
 two-hour runs, now some fifty minutes three side by side; the colony's
 pace (ticks a second) since the D-410s.
+
+### Iteration 170: the architect drafts with its role's bonus
+
+The owner saw dwarves in large clusters talking, sleeping and scrubbing
+blood, getting little done. D-443 (a commit before) left scrubbing to
+pools, as a chore; what was left was talking, with nothing to do. The
+plan marked three tiles to dig for some thirty dwarves, and its
+drafting stood still: the one architect felled and built rather than
+draft, as only drafting lacked the role's bonus. Swept budget settings
+changed nothing. With the bonus (D-444), runs `d1` to `d3` against
+`c1` to `c3` (the colony with D-443) to some 70,000 ticks: tiles mined
+761/573/653 (459/404/472), rooms 13/1/13 (1/1/7), mean mood 601/741/593
+(827/741/774), lowest on average -18/99/-115 (33/49/183), none dead; seed
+3 drew fewer migrants (52 alive, 72).
+
+```
+[1 brief]  PASS  focus: idle crowds (owner); 1,112 of 3,000 looks talking after D-443
+[2 cause]  PASS  t27000: plan wants drafting, progress still 1,800 ticks; draft 343 vs fell 467
+[3 sweep]  FAIL  look_slowly, build_share, coin: no change — the bound is the architect
+[5 tests]  PASS  drafting scores as building with the role's bonus (AB OK)
+[6 seeds]  PASS  3 seeds to ~70,000: tiles +38..66%, rooms 13/1/13 (1/1/7); mood lower on s1, s3
+```
+
+To the hour: tiles 1,039/961/1,070 (568/662/777), rooms 19/6/14
+(1/2/19), mean mood 621/682/617 (847/603/812), none dead (the baseline
+lost one on seed 2).
+
+**Next:** the mood with the colony at work (621/617 against 847/812).
+
+### Iteration 171: blood and clutter seen every eighth tick
+
+With the colony at work (D-444) the mood fell on seeds 1 and 3. From seed
+1's 54,000th tick, blood seen off lifted the mean by 150 to 240, clutter
+next: since D-439 a drain settles twice as deep, at its pull past the
+ebb times a thousand. Blood and clutter now every eighth tick (D-445).
+Runs `e1` to `e3` to the hour, against `d1` to `d3` (D-444): mean mood
+841/818/811 (621/682/617), lowest on average 202/-23/51 (-137/-129/
+-120), tiles 958/956/1,081 (1,039/961/1,070), none dead. Against the
+session's first baseline `c1` to `c3` (before D-444): mood 847/603/812,
+tiles 568/662/777.
+
+```
+[1 brief]  PASS  focus: the mood with the colony at work (621/617)
+[2 cause]  PASS  t54000 s1: blood off +150..+240, clutter next
+[3 sweep]  PASS  blood_every, blood_seen, clutter_every: every 8th, of 2 and 3
+[5 tests]  PASS  blood and clutter pacing tests at 8
+[6 seeds]  PASS  3 seeds to the hour: mood 841/818/811 (621/682/617), tiles held
+```
+
+**Next:** seed 1's rooms (6, 19 before), the lowest on seed 2 (-23).
+
+### Iteration 172: the architect wants to draft
+
+A tally after D-444 and D-445, from seed 1's 54,000th tick, still found
+1,684 looks of some 5,700 talking, each a dwarf with nothing better.
+The plan wanted drafting; its progress stood at 6 of 60, the architect
+felling on the surface (440) rather than climb three levels to its
+table (388). Drafting now scores `draft_eager` (200) more (D-446). Runs
+`f1` to `f3` against `e1` to `e3` to some 90,000 ticks: tiles
+1,539/1,090/1,368 (838/823/825), rooms 44/9/22 (5/10/7), mean mood
+756/652/690 (832/828/795), lowest on average 169/-191/214 (185/106/25),
+none dead; fewer migrants (108/86/65 alive, 120/120/75).
+
+```
+[1 brief]  PASS  focus: still 30% of looks talking with nothing to do
+[2 cause]  PASS  plan progress 6 of 60: architect fells (440) over drafting (388)
+[5 tests]  PASS  drafting scores as building plus draft_eager; 45 colony unit tests
+[6 seeds]  PASS  tiles +32..84%, rooms 44/9/22; mood lower, fewer migrants
+```
+
+**Next:** why a colony at work is a gloomier one (mood 756/652/690).
+
+### Iteration 173: lamps three times as full (not taken)
+
+With the colony at work (D-446) a young colony's mood dipped (seed 2,
+401 and 149 at the 9,000th and 18,000th ticks). From seed 2's 27,000th
+tick the dark off lifted the mean most steadily; lamps were refilled
+often. Lamps of 18,000 fuel (6,000), whole runs `g1` to `g3` against
+`f1` to `f3` to the 54,000th tick: mean mood 609/568/542 (643/509/555),
+tiles 720/932/675 (979/698/876). Within the noise: not taken (D-447).
+
+```
+[1 brief]  PASS  focus: a young colony at work dips (s2 401, 149)
+[2 cause]  PASS  t27000 s2: dark off the steadiest lift; pain, sky next
+[3 sweep]  PASS  each drain off; none dominant
+[6 seeds]  FAIL  lamp_fuel 18000: mood 609/568/542 (643/509/555) — not taken
+```
+
+**Next:** wounds of a busy colony (pain, blood) and the dark early.
+
+### Iteration 174: an upset stomach is no cut
+
+A young colony at work was gloomy, some 100 blood on seed 2's floor at
+the 27,000th tick. Swept, neither mining accidents nor the miserable's
+blows changed it; of 19 wounds, 15 were cuts on stomachs: a raw
+mushroom's harm (10) passed `cut_at` (8), and the stomach bled on the
+floor. Now 7, a bruise (D-448). From the same tick blood fell to some 20,
+the mean at 36,000 from 486 to 793. Runs `h1` to `h3` against `f1` to
+`f3` (D-446) to some 90,000 ticks: mean mood 813/792/726 (756/652/690),
+lowest on average 216/70/128 (169/-191/214), tiles 1,361/1,407/965
+(1,539/1,090/1,368), none dead. Against the session's first baseline
+`c1` to `c3` (before D-444): mood 839/719/805, tiles 555/588/720, rooms
+1/1/18; now rooms 32/15/33.
+
+```
+[1 brief]  PASS  focus: the wounds of a busy colony (blood, pain)
+[2 cause]  PASS  t27000 s2: 15 of 19 wounds cuts on stomachs (raw mushrooms, harm 10 >= cut 8)
+[3 sweep]  PASS  accident and blow swept: no change; upset_food 7: blood 91 -> 21
+[5 tests]  PASS  both upsets below a cut (AB OK)
+[6 seeds]  PASS  3 seeds to ~90,000: mood 813/792/726 (756/652/690), none dead
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests, web; coverage after two scenes moved (a floor mark elsewhere, two gems at the forge)
+```
+
+**Next:** the dark early (still the steadiest drain); talking with nothing
+to do, now that the miners have rock; tiles on seed 3 (965, 1,368).

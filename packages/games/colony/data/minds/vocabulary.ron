@@ -189,6 +189,9 @@
         // How much a dwarf's care weighs blood on the floor to scrub up,
         // in thousandths (D-433).
         "blood_care",
+        // How much more the architect wants to draft, as every miner's
+        // work waits on the plan it drafts (D-446).
+        "draft_eager",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

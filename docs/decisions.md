@@ -10333,6 +10333,85 @@ simulated.
   a time (3 for some 30 dwarves, 29 to 48 tiles mined in 4,500 ticks),
   the next question.
 
+### D-444 The architect drafts with its role's bonus
+
+- **Date:** 2026-12-18
+- **Decision:** The drafting rule scores an architect's drafting with
+  `role_bonus`, as building and felling do a dwarf of their trade.
+- **Why:** With dwarves standing about in crowds, the plan marked three
+  tiles to dig for some thirty dwarves, 29 to 48 tiles mined in 4,500
+  ticks, no room built by the 36,000th tick. The plan wanted drafting the
+  whole time, but its progress stood still for 1,800 ticks: the one
+  architect felled trees (467) and built (447) rather than draft (343 to
+  457), as only drafting lacked the role's bonus. Money was not the
+  bound: the budget's settings, swept, changed nothing.
+- **Consequence:** The architect drafts while the plan wants it, and the
+  miners have rock to dig; it fells and builds between.
+
+### D-445 Blood and clutter seen every eighth tick
+
+- **Date:** 2026-12-18
+- **Decision:** Blood seen (`blood_every`) and clutter seen
+  (`clutter_every`) sink the mood every eighth tick, not every fourth.
+- **Why:** With the colony at work (D-444) the mood fell to 601/593 on
+  seeds 1 and 3 (827/774). From seed 1's 54,000th tick, blood off lifted
+  the mean by 150 to 240, clutter next. A mood ebbs a point every eighth
+  tick and drifts by a thousandth of itself (D-439): a drain settles
+  where the two meet, at its pull past the ebb times a thousand, twice as
+  deep since D-439 as when D-435 and D-437 were weighed. Every eighth
+  tick, two bloods in sight settle a dwarf near -125, a caring one by a
+  strewn hall near -60.
+- **Consequence:** Blood and clutter are still minded, the more of them
+  the more, up to two and three; a drain of a point an eighth tick or
+  less is lost in the ebb, so neither may be paced slower.
+
+### D-446 The architect wants to draft more than other work
+
+- **Date:** 2026-12-18
+- **Decision:** Drafting scores `draft_eager` (200) more than the
+  architect's other work.
+- **Why:** With D-444 and D-445, a tally of 6,000 ticks from seed 1's
+  54,000th tick still found 1,684 looks talking of some 5,700, every one
+  of them a dwarf with nothing better (chat at -4). The plan wanted
+  drafting, the architect went to its table now and then, and no spell
+  was ever done: its progress stood at 6 of 60 while it felled trees on
+  the surface (440) rather than climb three levels down to draft (388).
+  Every miner's work waits on that plan.
+- **Consequence:** The architect drafts while the plan wants a step,
+  climb and all; its other work comes between spells.
+
+### D-447 Lamps that hold three times the fuel (not taken)
+
+- **Date:** 2026-12-18
+- **Decision:** Not taken: `lamp_fuel` stays 6,000.
+- **Why:** With the colony at work (D-446), a young colony's mood dipped
+  (seed 2: 401, 149 at the 9,000th and 18,000th ticks). From seed 2's
+  27,000th tick the dark off lifted the mean most steadily (728/719/693
+  against 713/534/486), and dwarves walked often to refill their lamps.
+  Lamps of 18,000 gave whole runs to the 54,000th tick a mean of 609/568/
+  542 (643/509/555) and tiles 720/932/675 (979/698/876): no better than
+  the noise between runs.
+- **Consequence:** The dark of a young colony at work is still a drain;
+  a lamp's fuel is not what holds it.
+
+### D-448 An upset stomach is no cut
+
+- **Date:** 2026-12-18
+- **Decision:** A mushroom eaten raw harms the stomach by 7
+  (`upset_food`), below `injury`'s `cut_at` (8), not by 10. A test holds
+  both upsets below a cut.
+- **Why:** A young colony at work was gloomy (iterations 172 and 173),
+  some 100 blood on the floor of seed 2 at the 27,000th tick. Of its 19
+  wounds, 15 were cuts on stomachs: D-340's harm of 10 for a raw mushroom
+  passed `cut_at`, and D-427 made it a cut, which bleeds on the floor
+  every `bleed_every` ticks till it heals. A colony living on wild
+  mushrooms bled from its stomachs, sank seeing it, and walked to scrub
+  it. Neither mining accidents nor the miserable's blows (both swept)
+  were the cause.
+- **Consequence:** A raw mushroom still harms the stomach, a bruise; from
+  the same tick, blood fell from some 100 to some 20, and the mean mood
+  at the 36,000th tick rose from 486 to 793.
+
 ## Open questions
 
 - **The license** (D-33).

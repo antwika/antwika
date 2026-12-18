@@ -886,11 +886,11 @@ fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up(
     let paced = |every: &str| {
         let dwarf = bloody.slot("dwarf-1");
         let world = bloody.play_composed(600, |text| {
-            text.replace("\"blood_every\": 4", &format!("\"blood_every\": {every}"))
+            text.replace("\"blood_every\": 8", &format!("\"blood_every\": {every}"))
         });
         value(&world, "Mood", dwarf).unwrap()[0] as i32
     };
-    assert!(paced("1") < paced("4"), "seen every tick sinks it the more");
+    assert!(paced("1") < paced("8"), "seen every tick sinks it the more");
     // A dwarf that cares, with no better work, scrubs it up long before
     // it would dry: a chore below work (D-443).
     let caring = bloody

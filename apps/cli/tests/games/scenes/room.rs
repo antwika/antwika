@@ -320,9 +320,13 @@ fn a_mason_lays_a_floor_of_stone_where_the_plan_marks_one() {
     let floor = kind_number("stone-floor");
     let (world, laid) = scene.play_until(2000, |world| lies_there(world, floor));
     assert!(laid);
-    // Its mark rubbed out once laid.
+    // Its mark rubbed out once laid; the architect, drafting more since
+    // D-446, may mark another floor elsewhere.
     let (_, rubbed) = scene.play_until(2200, |world| {
-        lies_there(world, floor) && values(world, "Mark").iter().all(|(_, mark)| mark[0] != 10)
+        lies_there(world, floor)
+            && values(world, "Mark").iter().all(|&(slot, ref mark)| {
+                mark[0] != 10 || value(world, "Tile", slot).is_none_or(|tile| tile[..2] != [19, 14])
+            })
     });
     assert!(rubbed, "{:?}", values(&world, "Mark"));
 }

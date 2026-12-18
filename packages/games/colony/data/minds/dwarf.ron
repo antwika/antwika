@@ -176,8 +176,14 @@
         // of fetching its blocks too (D-228).
         (name: "build", task: "build", places: "sites",
             score: "work + eager + suits * role_bonus - away - climb - turn"),
+        // The architect's own work, with its role's bonus as any trade's
+        // work has: without it, felling and building outweighed drafting,
+        // and the plan, which only it drafts, starved the miners (D-444).
+        // And `draft_eager` more, as every miner's work waits on it: with
+        // the bonus alone, the trees by it outweighed a table three
+        // levels down, and no spell of drafting was ever done (D-446).
         (name: "draft", task: "draft", places: "drafting", when: "suits",
-            score: "work + eager - away - climb"),
+            score: "work + eager + role_bonus + draft_eager - away - climb"),
         // Loose materials carried to the workshop that takes them, or to a
         // stockpile; less than keeping on mining (D-128).
         // A load on another level a climb away (D-172).
