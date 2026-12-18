@@ -10284,6 +10284,20 @@ simulated.
   its tabs are as easy to press as under D-432, the text in them as small
   as the rest.
 
+### D-441 A phone shows a dwarf's inventory over its sheet
+
+- **Date:** 2026-12-18
+- **Decision:** What a picked dwarf carries is drawn left of its sheet
+  where there is room, and otherwise over the sheet at its right; its
+  boxes, labels and counts are as large as the panels' text, by the gui's
+  scale.
+- **Why:** On a phone the sheet lies along the bottom the whole width,
+  and the inventory, drawn left of it at a size fixed in pixels, fell off
+  the screen; the owner saw no inventory there.
+- **Consequence:** A desktop's inventory is where and as large as
+  before; a phone's sits over the sheet, its text the size of the
+  sheet's.
+
 ## Open questions
 
 - **The license** (D-33).

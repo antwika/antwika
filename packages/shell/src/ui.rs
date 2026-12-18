@@ -643,52 +643,71 @@ pub fn darkness(
 const BOX: f32 = 36.0;
 const BOXES_A_ROW: usize = 6;
 
+/// The scale an inventory is drawn at on a screen of the panels' scale
+/// `panels`: its own sizes are for panels at two (D-441).
+fn inventory_scale(panels: f32) -> f32 {
+    panels / 2.0
+}
+
+/// How many rows of boxes a place takes.
+fn inventory_rows(place: &crate::Carrier) -> usize {
+    let boxes = usize::try_from(place.room.max(1)).unwrap_or(1);
+    boxes.div_ceil(BOXES_A_ROW)
+}
+
+/// How wide and high [`inventory`] draws `places` beside panels drawn at
+/// `panels`, the gui's scale.
+#[must_use]
+pub fn inventory_size(places: &[crate::Carrier], panels: f32) -> (f32, f32) {
+    let k = inventory_scale(panels);
+    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
+    let width = (cell + gap) * (BOXES_A_ROW as f32 + 1.0) + gap * 2.0;
+    let height: f32 = places
+        .iter()
+        .map(|place| label + inventory_rows(place) as f32 * (cell + gap) + gap)
+        .sum::<f32>()
+        + gap * 2.0;
+    (width, height)
+}
+
 /// The places `places` carries things in, drawn from `at`, its top
-/// right (D-427): a row each, its label over a box for each thing it
-/// may hold, each thing drawn in its box as it looks, `icon` says, with
-/// how many it is if more than one; what is worn drawn first, before
-/// its boxes. Returns how wide and high it was drawn.
+/// right (D-427), as large as panels drawn at `panels`, the gui's scale
+/// (D-441): a row each, its label over a box for each thing it may hold,
+/// each thing drawn in its box as it looks, `icon` says, with how many
+/// it is if more than one; what is worn drawn first, before its boxes.
+/// Returns how wide and high it was drawn.
 pub fn inventory(
     overlay: &mut Overlay,
     places: &[crate::Carrier],
     at: (f32, f32),
+    panels: f32,
     icon: impl Fn(Entity) -> Option<u16>,
 ) -> (f32, f32) {
-    const SCALE: f32 = 2.0;
-    const LABEL: f32 = 18.0;
-    const GAP: f32 = 4.0;
-    let rows = |place: &crate::Carrier| {
-        let boxes = usize::try_from(place.room.max(1)).unwrap_or(1);
-        boxes.div_ceil(BOXES_A_ROW)
-    };
-    let width = (BOX + GAP) * (BOXES_A_ROW as f32 + 1.0) + GAP * 2.0;
-    let height: f32 = places
-        .iter()
-        .map(|place| LABEL + rows(place) as f32 * (BOX + GAP) + GAP)
-        .sum::<f32>()
-        + GAP * 2.0;
+    let k = inventory_scale(panels);
+    let (scale, label, gap, cell) = (2.0 * k, 18.0 * k, 4.0 * k, BOX * k);
+    let (width, height) = inventory_size(places, panels);
     let left = at.0 - width;
     overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
-    let mut y = at.1 + GAP * 2.0;
+    let mut y = at.1 + gap * 2.0;
     let draw = |overlay: &mut Overlay, corner: (f32, f32), thing: Option<(Entity, u32)>| {
-        overlay.fill(corner, (BOX, BOX), [60, 54, 70, 255]);
+        overlay.fill(corner, (cell, cell), [60, 54, 70, 255]);
         overlay.fill(
-            (corner.0 + 2.0, corner.1 + 2.0),
-            (BOX - 4.0, BOX - 4.0),
+            (corner.0 + 2.0 * k, corner.1 + 2.0 * k),
+            (cell - 4.0 * k, cell - 4.0 * k),
             [36, 32, 44, 255],
         );
         if let Some((thing, count)) = thing {
             if let Some(tile) = icon(thing) {
                 overlay.icon(
-                    (corner.0 + 2.0, corner.1 + 2.0),
-                    (BOX - 4.0, BOX - 4.0),
+                    (corner.0 + 2.0 * k, corner.1 + 2.0 * k),
+                    (cell - 4.0 * k, cell - 4.0 * k),
                     tile,
                 );
             }
             if count > 1 {
                 overlay.text(
-                    (corner.0 + 3.0, corner.1 + BOX - 16.0),
-                    SCALE,
+                    (corner.0 + 3.0 * k, corner.1 + cell - 8.0 * scale),
+                    scale,
                     [250, 245, 220, 255],
                     &count.to_string(),
                 );
@@ -697,36 +716,36 @@ pub fn inventory(
     };
     for place in places {
         overlay.text(
-            (left + GAP * 2.0, y),
-            SCALE,
+            (left + gap * 2.0, y),
+            scale,
             [230, 225, 210, 255],
             &place.label,
         );
-        y += LABEL;
+        y += label;
         if place.room == 0 {
             // A hand: the one thing it holds.
             draw(
                 overlay,
-                (left + GAP * 2.0, y),
+                (left + gap * 2.0, y),
                 place.inside.first().copied(),
             );
         } else {
             // What is worn, then its places.
             draw(
                 overlay,
-                (left + GAP * 2.0, y),
+                (left + gap * 2.0, y),
                 place.item.map(|item| (item, 1)),
             );
             for at in 0..usize::try_from(place.room).unwrap_or(0) {
                 let (column, row) = (at % BOXES_A_ROW, at / BOXES_A_ROW);
                 let corner = (
-                    left + GAP * 2.0 + (BOX + GAP) * (column as f32 + 1.0),
-                    y + (BOX + GAP) * row as f32,
+                    left + gap * 2.0 + (cell + gap) * (column as f32 + 1.0),
+                    y + (cell + gap) * row as f32,
                 );
                 draw(overlay, corner, place.inside.get(at).copied());
             }
         }
-        y += rows(place) as f32 * (BOX + GAP) + GAP;
+        y += inventory_rows(place) as f32 * (cell + gap) + gap;
     }
     (width, height)
 }
@@ -897,7 +916,7 @@ mod tests {
             },
         ];
         let mut overlay = Overlay::default();
-        let (width, height) = inventory(&mut overlay, &places, (500.0, 10.0), |thing| {
+        let (width, height) = inventory(&mut overlay, &places, (500.0, 10.0), 2.0, |thing| {
             (thing == coins).then_some(5)
         });
         let quads = overlay.quads();
