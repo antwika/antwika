@@ -19,6 +19,7 @@
 //! marks           the plan's marks, by kind and level
 //! heat [Z]        the colony's maps on level Z: its traffic, and each
 //!                 level's needs (D-245)
+//! blood           the blood on the floor: how much, pooled, scrubbed (D-433)
 //! spikes N        play N ticks timing each: how slow the slowest are, and
 //!                 what took the time in them
 //! save FILE       the world as a snapshot, and the session's own counts
@@ -1897,6 +1898,27 @@ fn talk(look: &Look) -> String {
     format!("  {total} said now: {}\n", parts.join(", "))
 }
 
+/// The blood on the floor (D-433): how much, how much of it pooled past a
+/// drop's while, the longest left, and the dwarves scrubbing now.
+fn blood(look: &Look) -> String {
+    let left: Vec<u32> = look
+        .column("Blood")
+        .into_iter()
+        .map(|(_, b)| b[0])
+        .collect();
+    let pooled = left.iter().filter(|&&l| l > 1200).count();
+    let scrubbing = look
+        .column("Mind")
+        .into_iter()
+        .filter(|(_, m)| Words::of(&look.words.doing, m[0]) == "scrubbing up blood")
+        .count();
+    format!(
+        "  {} blood, {pooled} pooled, longest left {}; {scrubbing} scrubbing\n",
+        left.len(),
+        left.iter().max().copied().unwrap_or(0)
+    )
+}
+
 /// The plan's marks (D-125, D-168, D-172), counted by kind and level.
 fn marks(look: &Look, args: &[&str]) -> String {
     const KINDS: [&str; 9] = [
@@ -2466,6 +2488,7 @@ fn main() {
                     "crimes" => crimes(&look),
                     "overlaps" => overlaps(&look),
                     "talk" => talk(&look),
+                    "blood" => blood(&look),
                     "score" => score(&look, deepest, founders, &mends, &slips, &stocks),
                     "raw" => raw(&look, args),
                     "find" => find(&look, &args.join(" ")),

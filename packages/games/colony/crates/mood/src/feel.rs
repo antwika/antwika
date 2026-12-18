@@ -31,8 +31,14 @@ impl CpuKernel for Feel {
         // thing on a stockpile weighs, one in so many (D-422).
         // Each blood on the floor a dwarf sees sinks it, of as many as
         // `blood_seen` (D-433).
-        let (saw_blood, blood_seen): (i32, usize) =
-            (tuned(kernel, "saw_blood")?, tuned(kernel, "blood_seen")?);
+        // Each `blood_every` ticks, as the dark sinks it (D-435).
+        let (saw_blood, blood_seen, blood_every): (i32, usize, u64) = (
+            tuned(kernel, "saw_blood")?,
+            tuned(kernel, "blood_seen")?,
+            tuned::<u64>(kernel, "blood_every")?.max(1),
+        );
+        // Each `clutter_every` ticks, as blood (D-437).
+        let clutter_every = tuned::<u64>(kernel, "clutter_every")?.max(1);
         let (clutter, clutter_seen, piled_share): (i32, usize, i32) = (
             tuned(kernel, "clutter")?,
             tuned(kernel, "clutter_seen")?,
@@ -477,6 +483,7 @@ impl CpuKernel for Feel {
             // few (D-433).
             let bloody = blood
                 .iter()
+                .filter(|_| tick.is_multiple_of(blood_every))
                 .filter(|&&(x, y, z)| z == level && in_sight(&grid, here, (x, y), spent_sight))
                 .take(blood_seen)
                 .count();
@@ -490,6 +497,7 @@ impl CpuKernel for Feel {
                 .map_or(0, |words| i64::from(Temper::read(words).care));
             let (loose, piled) = clutter_at
                 .iter()
+                .filter(|_| tick.is_multiple_of(clutter_every))
                 .filter(|&&((x, y, z), _)| z == level && in_sight(&grid, here, (x, y), spent_sight))
                 .fold((0_usize, 0_usize), |(loose, piled), &(_, on_pile)| {
                     if on_pile {
@@ -697,7 +705,8 @@ impl CpuKernel for Feel {
             }
             // Miserable, caring little, with nobody beside it to shove, it
             // breaks a thing made lying by it that nobody owns and that
-            // holds nothing (D-423).
+            // holds nothing (D-423), water no more than things: broken,
+            // a cask's water would be gone, made nothing (D-436).
             let broke =
                 (lashing && callous && victim.is_none())
                     .then(|| {
@@ -706,6 +715,10 @@ impl CpuKernel for Feel {
                                 && reading.owner.get(item).is_none()
                                 && !catalogue.is(item, COIN)
                                 && links.inside(item).is_empty()
+                                && reading
+                                    .water
+                                    .get(item)
+                                    .is_none_or(|words| Water::read(words).amount == 0)
                                 && catalogue
                                     .kind(item)
                                     .is_some_and(|kind| made.contains(&kind))

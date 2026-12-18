@@ -108,11 +108,12 @@ fn food_a_dwarf_relishes_cheers_it_and_food_it_loathes_sours_it() {
     };
     // A: plain: what a roast cheers, less what the hunger before it cost.
     assert_eq!(mood(&[]), 32);
-    // B: relished: 150 more.
-    assert_eq!(mood(&[("fare", roast)]), 182);
+    // B: relished: 150 more, less the more it drifts back for being
+    // higher, by its share of a point (D-438).
+    assert_eq!(mood(&[("fare", roast)]), 177);
     // C: loathed: eaten all the same, with nothing else to eat, and 150
     // less, the mood drifting the less back for being lower.
-    assert_eq!(mood(&[("loathes", roast)]), -114);
+    assert_eq!(mood(&[("loathes", roast)]), -112);
 }
 
 #[test]
