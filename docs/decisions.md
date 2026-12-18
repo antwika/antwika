@@ -10497,6 +10497,41 @@ simulated.
   into maps every tick. A test holds that the flood finds the dwarf shut
   in that each dwarf's own walk found.
 
+### D-453 Tile sets as bit grids, rows grouped by counting, keys hashed quickly
+
+- **Date:** 2026-12-18
+- **Decision:** Three lookup structures for what a tick reads in bulk:
+  - **`TileSet`** (common components): tiles as a bit a tile, a row of
+    words for each `y` on each level. The survey's rock is one, kept from
+    tick to tick (D-452), copied as words, not as a tree of nodes; the
+    flood for dwarves shut in (D-452) marks the tiles it reached in one.
+    It iterates level by level, row by row, not in a sorted set's order:
+    the rock is iterated only where order does not matter.
+  - **`Grouped`** (common components): the rows of a column by the slot
+    they name, built by counting, each group in column order. Talk and
+    feel group what each dwarf heard, remembers and feels by it, where
+    each built maps of lists; talk asks whether a listener heard a thing
+    from the speaker of the listener's own few sayings, not of a set of
+    every saying heard.
+  - **`KeyHasher`** (colony core): a quick, deterministic hash for the
+    keys of what is kept from tick to tick (D-371): the work, the reach
+    and the rock.
+- **Why:** The owner asked for the three redesigns D-452 left: the
+  survey's rock and its flood without sorted sets, the rows by owner
+  read without rebuilding maps, and the survey worked out less often.
+  The survey's dear part, the rock, is kept while its chunks are the
+  same; the rest of it is under a millisecond and its pieces depend on
+  what changes every tick (where the dwarves stand, the marks).
+- **Consequence:** Over 1,800 ticks of 1,000 dwarves, the world the same
+  to its checksum: the plan 5.2 to 3.9 ms a tick, talk 5.3 to 3.9; the
+  tick 11.3 to 11.1 ms. The tick hardly moves, as `tasks` and `think`
+  (8 and 7 ms) set it: of those, the dwarves' own turns are some 2 ms;
+  the rest is what they share, the links of every thing and which bodies
+  live, worked out once a frame and waited on by every system (some
+  1.3 ms), and the view, the ground and the work (some 3 ms). Making
+  those follow the changes of a tick, not be worked out again, is the
+  next step.
+
 ## Open questions
 
 - **The license** (D-33).

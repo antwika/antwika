@@ -1635,7 +1635,7 @@ impl Survey {
     fn ore_found(&self) -> (u64, u64) {
         let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
         let ore = count(self.ore.iter().filter(|&&at| self.knows(at)).count());
-        let rock = count(self.rock.iter().filter(|&&at| self.knows(at)).count());
+        let rock = count(self.rock.iter().filter(|&at| self.knows(at)).count());
         (
             ore.saturating_add(self.economy.ore_dug),
             rock.saturating_add(self.economy.rock_dug),
@@ -2287,7 +2287,7 @@ mod tests {
             .flat_map(|y| (1..=13).map(move |x| (x, y)))
             .collect();
         let mut plan = hall();
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         (plan.width, plan.height) = (15, 15);
         assert_eq!(open.len(), 169);
         plan.short_of_rooms = true;
@@ -2310,7 +2310,7 @@ mod tests {
         // room leans on it, its own wall there, and marks fewer walls than
         // the eleven of one standing alone.
         let mut plan = hall();
-        plan.rock = BTreeSet::new();
+        plan.rock = TileSet::new();
         (plan.width, plan.height) = (15, 15);
         plan.short_of_rooms = true;
         plan.walls = (2..=12).map(|y| (7, y, 0)).collect();
@@ -2503,7 +2503,7 @@ mod tests {
             .flat_map(|&(_, _, at)| around(at))
             .filter(|&at| plan.inner(at) && !plan.knows(at))
             .collect();
-        let rock = plan.rock.iter().filter(|&&(_, y, _)| y <= 8).count();
+        let rock = plan.rock.iter().filter(|&(_, y, _)| y <= 8).count();
         let expected = u64::try_from(unseen.len() * 13).unwrap() * u64::from(plan_tuned("ore"))
             / u64::try_from(rock).unwrap();
         assert!(expected > 0);
@@ -3147,7 +3147,7 @@ mod tests {
         // Another stair where the crossings are spared more walk than its
         // blocks' fetch.
         let mut stairs = survey(&[(1, 1), (2, 1), (3, 1)], &[]);
-        stairs.rock = BTreeSet::from([(0, 0, 1)]);
+        stairs.rock = TileSet::from([(0, 0, 1)]);
         stairs.to_dig = stairs.economy.dig_low;
         stairs.stairs = BTreeSet::from([(2, 2, 0)]);
         stairs.places.stair = vec![(2, 2, 0), (2, 2, 1)];

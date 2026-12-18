@@ -9,12 +9,12 @@ use colony_core::components::{Barter, Chatter, Mind, Regard, Temper};
 use colony_core::talk::{TALKING, THOUSANDTHS, TalkReads, TalkWrites, Urges};
 #[allow(unused_imports)]
 use colony_core::*;
+use common_components::grouped::Grouped;
 use common_components::hold::{LOOSE, Links, Living, works};
 use common_components::rules::entity;
 use common_components::speech::{CHAT, GOSSIP, HELP, OFFER, TELL, WANT};
 use common_components::terrain::Spot;
 use common_components::{Energy, Heard, Position, Recall, Rest, Tile, Utterance, Walker};
-use std::collections::{BTreeMap, BTreeSet};
 
 /// The talk kernel.
 pub struct Talk;
@@ -77,26 +77,25 @@ impl CpuKernel for Talk {
                 .map(Walker::read)
                 .map(|walker| (walker.x, walker.y, walker.z))
         };
-        // What each dwarf heard, remembers and feels, by whose it is.
-        let mut heard: BTreeMap<u32, Vec<Heard>> = BTreeMap::new();
-        // And what each has heard from whom, still remembered: who, the
-        // speaker, the topic, and what about (D-408).
-        let mut heard_from: BTreeSet<(u32, u32, u32, u32)> = BTreeSet::new();
-        for words in heards.values.chunks(Heard::WORDS) {
-            let one = Heard::read(words);
-            heard_from.insert((one.who.slot, one.speaker.slot, one.topic, one.about.slot));
-            heard.entry(one.who.slot).or_default().push(one);
-        }
-        let mut recalled: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
-        for words in memories.values.chunks(Recall::WORDS) {
-            let one = Recall::read(words);
-            recalled.entry(one.who.slot).or_default().push(one);
-        }
-        let mut felt: BTreeMap<u32, Vec<Regard>> = BTreeMap::new();
-        for words in regards.values.chunks(Regard::WORDS) {
-            let one = Regard::read(words);
-            felt.entry(one.who.slot).or_default().push(one);
-        }
+        // What each dwarf heard, remembers and feels, by whose it is, in
+        // lookup tables built by counting (D-453).
+        let heard = Grouped::by(heards.values, Heard::WORDS, |row| Heard::read(row).who.slot);
+        let heard_of = |who: u32| heard.of(who, heards.values, Heard::WORDS).map(Heard::read);
+        let recalled = Grouped::by(memories.values, Recall::WORDS, |row| {
+            Recall::read(row).who.slot
+        });
+        let recalled_of = |who: u32| {
+            recalled
+                .of(who, memories.values, Recall::WORDS)
+                .map(Recall::read)
+        };
+        let felt = Grouped::by(regards.values, Regard::WORDS, |row| {
+            Regard::read(row).who.slot
+        });
+        let felt_of = |who: u32| {
+            felt.of(who, regards.values, Regard::WORDS)
+                .map(Regard::read)
+        };
 
         let Some(TalkWrites {
             chatter: chatters, ..
@@ -133,7 +132,7 @@ impl CpuKernel for Talk {
                 .unwrap_or(u64::MAX)
                 .max(1);
             let lonely = u32::from(tick.is_multiple_of(lonely_every) && !asleep);
-            let talked_to = heard.get(&slot).into_iter().flatten().filter(|heard| {
+            let talked_to = heard_of(slot).filter(|heard| {
                 (heard.topic == CHAT || heard.topic == GOSSIP) && now.wrapping_sub(heard.said) == 2
             });
             let cheered = u32::try_from(talked_to.count())
@@ -192,16 +191,16 @@ impl CpuKernel for Talk {
             // News, too, only to one that does not remember the thing
             // itself, seen or told of.
             let knows = |other: u32, what: Entity| {
-                recalled.get(&other).is_some_and(|memories| {
-                    memories
-                        .iter()
-                        .any(|memory| memory.what == what && !memory.gone)
-                })
+                recalled_of(other).any(|memory| memory.what == what && !memory.gone)
             };
             let tells = |topic: u32, about: Entity| {
                 listeners().any(|other| {
-                    !heard_from.contains(&(other, slot, topic, about.slot))
-                        && !(topic == TELL && knows(other, about))
+                    // What it does not remember hearing from it (D-408).
+                    !heard_of(other).any(|heard| {
+                        heard.speaker.slot == slot
+                            && heard.topic == topic
+                            && heard.about.slot == about.slot
+                    }) && !(topic == TELL && knows(other, about))
                 })
             };
             let listener = || listeners().next().is_some();
@@ -210,22 +209,15 @@ impl CpuKernel for Talk {
                 .and_then(|aid| Some((aid, spot(aid.slot)?)))
                 .filter(|&(_, there)| near(there));
             // What it feels most strongly about another, but its partner.
-            let strongest = felt
-                .get(&slot)
-                .into_iter()
-                .flatten()
+            let strongest = felt_of(slot)
                 .filter(|regard| {
                     regard.warmth.unsigned_abs() >= fond.unsigned_abs()
                         && partner.is_none_or(|(aid, _)| aid != regard.whom)
                 })
-                .max_by_key(|regard| (regard.warmth.unsigned_abs(), regard.whom.slot))
-                .copied();
+                .max_by_key(|regard| (regard.warmth.unsigned_abs(), regard.whom.slot));
             // The latest thing it saw itself lying loose, not told of yet,
             // or, knowing none, the latest it was told of.
-            let news = recalled
-                .get(&slot)
-                .into_iter()
-                .flatten()
+            let news = recalled_of(slot)
                 .filter(|memory| {
                     !memory.gone
                         && memory.how == LOOSE
@@ -233,8 +225,7 @@ impl CpuKernel for Talk {
                         && (catalogue.edible(memory.what.slot)
                             || catalogue.is(memory.what.slot, COIN))
                 })
-                .max_by_key(|memory| (memory.told == Entity::NONE, memory.seen, memory.what.slot))
-                .copied();
+                .max_by_key(|memory| (memory.told == Entity::NONE, memory.seen, memory.what.slot));
             let turn = now.checked_div(speaking).unwrap_or(0);
             let gossip = turn.is_multiple_of(2);
             let me = entity(generations, slot);

@@ -13,6 +13,7 @@ include!(concat!(env!("OUT_DIR"), "/components.rs"));
 pub mod atlas;
 pub mod chronicle;
 pub mod grid;
+pub mod grouped;
 pub mod hold;
 pub mod kinds;
 pub mod nav;
@@ -20,6 +21,7 @@ pub mod places;
 pub mod rules;
 pub mod speech;
 pub mod terrain;
+pub mod tileset;
 
 impl Destination {
     /// Heading for the tile `(x, y)` on the first level.

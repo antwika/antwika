@@ -90,6 +90,7 @@ pub mod feel;
 pub mod grove;
 pub mod heed;
 pub mod injury;
+pub mod keyhash;
 /// The architect's layouts, solved by wave function collapse (D-332).
 pub mod layout;
 /// The colony's maps: distance fields, traffic and needs (D-245).
