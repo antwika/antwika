@@ -112,9 +112,10 @@ fn darkened(
 
 /// What the picked carries, drawn in `overlay` as boxes left of its
 /// sheet, if a sheet is open and the inspection reads an inventory
-/// (D-427); on a screen with no room left of it, a phone's with the
-/// sheet along the bottom, over it at its right (D-441). As large as the
-/// panels on a screen of `screen` pixels.
+/// (D-427), and under them what it makes, if it is at work the
+/// inspection's making names (D-442); on a screen with no room left of
+/// the sheet, a phone's with it along the bottom, over it at its right
+/// (D-441). As large as the panels on a screen of `screen` pixels.
 fn carried(
     overlay: &mut Overlay,
     ui: &Ui,
@@ -123,16 +124,48 @@ fn carried(
     scene: &Scene,
     screen: (u32, u32),
 ) {
-    let places = inspect
-        .zip(ui.picked())
-        .and_then(|(inspect, picked)| crate::sheet::inventory(world, inspect, picked));
-    if let (Some(places), Some(frame)) = (places, ui.sheet_laid().map(|laid| laid.frame)) {
-        let panels = antwika_gui::scale((screen.0 as f32, screen.1 as f32));
-        let at = inventory_at(frame, crate::ui::inventory_size(&places, panels), panels);
+    let Some(frame) = ui.sheet_laid().map(|laid| laid.frame) else {
+        return;
+    };
+    let picked = inspect.zip(ui.picked());
+    let places =
+        picked.and_then(|(inspect, picked)| crate::sheet::inventory(world, inspect, picked));
+    // And what it makes, under what it carries (D-442).
+    let making = picked.and_then(|(inspect, picked)| {
+        Some((
+            crate::sheet::making(world, inspect, picked)?,
+            inspect.making.as_ref()?,
+        ))
+    });
+    let panels = antwika_gui::scale((screen.0 as f32, screen.1 as f32));
+    let gap = 4.0 * panels;
+    let carrying = places.as_ref().map_or((0.0, 0.0), |places| {
+        crate::ui::inventory_size(places, panels)
+    });
+    let made = making
+        .as_ref()
+        .map_or((0.0, 0.0), |_| crate::ui::making_size(panels));
+    let between = if carrying.1 > 0.0 && made.1 > 0.0 {
+        gap
+    } else {
+        0.0
+    };
+    let size = (carrying.0.max(made.0), carrying.1 + between + made.1);
+    if size.1 <= 0.0 {
+        return;
+    }
+    let at = inventory_at(frame, size, panels);
+    let below = (at.0, at.1 + carrying.1 + between);
+    places.map(|places| {
         crate::ui::inventory(overlay, &places, at, panels, |thing| {
             scene.icon(world, thing.slot)
-        });
-    }
+        })
+    });
+    making.map(|(making, setting)| {
+        crate::ui::making(overlay, &making, below, panels, |kind| {
+            scene.icon_of(world, &setting.kind.0, kind)
+        })
+    });
 }
 
 /// Where an inventory of `size` goes beside a sheet laid in `frame`, its

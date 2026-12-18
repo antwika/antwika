@@ -792,6 +792,69 @@ pub fn inventory(world: &World, inspect: &Inspect, picked: Entity) -> Option<Vec
     (!places.is_empty()).then_some(places)
 }
 
+/// What a thing at work makes (D-442): what goes in and what comes out,
+/// each a kind and how many, and how far along it is, in thousandths.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Making {
+    /// The kinds it takes, each with how many.
+    pub takes: Vec<(u32, u32)>,
+    /// The kinds it makes, each with how many.
+    pub makes: Vec<(u32, u32)>,
+    /// How far along, in thousandths, if the inspection says.
+    pub done: Option<u16>,
+}
+
+/// What `picked` makes, as the inspection's making reads it (D-442): none
+/// if it reads none, or `picked` is at no task it names, or no recipe has
+/// the number it makes.
+#[must_use]
+pub fn making(world: &World, inspect: &Inspect, picked: Entity) -> Option<Making> {
+    let setting = inspect.making.as_ref()?;
+    let reader = Reader::new(world, inspect);
+    let slot = picked.slot;
+    let (component, field, tasks) = &setting.when;
+    let task = reader.word(component, slot, field)?;
+    if !tasks.contains(&task) {
+        return None;
+    }
+    let number = reader.word(component, slot, &setting.recipe)?;
+    let (of, by) = &setting.of;
+    let recipe = world
+        .component_id(of)
+        .and_then(|id| world.set(id))?
+        .slots()
+        .iter()
+        .copied()
+        .find(|&recipe| reader.word(of, recipe, by) == Some(number))?;
+    let pairs = |fields: &[(String, String)]| -> Vec<(u32, u32)> {
+        fields
+            .iter()
+            .filter_map(|(kind, count)| {
+                Some((
+                    reader.word(of, recipe, kind)?,
+                    reader.word(of, recipe, count)?,
+                ))
+            })
+            .filter(|&(_, count)| count > 0)
+            .collect()
+    };
+    let done = setting
+        .progress
+        .as_ref()
+        .and_then(|(component, progress, needs)| {
+            let needs = reader
+                .word(component, slot, needs)
+                .filter(|&needs| needs > 0)?;
+            let progress = reader.word(component, slot, progress)?.min(needs);
+            u16::try_from(u64::from(progress) * 1000 / u64::from(needs)).ok()
+        });
+    Some(Making {
+        takes: pairs(&setting.takes),
+        makes: pairs(&setting.makes),
+        done,
+    })
+}
+
 /// The lights on level `level`, as the inspection's lighting reads them
 /// (D-427): each entity with a light, and its radius in tiles. None if the
 /// level is not dark.
@@ -1843,6 +1906,69 @@ mod tests {
         assert_eq!(places[1].inside, vec![(entities[8], 1)]);
         // Brakk has no hands and wears nothing.
         assert_eq!(inventory(&world, &inspect, entities[1]), None);
+    }
+
+    #[test]
+    fn what_a_crafter_makes_is_its_recipes_ins_and_outs_and_how_far_along() {
+        // D-442: a dwarf crafting recipe 7, which takes two of kind 3 and
+        // makes six of kind 9, thirty ticks of 120 in; another recipe, 5.
+        let u = FieldKind::U32;
+        let mut world = World::new(
+            vec![
+                schema("Mind", &[("task", u), ("make", u)]),
+                schema(
+                    "Recipe",
+                    &[
+                        ("number", u),
+                        ("takes", u),
+                        ("count", u),
+                        ("takes2", u),
+                        ("count2", u),
+                        ("makes", u),
+                        ("yields", u),
+                    ],
+                ),
+                schema("Crafting", &[("progress", u), ("needs", u)]),
+            ],
+            1,
+        )
+        .unwrap();
+        let id = |name: &str| world.component_id(name).unwrap();
+        let (mind, recipe, crafting) = (id("Mind"), id("Recipe"), id("Crafting"));
+        let crafter = world
+            .spawn(vec![(mind, vec![6, 7]), (crafting, vec![30, 120])])
+            .unwrap();
+        let idle = world.spawn(vec![(mind, vec![0, 7])]).unwrap();
+        let lost = world.spawn(vec![(mind, vec![6, 8])]).unwrap();
+        world
+            .spawn(vec![(recipe, vec![5, 1, 1, 0, 0, 2, 1])])
+            .unwrap();
+        world
+            .spawn(vec![(recipe, vec![7, 3, 2, 0, 0, 9, 6])])
+            .unwrap();
+        let mut inspect = inspect();
+        assert_eq!(making(&world, &inspect, crafter), None, "none read");
+        let pair = |a: &str, b: &str| (String::from(a), String::from(b));
+        inspect.making = Some(antwika_render_wgpu::appearance::Making {
+            when: ("Mind".into(), "task".into(), vec![6]),
+            recipe: "make".into(),
+            of: pair("Recipe", "number"),
+            takes: vec![pair("takes", "count"), pair("takes2", "count2")],
+            makes: vec![pair("makes", "yields")],
+            kind: pair("Stack", "kind"),
+            progress: Some(("Crafting".into(), "progress".into(), "needs".into())),
+        });
+        assert_eq!(
+            making(&world, &inspect, crafter),
+            Some(Making {
+                takes: vec![(3, 2)],
+                makes: vec![(9, 6)],
+                done: Some(250),
+            })
+        );
+        // At no craft, or a recipe there is none of: nothing.
+        assert_eq!(making(&world, &inspect, idle), None);
+        assert_eq!(making(&world, &inspect, lost), None);
     }
 
     #[test]

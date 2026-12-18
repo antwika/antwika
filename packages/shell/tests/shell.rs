@@ -1149,6 +1149,43 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     };
     let image = screenshot(&assets, controls.session.world(), &framing).unwrap();
     assert_eq!((image.width, image.height), (320, 200));
+    // What a crafter makes, under what it carries (D-442): every dwarf
+    // set to make the first recipe, a sheet picked.
+    let mut crafting = controls.session.world().clone();
+    let id = |name: &str| crafting.component_id(name).unwrap();
+    let (mind, recipe, walker) = (id("Mind"), id("Recipe"), id("Walker"));
+    let schemas = crafting.schemas().to_vec();
+    let field = |component: u32, name: &str| {
+        usize::try_from(schemas[component as usize].field(name).unwrap().0).unwrap()
+    };
+    let (task, make, number) = (
+        field(mind, "task"),
+        field(mind, "make"),
+        field(recipe, "number"),
+    );
+    let words = schemas[mind as usize].words() as usize;
+    let first = crafting.set(recipe).unwrap().values()[number];
+    for value in crafting.sets_mut()[mind as usize]
+        .values_mut()
+        .chunks_mut(words)
+    {
+        value[task] = 6;
+        value[make] = first;
+    }
+    // Where the first dwarf stands, to pick it.
+    let dwarf = crafting.set(mind).unwrap().slots()[0];
+    let stands = crafting.set(walker).unwrap().get(dwarf).unwrap().to_vec();
+    let (x, y) = (
+        stands[field(walker, "x")].cast_signed(),
+        stands[field(walker, "y")].cast_signed(),
+    );
+    let picking = Framing {
+        size: (320, 200),
+        pick: Some((x, y)),
+        ..Framing::default()
+    };
+    let image = screenshot(&assets, &crafting, &picking).unwrap();
+    assert_eq!((image.width, image.height), (320, 200));
     let unopened = Framing {
         size: (320, 200),
         open: Some("nothing".into()),

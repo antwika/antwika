@@ -10298,6 +10298,22 @@ simulated.
   before; a phone's sits over the sheet, its text the size of the
   sheet's.
 
+### D-442 What a crafter makes, beside its sheet
+
+- **Date:** 2026-12-18
+- **Decision:** While a picked dwarf crafts, a strip under its inventory
+  shows its recipe: a box for each thing that goes in, an arrow, a box
+  for each that comes out, each with how many if more than one, and a bar
+  of how far along the work is. The appearance's `making` says what to
+  read (the task that is crafting, the recipe the mind names, the
+  recipe's fields of what it takes and makes); a kind with no thing of it
+  is drawn by the tile its Stack rule gives that kind (`Scene::icon_of`).
+- **Why:** The owner asked to see the inputs and output of a recipe
+  while a dwarf works on it.
+- **Consequence:** Three in and three out, the most a recipe has, fill
+  the strip's seven boxes, as wide as the inventory; on a phone it sits
+  with the inventory over the sheet (D-441).
+
 ## Open questions
 
 - **The license** (D-33).

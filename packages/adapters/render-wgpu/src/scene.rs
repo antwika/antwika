@@ -1484,6 +1484,25 @@ impl Scene {
         Some(self.tile_of(world, slot, rule))
     }
 
+    /// The tile a thing whose `component`'s drawn field is `value` is
+    /// drawn with, by the first rule that draws `component` by a field:
+    /// a kind's look, with no thing of it to look at (D-442).
+    #[must_use]
+    pub fn icon_of(&self, world: &World, component: &str, value: u32) -> Option<u16> {
+        let id = world.component_id(component)?;
+        let rule = self.rules.iter().find(|rule| {
+            rule.component == id
+                && rule.follow.is_none()
+                && rule.through.is_none()
+                && rule.field.is_some()
+                && !rule.values.is_empty()
+        })?;
+        let last = rule.values.len().checked_sub(1)?;
+        rule.values
+            .get(usize::try_from(value).unwrap_or(usize::MAX).min(last))
+            .copied()
+    }
+
     /// Where `entity`'s top left corner is drawn `blend` of the way from
     /// the tick before to now, as its sprites are; none if it is not
     /// drawn. A camera that follows it looks here, so that it and what it
@@ -2113,6 +2132,18 @@ mod tests {
         scene.update(&world);
         let named = |name: &str| key(tiles.index(name).unwrap());
         assert_eq!(scene.keys(), &[named("kind-b"), key(0), key(0)]);
+        // A kind's look with no thing of it (D-442): by a rule drawn by its
+        // own component's field, past the last value the last; none by one
+        // read through another, nor of a component there is not.
+        assert_eq!(scene.icon_of(&world, "Said", 1), None);
+        let mut own = appearance.clone();
+        own.tiles[0].through = None;
+        own.tiles[0].component = "Item".into();
+        let drawn = Scene::new(&world, &own, &tiles).unwrap();
+        let index = |name: &str| tiles.index(name).unwrap();
+        assert_eq!(drawn.icon_of(&world, "Item", 0), Some(index("kind-a")));
+        assert_eq!(drawn.icon_of(&world, "Item", 9), Some(index("kind-b")));
+        assert_eq!(drawn.icon_of(&world, "Nope", 0), None);
         // A field the other component has not, refused.
         let mut bad = appearance.clone();
         bad.tiles[0].field = "nope".into();
