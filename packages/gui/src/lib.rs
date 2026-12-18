@@ -183,11 +183,9 @@ pub struct Laid {
 /// ratio), as `f32` bits; 0 for one (D-432).
 static DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// A density past which the screen is a phone's or a tablet's, read and
-/// touched up close.
+/// A density past which the screen is a phone's or a tablet's, touched
+/// with a finger: its tabs are two rows tall (D-440).
 const DENSE: f32 = 1.5;
-/// The least scale, in points, on such a screen: what a finger can press.
-const FINGER: f32 = 2.0;
 
 /// Sets how many of the screen's pixels make one of its points (D-432):
 /// text and what is pressed are sized in points, so that a dense phone
@@ -211,16 +209,15 @@ fn density() -> f32 {
 
 /// How large text is drawn on a screen of `screen` pixels: one step up
 /// for every few hundred points of its shorter side, so that it reads
-/// alike on a phone and a large monitor; on a dense screen, a phone's,
-/// never smaller than a finger can press (D-432).
+/// alike on a phone and a large monitor (D-432), as every other text on
+/// it is (D-440).
 #[must_use]
 pub fn scale(screen: (f32, f32)) -> f32 {
     let density = density();
     let steps = (screen.0.min(screen.1) / density / STEP)
         .floor()
         .clamp(1.0, LARGEST);
-    let least = if density > DENSE { FINGER } else { 1.0 };
-    steps.max(least) * density
+    steps * density
 }
 
 /// `text` broken into lines of at most `columns` characters, at spaces
@@ -298,6 +295,17 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
         spans.push((first, first + width, index));
     }
     rows.push((text, Style::Tabs(spans, shown)));
+    // Pressed with a finger, each row of tabs twice as tall: a blank row
+    // under it, of the same tabs (D-440).
+    if density() > DENSE {
+        rows = rows
+            .into_iter()
+            .flat_map(|(text, style)| {
+                let blank = " ".repeat(text.chars().count());
+                [(text, style.clone()), (blank, style)]
+            })
+            .collect();
+    }
     rows
 }
 
@@ -820,14 +828,37 @@ mod tests {
     }
 
     #[test]
-    fn a_dense_screen_draws_in_points_and_a_finger_size_at_least() {
+    fn a_dense_screen_draws_in_points_and_its_tabs_two_rows_tall() {
         // One process a test (nextest): the density is the process's.
         assert_eq!(scale((1000.0, 2000.0)), 2.0);
         set_density(3.0);
-        // A phone 393 points across: two points a pixel of the font.
-        assert_eq!(scale((1179.0, 2556.0)), 6.0);
+        // A phone 393 points across: a point a pixel of the font, as any
+        // text on it (D-440).
+        assert_eq!(scale((1179.0, 2556.0)), 3.0);
         // A tablet 1,100 points across: three.
         assert_eq!(scale((3300.0, 4400.0)), 9.0);
+        // Its tabs two rows tall, the second blank, both pressed.
+        let laid = rows(&[Item::Tabs(vec!["Now".into(), "Mind".into()], 0)], 30);
+        assert_eq!(laid.len(), 2);
+        assert_eq!(laid[1].0.trim(), "");
+        assert_eq!(laid[0].1, laid[1].1);
+        // A finger on the blank row presses the tab above it.
+        let panel = Panel {
+            title: "Dorna".into(),
+            items: vec![Item::Tabs(vec!["Now".into(), "Mind".into()], 0)],
+            ..Panel::default()
+        };
+        let mut scroll = Scroll::default();
+        let laid = lay(&panel, (1179.0, 2556.0), &mut scroll);
+        let &(on, first, _, which) = laid.tabs.iter().find(|tab| tab.0 == 1).unwrap();
+        let at = (
+            laid.body.x + laid.cell * (first as f32 + 1.0),
+            laid.body.y + laid.row * (on as f32 + 0.5),
+        );
+        assert_eq!(
+            respond(&laid, &mut scroll, Event::Click(at)),
+            Response::Tab(which)
+        );
         set_density(1.25);
         assert_eq!(scale((1250.0, 900.0)), 2.5);
         set_density(f32::NAN);

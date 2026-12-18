@@ -10268,6 +10268,22 @@ simulated.
   clutter and the dark weigh as D-435 and D-437 left them, a question for
   a later iteration if a run shows them too heavy.
 
+### D-440 The sheet's text the size of the rest; a phone's tabs two rows tall
+
+- **Date:** 2026-12-18
+- **Decision:** The panels' scale is the screen's points in steps, times
+  its density, with no least scale on a dense screen. On a dense screen
+  (more than 1.5 pixels a point) each row of a panel's tabs is laid twice,
+  the second blank: a tab is a button two rows tall, either row pressing
+  it.
+- **Why:** D-432 drew a phone's panels at two points a font pixel at
+  least, so the dwarf's sheet stood twice as large as the rest of the
+  text on the screen, and the owner asked for it to match. What a finger
+  needed was a taller tab, not larger text.
+- **Consequence:** On a phone the sheet reads as the other text does;
+  its tabs are as easy to press as under D-432, the text in them as small
+  as the rest.
+
 ## Open questions
 
 - **The license** (D-33).
