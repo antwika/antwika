@@ -651,6 +651,62 @@ impl Survey {
         x > 0 && y > 0 && x < self.width.saturating_sub(1) && y < self.height.saturating_sub(1)
     }
 
+    /// The way out of the first dwarf shut in (D-385), in the order they
+    /// stand: each level flooded once, from its water and stairs over the
+    /// floor, and only a dwarf the flood does not reach looked at alone
+    /// (D-452). Before, each dwarf walked its own way to the nearest, a
+    /// thousand walks a tick in a crowd.
+    pub fn shut_in(&self) -> Option<Vec<(u32, u32, Spot)>> {
+        let mut levels: BTreeMap<i32, (BTreeSet<Spot>, BTreeSet<Spot>)> = BTreeMap::new();
+        self.stood.iter().find_map(|&from| {
+            let (outs, reached) = levels
+                .entry(from.2)
+                .or_insert_with(|| self.reaching_out(from.2));
+            let near = std::iter::once(from).chain(around(from));
+            let free = near.clone().any(|at| outs.contains(&at))
+                || near.skip(1).any(|side| reached.contains(&side));
+            (!free).then(|| self.way_out(from)).flatten()
+        })
+    }
+
+    /// The water and stairs of level `z`, and the tiles of it from which
+    /// a dwarf walks to one or stands beside one: the floor beside them,
+    /// and the floor that leads there (D-452).
+    fn reaching_out(&self, z: i32) -> (BTreeSet<Spot>, BTreeSet<Spot>) {
+        let outs: BTreeSet<Spot> = self
+            .places
+            .water
+            .iter()
+            .chain(&self.places.stair)
+            .chain(&self.stairs)
+            .copied()
+            .filter(|at| at.2 == z)
+            .collect();
+        let mut reached: BTreeSet<Spot> = outs
+            .iter()
+            .flat_map(|&at| std::iter::once(at).chain(around(at)))
+            .filter(|&at| self.walks(at))
+            .collect();
+        let mut queue: VecDeque<Spot> = reached.iter().copied().collect();
+        while let Some(at) = queue.pop_front() {
+            for side in around(at) {
+                if self.walks(side) && reached.insert(side) {
+                    queue.push_back(side);
+                }
+            }
+        }
+        (outs, reached)
+    }
+
+    /// Whether a dwarf walks on `at`: inside the border, not air, rock or
+    /// a solid thing but a door.
+    fn walks(&self, at: Spot) -> bool {
+        self.inner(at)
+            && !self.air.contains(&at)
+            && !self.rock.contains(&at)
+            && (!self.solid.contains(&at) || self.doors.contains(&at))
+    }
+
     /// For a dwarf at `from` shut in on its level from water and from the
     /// stairs, the way out to the nearest of them, the cheapest to open:
     /// the rock on it marked to dig, the walls built on it to take apart,
@@ -671,12 +727,7 @@ impl Survey {
         }
         let out =
             |at: Spot| outs.contains(&at) || around(at).iter().any(|side| outs.contains(side));
-        let walk = |at: Spot| {
-            self.inner(at)
-                && !self.air.contains(&at)
-                && !self.rock.contains(&at)
-                && (!self.solid.contains(&at) || self.doors.contains(&at))
-        };
+        let walk = |at: Spot| self.walks(at);
         let built_wall = |at: Spot| self.walls.contains(&at) && self.solid.contains(&at);
         // Walked to, none is shut in.
         let mut seen = BTreeSet::from([from]);
@@ -1731,7 +1782,7 @@ impl Survey {
     pub fn next(&self) -> Step {
         // A dwarf shut in from water and the stairs first, whatever else
         // (D-385).
-        if let Some(marks) = self.stood.iter().find_map(|&at| self.way_out(at)) {
+        if let Some(marks) = self.shut_in() {
             return Step::Marks(marks);
         }
         if self.weigh {
@@ -1979,7 +2030,7 @@ fn sweep(
             .map(|&(slot, _)| PluginCommand::Despawn(entity(generations, slot)))
             .collect()
     };
-    let shut = survey.stood.iter().find_map(|&at| survey.way_out(at));
+    let shut = survey.shut_in();
     let mut restart = false;
     if done {
         if let Some(marks) = shut.clone() {
@@ -2099,6 +2150,17 @@ fn sweep(
     plan.wants = plan.chosen != 0 || shut.is_some();
     commands
 }
+
+/// The rock near the colony, kept from tick to tick for each world while
+/// the chunks it is read from are the same (D-452).
+#[derive(Default)]
+struct KeptRock {
+    key: u64,
+    rock: Option<std::sync::Arc<BTreeSet<Spot>>>,
+}
+
+/// The rock the architect keeps between ticks, for each world.
+static ROCKS: antwika_abi::kernel::Memo<KeptRock> = antwika_abi::kernel::Memo::new();
 
 impl CpuKernel for Planner {
     #[allow(clippy::too_many_lines)]
@@ -2257,7 +2319,27 @@ impl CpuKernel for Planner {
                 .collect::<BTreeSet<i32>>()
                 .into_iter()
                 .collect();
-            let rock = spots(bits_in(on_levels(reading.chunk, &near), 4));
+            // Kept from tick to tick while the chunks it is read from are
+            // as they were (D-452), as `tasks` keeps its reach (D-371):
+            // read anew, a crowd's cave cost a third of the survey.
+            let chunks_near: Vec<(u32, &[u32])> = on_levels(reading.chunk, &near).collect();
+            let key = {
+                use std::hash::{Hash, Hasher};
+                let mut hash = std::collections::hash_map::DefaultHasher::new();
+                chunks_near.hash(&mut hash);
+                hash.finish()
+            };
+            let kept = ROCKS.with(lineage, |kept| {
+                (kept.key == key).then(|| kept.rock.clone()).flatten()
+            });
+            let rock = kept.unwrap_or_else(|| {
+                let rock = std::sync::Arc::new(spots(bits_in(chunks_near.iter().copied(), 4)));
+                ROCKS.with(lineage, |kept| {
+                    (kept.key, kept.rock) = (key, Some(std::sync::Arc::clone(&rock)));
+                });
+                rock
+            });
+            let rock = BTreeSet::clone(&rock);
             // Only the ore the colony has seen is sought (D-293).
             let known = spots(bits_in(on_levels(reading.known, &near), 3));
             let ore: BTreeSet<Spot> = spots(bits_in(on_levels(reading.lode, &near), 3))
@@ -3426,6 +3508,25 @@ pub(super) mod tests {
             torch_blocks: 1,
             idle_rooms: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_level_flooded_once_finds_the_dwarf_shut_in_as_each_walking_its_way_did() {
+        // D-452: the hall with a stair at its end, and a pocket of floor
+        // apart in the rock. Of the dwarves standing, the first shut in is
+        // the one in the pocket, its way out as `way_out` finds it; one in
+        // the hall, or on a stair in the rock, is not.
+        let open = [(1, 1), (2, 1), (3, 1), (6, 4), (7, 4)];
+        let mut plan = survey(&open, &[]);
+        plan.stairs = BTreeSet::from([(1, 1, 0), (5, 5, 0)]);
+        let first = |plan: &Survey| plan.stood.iter().find_map(|&at| plan.way_out(at));
+        plan.stood = vec![(2, 1, 0), (5, 5, 0), (7, 4, 0), (6, 4, 0)];
+        assert!(plan.shut_in().is_some());
+        assert_eq!(plan.shut_in(), first(&plan));
+        assert_eq!(plan.shut_in(), plan.way_out((7, 4, 0)));
+        plan.stood = vec![(2, 1, 0), (5, 5, 0)];
+        assert_eq!(plan.shut_in(), None);
+        assert_eq!(first(&plan), None);
     }
 
     #[test]

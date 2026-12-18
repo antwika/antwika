@@ -216,6 +216,18 @@ pub fn change(
     now: u32,
     weights: Weights,
 ) -> Option<(u32, bool)> {
+    change_by(hand, &balance(hands, calls, weights), now, weights)
+}
+
+/// What `hand` makes of the colony, as `change`, the colony's `balance`
+/// worked out once for every hand weighed (D-452): the manager weighing
+/// a thousand dwarves counted each role's holders a thousand times.
+pub fn change_by(
+    hand: Hand,
+    balance: &BTreeMap<u32, i64>,
+    now: u32,
+    weights: Weights,
+) -> Option<(u32, bool)> {
     // The architect takes up no other role, and lets any go (D-426): every
     // mark of the plan waits on its drafting, and a hundred dwarves stood
     // idle while it kept a well.
@@ -224,7 +236,6 @@ pub fn change(
             .find(|&role| role != roles::ARCHITECT && holds(hand.held, role))
             .map(|role| (role, false));
     }
-    let balance = balance(hands, calls, weights);
     // Its taste and its practice first (D-428): a role it dislikes last,
     // one it likes or is practised at first, then the colony's want.
     let short = balance
@@ -296,7 +307,7 @@ pub fn order(
     hands
         .iter()
         .filter_map(|&hand| {
-            let (role, take) = change(hand, hands, calls, now, weights)?;
+            let (role, take) = change_by(hand, &balance, now, weights)?;
             Some((hand, role, take))
         })
         .max_by_key(|&(hand, role, take)| {

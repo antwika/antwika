@@ -348,6 +348,15 @@ pub fn carried_enough_for_me(carried: u32, needed: u32) -> bool {
     carried >= needed.max(1)
 }
 
+/// Whether a tile is another's, `first` the first by slot of those
+/// headed for it: of several, it is the first's, as rock is (D-133,
+/// D-449). Before, a tile several were headed for was none of theirs:
+/// each turned from it, the next tick the claims were gone, and all
+/// chose it again, by turns, without end.
+pub fn claimed_by_another(first: Option<u32>, slot: u32) -> bool {
+    first.is_some_and(|first| first != slot)
+}
+
 /// The order a hauler weighs loads in, the first three of its level and
 /// of other levels (D-128, D-172): a load of what work worth doing takes
 /// first, then the rest (D-182); of each, the fewest levels away, then
@@ -449,6 +458,15 @@ pub fn spends_asked(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_tile_several_are_headed_for_is_the_first_by_slot() {
+        use super::claimed_by_another;
+        assert!(!claimed_by_another(None, 4), "nobody's");
+        assert!(!claimed_by_another(Some(4), 4), "its own, alone or first");
+        assert!(claimed_by_another(Some(2), 4), "one before it");
+        assert!(claimed_by_another(Some(7), 4), "another's, not its own");
+    }
+
     use super::*;
 
     #[test]

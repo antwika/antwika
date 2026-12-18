@@ -6,20 +6,29 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 174 (an upset stomach is no cut)", D-443 to D-448,
-  on seeds 1 to 3 to one hour (`h1` to `h3`; the session's baseline `c1`
-  to `c3`, the colony with D-443).
-- **To some 90,000 ticks:** mean mood 813/792/726, tiles mined
-  1,361/1,407/965, rooms 32/15/29, none dead (baseline mood 839/719/805,
-  tiles 555/588/720, rooms 1/1/18).
-- **What iterations 170 to 174 changed:** the architect drafts with its
-  role's bonus and `draft_eager` more (D-444, D-446): the plan, which only
-  it drafts, starved the miners; blood and clutter seen every eighth tick
-  (D-445); a raw mushroom's harm to the stomach below a cut (D-448): the
-  stomachs bled on the floor. Not taken: lamps of three times the fuel
-  (D-447). The viewer's `fields COMPONENT` shows a component by its
-  field names (`fields Plan`: whether the plan wants drafting).
-- **A two-hour run now takes some fifty minutes** with three side by
+- **Run:** "Iteration 175 (a tile several head for is the first's)",
+  D-449 to D-451, on seeds 1 to 3 to one hour (`n1` to `n3`; baseline
+  `h1` to `h3`, iteration 174's).
+- **To 108,000 ticks:** mean mood over the run 857/789/798 (base
+  825/798/774), lowest on average 452/-81/183 (220/101/75), tiles mined
+  1,305/1,496/1,392, rooms 19/26/30; seed 2 lost a dwarf (a cask carrier
+  frozen a step from a deep pool, open problem 1).
+- **What iterations 170 to 175 changed:** the architect drafts with its
+  role's bonus and `draft_eager` more (D-444, D-446); blood and clutter
+  seen every eighth tick (D-445); a raw mushroom's harm below a cut
+  (D-448); a tile several dwarves head for is the first's by slot
+  (D-449): read as neither's, the crowd changed task every few ticks;
+  which loads are asked for, once a tick (D-450): a busy colony played
+  at 4 ticks a second. Not taken: lamps of three times the fuel (D-447),
+  the architect weighing every fourth tick and rock marked to keep miners
+  busy (D-451). The viewer's `fields COMPONENT` shows a component by its
+  field names.
+- **A thousand dwarves** play at some 90 ticks a second (D-452): make a
+  crowd with `python3 scripts/worlds.py crowd 1000 FILE` and measure it
+  with `CROWD=FILE TICKS=1800 cargo test --release -p antwika-cli --test
+  games a_crowd_from_a_file -- --ignored --nocapture` (each system's ms a
+  tick, and a checksum: a speed-up must leave it unchanged).
+- **A one-hour run takes some 20 to 25 minutes** with three side by
   side: judge iterations to one hour (`replay.sh DIR - 108000`).
 - **The mood ebbs a point every eight ticks** (`ebb_every`): a drain
   slower than that, the dark's every ten, never shows.
@@ -45,6 +54,10 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## Open problems (the scorecard's latest Next)
 
+0. A cask carrier froze a step from a deep pool and died of thirst
+   (seed 2 of iteration 175, Brakk at 6,5 L16 from the 93,000th tick,
+   `n2/t81000.snap`): its walker never moves, and holding the cask it
+   never turns to drink. The pool counts as reachable.
 1. Seed 1 cooks nothing: no hearth is ever built (every food worth a
    coin, no want names a roast). Two ways to one, dearer dishes (D-396)
    and cooked food's mood (D-398), built it but cost every seed its mood:
