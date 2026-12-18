@@ -75,11 +75,12 @@
             "slept_rough": -100,
             // Each thing lying about out of place a dwarf sees, a tick, of
             // as many as it minds, by its care; a thing on a stockpile
-            // weighs one in `piled_share` (D-422).
-            "clutter": -1, "clutter_seen": 6, "piled_share": 3,
+            // weighs one in `piled_share` (D-422), seen
+            // every `clutter_every` ticks (D-437).
+            "clutter": -1, "clutter_seen": 3, "piled_share": 3, "clutter_every": 4,
             // Each blood on the floor a dwarf sees, a tick, of as many as
-            // `blood_seen` (D-433).
-            "saw_blood": -1, "blood_seen": 4,
+            // `blood_seen`, every `blood_every` ticks (D-433, D-435).
+            "saw_blood": -1, "blood_seen": 2, "blood_every": 4,
             // Asleep under the open sky, on the surface, what it sinks a
             // dwarf every `open_sky_every` ticks (D-426): a dwarf would
             // rather live below, in the rock.

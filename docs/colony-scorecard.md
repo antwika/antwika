@@ -5239,3 +5239,117 @@ slower loneliness: 830/701/869.
 **Next:** as iteration 163's; trade at two hours 103/94/190
 (156/184/117 before D-408).
 
+
+### Iteration 165: blood seen now and then, of two at most
+
+A fresh baseline of the colony as D-434 left it (`b1` to `b3`): the
+mood over the run fell to -346/156/-545 (895/884/908 at iteration 162),
+the lowest near -1,000 from the first quarter hour. A sweep with each
+drain off showed blood seen (D-433) the largest: some 28 blood lay about
+and each in sight took a point a tick, of four. Now a point every four
+ticks, of two (D-435). The mood ebbs a point every eight ticks, so a
+drain as slow as the dark's (every ten) never shows. Runs `i1s1` to
+`i1s3` to one hour (a two-hour run now takes some fifty minutes side by
+side): seeds 2 and 3 to the 63,000th tick, mean mood 118/524 (-160/-438),
+lowest on average -495/33 (-773/-923). Seed 1 panics on water not
+conserved, at the 171,000th tick in the baseline and the 36,000th here:
+not this change's.
+
+```
+[1 brief]  PASS  focus: the mood collapse (mean -346/156/-545 over the run)
+[2 cause]  PASS  t27000 s3: blood off +560 by 33,000; sky, dark, pain +300 to +400 each
+[3 sweep]  PASS  blood_every 1..20, blood_seen 1..4; the ebb hides anything slower than 1/8
+[4 longer] PASS  s3 t27000 → 39,000: paced blood -10..203 (base -211)
+[5 tests]  PASS  blood scene test paced (AB OK); 288 colony unit tests
+[6 seeds]  PASS  s2/s3 to 63,000: mean 118/524 (base -160/-438); s1 panics (water, also base)
+```
+
+**Next:** seed 1's water panic (Unconserved Water); the dark and the
+open sky as slow as the ebb; the mood still low early on.
+
+### Iteration 166: no cask broken full
+
+Seed 1 panicked on water not conserved: `panic.sh` found the 42,357th
+tick, 4,066 water gone in it, and the world a tick before a cask on
+level 6 with 4,080 in it, by a miserable dwarf that cares little. D-423
+broke a made thing lying by it that held no things; water is no thing
+held but the cask's own. A thing with water in it is no longer broken
+(D-436). Run `i2s1` (with D-435) plays past it: to the 81,000th tick,
+mean mood 358 (baseline -423), lowest on average -428 (-751), none dead.
+
+```
+[1 brief]  PASS  focus: seed 1's panic, water not conserved
+[2 cause]  PASS  t42357: a cask with 4,080 water broken by the miserable (D-423)
+[5 tests]  PASS  breaking test: a thing with water in it left be (AB OK)
+[6 seeds]  PASS  s1 to 81,000 without the panic: mean 358 (base -423)
+```
+
+**Next:** the dark and the open sky as slow as the ebb; the mood early.
+
+### Iteration 167: clutter seen now and then, of three at most
+
+With D-435 and D-436 the first quarter hour was still below nothing
+(-205, -323 on seed 1). From the 4,500th tick, clutter off lifted the
+mean by 450 to 900: a young colony's dug stone lies everywhere, and each
+of six things in sight took a caring dwarf a point a tick. Now every four
+ticks, of three at most (D-437). Runs `i3s1` to `i3s3` (D-435 to D-437)
+to the 90,000th tick: mean mood 561/699/587 (baseline -366/101/-546),
+lowest on average 117/223/113 (-687/-559/-947), none dead (the
+baseline's seed 3 lost one).
+
+```
+[1 brief]  PASS  focus: the mood's first quarter hour (-205, -323 on s1)
+[2 cause]  PASS  t4500 s1: clutter off +450..+900 to 13,500; the rest small
+[3 sweep]  PASS  clutter_every 1..8, clutter_seen 3..6: every 4 of 3
+[5 tests]  PASS  clutter test paced (AB OK)
+[6 seeds]  PASS  3 seeds to 90,000: mean 561/699/587 (base -366/101/-546), 0 dead
+```
+
+**Next:** the mood's fade is `mood / mood_fade` in whole numbers, nothing
+below 500: any drain past the ebb sinks a dwarf to -499 and holds it
+there (Torgun, in the dark without a lamp, at -499 awake).
+
+### Iteration 168: a mood drifts by its share of a point
+
+Dwarves sat at -499 (Torgun, below with no lamp, awake for hundreds of
+ticks): `mood / mood_fade` in whole numbers is nothing below 500, so a
+drain past the ebb sank a dwarf to the fade's first whole point. A mood
+now drifts by its share of a point on as many ticks of each 500, spread
+evenly (D-438). A unit test holds a mood down by half a point a tick and
+finds it settle between -250 and -150 (-500 before). Runs `i4s1` to
+`i4s3` (D-435 to D-438) to the hour, against `i3s1` to `i3s3`: mean
+658/583/583 (587/661/640), lowest on average 93/-39/69 (85/124/131),
+none dead. Mixed: moods between joys now drift back too, and the fade
+was weighed when they did not.
+
+```
+[1 brief]  PASS  focus: moods pinned at -499
+[2 cause]  PASS  mind::moved: mood / 500 in whole numbers is none below 500
+[3 sweep]  PASS  mood_fade 300..2000 from t4500: 500 kept, the lowest off the pin
+[5 tests]  PASS  a held mood settles between -250 and -150; 411 colony unit tests
+[6 seeds]  FAIL  mixed: 658/583/583 (587/661/640) — next: mood_fade with the exact drift
+```
+
+**Next:** `mood_fade` weighed again now that a mood drifts below 500.
+
+### Iteration 169: a mood drifts by a thousandth of itself
+
+With D-438 a mood between joys drifted back by its share of a point, and
+the five hundredth weighed when it did not was too fast. A sweep from
+seed 2's 27,000th tick found a thousandth best throughout (mean 899/860/
+959 to 45,000, against 572/479/621). `mood_fade` 1,000 (D-439). Runs
+`i5s1` to `i5s3` (D-435 to D-439) to the hour: mean mood 855/774/709
+(658/583/583 at iteration 168; -386/197/-616 the session's baseline),
+lowest on average 224/161/118 (-673/-560/-956 baseline), none dead (the
+baseline lost two on seed 3).
+
+```
+[1 brief]  PASS  focus: mood_fade weighed again with the exact drift
+[3 sweep]  PASS  mood_fade 500..2000 from s2 t27000: 1,000 best to 45,000
+[6 seeds]  PASS  3 seeds to the hour: mean 855/774/709 (168: 658/583/583), 0 dead
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests, web; coverage after 5 scene numbers moved by the mood (ale lifts 394 not 335, a relished roast 177 not 182, three gems not two)
+```
+
+**Next:** the dark (a point every ten ticks) as slow as the ebb; whole
+two-hour runs, now some fifty minutes three side by side; the colony's
+pace (ticks a second) since the D-410s.

@@ -6,16 +6,21 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## The last scored run
 
-- **Run:** "Iteration 162 (space, one crafter a workshop, more for the
-  busy)", D-405 to D-407, on seeds 1 to 3 (`sq1`, `sq2`, `sq3`; baselines
-  `p3s1` to `p3s3`).
-- **Snapshots and notes:** `/tmp/claude-1000/-home-antwika-dev-github-antwika-antwika/603eb4b1-7f14-59c8-90aa-8a1588078a10/scratchpad/sq1/`
-  (`t27000.snap` … `t216000.snap`, `scores.txt`, `log.txt`). The
-  scratchpad is cleared between sessions: if so, replay from tick 0.
-- **Score at two hours (seed 1):** 8 alive, 0 dead; 466 tiles, deepest level 21; 8 thefts.
-- **Over the run** (`trend.sh`), seeds 1/2/3: mean mood 895/884/908,
-  lowest on average 772/634/712, none dead. Judge runs by this, not the
-  score at two hours alone.
+- **Run:** "Iteration 169 (a mood drifts by a thousandth of itself)",
+  D-435 to D-439, on seeds 1 to 3 to one hour (`i5s1` to `i5s3`; the
+  session's baseline `b1` to `b3`, the colony as D-434 left it).
+- **Over the hour:** mean mood 855/774/709 (baseline -386/197/-616),
+  lowest on average 224/161/118 (-673/-560/-956), none dead.
+- **What iterations 165 to 169 changed:** blood seen (D-435) and clutter
+  seen (D-437) sink the mood every fourth tick, of two and three at most,
+  not every tick; a miserable dwarf breaks no thing with water in it
+  (D-436, seed 1's water panic); a mood drifts back by its share of a
+  point below the fade, spread evenly (D-438), by a thousandth of itself
+  (D-439).
+- **A two-hour run now takes some fifty minutes** with three side by
+  side: judge iterations to one hour (`replay.sh DIR - 108000`).
+- **The mood ebbs a point every eight ticks** (`ebb_every`): a drain
+  slower than that, the dark's every ten, never shows.
 - **One thing a tile** (D-405): `space.rs` is what stands where; every
   system that builds asks it, and the viewer's `overlaps` (and the
   four-seed test) list any two things on one tile. **One crafter a

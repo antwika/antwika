@@ -129,13 +129,30 @@ impl Feelings {
 /// A mood a tick on: drifted back toward nothing, by a `fade`th of
 /// itself and, every `ebb_every`th tick, by one more, so that even a
 /// slight one fades; then moved by what happened, within its bounds.
+/// A `fade`th of a mood smaller than `fade` is less than a point: it
+/// drifts by one on as many ticks of each `fade` as the part of a point
+/// is (D-438), so that it drifts by a `fade`th of itself on the whole.
 pub fn moved(mood: i32, change: i32, tick: u64, (fade, ebb_every): (i32, u64)) -> i32 {
     let ebb = if tick.is_multiple_of(ebb_every.max(1)) {
         mood.signum()
     } else {
         0
     };
-    mood.saturating_sub(mood.checked_div(fade).unwrap_or(0))
+    // Spread evenly over the `fade` ticks: on the ticks where the
+    // part's multiple comes round past a whole point again.
+    let part = mood.checked_rem(fade).unwrap_or(0);
+    let share = u64::from(part.unsigned_abs());
+    let comes = u64::try_from(fade).ok().is_some_and(|fade| {
+        tick.checked_rem(fade)
+            .map(|turn| turn.saturating_mul(share))
+            .and_then(|multiple| multiple.checked_rem(fade))
+            .is_some_and(|left| left < share)
+    });
+    let drift = mood
+        .checked_div(fade)
+        .unwrap_or(0)
+        .saturating_add(if comes { part.signum() } else { 0 });
+    mood.saturating_sub(drift)
         .saturating_sub(ebb)
         .saturating_add(change)
         .clamp(-MOOD, MOOD)
@@ -211,11 +228,32 @@ mod tests {
 
     #[test]
     fn every_eighth_tick_a_mood_drifts_back_one_more_so_a_slight_one_fades_too() {
-        assert_eq!((moved(100, 0, 7, EBB), moved(100, 0, 8, EBB)), (100, 99));
+        // On ticks past its part of a point (D-438), the ebb alone.
         assert_eq!(
-            (moved(-100, 0, 7, EBB), moved(-100, 0, 8, EBB)),
+            (moved(100, 0, 207, EBB), moved(100, 0, 208, EBB)),
+            (100, 99)
+        );
+        assert_eq!(
+            (moved(-100, 0, 207, EBB), moved(-100, 0, 208, EBB)),
             (-100, -99)
         );
+    }
+
+    #[test]
+    fn a_mood_smaller_than_the_fade_drifts_by_its_share_of_a_point_on_the_whole() {
+        // D-438: a mood of 100 drifts by a point on 100 ticks of each 500,
+        // a fifth of a point a tick, not none.
+        assert_eq!((moved(100, 0, 99, EBB), moved(100, 0, 100, EBB)), (100, 99));
+        assert_eq!(
+            (moved(-100, 0, 1, EBB), moved(-100, 0, 5, EBB)),
+            (-100, -99)
+        );
+        // Held down by a point every two ticks, it settles where its
+        // drift back meets it, not at the fade's whole point, 500.
+        let held = (0..20_000u64).fold(0, |mood, tick| {
+            moved(mood, if tick % 2 == 0 { -1 } else { 0 }, tick, EBB)
+        });
+        assert!((-250..-150).contains(&held), "{held}");
     }
 
     #[test]

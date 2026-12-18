@@ -10180,6 +10180,94 @@ simulated.
   walkers in a maze turning back and forth between two ways as they
   stepped; the walker's own region alone does not.
 
+### D-435 Blood seen sinks the mood now and then, of two at most
+
+- **Date:** 2026-12-18
+- **Decision:** Blood a dwarf sees sinks its mood `saw_blood` every
+  `blood_every` ticks (4) for each of as many as `blood_seen` (2), not
+  every tick for each of four.
+- **Why:** Iteration 165's baseline, the colony as D-433 left it, fell
+  to a mean mood of -346/156/-545 over the run on seeds 1 to 3 (895/884/
+  908 at iteration 162), the lowest at -1,000 from the first quarter
+  hour. A sweep from seed 3's 27,000th tick with each of the mood's
+  drains off showed blood the largest: some 28 blood lay about, and each
+  in sight took a point a tick, so that a dwarf who saw four sank by four
+  a tick, settling far below -500. The mood ebbs back a point every
+  `ebb_every` (8) ticks and by a `mood_fade`th of itself: a drain slower
+  than the ebb, a point every ten ticks as the dark's, is lost in it and
+  never shows; a point every four ticks for each of two settles a dwarf
+  who keeps seeing blood near -190.
+- **Consequence:** Blood is still disliked, and the more of it the more,
+  up to two; scrubbing it up still lifts the mood. The dark
+  (`dark_every` 10) is as slow as the ebb, and is felt only by a mood
+  already low: a question for a later iteration.
+
+### D-436 A miserable dwarf breaks no thing with water in it
+
+- **Date:** 2026-12-18
+- **Decision:** A miserable dwarf that cares little breaks a thing made
+  lying by it only if it holds no water, as well as no things.
+- **Why:** Seed 1 panicked at the 42,357th tick, water not conserved:
+  4,066 gone in a tick. A dwarf lashing out broke a cask on level 6 with
+  4,080 water in it (D-423 asked only that the thing hold no things), and
+  the water went with the cask, made nothing. The baseline panicked the
+  same way at the 171,000th tick.
+- **Consequence:** Casks and waterskins with water in them are safe from
+  the miserable; empty, they are broken as any other made thing.
+
+### D-437 Clutter seen sinks the mood now and then, of three at most
+
+- **Date:** 2026-12-18
+- **Decision:** What a dwarf sees lying about out of place (D-422) sinks
+  its mood every `clutter_every` ticks (4), of as many as `clutter_seen`
+  (3), by its care, as blood seen does (D-435).
+- **Why:** With D-435 and D-436 the mood over the first quarter hour was
+  still below nothing (-205 and -323 at the 9,000th and 18,000th ticks on
+  seed 1). A sweep from the 4,500th tick with each drain off showed
+  clutter far the largest early on (+450 to +900 to the 13,500th): the
+  stone a young colony digs lies everywhere before it has stockpiles, and
+  each of six things in sight took up to a point a tick from a caring
+  dwarf, settling it far below -500.
+- **Consequence:** A caring dwarf still minds a strewn hall, a little
+  more the more it cares, and a stockpile still a third as much; it no
+  longer sinks it to the floor while the colony is young.
+
+### D-438 A mood drifts back by its share of a point, not by none
+
+- **Date:** 2026-12-18
+- **Decision:** A mood drifts back toward nothing by a `mood_fade`th of
+  itself on the whole: where that is less than a point, it drifts by one
+  on so many of each `mood_fade` ticks as its share of a point is, spread
+  evenly over them. Before, a mood below `mood_fade` (500) did not drift
+  at all, but for the ebb's point every eighth tick.
+- **Why:** Iterations 165 to 167 found dwarves held at -499: Torgun, a
+  miner below with no lamp, sat at -499 awake for hundreds of ticks.
+  `mood / mood_fade` in whole numbers is nothing below 500, so any drain
+  past the ebb's eighth of a point a tick sank a dwarf to -500, where the
+  drift first began; the moods were near nothing or near five hundred,
+  little between. Now a dwarf held down settles where the drain meets the
+  drift: half a point a tick holds it near -190, not -500.
+- **Consequence:** Moods lie between, as what befalls a dwarf weighs:
+  less deep from a small drain, nearer nothing between joys too. The
+  dark's point every ten ticks still sinks a lampless miner a little.
+
+### D-439 A mood drifts back by a thousandth of itself
+
+- **Date:** 2026-12-18
+- **Decision:** `mood_fade` is 1,000: a mood drifts back toward nothing
+  by a thousandth of itself a tick, not a five hundredth.
+- **Why:** Once a mood below 500 drifts by its share of a point (D-438),
+  the five hundredth weighed when it did not drifts moods between joys
+  back too fast: whole runs to the hour fell to a mean of 583/583 on
+  seeds 2 and 3 (661/640 before D-438). A sweep from seed 2's 27,000th
+  tick of 750 to 2,000 found a thousandth the best throughout to the
+  45,000th: mean 899/860/959 (572/479/621 at 500), the lowest
+  170/156/264 (-89/17/45).
+- **Consequence:** A joy lasts about twice as long, and a drain held
+  against a dwarf settles twice as deep for the same pull: blood seen,
+  clutter and the dark weigh as D-435 and D-437 left them, a question for
+  a later iteration if a run shows them too heavy.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -395,6 +395,22 @@ fn a_miserable_dwarf_caring_little_strikes_whom_it_shoves_and_breaks_things() {
         &alone.clone().with("dwarf-0", "Temper", "care", "Int(100)")
     ));
     assert!(!broke(&alone.with("dwarf-0", "Temper", "care", "Int(700)")));
+    // D-436: a thing lying by it with water in it, as a cask, it leaves
+    // be, as the water would be gone with it; dry, it breaks it.
+    let wet = |water: u32| {
+        format!(
+            r#"(id: "block", at: (17, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Water": {{"amount": Int({water}), "most": Int(6000)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("stone-block")
+        )
+    };
+    let by = |water: u32| {
+        Scene::new("minds-one")
+            .minds_mood("dwarf-0", -900)
+            .work_add(&wet(water))
+            .with("dwarf-0", "Temper", "care", "Int(100)")
+    };
+    assert!(broke(&by(0)), "a dry one");
+    assert!(!broke(&by(4000)), "not one with water in it");
 }
 
 #[test]

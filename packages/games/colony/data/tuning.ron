@@ -102,9 +102,10 @@
     // say, a mouth saying nothing else till then (D-409).
     "linger": 60,
     // A mood drifts back toward nothing a tick by a `mood_fade`th of
-    // itself and, every `ebb_every`th tick, by one more, so that even a
-    // slight one fades.
-    "mood_fade": 500, "ebb_every": 8,
+    // itself, its share of a point too (D-438), and, every `ebb_every`th
+    // tick, by one more, so that even a slight one fades; a thousandth
+    // since its share counts (D-439).
+    "mood_fade": 1000, "ebb_every": 8,
     // The level a mood's sheet tells follows it only once it is
     // `mood_steady` away (D-426): hovering on the line between two words,
     // it was told by turns as one and the other.

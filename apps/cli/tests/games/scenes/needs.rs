@@ -389,10 +389,12 @@ fn a_gloomy_dwarf_drinks_an_ale_from_the_stills_store_and_cheers_up() {
             level - mood,
         )
     };
-    // A: gloomy: it drinks the ale, and its mood lifts.
-    assert_eq!(drank(-600), (false, 335));
-    // B: content: it leaves the ale.
-    assert_eq!(drank(600), (true, -114));
+    // A: gloomy: it drinks the ale, and its mood lifts; the more since a
+    // mood drifts back by a thousandth of itself (D-439).
+    assert_eq!(drank(-600), (false, 394));
+    // B: content: it leaves the ale, its mood drifting back by its share
+    // of a point too (D-438).
+    assert_eq!(drank(600), (true, -138));
 }
 
 #[test]
@@ -872,12 +874,23 @@ fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up(
     let bloody = Scene::new("carry-pair").work_add(blood);
     let mood = |scene: &Scene| {
         let dwarf = scene.slot("dwarf-1");
-        value(&scene.play_with(60, &["feel"]), "Mood", dwarf).unwrap()[0] as i32
+        value(&scene.play_with(600, &["feel"]), "Mood", dwarf).unwrap()[0] as i32
     };
+    let (with, without) = (mood(&bloody), mood(&Scene::new("carry-pair")));
     assert!(
-        mood(&bloody) < mood(&Scene::new("carry-pair")),
-        "blood seen sinks it"
+        with < without,
+        "blood seen sinks it: {with} against {without}"
     );
+    // D-435: every `blood_every` ticks, as the dark does: seen every tick,
+    // it sinks it the more.
+    let paced = |every: &str| {
+        let dwarf = bloody.slot("dwarf-1");
+        let world = bloody.play_composed(600, |text| {
+            text.replace("\"blood_every\": 4", &format!("\"blood_every\": {every}"))
+        });
+        value(&world, "Mood", dwarf).unwrap()[0] as i32
+    };
+    assert!(paced("1") < paced("4"), "seen every tick sinks it the more");
     // A dwarf that cares scrubs it up long before it would dry.
     let caring = bloody.with("dwarf-1", "Temper", "care", "Int(900)");
     let (_, scrubbed) = caring.play_until(1500, |world| values(world, "Blood").is_empty());
