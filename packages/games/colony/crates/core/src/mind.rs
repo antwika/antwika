@@ -203,6 +203,19 @@ mod tests {
     }
 
     #[test]
+    fn an_upset_stomach_harms_it_less_than_a_cut() {
+        // D-448: a mushroom eaten raw, or water as nature has it, harms
+        // the stomach less than a cut takes: harm past `cut_at` is a
+        // wound that bleeds on the floor, and a young colony living on
+        // wild mushrooms bled everywhere from its stomachs.
+        let cut = crate::tuning::given::setting("injury", "cut_at").unwrap();
+        for upset in ["upset_food", "upset_water"] {
+            let harm = crate::tuning::given::setting("feel", upset).unwrap();
+            assert!(harm < cut, "{upset} {harm} against a cut at {cut}");
+        }
+    }
+
+    #[test]
     fn a_feeling_comes_from_the_setting_of_its_name() {
         // D-390: from the composition, `feel`'s settings; one changed,
         // that one; one missing or out of range, none.

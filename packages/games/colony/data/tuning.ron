@@ -195,6 +195,9 @@
     // a pool, that lies longer than `scrub_left`, a drop's while: a drop
     // dries of itself (D-443).
     "blood_care": 200, "scrub_left": 1200,
+    // The architect wants to draft `draft_eager` more than other work, as
+    // the miners' work waits on its plan (D-446).
+    "draft_eager": 200,
     // How often each dwarf thinks again: every tick, and in a crowd of
     // over 500, every tick for each 500 (D-131, D-135).
     "think_every": 1, "think_crowd": 500,

@@ -494,12 +494,12 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // of the pace, D-401; three before a store's fullness slowed its work,
     // D-413.)
     assert_eq!(cut(&scene), ((0, 0), 2));
-    // B: the bench a forge: the gems lie where they turned up, three of
-    // them since its mood holds better between its needs (D-401, D-439).
+    // B: the bench a forge: the gems lie where they turned up, two of them
+    // since it digs more between its needs (D-401).
     let forge = scene
         .clone()
         .with("workshop-5", "Workshop", "number", "Int(0)");
-    assert_eq!(cut(&forge), ((3, 3), 0));
+    assert_eq!(cut(&forge), ((2, 2), 0));
 }
 
 #[test]
@@ -599,13 +599,13 @@ fn clutter_a_dwarf_sees_sinks_its_mood_less_on_a_stockpile() {
     let paced = |every: &str| {
         let world = strewn_scene.play_composed(600, |text| {
             text.replace(
-                "\"clutter_every\": 4",
+                "\"clutter_every\": 8",
                 &format!("\"clutter_every\": {every}"),
             )
         });
         value(&world, "Mood", strewn_scene.slot("dwarf-0")).unwrap()[0].cast_signed()
     };
-    let (often, paced_out) = (paced("1"), paced("4"));
+    let (often, paced_out) = (paced("1"), paced("8"));
     assert!(
         often < paced_out,
         "every tick {often}, every fourth {paced_out}"

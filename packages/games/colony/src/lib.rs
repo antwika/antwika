@@ -454,6 +454,34 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_architect_would_draft_as_a_trade_builds_with_its_roles_bonus() {
+        // D-444: the drafting table to an architect, and a site to one
+        // whose trade builds it, each a tile away: the role's bonus in
+        // both. Without it in drafting, building and felling came first
+        // and the plan, drafted by the architect alone, starved the miners.
+        let near = |set: u32| place(set, &[(place_sensors::SUITS, 1), (place_sensors::AWAY, 1)]);
+        let score = |set: u32, task: u32| {
+            offered(&[(sensors::WORK_DRIVE, 150)], near(set))
+                .into_iter()
+                .find(|&(offered, _)| offered == task)
+                .unwrap()
+                .1
+        };
+        // And more by `draft_eager`, as the miners' work waits on it
+        // (D-446).
+        let eager = words::settings::NAMES
+            .iter()
+            .position(|&name| name == "draft_eager")
+            .map(|at| settings()[at])
+            .unwrap();
+        assert!(eager > 0);
+        assert_eq!(
+            score(places::DRAFTING, DRAFT),
+            score(places::SITES, BUILD) + eager
+        );
+    }
+
     /// A choice the rule `rule` offers, scoring `score`.
     fn offering(rule: u32, score: i32) -> Choice {
         Choice {
