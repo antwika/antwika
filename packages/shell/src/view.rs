@@ -112,21 +112,38 @@ fn darkened(
 
 /// What the picked carries, drawn in `overlay` as boxes left of its
 /// sheet, if a sheet is open and the inspection reads an inventory
-/// (D-427).
+/// (D-427); on a screen with no room left of it, a phone's with the
+/// sheet along the bottom, over it at its right (D-441). As large as the
+/// panels on a screen of `screen` pixels.
 fn carried(
     overlay: &mut Overlay,
     ui: &Ui,
     inspect: Option<&Inspect>,
     world: &World,
     scene: &Scene,
+    screen: (u32, u32),
 ) {
     let places = inspect
         .zip(ui.picked())
         .and_then(|(inspect, picked)| crate::sheet::inventory(world, inspect, picked));
     if let (Some(places), Some(frame)) = (places, ui.sheet_laid().map(|laid| laid.frame)) {
-        crate::ui::inventory(overlay, &places, (frame.x - 8.0, frame.y), |thing| {
+        let panels = antwika_gui::scale((screen.0 as f32, screen.1 as f32));
+        let at = inventory_at(frame, crate::ui::inventory_size(&places, panels), panels);
+        crate::ui::inventory(overlay, &places, at, panels, |thing| {
             scene.icon(world, thing.slot)
         });
+    }
+}
+
+/// Where an inventory of `size` goes beside a sheet laid in `frame`, its
+/// top right: left of it where there is room, else over it at its right
+/// (D-441).
+fn inventory_at(frame: antwika_gui::Rect, size: (f32, f32), panels: f32) -> (f32, f32) {
+    let gap = 4.0 * panels;
+    if frame.x - gap >= size.0 {
+        (frame.x - gap, frame.y)
+    } else {
+        (frame.x + frame.w, (frame.y - gap - size.1).max(0.0))
     }
 }
 
@@ -186,7 +203,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         options.level,
         &session,
     );
-    carried(&mut overlay, &ui, inspect, world, &scene);
+    carried(&mut overlay, &ui, inspect, world, &scene, options.size);
     let overlay = darkened(
         overlay,
         world,
@@ -535,6 +552,7 @@ impl View {
             self.inspect.as_ref(),
             world,
             &self.scene,
+            screen,
         );
         let scene = &self.scene;
         let overlay = darkened(
@@ -581,6 +599,37 @@ fn eased(shown: Camera, target: Camera) -> Camera {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_inventory_goes_left_of_the_sheet_or_over_it_where_there_is_no_room() {
+        // D-441: a wide screen's sheet at the right, room left of it; a
+        // tall one's along the bottom, the whole width.
+        let wide = antwika_gui::Rect {
+            x: 1168.0,
+            y: 36.0,
+            w: 424.0,
+            h: 380.0,
+        };
+        assert_eq!(
+            super::inventory_at(wide, (290.0, 250.0), 2.0),
+            (1160.0, 36.0)
+        );
+        let tall = antwika_gui::Rect {
+            x: 8.0,
+            y: 1820.0,
+            w: 1063.0,
+            h: 500.0,
+        };
+        assert_eq!(
+            super::inventory_at(tall, (440.0, 380.0), 3.0),
+            (1071.0, 1428.0)
+        );
+        // Taller than the room over it: from the top of the screen.
+        assert_eq!(
+            super::inventory_at(tall, (440.0, 2000.0), 3.0),
+            (1071.0, 0.0)
+        );
+    }
+
     use super::{eased, resolve};
     use antwika_render_wgpu::camera::Camera;
 
