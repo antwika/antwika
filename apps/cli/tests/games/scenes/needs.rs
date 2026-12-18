@@ -891,10 +891,21 @@ fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up(
         value(&world, "Mood", dwarf).unwrap()[0] as i32
     };
     assert!(paced("1") < paced("4"), "seen every tick sinks it the more");
-    // A dwarf that cares scrubs it up long before it would dry.
-    let caring = bloody.with("dwarf-1", "Temper", "care", "Int(900)");
+    // A dwarf that cares, with no better work, scrubs it up long before
+    // it would dry: a chore below work (D-443).
+    let caring = bloody
+        .with("dwarf-1", "Temper", "care", "Int(1000)")
+        .with("dwarf-1", "Temper", "work", "Int(0)");
     let (_, scrubbed) = caring.play_until(1500, |world| values(world, "Blood").is_empty());
     assert!(scrubbed, "scrubbed up");
+    // A drop, soon dry of itself, it leaves be (D-443).
+    let drop = Scene(
+        caring
+            .0
+            .replacen(r#""left": Int(20000)"#, r#""left": Int(1100)"#, 1),
+    );
+    let (_, scrubbed) = drop.play_until(900, |world| values(world, "Blood").is_empty());
+    assert!(!scrubbed, "a drop left to dry");
 }
 
 #[test]

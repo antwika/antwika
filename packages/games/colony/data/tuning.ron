@@ -191,8 +191,10 @@
     // need (D-428).
     "convalesce_want": 600,
     // Blood on the floor weighs a dwarf's care a `blood_care`th of a
-    // thousand to scrub up (D-433).
-    "blood_care": 400,
+    // thousand to scrub up (D-433), a chore below work (D-443); and only
+    // a pool, that lies longer than `scrub_left`, a drop's while: a drop
+    // dries of itself (D-443).
+    "blood_care": 200, "scrub_left": 1200,
     // How often each dwarf thinks again: every tick, and in a crowd of
     // over 500, every tick for each 500 (D-131, D-135).
     "think_every": 1, "think_crowd": 500,
