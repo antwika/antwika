@@ -1,0 +1,4 @@
+// A seed sown (D-454): set in the ground by a dwarf, it gives its energy
+// and its water back to the earth, a little a tick, and once it holds
+// none it takes root, a sapling of what its kind plants.
+(name: "Sown", version: 1, fields: [])

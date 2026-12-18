@@ -13,7 +13,8 @@
 //! thing draws from the earth until it is full, unless it has been
 //! picked: held things do not grow; and a picked thing of a kind that
 //! Rots gives a point back to the earth when due, and is gone when it
-//! has none left (D-113). Only
+//! has none left (D-113); a seed sown gives its energy back to the
+//! earth, `sow_rot` a tick (D-454). Only
 //! this system writes Energy, and every move takes from one thing what
 //! it gives another, so the world's total stays what it was, as the
 //! engine checks.
@@ -54,6 +55,7 @@ antwika_abi::reads! {
         stack: crate::Stack,
         rots: crate::Rots,
         water: crate::Water,
+        sown: crate::Sown,
     }
 }
 
@@ -74,6 +76,8 @@ impl CpuKernel for Flow {
             setting("flow", 2),
         );
         let (fatten, thin) = (setting("fatten", 2), setting("thin", 4));
+        // What a sown seed gives back to the earth a tick (D-454).
+        let sow_rot = setting("sow_rot", 0);
         // A body burns its upkeep and its work `burn_slow` times as seldom
         // as they say (D-401).
         let burn_slow = u64::from(setting("burn_slow", 1).max(1));
@@ -219,9 +223,15 @@ impl CpuKernel for Flow {
         }
         for (&slot, words) in grows.slots.iter().zip(grows.values.chunks(Grow::WORDS)) {
             let picked = links.of(slot).is_some_and(|link| link.how == HELD);
-            if !picked {
+            // A seed sown grows no more, giving back what it holds (D-454).
+            if !picked && reading.sown.get(slot).is_none() {
                 things.pour(earth, slot, Grow::read(words).rate, true);
             }
+        }
+        // A seed sown gives its energy back to the earth, `sow_rot` a tick,
+        // till it takes root (D-454).
+        for &slot in reading.sown.slots {
+            things.pour(slot, earth, sow_rot, false);
         }
         // Picked food of a kind that rots goes back to the earth (D-113).
         let kinds = Kinds::new(reading.kind);

@@ -171,6 +171,8 @@ fn mind<'a>(
         // seen, and the logs kept ahead (D-92, D-139, D-153).
         let (deal_heard, called) = (tuned_u32("deal_heard")?, tuned_u32("called")?);
         let (spent_sight, logs_ahead) = (tuned_u32("spent_sight")?, tuned_u32("logs_ahead")?);
+        // Below what share of its fuel a lamp is low (D-428).
+        let lamp_low_parts = tuned_u32("lamp_low_parts")?;
         // A level's climb in tiles of walk (D-146), the blocks a stair
         // takes (D-116), and the room kept for a pick or food (D-108).
         let (level_climb, stair_blocks) = (tuned_i32("climb")?, tuned_u32("stair_blocks")?);
@@ -551,8 +553,11 @@ fn mind<'a>(
                     .iter()
                     .copied()
                     .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+                    // Nor a barrel of lamp oil, the colony's (D-454).
                     .filter(|&item| {
-                        reading.coffer.get(item).is_none() && !catalogue.is(item, PURSE)
+                        reading.coffer.get(item).is_none()
+                            && !catalogue.is(item, PURSE)
+                            && reading.oil.get(item).is_none()
                     })
                     .filter(|&item| {
                         catalogue
@@ -866,6 +871,8 @@ fn mind<'a>(
                             .iter()
                             .copied()
                             .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+                            // Nor a seed sown, taking root (D-454).
+                            .filter(|&item| reading.sown.get(item).is_none())
                             .filter_map(|item| {
                                 let tile = Tile::read(tiles.get(item)?);
                                 Some((item, (tile.x, tile.y, tile.z), catalogue.kind(item)?))
@@ -1263,7 +1270,8 @@ fn mind<'a>(
         // holds, if it is one (D-106).
         let is = |kind: u32, item: Option<u32>| item.is_some_and(|item| catalogue.is(item, kind));
         let coin = |item: Option<u32>| item.and_then(|item| catalogue.count(item, COIN));
-        let food = |item: u32| catalogue.edible(item);
+        // A seed sown is no food (D-454).
+        let food = |item: u32| catalogue.edible(item) && reading.sown.get(item).is_none();
         // Where every dwarf is headed, so two do not pick the same tile.
         let claimed: Vec<(u32, Spot)> = destinations
             .slots
@@ -1523,14 +1531,33 @@ fn mind<'a>(
                 (taken, first_taking)
             })
         };
+        // What a jar of a kind holds of oil, made full to pour out (D-454).
+        let jar_of = |kind: u32| {
+            catalogue
+                .entity(kind)
+                .and_then(|entity| reading.oils.get(entity))
+                .map(Oils::read)
+                .filter(|oils| oils.full)
+                .map(|oils| oils.most)
+        };
+        // What is pressed into lamp oil, food or not (D-454): lampnuts
+        // lay where they grew, food no hauler carries.
+        let pressed: BTreeSet<u32> = recipes
+            .iter()
+            .filter(|recipe| jar_of(recipe.makes).is_some())
+            .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
+            .collect();
         // Coins struck from ore, too, to the coffer (D-164).
         // And bandages and splints, to a hospital bed's stock (D-428):
         // no recipe takes them, and they lay where they were made.
         let material = |kind: u32| {
-            (taken().0.contains(&kind) && catalogue.food(kind).is_none())
+            (taken().0.contains(&kind)
+                && (catalogue.food(kind).is_none() || pressed.contains(&kind)))
                 || (kind == COIN && coffer.is_some())
                 || kind == colony_core::content::kinds::BANDAGE
                 || kind == colony_core::content::kinds::SPLINT
+                // A jar of lamp oil, for a barrel (D-454).
+                || jar_of(kind).is_some()
         };
         // Torches burnt half down with room for fuel (D-428): a log or a
         // lump of charcoal is carried to the first.
@@ -1543,6 +1570,69 @@ fn mind<'a>(
                 (light.fuel.saturating_mul(2) < light.most && fed < room)
                     .then_some((torch, (tile.x, tile.y, tile.z)))
             });
+        // Lamp oil (D-454): the barrels lying loose, each with the oil it
+        // holds, where, and whether it has a place for a jar or a can.
+        let oil_of = |slot: u32| reading.oil.get(slot).map(Oil::read);
+        let barrels: Vec<(u32, Oil, Spot, bool)> = reading
+            .oil
+            .slots
+            .iter()
+            .copied()
+            .filter_map(|barrel| {
+                let room = containers.get(barrel).map(Container::read)?.capacity;
+                links.of(barrel).filter(|link| link.how == LOOSE)?;
+                let tile = Tile::read(tiles.get(barrel)?);
+                let free = count(&links.inside(barrel)) < room;
+                Some((barrel, oil_of(barrel)?, (tile.x, tile.y, tile.z), free))
+            })
+            .collect();
+        // A barrel with a place for a jar and room for its oil, the first.
+        let barrel_for = |oil: u32| {
+            barrels
+                .iter()
+                .find(|&&(_, held, _, free)| free && held.most.saturating_sub(held.amount) >= oil)
+                .map(|&(barrel, _, at, _)| (barrel, at))
+        };
+        // Where an oil can goes (D-454): with oil in it, to a torch that
+        // wants fuel; empty, to a barrel with oil to fill it at, another
+        // than the one it is in. In a barrel, it is filled there first,
+        // as full as the barrel lets it be.
+        let can_to = |can: u32| -> Option<(u32, Spot)> {
+            let oil = oil_of(can)?;
+            let within = links
+                .of(can)
+                .filter(|link| link.how == INSIDE)
+                .map(|link| link.to.slot);
+            if jar_of(catalogue.kind(can)?).is_some() || containers.get(can).is_some() {
+                return None;
+            }
+            if oil.amount > 0 {
+                torch_wants.filter(|&(torch, _)| Some(torch) != within)
+            } else {
+                barrels
+                    .iter()
+                    .find(|&&(barrel, held, _, free)| {
+                        free && held.amount > 0 && Some(barrel) != within
+                    })
+                    .map(|&(barrel, _, at, _)| (barrel, at))
+            }
+        };
+        // The cans to carry, loose, or in a barrel or a torch, each where
+        // it is (D-454).
+        let cans_to_carry: Vec<(u32, Spot, u32)> = reading
+            .oil
+            .slots
+            .iter()
+            .copied()
+            .filter(|&can| reading.owner.get(can).is_none() && can_to(can).is_some())
+            .filter_map(|can| {
+                let lies = links.root(can).0;
+                let carried = links.of(lies).is_none_or(|link| link.how != LOOSE);
+                let tile = Tile::read(tiles.get(lies)?);
+                (!carried || lies == can).then_some(())?;
+                Some((can, (tile.x, tile.y, tile.z), catalogue.kind(can)?))
+            })
+            .collect();
         // A hospital bed with room in its stock for `kind` (D-428): none of
         // it there, or a stack of it with room.
         let hospital_wants = |kind: u32| -> Option<(u32, Spot)> {
@@ -1574,6 +1664,8 @@ fn mind<'a>(
                 .1
                 .get(&kind)
                 .and_then(|at| workshops.get(at).copied())
+                // A jar of lamp oil, else, to a barrel (D-454).
+                .or_else(|| jar_of(kind).and_then(barrel_for))
         };
         // One stack a tile of it, or one thing of a kind that does not
         // stack (D-426). What grows there is no matter.
@@ -1622,6 +1714,9 @@ fn mind<'a>(
                         store_for(kind).is_some_and(|(store, _)| room_for_input(store, kind))
                             || pile_for(kind).is_some()
                     })
+                    // Oil cans to carry, wherever they are (D-454).
+                    .filter(|&(item, ..)| cans_to_carry.iter().all(|&(can, ..)| can != item))
+                    .chain(cans_to_carry.iter().copied())
                     .collect()
             })
         };
@@ -1766,6 +1861,8 @@ fn mind<'a>(
                 reading.plan,
                 reading.tree,
                 containers,
+                // The oil in the barrels (D-454).
+                reading.oil,
             ] {
                 column.slots.hash(&mut hash);
                 column.values.hash(&mut hash);
@@ -1988,8 +2085,29 @@ fn mind<'a>(
                             || is_decor(recipe.makes)
                             || all_shops.iter().any(|&(number, ..)| number == recipe.at)
                     };
+                    // A barrel or a can of lamp oil, every one there is,
+                    // wherever it is (D-454): they leave the workshop for
+                    // the stockpile and the torches.
+                    let vessels_of = |kind: u32| {
+                        reading
+                            .oil
+                            .slots
+                            .iter()
+                            .filter(|&&vessel| catalogue.is(vessel, kind))
+                            .count()
+                    };
+                    let oil_vessel = jar_of(recipe.makes).is_none()
+                        && catalogue
+                            .entity(recipe.makes)
+                            .is_some_and(|entity| reading.oils.get(entity).is_some());
+                    // A jar of lamp oil, only while a barrel has room for
+                    // it, or asked for aloud (D-454).
+                    let room_for_oil = aloud(recipe.makes)
+                        || jar_of(recipe.makes).is_none_or(|oil| barrel_for(oil).is_some());
                     let stored = if recipe.makes == COIN {
                         in_coffer
+                    } else if oil_vessel {
+                        u32::try_from(vessels_of(recipe.makes)).unwrap_or(u32::MAX)
                     } else if is_decor(recipe.makes) {
                         // Of chests, only the colony's, still to be bought:
                         // before, once as many were owned as the most
@@ -2018,7 +2136,8 @@ fn mind<'a>(
                             .fold(0, u32::saturating_add)
                     };
                     // A pick only for one who wants one aloud (D-142).
-                    (catalogue.pick(recipe.makes).is_none()
+                    room_for_oil
+                        && (catalogue.pick(recipe.makes).is_none()
                         || aloud(recipe.makes))
                         // What one asked for aloud, kept for them, decor
                         // too: before, an instrument was made only for its
@@ -2861,9 +2980,50 @@ fn mind<'a>(
             .filter(|dwarf| dwarf.task == HEAL || dwarf.task == DIAGNOSE)
             .map(|dwarf| dwarf.aid.slot)
             .collect();
+        // Sowing (D-454): the tree a seed's kind plants; while a barrel
+        // has room for lamp oil and the colony has fewer trees of what is
+        // pressed for it, sown or grown, than a `grove_share`th of its
+        // dwarves, the seeds of them lying loose on the surface, nobody's
+        // and not yet sown, each where it lies.
+        let plants_of = |kind: u32| {
+            catalogue
+                .entity(kind)
+                .and_then(|entity| reading.plants.get(entity))
+                .map(|words| Plants::read(words).tree)
+        };
+        let groves = entries(reading.tree)
+            .filter(|(_, words)| {
+                recipes.iter().any(|recipe| {
+                    jar_of(recipe.makes).is_some()
+                        && makings(recipe)
+                            .iter()
+                            .any(|&(seed, _)| plants_of(seed) == Some(Tree::read(words).kind))
+                })
+            })
+            .count()
+            .saturating_add(reading.sown.slots.len());
+        let grove_share = usize::try_from(tuned_u32("grove_share")?.max(1)).unwrap_or(1);
+        let sowing_wanted = jar_of(content::kinds::LAMP_OIL)
+            .and_then(barrel_for)
+            .is_some()
+            && groves < dwarves.slots.len().div_ceil(grove_share);
+        let seeds: Vec<(u32, (i32, i32))> = view
+            .loose
+            .iter()
+            .filter(|_| sowing_wanted)
+            .filter(|&&(seed, (_, _, z), kind)| {
+                z == 0
+                    && pressed.contains(&kind)
+                    && plants_of(kind).is_some()
+                    && reading.sown.get(seed).is_none()
+                    && reading.owner.get(seed).is_none()
+            })
+            .map(|&(seed, (x, y, _), _)| (seed, (x, y)))
+            .collect();
         // What each dwarf asks of its body: to drink from, to lie down.
         let mut drinking: Vec<(u32, Entity)> = Vec::new();
         let mut pouring: Vec<(u32, Pour)> = Vec::new();
+        let mut sowing: BTreeSet<u32> = BTreeSet::new();
         let mut waries_now: BTreeMap<u32, Wary> = BTreeMap::new();
         let mut lying_down: Vec<u32> = Vec::new();
         let mut thoughts: Vec<(u32, Thought)> = Vec::new();
@@ -4670,13 +4830,17 @@ fn mind<'a>(
                                 place_sensors::JUICE => juice(thing),
                                 place_sensors::FREE => so(open_to_me(at)),
                                 place_sensors::LIKING => liked(thing),
-                                // A torch's fuel (D-428).
-                                place_sensors::FUEL => many(
-                                    reading
-                                        .light
-                                        .get(thing)
-                                        .map_or(0, |words| Light::read(words).fuel),
-                                ),
+                                // A torch's fuel (D-428), or a barrel's oil
+                                // (D-454).
+                                place_sensors::FUEL => many(reading.oil.get(thing).map_or_else(
+                                    || {
+                                        reading
+                                            .light
+                                            .get(thing)
+                                            .map_or(0, |words| Light::read(words).fuel)
+                                    },
+                                    |words| Oil::read(words).amount,
+                                )),
                                 _ => so(trades::holds(role, gathered.suits)),
                             };
                             (sensor, value)
@@ -5354,6 +5518,14 @@ fn mind<'a>(
                 && !puddles.is_empty()
                 && at_hand(content::kinds::MOP))
             .then_some(content::kinds::MOP);
+            // Its lamp low and no barrel with oil to refill it at, lamp oil
+            // (D-454): asked for aloud, though nothing presses it yet, the
+            // colony builds what does.
+            let lamp = reading.light.get(slot).map(Light::read);
+            let oil_wanted = (lamp.is_some_and(|lamp| {
+                lamp.most > 0 && lamp.fuel.saturating_mul(lamp_low_parts) < lamp.most
+            }) && !barrels.iter().any(|&(_, held, ..)| held.amount > 0))
+            .then_some(content::kinds::LAMP_OIL);
             // Worn down, with nothing to pass the time with, a pastime
             // before a better tool (D-345), but for a miner with no pick:
             // asked for after the tools, it was never asked for by one with
@@ -5363,8 +5535,10 @@ fn mind<'a>(
             } else {
                 (pastime_wanted, better)
             };
-            let want = first
+            // Light before all else, a need (D-454).
+            let want = oil_wanted
                 .into_iter()
+                .chain(first)
                 .chain(later)
                 .chain(mend_lacks)
                 .chain(finery_wanted)
@@ -5757,6 +5931,19 @@ fn mind<'a>(
                         Some(site)
                     }),
             );
+            // Seeds to sow on the surface (D-454), the woodcutter's work
+            // sooner, one nobody else is headed for.
+            let sows = weighed.open && worker.is_some();
+            weighed.extend(seeds.iter().filter(|_| sows).map(|&(seed, at)| {
+                let senses = [
+                    (
+                        place_sensors::SUITS,
+                        so(trades::holds(role, roles::WOODCUTTER)),
+                    ),
+                    (place_sensors::FREE, so(open_to_me(at))),
+                ];
+                place(places::SEEDS, at, true, seed, &senses)
+            }));
             // Loads to haul, another does not hold: one it held first, or
             // of two that took it at once, the first of them (D-128); the
             // nearest three on its level, and the nearest three on other
@@ -6181,6 +6368,7 @@ fn mind<'a>(
                     || chosen.task == DIAGNOSE
                     || chosen.task == REFILL
                     || chosen.task == SCRUB
+                    || chosen.task == SOW
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
@@ -6240,6 +6428,9 @@ fn mind<'a>(
                     let to_site = to_site.or_else(|| part_drop(kind));
                     let (into, (x, y, z)) = if let Some(drop) = to_site {
                         (Entity::NONE, drop)
+                    } else if let Some((store, at)) = can_to(chosen.aid) {
+                        // An oil can, to a torch or a barrel (D-454).
+                        (thing(store), at)
                     } else {
                         // Not back into the store it comes out of, nor into
                         // one without room for it (D-413).
@@ -6518,6 +6709,15 @@ fn mind<'a>(
                         z,
                         ..Destination::to(x, y)
                     };
+                } else if let Some(&(_, (x, y, z), _)) = cans_to_carry
+                    .iter()
+                    .find(|&&(can, ..)| can == item && errand.step == FETCH)
+                {
+                    // An oil can out of a barrel or a torch (D-454).
+                    target = Destination {
+                        z,
+                        ..Destination::to(x, y)
+                    };
                 } else {
                     stop(&mut dwarf, &mut target, MINE);
                     errand = Errand::default();
@@ -6528,6 +6728,18 @@ fn mind<'a>(
             // nearest pool with water, the fewest levels away, to fill;
             // then down to the supply, and set down there, done. The
             // supply withdrawn, or the thing gone, the errand is done.
+            // Sowing (D-454): at the seed, it sows it where it lies, done;
+            // the seed gone, sown or taken, it is done too.
+            if dwarf.task == SOW {
+                let seed = dwarf.aid.slot;
+                let lying = seeds.iter().any(|&(it, _)| it == seed);
+                if lying && dwarf.working {
+                    out.sowing = Some(seed);
+                }
+                if !lying || dwarf.working {
+                    stop(&mut dwarf, &mut target, MINE);
+                }
+            }
             if dwarf.task == STOCK {
                 let item = errand.item.slot;
                 let to = supplies
@@ -7607,6 +7819,7 @@ fn mind<'a>(
             sellers.extend(out.sellers);
             drinking.extend(out.drinking);
             pouring.extend(out.pouring);
+            sowing.extend(out.sowing);
             waries_now.extend(out.wary.map(|wary| (slot, wary)));
             lying_down.extend(out.lying);
             thoughts.extend(out.thought.map(|thought| (slot, thought)));
@@ -7781,6 +7994,27 @@ fn mind<'a>(
                 },
             ));
         });
+        // Seeds sown (D-454); and one taken up from where it lay, or
+        // carried below, sown no more: it would never take root.
+        given.extend(sowing.into_iter().map(|seed| PluginCommand::Insert {
+            entity: thing(seed),
+            write: TasksWrites::sown,
+            value: Vec::new(),
+        }));
+        given.extend(
+            reading
+                .sown
+                .slots
+                .iter()
+                .filter(|&&seed| {
+                    !links.of(seed).is_some_and(|link| link.how == LOOSE)
+                        || tiles.get(seed).is_none_or(|words| Tile::read(words).z != 0)
+                })
+                .map(|&seed| PluginCommand::Remove {
+                    entity: thing(seed),
+                    write: TasksWrites::sown,
+                }),
+        );
         waries.into_iter().for_each(|waries| {
             let had: BTreeSet<u32> = waries.entries().map(|(slot, _)| slot).collect();
             for (slot, value) in waries.entries() {
@@ -7845,6 +8079,8 @@ pub struct Outcome {
     /// wary it steps (D-220).
     pub pouring: Vec<(u32, Pour)>,
     pub wary: Option<Wary>,
+    /// The seed it sows where it lies (D-454).
+    pub sowing: Option<u32>,
 }
 
 /// Spreads what is worth working (D-115, D-137): each kind `kinds` names
@@ -7913,7 +8149,8 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 61] = [
+const MIND_SETTINGS: [&str; 62] = [
+    "grove_share",
     "width",
     "height",
     "inertia",

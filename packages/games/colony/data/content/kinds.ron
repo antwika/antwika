@@ -120,7 +120,8 @@
         (name: "dusk-barley", weight: 100, edible: (energy: 300, grow: 2), sprouts: 8, look: ("grain", (200, 180, 110), (150, 130, 70))),
         (name: "sweetcap", weight: 150, edible: (energy: 500, grow: 4), rots: 10, cheer: 80, sprouts: 5, look: ("cap", (230, 150, 170), (250, 220, 230))),
         (name: "inkcap", weight: 120, edible: (energy: 300, grow: 3), rots: 6, sprouts: 5, look: ("cap", (50, 45, 55), (200, 200, 205))),
-        (name: "lampnut", weight: 80, edible: (energy: 400, grow: 3), sprouts: 4, look: ("root", (150, 110, 60), (230, 210, 120))),
+        // A lampnut, sown, grows into a lampnut bush (D-454).
+        (name: "lampnut", weight: 80, edible: (energy: 400, grow: 3), sprouts: 4, plants: "lampnut-bush", look: ("root", (150, 110, 60), (230, 210, 120))),
         (name: "bitterleaf", weight: 30, edible: (energy: 100, grow: 1), rots: 20, sprouts: 5, look: ("leaf", (70, 120, 60), (40, 80, 40))),
         (name: "emberroot", weight: 60, edible: (energy: 200, grow: 2), sprouts: 4, look: ("root", (200, 70, 40), (240, 140, 60))),
         // Crops that are not food: wood, fibre, hide, light and dye.
@@ -293,7 +294,13 @@
         (name: "carved-panel", weight: 3000, decor: 3, worth: 4, look: ("frame", (200, 190, 160), (120, 100, 70))),
         (name: "stalk-totem", weight: 8000, decor: 3, worth: 3, look: ("pillar", (200, 190, 160), (200, 70, 50))),
         (name: "cradle", weight: 5000, decor: 2, worth: 3, look: ("bed", (200, 190, 160), (230, 210, 220))),
-        (name: "barrel", hands: 2, weight: 5000, worth: 2, look: ("barrel", (170, 130, 80), (120, 120, 125))),
+        // A barrel of lamp oil, kept on a stockpile (D-454): a jar of oil
+        // carried into it is poured in, a can carried into it filled, and
+        // a dwarf refills its lamp at it.
+        (name: "barrel", hands: 2, weight: 5000, worth: 2, holds: (2, false), oils: (45000, false), offers: "oil", look: ("barrel", (170, 130, 80), (120, 120, 125))),
+        // A can a dwarf carries lamp oil in to a torch (D-454): filled at
+        // a barrel, poured out into the torch.
+        (name: "oil-can", weight: 600, worth: 1, oils: (9000, false), label: "oil can", look: ("jug", (120, 120, 125), (230, 200, 90))),
         // A jar hollowed from stone, that holds water for a supply below as
         // a cask does (D-235).
         (name: "stone-jar", weight: 5000, offers: "pools", soaks: (6000, 0, false), label: "stone jar", look: ("jug", (170, 165, 150), (90, 140, 200))),
@@ -439,6 +446,9 @@
         (name: "cap-sugar", weight: 200, edible: (energy: 400, grow: 3), cheer: 30, look: ("powder", (250, 240, 245), (230, 200, 215))),
         (name: "spice", weight: 50, edible: (energy: 100, grow: 1), look: ("powder", (200, 80, 40), (150, 50, 25))),
         (name: "nut-oil", weight: 300, edible: (energy: 500, grow: 3), look: ("jar", (230, 200, 90), (150, 110, 80))),
+        // A jar of lamp oil pressed from lampnuts, no food, poured into a
+        // barrel for the lamps and the torches (D-454).
+        (name: "lamp-oil", weight: 300, oils: (4500, true), label: "lamp oil", look: ("jar", (240, 220, 120), (120, 90, 60))),
         (name: "syrup", weight: 300, edible: (energy: 600, grow: 4), cheer: 50, look: ("jar", (190, 110, 50), (150, 110, 80))),
         (name: "dough", weight: 500, edible: (energy: 700, grow: 4), look: ("loaf", (235, 225, 195), (210, 200, 170))),
         (name: "malt", weight: 300, edible: (energy: 900, grow: 5), look: ("grain", (170, 120, 60), (130, 90, 40))),
@@ -646,6 +656,9 @@
         // `bears`, if any.
         (name: "tree", weight: 500000, timber: ("log", 3, 300), tile: "tree"),
         (name: "plum-tree", weight: 500000, timber: ("log", 3, 300), bears: "plum", tile: "tree"),
+        // A lampnut bush, grown from a lampnut sown, bearing lampnuts for
+        // lamp oil (D-454).
+        (name: "lampnut-bush", weight: 100000, timber: ("log", 1, 120), bears: "lampnut", tile: "tree"),
 
         // ---- Leftovers (D-163): what is left of the stuff a thing was
         // shaped of, once it is taken apart, to be smelted, melted, ground

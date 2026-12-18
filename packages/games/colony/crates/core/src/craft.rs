@@ -451,6 +451,7 @@ antwika_abi::reads! {
         holds: crate::Holds,
         coffer: crate::Coffer,
         soaks: crate::Soaks,
+        oils: crate::Oils,
         drink: crate::Drink,
         pour: crate::Pour,
         door: crate::Door,
@@ -500,5 +501,6 @@ antwika_abi::writes! {
         sole: crate::Sole,
         drink: crate::Drink,
         pour: crate::Pour,
+        oil: crate::Oil,
     }
 }

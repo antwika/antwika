@@ -1,0 +1,6 @@
+// The lamp oil a vessel holds (D-454): a barrel on a stockpile, a can a
+// dwarf carries it in, a jar the miller fills; `amount` of it, `most`
+// when full, each a tick of a light's burning. A jar is poured into a
+// barrel; a can is filled at a barrel and poured into a torch; a dwarf
+// refills its lamp at a barrel.
+(name: "Oil", version: 1, fields: [(name: "amount", kind: U32), (name: "most", kind: U32)])

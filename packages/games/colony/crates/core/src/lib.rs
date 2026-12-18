@@ -202,17 +202,18 @@ pub use common_components::{
     Air, Attached, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy, Exertion,
     Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Hide, Kind, Lame,
     Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Recall, Rest, Rots, Seep, Shove,
-    Size, Sole, Solid, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Vital, Vivid, Walker,
-    Wall, Wary, Water,
+    Size, Sole, Solid, Sown, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Vital, Vivid,
+    Walker, Wall, Wary, Water,
 };
 pub use components::{
     Account, Anatomy, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling, Chatter,
     Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible,
     Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
-    Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Op,
-    Opens, Owner, Pastime, Physique, Piece, Plan, Polity, Pool, Recipe, Regard, Renown, Role, Room,
-    Rule, Sense, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper, Thought, Timber, Toil,
-    Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Oil,
+    Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard,
+    Renown, Role, Room, Rule, Sense, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper,
+    Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound,
+    Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -248,6 +249,8 @@ pub const KEEP_WELL: u32 = words::tasks::KEEP;
 pub const HEAL: u32 = words::tasks::HEAL;
 /// Blood scrubbed up (D-433).
 pub const SCRUB: u32 = words::tasks::SCRUB;
+/// A seed sown (D-454).
+pub const SOW: u32 = words::tasks::SOW;
 /// A wound looked at (D-428).
 pub const DIAGNOSE: u32 = words::tasks::DIAGNOSE;
 /// A lamp refilled at a torch (D-428).
@@ -460,7 +463,7 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 89] = [
+pub static SCHEMAS: [SchemaEntry; 92] = [
     Footfall::SCHEMA,
     Doing::SCHEMA,
     Soaks::SCHEMA,
@@ -550,4 +553,7 @@ pub static SCHEMAS: [SchemaEntry; 89] = [
     Energy::SCHEMA,
     Exertion::SCHEMA,
     Grow::SCHEMA,
+    Oil::SCHEMA,
+    Oils::SCHEMA,
+    Plants::SCHEMA,
 ];

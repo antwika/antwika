@@ -10532,6 +10532,76 @@ simulated.
   those follow the changes of a tick, not be worked out again, is the
   next step.
 
+### D-454 Lamp oil in barrels, carried to the torches in cans
+
+- **Date:** 2026-12-18
+- **Decision:** The owner's: lamp fuel is made and carried, as water
+  is. Lamp oil is a liquid (`Oil`: an amount and the most, each a tick
+  of burning) in vessels whose kind says what they hold (`Oils`, and
+  whether made full):
+  - **Pressed:** the miller presses three lampnuts into a jar of lamp
+    oil (4,500), worth pressing while a barrel has room for it. Lamp oil
+    is no food, as nut oil is, which the miller still presses for lit
+    lamps: the lampnuts' energy is left in mash (D-145), and the water
+    they held stays in the jar.
+  - **Kept:** a barrel (45,000, a place for two things) lies on a
+    stockpile, the colony's, never bought for a chest. A jar carried into
+    it is poured in and gone once empty, its water spilt by the barrel,
+    as the water is kept (D-79): the first runs, which poured out nut
+    oil, lost a jar's water and energy and stopped. The carpenter makes barrels of
+    planks, or banded with iron, two in the colony.
+  - **Carried:** an oil can (9,000), of planks at the carpenter's, two
+    in the colony; one of copper sheet at the anvil took the bars the
+    smith would mint. Empty, a hauler carries
+    it into a barrel with oil, where it is filled; full, out of the
+    barrel to a torch burnt half down, where it is poured in; empty
+    again, back to a barrel.
+  - **Lamps:** a dwarf whose lamp is low refills it at a barrel of oil
+    (`refill its lamp`, places `oil`, the barrel's oil its `fuel`), or at
+    a lit torch as before, the nearer: weighed at half at a torch, a dark
+    lamp lost to mining where no barrel held oil.
+  - **Asked for:** a dwarf whose lamp is low, with no barrel holding oil,
+    asks aloud for lamp oil first of all it wants, though nothing presses
+    it yet, and the architect builds what does; the apothecary presses it
+    too, where a millstone's granite is not to be had. Lampnuts to press
+    are carried to it, food though they are.
+  - **Groves:** the owner's, wild lampnuts being too few and eaten. A
+    lampnut lying on the surface is sown where it lies (`sow`, places
+    `seeds`, a woodcutter's work sooner) while a barrel has room for lamp
+    oil and the colony has fewer lampnut bushes, sown or grown, than a
+    `grove_share`th (10) of its dwarves. A seed sown (`Sown`) gives its
+    energy and water back to the earth, `sow_rot` a tick, in `energy`
+    and `water`, as both are kept (D-79); empty, it takes root a few
+    tiles off where a sapling could be sown, a sapling of the tree its
+    kind plants (`Plants`): a lampnut bush, which grows as trees do,
+    bears lampnuts and sows more bushes. A seed sown is nobody's food or
+    load, grows no more from the earth, and taken up from where it lay
+    is sown no more.
+  - **Not kept from the table** (tried, not taken): lampnuts no food
+    while a barrel had room for oil. Seed 1 went hungry, its mean mood
+    to 526 (774 without); the dwarves eat what the bushes bear, and the
+    press gets what is left, more as the groves grow.
+  - Torches still burn a log or a lump of charcoal hauled into them, the
+    owner's choice: both fuels.
+- **Why:** The owner asked for fuel the dwarves produce and keep in
+  barrels, lamps refilled from them, and torches refuelled with a can
+  carried from them. A liquid kept as water is, poured from vessel to
+  vessel, is physical where countable measures would not be, and the
+  hauling of loads into containers carries the jars and the cans, as it
+  carries logs into torches.
+- **Consequence:** Three seeds to the 108,000th tick (base D-453's):
+  mean mood over the run 774, 907 and 884 (857, 789, 798), the lowest on
+  average 8, 402 and 300 (452, −81, 183), none dead (base one). Every
+  colony makes its two barrels and two cans and builds a millstone or an
+  apothecary on its dwarves' asking; lampnut bushes stand by the end (19,
+  2 and 6 on the three seeds), and the press gets what the dwarves do not
+  eat of them: a jar pressed is poured into a barrel and drawn off at
+  once by the many lamps low, so a barrel seldom holds oil for long, and
+  the torches mostly burn logs. Scene tests pour a jar into a barrel,
+  spilling its water, fill a can at it, pour a full can into a torch,
+  refill a lamp at the barrel, and sow a lampnut that takes root a
+  lampnut bush.
+
 ## Open questions
 
 - **The license** (D-33).

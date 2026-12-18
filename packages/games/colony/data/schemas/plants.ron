@@ -1,0 +1,3 @@
+// What a kind of seed grows into, sown (D-454), on the kind's entity in
+// the colony's catalogue: the kind of `tree` its sapling is.
+(name: "Plants", version: 1, fields: [(name: "tree", kind: U32)])

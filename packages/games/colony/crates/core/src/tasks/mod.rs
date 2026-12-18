@@ -122,6 +122,10 @@ macro_rules! mind_reads {
                 grow: crate::Grow,
                 wound: crate::Wound,
                 blood: crate::Blood,
+                oil: crate::Oil,
+                oils: crate::Oils,
+                sown: crate::Sown,
+                plants: crate::Plants,
                 $($extra: $component,)*
             }
         }
@@ -175,6 +179,7 @@ antwika_abi::writes! {
         calling: crate::Calling,
         pour: crate::Pour,
         wary: crate::Wary,
+        sown: crate::Sown,
     }
 }
 

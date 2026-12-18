@@ -243,6 +243,11 @@
         // (D-153, D-159).
         (name: "fell a tree", task: "chop", places: "trees", when: "free && has_worker && logs_wanted",
             score: "work + eager + suits * role_bonus - away - climb"),
+        // A lampnut lying on the surface sown where it lies, while the
+        // colony wants lamp oil and has few lampnut bushes: a woodcutter
+        // sooner (D-454).
+        (name: "sow a seed", task: "sow", places: "seeds", when: "free && has_worker",
+            score: "work + eager + suits * role_bonus - away - climb"),
         // Thirst quenched by what holds water besides a pool (D-153): a
         // drink or juice it carries, a fruit or juicy food it knows of, and
         // a drink in a workshop's store; the mouth sips the water as it
@@ -332,7 +337,11 @@
         // Its lamp low on fuel, it refills it at a lit torch with fuel to
         // give, a quarter of a lamp's at least (D-428): at a torch burnt
         // out, a crowd stood waiting for ever.
-        (name: "refill its lamp", task: "refill", places: "torches",
+        // Or at a barrel of lamp oil (D-454), the nearer of the two.
+        (name: "refill its lamp", task: "refill", places: "oil",
+            when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
+            score: "lamp_want - away - climb"),
+        (name: "refill its lamp at a torch", task: "refill", places: "torches",
             when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
             score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",

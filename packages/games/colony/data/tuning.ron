@@ -187,6 +187,9 @@
     // A lamp below a `lamp_low_parts`th of its fuel is low, and refilling
     // it weighs `lamp_want` with a dwarf, as a need does (D-428).
     "lamp_want": 400, "lamp_low_parts": 4,
+    // Lampnuts are sown while the colony has fewer lampnut bushes, sown
+    // or grown, than a `grove_share`th of its dwarves (D-454).
+    "grove_share": 10,
     // A badly wounded dwarf wants a hospital bed `convalesce_want`, as a
     // need (D-428).
     "convalesce_want": 600,
