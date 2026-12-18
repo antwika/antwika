@@ -10314,6 +10314,25 @@ simulated.
   the strip's seven boxes, as wide as the inventory; on a phone it sits
   with the inventory over the sheet (D-441).
 
+### D-443 Only pooled blood is scrubbed, as a chore below work
+
+- **Date:** 2026-12-18
+- **Decision:** A dwarf is offered blood to scrub only where it lies
+  longer than `scrub_left` (1,200 ticks, a drop's while): a pool, not a
+  drop that dries of itself soon. Blood weighs its care a `blood_care`th
+  of a thousand, 200, not 400: a chore below work.
+- **Why:** The owner saw dwarves in large clusters scrubbing blood and
+  getting little done. A tally of 6,000 ticks from the 27,000th found 784
+  looks of "scrubbing up blood (on the way)" and 67 at it: sixteen
+  dwarves set out for nine bloods, most of them fresh drops of a wounded
+  dwarf walking, scrubbed by another or dried before they came, and the
+  scrubbing outweighed a miner's work.
+- **Consequence:** 252 looks on the way, 27 at it, from the same
+  snapshot. The rest of what they did instead was mostly talking, with
+  nothing to do: the weighing architect marks only a few tiles to dig at
+  a time (3 for some 30 dwarves, 29 to 48 tiles mined in 4,500 ticks),
+  the next question.
+
 ## Open questions
 
 - **The license** (D-33).

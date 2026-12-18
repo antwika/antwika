@@ -716,11 +716,19 @@ fn mind<'a>(
             })
             .collect();
         // The blood lying on the floor, each where it lies, to scrub up
-        // (D-433).
+        // (D-433): a pool, lying longer than `scrub_left`, not a drop
+        // that dries of itself soon (D-443).
+        let scrub_left = tuned_u32("scrub_left")?;
         let bloods: Vec<(u32, Spot)> = reading
             .blood
             .slots
             .iter()
+            .filter(|&&slot| {
+                reading
+                    .blood
+                    .get(slot)
+                    .is_some_and(|words| Blood::read(words).left > scrub_left)
+            })
             .filter_map(|&slot| {
                 let tile = Tile::read(tiles.get(slot)?);
                 Some((slot, (tile.x, tile.y, tile.z)))
@@ -7855,7 +7863,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 60] = [
+const MIND_SETTINGS: [&str; 61] = [
     "width",
     "height",
     "inertia",
@@ -7916,6 +7924,7 @@ const MIND_SETTINGS: [&str; 60] = [
     "lamp_want",
     "lamp_low_parts",
     "convalesce_want",
+    "scrub_left",
 ];
 
 impl<'a> Info<'a> {
