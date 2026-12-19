@@ -28,12 +28,21 @@ fn coins(world: &World) -> usize {
 
 #[test]
 fn the_ground_past_the_colonys_edge_is_rock() {
-    // The surface is 40 by 30 (`data/world.ron`), but its chunks are 16
-    // across and run on to 48 by 32. A woodcutter once walked out past
-    // the edge, where no path back was looked for, and died of thirst
-    // there: every tile past the edge, on every level, is rock (D-181).
+    // The surface is as wide and high as the world says, 120 by 90
+    // (`data/world.ron`, D-455), but its chunks are 16 across and run on
+    // to 128 by 96. A woodcutter once walked out past the edge, where no
+    // path back was looked for, and died of thirst there: every tile
+    // past the edge, on every level, is rock (D-181).
     let (world, _) = start("colony", None);
-    let (width, height) = (40, 30);
+    let setting = |key: &str| {
+        let given = world
+            .systems()
+            .iter()
+            .find_map(|system| system.config.get(key));
+        i32::try_from(*given.unwrap()).unwrap()
+    };
+    let (width, height) = (setting("width"), setting("height"));
+    assert_eq!((width, height), (120, 90));
     let mut beyond = 0;
     for (_, chunk) in values(&world, "Chunk") {
         let (cx, cy) = (chunk[0] as i32, chunk[1] as i32);
@@ -55,8 +64,10 @@ fn the_ground_past_the_colonys_edge_is_rock() {
 fn what_systems_keep_between_ticks_never_changes_what_happens() {
     // The same colony, digging and walking, run once as one world, and
     // once as a fresh copy each tick, whose lineage is new, so that
-    // nothing walk kept carries over (D-86): every tick alike.
-    let (world, schedule) = start("colony", None);
+    // nothing walk kept carries over (D-86): every tick alike. On the
+    // camp's ground alone (D-455): a copy anew each tick works out all
+    // 256 levels of the earth each tick, and the whole map's take long.
+    let (world, schedule) = start("colony", Some(&camp()));
     let mut kept = world.clone();
     let mut cold = world;
     // Till the first tile is dug, with the workshops in their bays
@@ -76,8 +87,18 @@ fn what_systems_keep_between_ticks_never_changes_what_happens() {
     assert!(dug_at.is_some(), "the ground changed under the cache");
 }
 
-/// The colony, sown from `seed` instead of its own.
-fn seeded(seed: u64) -> (World, antwika_use_cases::wiring::Schedule) {
+/// The colony's world on its camp's ground alone, 40 by 30 (D-455): what
+/// the tests that play it long play, the whole map's ticks being several
+/// times as long.
+fn camp() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/games/colony/data/scenes/camp.ron");
+    std::fs::read_to_string(path).unwrap()
+}
+
+/// The colony, sown from `seed` instead of its own, on its `whole` map or
+/// on the camp's ground.
+fn seeded(seed: u64, whole: bool) -> (World, antwika_use_cases::wiring::Schedule) {
     let path = "games/colony/compositions/colony.ron";
     let composition = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -86,7 +107,11 @@ fn seeded(seed: u64) -> (World, antwika_use_cases::wiring::Schedule) {
     .unwrap();
     let sown = composition.replacen("seed: 1,", &format!("seed: {seed},"), 1);
     assert!(sown.contains(&format!("seed: {seed},")));
-    let data = data().with(path, sown.as_str());
+    // On its whole map, or on the camp's ground alone (D-455).
+    let mut data = data().with(path, sown.as_str());
+    if !whole {
+        data = data.with("games/colony/data/world.ron", camp().as_str());
+    }
     let instance = compose(path, &data, &mut antwika_cli::host()).unwrap();
     (instance.world, instance.schedule)
 }
@@ -173,8 +198,8 @@ fn overlaps(world: &World) -> Vec<String> {
     found
 }
 
-fn fare(seed: u64, looks: usize) -> (Fared, Vec<i32>) {
-    let (mut world, schedule) = seeded(seed);
+fn fare(seed: u64, looks: usize, whole: bool) -> (Fared, Vec<i32>) {
+    let (mut world, schedule) = seeded(seed, whole);
     let dwarves: Vec<u32> = values(&world, "Mind")
         .iter()
         .map(|(slot, _)| *slot)
@@ -238,18 +263,23 @@ fn the_colony_fares_well_across_seeds() {
     // ten seconds (D-103), the seeds side by side: nobody dies, runs dry
     // or lies spent at two looks running; no coin is lost, though the
     // mint makes more (D-172); and the dwarves trade aloud (D-139); and
-    // no two things ever stand on one tile (D-405).
+    // no two things ever stand on one tile (D-405). The four on the
+    // camp's ground, and the first on the whole map for fifty seconds
+    // (D-455), once the four are done: its ticks are several times as
+    // long, and what systems keep between ticks is kept for four worlds
+    // at once, a fifth beside them putting each other's out every tick.
     let runs: Vec<_> = (1..=4)
-        .map(|seed| std::thread::spawn(move || (seed, fare(seed, 30))))
+        .map(|seed| std::thread::spawn(move || (seed, false, fare(seed, 30, false))))
         .collect();
-    for run in runs {
-        let (seed, (fared, moods)) = run.join().unwrap();
+    let fared: Vec<_> = runs.into_iter().map(|run| run.join().unwrap()).collect();
+    for (seed, whole, (fared, moods)) in fared.into_iter().chain([(1, true, fare(1, 5, true))]) {
         assert!(
             fared.dead == 0 && fared.dry == 0 && fared.left_spent == 0,
             "seed {seed}: {fared:?}"
         );
+        // In fifty seconds nobody has yet cried its wares.
         assert!(
-            fared.coins_kept && fared.bartered > 0,
+            fared.coins_kept && (whole || fared.bartered > 0),
             "seed {seed}: {fared:?}"
         );
         // Nothing ever stands where another thing does (D-405).
@@ -307,7 +337,10 @@ fn composed(edits: &[(&str, &str)]) -> (World, antwika_use_cases::wiring::Schedu
         assert!(composition.contains(from), "{from}");
         composition = composition.replacen(from, to, 1);
     }
-    let data = data().with(path, composition.as_str());
+    // On the camp's ground (D-455).
+    let data = data()
+        .with(path, composition.as_str())
+        .with("games/colony/data/world.ron", camp().as_str());
     let instance = compose(path, &data, &mut antwika_cli::host()).unwrap();
     (instance.world, instance.schedule)
 }

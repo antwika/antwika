@@ -12,10 +12,13 @@
 // follows what it lives on. The tick its debt went `over` the limit the
 // colony voted, 0 while it is not, and the `sentence` a judge passed for
 // debt it did not pay off: 0 none, 1 to work it off (D-330), 2 the cell,
-// chained in it `until` that tick (D-331).
-(name: "Account", version: 6, fields: [
+// chained in it `until` that tick (D-331). Its `arrears`, the paydays
+// running at which the colony still owed it pay of a payday before
+// (D-458): none once it is paid; a dwarf in arrears grows bitter.
+(name: "Account", version: 7, fields: [
     (name: "balance", kind: I32), (name: "worked", kind: U32), (name: "earned", kind: U32),
     (name: "wages", kind: U32), (name: "takings", kind: U32),
     (name: "lets", kind: U32), (name: "rents", kind: U32),
     (name: "over", kind: U32), (name: "sentence", kind: U32), (name: "until", kind: U32),
+    (name: "arrears", kind: U32),
 ])

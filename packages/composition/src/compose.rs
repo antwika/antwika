@@ -126,6 +126,7 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
         .collect::<Result<_, _>>()?;
     let world_template: Template = parse(data, &resolve(path, &composition.world))?;
     let root = world_template.name.clone();
+    let of_world = world_template.settings.clone();
     let mut inputs: BTreeMap<String, u32> = BTreeMap::new();
     for map in &composition.input_maps {
         let keys: BTreeMap<String, u32> = parse(data, &resolve(path, map))?;
@@ -138,7 +139,7 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
         &templates,
         &root,
         composition.seed,
-        with_settings(data, path, &composition)?,
+        with_settings(data, path, &composition, &of_world)?,
     )
     .map_err(ComposeError::Build)?;
     let manifest = Manifest {
@@ -155,17 +156,20 @@ pub fn compose_world(path: &str, data: &dyn DataSource) -> Result<(World, Manife
 }
 
 /// The composition's systems, each given the settings of its `settings`
-/// files, in order, under its own `config`.
+/// files, in order, then those `of_world`, the world's own (D-455), under
+/// its own `config`.
 fn with_settings(
     data: &dyn DataSource,
     path: &str,
     composition: &Composition,
+    of_world: &BTreeMap<String, i64>,
 ) -> Result<Vec<SystemConfig>, ComposeError> {
     let mut shared: BTreeMap<String, i64> = BTreeMap::new();
     for file in &composition.settings {
         let settings: BTreeMap<String, i64> = parse(data, &resolve(path, file))?;
         shared.extend(settings);
     }
+    shared.extend(of_world.clone());
     Ok(composition
         .systems
         .iter()

@@ -108,7 +108,7 @@ unsafe extern "C" fn load(instance: *mut c_void, snapshot: FfiSlice<u8>, error: 
 
 unsafe extern "C" fn delta(instance: *mut c_void, out: ByteSink) {
     // SAFETY: the caller passes a live instance and a sink valid for the call.
-    unsafe { out.send(&engine(instance).delta().encode()) };
+    unsafe { out.send(engine(instance).delta()) };
 }
 
 unsafe extern "C" fn push_input(instance: *mut c_void, tick: u64, kind: u32, words: FfiSlice<u32>) {

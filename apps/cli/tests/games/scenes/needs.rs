@@ -744,14 +744,14 @@ fn a_broken_foot_is_lame_till_it_heals() {
 }
 
 #[test]
-fn a_torch_burnt_low_is_fed_a_log_and_a_low_lamp_is_refilled_at_a_torch() {
+fn a_torch_burnt_low_is_fed_a_log_and_no_lamp_is_refilled_at_a_torch() {
     // D-428: a torch on the hall's floor, a log lying by: burnt down to a
     // hundred ticks' fuel, a hauler carries the log into it and it burns
-    // on; full, a dwarf whose lamp is low refills it there.
+    // on. Full, a dwarf whose lamp is low takes nothing from it (D-457):
+    // a lamp is refilled at a barrel of oil.
     let torch = |fuel: u32| {
         format!(
-            r#"(id: "torch", at: (18, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(5), "fuel": Int({fuel}), "most": Int(9000)}}, "Container": {{"capacity": Int(2)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
-            offer("torches")
+            r#"(id: "torch", at: (18, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(5), "fuel": Int({fuel}), "most": Int(9000)}}, "Container": {{"capacity": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
         )
     };
     let log = format!(
@@ -781,10 +781,32 @@ fn a_torch_burnt_low_is_fed_a_log_and_a_low_lamp_is_refilled_at_a_torch() {
         .work_add(&torch(9000))
         .with("dwarf-1", "Light", "fuel", "Int(100)");
     let dwarf = lamp.slot("dwarf-1");
-    let (_, refilled) = lamp.play_until(1500, |world| {
-        value(world, "Light", dwarf).is_some_and(|light| light[1] > 5000)
-    });
-    assert!(refilled, "the lamp refilled at the torch");
+    let torch = lamp.slot("torch");
+    let fuel = |world: &World, slot| value(world, "Light", slot).map(|light| light[1]);
+    let (world, refilled) = lamp.play_until(1500, |world| fuel(world, dwarf) > Some(100));
+    assert!(!refilled, "no lamp refilled at the torch");
+    // The torch burnt its own fuel, a tick's each tick, and no more.
+    assert_eq!(fuel(&world, torch), Some(9000 - 1500));
+}
+
+#[test]
+fn a_lamp_burns_only_below_the_surface_out_of_a_torchs_light() {
+    // D-457: sixty ticks of burning and nothing else. On the surface a
+    // dwarf's lamp burns nothing; a level down, in the dark, a tick's
+    // fuel each tick; by a lit torch there, nothing, the torch burning.
+    let lamp = |scene: &Scene| {
+        let world = scene.play_with(60, &["burn"]);
+        value(&world, "Light", scene.slot("dwarf-1")).unwrap()[1]
+    };
+    let above = Scene::new("carry-pair").with("dwarf-1", "Light", "fuel", "Int(1000)");
+    assert_eq!(lamp(&above), 1000, "in daylight");
+    let below = above.clone().work_on_level("dwarf-1", 1);
+    assert_eq!(lamp(&below), 940, "in the dark below");
+    let torch = r#"(id: "torch", at: (18, 13), components: {"Torch": {}, "Light": {"radius": Int(40), "fuel": Int(9000), "most": Int(9000)}, "Tile": {"x": X(0), "y": Y(0), "z": Int(1)}, "Position": {"x": X(0), "y": Y(0), "z": Int(1)}}),"#;
+    let lit = below.clone().work_add(torch);
+    assert_eq!(lamp(&lit), 940 + 60, "by a torch");
+    let world = lit.play_with(60, &["burn"]);
+    assert_eq!(value(&world, "Light", lit.slot("torch")).unwrap()[1], 8940);
 }
 
 #[test]
@@ -807,10 +829,7 @@ fn lamp_oil_is_poured_into_a_barrel_carried_in_a_can_to_a_torch_and_refills_a_la
             kind_number(kind)
         )
     };
-    let torch = format!(
-        r#"(id: "torch", at: (18, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(5), "fuel": Int(100), "most": Int(9000)}}, "Container": {{"capacity": Int(2)}}, {}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
-        offer("torches")
-    );
+    let torch = r#"(id: "torch", at: (18, 13), components: {"Torch": {}, "Light": {"radius": Int(5), "fuel": Int(100), "most": Int(9000)}, "Container": {"capacity": Int(2)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     // The plan in force, as hauling wants (D-128).
     let planned = |scene: Scene| {
         Scene(
@@ -867,7 +886,7 @@ fn lamp_oil_is_poured_into_a_barrel_carried_in_a_can_to_a_torch_and_refills_a_la
         Scene::new("carry-pair")
             .work_add(&barrel(20000))
             .work_add(&in_barrel)
-            .work_add(&torch)
+            .work_add(torch)
             .with("dwarf-0", "Role", "held", &carpenter)
             .with("dwarf-1", "Role", "held", &carpenter),
     );

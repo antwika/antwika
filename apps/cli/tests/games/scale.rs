@@ -98,8 +98,8 @@ fn the_colony_digging_down() {
 }
 
 /// The colony of the world at the path in `CROWD`, made by `scripts/
-/// worlds.py crowd <n> <path>`, in a cave 120 by 90, played for `TICKS`
-/// (default 60) (D-134).
+/// worlds.py crowd <n> <path>`, in a cave as wide as the file says, played
+/// for `TICKS` (default 60) after `WARM` ticks not timed (D-134, D-455).
 #[test]
 #[ignore = "a measurement: run it on purpose, with CROWD set"]
 fn a_crowd_from_a_file() {
@@ -111,14 +111,8 @@ fn a_crowd_from_a_file() {
         .and_then(|t| t.parse().ok())
         .unwrap_or(60);
     let text = std::fs::read_to_string(file).unwrap();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/games/colony");
-    let composition = std::fs::read_to_string(root.join("compositions/colony.ron"))
-        .unwrap()
-        .replace("\"width\": 40", "\"width\": 120")
-        .replace("\"height\": 30", "\"height\": 90");
-    let data = data()
-        .with("games/colony/compositions/colony.ron", composition.as_str())
-        .with("games/colony/data/world.ron", text.as_str());
+    // The cave's size is the world's own, in its settings (D-455).
+    let data = data().with("games/colony/data/world.ron", text.as_str());
     let began = std::time::Instant::now();
     let instance = compose(
         "games/colony/compositions/colony.ron",
@@ -128,6 +122,17 @@ fn a_crowd_from_a_file() {
     .unwrap();
     eprintln!("composed in {:.1} s", began.elapsed().as_secs_f64());
     let (mut world, schedule) = (instance.world, instance.schedule);
+    // `WARM` ticks first, not timed (D-455): a crowd's first ticks, each
+    // dwarf seeing all about it for the first time, are not how it plays.
+    let warm: u64 = std::env::var("WARM")
+        .ok()
+        .and_then(|t| t.parse().ok())
+        .unwrap_or(0);
+    let mut timings = Timings::default();
+    for _ in 0..warm {
+        tick_timed(&mut world, &schedule, None, &mut timings).unwrap();
+    }
+    eprintln!("WARMED");
     let mut timings = Timings::default();
     let began = std::time::Instant::now();
     for _ in 0..ticks {
@@ -139,7 +144,7 @@ fn a_crowd_from_a_file() {
         world.entities().alive_count(),
         total.as_secs_f64() * 1000.0 / ticks as f64
     );
-    for (name, took, _) in timings.ranked().into_iter().take(14) {
+    for (name, took, _) in timings.ranked().into_iter().take(40) {
         eprintln!(
             "  {name:>12}: {:>8.3} ms a tick",
             took.as_secs_f64() * 1000.0 / ticks as f64
@@ -163,4 +168,17 @@ fn a_crowd_from_a_file() {
             })
     });
     eprintln!("  checksum: {sum:016x}");
+    // What following the world costs an app that mirrors it (D-455): the
+    // whole of it as a snapshot, written and read back.
+    let began = std::time::Instant::now();
+    let bytes = antwika_domain::snapshot::encode(&world);
+    let wrote = began.elapsed();
+    let began = std::time::Instant::now();
+    let read = antwika_domain::snapshot::decode(&bytes).map(|world| world.tick());
+    eprintln!(
+        "  snapshot: {} MB, written in {:.1} ms, read in {:.1} ms ({read:?})",
+        bytes.len() / 1_000_000,
+        wrote.as_secs_f64() * 1000.0,
+        began.elapsed().as_secs_f64() * 1000.0,
+    );
 }

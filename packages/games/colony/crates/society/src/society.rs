@@ -38,7 +38,16 @@ impl CpuKernel for Society {
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
-        let coffer = reading.coffer.slots.first().copied();
+        // The colony's coffers (D-459): the first the treasury's own, its
+        // key the treasurer's; each other a paymaster's.
+        let coffers: Vec<u32> = reading.coffer.slots.to_vec();
+        let branch = |coffer: &u32| {
+            reading
+                .coffer
+                .get(*coffer)
+                .is_some_and(|words| Coffer::read(words).branch)
+        };
+        let coffer = coffers.iter().copied().find(|coffer| !branch(coffer));
         let coins_in = |container: u32| -> u32 {
             links
                 .inside(container)
@@ -307,7 +316,7 @@ impl CpuKernel for Society {
             }
             let task = minds.get(&body).map_or(u32::MAX, |mind| mind.task);
             let count = i64::from(deed.count);
-            if Some(deed.into.slot) == coffer {
+            if coffers.contains(&deed.into.slot) {
                 if task == SETTLE {
                     move_by(body, count);
                 }
@@ -450,7 +459,7 @@ impl CpuKernel for Society {
                 && alive(generations, mind.aid)
                 && owned(chest).is_none()
                 && holds_of(chest).is_some()
-                && Some(chest) != coffer;
+                && !coffers.contains(&chest);
             if buys && !bought.contains_key(&chest) {
                 bought.insert(chest, slot);
                 let worth = catalogue
@@ -509,8 +518,17 @@ impl CpuKernel for Society {
             if minds.get(slot).is_some_and(|mind| at_work(*slot, mind)) {
                 account.worked = account.worked.saturating_add(1);
             }
+            // Paid what it was owed, it is in arrears no more (D-458).
+            if account.balance <= 0 {
+                account.arrears = 0;
+            }
         }
         if paying {
+            // Still owed pay of a payday before, a payday more in arrears
+            // (D-458): what it was owed has not reached its purse.
+            for (_, account) in books.iter_mut().filter(|(_, account)| account.balance > 0) {
+                account.arrears = account.arrears.saturating_add(1);
+            }
             // Debt beyond the limit grows by the interest (D-329).
             for (_, account) in &mut books {
                 let due = treasury::interest_due(account.balance, polity.limit, polity.interest);
@@ -564,7 +582,10 @@ impl CpuKernel for Society {
                 .iter()
                 .map(|(_, account)| account.balance.max(0).unsigned_abs())
                 .fold(0, u32::saturating_add);
-            let held = coffer.map_or(0, coins_in);
+            let held = coffers
+                .iter()
+                .map(|&coffer| coins_in(coffer))
+                .fold(0, u32::saturating_add);
             let pool = treasury::wages_pool(held, promised, polity.reserve);
             let worked: Vec<u32> = books.iter().map(|(_, account)| account.worked).collect();
             for ((_, account), wage) in books.iter_mut().zip(treasury::wages(pool, &worked)) {
@@ -876,6 +897,48 @@ impl CpuKernel for Society {
                 value: Lock::default().to_words(),
             }));
             commands.push(key_for(generations, chest, pack, Some(owner)));
+        }
+        // Each coffer the colony built besides its first, a branch, has a
+        // paymaster (D-459): whoever
+        // carries its key. With nobody grown and living to carry it, as
+        // when it is newly built, the dwarf the others think most of who
+        // is not the treasurer and carries no coffer's key, a key cut for
+        // it into its pack, as the treasurer's is.
+        let carrier_of = |lock: u32| {
+            keys.iter()
+                .filter(|&&(_, of)| of == lock)
+                .map(|&(key, _)| links.root(key).0)
+                .find(|&holder| grown.contains(&holder) && living.lives(holder))
+        };
+        let mut busy: BTreeSet<u32> = std::iter::once(polity.treasurer.slot)
+            .chain(coffers.iter().filter_map(|&coffer| carrier_of(coffer)))
+            .collect();
+        let unkept: Vec<u32> = coffers
+            .iter()
+            .copied()
+            .filter(|coffer| branch(coffer) && carrier_of(*coffer).is_none())
+            .collect();
+        for coffer in unkept {
+            let may: Vec<u32> = grown
+                .iter()
+                .copied()
+                .filter(|slot| !busy.contains(slot) && living.lives(*slot))
+                .collect();
+            let votes: Vec<u32> = grown
+                .iter()
+                .filter_map(|&voter| {
+                    vote::choice(voter, &may, &|who, whom| warmth.get(&(who, whom)).copied())
+                })
+                .collect();
+            let appointed = vote::elect(&votes, None, &may)
+                .and_then(|paymaster| Some((paymaster, packs_of(paymaster)?)));
+            appointed.into_iter().for_each(|(paymaster, pack)| {
+                busy.insert(paymaster);
+                let old = keys.iter().filter(|&&(_, of)| of == coffer);
+                commands
+                    .extend(old.map(|&(key, _)| PluginCommand::Despawn(entity(generations, key))));
+                commands.push(key_for(generations, coffer, pack, None));
+            });
         }
         // Each lock opens to the key last cut for it.
         let cut: BTreeMap<u32, u32> = opens

@@ -384,10 +384,12 @@ impl Look<'_> {
         "no home".into()
     }
 
+    /// The colony's first coffer, the treasury's own, not one built
+    /// since (D-459).
     fn coffer(&self) -> Option<u32> {
         self.column("Coffer")
             .into_iter()
-            .next()
+            .find(|(_, coffer)| coffer[0] == 0)
             .map(|(slot, _)| slot)
     }
 }
@@ -1132,6 +1134,17 @@ fn colony(look: &Look) -> String {
     }
     if let Some(c) = look.coffer() {
         out.push_str(&format!("  coffer: {} coins\n", look.coins_in(c)));
+        // Each other coffer the colony built (D-459): where, and its
+        // coins.
+        let tiles = look.column("Tile");
+        for (branch, _) in look.column("Coffer").iter().filter(|(_, c)| c[0] == 1) {
+            let at = tiles.iter().find(|(slot, _)| slot == branch);
+            let (x, y, z) = at.map_or((0, 0, 0), |(_, t)| (t[0] as i32, t[1] as i32, t[2] as i32));
+            out.push_str(&format!(
+                "  another coffer at {x},{y} L{z}: {} coins\n",
+                look.coins_in(*branch)
+            ));
+        }
     }
     let owed: i32 = look
         .column("Account")
@@ -1146,6 +1159,18 @@ fn colony(look: &Look) -> String {
     out.push_str(&format!(
         "  the colony owes its dwarves {owed}; they owe it {}\n",
         -due
+    ));
+    // Whose pay is in arrears, a payday and more owed (D-458), and the
+    // longest any has waited.
+    let waited: Vec<u32> = look
+        .column("Account")
+        .iter()
+        .filter_map(|(_, a)| a.get(10).copied().filter(|&paydays| paydays > 0))
+        .collect();
+    out.push_str(&format!(
+        "  pay in arrears: {} dwarves, at most {} paydays\n",
+        waited.len(),
+        waited.iter().max().copied().unwrap_or(0)
     ));
     let purses: u32 = look.dwarves().iter().map(|&d| look.carried_coins(d)).sum();
     out.push_str(&format!("  coins carried: {purses}\n"));
@@ -2226,6 +2251,17 @@ fn set_both(
 fn main() {
     let games = root();
     let data = MemoryData::new().with_dir(&games, "games");
+    // `WORLD=FILE` plays that world file in place of the colony's own
+    // (D-455): `packages/games/colony/data/scenes/camp.ron`, the colony
+    // on its camp's ground alone, to compare with runs before the map
+    // was widened, and to play faster.
+    let data = match std::env::var("WORLD") {
+        Ok(file) => {
+            let world = std::fs::read(&file).expect("the world file reads");
+            data.with("games/colony/data/world.ron", world.as_slice())
+        }
+        Err(_) => data,
+    };
     let instance = compose(
         "games/colony/compositions/colony.ron",
         &data,

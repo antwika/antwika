@@ -817,6 +817,17 @@ pub struct Appearance {
     /// state if unset.
     #[serde(default)]
     pub bounds: Option<(i32, i32, u32, u32)>,
+    /// The settings of the world that say how many tiles it is across
+    /// and down (D-455): where its systems are given both, the tiles
+    /// drawn are those, from the corner, whatever `bounds` says. A game
+    /// whose worlds are of different sizes is drawn each at its own.
+    #[serde(default)]
+    pub sized: Option<(String, String)>,
+    /// What the view shows first (D-455): the box round every entity
+    /// with this component, and so many tiles more each way, within the
+    /// tiles drawn. All the tiles drawn if unset, or nothing has it.
+    #[serde(default)]
+    pub start: Option<(String, u32)>,
     /// The character sheet, if things can be picked and looked at.
     #[serde(default)]
     pub inspect: Option<Inspect>,

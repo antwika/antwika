@@ -17,5 +17,9 @@
         // A hospital bed, where the badly wounded lie, stocked with
         // bandages and splints (D-428).
         (name: "hospital-bed", mark: "hospital", blocks: 2),
+        // Another coffer of the colony's (D-459), where dwarves wait for
+        // their pay on a level with none: a stone coffer, as the first,
+        // and named as the kind it stands as.
+        (name: "stone-coffer", mark: "coffer", blocks: 2),
     ],
 )

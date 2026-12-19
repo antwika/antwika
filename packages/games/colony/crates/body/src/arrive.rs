@@ -441,23 +441,24 @@ impl CpuKernel for Arrive {
             let born = pair
                 .filter(|_| thriving && !youth_growing && lucky(2))
                 .and_then(|(_, a, b)| Some((a, b, spot(a)?)));
-            if let Some((mother, father, at)) = born {
-                let child = newcomer(
-                    at,
-                    (thing(mother), thing(father)),
-                    Some(now.saturating_add(grow_up)),
-                    0,
-                );
-                commands.push(PluginCommand::Spawn(body(&child, &physique, fills)));
-            } else if drawn(renown, random_u32(seed, tick, 3, 9), odds) {
-                // A small group, the larger the better the colony is spoken
-                // of, never past its most (D-424).
-                let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
-                for nth in 0..group(renown, group_renown).min(room) {
-                    let comer = newcomer(gate, (Entity::NONE, Entity::NONE), None, nth);
-                    commands.push(PluginCommand::Spawn(body(&comer, &physique, fills)));
-                }
-            }
+            let child = born.map(|(mother, father, at)| {
+                let grown = Some(now.saturating_add(grow_up));
+                newcomer(at, (thing(mother), thing(father)), grown, 0)
+            });
+            // With no child born, a small group if migrants are drawn, the
+            // larger the better the colony is spoken of, never past its
+            // most (D-424).
+            let come = child.is_none() && drawn(renown, random_u32(seed, tick, 3, 9), odds);
+            let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
+            let comers = (0..group(renown, group_renown).min(room))
+                .filter(|_| come)
+                .map(|nth| newcomer(gate, (Entity::NONE, Entity::NONE), None, nth));
+            commands.extend(
+                child
+                    .into_iter()
+                    .chain(comers)
+                    .map(|comer| PluginCommand::Spawn(body(&comer, &physique, fills))),
+            );
         }
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())

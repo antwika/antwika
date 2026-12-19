@@ -87,6 +87,18 @@ pub struct Economy {
     /// What a step on a passage one wide is worth widening it by, in ticks
     /// of work (D-370); none, never.
     pub widen: u32,
+    /// The most stone blocks the mason's store keeps, as its recipes say:
+    /// what takes more is not saved up for (D-460).
+    pub store: u32,
+    /// The side of the squares of the architect's frame, in tiles, their
+    /// lines counted in (D-460); none or one, it draws on no frame.
+    pub frame: i32,
+    /// What a room costs for each tile it lies from where the dwarves
+    /// come onto its level, in ticks of work: their walks home (D-460).
+    pub home_far: u32,
+    /// What a bay is worth for each workshop that stands as its mirror
+    /// across an avenue of the frame, in ticks of work (D-460).
+    pub balance: u32,
     /// The walk a level's climb weighs as, in tiles (D-146); a stair's
     /// work and blocks (D-116); the rock left marked below which more is
     /// marked (D-127); and a plan's drafting work (D-157).
@@ -132,6 +144,7 @@ impl Economy {
             dig_low: usize::try_from(tuned("dig_low")).unwrap(),
             draft_work: tuned("draft_work"),
             room: i32::try_from(tuned("room")).unwrap(),
+            store: u32::MAX,
             ..Self::default()
         }
     }
@@ -162,9 +175,10 @@ fn halfway(a: i32, b: i32) -> i32 {
     a.saturating_add(b).div_euclid(2)
 }
 
-/// How a main hall is chosen among others (D-365): its tiles, its start's
+/// How a main hall is chosen among others (D-365): whether it runs off
+/// the squares of the architect's frame (D-460), its tiles, its start's
 /// distance from a stair, its start and its way.
-type HallKey = (usize, u32, Spot, (i32, i32));
+type HallKey = (bool, usize, u32, Spot, (i32, i32));
 
 /// A layout's marks: each its kind, what, and tile.
 type Marks = Vec<(u32, u32, Spot)>;
@@ -293,6 +307,7 @@ impl Survey {
             FLOOR_MARK => self.floor_blocks,
             TORCH_MARK => self.torch_blocks,
             HOSPITAL_MARK => self.bed_blocks,
+            COFFER_MARK => self.coffer_blocks,
             WELL_MARK => self.well_blocks,
             STAIR_MARK => self.economy.stair_blocks,
             SITE_MARK => self.site_blocks.get(&what).copied().unwrap_or(0),
@@ -304,9 +319,11 @@ impl Survey {
     /// dig; for each thing built, its blocks made and fetched from the
     /// mason's bench, and the building; taking apart, the building's work.
     pub fn price(&self, marks: &[(u32, u32, Spot)]) -> Price {
-        let fetch = self
-            .mason
-            .map(|mason| self.ways().field(&[mason], self.climb()));
+        // The walk from the mason's bench, of the fields kept while the
+        // ground is the same (D-456): worked out for each option priced,
+        // over all the known ground, it was a quarter of the architect's
+        // time on a wide map.
+        let fetch = |at: Spot| self.fields().mason.at(at);
         marks
             .iter()
             .fold(Price::default(), |price, &(kind, what, at)| {
@@ -315,7 +332,7 @@ impl Survey {
                     DIG_MARK => u64::from(self.economy.dig),
                     APART_MARK | RAZE_MARK => u64::from(self.economy.build),
                     _ if blocks > 0 => {
-                        let walk = fetch.as_ref().and_then(|field| field.at(at)).unwrap_or(0);
+                        let walk = fetch(at).unwrap_or(0);
                         u64::from(blocks)
                             .saturating_mul(u64::from(self.economy.block.saturating_add(walk)))
                             .saturating_add(u64::from(self.economy.build))
@@ -432,6 +449,100 @@ impl Survey {
                 .collect(),
             reached,
         }
+    }
+
+    /// The middle of the architect's frame (D-460): the map's, where the
+    /// camp is founded, the same on every level, so that what is built
+    /// below stands under what is built above.
+    fn heart(&self) -> (i32, i32) {
+        (halfway(0, self.width), halfway(0, self.height))
+    }
+
+    /// How far `at` lies past a line of the frame, across and down: on a
+    /// line, nothing. None with no frame.
+    fn past_line(&self, (x, y, _): Spot) -> Option<(i32, i32)> {
+        let side = self.economy.frame;
+        let (hx, hy) = self.heart();
+        (side > 1).then(|| {
+            (
+                x.saturating_sub(hx).rem_euclid(side),
+                y.saturating_sub(hy).rem_euclid(side),
+            )
+        })
+    }
+
+    /// Whether `at` is the middle of a square of the frame: where a bay
+    /// stands, the frame's lines the lanes round it. Anywhere, with no
+    /// frame.
+    fn square_middle(&self, at: Spot) -> bool {
+        let half = halfway(0, self.economy.frame);
+        self.past_line(at).is_none_or(|past| past == (half, half))
+    }
+
+    /// Whether `at` is on an avenue: one of the frame's two lines through
+    /// its heart, which nothing is laid out on.
+    fn avenue(&self, (x, y, _): Spot) -> bool {
+        let (hx, hy) = self.heart();
+        self.economy.frame > 1 && (x == hx || y == hy)
+    }
+
+    /// Whether a bed may stand at `at` by the frame: in a row of a square
+    /// with a row to walk on either side of it, off the frame's lines.
+    fn bed_row(&self, at: Spot) -> bool {
+        self.past_line(at)
+            .is_none_or(|(across, down)| across != 0 && down.rem_euclid(2) == 1)
+    }
+
+    /// Whether a layout of `pattern` about `middle` keeps to the frame
+    /// (D-460): none of its own cells on an avenue; a room with a wall
+    /// of its two across on a line of the frame, and one of its two down,
+    /// so that rooms stand wall to wall in rows; a bay in a square. Any
+    /// does, with no frame.
+    fn framed(&self, pattern: &Pattern, letters: &[u64], middle: Spot) -> bool {
+        let (width, height) = pattern.size();
+        let z = middle.2;
+        let (left, top) = (
+            middle.0.saturating_sub(halfway(0, width)),
+            middle.1.saturating_sub(halfway(0, height)),
+        );
+        let margin = margin_tiles();
+        let clear = (0..height)
+            .flat_map(|dy| (0..width).map(move |dx| (dx, dy)))
+            .zip(letters)
+            .all(|((dx, dy), &letter)| {
+                letter == margin
+                    || !self.avenue((left.saturating_add(dx), top.saturating_add(dy), z))
+            });
+        let lined =
+            |x: i32, y: i32| self.past_line((left.saturating_add(x), top.saturating_add(y), z));
+        let squared = pattern.inside_box().map_or_else(
+            || self.square_middle(middle),
+            |(x0, y0, x1, y1)| {
+                let across = [x0.saturating_sub(1), x1.saturating_add(1)];
+                let down = [y0.saturating_sub(1), y1.saturating_add(1)];
+                across
+                    .iter()
+                    .any(|&x| lined(x, 0).is_none_or(|past| past.0 == 0))
+                    && down
+                        .iter()
+                        .any(|&y| lined(0, y).is_none_or(|past| past.1 == 0))
+            },
+        );
+        clear && squared
+    }
+
+    /// How far `at` is from where the dwarves come onto its level, in
+    /// tiles (D-460): the nearest end of a stair there, or, with none,
+    /// the frame's heart.
+    fn far(&self, at: Spot) -> u32 {
+        let apart = |(x, y): (i32, i32)| x.abs_diff(at.0).max(y.abs_diff(at.1));
+        self.stairs
+            .iter()
+            .flat_map(|&(x, y, z)| [(x, y, z), (x, y, z.saturating_add(1))])
+            .filter(|&(_, _, z)| z == at.2)
+            .map(|(x, y, _)| apart((x, y)))
+            .min()
+            .unwrap_or_else(|| apart(self.heart()))
     }
 
     /// The cells of `pattern` with its middle at `middle`, each its tiles,
@@ -640,20 +751,24 @@ impl Survey {
         stream: u32,
         floor_only: bool,
     ) -> Vec<Vec<(u32, u32, Spot)>> {
-        self.placed(pattern, anchors, stream, floor_only)
+        self.placed(pattern, anchors, stream, floor_only, 0)
             .into_iter()
             .map(|(_, marks)| marks)
             .collect()
     }
 
     /// As [`Self::layouts`], each with the middle its pattern was laid
-    /// about (D-355).
+    /// about (D-355). Only at places that keep to the architect's frame
+    /// (D-460); and each place weighed `toll` dearer for each tile it lies
+    /// from where the dwarves come onto its level, so that the cheapest
+    /// are not the rock outcrops farthest off.
     fn placed(
         &self,
         pattern: &Pattern,
         anchors: &[Spot],
         stream: u32,
         floor_only: bool,
+        toll: u32,
     ) -> Vec<(Spot, Marks)> {
         let steps: BTreeMap<Spot, u32> = self
             .footfall
@@ -685,20 +800,38 @@ impl Survey {
                 // On a level the colony reaches nothing of, nothing fits:
                 // no door's step nor bay is reached (D-411). Not drawn up,
                 // as there may be many, a stair of a cave on each.
-                if self.reached_kept(z).is_empty() {
+                let reached = self.reached_kept(z);
+                if reached.is_empty() {
                     vacant.insert(Vec::new());
                     continue;
                 }
+                // Only by the floor the colony reaches can one fit, its
+                // doors' steps and its bays reached from it: the places
+                // within its own size of the box round that floor are
+                // looked at (D-455), not every tile of a wide level.
+                let by = width.max(height).saturating_add(2);
+                let across = reached.iter().map(|at| at.0);
+                let down = reached.iter().map(|at| at.1);
+                let near = |low: Option<i32>, high: Option<i32>| {
+                    low.unwrap_or(0).saturating_sub(by)..=high.unwrap_or(0).saturating_add(by)
+                };
+                let (across, down) = (
+                    near(across.clone().min(), across.max()),
+                    near(down.clone().min(), down.max()),
+                );
                 let level = levels.entry(z).or_insert_with(|| self.level_kept(z));
                 vacant.insert(
                     self.nearest(anchor)
-                        .into_iter()
+                        .filter(|(x, y, _)| across.contains(x) && down.contains(y))
+                        .filter(|&middle| self.framed(pattern, &letters, middle))
                         .filter_map(|middle| {
                             let cells = self.cells_of(pattern, &letters, middle, level)?;
                             let on_rock = cells
                                 .iter()
                                 .any(|&(_, _, ground, own)| ground == ROCK && own);
-                            (!(floor_only && on_rock)).then(|| (self.least(&cells), middle, cells))
+                            let far = u64::from(self.far(middle)).saturating_mul(u64::from(toll));
+                            let least = self.least(&cells).saturating_add(far);
+                            (!(floor_only && on_rock)).then_some((least, middle, cells))
                         })
                         .collect(),
                 );
@@ -847,21 +980,28 @@ impl Survey {
             let floor = self.floor_worth(pattern);
             let stream = u32::try_from(number)
                 .map_or(1, |number| number.saturating_mul(16).saturating_add(1));
-            for (middle, marks) in self.placed(pattern, anchors, stream, false) {
+            let toll = self.economy.home_far;
+            for (middle, marks) in self.placed(pattern, anchors, stream, false, toll) {
                 let worth = home
                     .saturating_add(floor)
                     .saturating_add(self.finish_worth(&marks));
                 // Its order, a share of its worth for each edge in line
-                // (D-355, D-362).
+                // (D-355, D-362), and two for each room it mirrors across
+                // an avenue (D-460).
+                let ordered = self
+                    .in_line(pattern, middle)
+                    .saturating_add(self.mirrored(pattern, middle).saturating_mul(2));
                 let worth = worth
                     .saturating_mul(
-                        self.in_line(pattern, middle)
+                        ordered
                             .saturating_mul(u64::from(self.economy.order))
                             .saturating_add(1000),
                     )
                     .checked_div(1000)
                     .unwrap_or(worth);
-                offers.push(Self::offer(marks, worth, false));
+                // Less its dwarf's walks home (D-460).
+                let walks = u64::from(self.far(middle)).saturating_mul(u64::from(toll));
+                offers.push(Self::offer(marks, worth.saturating_sub(walks), false));
             }
         }
         offers
@@ -874,20 +1014,9 @@ impl Survey {
     /// thousandths of its worth more for each (D-362): so rooms stand in
     /// rows, even, rather than scattered, the owner's taste.
     fn in_line(&self, pattern: &Pattern, middle: Spot) -> u64 {
-        let Some((x0, y0, x1, y1)) = pattern.inside_box() else {
+        let Some((x0, y0, x1, y1)) = Self::inside_at(pattern, middle) else {
             return 0;
         };
-        let (width, height) = pattern.size();
-        let (left, top) = (
-            middle.0.saturating_sub(width.checked_div(2).unwrap_or(0)),
-            middle.1.saturating_sub(height.checked_div(2).unwrap_or(0)),
-        );
-        let (x0, y0, x1, y1) = (
-            left.saturating_add(x0),
-            top.saturating_add(y0),
-            left.saturating_add(x1),
-            top.saturating_add(y1),
-        );
         self.rooms
             .iter()
             .filter(|&&(_, _, _, _, z)| z == middle.2)
@@ -905,6 +1034,49 @@ impl Survey {
                 }
             })
             .fold(0, u64::saturating_add)
+    }
+
+    /// The box round the inside of a room of `pattern` laid about
+    /// `middle`, its first and last column and row on the map.
+    fn inside_at(pattern: &Pattern, middle: Spot) -> Option<(i32, i32, i32, i32)> {
+        let (x0, y0, x1, y1) = pattern.inside_box()?;
+        let (width, height) = pattern.size();
+        let (left, top) = (
+            middle.0.saturating_sub(width.checked_div(2).unwrap_or(0)),
+            middle.1.saturating_sub(height.checked_div(2).unwrap_or(0)),
+        );
+        Some((
+            left.saturating_add(x0),
+            top.saturating_add(y0),
+            left.saturating_add(x1),
+            top.saturating_add(y1),
+        ))
+    }
+
+    /// How many rooms on its level a room of `pattern` laid about
+    /// `middle` would mirror across an avenue of the frame (D-460): one
+    /// the same size as far the other side of the heart, across or down.
+    /// A colony even about its middle is the finer to look at, the
+    /// owner's taste. None, with no frame.
+    fn mirrored(&self, pattern: &Pattern, middle: Spot) -> u64 {
+        let (hx, hy) = self.heart();
+        let over = |at: i32, heart: i32| heart.saturating_mul(2).saturating_sub(at);
+        let mirrors: Vec<(i32, i32, i32, i32, i32)> = Self::inside_at(pattern, middle)
+            .filter(|_| self.economy.frame > 1)
+            .into_iter()
+            .flat_map(|(x0, y0, x1, y1)| {
+                [
+                    (over(x1, hx), y0, over(x0, hx), y1, middle.2),
+                    (x0, over(y1, hy), x1, over(y0, hy), middle.2),
+                ]
+            })
+            .collect();
+        let count = self
+            .rooms
+            .iter()
+            .filter(|room| mirrors.contains(room))
+            .count();
+        u64::try_from(count).unwrap_or(u64::MAX)
     }
 
     /// What a room of `pattern` is worth over its home (D-347): its floor,
@@ -1084,8 +1256,25 @@ impl Survey {
         } else {
             0
         };
+        // And for each workshop that stands as its mirror across an
+        // avenue of the frame, `balance` (D-460).
+        let (hx, hy) = self.heart();
+        let over = |at: i32, heart: i32| heart.saturating_mul(2).saturating_sub(at);
+        let mirrors = [
+            (over(middle.0, hx), middle.1, middle.2),
+            (middle.0, over(middle.1, hy), middle.2),
+        ];
+        let even = self
+            .shops
+            .iter()
+            .filter(|&&(_, at)| mirrors.contains(&at))
+            .count();
+        let even = i64::try_from(even)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(i64::from(self.economy.balance));
         shops
             .saturating_add(beds)
+            .saturating_add(even)
             .saturating_sub(self.crowding(middle))
     }
 
@@ -1150,7 +1339,9 @@ impl Survey {
         if self.hurt <= self.wards {
             return None;
         }
-        let at = self.nearest(anchor).into_iter().find(|&at| self.free(at))?;
+        let at = self
+            .nearest(anchor)
+            .find(|&at| self.free(at) && self.bed_row(at))?;
         Some(Self::offer(vec![(HOSPITAL_MARK, 0, at)], 0, true))
     }
 
@@ -1159,7 +1350,10 @@ impl Survey {
         if !self.short_of_beds {
             return Vec::new();
         }
-        let spot = self.nearest(anchor).into_iter().find(|&at| self.free(at));
+        // In rows by the frame, a row to walk between them (D-460).
+        let spot = self
+            .nearest(anchor)
+            .find(|&at| self.free(at) && self.bed_row(at));
         spot.map(|at| vec![(BED_MARK, 0, at)])
             .or_else(|| self.room(anchor))
             .map(|bed| Self::offer(bed, 0, true))
@@ -1195,7 +1389,6 @@ impl Survey {
         }
         let sited = |foot: Spot| {
             self.nearest(foot)
-                .into_iter()
                 .find(|&at| square(at, 1).all(|tile| self.free(tile)))
                 .map(|bay| vec![(SITE_MARK, DRAFTING_TABLE, bay)])
                 .or_else(|| self.room(foot))
@@ -1221,16 +1414,36 @@ impl Survey {
             return self.pile_below().into_iter().collect();
         }
         let tiles: Vec<(u32, u32, Spot)> = self
-            .nearest(self.table)
+            .pile_tiles(self.table, |at| self.free(at) && !self.strewn.contains(&at))
             .into_iter()
-            .filter(|&at| self.free(at) && !self.strewn.contains(&at))
-            .take(9)
             .map(|at| (PILE_MARK, 0, at))
             .collect();
         (!tiles.is_empty())
             .then(|| Self::offer(tiles, 0, true))
             .into_iter()
             .collect()
+    }
+
+    /// The tiles of a stockpile by `anchor`, each of them `free`: a
+    /// square of the frame nearest it, whole (D-460); with no frame, or no
+    /// square free whole, the nine free tiles nearest it, as before.
+    fn pile_tiles(&self, anchor: Spot, free: impl Fn(Spot) -> bool) -> Vec<Spot> {
+        let reach = halfway(0, self.economy.frame).saturating_sub(1);
+        let whole = (self.economy.frame > 1)
+            .then(|| {
+                self.nearest(anchor)
+                    .find(|&at| self.square_middle(at) && square(at, reach).all(&free))
+            })
+            .flatten();
+        whole.map_or_else(
+            || {
+                self.nearest(anchor)
+                    .filter(|&at| free(at))
+                    .take(PATH_TILES)
+                    .collect()
+            },
+            |middle| square(middle, reach).collect(),
+        )
     }
 
     /// A floor of stone for each room built whose floor is bare (D-421):
@@ -1282,10 +1495,11 @@ impl Survey {
             .filter(|&(_, steps)| u64::from(steps) > mean)
             .collect();
         busy.sort_by_key(|&(at, steps)| (std::cmp::Reverse(steps), at));
-        let path: Marks = busy
+        let path: Marks = self
+            .street(&busy)
+            .unwrap_or_else(|| busy.iter().take(PATH_TILES).map(|&(at, _)| at).collect())
             .into_iter()
-            .take(PATH_TILES)
-            .map(|(at, _)| (FLOOR_MARK, 0, at))
+            .map(|at| (FLOOR_MARK, 0, at))
             .collect();
         (!path.is_empty())
             .then(|| {
@@ -1294,6 +1508,48 @@ impl Survey {
             })
             .into_iter()
             .collect()
+    }
+
+    /// The street to pave, of the tiles walked most, `busy`, each with its
+    /// steps (D-460): of the stretches of the frame's lines, each from one
+    /// crossing to the next, the one walked most, all of it that is free
+    /// and bare; a crossing counts with the line across the map. So that
+    /// paths of stone run straight between the squares, from crossing to
+    /// crossing, and grow where the dwarves walk, not in patches. None
+    /// with no frame, or with no line walked.
+    fn street(&self, busy: &[(Spot, u32)]) -> Option<Vec<Spot>> {
+        let stretch_of = |at: Spot| {
+            let (across, down) = self.past_line(at)?;
+            // Its level, whether it runs down the map, the line it is on,
+            // and where along it it starts.
+            let on_row = (down == 0).then(|| (at.2, false, at.1, at.0.saturating_sub(across)));
+            let on_column = (across == 0).then(|| (at.2, true, at.0, at.1.saturating_sub(down)));
+            on_row.or(on_column)
+        };
+        let mut walked: BTreeMap<(i32, bool, i32, i32), u64> = BTreeMap::new();
+        for (stretch, steps) in busy
+            .iter()
+            .filter_map(|&(at, steps)| Some((stretch_of(at)?, steps)))
+        {
+            let sum = walked.entry(stretch).or_default();
+            *sum = sum.saturating_add(u64::from(steps));
+        }
+        let (&(z, runs_down, line, start), _) = walked
+            .iter()
+            .max_by_key(|&(&stretch, &steps)| (steps, std::cmp::Reverse(stretch)))?;
+        Some(
+            (0..self.economy.frame)
+                .map(|along| start.saturating_add(along))
+                .map(|along| {
+                    if runs_down {
+                        (line, along, z)
+                    } else {
+                        (along, line, z)
+                    }
+                })
+                .filter(|at| !self.paved.contains(at) && self.free(*at))
+                .collect(),
+        )
     }
 
     /// [`Self::paved_paths`], and [`Self::torches`] (D-427): both what
@@ -1354,10 +1610,10 @@ impl Survey {
         };
         let middle = (mean(|at| at.0), mean(|at| at.1), level);
         let tiles: Vec<(u32, u32, Spot)> = self
-            .nearest(middle)
+            .pile_tiles(middle, |at| {
+                self.free(at) && !self.strewn.contains(&at) && self.keeps_joined(at)
+            })
             .into_iter()
-            .filter(|&at| self.free(at) && !self.strewn.contains(&at) && self.keeps_joined(at))
-            .take(9)
             .map(|at| (PILE_MARK, 0, at))
             .collect();
         let climbs =
@@ -1374,9 +1630,58 @@ impl Survey {
         }
         let worth = self.mood_worth(self.economy.clean_mood, self.dwarves);
         self.nearest(self.table)
-            .into_iter()
             .find(|&at| self.free(at) && self.keeps_joined(at))
             .map(|at| Self::offer(vec![(WELL_MARK, 0, at)], worth, false))
+            .into_iter()
+            .collect()
+    }
+
+    /// Another coffer (D-459) on a level with none, built or marked, where
+    /// dwarves stand whose pay is in arrears, or, with none in arrears,
+    /// where they have their beds: on free floor nearest the first of
+    /// them. To those in arrears it is worth a home's mood each; to those
+    /// who sleep there, the climb to the nearest coffer and back it
+    /// spares each, the trips the plan weighs. The colony then appoints it
+    /// a paymaster, and its treasurer carries it the pay owed on its
+    /// level.
+    fn coffer(&self, _: Spot) -> Vec<Offer> {
+        let kept: BTreeSet<i32> = self.coffers.iter().map(|at| at.2).collect();
+        let without = |spots: &[Spot]| -> Vec<Spot> {
+            let first = spots.iter().find(|at| !kept.contains(&at.2));
+            spots
+                .iter()
+                .copied()
+                .filter(|at| first.is_some_and(|first| first.2 == at.2))
+                .collect()
+        };
+        let many = |spots: &[Spot]| u32::try_from(spots.len()).unwrap_or(u32::MAX);
+        let unpaid = without(&self.unpaid);
+        let abed = without(&self.beds);
+        let (spots, worth) = if unpaid.is_empty() {
+            // The climb from their level to the nearest coffer's.
+            let away = |z: i32| {
+                kept.iter()
+                    .map(|level| level.abs_diff(z))
+                    .min()
+                    .unwrap_or(0)
+            };
+            let climb = abed.first().map_or(0, |at| away(at.2));
+            let spared = u64::from(many(&abed))
+                .saturating_mul(u64::from(climb))
+                .saturating_mul(u64::from(self.climb()))
+                .saturating_mul(2);
+            (abed, spared.saturating_mul(u64::from(self.weights.trips)))
+        } else {
+            let worth = self.mood_worth(self.economy.home_mood, many(&unpaid));
+            (unpaid, worth)
+        };
+        spots
+            .first()
+            .and_then(|&from| {
+                self.nearest(from)
+                    .find(|&at| self.free(at) && self.keeps_joined(at))
+            })
+            .map(|at| Self::offer(vec![(COFFER_MARK, 0, at)], worth, false))
             .into_iter()
             .collect()
     }
@@ -1559,7 +1864,17 @@ impl Survey {
                 if !seen_new {
                     continue;
                 }
-                let key = (tiles.len(), near_stair(start), start, (dx, dy));
+                // Along a row of the frame's squares, their whole width,
+                // before any that cuts across its lines (D-460).
+                let half = halfway(0, self.economy.frame);
+                let off = self.past_line(start).is_some_and(|(across, down)| {
+                    if dx == 0 {
+                        across != half
+                    } else {
+                        down != half
+                    }
+                });
+                let key = (off, tiles.len(), near_stair(start), start, (dx, dy));
                 if best.as_ref().is_none_or(|(other, _)| key < *other) {
                     best = Some((key, tiles));
                 }
@@ -1925,7 +2240,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 15] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 16] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -1941,6 +2256,7 @@ impl Survey {
         Self::widened,
         Self::refloored,
         Self::paved_paths_and_torches,
+        Self::coffer,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -2036,18 +2352,7 @@ impl Survey {
             })
             .collect();
         for (offer, price) in &priced {
-            let enough = Price {
-                blocks: price.blocks.min(self.spare),
-                ..*price
-            };
-            if price.blocks > self.spare && self.affords(enough, offer.must) {
-                let each = offer
-                    .worth
-                    .saturating_sub(price.work)
-                    .checked_div(u64::from(price.blocks))
-                    .unwrap_or(0);
-                *short = (*short).max(each);
-            }
+            *short = (*short).max(self.lacking(offer, *price));
         }
         priced
             .into_iter()
@@ -2060,7 +2365,46 @@ impl Survey {
                 (offer, price)
             })
             .filter(|(offer, price)| self.affords(*price, offer.must))
+            .filter(|(offer, price)| !self.waits(offer, *price, *short))
             .collect()
+    }
+
+    /// What `offer` at `price` gains for each block it takes: what it is
+    /// worth over its work, shared among them.
+    fn each_block(offer: &Offer, price: Price) -> u64 {
+        offer
+            .worth
+            .saturating_sub(price.work)
+            .checked_div(u64::from(price.blocks))
+            .unwrap_or(0)
+    }
+
+    /// What a block is worth to `offer` at `price` while it lacks only
+    /// blocks (D-335), no more of them than the mason's store keeps
+    /// (D-460): nothing, if it lacks none, or more than blocks.
+    fn lacking(&self, offer: &Offer, price: Price) -> u64 {
+        let enough = Price {
+            blocks: price.blocks.min(self.spare),
+            ..price
+        };
+        let lacks = price.blocks > self.spare
+            && price.blocks <= self.economy.store
+            && self.affords(enough, offer.must);
+        if lacks {
+            Self::each_block(offer, price)
+        } else {
+            0
+        }
+    }
+
+    /// Whether `offer` at `price` waits for its blocks (D-460): no
+    /// must-have, it takes blocks, each worth less to it than `short`, what
+    /// a block is worth to an option that lacks only blocks. The blocks
+    /// are saved up for that one. Before, a stretch of paving, four blocks,
+    /// was laid whenever four were to spare, and a room that took eight
+    /// never came to have them.
+    fn waits(&self, offer: &Offer, price: Price, short: u64) -> bool {
+        !offer.must && price.blocks > price.stones && Self::each_block(offer, price) < short
     }
 
     /// Of `offers`, those the colony can afford, each with its price.
@@ -2106,19 +2450,7 @@ impl Survey {
         let short: u64 = options
             .iter()
             .zip(&prices)
-            .filter_map(|(offer, &price)| {
-                let enough = Price {
-                    blocks: price.blocks.min(self.spare),
-                    ..price
-                };
-                (price.blocks > self.spare && self.affords(enough, offer.must)).then(|| {
-                    offer
-                        .worth
-                        .saturating_sub(price.work)
-                        .checked_div(u64::from(price.blocks))
-                        .unwrap_or(0)
-                })
-            })
+            .map(|(offer, &price)| self.lacking(offer, price))
             .max()
             .unwrap_or(0);
         let priced: Vec<(Offer, Price)> = options
@@ -2133,6 +2465,7 @@ impl Survey {
                 (offer, price)
             })
             .filter(|(offer, price)| self.affords(*price, offer.must))
+            .filter(|(offer, price)| !self.waits(offer, *price, short))
             .collect();
         let must = priced
             .iter()
@@ -3046,8 +3379,10 @@ mod tests {
                 stones: 1
             }
         );
-        // The bench four tiles off: the block's fetch too.
+        // The bench four tiles off: the block's fetch too, by the fields
+        // worked out anew.
         plan.mason = Some((1, 4, 0));
+        plan.fields = std::cell::OnceCell::new();
         assert_eq!(plan.price(&marks).work, 495);
         assert_eq!(plan.blocks_of(SITE_MARK, 9), 0);
         assert_eq!(plan.blocks_of(STAIR_MARK, 0), plan.economy.stair_blocks);
@@ -3114,6 +3449,44 @@ mod tests {
         plan.scoring = false;
         plan.wanted.clear();
         assert_eq!(plan.weighed(), REST);
+    }
+
+    #[test]
+    fn blocks_are_saved_up_for_what_gains_more_of_each() {
+        // D-460: two tiles walked on, a path of stone for the two blocks
+        // there are to spare.
+        let mut plan = hall();
+        plan.economy.finish_mood = plan_tuned("finish_mood");
+        plan.economy.seen = plan_tuned("seen");
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = vec![
+            ((6, 5, 0), tread(100)),
+            ((7, 5, 0), tread(90)),
+            ((8, 5, 0), tread(1)),
+        ];
+        plan.spare = 2;
+        let path = vec![(FLOOR_MARK, 0, (6, 5, 0)), (FLOOR_MARK, 0, (7, 5, 0))];
+        assert_eq!(plan.weighed(), Step::Marks(path.clone()));
+        // A workshop much wanted, its three blocks one more than there
+        // are: each is worth more to it than to the path, which waits.
+        plan.wanted = vec![(3, 9, 3)];
+        plan.site_blocks = BTreeMap::from([(3, 3)]);
+        assert_eq!(plan.weighed(), REST);
+        // A bed for a dwarf short of one, a must-have, does not wait.
+        plan.short_of_beds = true;
+        assert_eq!(count(&marks(&plan.weighed()), BED_MARK), 1);
+        plan.short_of_beds = false;
+        // The mason's store keeping two blocks at most, the workshop never
+        // has its three: nothing is saved up for it.
+        plan.economy.store = 2;
+        assert_eq!(plan.weighed(), Step::Marks(path));
+        // Its three there, it is sited.
+        plan.economy.store = u32::MAX;
+        plan.spare = 3;
+        assert_eq!(count(&marks(&plan.weighed()), SITE_MARK), 1);
     }
 
     #[test]
@@ -3280,6 +3653,39 @@ mod tests {
         plan.strewn = BTreeSet::from([(5, 5, 0), (7, 6, 0), (12, 5, 0)]);
         assert_eq!(plan.crowding((6, 5, 0)), busier + 100);
         assert!(plan.neighbours((6, 5, 0), 3) <= -(busier + 100));
+    }
+
+    #[test]
+    fn another_coffer_is_wanted_where_dwarves_wait_unpaid_on_a_level_with_none() {
+        // D-459: the colony's coffer on the first level, and two dwarves
+        // whose pay is in arrears: on its level, no other coffer; a level
+        // away, one, on free floor nearest the first of them, worth a
+        // home's mood to each. With a coffer marked there, none.
+        let mut plan = hall();
+        plan.coffers.insert((2, 4, 0));
+        plan.unpaid = vec![(6, 5, 0), (7, 5, 0)];
+        assert!(plan.coffer(plan.table).is_empty());
+        plan.unpaid = vec![(6, 5, 0), (6, 5, 1), (7, 5, 1), (3, 3, 2)];
+        let offers = plan.coffer(plan.table);
+        let placed = marks(&offers[0].step);
+        assert_eq!((placed[0].0, placed[0].2.2), (COFFER_MARK, 1));
+        assert_eq!(offers[0].worth, plan.mood_worth(plan.economy.home_mood, 2));
+        assert!(!offers[0].must);
+        assert_eq!(plan.blocks_of(COFFER_MARK, 0), plan.coffer_blocks);
+        plan.coffers.extend([placed[0].2, (1, 1, 2)]);
+        assert!(plan.coffer(plan.table).is_empty());
+        // With none in arrears, a coffer where dwarves have their beds
+        // on a level with none: two beds two levels below the nearest
+        // coffer, worth the climb there and back it spares each.
+        plan.unpaid = Vec::new();
+        plan.coffers = BTreeSet::from([(2, 4, 0)]);
+        plan.beds = vec![(3, 5, 0), (5, 5, 2), (6, 5, 2)];
+        let offers = plan.coffer(plan.table);
+        assert_eq!(marks(&offers[0].step)[0].2.2, 2);
+        let climbed = 2 * 2 * 2 * u64::from(plan.climb());
+        assert_eq!(offers[0].worth, climbed * u64::from(plan.weights.trips));
+        plan.coffers.insert((1, 1, 2));
+        assert!(plan.coffer(plan.table).is_empty());
     }
 
     #[test]
@@ -3542,6 +3948,241 @@ mod tests {
             swept(&mut state, &empty, &mut drafted, true);
         }
         assert_eq!((state.chosen, state.progress), (0, 0));
+    }
+
+    /// [`hall`], all open ground and no rock, on the architect's frame
+    /// (D-460): fifteen by fifteen, its heart (7, 7), its lines the
+    /// columns and rows 3, 7 and 11, its squares' middles 5 and 9.
+    fn framed_ground() -> Survey {
+        let mut plan = hall();
+        plan.rock = TileSet::new();
+        plan.economy.frame = 4;
+        plan
+    }
+
+    #[test]
+    fn the_frame_is_squared_paper_laid_from_the_maps_middle() {
+        // D-460. With no frame, anything goes anywhere.
+        let none = hall();
+        assert_eq!(none.past_line((7, 7, 0)), None);
+        assert!(none.square_middle((6, 5, 0)) && none.bed_row((3, 5, 0)));
+        assert!(!none.avenue((7, 2, 0)));
+        let letters = layout::BAY.letters();
+        assert!(none.framed(&layout::BAY, &letters, (6, 5, 0)));
+        // With one, four a side: its lines through the map's middle.
+        let plan = framed_ground();
+        assert_eq!(plan.heart(), (7, 7));
+        assert_eq!(plan.past_line((7, 7, 0)), Some((0, 0)));
+        assert_eq!(plan.past_line((4, 9, 2)), Some((1, 2)));
+        assert!(plan.square_middle((5, 9, 0)) && !plan.square_middle((5, 8, 0)));
+        assert!(plan.avenue((7, 2, 0)) && plan.avenue((2, 7, 0)));
+        assert!(!plan.avenue((3, 2, 0)), "a line, but not through the heart");
+        // Beds in the rows either side of a square's middle row, off the
+        // lines.
+        assert!(plan.bed_row((4, 8, 0)) && plan.bed_row((5, 10, 0)));
+        assert!(!plan.bed_row((3, 8, 0)), "on a line");
+        assert!(!plan.bed_row((4, 9, 0)), "the row to walk on");
+        // A bay in a square.
+        assert!(plan.framed(&layout::BAY, &letters, (5, 5, 0)));
+        assert!(!plan.framed(&layout::BAY, &letters, (6, 5, 0)));
+        // A small room, its floor two by two: about (5, 5) its walls are
+        // columns 3 and 6 and rows 3 and 6, one of each on a line; about
+        // (4, 5), columns 2 and 5, neither; about (6, 5), columns 4 and
+        // 7, on the avenue.
+        let small = &layout::BEDROOM_SMALL;
+        let letters = small.letters();
+        assert!(plan.framed(small, &letters, (5, 5, 0)));
+        assert!(!plan.framed(small, &letters, (4, 5, 0)));
+        assert!(!plan.framed(small, &letters, (6, 5, 0)));
+        assert!(!plan.framed(small, &letters, (5, 4, 0)), "nor down");
+    }
+
+    #[test]
+    fn a_place_is_as_far_as_the_nearest_stair_of_its_level_or_the_heart() {
+        // D-460.
+        let mut plan = framed_ground();
+        assert_eq!(plan.far((7, 3, 0)), 4, "from the heart, with no stair");
+        plan.stairs.insert((3, 5, 0));
+        assert_eq!(plan.far((3, 9, 0)), 4);
+        assert_eq!(plan.far((5, 5, 1)), 2, "from its foot, a level down");
+        assert_eq!(plan.far((5, 5, 2)), 2, "from the heart, two down");
+    }
+
+    #[test]
+    fn a_room_far_from_the_stairs_costs_its_dwarf_its_walks_home() {
+        // D-460: open ground, a wall standing along column 11 to lean on,
+        // and a stair at (2, 2). With walks home weighing nothing, the
+        // room leans on the wall, fewer walls to build; weighing much, it
+        // stands by the stair, all its own walls round it.
+        let mut plan = framed_ground();
+        plan.short_of_rooms = true;
+        plan.stairs.insert((2, 2, 0));
+        plan.walls = (2..=12).map(|y| (11, y, 0)).collect();
+        plan.solid.extend(plan.walls.iter().copied());
+        let leaning = marks(&plan.weighed());
+        assert!(count(&leaning, WALL_MARK) < 11, "{leaning:?}");
+        plan.economy.home_far = 1000;
+        let near = marks(&plan.weighed());
+        assert_eq!(count(&near, WALL_MARK), 11, "{near:?}");
+        let bed = near.iter().find(|&&(kind, _, _)| kind == BED_MARK).unwrap();
+        assert!(plan.far(bed.2) <= 4, "{bed:?}");
+        // And on the frame: a wall of its two across on a line, one of its
+        // two down, none of it on an avenue.
+        let across: Vec<i32> = near.iter().map(|&(_, _, at)| at.0).collect();
+        let down: Vec<i32> = near.iter().map(|&(_, _, at)| at.1).collect();
+        let lined = |tiles: &[i32]| {
+            [tiles.iter().min(), tiles.iter().max()]
+                .into_iter()
+                .flatten()
+                .any(|&at| [3, 11].contains(&at))
+        };
+        assert!(lined(&across) && lined(&down), "{near:?}");
+        assert!(near.iter().all(|&(_, _, at)| !plan.avenue(at)));
+    }
+
+    #[test]
+    fn a_room_or_a_bay_that_mirrors_another_across_an_avenue_is_worth_more() {
+        // D-460: a room whose floor is x 8 to 9, y 4 to 5. A small room
+        // about (6, 5), its floor x 5 to 6, the same rows, is its mirror
+        // across the avenue down the map, column 7; about (5, 5), not.
+        let mut plan = framed_ground();
+        plan.rooms = vec![(8, 4, 9, 5, 0)];
+        let small = &layout::BEDROOM_SMALL;
+        assert_eq!(plan.mirrored(small, (6, 5, 0)), 1);
+        assert_eq!(plan.mirrored(small, (5, 5, 0)), 0);
+        assert_eq!(plan.mirrored(small, (6, 5, 1)), 0, "another level");
+        assert_eq!(plan.mirrored(&layout::BAY, (6, 5, 0)), 0, "no room inside");
+        // Across the avenue across the map, row 7: its floor y 9 to 10.
+        plan.rooms = vec![(5, 9, 6, 10, 0)];
+        assert_eq!(plan.mirrored(small, (6, 5, 0)), 1);
+        plan.economy.frame = 0;
+        assert_eq!(plan.mirrored(small, (6, 5, 0)), 0, "no frame, no avenue");
+        // A bay about (5, 5) with a workshop at (9, 5), or at (5, 9).
+        let mut plan = framed_ground();
+        plan.economy.balance = 1000;
+        assert_eq!(plan.neighbours((5, 5, 0), 0), 0);
+        plan.shops = vec![(0, (9, 9, 0))];
+        assert_eq!(plan.neighbours((5, 5, 0), 0), 0);
+        plan.shops = vec![(0, (9, 5, 0)), (0, (5, 9, 0))];
+        assert_eq!(plan.neighbours((5, 5, 0), 0), 2000);
+    }
+
+    #[test]
+    fn beds_stand_in_rows_and_a_stockpile_fills_a_square_of_the_frame() {
+        // D-460: the hall, rows 4 to 6, its middle row a square's middle
+        // row. A bed by (5, 5) goes in the row above, off the lines; with
+        // no frame, where it is asked for.
+        let mut plan = hall();
+        plan.short_of_beds = true;
+        plan.piled = false;
+        plan.hurt = 1;
+        let bed_at = |plan: &Survey| marks(&plan.sleeping_bed((5, 5, 0))[0].step)[0];
+        let ward_at = |plan: &Survey| marks(&plan.ward((5, 5, 0)).unwrap().step)[0];
+        assert_eq!(bed_at(&plan), (BED_MARK, 0, (5, 5, 0)));
+        assert_eq!(ward_at(&plan), (HOSPITAL_MARK, 0, (5, 5, 0)));
+        plan.economy.frame = 4;
+        assert_eq!(bed_at(&plan), (BED_MARK, 0, (4, 4, 0)));
+        assert_eq!(ward_at(&plan), (HOSPITAL_MARK, 0, (4, 4, 0)));
+        // A stockpile: the square about (5, 5), whole, the nearest the
+        // table at (1, 5) that is free.
+        let pile = |plan: &Survey| -> BTreeSet<Spot> {
+            marks(&plan.pile((0, 0, 0))[0].step)
+                .into_iter()
+                .map(|(_, _, at)| at)
+                .collect()
+        };
+        let square: BTreeSet<Spot> = (4..=6)
+            .flat_map(|y| (4..=6).map(move |x| (x, y, 0)))
+            .collect();
+        assert_eq!(pile(&plan), square);
+        // With no square free whole, a bed in each, the nine free tiles
+        // nearest the table, as with no frame.
+        plan.beds = vec![(5, 5, 0), (9, 5, 0)];
+        let loose = pile(&plan);
+        assert_eq!(loose.len(), 9);
+        assert!(loose.contains(&(2, 5, 0)), "{loose:?}");
+        plan.economy.frame = 0;
+        assert_eq!(pile(&plan), loose);
+    }
+
+    #[test]
+    fn a_path_of_stone_is_laid_along_the_frames_line_walked_most() {
+        // D-460: open ground walked on along row 3, a line of the frame,
+        // along column 3, another, and in a square. The stretch of row 3
+        // from the crossing at (3, 3) is walked most: paved whole, its
+        // four tiles, the one nobody trod too.
+        let mut plan = framed_ground();
+        plan.economy.finish_mood = plan_tuned("finish_mood");
+        plan.economy.seen = plan_tuned("seen");
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = vec![
+            ((3, 3, 0), tread(40)),
+            ((5, 3, 0), tread(60)),
+            ((6, 3, 0), tread(55)),
+            ((3, 5, 0), tread(70)),
+            ((5, 5, 0), tread(90)),
+            ((9, 9, 0), tread(1)),
+        ];
+        let paved = |plan: &Survey| -> Vec<Spot> {
+            marks(&plan.paved_paths((0, 0, 0))[0].step)
+                .into_iter()
+                .map(|(_, _, at)| at)
+                .collect()
+        };
+        assert_eq!(paved(&plan), [(3, 3, 0), (4, 3, 0), (5, 3, 0), (6, 3, 0)]);
+        // Paved, the stretch of column 3 below the crossing, the rest of
+        // it.
+        plan.paved = BTreeSet::from([(3, 3, 0), (4, 3, 0), (5, 3, 0), (6, 3, 0)]);
+        assert_eq!(paved(&plan), [(3, 4, 0), (3, 5, 0), (3, 6, 0)]);
+        // Nothing walked on a line: the tiles walked most, as before.
+        plan.footfall
+            .retain(|&(at, _)| at == (5, 5, 0) || at == (9, 9, 0));
+        assert_eq!(paved(&plan), [(5, 5, 0)]);
+        // And with no frame.
+        plan.economy.frame = 0;
+        assert_eq!(plan.street(&[((3, 3, 0), 40)]), None);
+    }
+
+    #[test]
+    fn a_main_hall_runs_along_a_row_of_the_frames_squares() {
+        // D-460: the hall's cave, all seen to row 8. With no frame the
+        // hall down is dug from the first floor it may start at; on the
+        // frame, about column 5, the middle of a column of squares.
+        let mut plan = hall();
+        plan.known = Some(
+            (0..15)
+                .flat_map(|y| (0..15).map(move |x| (x, y, 0)))
+                .filter(|&(_, y, _)| y <= 8)
+                .collect(),
+        );
+        let columns = |plan: &Survey| -> BTreeSet<i32> {
+            plan.hall()
+                .unwrap()
+                .into_iter()
+                .map(|(_, _, at)| at.0)
+                .collect()
+        };
+        let loose = columns(&plan);
+        plan.economy.frame = 4;
+        assert_eq!(columns(&plan), BTreeSet::from([4, 5, 6]), "was {loose:?}");
+        assert_ne!(loose, BTreeSet::from([4, 5, 6]));
+    }
+
+    #[test]
+    fn a_bay_goes_in_a_square_of_the_frame() {
+        // D-460: a workshop wanted in the hall, on the frame: sited in the
+        // middle of a square, (5, 5) or (9, 5).
+        let mut plan = hall();
+        plan.economy.frame = 4;
+        plan.wanted = vec![(4, 5, 3)];
+        plan.site_blocks = BTreeMap::from([(4, 3)]);
+        let marks = marks(&plan.weighed());
+        assert_eq!(marks.len(), 1, "{marks:?}");
+        assert_eq!(marks[0].0, SITE_MARK);
+        assert!(plan.square_middle(marks[0].2), "{marks:?}");
     }
 
     #[test]

@@ -49,7 +49,23 @@ impl ByteWriter {
 
     /// Writes words.
     pub fn words(&mut self, words: &[u32]) {
-        words.iter().for_each(|&word| self.u32(word));
+        // Room made once, then filled four bytes at a time (D-455): a
+        // crowd's columns are millions of words, and a write for each
+        // took most of the time of sending them.
+        let from = self.bytes.len();
+        self.bytes
+            .resize(from.saturating_add(words.len().saturating_mul(4)), 0);
+        let room = self.bytes[from..].as_chunks_mut::<4>().0;
+        for (bytes, word) in room.iter_mut().zip(words) {
+            *bytes = word.to_le_bytes();
+        }
+    }
+
+    /// A writer over `bytes`, emptied: their room is used again.
+    #[must_use]
+    pub fn over(mut bytes: Vec<u8>) -> Self {
+        bytes.clear();
+        Self { bytes }
     }
 
     /// Writes a length-prefixed UTF-8 string.
@@ -158,6 +174,20 @@ impl<'a> ByteReader<'a> {
             .collect())
     }
 
+    /// Reads as many `u32` words as `into` holds, into it.
+    ///
+    /// # Errors
+    ///
+    /// Truncated data.
+    pub fn words_into(&mut self, into: &mut [u32]) -> Result<(), SnapshotError> {
+        let count = into.len().checked_mul(4);
+        let bytes = self.take(count.ok_or(SnapshotError::Truncated)?)?;
+        for (word, &chunk) in into.iter_mut().zip(bytes.as_chunks::<4>().0) {
+            *word = u32::from_le_bytes(chunk);
+        }
+        Ok(())
+    }
+
     /// Reads a length-prefixed UTF-8 string.
     ///
     /// # Errors
@@ -204,6 +234,14 @@ mod tests {
         let (kind, mut body) = input.section().unwrap();
         assert_eq!((kind, body.u32()), (9, Ok(5)));
         assert!(input.is_empty());
+        // Words read into their place, and room used again.
+        let mut out = ByteWriter::over(bytes);
+        out.words(&[3, 1 << 30, 5]);
+        let mut input = ByteReader::new(out.bytes());
+        let mut words = [0; 2];
+        assert_eq!(input.words_into(&mut words), Ok(()));
+        assert_eq!((words, input.u32()), ([3, 1 << 30], Ok(5)));
+        assert_eq!(input.words_into(&mut words), Err(SnapshotError::Truncated));
     }
 
     #[test]

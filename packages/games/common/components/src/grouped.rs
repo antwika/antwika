@@ -64,6 +64,15 @@ impl Grouped {
         }
     }
 
+    /// Each slot named by more than `least` rows, in order, with the
+    /// indices of its rows (D-455).
+    pub fn over(&self, least: usize) -> impl Iterator<Item = (u32, &[u32])> {
+        (0_u32..)
+            .zip(self.starts.windows(2))
+            .filter(move |(_, ends)| to_usize(ends[1].saturating_sub(ends[0])) > least)
+            .map(|(slot, _)| (slot, self.rows(slot)))
+    }
+
     /// The rows naming `slot`, as words, in column order.
     pub fn of<'v>(
         &self,
@@ -105,6 +114,11 @@ mod tests {
             );
         }
         assert_eq!(grouped.rows(2), &[1, 4]);
+        let crowded: Vec<(u32, Vec<u32>)> = grouped
+            .over(1)
+            .map(|(slot, rows)| (slot, rows.to_vec()))
+            .collect();
+        assert_eq!(crowded, vec![(2, vec![1, 4]), (5, vec![0, 2, 5])]);
         assert!(Grouped::by(&[], 2, |row| row[0]).rows(0).is_empty());
     }
 }

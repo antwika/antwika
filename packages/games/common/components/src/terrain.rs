@@ -269,13 +269,19 @@ impl Terrain {
         };
         let mut dirty = BTreeSet::new();
         if self.slots == chunks.slots && self.values.len() == chunks.values.len() {
-            let pairs = self.values.chunks(words).zip(chunks.values.chunks(words));
-            for (before, now) in pairs.filter(|(before, now)| before != now) {
+            // Only the rows that differ are read and kept again (D-455):
+            // a wide earth's chunks are megabytes, copied whole each tick.
+            let pairs = self
+                .values
+                .chunks_mut(words)
+                .zip(chunks.values.chunks(words));
+            for (before, now) in pairs.filter(|(before, now)| before[..] != now[..]) {
                 let (old, _) = read(before);
                 let (spot, value) = read(now);
                 self.chunks.remove(&old);
                 self.chunks.insert(spot, value);
                 dirty.extend([old, spot]);
+                before.copy_from_slice(now);
             }
         } else {
             let fresh: BTreeMap<Spot, ([u32; 16], u32)> =
@@ -284,9 +290,8 @@ impl Terrain {
             dirty.extend(self.chunks.keys().chain(fresh.keys()).filter(changed));
             self.chunks = fresh;
             self.slots = chunks.slots.to_vec();
+            self.values = chunks.values.to_vec();
         }
-        self.values.clear();
-        self.values.extend_from_slice(chunks.values);
         if !dirty.is_empty() {
             self.extent = self.chunks.keys().fold(None, |extent, &(x, y, z)| {
                 let ((lx, ly, lz), (hx, hy, hz)) = extent.unwrap_or(((x, y, z), (x, y, z)));
@@ -333,8 +338,45 @@ impl Terrain {
         let moved = |chunk: &&Spot| self.by_chunk.get(chunk) != by_chunk.get(chunk);
         dirty.extend(self.by_chunk.keys().chain(by_chunk.keys()).filter(moved));
         (self.things, self.stairs, self.by_chunk) = (things, stairs, by_chunk);
-        self.index();
+        self.reindex(&dirty);
         dirty
+    }
+
+    /// Brings the [`Cells`] of the chunks `dirty` up to date, in place
+    /// (D-455); or puts all of it in them anew, when there are none yet,
+    /// or one of the chunks is outside their box. A cell with nothing in
+    /// it answers as no cell does, so a box wider than it need be is the
+    /// same ground. Before, every tick put every chunk of the earth in
+    /// its cell again, twice, whatever had changed.
+    fn reindex(&mut self, dirty: &BTreeSet<Spot>) {
+        let boxed = matches!(self.edge, Edge::Chunks)
+            && self
+                .cells
+                .as_ref()
+                .is_some_and(|cells| dirty.iter().all(|&chunk| cells.index(chunk).is_some()));
+        if !boxed {
+            self.index();
+            return;
+        }
+        for cells in self.cells.iter_mut() {
+            for &chunk in dirty {
+                let mut cell = Cell::default();
+                (cell.chunk, cell.rock) = self
+                    .chunks
+                    .get(&chunk)
+                    .map_or((false, [0; 16]), |&(rows, _)| (true, rows));
+                cell.air = self.air.get(&chunk).copied().unwrap_or_default();
+                for &at in self.by_chunk.get(&chunk).into_iter().flatten() {
+                    if self.things.contains(&at) {
+                        set_bit(&mut cell.things, at);
+                    }
+                    if self.stairs.contains(&at) {
+                        set_bit(&mut cell.stairs, at);
+                    }
+                }
+                *cells.cell(chunk) = cell;
+            }
+        }
     }
 
     /// Puts all of it in [`Cells`] anew, when there are chunks and the
@@ -476,13 +518,17 @@ impl Terrain {
         };
         let mut dirty = BTreeSet::new();
         if self.air_slots == air.slots && self.air_values.len() == air.values.len() {
-            let pairs = self.air_values.chunks(words).zip(air.values.chunks(words));
-            for (before, now) in pairs.filter(|(before, now)| before != now) {
+            let pairs = self
+                .air_values
+                .chunks_mut(words)
+                .zip(air.values.chunks(words));
+            for (before, now) in pairs.filter(|(before, now)| before[..] != now[..]) {
                 let (old, _) = read(before);
                 let (spot, rows) = read(now);
                 self.air.remove(&old);
                 self.air.insert(spot, rows);
                 dirty.extend([old, spot]);
+                before.copy_from_slice(now);
             }
         } else {
             let fresh: BTreeMap<Spot, [u32; 16]> = air.values.chunks(words).map(read).collect();
@@ -490,10 +536,9 @@ impl Terrain {
             dirty.extend(self.air.keys().chain(fresh.keys()).filter(changed));
             self.air = fresh;
             self.air_slots = air.slots.to_vec();
+            self.air_values = air.values.to_vec();
         }
-        self.air_values.clear();
-        self.air_values.extend_from_slice(air.values);
-        self.index();
+        self.reindex(&dirty);
         dirty
     }
 
@@ -806,6 +851,41 @@ mod tests {
         ground.refresh_air(column(Air::WORDS as u32, &[(2, air)]).view());
         assert!(ground.cells.is_none());
         assert!(ground.air((4, 3, 0)) && !ground.air((5, 3, 0)));
+    }
+
+    #[test]
+    fn a_chunk_outside_the_box_puts_all_the_ground_in_its_cells_anew() {
+        // D-455: what changes inside the box of chunks is brought up to
+        // date in its cell; a chunk come outside it makes the box anew,
+        // with the air there was. Air at (4, 3), then a chunk beside the
+        // first, open.
+        let mut ground = terrain();
+        let mut air = Air::default().to_words();
+        air[AIR_ROWS + 3] = 1 << 4;
+        ground.refresh_air(column(Air::WORDS as u32, &[(2, air)]).view());
+        assert!(ground.air((4, 3, 0)) && ground.rock((20, 3, 0)));
+        let chunk = |cx, z| {
+            Chunk {
+                cx,
+                z,
+                ..Chunk::default()
+            }
+            .to_words()
+        };
+        let chunks = column(
+            Chunk::WORDS as u32,
+            &[(0, chunk(0, 0)), (1, chunk(0, 1)), (7, chunk(1, 0))],
+        );
+        let empty = SparseSet::new(1);
+        let changed = ground.refresh(chunks.view(), &[], empty.view(), empty.view(), &[], None);
+        assert!(changed.contains(&(1, 0, 0)));
+        assert!(ground.cells.is_some());
+        assert!(ground.air((4, 3, 0)) && !ground.rock((20, 3, 0)));
+        // A chunk gone from inside the box leaves a cell with nothing in
+        // it, which is rock, as no cell is.
+        let fewer = column(Chunk::WORDS as u32, &[(0, chunk(0, 0)), (7, chunk(1, 0))]);
+        ground.refresh(fewer.view(), &[], empty.view(), empty.view(), &[], None);
+        assert!(ground.rock((4, 3, 1)) && !ground.open((4, 3, 1)));
     }
 
     #[test]

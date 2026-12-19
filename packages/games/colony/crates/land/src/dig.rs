@@ -46,7 +46,7 @@ impl CpuKernel for Dig {
         // A weak miner digs only now and then (D-142).
         let (weak_below, weak_pace): (u32, u64) =
             (tuned(kernel, "weak_below")?, tuned(kernel, "weak_pace")?);
-        let (tick, seed) = (kernel.tick(), kernel.seed());
+        let (tick, seed, lineage) = (kernel.tick(), kernel.seed(), kernel.lineage());
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let DigReads {
@@ -107,36 +107,15 @@ impl CpuKernel for Dig {
         // The chunks, lodes and air of every level, each by where it is
         // (D-84, D-116): only the tile dug is looked at, in its own, so
         // that the depth of the earth costs nothing (D-150).
-        let chunk_at = headers(chunks.entries());
+        let chunk_at = headers_kept(lineage, 0, chunks.entries());
         // What rock each patch is, for the player (D-424): the patches of
         // the first chunk with none laid out yet, a chunk a tick.
-        let veined: BTreeSet<Spot> = tasks::entries(reading.vein)
-            .map(|(_, words)| {
-                let vein = Vein::read(words);
-                (vein.x, vein.y, vein.z)
-            })
-            .collect();
         let size = patches.0.max(1);
-        let unveined = chunk_at.keys().copied().find_map(|(cx, cy, z)| {
-            let (x0, y0) = (cx.saturating_mul(SIDE), cy.saturating_mul(SIDE));
-            let corners: Vec<Spot> = (0..SIDE)
-                .step_by(usize::try_from(size).unwrap_or(1))
-                .flat_map(|dy| {
-                    (0..SIDE)
-                        .step_by(usize::try_from(size).unwrap_or(1))
-                        .map(move |dx| {
-                            let at = (x0.saturating_add(dx), y0.saturating_add(dy));
-                            (
-                                at.0.div_euclid(size).saturating_mul(size),
-                                at.1.div_euclid(size).saturating_mul(size),
-                                z,
-                            )
-                        })
-                })
-                .filter(|corner| !veined.contains(corner))
-                .collect();
-            (!corners.is_empty()).then_some(corners)
-        });
+        let corner_of = |slot: u32| {
+            let vein = Vein::read(reading.vein.get(slot)?);
+            Some((vein.x, vein.y, vein.z))
+        };
+        let unveined = unveined(lineage, &chunk_at, size, reading.vein.slots, corner_of);
         let mut veins = Vec::new();
         for (x, y, z) in unveined.into_iter().flatten() {
             let stone = rock_of(&strata, (x, y, z), patches).stone;
@@ -152,14 +131,8 @@ impl CpuKernel for Dig {
                 .to_words(),
             )]));
         }
-        let lode_at = headers(lodes.entries());
-        let air_of: BTreeMap<Spot, u32> = airs
-            .entries()
-            .map(|(slot, words)| {
-                let layer = Air::read(words);
-                ((layer.cx, layer.cy, layer.z), slot)
-            })
-            .collect();
+        let lode_at = headers_kept(lineage, 1, lodes.entries());
+        let air_of = headers_kept(lineage, 2, airs.entries());
         let Some(state) = colonies.values.get_mut(..Colony::WORDS) else {
             return Ok(());
         };

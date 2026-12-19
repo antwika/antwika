@@ -73,6 +73,10 @@ impl Timings {
     }
 }
 
+/// The fewest entities a world holds for threads that wait to lend their
+/// cores (D-455): some eight hundred dwarves.
+const LEND_FROM: usize = 65536;
+
 /// A system's run, or a chunk of one, still to do.
 type Job<'env> = Box<dyn FnOnce() -> Result<Vec<Command>, TickError> + Send + 'env>;
 
@@ -93,7 +97,7 @@ pub fn tick(
     schedule: &Schedule,
     compute: Option<&dyn Compute>,
 ) -> Result<ApplyReport, TickError> {
-    timed_tick(world, schedule, compute, None)
+    timed_tick(world, schedule, compute, None, None)
 }
 
 /// [`tick`], adding the time each system and step took to `timings`.
@@ -108,7 +112,28 @@ pub fn tick_timed(
     timings: &mut Timings,
 ) -> Result<ApplyReport, TickError> {
     let shared = Mutex::new(std::mem::take(timings));
-    let result = timed_tick(world, schedule, compute, Some(&shared));
+    let result = timed_tick(world, schedule, compute, Some(&shared), None);
+    *timings = shared.into_inner().unwrap_or_default();
+    result
+}
+
+/// [`tick_timed`], putting in `commands` those the tick applied, as its
+/// systems gave them (D-455): applied in turn to a copy of the world as
+/// it was, they change which of its entities have which components as
+/// the tick did. On an error they are not the tick's: it did nothing.
+///
+/// # Errors
+///
+/// As [`tick`].
+pub fn tick_recorded(
+    world: &mut World,
+    schedule: &Schedule,
+    compute: Option<&dyn Compute>,
+    timings: &mut Timings,
+    commands: &mut Vec<Command>,
+) -> Result<ApplyReport, TickError> {
+    let shared = Mutex::new(std::mem::take(timings));
+    let result = timed_tick(world, schedule, compute, Some(&shared), Some(commands));
     *timings = shared.into_inner().unwrap_or_default();
     result
 }
@@ -142,6 +167,7 @@ fn timed_tick(
     schedule: &Schedule,
     compute: Option<&dyn Compute>,
     timings: Option<&Mutex<Timings>>,
+    record: Option<&mut Vec<Command>>,
 ) -> Result<ApplyReport, TickError> {
     if schedule.schemas != world.schemas() {
         return Err(TickError::ScheduleMismatch);
@@ -222,6 +248,9 @@ fn timed_tick(
         // A world big enough runs each system on a thread of its own, all
         // at once (D-126); the result is the same.
         let alive = frozen.entities().alive_count();
+        // In a crowd, a thread waiting on what another works out lends
+        // its core to that work (D-455).
+        cores::lending(alive >= LEND_FROM);
         let context = Context {
             world: frozen,
             frame: antwika_ports::system::fresh_frame(),
@@ -268,6 +297,10 @@ fn timed_tick(
     for result in results {
         commands.extend(result?);
     }
+    // Kept for whoever follows the world by what changed (D-455).
+    record
+        .into_iter()
+        .for_each(|record| record.extend(commands.iter().cloned()));
     // What the conservation law holds to, and what the tick changed,
     // to put back should it break the law: only the storage it replaces
     // and the commands touch, never the whole world (D-96).

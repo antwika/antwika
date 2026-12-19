@@ -82,6 +82,47 @@ fn a_mason_sets_a_torch_where_the_plan_marks_one() {
 }
 
 #[test]
+fn a_mason_builds_another_coffer_where_the_plan_marks_one_and_it_gets_a_paymaster() {
+    // D-459: of two blocks, a coffer of the colony's, a branch, with a
+    // slot and a lock; the colony cuts a key for it into the pack of the
+    // dwarf it appoints its paymaster.
+    let mark = r#"(id: "coffer-mark", at: (19, 15), components: {"Mark": {"kind": Int(14), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(mark);
+    let keyed = |world: &World| {
+        let built = values(world, "Coffer")
+            .into_iter()
+            .find(|(_, coffer)| coffer[0] == 1);
+        built.and_then(|(coffer, _)| {
+            let opens = values(world, "Opens");
+            let key = opens.iter().find(|(_, opens)| opens[0] == coffer)?.0;
+            Some((coffer, key))
+        })
+    };
+    let (world, built) = scene.play_until(2500, |world| keyed(world).is_some());
+    assert!(built, "built, and a key cut for it");
+    let (coffer, key) = keyed(&world).unwrap();
+    assert_eq!(value(&world, "Tile", coffer).unwrap()[..2], [19, 15]);
+    assert_eq!(
+        value(&world, "Stack", coffer).unwrap()[0],
+        kind_number("stone-coffer")
+    );
+    assert_eq!(
+        value(&world, "Lock", coffer).unwrap()[2],
+        1,
+        "a slot to pay in through"
+    );
+    // The key is in a dwarf's pack: its paymaster's.
+    let pack = value(&world, "Attached", key).unwrap()[0];
+    let bearer = value(&world, "Attached", pack).unwrap()[0];
+    assert!(
+        value(&world, "Mind", bearer).is_some(),
+        "carried by a dwarf"
+    );
+}
+
+#[test]
 fn a_mason_builds_a_hospital_bed_where_the_plan_marks_one() {
     // D-428: as a bed, of two blocks, with room for its stock.
     let mark = r#"(id: "ward-mark", at: (19, 15), components: {"Mark": {"kind": Int(13), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;

@@ -3,8 +3,8 @@
 use colony_core::content::kinds::IRON_CHAIN;
 use colony_core::tasks::memory::known;
 use colony_core::tasks::{
-    DecorOn, GROUNDS, Piece, REACHES, Reach, Source, Stall, TasksWrites, ThinkWrites, View, WORKS,
-    Work, shared_by,
+    DecorOn, Front, Frontier, GROUNDS, Piece, REACHES, Reach, Source, Stall, TasksWrites,
+    ThinkWrites, View, WORKS, Work, same_levels, shared_by,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -133,12 +133,14 @@ impl CpuKernel for Think {
 /// besides, a thing to pour or a walker to step warily that has no say
 /// of it yet (D-219, D-220).
 #[allow(clippy::too_many_lines)]
+/// How many memories make a colony a crowd, whose shared pieces are
+/// worked out side by side (D-455). Not tuning: how work is shared among
+/// cores.
+const CROWD_ROWS: usize = 4096;
+
 /// An owned thing lying loose, or in a chest lying loose: the thing, its
 /// owner, the chest, if it is in one, and where it lies (D-452).
 type LyingOwned = (u32, u32, Option<u32>, (i32, i32));
-
-/// A dwarf and where it stands on its level (D-452).
-type Standing = (u32, (i32, i32));
 
 fn mind<'a>(
     info: Info<'a>,
@@ -519,24 +521,46 @@ fn mind<'a>(
         };
         let room_for_input =
             |store: u32, kind: u32| number_of(store).is_none() || room_of(store, kind) > 0;
-        // The colony's treasury (D-164): its coffer, where it stands on
-        // the first level, and the first stack of coins in it; its
-        // treasurer; and what the colony owes each dwarf.
-        let coffer: Option<(u32, (i32, i32))> =
-            tiles_of(reading.coffer.slots, tiles).into_iter().next();
-        let coffer_coins: Option<u32> = coffer.and_then(|(coffer, _)| {
+        // The colony's treasury (D-164): its coffers, each where it stands
+        // (D-459), the first the treasury's own, on the first level; the
+        // coins in each, and in all; its treasurer; and what the colony
+        // owes each dwarf.
+        let coffers: Vec<(u32, Spot)> = reading
+            .coffer
+            .slots
+            .iter()
+            .filter_map(|&coffer| {
+                let tile = Tile::read(tiles.get(coffer)?);
+                Some((coffer, (tile.x, tile.y, tile.z)))
+            })
+            .collect();
+        let branch = |coffer: u32| {
+            reading
+                .coffer
+                .get(coffer)
+                .is_some_and(|words| Coffer::read(words).branch)
+        };
+        let coffer: Option<(u32, (i32, i32))> = coffers
+            .iter()
+            .find(|&&(coffer, _)| !branch(coffer))
+            .map(|&(coffer, (x, y, _))| (coffer, (x, y)));
+        let coin_stack_of = |coffer: u32| -> Option<u32> {
             links
                 .inside(coffer)
                 .into_iter()
                 .find(|&thing| catalogue.is(thing, COIN))
-        });
-        let in_coffer: u32 = coffer.map_or(0, |(coffer, _)| {
+        };
+        let coins_of = |coffer: u32| -> u32 {
             links
                 .inside(coffer)
                 .into_iter()
                 .filter_map(|thing| catalogue.count(thing, COIN))
                 .fold(0, u32::saturating_add)
-        });
+        };
+        let in_coffer: u32 = coffers
+            .iter()
+            .map(|&(coffer, _)| coins_of(coffer))
+            .fold(0, u32::saturating_add);
         let polity = reading
             .polity
             .values
@@ -845,23 +869,25 @@ fn mind<'a>(
                 };
                 // What each dwarf remembers, by who remembers it (D-78).
                 let minds = || {
-                    let mut minds: BTreeMap<u32, Vec<Recall>> = BTreeMap::new();
-                    for words in memories.values.chunks(Recall::WORDS) {
-                        let memory = Recall::read(words);
-                        minds.entry(memory.who.slot).or_default().push(memory);
-                    }
-                    Piece::Minds(minds)
+                    // Their rows, grouped by counting, none copied (D-455).
+                    Piece::Minds(common_components::grouped::Grouped::by(
+                        memories.values,
+                        Recall::WORDS,
+                        |row| Recall::read(row).who.slot,
+                    ))
                 };
                 // What each feels for each other, as `feel` left it (D-82).
                 let bonds = || {
-                    Piece::Bonds(
-                        regards
-                            .values
-                            .chunks(Regard::WORDS)
-                            .map(Regard::read)
-                            .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
-                            .collect(),
-                    )
+                    let held: Vec<(u32, u32, u32, i32)> = regards
+                        .slots
+                        .iter()
+                        .zip(regards.values.chunks(Regard::WORDS))
+                        .map(|(&slot, words)| {
+                            let regard = Regard::read(words);
+                            (slot, regard.who.slot, regard.whom.slot, regard.warmth)
+                        })
+                        .collect();
+                    Piece::Bonds(colony_core::feel::Bonds::of(&held))
                 };
                 // Every thing lying loose, where, and its kind.
                 let loose = || {
@@ -909,18 +935,22 @@ fn mind<'a>(
                     Piece::Deals(heard, wanted)
                 };
                 // Each piece in turn, on one thread (D-239): side by side
-                // (D-136), starting the threads cost more than the pieces.
-                let pieces =
-                    antwika_domain::cores::side_by_side(&[0_u8, 1, 2, 3, 4, 5], 6, |&piece| {
-                        match piece {
-                            0 => beds(),
-                            1 => called(),
-                            2 => minds(),
-                            3 => bonds(),
-                            4 => deals(),
-                            _ => loose(),
-                        }
-                    });
+                // (D-136), starting the threads cost more than the pieces,
+                // but in a crowd, whose memories are many (D-455).
+                let crowd = memories.slots.len() > CROWD_ROWS;
+                let together = if crowd { 1 } else { 6 };
+                let pieces = antwika_domain::cores::side_by_side(
+                    &[0_u8, 1, 2, 3, 4, 5],
+                    together,
+                    |&piece| match piece {
+                        0 => beds(),
+                        1 => called(),
+                        2 => minds(),
+                        3 => bonds(),
+                        4 => deals(),
+                        _ => loose(),
+                    },
+                );
                 let mut view = View::default();
                 for piece in pieces {
                     match piece {
@@ -1131,107 +1161,79 @@ fn mind<'a>(
                     .filter_map(|&slot| place_of(slot))
                     .collect();
                 // Whatever it is made of unchanged since the last tick worked out,
-                // every level is as it was, without sorting it by level (D-239).
+                // every level is as it was (D-239); else only the levels a row
+                // or a solid thing differs on are worked out again (D-455).
                 let made_now = [chunks, lodes, reading.air];
-                let unchanged = GROUNDS.with(lineage, |kept| {
-                    kept.last
-                        .as_ref()
-                        .filter(|last| last.same(&made_now, &solid_at))
-                        .map(|last| last.levels.clone())
-                });
-                let kept = if let Some(levels) = unchanged {
-                    levels
+                let (changed, (mut kept_ground, mut kept_regions)) =
+                    GROUNDS.with(lineage, |kept| {
+                        (
+                            kept.last.changed(&made_now, &solid_at),
+                            kept.last.levels.clone(),
+                        )
+                    });
+                let kept = if changed.as_ref().is_some_and(BTreeSet::is_empty) {
+                    (kept_ground, kept_regions)
                 } else {
-                    let mut made_of: BTreeMap<i32, Vec<u32>> = BTreeMap::new();
-                    made_of.insert(0, Vec::new());
-                    for column in [chunks, lodes, reading.air] {
-                        for (slot, words) in entries(column) {
-                            let z = words.get(2).copied().unwrap_or(0).cast_signed();
-                            let made = made_of.entry(z).or_default();
-                            made.push(slot);
-                            made.extend_from_slice(words);
-                        }
+                    // The levels there are: the surface, and each with a chunk
+                    // or a solid thing on it.
+                    let on_level = |words: &[u32]| words.get(2).copied().unwrap_or(0).cast_signed();
+                    let present: BTreeSet<i32> = std::iter::once(0)
+                        .chain(
+                            made_now
+                                .iter()
+                                .flat_map(|&column| entries(column))
+                                .map(|(_, words)| on_level(words)),
+                        )
+                        .chain(solid_at.iter().map(|&(_, _, z)| z))
+                        .collect();
+                    let stale: Vec<i32> = present
+                        .iter()
+                        .copied()
+                        .filter(|z| {
+                            changed.as_ref().is_none_or(|changed| changed.contains(z))
+                                || !kept_ground.contains_key(z)
+                        })
+                        .collect();
+                    let fresh = |z: &i32| present.contains(z) && stale.binary_search(z).is_err();
+                    kept_ground.retain(|z, _| fresh(z));
+                    kept_regions.retain(|z, _| fresh(z));
+                    let mut built: BTreeMap<i32, Ground> =
+                        stale.iter().map(|&z| (z, new_ground())).collect();
+                    let of_stale = |column| on_levels(column, &stale);
+                    for (slot, (x, y, z)) in bits_in(of_stale(chunks), 4) {
+                        let level = built.entry(z).or_insert_with(new_ground);
+                        level.order.insert((x, y), level.rock.len());
+                        level.rock.push((slot, (x, y)));
+                        level.grid.set_blocked((x, y), true);
+                    }
+                    for (_, (x, y, z)) in bits_in(of_stale(lodes), 3) {
+                        built.entry(z).or_insert_with(new_ground).ore.mark((x, y));
+                    }
+                    for (_, (x, y, z)) in bits_in(of_stale(reading.air), 3) {
+                        let level = built.entry(z).or_insert_with(new_ground);
+                        level.air.mark((x, y));
+                        level.grid.set_blocked((x, y), true);
                     }
                     for &(x, y, z) in &solid_at {
-                        made_of
-                            .entry(z)
-                            .or_default()
-                            .extend([x, y].map(i32::cast_unsigned));
-                    }
-                    // Looked up, and built if need be, outside the memo's lock, so
-                    // that worlds run side by side do not wait on each other.
-                    let (mut kept_ground, mut kept_regions): Levels =
-                        (BTreeMap::new(), BTreeMap::new());
-                    GROUNDS.with(lineage, |kept| {
-                        for (z, level) in &kept.levels {
-                            if made_of.get(z) == Some(&level.made_of) {
-                                kept_ground.insert(*z, std::sync::Arc::clone(&level.ground));
-                                kept_regions.insert(*z, std::sync::Arc::clone(&level.regions));
-                            }
-                        }
-                    });
-                    let stale: Vec<i32> = made_of
-                        .keys()
-                        .copied()
-                        .filter(|z| !kept_ground.contains_key(z))
-                        .collect();
-                    // With none stale, nothing is built, and the levels kept
-                    // are kept again: no branch whose end counts as covered
-                    // or not by which tests ran first on which thread.
-                    {
-                        let mut built: BTreeMap<i32, Ground> =
-                            stale.iter().map(|&z| (z, new_ground())).collect();
-                        let of_stale = |column| on_levels(column, &stale);
-                        for (slot, (x, y, z)) in bits_in(of_stale(chunks), 4) {
-                            let level = built.entry(z).or_insert_with(new_ground);
-                            level.order.insert((x, y), level.rock.len());
-                            level.rock.push((slot, (x, y)));
+                        if let Some(level) = built.get_mut(&z) {
                             level.grid.set_blocked((x, y), true);
                         }
-                        for (_, (x, y, z)) in bits_in(of_stale(lodes), 3) {
-                            built.entry(z).or_insert_with(new_ground).ore.mark((x, y));
-                        }
-                        for (_, (x, y, z)) in bits_in(of_stale(reading.air), 3) {
-                            let level = built.entry(z).or_insert_with(new_ground);
-                            level.air.mark((x, y));
-                            level.grid.set_blocked((x, y), true);
-                        }
-                        for &(x, y, z) in &solid_at {
-                            if let Some(level) = built.get_mut(&z) {
-                                level.grid.set_blocked((x, y), true);
-                            }
-                        }
-                        for (z, level) in built {
-                            kept_regions.insert(z, std::sync::Arc::new(level.grid.regions()));
-                            kept_ground.insert(z, std::sync::Arc::new(level));
-                        }
-                        // Every level is kept or built, so the three hold the
-                        // same levels, in the same order.
-                        debug_assert!(kept_ground.keys().eq(made_of.keys()));
-                        debug_assert!(kept_regions.keys().eq(made_of.keys()));
-                        GROUNDS.with(lineage, |kept| {
-                            kept.levels = std::mem::take(&mut made_of)
-                                .into_iter()
-                                .zip(kept_ground.values().zip(kept_regions.values()))
-                                .map(|((z, made_of), (ground, regions))| {
-                                    let ground = std::sync::Arc::clone(ground);
-                                    let regions = std::sync::Arc::clone(regions);
-                                    (
-                                        z,
-                                        KeptLevel {
-                                            made_of,
-                                            ground,
-                                            regions,
-                                        },
-                                    )
-                                })
-                                .collect();
-                        });
                     }
+                    // Built outside the memo's lock, so that worlds run side
+                    // by side do not wait on each other.
+                    for (z, level) in built {
+                        kept_regions.insert(z, std::sync::Arc::new(level.grid.regions()));
+                        kept_ground.insert(z, std::sync::Arc::new(level));
+                    }
+                    // Every level there is is kept or built.
+                    debug_assert!(kept_ground.keys().eq(present.iter()));
+                    debug_assert!(kept_regions.keys().eq(present.iter()));
                     let levels: Levels = (kept_ground, kept_regions);
+                    // Kept with what they are made of, at once: another
+                    // system asking meanwhile was told the same levels
+                    // differ, and builds the same.
                     GROUNDS.with(lineage, |kept| {
-                        kept.last =
-                            Some(LastGround::of(&made_now, solid_at.clone(), levels.clone()));
+                        kept.last.put(&made_now, &solid_at, levels.clone());
                     });
                     levels
                 };
@@ -2413,45 +2415,78 @@ fn mind<'a>(
                 decor
             })
         };
-        let reach_out = || {
-            {
-                // Only the levels reached are looked at: the first, and those
-                // a stair or a hole joins to one above (D-150); any other
-                // might have rock.
-                let levels_reached = reached_levels(&stairs, reading.air);
-                let ((ground, ground_regions), _) = ground();
-                let beside_rock = ground
-                    .iter()
-                    .filter(|&(z, _)| levels_reached.contains(z))
-                    .filter_map(|(&z, level)| {
-                        let regions: &Regions = ground_regions.get(&z)?;
-                        let beside: BTreeSet<u32> = level
+        let reach_out = |before: &BTreeMap<i32, Front>| {
+            use std::hash::{Hash, Hasher};
+            // Only the levels reached are looked at: the first, and those
+            // a stair or a hole joins to one above (D-150); any other
+            // might have rock.
+            let levels_reached = reached_levels(&stairs, reading.air);
+            let ((ground, ground_regions), _) = ground();
+            // The rock marked on each level, hashed: a level is worked out
+            // again only when its ground or its marks change (D-455).
+            let mut marks: BTreeMap<i32, colony_core::keyhash::KeyHasher> = BTreeMap::new();
+            for &(x, y, z) in to_dig.iter().filter(|_| planning) {
+                (x, y).hash(marks.entry(z).or_default());
+            }
+            let fronts: BTreeMap<i32, Front> = ground
+                .iter()
+                .filter(|&(z, _)| levels_reached.contains(z))
+                .filter_map(|(&z, level)| {
+                    let regions = ground_regions.get(&z)?;
+                    let marked = (planning, marks.get(&z).map_or(0, Hasher::finish));
+                    let kept = before
+                        .get(&z)
+                        .filter(|kept| kept.of(level, regions, marked));
+                    let front = kept.cloned().unwrap_or_else(|| {
+                        // The regions beside rock a miner may dig, and that
+                        // rock by tile, with the floor beside each (D-455).
+                        let rocks: Frontier = level
                             .rock
                             .iter()
                             .filter(|&&(_, tile)| inner(tile) && marked_at(tile, z))
-                            .flat_map(|&(_, tile)| sides(tile))
-                            .filter_map(|stand| regions.of(stand))
+                            .filter_map(|&(_, tile)| {
+                                let beside = sides(tile).map(|stand| regions.of(stand));
+                                beside
+                                    .iter()
+                                    .any(Option::is_some)
+                                    .then(|| (tile, (level.ore.contains(&tile), beside)))
+                            })
                             .collect();
-                        Some((z, beside))
-                    })
-                    .collect();
-                let joined = joined_regions(ground_regions, &stairs);
-                (levels_reached, beside_rock, joined)
-            }
+                        let beside: BTreeSet<u32> = rocks
+                            .values()
+                            .flat_map(|(_, beside)| beside.iter().flatten().copied())
+                            .collect();
+                        Front {
+                            ground: Arc::clone(level),
+                            regions: Arc::clone(regions),
+                            marks: marked,
+                            beside: Arc::new(beside),
+                            rocks: Arc::new(rocks),
+                        }
+                    });
+                    Some((z, front))
+                })
+                .collect();
+            let beside_rock = fronts
+                .iter()
+                .map(|(&z, front)| (z, Arc::clone(&front.beside)))
+                .collect();
+            let frontiers = fronts
+                .iter()
+                .map(|(&z, front)| (z, Arc::clone(&front.rocks)))
+                .collect();
+            let joined = joined_regions(ground_regions, &stairs);
+            ((levels_reached, beside_rock, joined, frontiers), fronts)
         };
-        // What `reach` is worked out of, hashed: the rock, ore and air, the
-        // solid things, the stairs and the rock marked to dig. While it is
-        // as last tick's, last tick's reach is this tick's (D-371).
+        // What `reach` is worked out of besides the ground, hashed: the
+        // stairs and the rock marked to dig. While they and every level's
+        // ground are as last tick's, last tick's reach is this tick's
+        // (D-371): the ground the very levels kept, not their columns
+        // hashed, which for a wide earth took longer than all else in
+        // the tick (D-455).
         let reach_key = || {
             use std::hash::{Hash, Hasher};
             let mut hash = colony_core::keyhash::KeyHasher::default();
-            for column in [chunks, lodes, reading.air, solids] {
-                column.slots.hash(&mut hash);
-                column.values.hash(&mut hash);
-            }
-            for &slot in solids.slots {
-                place_of(slot).hash(&mut hash);
-            }
             stairs.hash(&mut hash);
             to_dig.hash(&mut hash);
             planning.hash(&mut hash);
@@ -2460,18 +2495,23 @@ fn mind<'a>(
         let reach = || {
             common.reach.get_or_init(|| {
                 let key = reach_key();
-                if let Some(kept) = REACHES
-                    .with(lineage, |kept| {
-                        (kept.key == key).then(|| kept.reach.clone())
-                    })
-                    .flatten()
-                {
-                    return kept;
-                }
-                let reach = Arc::new(reach_out());
+                let (levels, _) = ground();
+                let (kept, before) = REACHES.with(lineage, |kept| {
+                    let same = kept.key == key && same_levels(&kept.made_of, levels);
+                    (kept.reach.clone().filter(|_| same), kept.fronts.clone())
+                });
+                let (reach, fronts) = kept.map_or_else(
+                    || {
+                        let (reach, fronts) = reach_out(&before);
+                        (Arc::new(reach), fronts)
+                    },
+                    |kept| (kept, before.clone()),
+                );
                 REACHES.with(lineage, |kept| {
                     kept.key = key;
+                    kept.made_of = levels.clone();
                     kept.reach = Some(Arc::clone(&reach));
+                    kept.fronts = fronts;
                 });
                 reach
             })
@@ -2884,7 +2924,10 @@ fn mind<'a>(
                 .any(|&(of, at)| at == workshop && trades::holds(held, of))
         };
         let past_stock = |kind: u32| book.past_stock(kind, &work.stored, lying_about);
-        let (levels_reached, beside_rock, joined): &Reach = reach();
+        let (levels_reached, beside_rock, joined, frontiers): &Reach = reach();
+        // The regions with rock nobody is headed for, once a tick (D-455).
+        let free_rocks =
+            colony_core::tasks::free_rock(frontiers, |spot| claims.contains_key(&spot));
         let decor = decor();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
@@ -2909,6 +2952,34 @@ fn mind<'a>(
             })
             .collect();
         let down: BTreeSet<u32> = fallen.iter().map(|&(slot, _)| slot).collect();
+        // Who pays out of a coffer (D-164, D-459): whoever carries the key
+        // its lock opens to, the treasurer for the first; with no lock,
+        // the treasurer.
+        let keeper_of = |coffer: u32| -> Option<u32> {
+            let holder = reading
+                .lock
+                .get(coffer)
+                .map_or(polity.treasurer.slot, |words| {
+                    links.root(Lock::read(words).key.slot).0
+                });
+            Some(holder).filter(|&holder| branch(coffer) || thing(holder) == polity.treasurer)
+        };
+        // The coffers pay is to be had at (D-458): each with coins in it
+        // and a paymaster alive and awake. To those a dwarf the colony
+        // owes comes for its pay.
+        let paying: BTreeSet<u32> = coffers
+            .iter()
+            .map(|&(coffer, _)| coffer)
+            .filter(|&coffer| {
+                coins_of(coffer) > 0
+                    && keeper_of(coffer).is_some_and(|keeper| {
+                        let asleep = rests
+                            .get(keeper)
+                            .is_some_and(|words| Rest::read(words).asleep);
+                        alive_now.lives(keeper) && !asleep
+                    })
+            })
+            .collect();
         // Every dwarf by area, to find the nearest without asking each
         // (D-135).
         let crowd = Places::shared(frame, &links, walkers, tiles, attached)
@@ -2922,7 +2993,7 @@ fn mind<'a>(
                 stools.entry(z).or_insert(thing);
             }
         }
-        let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).copied().unwrap_or(0);
+        let warmth = |who: u32, whom: u32| bonds.get(who, whom).map_or(0, |(_, warmth)| warmth);
         let aided: Vec<u32> = dwarves
             .values
             .chunks(Mind::WORDS)
@@ -2991,15 +3062,16 @@ fn mind<'a>(
                 .and_then(|entity| reading.plants.get(entity))
                 .map(|words| Plants::read(words).tree)
         };
+        // The kinds of tree such seeds grow into, found once, not for
+        // every tree (D-455): a wide surface has thousands.
+        let grove_kinds: BTreeSet<u32> = recipes
+            .iter()
+            .filter(|recipe| jar_of(recipe.makes).is_some())
+            .flat_map(makings)
+            .filter_map(|(seed, _)| plants_of(seed))
+            .collect();
         let groves = entries(reading.tree)
-            .filter(|(_, words)| {
-                recipes.iter().any(|recipe| {
-                    jar_of(recipe.makes).is_some()
-                        && makings(recipe)
-                            .iter()
-                            .any(|&(seed, _)| plants_of(seed) == Some(Tree::read(words).kind))
-                })
-            })
+            .filter(|(_, words)| grove_kinds.contains(&Tree::read(words).kind))
             .count()
             .saturating_add(reading.sown.slots.len());
         let grove_share = usize::try_from(tuned_u32("grove_share")?.max(1)).unwrap_or(1);
@@ -3171,7 +3243,7 @@ fn mind<'a>(
         };
         let minable: BTreeMap<i32, (&Regions, &BTreeSet<u32>)> = beside_rock
             .iter()
-            .filter_map(|(&z, beside)| Some((z, (&**ground_regions.get(&z)?, beside))))
+            .filter_map(|(&z, beside)| Some((z, (&**ground_regions.get(&z)?, &**beside))))
             .collect();
         // Whether a region of level `z` might have rock to mine from `at`:
         // not if it is known to have none.
@@ -3303,15 +3375,16 @@ fn mind<'a>(
         // The living dwarves by level and where they stand, once a tick,
         // for who sees a thief (D-452): before, each dwarf asked of every
         // other whether it lives and on what level.
-        let mut living_by_level: BTreeMap<i32, Vec<Standing>> = BTreeMap::new();
+        let mut living_by_level: BTreeMap<i32, Vec<(i32, i32)>> = BTreeMap::new();
         for (&other, &at) in &others {
             if alive_now.lives(other) {
-                living_by_level
-                    .entry(level_of(other))
-                    .or_default()
-                    .push((other, at));
+                living_by_level.entry(level_of(other)).or_default().push(at);
             }
         }
+        let living_near: BTreeMap<i32, colony_core::tasks::Counts> = living_by_level
+            .iter()
+            .map(|(&z, standing)| (z, colony_core::tasks::Counts::of(standing)))
+            .collect();
         // The living, counted once a tick (D-452).
         let eaters = u32::try_from(
             dwarves
@@ -3341,6 +3414,13 @@ fn mind<'a>(
         for (owner, item) in owners {
             owned_by.entry(owner).or_default().push(item);
         }
+        // Those playing a game others may join, each with its game, and
+        // where they are, by area (D-455).
+        let game_of: BTreeMap<u32, (u32, Pastime)> = games_on
+            .iter()
+            .map(|&(player, item, pastime)| (player, (item, pastime)))
+            .collect();
+        let players = crowd.only(|player| game_of.contains_key(&player));
         let one = |slot: u32, mut owned: Vec<u32>| -> Option<Outcome> {
             // Its species' mind (D-157).
             let policy = policy_of(slot)?;
@@ -3372,6 +3452,18 @@ fn mind<'a>(
                 .get(&slot)
                 .map_or(Errand::default(), |words| Errand::read(words));
             let mut target = Destination::read(target_words);
+            // The tile it is headed for, if it is the first headed there:
+            // rock it would find free, though claimed (D-455).
+            let own_claim = Some((target.x, target.y, target.z))
+                .filter(|spot| target.set && claims.get(spot) == Some(&slot));
+            let rock_in = |z: i32, region: Option<u32>, ore: bool| {
+                colony_core::tasks::rock_to_find(
+                    (frontiers, &free_rocks),
+                    (z, region),
+                    ore,
+                    own_claim,
+                )
+            };
             let here = (walker.x, walker.y);
             // Dealing (D-139): the thing is its own, and the deal settled,
             // once handed over; while another carries it, it goes where
@@ -3403,9 +3495,22 @@ fn mind<'a>(
             // Where the seller keeps its coins, to pay into (D-174).
             let seller_purse = seller.and_then(|_| wallet_of(carrier));
             // And the dwarf the treasurer pays (D-164).
+            // Or the coffer it carries coins to, put in through its slot
+            // (D-459).
+            let funded = coffers
+                .iter()
+                .map(|&(coffer, _)| coffer)
+                .find(|&coffer| dwarf.task == PAY && thing(coffer) == dwarf.aid);
             let payee_purse = (dwarf.task == PAY)
                 .then(|| wallet_of(dwarf.aid.slot))
-                .flatten();
+                .flatten()
+                .or(funded);
+            // The coffer it pays out of, the key to it in its keeping
+            // (D-459): the treasurer's the first, a paymaster's another.
+            let my_coffer: Option<(u32, Spot)> = coffers
+                .iter()
+                .copied()
+                .find(|&(coffer, _)| keeper_of(coffer) == Some(slot));
             // Its level, and that level's ground (D-116).
             let level = walker.z;
             let Ground {
@@ -3532,10 +3637,8 @@ fn mind<'a>(
             // What it was told by a dwarf it thinks ill of, it does not
             // believe (D-92).
             let recalled: Vec<Recall> = minds
-                .get(&slot)
-                .into_iter()
-                .flatten()
-                .copied()
+                .of(slot, memories.values, Recall::WORDS)
+                .map(Recall::read)
                 .filter(|memory| memory.told == Entity::NONE || warmth(slot, memory.told.slot) >= 0)
                 .collect();
             // What it carries, in its hands and in the packs it wears, it
@@ -3705,15 +3808,13 @@ fn mind<'a>(
             // How many see it where it is, others living on its level
             // within sight (D-170); and how often a thief is convicted,
             // as likely as not if it is not yet known.
-            let watched = living_by_level
+            // But itself, if it lives: counted from a table, not by asking
+            // of each on its level (D-455).
+            let watched = living_near
                 .get(&walker.z)
-                .into_iter()
-                .flatten()
-                .filter(|&&(other, at)| {
-                    other != slot
-                        && at.0.abs_diff(walker.x).max(at.1.abs_diff(walker.y)) <= spent_sight
-                })
-                .count();
+                .map_or(0, |near| near.within((walker.x, walker.y), spent_sight))
+                .saturating_sub(u32::from(alive_now.lives(slot)));
+            let watched = usize::try_from(watched).unwrap_or(usize::MAX);
             let caught_odds = if polity.thefts == 0 {
                 colony_core::society::treasury::WHOLE / 2
             } else {
@@ -3902,7 +4003,7 @@ fn mind<'a>(
                 || (dwarf.task == DEAL
                     && seller_purse.is_some_and(|purse| deed.into.slot == purse))
                 || (dwarf.task == SETTLE
-                    && coffer.is_some_and(|(coffer, _)| deed.into.slot == coffer))
+                    && coffers.iter().any(|&(coffer, _)| deed.into.slot == coffer))
                 || (dwarf.task == PAY && payee_purse == Some(deed.into.slot))
                 // A draught's price into a well's box (D-326).
                 || (dwarf.task == DRINK
@@ -3992,9 +4093,10 @@ fn mind<'a>(
             let company_on = |here_only: bool| {
                 let on = move |other: u32| !here_only || level_of(other) == level;
                 bonds
-                    .range((slot, 0)..=(slot, u32::MAX))
-                    .filter(|&(&(_, other), &warm)| warm > 0 && fellow(other) && on(other))
-                    .filter_map(|(&(_, other), &warm)| Some((warm, other, *others.get(&other)?)))
+                    .held(slot)
+                    .iter()
+                    .filter(|&&(other, _, warm)| warm > 0 && fellow(other) && on(other))
+                    .filter_map(|&(other, _, warm)| Some((warm, other, *others.get(&other)?)))
                     .max_by_key(|&(warm, other, at)| (warm, std::cmp::Reverse(away(at)), other))
                     .map(|(_, other, at)| (other, at))
                     .or_else(|| {
@@ -4228,10 +4330,13 @@ fn mind<'a>(
             }
             // And what of its own it set down, its pack full (D-279): before,
             // what it set down was made again, and again (D-282).
-            let set_down = entries(reading.owner)
-                .filter(|&(_, words)| Owner::read(words).by.slot == slot)
-                .filter(|&(item, _)| links.of(item).is_some_and(|link| link.how == LOOSE))
-                .filter_map(|(item, _)| Some(Stack::read(stacks.get(item)?)));
+            // Its own, from the things by owner (D-452, D-455).
+            let set_down = owned_by
+                .get(&slot)
+                .into_iter()
+                .flatten()
+                .filter(|&&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+                .filter_map(|&item| Some(Stack::read(stacks.get(item)?)));
             for stack in set_down {
                 let held = kept.entry(stack.kind).or_insert(0);
                 *held = held.saturating_add(stack.count);
@@ -4494,7 +4599,19 @@ fn mind<'a>(
                     sensors::CREDIT,
                     many(u32::try_from(balance_of(slot).max(0)).unwrap_or(u32::MAX)),
                 ),
-                (sensors::TREASURER, so(polity.treasurer == thing(slot))),
+                // Whether it pays out of a coffer, the key to it in its
+                // keeping: the treasurer, or a paymaster (D-459).
+                (sensors::TREASURER, so(my_coffer.is_some())),
+                // The paydays it has waited for pay owed it (D-458).
+                (
+                    sensors::ARREARS,
+                    many(
+                        reading
+                            .account
+                            .get(slot)
+                            .map_or(0, |words| Account::read(words).arrears),
+                    ),
+                ),
                 (sensors::KEEPSAKES, many(count(&keepsakes))),
                 // What would come of a theft (D-170).
                 (
@@ -4830,17 +4947,19 @@ fn mind<'a>(
                                 place_sensors::JUICE => juice(thing),
                                 place_sensors::FREE => so(open_to_me(at)),
                                 place_sensors::LIKING => liked(thing),
-                                // A torch's fuel (D-428), or a barrel's oil
-                                // (D-454).
-                                place_sensors::FUEL => many(reading.oil.get(thing).map_or_else(
-                                    || {
-                                        reading
-                                            .light
-                                            .get(thing)
-                                            .map_or(0, |words| Light::read(words).fuel)
-                                    },
-                                    |words| Oil::read(words).amount,
-                                )),
+                                // Whether pay is to be had at a coffer (D-458,
+                                // D-459).
+                                // Not at its own: it pays itself there.
+                                place_sensors::PAYS => {
+                                    so(paying.contains(&thing) && keeper_of(thing) != Some(slot))
+                                }
+                                // A barrel's oil (D-454).
+                                place_sensors::FUEL => many(
+                                    reading
+                                        .oil
+                                        .get(thing)
+                                        .map_or(0, |words| Oil::read(words).amount),
+                                ),
                                 _ => so(trades::holds(role, gathered.suits)),
                             };
                             (sensor, value)
@@ -5012,36 +5131,73 @@ fn mind<'a>(
                     .filter(|&&(_, at)| spare_blocks > 0 && reaches(at))
                     .map(|&(_, at)| place_on(places::MASON, at, u32::MAX, &[])),
             );
-            // The treasurer's work (D-164): each dwarf the colony owes, to
-            // pay; empty-handed, the coffer first, for the coins.
-            // Only with the key to it: without, it would stand there
-            // (D-260).
-            let opens_coffer = coffer.is_some_and(|(coffer, _)| {
-                reading
-                    .lock
-                    .get(coffer)
-                    .is_none_or(|words| links.root(Lock::read(words).key.slot).0 == slot)
-            });
-            let treasurer = polity.treasurer == thing(slot) && opens_coffer;
-            let holding_pay = dwarf.task == PAY && coin(in_hand).is_some();
-            if treasurer && (in_coffer > 0 || holding_pay) {
-                weighed.extend(others.iter().filter_map(|(&payee, &at)| {
+            // A paymaster's work (D-164, D-459): the treasurer's at the
+            // first coffer, another's at the coffer it has the key to.
+            // Only with the key: without, it would stand there (D-260).
+            // Pay is fetched (D-458): it pays those come to its coffer,
+            // and itself, and the one whose pay it has in hand; it carries
+            // none out to a dwarf at its work. Carrying each its coin or
+            // two, one dwarf at a time, wherever it was, took half its day
+            // and more, and those who had come for theirs stood waiting.
+            // One who pays out of a coffer has the colony's coins in hand
+            // whatever it turned to since it took them (D-459): a need
+            // that fell away as it took them left them in its hand, and
+            // it pocketed them.
+            let carrying = dwarf.task == HAUL || dwarf.task == KEEP_WELL;
+            let holding_pay = coin(in_hand).is_some()
+                && (dwarf.task == PAY || (my_coffer.is_some() && !carrying));
+            let pays_from = my_coffer.filter(|&(mine, _)| coins_of(mine) > 0 || holding_pay);
+            if let Some((mine, (cx, cy, cz))) = pays_from {
+                let waits =
+                    |payee: u32, at: (i32, i32)| level_of(payee) == cz && near((cx, cy), at);
+                let in_hand_for = |payee: u32| holding_pay && thing(payee) == dwarf.aid;
+                let mut pay: Vec<Place> = Vec::new();
+                pay.extend(others.iter().filter_map(|(&payee, &at)| {
                     let owed = balance_of(payee);
-                    if owed <= 0 || !alive_now.lives(payee) {
+                    let here = payee == slot || waits(payee, at) || in_hand_for(payee);
+                    if owed <= 0 || !alive_now.lives(payee) || !here {
                         return None;
                     }
-                    let there = level_of(payee);
-                    // What it can pay, of what the coffer holds.
-                    let worth = [(place_sensors::WORTH, owed.min(many(in_coffer)))];
-                    Some(match coffer.filter(|_| !holding_pay) {
-                        Some((_, at)) => place(places::PAYEES, at, true, payee, &worth),
-                        None => {
-                            let mut pay = place(places::PAYEES, at, false, payee, &worth);
-                            pay.level = there;
-                            pay
-                        }
-                    })
+                    // What it can pay, of what its coffer holds.
+                    let worth = [(place_sensors::WORTH, owed.min(many(coins_of(mine))))];
+                    let to = if holding_pay {
+                        (at.0, at.1, level_of(payee))
+                    } else {
+                        (cx, cy, cz)
+                    };
+                    Some(place_on(places::PAYEES, to, payee, &worth))
                 }));
+                // And the treasurer carries to each other coffer what it
+                // lacks of the pay owed the dwarves on its level (D-459):
+                // one walk with the coins of all who would fetch theirs
+                // there, where each would climb to the first coffer.
+                let lacks = |other: u32, z: i32| {
+                    let owed: i32 = others
+                        .keys()
+                        .filter(|&&payee| level_of(payee) == z && alive_now.lives(payee))
+                        .map(|&payee| balance_of(payee).max(0))
+                        .fold(0, i32::saturating_add);
+                    owed.saturating_sub(many(coins_of(other)))
+                };
+                let funds = coffers
+                    .iter()
+                    .filter(|&&(other, _)| !branch(mine) && branch(other))
+                    .filter(|&&(other, (_, _, z))| in_hand_for(other) || lacks(other, z) > 0);
+                pay.extend(funds.map(|&(other, (x, y, z))| {
+                    let worth = [(
+                        place_sensors::WORTH,
+                        lacks(other, z).max(1).min(many(coins_of(mine))),
+                    )];
+                    let to = if holding_pay { (x, y, z) } else { (cx, cy, cz) };
+                    place_on(places::PAYEES, to, other, &worth)
+                }));
+                // Coins in hand with nobody left to pay them to, the one
+                // they were for paid meanwhile, go back into its coffer
+                // (D-459): not into its own purse, the colony's as they
+                // are.
+                let back = (holding_pay && pay.is_empty())
+                    .then(|| place_on(places::PAYEES, (cx, cy, cz), mine, &[]));
+                weighed.extend(pay.into_iter().chain(back));
             }
             // The wells that want keeping, to the keeper (D-328): on any
             // level the stairs lead to, a climb away; not while it carries
@@ -5093,18 +5249,34 @@ fn mind<'a>(
                 }
             }
             // A game another plays nearby, to join: with the warmest.
-            let join = games_on
-                .iter()
-                .filter(|&&(player, ..)| player != slot && level_of(player) == level)
-                .filter_map(|&(player, item, pastime)| {
-                    Some((
-                        warmth(slot, player),
-                        player,
-                        item,
-                        pastime,
-                        *others.get(&player)?,
-                    ))
+            // Of those playing on its level, the one it is warmest to, the
+            // nearest of them, the last by slot: those it has a regard
+            // for, each looked up, and of the others, all alike to it, the
+            // nearest, found by area (D-455). Before, each dwarf weighed
+            // every player in the colony.
+            let playing = |player: u32| {
+                let &(item, pastime) = game_of.get(&player)?;
+                (player != slot && level_of(player) == level).then_some(())?;
+                Some((item, pastime, *others.get(&player)?))
+            };
+            let befriended = bonds.held(slot).iter().filter_map(|&(player, _, warm)| {
+                let (item, pastime, at) = playing(player)?;
+                Some((warm, player, item, pastime, at))
+            });
+            // With nobody playing, nobody is looked for.
+            let stranger = (!game_of.is_empty())
+                .then_some(&players)
+                .and_then(|players| {
+                    players.nearest(here, |player| {
+                        playing(player).is_some() && bonds.get(slot, player).is_none()
+                    })
                 })
+                .and_then(|(player, _)| {
+                    let (item, pastime, at) = playing(player)?;
+                    Some((0, player, item, pastime, at))
+                });
+            let join = befriended
+                .chain(stranger)
                 .max_by_key(|&(warm, player, .., at)| (warm, std::cmp::Reverse(away(at)), player));
             weighed.extend(join.map(|(warm, _, item, pastime, at)| {
                 let senses = [
@@ -6559,13 +6731,25 @@ fn mind<'a>(
                 .then(|| others.get(&dwarf.aid.slot))
                 .flatten()
                 .filter(|_| thing(dwarf.aid.slot) == dwarf.aid)
-                .map(|&at| (at, level_of(dwarf.aid.slot)));
+                .map(|&at| (at, level_of(dwarf.aid.slot)))
+                // Or the coffer it carries coins to (D-459).
+                .or(coffers
+                    .iter()
+                    .find(|&&(coffer, _)| Some(coffer) == funded)
+                    .map(|&(_, (x, y, z))| ((x, y), z)));
             let beside_payee = payee_at.is_some_and(|(at, z)| z == level && near(at, here));
-            let at_coffer = coffer.is_some_and(|(_, at)| level == 0 && near(at, here));
+            // By a coffer, any of the colony's (D-459), and by its own.
+            let coffer_here = coffers
+                .iter()
+                .copied()
+                .find(|&(_, (x, y, z))| z == level && near((x, y), here));
+            let at_coffer = coffer_here.is_some();
+            let at_mine = my_coffer
+                .is_some_and(|(mine, _)| coffer_here.is_some_and(|(here, _)| here == mine));
             let (to, there) = if coin(in_hand).is_some() {
                 (payee_at, beside_payee)
             } else {
-                (coffer.map(|(_, at)| (at, 0)), at_coffer)
+                (my_coffer.map(|(_, (x, y, z))| ((x, y), z)), at_mine)
             };
             if let Some(((x, y), z)) = to.filter(|_| dwarf.task == PAY) {
                 target = Destination {
@@ -6971,7 +7155,14 @@ fn mind<'a>(
             let gone = fetch.is_none() && dwarf.task == MINE && !has_rock;
             if gone {
                 // The nearest free rock it can mine, of those `worth` it.
-                let dig = |worth: &dyn Fn((i32, i32)) -> bool| {
+                // Only where its region has such rock free (D-455): with
+                // every rock near taken, each miner searched its whole
+                // level to find none, each tick.
+                let region_here = ground_regions
+                    .get(&level)
+                    .and_then(|regions| regions.of(here));
+                let dig = |worth: &dyn Fn((i32, i32)) -> bool, ore: bool| {
+                    rock_in(level, region_here, ore).then_some(())?;
                     let fits = |tile: (i32, i32), stand| {
                         worth(tile) && inner(tile) && beside(tile, stand) && !taken(tile)
                     };
@@ -7004,8 +7195,8 @@ fn mind<'a>(
                     planning && (plan.open || stair_mark.is_some()) && Some(slot) == opener;
                 let found = may_mine(level, here)
                     .then(|| {
-                        dig(&|tile| ore.contains(&tile) && marked(tile, level))
-                            .or_else(|| dig(&|tile| marked(tile, level)))
+                        dig(&|tile| ore.contains(&tile) && marked(tile, level), true)
+                            .or_else(|| dig(&|tile| marked(tile, level), false))
                     })
                     .flatten()
                     .filter(|_| !opening_first);
@@ -7017,28 +7208,31 @@ fn mind<'a>(
                     // stair to a level with rock it can reach from there,
                     // or one nearer the first; or, the colony's opener, it
                     // opens a way to the level below, or else above.
+                    // From the floor a stair's end is on or beside, where
+                    // rock is free beside that floor's region (D-455): the
+                    // frontier of a level reached says so, with no walk
+                    // over the level to find it.
                     let rock_from = |z: i32, from: (i32, i32)| {
-                        ground
-                            .get(&z)
-                            .filter(|_| may_mine(z, from))
-                            .is_some_and(|other| {
-                                other
-                                    .grid
-                                    .route(from, |stand| {
-                                        sides(stand).into_iter().any(|tile| {
-                                            other.order.contains(&tile)
-                                                && inner(tile)
-                                                && marked(tile, z)
-                                                && !by_another(
-                                                    claims.get(&(tile.0, tile.1, z)),
-                                                    slot,
-                                                )
-                                        })
-                                    })
-                                    .is_some()
+                        let regions = ground_regions.get(&z);
+                        let mut about = std::iter::once(from).chain(sides(from));
+                        frontiers.contains_key(&z)
+                            && may_mine(z, from)
+                            && about.any(|tile| {
+                                let region = regions.and_then(|regions| regions.of(tile));
+                                region.is_some() && rock_in(z, region, false)
                             })
                     };
-                    let reach = |at: (i32, i32)| grid.route(here, |stand| stand == at).is_some();
+                    // In its region, or, off the floor, by a search.
+                    let reach = |at: (i32, i32)| match region_here {
+                        Some(region) => {
+                            at == here
+                                || ground_regions
+                                    .get(&level)
+                                    .and_then(|regions| regions.of(at))
+                                    == Some(region)
+                        }
+                        None => grid.route(here, |stand| stand == at).is_some(),
+                    };
                     let ways: Vec<Spot> = stairs
                         .iter()
                         .filter_map(|&(x, y, z)| {
@@ -7507,7 +7701,12 @@ fn mind<'a>(
                 ),
                 (sensors::AT_COFFER, so(at_coffer)),
                 (sensors::BESIDE_PAYEE, so(beside_payee)),
-                (sensors::COIN_IN_HAND, so(coin(in_hand).is_some())),
+                // Its own to pocket, not a paymaster's, which are the
+                // colony's (D-459).
+                (
+                    sensors::COIN_IN_HAND,
+                    so(coin(in_hand).is_some() && my_coffer.is_none()),
+                ),
                 (sensors::SITE_LITTER, so(arrived && site_litter.is_some())),
                 (sensors::DRESSING, so(dressing)),
             ] {
@@ -7579,8 +7778,14 @@ fn mind<'a>(
                     objects::BELT => belt,
                     objects::PACK_FOOD => pack_food.first().copied(),
                     objects::PACK_DRINK => pack_drink.first().copied(),
-                    objects::COFFER => coffer.map(|(coffer, _)| coffer),
-                    objects::COFFER_COINS => coffer_coins,
+                    // The coffer it stands by, to pay into; the coins
+                    // of its own, to pay out (D-459).
+                    objects::COFFER => coffer_here
+                        .map(|(coffer, _)| coffer)
+                        .or(coffer.map(|(coffer, _)| coffer)),
+                    objects::COFFER_COINS => my_coffer
+                        .filter(|_| at_mine)
+                        .and_then(|(mine, _)| coin_stack_of(mine)),
                     objects::PAYEE_PURSE => payee_purse,
                     objects::GARB => to_wear,
                     objects::BODY => Some(slot),
@@ -7904,9 +8109,8 @@ fn mind<'a>(
         for (trader, hand, pick) in hired.chain(tending.iter().copied()) {
             // The meals it has seen in its larder.
             let stocked: Vec<u32> = minds
-                .get(&trader)
-                .into_iter()
-                .flatten()
+                .of(trader, memories.values, Recall::WORDS)
+                .map(Recall::read)
                 .filter(|memory| memory.how == INSIDE && memory.by == larder && !memory.gone)
                 .map(|memory| memory.what.slot)
                 .collect();
@@ -8149,7 +8353,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 62] = [
+const MIND_SETTINGS: [&str; 63] = [
     "grove_share",
     "width",
     "height",
@@ -8210,6 +8414,7 @@ const MIND_SETTINGS: [&str; 62] = [
     "unwound_below",
     "lamp_want",
     "lamp_low_parts",
+    "pay_want",
     "convalesce_want",
     "scrub_left",
 ];

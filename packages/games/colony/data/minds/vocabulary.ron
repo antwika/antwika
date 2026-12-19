@@ -33,8 +33,6 @@
         "wells",
         // A dwarf with a wound that wants tending (D-427).
         "wounded",
-        // A lit torch, to refill a lamp at (D-428).
-        "torches",
         // A hospital bed, to lie in badly wounded (D-428).
         "hospital_beds",
         // Blood lying on the floor, to scrub up (D-433).
@@ -62,6 +60,9 @@
         // the coffer, and beside the dwarf it pays; and what its account
         // holds in its favour, which pays what is charged to it (D-392).
         "dues", "coins", "treasurer", "at_coffer", "beside_payee", "credit",
+        // The paydays running the colony has owed it pay of a payday
+        // before (D-458).
+        "arrears",
         // Coins in its working hand, which go into its purse unless it
         // pays with them or carries them for the colony.
         "coin_in_hand",
@@ -138,8 +139,11 @@
         // at; whether the dwarf weighing it holds the role that treats it,
         // and the diagnostician's.
         "known", "treats", "diagnoses",
-        // The fuel a torch holds, to refill a lamp from (D-428).
+        // The oil a barrel holds, to refill a lamp from (D-454).
         "fuel",
+        // Whether pay is to be had at a coffer (D-458, D-459): coins in
+        // it, and its paymaster, who carries its key, alive and awake.
+        "pays",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -188,6 +192,9 @@
         // (D-428); and below what share of its fuel it is low.
         "lamp_want",
         "lamp_low_parts",
+        // How much more a dwarf wants pay it is owed once a payday has
+        // passed, and the one who pays wants to pay it (D-458).
+        "pay_want",
         // How much a badly wounded dwarf wants a hospital bed (D-428).
         "convalesce_want",
         // How much a dwarf's care weighs blood on the floor to scrub up,

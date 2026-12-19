@@ -9,6 +9,12 @@
 # Laid out by a throwaway
 # script, then the sheet is the source.
 #
+# And a floor laid of stone (D-460): flagstones sixteen pixels a side, a
+# course half a stone along from the one above, the whole tile wide, so
+# that floors laid side by side read as one, drawn by the floors round
+# it as the family `paved`, with a dark rim only where none lies beside
+# it.
+#
 # The index of walls.png, cells of 32 pixels (scripts/art/README.md).
 size: 32
 
@@ -75,3 +81,15 @@ door-nsw
 door-nesw
   tags: ground
   from: door-across
+
+paved 0 1
+  tags: ground
+  sides: s=paved-edge-s n=paved-edge-n e=paved-edge-e w=paved-edge-w
+paved-edge-n 1 1
+  tags: layer
+paved-edge-e 2 1
+  tags: layer
+paved-edge-s 3 1
+  tags: layer
+paved-edge-w 4 1
+  tags: layer

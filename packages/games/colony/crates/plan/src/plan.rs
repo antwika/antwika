@@ -445,6 +445,11 @@ pub struct Survey {
     /// The hospital beds built and marked, and the badly wounded (D-428).
     pub wards: u32,
     pub hurt: u32,
+    /// The colony's coffers, built and marked, and where the dwarves
+    /// whose pay is in arrears stand (D-459).
+    pub coffers: BTreeSet<Spot>,
+    pub unpaid: Vec<Spot>,
+    pub coffer_blocks: u32,
     /// Where anything lies loose (D-426): no tile of a stockpile is
     /// marked there, lest moss grown on it fill the stockpile at once.
     pub strewn: BTreeSet<Spot>,
@@ -495,14 +500,14 @@ pub struct Survey {
     /// The world's lineage, by which the fields are kept between ticks.
     pub lineage: u64,
     /// The ground and its fields, worked out when first asked for.
-    pub ways: std::cell::OnceCell<maps::Ways>,
+    pub ways: std::cell::OnceCell<std::sync::Arc<maps::Ways>>,
     pub fields: std::cell::OnceCell<std::sync::Arc<maps::Fields>>,
     /// Its levels as layouts see them, worked out when first asked for
     /// (D-358).
     pub levels: std::cell::RefCell<BTreeMap<i32, std::rc::Rc<architect::Level>>>,
     /// The floor it reaches on each level, worked out when first asked
     /// for (D-411).
-    pub reach: std::cell::RefCell<BTreeMap<i32, std::rc::Rc<BTreeSet<Spot>>>>,
+    pub reach: std::cell::RefCell<Reached>,
     /// Whether the architect weighs its options (D-332), as the settings
     /// say (`weigh`), or walks the ladder of [`Survey::next`].
     pub weigh: bool,
@@ -658,23 +663,36 @@ impl Survey {
     /// (D-452). Before, each dwarf walked its own way to the nearest, a
     /// thousand walks a tick in a crowd.
     pub fn shut_in(&self) -> Option<Vec<(u32, u32, Spot)>> {
-        let mut levels: BTreeMap<i32, (BTreeSet<Spot>, TileSet)> = BTreeMap::new();
+        let mut levels: BTreeMap<i32, (TileSet, TileSet)> = BTreeMap::new();
         self.stood.iter().find_map(|&from| {
             let (outs, reached) = levels
                 .entry(from.2)
                 .or_insert_with(|| self.reaching_out(from.2));
-            let near = std::iter::once(from).chain(around(from));
-            let free = near.clone().any(|at| outs.contains(&at))
-                || near.skip(1).any(|side| reached.contains(&side));
-            (!free).then(|| self.way_out(from)).flatten()
+            (!Self::reached_from(from, outs, reached))
+                .then(|| self.way_out(from))
+                .flatten()
         })
+    }
+
+    /// Whether a dwarf at `from` stands on or beside one of `outs`, or
+    /// beside floor that leads to one, `reached`.
+    fn reached_from(from: Spot, outs: &TileSet, reached: &TileSet) -> bool {
+        let near = std::iter::once(from).chain(around(from));
+        near.clone().skip(1).any(|side| reached.contains(&side))
+            || near.into_iter().any(|at| outs.contains(&at))
     }
 
     /// The water and stairs of level `z`, and the tiles of it from which
     /// a dwarf walks to one or stands beside one: the floor beside them,
-    /// and the floor that leads there (D-452).
-    fn reaching_out(&self, z: i32) -> (BTreeSet<Spot>, TileSet) {
-        let outs: BTreeSet<Spot> = self
+    /// and the floor that leads there (D-452), as far as it takes to
+    /// reach every dwarf standing on the level (D-455), and all of it if
+    /// one is not reached. It looks who is left each time it has flooded
+    /// as far again as it had; before, it flooded the whole level each
+    /// tick, which on a wide surface was most of the architect's time.
+    fn reaching_out(&self, z: i32) -> (TileSet, TileSet) {
+        // As bits, as the floor is (D-455): every dwarf standing is asked
+        // of both, and a crowd asked of a tree took longer than the flood.
+        let outs: TileSet = self
             .places
             .water
             .iter()
@@ -685,18 +703,33 @@ impl Survey {
             .collect();
         let mut reached: TileSet = outs
             .iter()
-            .flat_map(|&at| std::iter::once(at).chain(around(at)))
+            .flat_map(|at| std::iter::once(at).chain(around(at)))
             .filter(|&at| self.walks(at))
             .collect();
         let mut queue: VecDeque<Spot> = reached.iter().collect();
-        while let Some(at) = queue.pop_front() {
-            for side in around(at) {
-                if self.walks(side) && reached.insert(side) {
-                    queue.push_back(side);
+        let mut waiting: Vec<Spot> = self.stood.iter().copied().filter(|at| at.2 == z).collect();
+        // How many tiles it has flooded from: as many again each time.
+        let mut flooded = 0_usize;
+        loop {
+            waiting.retain(|&from| !Self::reached_from(from, &outs, &reached));
+            if waiting.is_empty() || queue.is_empty() {
+                return (outs, reached);
+            }
+            // As many tiles again as it has flooded from, and no fewer
+            // than wait: each look at them costs as much as flooding from
+            // a tile, and a crowd is not looked through for a tile or two
+            // flooded (D-455).
+            let from = flooded;
+            for _ in 0..from.max(waiting.len()) {
+                let Some(at) = queue.pop_front() else { break };
+                flooded = flooded.saturating_add(1);
+                for side in around(at) {
+                    if self.walks(side) && reached.insert(side) {
+                        queue.push_back(side);
+                    }
                 }
             }
         }
-        (outs, reached)
     }
 
     /// Whether a dwarf walks on `at`: inside the border, not air, rock or
@@ -923,7 +956,6 @@ impl Survey {
         // Among the bays, nearest the tile they walk most on there.
         let bay = self.busiest(
             self.nearest(anchor)
-                .into_iter()
                 .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
         );
         match bay {
@@ -1018,13 +1050,57 @@ impl Survey {
 
     /// The tiles of `anchor`'s level, nearest it first, then by row and
     /// column.
-    fn nearest(&self, anchor: Spot) -> Vec<Spot> {
-        let z = anchor.2;
-        let mut tiles: Vec<Spot> = (1..self.height.saturating_sub(1))
-            .flat_map(|y| (1..self.width.saturating_sub(1)).map(move |x| (x, y, z)))
-            .collect();
-        tiles.sort_by_key(|&(x, y, _)| (x.abs_diff(anchor.0).max(y.abs_diff(anchor.1)), y, x));
-        tiles
+    /// Ring by ring about it, as they are asked for (D-455): most who
+    /// ask want the first that will do, and a wide level sorted whole
+    /// for each took most of the architect's time.
+    fn nearest(&self, anchor: Spot) -> impl Iterator<Item = Spot> + '_ {
+        let (ax, ay, z) = anchor;
+        let (across, down) = (
+            1..self.width.saturating_sub(1),
+            1..self.height.saturating_sub(1),
+        );
+        // The farthest any tile of the level is from it.
+        let far = [
+            ax.abs_diff(across.start),
+            ax.abs_diff(across.end.saturating_sub(1)),
+            ay.abs_diff(down.start),
+            ay.abs_diff(down.end.saturating_sub(1)),
+        ]
+        .into_iter()
+        .max()
+        .unwrap_or(0);
+        let far = i32::try_from(far).unwrap_or(i32::MAX);
+        // And the nearest: from an anchor off the map, the rings that do
+        // not touch it are not walked through one by one.
+        let off = |at: i32, tiles: &std::ops::Range<i32>| {
+            tiles
+                .start
+                .saturating_sub(at)
+                .max(at.saturating_sub(tiles.end.saturating_sub(1)))
+                .max(0)
+        };
+        let near = off(ax, &across).max(off(ay, &down));
+        (near..=far).flat_map(move |ring| {
+            let (across, down) = (across.clone(), down.clone());
+            let (left, right) = (ax.saturating_sub(ring), ax.saturating_add(ring));
+            let (top, bottom) = (ay.saturating_sub(ring), ay.saturating_add(ring));
+            // The ring's rows, top to bottom: its top and bottom whole,
+            // those between at its two ends.
+            (top.max(down.start)..=bottom.min(down.end.saturating_sub(1))).flat_map(move |y| {
+                let whole = y == top || y == bottom;
+                let ends = [left, right]
+                    .into_iter()
+                    .take(if ring == 0 { 1 } else { 2 });
+                // Only what of it is on the map: a ring about an anchor
+                // far off it is millions of tiles wide.
+                let row: Vec<i32> = if whole {
+                    (left.max(across.start)..=right.min(across.end.saturating_sub(1))).collect()
+                } else {
+                    ends.filter(|x| across.contains(x)).collect()
+                };
+                row.into_iter().map(move |x| (x, y, z))
+            })
+        })
     }
 
     /// Whether the floor round `footprint` stays joined with it walled
@@ -1137,7 +1213,6 @@ impl Survey {
         let open_beside = |at: Spot| around(at).into_iter().any(|side| reached.contains(&side));
         let centre = self
             .nearest(anchor)
-            .into_iter()
             .find(|&at| self.unmarked_rock(at) && open_beside(at))?;
         let (cx, cy, z) = centre;
         let reach = self.economy.room;
@@ -1160,7 +1235,6 @@ impl Survey {
     fn bedroom(&self, anchor: Spot) -> Option<Vec<(u32, u32, Spot)>> {
         let reached = self.reached(anchor.2);
         self.nearest(anchor)
-            .into_iter()
             .filter(|&at| self.unmarked_rock(at))
             .find_map(|door| {
                 let (way, &into) = INTO.iter().enumerate().find(|&(_, &(dx, dy))| {
@@ -1186,7 +1260,7 @@ impl Survey {
     /// floor nearest it, five by five, where the floor round it stays
     /// joined (D-192), blocks or none.
     fn built_bedroom_place(&self, anchor: Spot) -> Option<Spot> {
-        self.nearest(anchor).into_iter().find(|&at| {
+        self.nearest(anchor).find(|&at| {
             square(at, 2).all(|tile| self.free(tile)) && self.joined_round(&square(at, 2).collect())
         })
     }
@@ -1253,32 +1327,73 @@ impl Survey {
     /// floor of every level surveyed, and the stairs.
     pub fn ways(&self) -> &maps::Ways {
         self.ways.get_or_init(|| {
-            let levels: BTreeSet<i32> = self.levels().into_iter().collect();
-            let mut ways = maps::Ways::new(self.width, self.height, &levels);
-            for &z in &levels {
-                for y in 1..self.height.saturating_sub(1) {
-                    for x in 1..self.width.saturating_sub(1) {
-                        ways.set((x, y, z), true);
-                    }
+            // Kept from tick to tick while the ground is the very same
+            // (D-456): every tile of every level surveyed was set anew
+            // each tick. A survey of no world keeps nothing.
+            if self.lineage == 0 {
+                return std::sync::Arc::new(self.ways_anew());
+            }
+            let size = (self.width, self.height);
+            let of = (size, &self.rock, &self.air, &self.solid, &self.stairs);
+            let kept = WAYS.with(self.lineage, |kept| {
+                let same = |(size, rock, air, solid, stairs): &WaysOf| {
+                    (*size, rock, air, solid, stairs) == of
+                };
+                kept.as_ref()
+                    .filter(|(made_of, _)| same(made_of))
+                    .map(|(_, ways)| std::sync::Arc::clone(ways))
+            });
+            kept.unwrap_or_else(|| {
+                let ways = std::sync::Arc::new(self.ways_anew());
+                let made_of = (
+                    size,
+                    self.rock.clone(),
+                    self.air.clone(),
+                    self.solid.clone(),
+                    self.stairs.clone(),
+                );
+                WAYS.with(self.lineage, |kept| {
+                    *kept = Some((made_of, std::sync::Arc::clone(&ways)));
+                });
+                ways
+            })
+        })
+    }
+
+    /// [`Survey::ways`], worked out.
+    fn ways_anew(&self) -> maps::Ways {
+        let levels: BTreeSet<i32> = self.levels().into_iter().collect();
+        let mut ways = maps::Ways::new(self.width, self.height, &levels);
+        for &z in &levels {
+            for y in 1..self.height.saturating_sub(1) {
+                for x in 1..self.width.saturating_sub(1) {
+                    ways.set((x, y, z), true);
                 }
             }
-            let air_or_solid = self.air.iter().chain(&self.solid).copied();
-            for at in self.rock.iter().chain(air_or_solid) {
-                ways.set(at, false);
-            }
-            // A stair is stood on, though its floor was dug away.
-            for &at in &self.stairs {
-                ways.set(at, true);
-                ways.stair(at);
-            }
-            ways
-        })
+        }
+        let air_or_solid = self.air.iter().chain(&self.solid).copied();
+        for at in self.rock.iter().chain(air_or_solid) {
+            ways.set(at, false);
+        }
+        // A stair is stood on, though its floor was dug away.
+        for &at in &self.stairs {
+            ways.set(at, true);
+            ways.stair(at);
+        }
+        ways
     }
 
     /// The distance fields to the colony's places (D-245).
     pub fn fields(&self) -> &maps::Fields {
-        self.fields
-            .get_or_init(|| self.places.fields(self.ways(), self.climb(), self.lineage))
+        // With the mason's bench among the places (D-456): the walk
+        // blocks are fetched over is asked for every option priced.
+        self.fields.get_or_init(|| {
+            let places = maps::Places {
+                mason: self.mason.into_iter().collect(),
+                ..self.places.clone()
+            };
+            places.fields(self.ways(), self.climb(), self.lineage)
+        })
     }
 
     /// The walk a level's climb is, in tiles.
@@ -1340,7 +1455,6 @@ impl Survey {
                 .iter()
                 .filter_map(|need| {
                     self.nearest(need.at)
-                        .into_iter()
                         .find(|at| reached.contains(at) && self.free(*at))
                 })
                 .collect();
@@ -1389,9 +1503,7 @@ impl Survey {
             .collect();
         let tops: BTreeSet<i32> = self.stairs.iter().map(|&(_, _, z)| z).collect();
         let fields = self.fields();
-        let fetch = self
-            .mason
-            .map(|mason| self.ways().field(&[mason], self.climb()));
+        let fetch = Some(&fields.mason);
         let mut best: Option<(u64, Spot)> = None;
         for top in tops {
             let below = top.saturating_add(1);
@@ -1443,7 +1555,6 @@ impl Survey {
                     .checked_div(total)
                     .unwrap_or(0);
                 let fetched = fetch
-                    .as_ref()
                     .and_then(|field| field.at((x, y, top)))
                     .map_or(u64::MAX, u64::from);
                 let worth = spared.saturating_sub(fetched);
@@ -1493,9 +1604,7 @@ impl Survey {
             .collect();
         let total: u64 = traffic.iter().map(|&(_, steps)| u64::from(steps)).sum();
         let fields = self.fields();
-        let fetch = self
-            .mason
-            .map(|mason| self.ways().field(&[mason], self.climb()));
+        let fetch = Some(&fields.mason);
         // No site farther from a tile than its workshop now spares it any.
         let farthest = traffic
             .iter()
@@ -1521,10 +1630,7 @@ impl Survey {
                 .saturating_mul(u64::from(self.weights.trips))
                 .checked_div(total)
                 .unwrap_or(0);
-            let fetched = fetch
-                .as_ref()
-                .and_then(|field| field.at(place))
-                .map_or(0, u64::from);
+            let fetched = fetch.and_then(|field| field.at(place)).map_or(0, u64::from);
             i64::try_from(trips)
                 .unwrap_or(i64::MAX)
                 .saturating_sub(i64::try_from(fetched).unwrap_or(i64::MAX))
@@ -1670,12 +1776,23 @@ impl Survey {
     #[cfg(test)]
     pub fn forget(&mut self) {
         self.levels.get_mut().clear();
-        self.reach.get_mut().clear();
+        *self.reach.get_mut() = Reached::default();
     }
 
-    pub fn reached_kept(&self, z: i32) -> std::rc::Rc<BTreeSet<Spot>> {
-        if let Some(kept) = self.reach.borrow().get(&z) {
-            return std::rc::Rc::clone(kept);
+    pub fn reached_kept(&self, z: i32) -> std::sync::Arc<BTreeSet<Spot>> {
+        if let Some(kept) = self.reach.borrow().levels.get(&z) {
+            return std::sync::Arc::clone(kept);
+        }
+        // What an earlier tick worked out of the very same ground is this
+        // tick's (D-456): on a wide map the flood over all the floor known
+        // was a tenth of the architect's time, each tick.
+        let kept = self
+            .reach_same()
+            .then(|| REACHED.with(self.lineage, |kept| kept.levels.get(&z).cloned()))
+            .flatten();
+        if let Some(kept) = kept {
+            self.keep_reach(z, &kept);
+            return kept;
         }
         let home = self.table.2;
         let passable =
@@ -1730,11 +1847,38 @@ impl Survey {
                 )
             }
         };
-        let reached = std::rc::Rc::new(reached);
-        self.reach
-            .borrow_mut()
-            .insert(z, std::rc::Rc::clone(&reached));
+        let reached = std::sync::Arc::new(reached);
+        self.keep_reach(z, &reached);
         reached
+    }
+
+    /// Keeps level `z`'s reach for this survey, and for the ticks after
+    /// while the ground is the same.
+    fn keep_reach(&self, z: i32, reached: &std::sync::Arc<BTreeSet<Spot>>) {
+        let kept = || std::sync::Arc::clone(reached);
+        self.reach.borrow_mut().levels.insert(z, kept());
+        if self.lineage != 0 {
+            REACHED.with(self.lineage, |of_world| of_world.levels.insert(z, kept()));
+        }
+    }
+
+    /// Whether the reach kept for this world was worked out of the ground
+    /// as this survey has it: asked once a survey, and what was kept of
+    /// another ground let go.
+    fn reach_same(&self) -> bool {
+        if let Some(same) = self.reach.borrow().same {
+            return same;
+        }
+        let same = self.lineage != 0
+            && REACHED.with(self.lineage, |kept| {
+                let same = kept.of.as_ref().is_some_and(|of| of.is(self));
+                if !same {
+                    (kept.of, kept.levels) = (Some(ReachOf::of(self)), BTreeMap::new());
+                }
+                same
+            });
+        self.reach.borrow_mut().same = Some(same);
+        same
     }
 
     /// [`Survey::corridor`] on level `z`.
@@ -1801,14 +1945,13 @@ impl Survey {
         // cuts no way off (D-153).
         let well = self
             .nearest(self.table)
-            .into_iter()
             .find(|&at| self.free(at) && self.keeps_joined(at))
             .filter(|_| self.parched && self.blocks >= self.well_blocks);
         if let Some(at) = well {
             return Step::Marks(vec![(WELL_MARK, 0, at)]);
         }
         let bed = || {
-            let spot = self.nearest(anchor).into_iter().find(|&at| self.free(at));
+            let spot = self.nearest(anchor).find(|&at| self.free(at));
             spot.map(|at| vec![(BED_MARK, 0, at)])
                 .or_else(|| self.room(anchor))
         };
@@ -1821,7 +1964,6 @@ impl Survey {
         let site = |number: u32| {
             let spot = self.busiest(
                 self.nearest(site_anchor)
-                    .into_iter()
                     .filter(|&at| square(at, 1).all(|tile| self.free(tile))),
             );
             spot.map(|at| vec![(SITE_MARK, number, at)])
@@ -1832,7 +1974,6 @@ impl Survey {
         let pile = || {
             let tiles: Vec<(u32, u32, Spot)> = self
                 .nearest(self.table)
-                .into_iter()
                 .filter(|&at| self.free(at))
                 .take(9)
                 .map(|at| (PILE_MARK, 0, at))
@@ -2160,6 +2301,84 @@ struct KeptRock {
     rock: Option<std::sync::Arc<TileSet>>,
 }
 
+/// The floor the colony reaches on each level, as a survey has worked
+/// it out so far, and whether what was kept for its world is of the
+/// same ground, once asked.
+#[derive(Default)]
+pub struct Reached {
+    same: Option<bool>,
+    levels: BTreeMap<i32, std::sync::Arc<BTreeSet<Spot>>>,
+}
+
+/// All that the floor the colony reaches is worked out of: the map's
+/// size, the drafting table, the rock, the air, the solid things, what
+/// is known, the rock marked to dig and the stairs.
+#[derive(PartialEq, Eq)]
+struct ReachOf {
+    size: (i32, i32),
+    table: Spot,
+    rock: TileSet,
+    air: BTreeSet<Spot>,
+    solid: BTreeSet<Spot>,
+    known: Option<BTreeSet<Spot>>,
+    marked: BTreeSet<Spot>,
+    stairs: BTreeSet<Spot>,
+}
+
+impl ReachOf {
+    /// What `survey`'s reach is worked out of.
+    fn of(survey: &Survey) -> Self {
+        Self {
+            size: (survey.width, survey.height),
+            table: survey.table,
+            rock: survey.rock.clone(),
+            air: survey.air.clone(),
+            solid: survey.solid.clone(),
+            known: survey.known.clone(),
+            marked: survey.marked.clone(),
+            stairs: survey.stairs.clone(),
+        }
+    }
+
+    /// Whether `survey`'s reach is worked out of the very same.
+    fn is(&self, survey: &Survey) -> bool {
+        self.size == (survey.width, survey.height)
+            && self.table == survey.table
+            && self.rock == survey.rock
+            && self.air == survey.air
+            && self.solid == survey.solid
+            && self.known == survey.known
+            && self.marked == survey.marked
+            && self.stairs == survey.stairs
+    }
+}
+
+/// The reach kept from tick to tick for a world (D-456), with what it
+/// was worked out of.
+#[derive(Default)]
+struct KeptReached {
+    of: Option<ReachOf>,
+    levels: BTreeMap<i32, std::sync::Arc<BTreeSet<Spot>>>,
+}
+
+/// The reach the architect keeps between ticks, for each world.
+static REACHED: antwika_abi::kernel::Memo<KeptReached> = antwika_abi::kernel::Memo::new();
+
+/// What the ways are worked out of: the map's size, the rock, the air,
+/// the solid things and the stairs.
+type WaysOf = (
+    (i32, i32),
+    TileSet,
+    BTreeSet<Spot>,
+    BTreeSet<Spot>,
+    BTreeSet<Spot>,
+);
+
+/// The ways the architect keeps between ticks, for each world (D-456),
+/// with what they were worked out of.
+static WAYS: antwika_abi::kernel::Memo<Option<(WaysOf, std::sync::Arc<maps::Ways>)>> =
+    antwika_abi::kernel::Memo::new();
+
 /// The rock the architect keeps between ticks, for each world.
 static ROCKS: antwika_abi::kernel::Memo<KeptRock> = antwika_abi::kernel::Memo::new();
 
@@ -2236,6 +2455,9 @@ impl CpuKernel for Planner {
             loud_apart: tuned(kernel, "loud_apart")?,
             loud: tuned(kernel, "loud_bed")?,
             order: tuned(kernel, "order")?,
+            frame: tuned(kernel, "frame")?,
+            home_far: tuned(kernel, "home_far")?,
+            balance: tuned(kernel, "balance")?,
             widen: tuned(kernel, "widen")?,
             ..Economy::default()
         };
@@ -2373,6 +2595,13 @@ impl CpuKernel for Planner {
                 .copied()
                 .filter(|&item| bed_kind(item))
                 .collect();
+            // The colony's coffers (D-459).
+            let vaults: BTreeSet<Spot> = reading
+                .coffer
+                .slots
+                .iter()
+                .filter_map(|&slot| place_of(slot))
+                .collect();
             // A hospital bed none sleeps in (D-428).
             let wards: Vec<Spot> = reading
                 .hospital
@@ -2483,6 +2712,7 @@ impl CpuKernel for Planner {
                 FLOOR_MARK => paved.contains(&at),
                 TORCH_MARK => torches.contains(&at),
                 HOSPITAL_MARK => wards.contains(&at),
+                COFFER_MARK => vaults.contains(&at),
                 // Done once what it was built at is gone (D-335).
                 RAZE_MARK => match mark.what {
                     WALL_MARK => !walls.contains(&at),
@@ -2694,12 +2924,14 @@ impl CpuKernel for Planner {
             let spare = spare.saturating_sub(promised(&sites));
             // With an empty coffer, the mint first, that wages may be
             // paid (D-172), and what makes what it mints of.
-            let broke = reading.coffer.slots.first().is_some_and(|&coffer| {
-                !links
-                    .inside(coffer)
-                    .into_iter()
-                    .any(|thing| catalogue.is(thing, COIN))
-            });
+            // In none of its coffers (D-459).
+            let broke = !reading.coffer.slots.is_empty()
+                && !reading.coffer.slots.iter().any(|&coffer| {
+                    links
+                        .inside(coffer)
+                        .into_iter()
+                        .any(|thing| catalogue.is(thing, COIN))
+                });
             // And then what makes the bars it mints of: the smelter.
             let bars: BTreeSet<u32> = recipes
                 .iter()
@@ -2925,6 +3157,7 @@ impl CpuKernel for Planner {
                     .iter()
                     .flat_map(|&(x, y, z)| [(x, y, z), (x, y, z.saturating_add(1))])
                     .collect(),
+                mason: Vec::new(),
             };
             // What lies loose that is hauled to the stockpile: of a kind a
             // recipe takes and no built workshop's store does, no food,
@@ -2971,6 +3204,16 @@ impl CpuKernel for Planner {
                 .iter()
                 .find(|recipe| recipe.at == MASON && recipe.makes == STONE_BLOCK)
                 .map_or(0, |recipe| recipe.work);
+            // And the most blocks the mason's store keeps, as its recipes
+            // say: nothing is saved up for that takes more (D-460); none,
+            // with no mason's bench to make them, when no more will come.
+            let store = recipes
+                .iter()
+                .filter(|recipe| recipe.at == MASON && recipe.makes == STONE_BLOCK)
+                .filter(|_| workshops.contains_key(&MASON))
+                .map(|recipe| recipe.most)
+                .max()
+                .unwrap_or(0);
             let (earned, paid) = entries(reading.account)
                 .map(|(_, words)| Account::read(words).earned)
                 .filter(|&earned| earned > 0)
@@ -2984,13 +3227,14 @@ impl CpuKernel for Planner {
                 .saturating_mul(paid)
                 .checked_div(earned)
                 .map_or(economy.coin, |work| u32::try_from(work).unwrap_or(u32::MAX));
-            let gold = reading.coffer.slots.first().map_or(0, |&coffer| {
-                links
-                    .inside(coffer)
-                    .into_iter()
-                    .filter_map(|thing| catalogue.count(thing, COIN))
-                    .fold(0_u64, |sum, count| sum.saturating_add(u64::from(count)))
-            });
+            // What all its coffers hold (D-459).
+            let gold = reading
+                .coffer
+                .slots
+                .iter()
+                .flat_map(|&coffer| links.inside(coffer))
+                .filter_map(|thing| catalogue.count(thing, COIN))
+                .fold(0_u64, |sum, count| sum.saturating_add(u64::from(count)));
             // The share its dwarves voted for (D-334), or the settings'.
             let build_share = entries(reading.polity)
                 .next()
@@ -3077,6 +3321,7 @@ impl CpuKernel for Planner {
                 weigh,
                 economy: Economy {
                     block,
+                    store,
                     coin,
                     allowance,
                     means,
@@ -3191,6 +3436,28 @@ impl CpuKernel for Planner {
                     && !piles_full(&loose, &pile_at, homeless, |kind| catalogue.stacks(kind)),
                 pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
                 paved: paved.clone(),
+                coffers: kept
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == COFFER_MARK)
+                    .map(|&&(_, _, at)| at)
+                    .chain(vaults.iter().copied())
+                    .collect(),
+                unpaid: living
+                    .iter()
+                    .filter(|&&slot| {
+                        reading
+                            .account
+                            .get(slot)
+                            .is_some_and(|words| Account::read(words).arrears > 0)
+                    })
+                    .filter_map(|&slot| {
+                        let walker = Walker::read(reading.walker.get(slot)?);
+                        Some((walker.x, walker.y, walker.z))
+                    })
+                    .collect(),
+                coffer_blocks: prints
+                    .get(&(COFFER_MARK, 0))
+                    .map_or(u32::MAX, |print| print.blocks),
                 wards: u32::try_from(wards.len().saturating_add(count(HOSPITAL_MARK)))
                     .unwrap_or(u32::MAX),
                 hurt: u32::try_from(
@@ -3478,6 +3745,9 @@ pub(super) mod tests {
             torches: BTreeSet::new(),
             wards: 0,
             hurt: 0,
+            coffers: BTreeSet::new(),
+            unpaid: Vec::new(),
+            coffer_blocks: 2,
             parched: false,
             well_blocks: 4,
             wall_blocks: 1,
@@ -3532,6 +3802,27 @@ pub(super) mod tests {
         plan.stood = vec![(2, 1, 0), (5, 5, 0)];
         assert_eq!(plan.shut_in(), None);
         assert_eq!(first(&plan), None);
+    }
+
+    #[test]
+    fn the_flood_reaches_a_dwarf_at_the_far_end_of_a_long_corridor() {
+        // D-455: a corridor a tile wide and 78 long, a stair at one end
+        // and a dwarf at the other: the flood from the stair, which goes
+        // only as far as it takes to reach who stands on the level,
+        // reaches it, and it is not shut in. Asking for twice as many
+        // tiles each time, it once looked for them in an empty queue all
+        // but for ever, a tile or two of corridor each time.
+        let open: Vec<(i32, i32)> = (1..9).map(|x| (x, 1)).collect();
+        let mut plan = survey(&open, &[]);
+        (plan.width, plan.height) = (80, 3);
+        plan.stairs = BTreeSet::from([(1, 1, 0)]);
+        plan.stood = vec![(78, 1, 0)];
+        assert_eq!(plan.shut_in(), None);
+        // The tiles of a level nearest a place off the map are those of
+        // its near edge, with no ring walked on the way to it.
+        let nearest: Vec<Spot> = plan.nearest((1_000_000, 1, 0)).take(2).collect();
+        assert_eq!(nearest, vec![(78, 1, 0), (77, 1, 0)]);
+        assert_eq!(plan.nearest((5, 1, 0)).next(), Some((5, 1, 0)));
     }
 
     #[test]

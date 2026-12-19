@@ -3,8 +3,11 @@
 // are over these. Change them on a colony at play with the viewer's
 // `set KEY VALUE`, no rebuild.
 {
-    // The cave's width and height in tiles.
-    "width": 40, "height": 30,
+    // The colony's map, its width and height in tiles, the camp in its
+    // middle (D-455): `scripts/worlds.py` makes the colony's world this
+    // size. A world says its own in its settings, over these: a scene's
+    // cavern and a small crowd's are 40 by 30.
+    "width": 120, "height": 90,
     // What a dwarf is doing already counts this much more (D-131); a tile
     // of walk weighs `distance` in a score.
     "inertia": 100, "distance": 4,
@@ -187,6 +190,10 @@
     // A lamp below a `lamp_low_parts`th of its fuel is low, and refilling
     // it weighs `lamp_want` with a dwarf, as a need does (D-428).
     "lamp_want": 400, "lamp_low_parts": 4,
+    // Pay owed a payday and not come, fetching it at a coffer weighs
+    // `pay_want` more with a dwarf, and paying those who came for theirs
+    // as much more with the one who pays (D-458).
+    "pay_want": 300,
     // Lampnuts are sown while the colony has fewer lampnut bushes, sown
     // or grown, than a `grove_share`th of its dwarves (D-454).
     "grove_share": 10,

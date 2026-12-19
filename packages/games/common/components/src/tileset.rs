@@ -140,10 +140,13 @@ impl TileSet {
     }
 }
 
-/// Two sets are equal holding the same tiles, however their rows grew.
+/// Two sets are equal holding the same tiles, however their rows grew:
+/// told at once when their rows are the same, word for word (D-456), as
+/// a copy's are.
 impl PartialEq for TileSet {
     fn eq(&self, other: &Self) -> bool {
-        self.len == other.len && self.iter().all(|at| other.contains(&at))
+        let alike = || self.levels == other.levels && self.apart == other.apart;
+        self.len == other.len && (alike() || self.iter().all(|at| other.contains(&at)))
     }
 }
 

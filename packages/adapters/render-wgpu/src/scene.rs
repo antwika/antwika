@@ -27,6 +27,35 @@ pub struct Bounds {
     pub height: u32,
 }
 
+impl Bounds {
+    /// These tiles and `by` more each way.
+    #[must_use]
+    pub fn grown(self, by: u32) -> Self {
+        Self {
+            x: self.x.saturating_sub_unsigned(by),
+            y: self.y.saturating_sub_unsigned(by),
+            width: self.width.saturating_add(by.saturating_mul(2)),
+            height: self.height.saturating_add(by.saturating_mul(2)),
+        }
+    }
+
+    /// Those of these tiles that are among `other`'s: none across or
+    /// down where they do not meet.
+    #[must_use]
+    pub fn within(self, other: Self) -> Self {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let end = |from: i32, span: u32| from.saturating_add_unsigned(span);
+        let right = end(self.x, self.width).min(end(other.x, other.width));
+        let bottom = end(self.y, self.height).min(end(other.y, other.height));
+        Self {
+            x,
+            y,
+            width: u32::try_from(right.saturating_sub(x)).unwrap_or(0),
+            height: u32::try_from(bottom.saturating_sub(y)).unwrap_or(0),
+        }
+    }
+}
+
 /// A rule, resolved to component ids and tile indices.
 #[derive(Clone, Debug)]
 struct Rule {
@@ -243,6 +272,8 @@ struct Source {
 #[derive(Clone, Debug)]
 pub struct Scene {
     bounds: Bounds,
+    /// The tiles the view shows first (D-455).
+    start: Bounds,
     /// Where each tile's picture is in its square, in tiles: its left, top,
     /// width and height; all of it if the tileset says not (D-375).
     pictures: Vec<(f32, f32, f32, f32)>,
@@ -691,7 +722,20 @@ impl Scene {
                         .saturating_add(i32::try_from(sy).unwrap_or(0)),
                 )
             });
-        let bounds = appearance.bounds.map_or_else(
+        // As wide and high as the world's settings say, if the appearance
+        // names them and the world has them (D-455).
+        let setting = |key: &String| {
+            let given = world
+                .systems()
+                .iter()
+                .find_map(|system| system.config.get(key));
+            given.and_then(|&value| u32::try_from(value).ok())
+        };
+        let of_world = appearance
+            .sized
+            .as_ref()
+            .and_then(|(across, down)| Some((0, 0, setting(across)?, setting(down)?)));
+        let bounds = of_world.or(appearance.bounds).map_or_else(
             || bounds(points.chain(sized.collect::<Vec<_>>())),
             |(x, y, width, height)| Bounds {
                 x,
@@ -700,6 +744,17 @@ impl Scene {
                 height,
             },
         );
+        // What the view shows first: the box round what the appearance
+        // says to start on, grown, within the bounds (D-455).
+        let start = appearance
+            .start
+            .as_ref()
+            .and_then(|(component, margin)| {
+                let set = world.set(world.component_id(component)?)?;
+                let round = self::bounds(set.slots().iter().filter_map(|&slot| position(slot)));
+                (round.width > 0).then(|| round.grown(*margin).within(bounds))
+            })
+            .unwrap_or(bounds);
         if appearance.dynamic {
             drawn.clear();
         }
@@ -766,6 +821,7 @@ impl Scene {
         Ok(Self {
             pictures,
             bounds,
+            start,
             dynamic: appearance.dynamic,
             position: (position_id, x_offset, y_offset),
             nudge,
@@ -813,6 +869,13 @@ impl Scene {
     #[must_use]
     pub fn bounds(&self) -> Bounds {
         self.bounds
+    }
+
+    /// The tiles the view shows first: those the appearance says to
+    /// start on, or all of them (D-455).
+    #[must_use]
+    pub fn start(&self) -> Bounds {
+        self.start
     }
 
     fn level(&self, world: &World, slot: u32, rule: usize) -> bool {
@@ -1049,7 +1112,6 @@ impl Scene {
             return frame;
         };
         let generations = world.entities().generations();
-        let words = usize::try_from(positions.words()).unwrap_or(1).max(1);
         let width = i64::from(self.bounds.width);
         let height = i64::from(self.bounds.height);
         let level = self.level;
@@ -1085,30 +1147,32 @@ impl Scene {
                     .is_some_and(|&z| z.cast_signed().saturating_add(deeper) == level)
             })
         };
-        let deepest = self.rules.iter().map(|rule| rule.deeper).max().unwrap_or(0);
-        let mut drawn: Vec<(usize, u32, &[u32], i64)> = positions
-            .slots()
+        // Every rule that matches, each on its own layer: each rule's own
+        // entities looked at, those of its component, not every entity
+        // with a place asked of every rule (D-455); put in order below.
+        let mut drawn: Vec<(usize, u32, &[u32], i64)> = self
+            .rules
             .iter()
-            .zip(positions.values().chunks(words))
-            .filter(|(_, at)| (0..=deepest).any(|deeper| on_level_of(at, deeper)))
-            .flat_map(|(&slot, at)| {
-                // Every rule that matches, each on its own layer.
-                self.rules
-                    .iter()
-                    .enumerate()
-                    .filter(move |(_, rule)| {
-                        let has =
-                            |component| world.set(component).is_some_and(|set| set.contains(slot));
+            .enumerate()
+            .flat_map(|(index, rule)| {
+                let has = |component: u32, slot: u32| {
+                    world.set(component).is_some_and(|set| set.contains(slot))
+                };
+                world
+                    .set(rule.component)
+                    .into_iter()
+                    .flat_map(|set| set.slots().iter().copied())
+                    .filter_map(move |slot| Some((slot, positions.get(slot)?)))
+                    .filter(move |&(slot, at)| {
                         on_level_of(at, rule.deeper)
-                            && has(rule.component)
-                            && !rule.without.iter().any(|&other| has(other))
+                            && !rule.without.iter().any(|&other| has(other, slot))
                             && (rule.through.is_none() || self.through(world, slot, rule).is_some())
                             && rule.only.as_ref().is_none_or(|(at, values)| {
                                 word(rule.component, slot, *at)
                                     .is_some_and(|value| values.contains(&value))
                             })
                     })
-                    .filter_map(move |(index, rule)| match rule.follow {
+                    .filter_map(move |(slot, at)| match rule.follow {
                         Some((_, up)) => Some((index, slot, followed(rule, slot)?, up)),
                         None => Some((index, slot, at, 0)),
                     })
@@ -1790,6 +1854,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 4, 3)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -1904,6 +1970,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 1, 1)),
         };
         let tiles = tileset();
@@ -2000,6 +2068,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
@@ -2126,6 +2196,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
@@ -2248,6 +2320,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 3)),
         };
         let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
@@ -2340,6 +2414,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 4, 4)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -2447,6 +2523,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 3)),
         };
         let drawn = |appearance: &Appearance| {
@@ -2576,6 +2654,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 4, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset).unwrap();
@@ -2654,6 +2734,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 5, 5)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset).unwrap();
@@ -2765,6 +2847,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 8, 3)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -2898,6 +2982,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 6, 2)),
         };
         let tiles = tileset();
@@ -2991,6 +3077,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 3)),
         };
         let tiles = tileset();
@@ -3082,6 +3170,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 3)),
         };
         let tiles = tileset();
@@ -3164,6 +3254,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 2, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();
@@ -3239,6 +3331,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 1)),
         };
         // Two tiles of the gates' named as a look and one of its looks.
@@ -3321,6 +3415,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 2, 1)),
         };
         let tiles = tileset();
@@ -3423,6 +3519,8 @@ mod tests {
             background: (0, 0, 0),
             dynamic: true,
             inspect: None,
+            sized: None,
+            start: None,
             bounds: Some((0, 0, 3, 1)),
         };
         let mut scene = Scene::new(&world, &appearance, &tileset()).unwrap();

@@ -32,8 +32,9 @@ pub struct Composition {
     pub input_maps: Vec<String>,
     /// Files of settings every system is given, each a map of integer
     /// settings by key, read in order, a later one's over an earlier one's;
-    /// a system's own `config` over them all. The game's tuning, written
-    /// once for all its systems.
+    /// the world's own settings over them (D-455), and a system's own
+    /// `config` over them all. The game's tuning, written once for all
+    /// its systems.
     #[serde(default)]
     pub settings: Vec<String>,
     /// Keys the game claims, by name (`ArrowUp`, `Space`, `w`, ...), and

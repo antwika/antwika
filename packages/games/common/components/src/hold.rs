@@ -33,6 +33,10 @@ pub const BEAR: u32 = 3;
 /// The longest chain followed from a thing to what it hangs from.
 const DEPTH: usize = 8;
 
+/// How many attachments a core reads at a time, building the links
+/// (D-455). Not tuning: how work is shared among cores.
+const ROWS: usize = 16384;
+
 /// The links of the frame being run, worked out once (D-99).
 static LINKS: Shared<Links> = Shared::new();
 
@@ -41,7 +45,10 @@ static LINKS: Shared<Links> = Shared::new();
 /// slot; what is in, part of or worn by each, in slot order (D-135).
 #[derive(Clone, Debug, Default)]
 pub struct Links {
-    of: Vec<Option<Attached>>,
+    /// Each slot's attachment, packed: what it is attached to, its slot
+    /// and generation, and how, one more than its word, nothing for a
+    /// slot with none: an array made all nothing at once (D-455).
+    of: Vec<[u32; 3]>,
     held: Vec<u32>,
     inside: Lists,
     parts: Lists,
@@ -65,17 +72,19 @@ struct Lists {
 }
 
 impl Lists {
-    /// The lists of the pairs `(key, slot)`, in any order.
-    fn new(pairs: &[(u32, u32)]) -> Self {
-        let keys = pairs
-            .iter()
+    /// The lists of the pairs `(key, slot)` of `runs`, one after another,
+    /// in any order: sorted only if some list did not come in order, as
+    /// those read in slot order do (D-455).
+    fn of_runs(runs: &[&[(u32, u32)]]) -> Self {
+        let pairs = || runs.iter().flat_map(|run| run.iter());
+        let keys = pairs()
             .map(|&(key, _)| index(key).saturating_add(1))
             .max()
             .unwrap_or(0);
         // How many each has, then where each starts: a pass each, with no
         // sorting but within a list.
         let mut start = vec![0_u32; keys.saturating_add(1)];
-        for &(key, _) in pairs {
+        for &(key, _) in pairs() {
             let after = &mut start[index(key).saturating_add(1)];
             *after = after.saturating_add(1);
         }
@@ -83,35 +92,20 @@ impl Lists {
             start[at] = start[at].saturating_add(start[at.saturating_sub(1)]);
         }
         let mut fill = start.clone();
-        let mut flat = vec![0; pairs.len()];
-        for &(key, slot) in pairs {
+        let mut flat = vec![0; index(start.last().copied().unwrap_or(0))];
+        let mut ordered = true;
+        for &(key, slot) in pairs() {
             let next = &mut fill[index(key)];
-            flat[index(*next)] = slot;
+            let at = index(*next);
+            ordered &= at == index(start[index(key)]) || flat[at.saturating_sub(1)] < slot;
+            flat[at] = slot;
             *next = next.saturating_add(1);
         }
-        for ends in start.windows(2) {
-            flat[index(ends[0])..index(ends[1])].sort_unstable();
+        if !ordered {
+            for ends in start.windows(2) {
+                flat[index(ends[0])..index(ends[1])].sort_unstable();
+            }
         }
-        Self {
-            start,
-            flat,
-            changed: BTreeMap::new(),
-        }
-    }
-
-    /// The lists of `lists`, given in key order.
-    fn of(lists: Vec<(u32, Vec<u32>)>) -> Self {
-        let keys = lists
-            .last()
-            .map_or(0, |&(key, _)| index(key).saturating_add(1));
-        let mut start = Vec::with_capacity(keys.saturating_add(1));
-        let mut flat = Vec::new();
-        for (key, list) in lists {
-            let at = u32::try_from(flat.len()).unwrap_or(u32::MAX);
-            start.resize(index(key).saturating_add(1), at);
-            flat.extend(list);
-        }
-        start.push(u32::try_from(flat.len()).unwrap_or(u32::MAX));
         Self {
             start,
             flat,
@@ -129,21 +123,6 @@ impl Lists {
             (Some(&from), Some(&to)) => &self.flat[index(from)..index(to)],
             _ => &[],
         }
-    }
-
-    /// The keys with a list, in order.
-    fn keys(&self) -> Vec<u32> {
-        let read = self
-            .start
-            .windows(2)
-            .enumerate()
-            .filter(|(_, ends)| ends[0] < ends[1])
-            .filter_map(|(at, _)| u32::try_from(at).ok());
-        let changed = self.changed.keys().copied();
-        let mut keys: Vec<u32> = read.chain(changed).collect();
-        keys.sort_unstable();
-        keys.dedup();
-        keys
     }
 
     /// Puts `slot` in the list of `key`, in slot order.
@@ -169,6 +148,26 @@ impl Lists {
 /// A slot as an index; a slot, 32 bits, always fits.
 fn index(slot: u32) -> usize {
     usize::try_from(slot).unwrap_or_default()
+}
+
+/// No attachment, packed.
+const NO_LINK: [u32; 3] = [0; 3];
+
+/// An attachment, packed for the array by slot.
+fn packed(attached: Attached) -> [u32; 3] {
+    [
+        attached.to.slot,
+        attached.to.generation,
+        attached.how.saturating_add(1),
+    ]
+}
+
+/// The attachment packed as `link`, if it is one.
+fn unpacked([slot, generation, how]: [u32; 3]) -> Option<Attached> {
+    Some(Attached {
+        to: Entity::new(slot, generation),
+        how: how.checked_sub(1)?,
+    })
 }
 
 /// No slot: a hand holding nothing.
@@ -201,39 +200,85 @@ impl Links {
             .map(|&slot| index(slot).saturating_add(1))
             .max()
             .unwrap_or(0);
-        links.of = vec![None; size];
-        let mut lists: [Vec<(u32, u32)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-        for (&slot, words) in slots.iter().zip(values.chunks(Attached::WORDS)) {
-            let mut attached = Attached::read(words);
-            if attached.how != LOOSE && !alive(generations, attached.to) {
-                attached = Attached {
-                    to: Entity::NONE,
-                    how: LOOSE,
-                };
-            }
-            *at_slot(&mut links.of, slot, None) = Some(attached);
-            let to = attached.to.slot;
-            match attached.how {
-                HELD => {
-                    *at_slot(&mut links.held, to, NOTHING) = slot;
-                }
-                INSIDE => lists[0].push((to, slot)),
-                PART => lists[1].push((to, slot)),
-                WORN => lists[2].push((to, slot)),
-                _ => {}
-            }
+        links.of = vec![NO_LINK; size];
+        // Read in runs of rows, side by side (D-455): the slots are in
+        // order, so each run has a stretch of the array by slot to itself.
+        let runs: Vec<&[u32]> = slots.chunks(ROWS).collect();
+        let mut rest: &mut [[u32; 3]] = &mut links.of;
+        let mut from = 0;
+        let mut jobs = Vec::with_capacity(runs.len());
+        for (at, run) in runs.iter().enumerate() {
+            let next = runs.get(at.saturating_add(1)).copied().unwrap_or(&[]);
+            let upto = next.first().map_or(size, |&next| index(next));
+            let (stretch, after) = rest.split_at_mut(upto.saturating_sub(from));
+            let words = values
+                .get(at.saturating_mul(ROWS).saturating_mul(Attached::WORDS)..)
+                .unwrap_or(&[]);
+            jobs.push(std::sync::Mutex::new((stretch, from, *run, words)));
+            (rest, from) = (after, upto);
         }
-        // Each list built at once, rather than a slot at a time.
-        let [inside, parts, worn] = lists.map(|pairs| Lists::new(&pairs));
+        let read = antwika_domain::cores::side_by_side(&jobs, 1, |job| {
+            let mut job = job
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let (stretch, from, run, words) = &mut *job;
+            let mut held: Vec<(u32, u32)> = Vec::new();
+            let mut lists: [Vec<(u32, u32)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+            for (&slot, words) in run.iter().zip(words.chunks(Attached::WORDS)) {
+                let mut attached = Attached::read(words);
+                if attached.how != LOOSE && !alive(generations, attached.to) {
+                    attached = Attached {
+                        to: Entity::NONE,
+                        how: LOOSE,
+                    };
+                }
+                stretch[index(slot).saturating_sub(*from)] = packed(attached);
+                let to = attached.to.slot;
+                match attached.how {
+                    HELD => held.push((to, slot)),
+                    INSIDE => lists[0].push((to, slot)),
+                    PART => lists[1].push((to, slot)),
+                    WORN => lists[2].push((to, slot)),
+                    _ => {}
+                }
+            }
+            (held, lists)
+        });
+        // In the order read: of two things held by one hand, the later.
+        for &(to, slot) in read.iter().flat_map(|(held, _)| held) {
+            *at_slot(&mut links.held, to, NOTHING) = slot;
+        }
+        // Each list built at once, rather than a slot at a time, the
+        // three side by side, each from the runs as they were read.
+        // Only for more than one run of rows: for a few things, a thread
+        // costs more than the lists.
+        let apart = if read.len() > 1 { 1 } else { 3 };
+        let built = antwika_domain::cores::side_by_side(&[0_usize, 1, 2], apart, |&list| {
+            let runs: Vec<&[(u32, u32)]> = read
+                .iter()
+                .map(|(_, lists)| lists[list].as_slice())
+                .collect();
+            Lists::of_runs(&runs)
+        });
+        let mut built = built.into_iter();
+        let mut next = || built.next().unwrap_or_default();
+        let (inside, parts, worn) = (next(), next(), next());
         links.inside = inside;
         links.parts = parts;
         links.worn = worn;
-        // Every part of each body, side by side (D-136).
-        let mut with_parts = links.parts.keys();
-        with_parts.retain(|&slot| links.parent(slot).is_none());
-        let found =
-            antwika_domain::cores::side_by_side(&with_parts, 256, |&slot| links.find_parts(slot));
-        links.body_parts = Some(Lists::of(with_parts.into_iter().zip(found).collect()));
+        // Every part of each body, by the body it grows from at last
+        // (D-136), found from each part upward, side by side (D-455):
+        // each body's list as searching down from it finds it, without a
+        // search for each body.
+        let part_runs: Vec<&[(u32, u32)]> =
+            read.iter().map(|(_, lists)| lists[1].as_slice()).collect();
+        let of_bodies = antwika_domain::cores::side_by_side(&part_runs, 1, |run| {
+            run.iter()
+                .filter_map(|&(to, part)| Some((links.grown_from(to)?, part)))
+                .collect::<Vec<(u32, u32)>>()
+        });
+        let body_runs: Vec<&[(u32, u32)]> = of_bodies.iter().map(Vec::as_slice).collect();
+        links.body_parts = Some(Lists::of_runs(&body_runs));
         links
     }
 
@@ -250,14 +295,16 @@ impl Links {
     /// How `slot` is attached, if it can be.
     #[must_use]
     pub fn of(&self, slot: u32) -> Option<Attached> {
-        get_slot(&self.of, slot).copied().flatten()
+        get_slot(&self.of, slot).copied().and_then(unpacked)
     }
 
     /// Attaches `slot` anew.
     pub fn set(&mut self, slot: u32, attached: Attached) {
         // What is kept of the bodies' parts may change.
         self.body_parts = None;
-        let old = at_slot(&mut self.of, slot, None).replace(attached);
+        let entry = at_slot(&mut self.of, slot, NO_LINK);
+        let old = unpacked(*entry);
+        *entry = packed(attached);
         if let Some(old) = old {
             let to = old.to.slot;
             match old.how {
@@ -324,6 +371,20 @@ impl Links {
             Some(kept) if self.parent(body).is_none() => std::borrow::Cow::Borrowed(kept.get(body)),
             _ => std::borrow::Cow::Owned(self.find_parts(body)),
         }
+    }
+
+    /// The body a part attached to `to` grows from at last: `to`, or what
+    /// it grows from, as far up as a body's parts are found down
+    /// (D-455); none for a chain longer than that, or one with no end.
+    fn grown_from(&self, to: u32) -> Option<u32> {
+        let mut at = to;
+        for _ in 1..DEPTH {
+            match self.parent(at) {
+                Some(up) => at = up,
+                None => break,
+            }
+        }
+        self.parent(at).is_none().then_some(at)
     }
 
     fn find_parts(&self, body: u32) -> Vec<u32> {
@@ -894,5 +955,46 @@ mod tests {
             .collect();
         let chain = Links::new(&(1..=12).collect::<Vec<_>>(), &deep, &[0; 13]);
         assert_eq!(chain.bearer(12), None);
+    }
+
+    #[test]
+    fn every_body_keeps_the_parts_a_search_down_from_it_finds() {
+        // D-455: bodies 1 and 20; 1 with an arm 2, a hand 3 on it and a
+        // finger 4 on that; 20 with a part 21 and, on a chain longer than
+        // is followed, 22 on 21, 23 on 22 and so on to 31; and a ring of
+        // parts, 40 on 41 on 40, of no body. Read in runs out of order
+        // too, each list comes out in order.
+        let mut pairs: Vec<(u32, u32, u32)> = vec![(2, 1, PART), (3, 2, PART), (4, 3, PART)];
+        pairs.extend((21..=31).map(|part| (part, part - 1, PART)));
+        pairs.extend([
+            (40, 41, PART),
+            (41, 40, PART),
+            (50, 1, INSIDE),
+            (51, 1, PART),
+        ]);
+        pairs.sort_unstable();
+        let slots: Vec<u32> = pairs.iter().map(|&(slot, ..)| slot).collect();
+        let values: Vec<u32> = pairs
+            .iter()
+            .flat_map(|&(_, to, how)| link(to, how))
+            .collect();
+        let links = Links::new(&slots, &values, &[0; 60]);
+        for body in [1, 20, 40, 41, 2, 99] {
+            let kept = links.body_parts.as_ref().unwrap().get(body).to_vec();
+            let found = if links.parent(body).is_none() {
+                links.find_parts(body)
+            } else {
+                Vec::new()
+            };
+            assert_eq!(kept, found, "body {body}");
+            assert_eq!(links.parts_of(body).to_vec(), links.find_parts(body));
+        }
+        assert_eq!(links.parts_of(1).to_vec(), vec![2, 3, 4, 51]);
+        assert_eq!(links.parts_of(20).len(), DEPTH);
+        let unordered = Lists::of_runs(&[&[(1, 9), (2, 5)], &[(1, 3), (1, 7)]]);
+        assert_eq!(unordered.get(1), &[3, 7, 9]);
+        assert_eq!(unordered.get(2), &[5]);
+        // Values short of the slots read as far as they go.
+        assert!(Links::new(&[1, 2], &link(0, PART), &[0; 3]).of(2).is_none());
     }
 }

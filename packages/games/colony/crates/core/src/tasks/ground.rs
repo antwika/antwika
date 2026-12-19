@@ -221,6 +221,41 @@ pub fn headers<'w>(entries: impl IntoIterator<Item = (u32, &'w mut [u32])>) -> B
         .collect()
 }
 
+/// The chunk-shaped entities of a world's columns by where they are, as
+/// last worked out, with what they were worked out of: each entity and
+/// where it is, in order.
+pub type KeptHeaders = [(Vec<(Spot, u32)>, std::sync::Arc<BTreeMap<Spot, u32>>); 3];
+
+/// The headers `dig` keeps between ticks, for each world.
+pub static HEADERS: antwika_abi::kernel::Memo<KeptHeaders> = antwika_abi::kernel::Memo::new();
+
+/// [`headers`] of the column numbered `which` of the world of `lineage`,
+/// kept from tick to tick while the same entities are in the same places
+/// (D-455): a wide earth has tens of thousands of chunks, and sorting
+/// them by place each tick, to look up the few dug, took longer than the
+/// digging.
+pub fn headers_kept<'w>(
+    lineage: u64,
+    which: usize,
+    entries: impl IntoIterator<Item = (u32, &'w mut [u32])>,
+) -> std::sync::Arc<BTreeMap<Spot, u32>> {
+    let now: Vec<(Spot, u32)> = entries
+        .into_iter()
+        .map(|(slot, words)| {
+            let [cx, cy, z] = [0, 1, 2].map(|i| words.get(i).copied().unwrap_or(0).cast_signed());
+            ((cx, cy, z), slot)
+        })
+        .collect();
+    HEADERS.with(lineage, |kept| {
+        let (of, map) = &mut kept[which % 3];
+        if *of != now {
+            *map = std::sync::Arc::new(now.iter().copied().collect());
+            *of = now;
+        }
+        std::sync::Arc::clone(map)
+    })
+}
+
 /// Whether the bit of `tile` is set in chunk-shaped bits whose rows
 /// start at `rows`.
 pub fn has_bit(words: &[u32], rows: usize, tile: Spot) -> bool {
@@ -265,12 +300,6 @@ pub fn tiles_of(slots: &[u32], tiles: ColumnRef<'_>) -> Vec<(u32, (i32, i32))> {
         .collect()
 }
 
-/// Adds `change` to what `who` will come to feel for `whom` this tick.
-pub fn warm(warming: &mut BTreeMap<(u32, u32), i32>, key: (u32, u32), change: i32) {
-    let warmth = warming.entry(key).or_default();
-    *warmth = warmth.saturating_add(change);
-}
-
 /// The tile a destination names.
 pub fn at_of(destination: &Destination) -> (i32, i32) {
     (destination.x, destination.y)
@@ -282,28 +311,19 @@ pub type Levels = (
     BTreeMap<i32, std::sync::Arc<Regions>>,
 );
 
-/// A level's ground and regions, by what they were made of (D-133).
-pub struct KeptLevel {
-    pub made_of: Vec<u32>,
-    pub ground: std::sync::Arc<Ground>,
-    pub regions: std::sync::Arc<Regions>,
-}
-
-/// The ground of every level and its regions, each kept by what it was
+/// The ground of every level and its regions, kept with what they were
 /// made of, so that a change to one level works out only that one again
 /// (D-133, D-150).
 #[derive(Default)]
 pub struct Grounds {
-    pub levels: BTreeMap<i32, KeptLevel>,
-    /// The levels last worked out, with all they were made of, whole
-    /// (D-239).
-    pub last: Option<LastGround>,
+    pub last: LastGround,
 }
 
 /// Every level as last worked out, with the columns of chunks, lodes and
 /// air and the solid things it was made of: while they are the same,
 /// to the word, so is every level, with no need to sort them by level
 /// to compare (D-239).
+#[derive(Default)]
 pub struct LastGround {
     pub columns: Vec<(Vec<u32>, Vec<u32>)>,
     pub solid_at: Vec<Spot>,
@@ -311,30 +331,163 @@ pub struct LastGround {
 }
 
 impl LastGround {
-    /// The levels made of `columns` and `solid_at`.
-    pub fn of(columns: &[ColumnRef<'_>], solid_at: Vec<Spot>, levels: Levels) -> Self {
-        Self {
-            columns: columns
-                .iter()
-                .map(|column| (column.slots.to_vec(), column.values.to_vec()))
-                .collect(),
-            solid_at,
-            levels,
-        }
-    }
-
-    /// Whether `columns` and `solid_at` are what these levels were made of.
-    pub fn same(&self, columns: &[ColumnRef<'_>], solid_at: &[Spot]) -> bool {
-        self.solid_at == solid_at
-            && self.columns.len() == columns.len()
+    /// Whether these levels were made of the very rows of `columns`: the
+    /// same chunks, in the same order.
+    fn same_rows(&self, columns: &[ColumnRef<'_>]) -> bool {
+        self.columns.len() == columns.len()
             && self
                 .columns
                 .iter()
                 .zip(columns)
-                .all(|((slots, values), column)| {
-                    slots.as_slice() == column.slots && values.as_slice() == column.values
-                })
+                .all(|((slots, _), column)| slots.as_slice() == column.slots)
     }
+
+    /// The levels on which `columns` and `solid_at` differ from what
+    /// these levels were made of: none while they are the same, to the
+    /// word; not known (`None`) when chunks came or went, and any level
+    /// may differ. Only the rows that differ are looked at (D-455):
+    /// before, one tile mined sorted every row of the earth by its level,
+    /// to find the one that had changed. Nothing kept is changed: two
+    /// systems asking in one tick are told the same, and the levels and
+    /// what they are made of are put together, by [`LastGround::put`].
+    pub fn changed(&self, columns: &[ColumnRef<'_>], solid_at: &[Spot]) -> Option<BTreeSet<i32>> {
+        let level = |row: &[u32]| row.get(2).copied().unwrap_or(0).cast_signed();
+        let mut changed = BTreeSet::new();
+        // A column the same throughout is told at once.
+        let differing = self
+            .columns
+            .iter()
+            .zip(columns)
+            .filter(|((_, kept), column)| kept.as_slice() != column.values);
+        for ((_, kept), column) in differing {
+            let words = usize::try_from(column.words).unwrap_or(1).max(1);
+            let rows = kept
+                .chunks_exact(words)
+                .zip(column.values.chunks_exact(words));
+            for (old, new) in rows.filter(|(old, new)| old != new) {
+                changed.extend([level(old), level(new)]);
+            }
+        }
+        if self.solid_at != solid_at {
+            let before: BTreeSet<Spot> = self.solid_at.iter().copied().collect();
+            let now: BTreeSet<Spot> = solid_at.iter().copied().collect();
+            changed.extend(before.symmetric_difference(&now).map(|&(_, _, z)| z));
+        }
+        self.same_rows(columns).then_some(changed)
+    }
+
+    /// Keeps `levels` as made of `columns` and `solid_at`, all at once:
+    /// of the same chunks as before, only the rows that differ are
+    /// copied.
+    pub fn put(&mut self, columns: &[ColumnRef<'_>], solid_at: &[Spot], levels: Levels) {
+        if self.same_rows(columns) {
+            for ((_, kept), column) in self.columns.iter_mut().zip(columns) {
+                let words = usize::try_from(column.words).unwrap_or(1).max(1);
+                let rows = kept
+                    .chunks_exact_mut(words)
+                    .zip(column.values.chunks_exact(words));
+                for (old, new) in rows.filter(|(old, new)| old != new) {
+                    old.copy_from_slice(new);
+                }
+            }
+        } else {
+            self.columns = columns
+                .iter()
+                .map(|column| (column.slots.to_vec(), column.values.to_vec()))
+                .collect();
+        }
+        self.solid_at = solid_at.to_vec();
+        self.levels = levels;
+    }
+}
+
+/// The patches laid out so far in a world, kept from tick to tick
+/// (D-455): the rows they were read from, their corners, the chunks and
+/// the patch size they are of, and how many of the chunks, in order,
+/// are known to have every patch laid out.
+#[derive(Default)]
+pub struct KeptVeins {
+    slots: Vec<u32>,
+    corners: BTreeSet<Spot>,
+    of: Option<(std::sync::Arc<BTreeMap<Spot, u32>>, i32)>,
+    done: usize,
+}
+
+/// The veins `dig` keeps between ticks, for each world.
+pub static VEINS: antwika_abi::kernel::Memo<KeptVeins> = antwika_abi::kernel::Memo::new();
+
+/// The corners of the patches, `size` tiles a side, not yet laid out in
+/// the first of `chunks`, in order, that lacks any, given the corner of
+/// each patch laid out, by `slot` (D-424): none once every chunk has
+/// all. Kept for the world of `lineage` while patches are only added
+/// (D-455): the new rows are read, and the chunks known whole are not
+/// looked at again; before, every tick sorted every patch of the earth
+/// and looked through every chunk, to find nothing left to do.
+pub fn unveined(
+    lineage: u64,
+    chunks: &std::sync::Arc<BTreeMap<Spot, u32>>,
+    size: i32,
+    slots: &[u32],
+    corner_of: impl Fn(u32) -> Option<Spot>,
+) -> Option<Vec<Spot>> {
+    let size = size.max(1);
+    let side = common_components::terrain::SIDE;
+    let step = usize::try_from(size).unwrap_or(1);
+    VEINS.with(lineage, |kept| {
+        // The same chunks and size, and every row read before still
+        // there: else all is read anew.
+        let mut had = kept.slots.iter().peekable();
+        let mut added = Vec::new();
+        for &slot in slots {
+            if had.peek() == Some(&&slot) {
+                had.next();
+            } else {
+                added.push(slot);
+            }
+        }
+        let same_of = kept
+            .of
+            .as_ref()
+            .is_some_and(|(of, patch)| std::sync::Arc::ptr_eq(of, chunks) && *patch == size);
+        if !(same_of && had.peek().is_none()) {
+            *kept = KeptVeins {
+                of: Some((std::sync::Arc::clone(chunks), size)),
+                ..KeptVeins::default()
+            };
+            added = slots.to_vec();
+        }
+        kept.corners
+            .extend(added.into_iter().filter_map(&corner_of));
+        kept.slots = slots.to_vec();
+        let lacking = |&(cx, cy, z): &Spot| -> Vec<Spot> {
+            let (x0, y0) = (cx.saturating_mul(side), cy.saturating_mul(side));
+            (0..side)
+                .step_by(step)
+                .flat_map(|dy| {
+                    (0..side).step_by(step).map(move |dx| {
+                        let at = (x0.saturating_add(dx), y0.saturating_add(dy));
+                        (
+                            at.0.div_euclid(size).saturating_mul(size),
+                            at.1.div_euclid(size).saturating_mul(size),
+                            z,
+                        )
+                    })
+                })
+                .filter(|corner| !kept.corners.contains(corner))
+                .collect()
+        };
+        let found = chunks
+            .keys()
+            .skip(kept.done)
+            .map(lacking)
+            .enumerate()
+            .find(|(_, corners)| !corners.is_empty());
+        // Those before it are whole, and all of them if none lacks any.
+        kept.done = found
+            .as_ref()
+            .map_or(chunks.len(), |(whole, _)| kept.done.saturating_add(*whole));
+        found.map(|(_, corners)| corners)
+    })
 }
 
 /// The surface's regions a stair down from it is in or beside, where
@@ -553,7 +706,51 @@ mod level_tests {
         let found = headers(entries);
         assert_eq!(found.get(&(1, 2, 3)), Some(&4));
         assert_eq!(found.get(&(0, 0, 0)), Some(&9));
+        // Kept for a world while its chunks are where they were.
+        let lineage = u64::MAX - 455;
+        let kept = |slot: u32, first: &mut Vec<u32>| {
+            headers_kept(lineage, 1, vec![(slot, first.as_mut_slice())])
+        };
+        let before = kept(4, &mut first);
+        assert_eq!(before.get(&(1, 2, 3)), Some(&4));
+        assert!(std::sync::Arc::ptr_eq(&before, &kept(4, &mut first)));
+        let after = kept(5, &mut first);
+        assert_eq!(after.get(&(1, 2, 3)), Some(&5));
+        assert!(!std::sync::Arc::ptr_eq(&before, &after));
         assert!(has_bit(&first, 3, (17, 34, 3)));
         assert!(!has_bit(&first, 3, (16, 34, 3)));
+    }
+
+    #[test]
+    fn the_first_chunk_lacking_a_patch_is_found_and_those_whole_are_not_looked_at_again() {
+        let lineage = u64::MAX - 4550;
+        let chunks = std::sync::Arc::new(BTreeMap::from([((0, 0, 0), 1), ((1, 0, 0), 2)]));
+        // Patches of eight: four a chunk. With none laid out, the first
+        // chunk's four.
+        let mut laid: BTreeMap<u32, Spot> = BTreeMap::new();
+        let ask = |laid: &BTreeMap<u32, Spot>, chunks: &std::sync::Arc<BTreeMap<Spot, u32>>| {
+            let slots: Vec<u32> = laid.keys().copied().collect();
+            unveined(lineage, chunks, 8, &slots, |slot| laid.get(&slot).copied())
+        };
+        let first = ask(&laid, &chunks).unwrap();
+        assert_eq!(first, vec![(0, 0, 0), (8, 0, 0), (0, 8, 0), (8, 8, 0)]);
+        // Three laid out: the one left; all four: the second chunk's.
+        laid.extend((10..).zip(first.iter().copied().take(3)));
+        assert_eq!(ask(&laid, &chunks), Some(vec![(8, 8, 0)]));
+        laid.insert(20, (8, 8, 0));
+        let second = ask(&laid, &chunks).unwrap();
+        assert_eq!(second[0], (16, 0, 0));
+        // All laid out: nothing, asked twice, the second with nothing new.
+        laid.extend((30..).zip(second));
+        assert_eq!(ask(&laid, &chunks), None);
+        assert_eq!(ask(&laid, &chunks), None);
+        // A patch gone, all is read anew: its chunk lacks it again.
+        laid.remove(&10);
+        assert_eq!(ask(&laid, &chunks), Some(vec![(0, 0, 0)]));
+        // Other chunks, read anew too: a third lacks all.
+        let more = std::sync::Arc::new(BTreeMap::from([((0, 0, 0), 1), ((0, 0, 1), 3)]));
+        assert_eq!(ask(&laid, &more).map(|corners| corners.len()), Some(1));
+        laid.insert(10, (0, 0, 0));
+        assert_eq!(ask(&laid, &more).map(|corners| corners[0]), Some((0, 0, 1)));
     }
 }

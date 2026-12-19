@@ -58,7 +58,8 @@
         // A wound another has that bleeds or is broken, tended where the
         // patient is: then it heals (D-427).
         (name: "heal", doing: "tending a wound", look: "dwarf-chat", work: true),
-        // Its lamp refilled at a lit torch, low on fuel (D-428).
+        // Its lamp refilled at a barrel of lamp oil, low on fuel (D-428,
+        // D-454, D-457).
         (name: "refill", doing: "refilling its lamp", look: "dwarf-chat", work: false),
         // A wound another has looked at, to say who is to tend it (D-428).
         (name: "diagnose", doing: "examining a wound", look: "dwarf-chat", work: true),
@@ -68,5 +69,8 @@
         (name: "scrub", doing: "scrubbing up blood", look: "dwarf-mine", work: true),
         // A seed on the surface sown where it lies, for a grove (D-454).
         (name: "sow", doing: "sowing", look: "dwarf-mine", work: true),
+        // What the colony owes it fetched at the coffer, where the
+        // treasurer pays those who come (D-458).
+        (name: "collect", doing: "fetching its pay", look: "dwarf-chat", work: false),
     ],
 )

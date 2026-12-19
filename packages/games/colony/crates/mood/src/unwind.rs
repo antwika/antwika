@@ -48,6 +48,21 @@ impl CpuKernel for Unwind {
                     && a.1.abs_diff(b.1) <= reach.unsigned_abs()
             })
         };
+        // Where each is, by area, each by its place in the list (D-455):
+        // before, a game looked for its players, and a tune for its
+        // hearers, among every dwarf of the colony.
+        let areas = colony_core::tasks::Areas::of(
+            (0_u32..)
+                .zip(&dwarves)
+                .filter_map(|(at, &(_, _, spot))| Some((at, spot?))),
+        );
+        let near = |here: Option<Spot>, reach: i32| -> Vec<(u32, Mind, Option<Spot>)> {
+            here.map(|here| areas.within(here, reach.unsigned_abs()))
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|at| dwarves.get(usize::try_from(at).ok()?).copied())
+                .collect()
+        };
         // Work, as the vocabulary lists it (D-143, D-156).
         let at_work = |dwarf: &Mind| dwarf.working && words::tasks::WORK.contains(&dwarf.task);
         // What each gains this tick, and loses.
@@ -87,7 +102,7 @@ impl CpuKernel for Unwind {
             };
             match pastime_of(&catalogue, reading.pastime, item).filter(|_| carried) {
                 Some(pastime) if pastime.kind == TOGETHER => {
-                    let partners: Vec<u32> = dwarves
+                    let partners: Vec<u32> = near(here, 1)
                         .iter()
                         .filter(|&&(other, them, there)| {
                             other != slot && !at_work(&them) && within(here, there, 1)
@@ -105,10 +120,9 @@ impl CpuKernel for Unwind {
                     gain(slot, loved(slot, pastime.joy));
                     if pastime.kind == PLAYED {
                         let heard = pastime.joy.div_ceil(2);
-                        for &(other, _, there) in &dwarves {
-                            if other != slot
-                                && within(here, there, i32::try_from(earshot).unwrap_or(i32::MAX))
-                            {
+                        let reach = i32::try_from(earshot).unwrap_or(i32::MAX);
+                        for (other, _, there) in near(here, reach) {
+                            if other != slot && within(here, there, reach) {
                                 gain(other, loved(other, heard));
                             }
                         }

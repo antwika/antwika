@@ -74,6 +74,10 @@ pub const HOSPITAL_STOCK_ROOM: u32 = 4;
 /// a unit numbers are counted in.
 pub const PERCENT: u64 = 100;
 
+/// What a coffer holds: the colony's coins, however many (D-164, D-459).
+/// Not tuning: room past any colony's gold, as the first coffer's.
+pub const COFFER_ROOM: u32 = 100_000;
+
 /// What a well's box holds: its coins, in a stack (D-326).
 /// Not tuning: a number that names it (D-390).
 pub const WELL_BOX: u32 = 2;
@@ -502,5 +506,7 @@ antwika_abi::writes! {
         drink: crate::Drink,
         pour: crate::Pour,
         oil: crate::Oil,
+        coffer: crate::Coffer,
+        lock: crate::Lock,
     }
 }

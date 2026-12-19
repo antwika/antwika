@@ -579,10 +579,11 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
             (y + 0.5 - camera.center.1) * camera.zoom + screen.1 as f32 / 2.0,
         )
     };
-    // Rock picks nothing; the first dwarf, at (18, 15), is Dorna.
+    // Rock picks nothing; the first dwarf, at (58, 45), in the middle of
+    // the map (D-455), is Dorna.
     assert!(controls.handle(Input::Click(pixel(&view, (1.0, 1.0))), &mut view, screen));
     assert_eq!(view.picked(), None);
-    assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
+    assert!(controls.handle(Input::Click(pixel(&view, (58.0, 45.0))), &mut view, screen));
     let picked = view.picked().unwrap();
     let inspect = assets.appearance.inspect.as_ref().unwrap();
     let lines: Vec<String> = sheet(controls.session.world(), inspect, picked, None)
@@ -660,7 +661,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     let close = (laid.close.x + 2.0, laid.close.y + 2.0);
     assert!(controls.handle(Input::Click(close), &mut view, screen));
     assert_eq!((view.picked(), view.panel()), (None, None));
-    assert!(controls.handle(Input::Click(pixel(&view, (18.0, 15.0))), &mut view, screen));
+    assert!(controls.handle(Input::Click(pixel(&view, (58.0, 45.0))), &mut view, screen));
     view.draw(
         controls.session.world(),
         &target.create_view(&Default::default()),
@@ -671,7 +672,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     // The site its founders marked for their drafting table, at (21,
     // 19), where the colony starts with no workshop (D-415). (A workshop
     // picked from any of its tiles, D-292, is the sheet's own test now.)
-    assert!(controls.handle(Input::Click(pixel(&view, (21.0, 19.0))), &mut view, screen));
+    assert!(controls.handle(Input::Click(pixel(&view, (61.0, 49.0))), &mut view, screen));
     let site = view.picked().unwrap();
     let lines = sheet(controls.session.world(), inspect, site, None).unwrap();
     assert_eq!(lines[0].text, "a workshop's site");
@@ -994,7 +995,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     let inspect = assets.appearance.inspect.clone().unwrap();
     let world = |controls: &Controls| controls.session.world().clone();
     // Dorna, and on its tile, the things it carries, one click after another.
-    let dorna_at = pixel(&view, (18.0, 15.0));
+    let dorna_at = pixel(&view, (58.0, 45.0));
     controls.handle(Input::Click(dorna_at), &mut view, screen);
     let dorna = view.picked().unwrap();
     controls.handle(Input::Click(dorna_at), &mut view, screen);
@@ -1065,7 +1066,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         screen,
     );
     draw(&mut view, &controls);
-    assert_eq!((view.camera.center, view.level()), ((18.5, 15.5), 0));
+    assert_eq!((view.camera.center, view.level()), ((58.5, 45.5), 0));
     key(&mut controls, &mut view, "f");
     // A minute on, the boards: the dwarves, which lead to each, the
     // events, the relations and help; each closes again.
@@ -1142,7 +1143,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     // A screenshot shows what it is asked to: a sheet, a board, a glance.
     let framing = Framing {
         size: (320, 200),
-        pick: Some((18, 15)),
+        pick: Some((58, 45)),
         open: Some("e".into()),
         hover: Some((160.0, 100.0)),
         ..Framing::default()

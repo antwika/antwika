@@ -20,6 +20,13 @@ pub struct Template {
     /// Instances of other templates.
     #[serde(default)]
     pub instances: Vec<TemplateInstance>,
+    /// Integer settings the world this is gives every system (D-455),
+    /// over the composition's settings files and under a system's own:
+    /// what is true of this world and not of the game, as how wide and
+    /// high its map is. Only the world's own are read, not those of the
+    /// templates it instantiates.
+    #[serde(default)]
+    pub settings: BTreeMap<String, i64>,
 }
 
 /// An entity a template spawns.

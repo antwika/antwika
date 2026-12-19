@@ -50,41 +50,93 @@ impl Line {
     }
 }
 
+/// The first word of `field` in each row of `component`, in slot order:
+/// none if the world has no such component or field. Read from the
+/// column at once (D-455), where a lookup by name for each row took, in
+/// a crowd, longer than its tick.
+fn field_words(world: &World, component: &str, field: &str) -> Vec<u32> {
+    let found = world.component_id(component).and_then(|id| {
+        let schema = world.schemas().get(usize::try_from(id).ok()?)?;
+        let (offset, _) = schema.field(field)?;
+        Some((world.set(id)?, usize::try_from(offset).ok()?))
+    });
+    found.map_or_else(Vec::new, |(set, offset)| {
+        let words = usize::try_from(set.words()).unwrap_or(1);
+        set.values()
+            .chunks_exact(words)
+            .filter_map(|row| row.get(offset).copied())
+            .collect()
+    })
+}
+
+/// What hangs from each thing, and how: the links of a world, sorted by
+/// what they hang from, with the column they were read from.
+#[derive(Default)]
+struct Hung {
+    /// The component and its fields, as the appearance names them.
+    names: (String, String, String),
+    /// The column's slots and words when read.
+    slots: Vec<u32>,
+    values: Vec<u32>,
+    /// What each thing hangs from and how, and the thing, in order.
+    sorted: Vec<((u32, u32), u32)>,
+}
+
+thread_local! {
+    /// The links last sorted (D-455): a frame reads a world many times,
+    /// and every reader sorted all its links again, which for a crowd
+    /// took longer than the frame.
+    static HUNG: std::cell::RefCell<std::rc::Rc<Hung>> = std::cell::RefCell::default();
+}
+
+/// The links of `world`, sorted: those kept, if they were read from the
+/// same column, word for word, so that a world changed in place is read
+/// anew.
+fn hung(world: &World, links: &antwika_render_wgpu::appearance::Links) -> std::rc::Rc<Hung> {
+    let set = world
+        .component_id(&links.component)
+        .and_then(|id| world.set(id));
+    let (slots, values) = set.map_or((&[][..], &[][..]), |set| (set.slots(), set.values()));
+    let names = (&links.component, &links.to, &links.how);
+    HUNG.with_borrow_mut(|kept| {
+        let (component, to, how) = &kept.names;
+        let same = (component, to, how) == names && kept.slots == slots && kept.values == values;
+        if !same {
+            let to = field_words(world, &links.component, &links.to);
+            let how = field_words(world, &links.component, &links.how);
+            let mut sorted: Vec<((u32, u32), u32)> = slots
+                .iter()
+                .zip(to.iter().zip(&how))
+                .map(|(&thing, (&to, &how))| ((to, how), thing))
+                .collect();
+            sorted.sort_unstable();
+            *kept = std::rc::Rc::new(Hung {
+                names: (names.0.clone(), names.1.clone(), names.2.clone()),
+                slots: slots.to_vec(),
+                values: values.to_vec(),
+                sorted,
+            });
+        }
+        std::rc::Rc::clone(kept)
+    })
+}
+
 /// Reads a world the way an inspect section names things.
 struct Reader<'a> {
     world: &'a World,
     inspect: &'a Inspect,
-    /// What hangs from each thing, and how, in slot order.
-    children: BTreeMap<(u32, u32), Vec<u32>>,
+    /// What hangs from each thing, and how, in slot order: sorted when
+    /// first asked for (D-455), as most readers never ask.
+    hung: std::cell::OnceCell<std::rc::Rc<Hung>>,
 }
 
 impl<'a> Reader<'a> {
     fn new(world: &'a World, inspect: &'a Inspect) -> Self {
-        let mut reader = Self {
+        Self {
             world,
             inspect,
-            children: BTreeMap::new(),
-        };
-        let links = &inspect.links;
-        let slots: Vec<u32> = world
-            .component_id(&links.component)
-            .and_then(|id| world.set(id))
-            .map(|set| set.slots().to_vec())
-            .unwrap_or_default();
-        let hung: Vec<((u32, u32), u32)> = slots
-            .into_iter()
-            .filter_map(|thing| {
-                let to = reader.word(&links.component, thing, &links.to)?;
-                Some((
-                    (to, reader.word(&links.component, thing, &links.how)?),
-                    thing,
-                ))
-            })
-            .collect();
-        for (from, thing) in hung {
-            reader.children.entry(from).or_default().push(thing);
+            hung: std::cell::OnceCell::new(),
         }
-        reader
     }
 
     /// The words of `component` on `slot`, and the component's schema.
@@ -333,7 +385,15 @@ impl<'a> Reader<'a> {
 
     /// Every entity hanging from `slot` by `how`, in slot order.
     fn hanging(&self, slot: u32, how: u32) -> Vec<u32> {
-        self.children.get(&(slot, how)).cloned().unwrap_or_default()
+        let hung = self
+            .hung
+            .get_or_init(|| hung(self.world, &self.inspect.links));
+        let from = hung.sorted.partition_point(|(key, _)| *key < (slot, how));
+        hung.sorted[from..]
+            .iter()
+            .take_while(|(key, _)| *key == (slot, how))
+            .map(|&(_, thing)| thing)
+            .collect()
     }
 
     /// The parts of `slot`, and theirs, in slot order.
@@ -1230,14 +1290,9 @@ pub fn status(world: &World, inspect: &Inspect) -> Vec<String> {
 /// a number, to show and to draw over time (D-420).
 #[must_use]
 pub fn figures(world: &World, inspect: &Inspect) -> Vec<(String, i64)> {
-    let reader = Reader::new(world, inspect);
-    let slots = |component: &str| -> Vec<u32> {
-        world
-            .component_id(component)
-            .and_then(|id| world.set(id))
-            .map(|set| set.slots().to_vec())
-            .unwrap_or_default()
-    };
+    // Each read from its columns at once (D-455).
+    let set = |component: &String| world.component_id(component).and_then(|id| world.set(id));
+    let whole = |count: usize| i64::try_from(count).unwrap_or(i64::MAX);
     inspect
         .status
         .iter()
@@ -1247,14 +1302,17 @@ pub fn figures(world: &World, inspect: &Inspect) -> Vec<(String, i64)> {
                 with,
                 without,
             } => {
-                let count = with.first().map_or(0, |first| {
-                    slots(first)
-                        .into_iter()
-                        .filter(|&slot| with.iter().all(|c| reader.value(c, slot).is_some()))
-                        .filter(|&slot| without.iter().all(|c| reader.value(c, slot).is_none()))
-                        .count()
-                });
-                (label.clone(), i64::try_from(count).unwrap_or(i64::MAX))
+                let with: Vec<_> = with.iter().map(set).collect();
+                let without: Vec<_> = without.iter().filter_map(set).collect();
+                let has = |slot: u32| {
+                    with.iter()
+                        .all(|set| set.is_some_and(|set| set.contains(slot)))
+                };
+                let lacks = |slot: u32| !without.iter().any(|set| set.contains(slot));
+                let first = with.first().copied().flatten();
+                let slots = first.map_or(&[][..], |first| first.slots());
+                let count = slots.iter().filter(|&&slot| has(slot) && lacks(slot));
+                (label.clone(), whole(count.count()))
             }
             Stat::Sum {
                 label,
@@ -1262,15 +1320,17 @@ pub fn figures(world: &World, inspect: &Inspect) -> Vec<(String, i64)> {
                 field,
                 only,
             } => {
-                let sum: u64 = slots(component)
+                let only = only
+                    .as_ref()
+                    .map(|(field, value)| (field_words(world, component, field), *value));
+                let sum: u64 = field_words(world, component, field)
                     .into_iter()
-                    .filter(|&slot| {
-                        only.as_ref().is_none_or(|(field, value)| {
-                            reader.word(component, slot, field) == Some(*value)
-                        })
+                    .enumerate()
+                    .filter(|(row, _)| {
+                        only.as_ref()
+                            .is_none_or(|(words, value)| words.get(*row) == Some(value))
                     })
-                    .filter_map(|slot| reader.word(component, slot, field))
-                    .map(u64::from)
+                    .map(|(_, word)| u64::from(word))
                     .sum();
                 (label.clone(), i64::try_from(sum).unwrap_or(i64::MAX))
             }
@@ -1279,13 +1339,12 @@ pub fn figures(world: &World, inspect: &Inspect) -> Vec<(String, i64)> {
                 component,
                 field,
             } => {
-                let values: Vec<i64> = slots(component)
-                    .into_iter()
-                    .filter_map(|slot| reader.word(component, slot, field))
+                let values = field_words(world, component, field);
+                let sum: i64 = values
+                    .iter()
                     .map(|word| i64::from(word.cast_signed()))
-                    .collect();
-                let count = i64::try_from(values.len()).unwrap_or(i64::MAX).max(1);
-                (label.clone(), values.iter().sum::<i64>() / count)
+                    .sum();
+                (label.clone(), sum / whole(values.len()).max(1))
             }
         })
         .collect()

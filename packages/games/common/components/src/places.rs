@@ -12,6 +12,11 @@ use std::sync::Arc;
 /// How wide, deep and high an area is, in tiles.
 pub const AREA: i32 = 8;
 
+/// How many slots a core files at a time, and how many areas it puts in
+/// order at a time (D-455). Not tuning: how work is shared among cores.
+const RUN: usize = 8192;
+const AREAS: usize = 64;
+
 /// The places of the frame being run, worked out once.
 static PLACES: Shared<Places> = Shared::new();
 
@@ -45,22 +50,51 @@ impl Places {
                         .map(|tile| (tile.x, tile.y, tile.z))
                 })
         };
-        // Each column's slots are in order already: put together, sorted
-        // and each once (D-136).
-        let mut slots: Vec<u32> = [walkers.slots, tiles.slots, attached.slots].concat();
-        slots.sort_unstable();
-        slots.dedup();
-        let mut filed: BTreeMap<Spot, Vec<(u32, Spot)>> = BTreeMap::new();
         // A body's parts are where it is, and nobody asks for them by
         // place: filed, a crowd's would be most of what is near (D-126).
         let part = |slot: u32| links.of(slot).is_some_and(|link| link.how == PART);
-        for (slot, at) in slots
+        // Each column's slots in runs, side by side (D-455), a thing in
+        // more than one column taken from the first: each run files its
+        // own, by area.
+        let runs: Vec<(u8, &[u32])> = [walkers.slots, tiles.slots, attached.slots]
             .into_iter()
-            .filter(|&slot| !part(slot))
-            .filter_map(|slot| Some((slot, spot(slot)?)))
-        {
-            filed.entry(area(at)).or_default().push((slot, at));
+            .zip(0_u8..)
+            .flat_map(|(slots, column)| slots.chunks(RUN).map(move |run| (column, run)))
+            .collect();
+        // Side by side only with more than a run a column: for a few
+        // things, a thread costs more than filing them.
+        let crowd = runs.len() > 3;
+        let apart = if crowd { 1 } else { runs.len() };
+        let filed_runs = antwika_domain::cores::side_by_side(&runs, apart, |&(column, run)| {
+            let first = |slot: u32| {
+                (column < 1 || walkers.get(slot).is_none())
+                    && (column < 2 || tiles.get(slot).is_none())
+            };
+            let mut filed: BTreeMap<Spot, Vec<(u32, Spot)>> = BTreeMap::new();
+            let things = run
+                .iter()
+                .filter(|&&slot| first(slot) && !part(slot))
+                .filter_map(|&slot| Some((slot, spot(slot)?)));
+            for (slot, at) in things {
+                filed.entry(area(at)).or_default().push((slot, at));
+            }
+            filed
+        });
+        let mut filed: BTreeMap<Spot, Vec<(u32, Spot)>> = BTreeMap::new();
+        for (area, things) in filed_runs.into_iter().flatten() {
+            filed.entry(area).or_default().extend(things);
         }
+        // Each area's in slot order, as one pass over every slot in order
+        // files them (D-136).
+        let lists: Vec<std::sync::Mutex<&mut Vec<(u32, Spot)>>> =
+            filed.values_mut().map(std::sync::Mutex::new).collect();
+        let areas = if crowd { AREAS } else { lists.len() };
+        antwika_domain::cores::side_by_side(&lists, areas, |list| {
+            list.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .sort();
+        });
+        drop(lists);
         Self { filed }
     }
 

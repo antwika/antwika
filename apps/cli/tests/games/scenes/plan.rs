@@ -144,15 +144,42 @@ fn with_its_ore_dug_the_plan_opens_a_way_to_the_level_below_with_ore() {
     assert_eq!(stairs(&scene), 0);
 }
 
+/// How many things the plan has had built of stone blocks in `world`:
+/// its workshops, and the slabs of floor laid. The architect paves a
+/// stretch of the frame's lines before a workshop nobody asks for, a
+/// slab being worth more for its block (D-460).
+fn built_of_blocks(world: &World) -> usize {
+    let floor = kind_number("stone-floor");
+    let slabs = values(world, "Stack")
+        .iter()
+        .filter(|(_, stack)| stack[0] == floor)
+        .count();
+    plan_built(world).0.len() + slabs
+}
+
+/// Three stone blocks lying in the pair's hall, and a stockpile's nine
+/// tiles marked along its south wall: with none, the colony's first
+/// stockpile takes the one square of the architect's frame the hall has
+/// free, whole, and no workshop goes there (D-460).
+fn loose_blocks() -> String {
+    let blocks = format!(
+        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-block")
+    );
+    let pile = |x: i32| {
+        format!(
+            r#"(id: "pile-{x}", at: ({x}, 16), components: {{"Mark": {{"kind": Int(3), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
+        )
+    };
+    (16..25).map(pile).fold(blocks, |all, pile| all + &pile)
+}
+
 #[test]
 fn a_builder_fetches_blocks_lying_loose_where_no_store_has_any() {
     // An architect and a mason, the mason's bench a forge, so that no
     // store keeps blocks, and three blocks lying in the hall: the plan
     // sites a workshop, and it is built of them (D-172).
-    let blocks = format!(
-        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
-        kind_number("stone-block")
-    );
+    let blocks = loose_blocks();
     // A door each for its two dwarves, so that the colony is not short
     // of rooms, which would come before a workshop nobody asks for
     // (D-192).
@@ -160,10 +187,10 @@ fn a_builder_fetches_blocks_lying_loose_where_no_store_has_any() {
         .with("workshop-2", "Workshop", "number", "Int(0)")
         .housed(2);
     let scene = none.clone().work_add(&blocks);
-    let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
-    // One of them, or more: the mason's bench, which the colony lacks
-    // and has a blueprint of, built of them makes blocks of its own
-    // (D-297).
+    let shops = |scene: &Scene| built_of_blocks(&scene.play(1000));
+    // One thing of them, or more: a workshop, or a stretch of paving
+    // (D-460); the mason's bench, which the colony lacks and has a
+    // blueprint of, built of them makes blocks of its own (D-297).
     assert!(shops(&scene) > shops(&none));
 }
 
@@ -171,16 +198,13 @@ fn a_builder_fetches_blocks_lying_loose_where_no_store_has_any() {
 fn short_of_rooms_the_plan_keeps_its_blocks_from_a_workshop_nobody_asks_for() {
     // The same: an architect and a mason, no store, three blocks lying
     // in the hall, which no dwarf asks aloud for anything to be made of.
-    let blocks = format!(
-        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
-        kind_number("stone-block")
-    );
+    let blocks = loose_blocks();
     let scene = Scene::new("plan-pair")
         .with("workshop-2", "Workshop", "number", "Int(0)")
         .work_add(&blocks);
-    let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
-    let before = plan_built(&scene.play(0)).0.len();
-    // A: a door each: housed, it builds a workshop of them.
+    let shops = |scene: &Scene| built_of_blocks(&scene.play(1000));
+    let before = built_of_blocks(&scene.play(0));
+    // A: a door each: housed, it builds of them, a workshop or paving.
     assert!(shops(&scene.clone().housed(2)) > before);
     // B: no rooms: a home for each comes first, and the blocks wait for
     // one (D-192).
@@ -195,10 +219,7 @@ fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
     // (D-223). B: without it, the workshop is built. Before, a door
     // marked counted as a room begun, and a workshop nobody asked for
     // took the blocks it waited for (D-199's trial of bedrooms below).
-    let blocks = format!(
-        r#"(id: "loose-blocks", at: (21, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
-        kind_number("stone-block")
-    );
+    let blocks = loose_blocks();
     let scene = Scene::new("plan-pair")
         .with("workshop-2", "Workshop", "number", "Int(0)")
         .work_add(&blocks)
@@ -206,8 +227,8 @@ fn the_blocks_a_door_marked_takes_are_kept_from_a_workshop_nobody_asks_for() {
     let marked = scene.clone().work_add(
         r#"(id: "door-mark", at: (30, 20), components: {"Mark": {"kind": Int(5), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#,
     );
-    let shops = |scene: &Scene| plan_built(&scene.play(1000)).0.len();
-    let before = plan_built(&scene.play(0)).0.len();
+    let shops = |scene: &Scene| built_of_blocks(&scene.play(1000));
+    let before = built_of_blocks(&scene.play(0));
     assert_eq!(shops(&marked), before, "kept for the door");
     assert!(shops(&scene) > before, "built");
 }
