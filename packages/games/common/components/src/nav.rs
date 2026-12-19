@@ -213,18 +213,19 @@ pub fn step(terrain: &Terrain, from: Spot, to: Spot, slack: i32, gait: Gait) -> 
             && (low_y..=high_y).contains(&at.1)
             && (low_z..=high_z).contains(&at.2)
     };
-    // A* back from `to`, so that the step from `from` comes out first.
+    // A* back from `to`, so that the step from `from` comes out first:
+    // the first tile it comes to that `from` steps to. Not one that
+    // steps to `from`: a walker whose own tile has grown solid under it,
+    // a tree come up where it stood at its work, is stepped to from
+    // nowhere, and stood there for good, till it died of thirst.
+    let outs = terrain.steps(from, gait);
     let mut costs = BTreeMap::from([(to, 0u32)]);
     let mut open = BinaryHeap::from([Reverse((estimate(to, from), 0u32, to))]);
     while let Some(Reverse((_, cost, at))) = open.pop() {
         if costs.get(&at).is_some_and(|&known| known < cost) {
             continue;
         }
-        if terrain
-            .steps(at, gait)
-            .iter()
-            .any(|&(spot, _)| spot == from)
-        {
+        if outs.iter().any(|&(spot, _)| spot == at) {
             return Some(at);
         }
         for (next, step) in terrain.steps(at, gait) {
@@ -367,5 +368,23 @@ pub(crate) mod tests {
             "into rock"
         );
         assert_eq!(estimate((0, 0, 0), (3, 1, 2)), 2 * 10 + 14 + 20);
+    }
+
+    #[test]
+    fn a_walker_whose_own_tile_has_grown_solid_steps_off_it() {
+        // Standing where the wall at x 4 is, as on a tile a tree came up
+        // on: no tile steps to it, but it steps off, toward its goal.
+        let room = [
+            "##########",
+            "#........#",
+            "#...#....#",
+            "#...#....#",
+            "#........#",
+            "##########",
+        ];
+        let terrain = ground(&[&room]);
+        assert!(!terrain.passable((4, 2, 0), WALK));
+        let first = step(&terrain, (4, 2, 0), (8, 4, 0), 8, WALK);
+        assert_eq!(first, Some((5, 2, 0)));
     }
 }

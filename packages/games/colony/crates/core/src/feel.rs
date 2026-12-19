@@ -73,6 +73,7 @@ antwika_abi::reads! {
         light: crate::Light,
         crafting: crate::Crafting,
         blood: crate::Blood,
+        account: crate::Account,
     }
 }
 
@@ -118,13 +119,126 @@ pub struct Keeping {
     pub hate: i32,
 }
 
+/// What each feels for each other, by who feels it (D-455): each one's
+/// regards in a row of a table, in order of whom they are for, the row
+/// found at once and searched by halves. Before, a map of every regard
+/// in the colony was built each tick, an entry at a time.
+#[derive(Debug, Default, Clone)]
+pub struct Bonds {
+    /// Where each one's regards begin in `rows`; one more than the slots.
+    starts: Vec<u32>,
+    /// Whom each regard is for, its slot and its warmth.
+    rows: Vec<(u32, u32, i32)>,
+}
+
+impl Bonds {
+    /// The regards `(slot, who, whom, warmth)`, in slot order; of two of
+    /// one for another, the later counts.
+    pub fn of(regards: &[(u32, u32, u32, i32)]) -> Self {
+        let at = |slot: u32| usize::try_from(slot).unwrap_or(usize::MAX);
+        let size = regards
+            .iter()
+            .map(|&(_, who, ..)| at(who).saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        let mut counts = vec![0_u32; size.saturating_add(1)];
+        for &(_, who, ..) in regards {
+            counts[at(who).saturating_add(1)] = counts[at(who).saturating_add(1)].saturating_add(1);
+        }
+        for who in 1..counts.len() {
+            counts[who] = counts[who].saturating_add(counts[who.saturating_sub(1)]);
+        }
+        let mut next = counts.clone();
+        let mut filed = vec![(0_u32, 0_u32, 0_i32); regards.len()];
+        for &(slot, who, whom, warmth) in regards {
+            filed[at(next[at(who)])] = (whom, slot, warmth);
+            next[at(who)] = next[at(who)].saturating_add(1);
+        }
+        // Each row in order of whom, the last of two for one kept.
+        let mut starts = Vec::with_capacity(counts.len());
+        let mut rows: Vec<(u32, u32, i32)> = Vec::with_capacity(filed.len());
+        for ends in counts.windows(2) {
+            starts.push(u32::try_from(rows.len()).unwrap_or(u32::MAX));
+            let row = &mut filed[at(ends[0])..at(ends[1])];
+            row.sort_by_key(|&(whom, ..)| whom);
+            for (place, &regard) in row.iter().enumerate() {
+                let last = row
+                    .get(place.saturating_add(1))
+                    .is_none_or(|next| next.0 != regard.0);
+                rows.extend(last.then_some(regard));
+            }
+        }
+        starts.push(u32::try_from(rows.len()).unwrap_or(u32::MAX));
+        Self { starts, rows }
+    }
+
+    /// The regards of `who`: whom each is for, its slot and its warmth,
+    /// in order of whom.
+    pub fn held(&self, who: u32) -> &[(u32, u32, i32)] {
+        let at = usize::try_from(who).unwrap_or(usize::MAX);
+        let ends = self
+            .starts
+            .get(at)
+            .zip(self.starts.get(at.saturating_add(1)));
+        ends.and_then(|(&from, &to)| {
+            self.rows
+                .get(usize::try_from(from).ok()?..usize::try_from(to).ok()?)
+        })
+        .unwrap_or(&[])
+    }
+
+    /// The regard of `who` for `whom`: its slot and its warmth.
+    pub fn get(&self, who: u32, whom: u32) -> Option<(u32, i32)> {
+        let held = self.held(who);
+        let at = held
+            .binary_search_by_key(&whom, |&(other, ..)| other)
+            .ok()?;
+        held.get(at).map(|&(_, slot, warmth)| (slot, warmth))
+    }
+}
+
+/// The changes of warmth `(who, whom)`, each pair once, in order, its
+/// changes added up in the order they came (D-455): sorted and summed,
+/// where a map took each change as it came, an entry at a time.
+pub fn summed(mut changes: Vec<((u32, u32), i32)>) -> Vec<((u32, u32), i32)> {
+    changes.sort_by_key(|&(key, _)| key);
+    let mut sums: Vec<((u32, u32), i32)> = Vec::with_capacity(changes.len());
+    for (key, change) in changes {
+        match sums.last_mut().filter(|last| last.0 == key) {
+            Some(last) => last.1 = last.1.saturating_add(change),
+            None => sums.push((key, change)),
+        }
+    }
+    sums
+}
+
+/// How many of the `new` regards, strongest first, are among the `most`
+/// strongest of them and those `held`, strongest first: a held one comes
+/// before a new one as strong (D-455).
+pub fn kept_of_new(held: &[u32], new: &[(std::cmp::Reverse<u32>, u32, i32)], most: usize) -> usize {
+    let (mut from_held, mut from_new) = (0_usize, 0_usize);
+    while from_held.saturating_add(from_new) < most {
+        let stronger = match (held.get(from_held), new.get(from_new)) {
+            (Some(&held), Some(new)) => new.0.0 > held,
+            (None, Some(_)) => true,
+            (_, None) => break,
+        };
+        if stronger {
+            from_new = from_new.saturating_add(1);
+        } else {
+            from_held = from_held.saturating_add(1);
+        }
+    }
+    from_new
+}
+
 /// What each now feels for each other: an old regard warmer or colder,
 /// written in place, or, for a first time, a new one spawned. Then
 /// regards fade, those faded to nothing are forgotten, and a dwarf
 /// holding more than its most forgets the weakest.
 pub fn regard(
-    warming: &BTreeMap<(u32, u32), i32>,
-    bonds: &BTreeMap<(u32, u32), (u32, i32)>,
+    warming: &[((u32, u32), i32)],
+    bonds: &Bonds,
     regards: &mut WriteColumn<'_>,
     thing: impl Fn(u32) -> Entity,
     keeping: Keeping,
@@ -133,9 +247,9 @@ pub fn regard(
     // The first regards of each, the strongest first, no more than it
     // holds: those past it would be forgotten as soon as made (D-135).
     let mut first: BTreeMap<u32, Vec<(std::cmp::Reverse<u32>, u32, i32)>> = BTreeMap::new();
-    for (&(who, whom), &change) in warming {
-        match bonds.get(&(who, whom)) {
-            Some(&(slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
+    for &((who, whom), change) in warming {
+        match bonds.get(who, whom) {
+            Some((slot, held)) => value_mut(regards, slot).into_iter().for_each(|words| {
                 let mut regard = Regard::read(words);
                 regard.warmth = mind::warmed(held, change);
                 // A friend made, or one come to be hated, noted (D-424).
@@ -168,7 +282,18 @@ pub fn regard(
     for (who, mut new) in first {
         if keeping.most > 0 {
             new.sort_unstable();
-            new.truncate(keeping.most);
+            // Nor one that the regards it holds would crowd out (D-455): of
+            // those it holds and the new, the strongest are kept, one held
+            // before a new one as strong. A dwarf holding its most among
+            // strangers made a regard for each it heard, and forgot it
+            // the tick after, tick after tick.
+            let mut held: Vec<u32> = bonds
+                .held(who)
+                .iter()
+                .map(|&(.., warmth)| warmth.unsigned_abs())
+                .collect();
+            held.sort_unstable_by(|a, b| b.cmp(a));
+            new.truncate(kept_of_new(&held, &new, keeping.most));
         }
         commands.extend(new.into_iter().map(|(_, whom, warmth)| {
             PluginCommand::Spawn(vec![(
@@ -183,22 +308,36 @@ pub fn regard(
         }));
     }
     let fading = keeping.fade > 0 && keeping.tick.is_multiple_of(keeping.fade);
-    let mut held: BTreeMap<u32, Vec<(u32, u32)>> = BTreeMap::new();
-    for (slot, words) in regards.entries() {
-        let mut regard = Regard::read(words);
-        if fading {
+    if fading {
+        for (slot, words) in regards.entries() {
+            let mut regard = Regard::read(words);
             regard.warmth = regard.warmth.saturating_sub(regard.warmth.signum());
             regard.write(words);
             if regard.warmth == 0 {
                 commands.push(PluginCommand::Despawn(thing(slot)));
-                continue;
             }
         }
-        held.entry(regard.who.slot)
-            .or_default()
-            .push((regard.warmth.unsigned_abs(), slot));
     }
-    for mut kept in held.into_values().filter(|_| keeping.most > 0) {
+    // Only one holding more than its most is looked at closer (D-455):
+    // the regards counted by who holds them, where before each was filed
+    // under its holder every tick.
+    let by_holder = common_components::grouped::Grouped::by(regards.values, Regard::WORDS, |row| {
+        Regard::read(row).who.slot
+    });
+    for (_, rows) in by_holder.over(keeping.most).filter(|_| keeping.most > 0) {
+        let mut kept: Vec<(u32, u32)> = rows
+            .iter()
+            .filter_map(|&row| {
+                let at = usize::try_from(row).ok()?;
+                let from = at.checked_mul(Regard::WORDS)?;
+                let words = regards.values.get(from..from.checked_add(Regard::WORDS)?)?;
+                let warmth = Regard::read(words).warmth;
+                // One faded to nothing is forgotten already.
+                (!(fading && warmth == 0))
+                    .then(|| Some((warmth.unsigned_abs(), *regards.slots.get(at)?)))
+                    .flatten()
+            })
+            .collect();
         kept.sort_unstable();
         let over = kept.len().saturating_sub(keeping.most);
         commands.extend(

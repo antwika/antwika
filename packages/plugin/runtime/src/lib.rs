@@ -140,6 +140,7 @@ impl Runtime {
             runtime: self.clone(),
             instance,
             plugins: Vec::new(),
+            got: Vec::new(),
         })
     }
 }
@@ -149,6 +150,8 @@ pub struct EngineInstance {
     runtime: Runtime,
     instance: *mut c_void,
     plugins: Vec<RawPlugin>,
+    /// The last delta's bytes followed: their room is used again.
+    got: Vec<u8>,
 }
 
 // SAFETY: the instance is used through `&mut self` or `&self` calls only,
@@ -307,6 +310,23 @@ impl EngineInstance {
         // SAFETY: the instance is live; `bytes` outlives the call.
         unsafe { (self.runtime.engine_api().delta)(self.instance, ByteSink::into(&mut bytes)) };
         Delta::decode(&bytes)
+    }
+
+    /// Brings `world`, a copy of the instance's as it was at the last
+    /// call, up to date with what changed since (D-455): the delta's
+    /// bytes read straight into it, in room kept from call to call.
+    ///
+    /// # Errors
+    ///
+    /// Bytes that are not a delta, or that do not fit the copy.
+    pub fn follow(&mut self, world: &mut antwika_domain::world::World) -> Result<(), String> {
+        let mut bytes = std::mem::take(&mut self.got);
+        bytes.clear();
+        // SAFETY: the instance is live; `bytes` outlives the call.
+        unsafe { (self.runtime.engine_api().delta)(self.instance, ByteSink::into(&mut bytes)) };
+        let followed = Delta::follow(&bytes, world);
+        self.got = bytes;
+        followed
     }
 
     /// Queues an input event for the tick it names.

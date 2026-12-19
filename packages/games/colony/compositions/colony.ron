@@ -24,7 +24,10 @@
         (name: "tasks"),
         // Each dwarf chooses what to do, and `tasks` carries it out the
         // tick after (D-131), with the same settings.
-        (name: "think"),
+        // In one piece, however many the dwarves (D-455): it shares its
+        // own work among the cores, and each piece the engine cut it in
+        // worked out again all that the dwarves share.
+        (name: "think", config: {"chunk": 1000000000}),
         // Every tile of rock dug leaves a stone (`stone_odds` 1, D-193),
         // as the strata promise blocks to build with never run short.
         (name: "dig", config: {
@@ -93,6 +96,13 @@
             // Below the surface, out of any torch's light, what the dark
             // sinks a dwarf every `dark_every` ticks (D-427).
             "dark": -1, "dark_every": 10,
+            // In arrears, its pay owed a payday and not come, what a dwarf
+            // sinks every `unpaid_every` ticks for each payday it has
+            // waited (D-458): four times the dark's drain at the first,
+            // so that a dwarf left unpaid is miserable within a payday or
+            // two, and shoves, strikes and breaks things as the miserable
+            // do (D-423).
+            "unpaid": -4, "unpaid_every": 10,
             // At work it likes, what it lifts a dwarf every
             // `work_taste_every` ticks; at work it dislikes, what it sinks
             // it (D-428).
@@ -254,6 +264,17 @@
             // D-362); what a step on a passage one wide is worth widening
             // it by (D-370).
             "kin_bay": 2000, "crowd_bay": 2000, "order": 250, "widen": 2,
+            // The architect's frame (D-460): squared paper laid over the
+            // map from its middle, the squares `frame` tiles a side with
+            // their lines. A bay stands in a square, the lines the lanes
+            // round it; a room with its walls on the lines; beds in rows
+            // and a stockpile a square whole; nothing on the two lines
+            // through the middle, the avenues; a hall along a row of
+            // squares. What a room costs for each tile from the stairs of
+            // its level, its dwarf's walks home; and what a bay is worth
+            // for each workshop it mirrors across an avenue, in ticks of
+            // work.
+            "frame": 4, "home_far": 300, "balance": 1000,
             // How far a workshop keeps from one of another zone and a loud
             // one from a bed, between their middles, and what the nearest
             // of each costs its bay, less the farther, in ticks of work

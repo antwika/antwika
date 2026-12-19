@@ -11,6 +11,10 @@ use crate::storage::{SparseSet, StorageError};
 use crate::system_config::SystemConfig;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// How many entities make a world big enough that copying its columns
+/// side by side pays for the threads (D-455).
+const BIG: usize = 65536;
+
 /// Everything a snapshot holds. Component ids are positions in the
 /// schemas, which are sorted by name, so ids never depend on load order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -296,8 +300,18 @@ impl World {
     pub fn apply_keeping(&mut self, commands: Vec<Command>, undo: &mut Undo) -> ApplyReport {
         if !commands.is_empty() {
             undo.keep_entities(&self.entities);
-            for id in self.touched(&commands) {
-                undo.keep(id, self.sets[to_usize(id)].clone());
+            // Copied side by side (D-455): a crowd's columns are long,
+            // and each is copied whole.
+            let touched: Vec<u32> = self.touched(&commands).into_iter().collect();
+            // Only in a world big enough that a thread costs less than
+            // a copy.
+            let big = self.entities.alive_count() >= BIG;
+            let apart = if big { 1 } else { touched.len() };
+            let kept = crate::cores::side_by_side(&touched, apart, |&id| {
+                (id, self.sets[to_usize(id)].clone())
+            });
+            for (id, set) in kept {
+                undo.keep(id, set);
             }
         }
         self.apply(commands)

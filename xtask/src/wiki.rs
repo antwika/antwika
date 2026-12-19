@@ -1383,6 +1383,9 @@ impl Wiki {
             .iter()
             .map(|build| {
                 let name = build.name();
+                // Drawn as itself, a build named as the kind it stands
+                // as once built being that kind's picture, as a coffer
+                // (D-459), or else as its mark.
                 let tile = if self.atlas.cells.contains_key(name) {
                     name.to_string()
                 } else {

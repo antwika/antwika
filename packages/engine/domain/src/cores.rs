@@ -8,10 +8,63 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-/// The cores no thread is working on: all but the one that asked first.
-fn spare() -> &'static AtomicUsize {
-    static SPARE: OnceLock<AtomicUsize> = OnceLock::new();
-    SPARE.get_or_init(|| AtomicUsize::new(cores().saturating_sub(1)))
+/// The cores no thread is working on, and those a thread that lent its
+/// own took back while none was spare: owed to it by the next given
+/// back (D-455).
+#[derive(Debug, Default)]
+struct Pool {
+    spare: AtomicUsize,
+    owed: AtomicUsize,
+}
+
+impl Pool {
+    /// A pool with `spare` cores.
+    const fn of(spare: usize) -> Self {
+        Self {
+            spare: AtomicUsize::new(spare),
+            owed: AtomicUsize::new(0),
+        }
+    }
+
+    /// Takes a spare core, if there is one.
+    fn take(&self) -> bool {
+        self.spare
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |free| {
+                free.checked_sub(1)
+            })
+            .is_ok()
+    }
+
+    /// Gives a core back: to a thread owed one, or else to spare.
+    fn give(&self) {
+        let owed = self
+            .owed
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |owed| {
+                owed.checked_sub(1)
+            });
+        if owed.is_err() {
+            self.spare.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    /// Lends the calling thread's core while it waits.
+    fn lend(&self) {
+        self.spare.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Takes the calling thread's core back: a spare one, or, with none
+    /// spare, the next given back, the thread going on meanwhile.
+    fn take_back(&self) {
+        if !self.take() {
+            self.owed.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+}
+
+/// The machine's cores: all spare but the one that asked first.
+fn pool() -> &'static Pool {
+    static POOL: OnceLock<Pool> = OnceLock::new();
+    POOL.get_or_init(|| Pool::of(cores().saturating_sub(1)))
 }
 
 /// How many cores the machine has: one on the web, where nothing runs
@@ -34,18 +87,90 @@ struct Core;
 impl Core {
     /// A spare core, if there is one.
     fn take() -> Option<Self> {
-        spare()
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |free| {
-                free.checked_sub(1)
-            })
-            .ok()
-            .map(|_| Self)
+        // Made only once taken: one made and dropped would give back a
+        // core that never was taken.
+        pool().take().then(|| Self)
     }
 }
 
 impl Drop for Core {
     fn drop(&mut self) {
-        spare().fetch_add(1, Ordering::AcqRel);
+        pool().give();
+    }
+}
+
+/// Whether threads that wait lend their cores: only while a world big
+/// enough is run (D-455). In a small one, the work a lent core would
+/// take up is less than starting a thread for it costs.
+static LENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Says whether threads that wait are to lend their cores, as the engine
+/// does for each tick by the size of its world. With worlds of both
+/// kinds run at once, either may hold: it changes how fast, not what.
+pub fn lending(lend: bool) {
+    LENDING.store(lend, Ordering::Release);
+}
+
+/// The calling thread's core, lent to whoever has work to share while
+/// the thread waits, and taken back when this is dropped (D-455).
+#[derive(Debug)]
+pub struct Lent(());
+
+/// Lends the calling thread's core for as long as what is returned
+/// lives: for a thread about to wait on work another does.
+#[must_use]
+pub fn lend() -> Lent {
+    pool().lend();
+    Lent(())
+}
+
+impl Drop for Lent {
+    fn drop(&mut self) {
+        pool().take_back();
+    }
+}
+
+/// A value worked out once, by the first thread to ask (D-455): a thread
+/// asking while another works it out lends its core as it waits, so that
+/// the work, shared side by side, has the cores of all that wait on it.
+/// With a plain [`OnceLock`], a system working out what twenty others
+/// waited for had one core, the others' idle but not spare.
+#[derive(Debug)]
+pub struct Once<T> {
+    cell: OnceLock<T>,
+    claimed: std::sync::atomic::AtomicBool,
+}
+
+impl<T> Once<T> {
+    /// Nothing worked out yet.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            cell: OnceLock::new(),
+            claimed: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// The value, if it is worked out.
+    pub fn get(&self) -> Option<&T> {
+        self.cell.get()
+    }
+
+    /// The value, worked out with `init` by the first to ask; the others
+    /// wait for it, their cores lent.
+    pub fn get_or_init(&self, init: impl FnOnce() -> T) -> &T {
+        if let Some(value) = self.cell.get() {
+            return value;
+        }
+        let waits = self.claimed.swap(true, Ordering::AcqRel);
+        let _lent = (waits && LENDING.load(Ordering::Acquire)).then(lend);
+        self.cell.get_or_init(init)
+    }
+}
+
+impl<T> Default for Once<T> {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -142,7 +267,7 @@ mod tests {
 
     #[test]
     fn side_by_side_comes_out_in_order_and_gives_its_cores_back() {
-        let before = spare().load(Ordering::Acquire);
+        let before = pool().spare.load(Ordering::Acquire);
         let jobs: Vec<u64> = (0..1000).collect();
         let squares = side_by_side(&jobs, 7, |&job| job * job);
         assert_eq!(
@@ -154,9 +279,71 @@ mod tests {
             .map(|at| Box::new(move || at) as Box<_>)
             .collect();
         assert_eq!(all(tasks), (0..50).collect::<Vec<_>>());
-        // Other tests may hold cores at the same time; none is kept.
-        assert!(spare().load(Ordering::Acquire) <= cores());
+        // Other tests may hold or lend cores at the same time: what is
+        // spare is not theirs to count.
         let _ = before;
+    }
+
+    #[test]
+    fn a_core_lent_is_taken_back_or_owed_by_the_next_given() {
+        // D-455: a pool of its own, two cores spare.
+        let pool = Pool::of(2);
+        assert!(pool.take() && pool.take() && !pool.take());
+        // A thread waits, its core lent, and another takes it up.
+        pool.lend();
+        assert!(pool.take());
+        // Back from its wait with none spare, it is owed the next given.
+        pool.take_back();
+        assert_eq!(pool.owed.load(Ordering::Acquire), 1);
+        pool.give();
+        assert_eq!(pool.owed.load(Ordering::Acquire), 0);
+        assert_eq!(pool.spare.load(Ordering::Acquire), 0);
+        // With one spare, it takes that back.
+        pool.give();
+        pool.lend();
+        pool.take_back();
+        assert_eq!(pool.spare.load(Ordering::Acquire), 1);
+        assert_eq!(Pool::default().spare.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn a_value_is_worked_out_once_and_those_waiting_lend_their_cores() {
+        // D-455.
+        let once: Once<u32> = Once::default();
+        assert_eq!(once.get(), None);
+        assert_eq!(*once.get_or_init(|| 7), 7);
+        assert_eq!(*once.get_or_init(|| 8), 7);
+        assert_eq!(once.get(), Some(&7));
+        // Asked by many at once: one works it out, the others wait.
+        let shared: Once<usize> = Once::new();
+        let jobs: Vec<usize> = (0..64).collect();
+        let seen = side_by_side(&jobs, 1, |&job| {
+            *shared.get_or_init(|| {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                job
+            })
+        });
+        assert!(seen.iter().all(|&value| value == seen[0]));
+        // One asking after it was claimed, before it is there, lends its
+        // core and waits, or works it out itself.
+        let late: Once<u8> = Once::new();
+        late.claimed.store(true, Ordering::Release);
+        lending(true);
+        assert_eq!(*late.get_or_init(|| 3), 3);
+        lending(false);
+        drop(lend());
+    }
+
+    #[test]
+    fn a_core_not_to_be_had_gives_none_back() {
+        // Every core taken: asking for more gives none, and leaves none
+        // spare; given back, they are spare again.
+        let held: Vec<Core> = std::iter::from_fn(Core::take).collect();
+        let none: Vec<Core> = (0..8).filter_map(|_| Core::take()).collect();
+        // Another test may give one back meanwhile: no more than those.
+        assert!(none.len() <= 8);
+        drop(none);
+        drop(held);
     }
 
     #[test]

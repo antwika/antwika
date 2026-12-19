@@ -25,17 +25,72 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   field names.
 - **Lamp oil** (D-454): lampnuts pressed into jars at the millstone or
   the apothecary, poured into barrels on a stockpile; lamps refilled at a
-  barrel or a torch; oil cans hauled from a barrel to a torch burnt half
-  down; lampnuts sown on the surface grow into lampnut bushes. Oil is
-  still scarce: the dwarves eat most lampnuts, and torches mostly burn
-  logs.
-- **A thousand dwarves** play at some 90 ticks a second (D-452): make a
-  crowd with `python3 scripts/worlds.py crowd 1000 FILE` and measure it
-  with `CROWD=FILE TICKS=1800 cargo test --release -p antwika-cli --test
-  games a_crowd_from_a_file -- --ignored --nocapture` (each system's ms a
-  tick, and a checksum: a speed-up must leave it unchanged).
+  barrel, never at a torch (D-457); oil cans hauled from a barrel to a
+  torch burnt half down; lampnuts sown on the surface grow into lampnut
+  bushes. A lamp burns only awake, below the surface, out of a torch's
+  light (D-457). Oil is still scarce: the dwarves eat most lampnuts, and
+  torches mostly burn logs. An empty lamp costs its dwarf nothing yet:
+  only torches keep the dark off (D-427).
+- **Pay** (D-458, D-459): a dwarf the colony owes fetches its pay at
+  the nearest coffer where pay is to be had (`collect`); whoever carries
+  a coffer's key pays those who come to it, the treasurer at the first,
+  a paymaster the colony appoints at each other. The architect marks
+  another coffer on a level with none where dwarves stand in arrears or
+  have their beds; the treasurer carries it the pay owed on its level.
+  The viewer's `colony` lists each coffer and its coins. An account
+  counts the paydays its pay is in `arrears`; a dwarf in arrears sinks
+  fast (`unpaid`, 4 every 10 ticks a payday waited), and wants its pay
+  `pay_want` more, once: thirst and hunger come first. The viewer's
+  `colony` says how many are in arrears; a
+  dwarf's sheet, what it is owed. Most dwarves are owed nothing, their
+  wage going to the food charged to their account.
+- **The frame** (D-460): the architect draws on squared paper from
+  the map's middle, four tiles a square with its line (`frame`): a bay
+  in a square, a room's walls on the lines, beds in rows, a stockpile a
+  square, nothing on the two avenues through the middle, halls along
+  rows of squares, streets of stone along the lines walked most. A room
+  costs `home_far` a tile from its level's stairs; what mirrors another
+  across an avenue is worth more (`order`, `balance`). Blocks are saved
+  up for what gains more of each. A laid floor is drawn as flagstones a
+  tile wide (the family `paved`). Judge a change to the layout by
+  screenshots: `antwika-desktop --composition ... --screenshot FILE
+  --ticks N --level Z --zoom 32 --center 60,45` (build it alone:
+  `cargo build --release -p antwika-desktop`).
+- **The map is 120 by 90** (D-455, was 40 by 30), the camp in its
+  middle: `width` and `height` in the tuning, which `scripts/worlds.py`
+  makes the colony's world by; every world file says its own size in its
+  `settings`, so a scene's cavern stays 40 by 30. `scenes/camp.ron` is
+  the colony on its camp's ground alone, the map it had before: play it
+  to compare with older runs. The view starts on the dwarves; Home shows
+  the whole map.
+- **A crowd** (D-452, D-455): make one with `python3 scripts/worlds.py
+  crowd N FILE` (a cave 120 by 90 from a thousand, 240 by 180 from five
+  thousand) and measure it with `CROWD=/abs/path/FILE WARM=400 TICKS=40
+  cargo test --release -p antwika-cli --test games a_crowd_from_a_file
+  -- --ignored --nocapture`: each system's ms a tick after `WARM` ticks
+  not timed (a crowd's first ticks are not its usual ones), and a
+  checksum: a speed-up must leave it unchanged. Ten thousand play at 13 ticks a second (76 ms a tick), a thousand at
+  100. Any world
+  file will do for `CROWD`, the colony's own too.
+- **The architect is still most of the tick on the wide map** (D-455,
+  D-456): with the founders at the 9,000th tick, 5.6 of 7.7 ms (it was
+  11 of 13), where the camp's map takes 3 ms in all. Its survey, the
+  places a room fits and the flood for dwarves shut in each look at all
+  the known ground. Three seeds to 54,000 ticks take some 15 minutes
+  side by side.
+- **Four worlds at once** keep what systems keep between ticks
+  (`Memo`, D-86): a fifth run side by side puts the others' out every
+  tick, and all five crawl. Play at most four runs side by side.
 - **A one-hour run takes some 20 to 25 minutes** with three side by
-  side: judge iterations to one hour (`replay.sh DIR - 108000`).
+  side, on the camp's ground: judge iterations to one hour (`replay.sh
+  DIR - 108000`). The runs scored before iteration 176 were all on that
+  ground, the map before D-455: `WORLD=$PWD/packages/games/colony/data/scenes/camp.ron
+  replay.sh ...` plays it still. On the 120 by 90 map a run to 36,000
+  takes 6 to 9 minutes, three side by side (the camp's ground 3), and to
+  54,000 some 15.
+- **The last runs on the wide map** (iteration 177, `r1` to `r3`, seeds
+  1 to 3 to 54,000): none dead, mean mood 733/651/677, lowest on average
+  189/179/155, 50 to 71 dwarves, rooms 34/21/29.
 - **The mood ebbs a point every eight ticks** (`ebb_every`): a drain
   slower than that, the dark's every ten, never shows.
 - **One thing a tile** (D-405): `space.rs` is what stands where; every
@@ -63,7 +118,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 0. A cask carrier froze a step from a deep pool and died of thirst
    (seed 2 of iteration 175, Brakk at 6,5 L16 from the 93,000th tick,
    `n2/t81000.snap`): its walker never moves, and holding the cask it
-   never turns to drink. The pool counts as reachable.
+   never turns to drink. The pool counts as reachable. A walker on a
+   tile grown solid under it froze so too, and steps off now (D-460):
+   whether that was this one's cause is not known.
 1. Seed 1 cooks nothing: no hearth is ever built (every food worth a
    coin, no want names a roast). Two ways to one, dearer dishes (D-396)
    and cooked food's mood (D-398), built it but cost every seed its mood:
@@ -72,8 +129,15 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
    not taken, twice): starving on mushrooms far from food, hands failing.
 3. An idle dwarf takes the least bad of its errands, worth less than
    nothing (drinking full); a rest of its own (D-400, not taken).
-4. The treasurer carries wages as coins: those deep get theirs seldom
-   (a store's food is paid from the account since D-392).
+4. Rooms are fewer on the frame (D-460): 15/15/19 at the 54,000th
+   tick for 25/25/36 before it, streets sharing the blocks and a room
+   dearer far from the stairs.
+   Coffers are built on levels where dwarves live or wait in arrears
+   (D-459), two to four by the 54,000th tick, and nobody is in arrears;
+   the mood is no better for them than with the one. A paymaster is
+   whoever is thought most of, wherever it lives and works: dwarves
+   wait at a coffer whose paymaster is elsewhere. A coffer nobody is
+   near any more stays.
 5. A thing a thief gives back is set down where it stands, not carried to
    its owner (D-394).
 6. Caves: the plan knows none; exploring weighs ore found (D-368, D-395).

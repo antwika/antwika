@@ -253,7 +253,7 @@ pub const SCRUB: u32 = words::tasks::SCRUB;
 pub const SOW: u32 = words::tasks::SOW;
 /// A wound looked at (D-428).
 pub const DIAGNOSE: u32 = words::tasks::DIAGNOSE;
-/// A lamp refilled at a torch (D-428).
+/// A lamp refilled at a barrel of lamp oil (D-428, D-457).
 pub const REFILL: u32 = words::tasks::REFILL;
 pub const STORE: u32 = words::tasks::STORE;
 pub const STEAL: u32 = words::tasks::STEAL;
@@ -340,6 +340,7 @@ pub fn to_build_at(kind: u32) -> bool {
         || kind == RAZE_MARK
         || kind == TORCH_MARK
         || kind == HOSPITAL_MARK
+        || kind == COFFER_MARK
 }
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
@@ -390,6 +391,10 @@ pub const TORCH_MARK: u32 = 12;
 /// stocked with bandages and splints.
 /// Not tuning: a number that names it (D-390).
 pub const HOSPITAL_MARK: u32 = 13;
+/// A coffer's place (D-459): another coffer of the colony's, on a level
+/// where dwarves wait for their pay with none.
+/// Not tuning: a number that names it (D-390).
+pub const COFFER_MARK: u32 = 14;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.
 /// Not tuning: a number that names it (D-390).

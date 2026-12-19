@@ -245,6 +245,8 @@ pub struct Fields {
     pub workshop: Field,
     pub pile: Field,
     pub stair: Field,
+    /// To the mason's bench, where blocks are fetched from (D-456).
+    pub mason: Field,
 }
 
 /// What each kind of place the fields are worked out to is.
@@ -256,6 +258,7 @@ pub struct Places {
     pub workshop: Vec<Spot>,
     pub pile: Vec<Spot>,
     pub stair: Vec<Spot>,
+    pub mason: Vec<Spot>,
 }
 
 /// The fields last worked out, with the ground and places they were
@@ -283,6 +286,7 @@ impl Places {
                 workshop: ways.field(&self.workshop, climb),
                 pile: ways.field(&self.pile, climb),
                 stair: ways.field(&self.stair, climb),
+                mason: ways.field(&self.mason, climb),
             })
         };
         if lineage == 0 {

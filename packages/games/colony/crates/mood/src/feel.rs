@@ -69,6 +69,11 @@ impl CpuKernel for Feel {
             tuned(kernel, "dark")?,
             tuned::<u64>(kernel, "dark_every")?.max(1),
         );
+        // Pay owed and not come, a payday and more (D-458).
+        let (unpaid, unpaid_every): (i32, u64) = (
+            tuned(kernel, "unpaid")?,
+            tuned::<u64>(kernel, "unpaid_every")?.max(1),
+        );
         let torchlight: Vec<(Spot, u32)> = reading
             .torch
             .slots
@@ -257,15 +262,16 @@ impl CpuKernel for Feel {
         else {
             return Err(1);
         };
-        let bonds: BTreeMap<(u32, u32), (u32, i32)> = regards
+        let held: Vec<(u32, u32, u32, i32)> = regards
             .entries()
             .map(|(slot, words)| {
                 let regard = Regard::read(words);
-                ((regard.who.slot, regard.whom.slot), (slot, regard.warmth))
+                (slot, regard.who.slot, regard.whom.slot, regard.warmth)
             })
             .collect();
-        let warmth = |who: u32, whom: u32| bonds.get(&(who, whom)).map_or(0, |&(_, warmth)| warmth);
-        let mut warming: BTreeMap<(u32, u32), i32> = BTreeMap::new();
+        let bonds = colony_core::feel::Bonds::of(&held);
+        let warmth = |who: u32, whom: u32| bonds.get(who, whom).map_or(0, |(_, warmth)| warmth);
+        let mut warming: Vec<((u32, u32), i32)> = Vec::new();
         // What happened to each, noted once while it goes on (D-102).
         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let mut noted: Vec<Note> = Vec::new();
@@ -602,6 +608,17 @@ impl CpuKernel for Feel {
             if in_dark && !rest.asleep && tick.is_multiple_of(dark_every) {
                 feeling = feeling.saturating_add(dark);
             }
+            // In arrears: the colony has owed it its pay a payday or more,
+            // and it sinks the faster for each payday the pay has not
+            // come (D-458), till it is as bitter as a dwarf gets.
+            let arrears = reading
+                .account
+                .get(slot)
+                .map_or(0, |words| Account::read(words).arrears);
+            if arrears > 0 && tick.is_multiple_of(unpaid_every) {
+                let paydays = i32::try_from(arrears).unwrap_or(i32::MAX);
+                feeling = feeling.saturating_add(unpaid.saturating_mul(paydays));
+            }
             // A wound that hurts, open (D-427).
             let hurting = reading
                 .wound
@@ -890,9 +907,7 @@ impl CpuKernel for Feel {
         let felts = colony_core::tasks::side_by_side(&others, felt_by);
         let mut broken: Vec<Entity> = Vec::new();
         for (&(slot, ..), felt) in others.iter().zip(felts) {
-            for (key, change) in felt.warms {
-                warm(&mut warming, key, change);
-            }
+            warming.extend(felt.warms);
             noted.extend(felt.noted);
             // The harm to its stomach (D-340), added to any other (D-90).
             if let Some((part, amount)) = felt.upset {
@@ -921,6 +936,7 @@ impl CpuKernel for Feel {
         }
         // What each now feels for each other: warmer or colder, or, for a
         // first time, a new regard.
+        let warming = colony_core::feel::summed(warming);
         let mut commands = regard(&warming, &bonds, regards, thing, keeping);
         broken.sort_unstable();
         broken.dedup();
@@ -981,8 +997,8 @@ mod tests {
             hate: -400,
         };
         let commands = regard(
-            &BTreeMap::new(),
-            &BTreeMap::new(),
+            &[],
+            &colony_core::feel::Bonds::default(),
             &mut regards,
             |slot| Entity::new(slot, 0),
             keeping,
@@ -996,6 +1012,99 @@ mod tests {
 
     fn forget(slot: u32) -> PluginCommand {
         PluginCommand::Despawn(Entity::new(slot, 0))
+    }
+
+    #[test]
+    fn a_first_regard_is_made_only_if_those_held_would_not_crowd_it_out() {
+        // D-455: dwarf 0 holds its most, two regards, of 5 and 9, for
+        // dwarves 1 and 2, in slots 40 and 41. It warms to three more: to
+        // 3 by 5, as strong as its weakest, not made; to 4 by 7, stronger,
+        // made; to 5 by 2, weaker, not made. And to 1, whom it has a
+        // regard for, by 3: that one warmer, 8. Dwarf 9, holding none,
+        // warms to 0: made.
+        use colony_core::feel::{Bonds, kept_of_new, summed};
+        let slots = [40_u32, 41];
+        let held = [(40_u32, 0_u32, 1_u32, 5_i32), (41, 0, 2, 9)];
+        let mut values: Vec<u32> = held
+            .iter()
+            .flat_map(|&(_, who, whom, warmth)| {
+                Regard {
+                    who: Entity::new(who, 0),
+                    whom: Entity::new(whom, 0),
+                    warmth,
+                }
+                .to_words()
+            })
+            .collect();
+        let mut regards = WriteColumn {
+            words: Regard::WORDS as u32,
+            slots: &slots,
+            values: &mut values,
+        };
+        let bonds = Bonds::of(&held);
+        assert_eq!(bonds.get(0, 2), Some((41, 9)));
+        assert_eq!(bonds.get(0, 7), None);
+        assert_eq!(bonds.get(77, 1), None);
+        assert_eq!(bonds.held(0).len(), 2);
+        // Of two for one, the later counts.
+        let twice = Bonds::of(&[(1, 0, 4, 3), (2, 0, 4, 8)]);
+        assert_eq!((twice.get(0, 4), twice.held(0).len()), (Some((2, 8)), 1));
+        // Changes for one pair are added up, in order of pair.
+        let warming = summed(vec![
+            ((9, 0), 4),
+            ((0, 3), 5),
+            ((0, 4), 3),
+            ((0, 5), 2),
+            ((0, 1), 3),
+            ((0, 4), 4),
+        ]);
+        assert_eq!(
+            warming,
+            vec![
+                ((0, 1), 3),
+                ((0, 3), 5),
+                ((0, 4), 7),
+                ((0, 5), 2),
+                ((9, 0), 4)
+            ]
+        );
+        let keeping = Keeping {
+            fade: 0,
+            most: 2,
+            tick: 1,
+            friend: 100,
+            hate: -400,
+        };
+        let commands = regard(
+            &warming,
+            &bonds,
+            &mut regards,
+            |slot| Entity::new(slot, 0),
+            keeping,
+        );
+        let made: Vec<(u32, u32, i32)> = commands
+            .iter()
+            .filter_map(|c| {
+                use PluginCommand::Spawn;
+                let p = if let Spawn(p) = c { Some(p) } else { None }?;
+                let regard = Regard::read(&p[0].1);
+                Some((regard.who.slot, regard.whom.slot, regard.warmth))
+            })
+            .collect();
+        assert_eq!(made, vec![(0, 4, 7), (9, 0, 4)]);
+        assert_eq!(Regard::read(&values[..Regard::WORDS]).warmth, 8);
+        // Of the new, strongest first, those among the strongest of all:
+        // one held comes before a new one as strong.
+        let new = |strengths: &[u32]| -> Vec<(std::cmp::Reverse<u32>, u32, i32)> {
+            strengths
+                .iter()
+                .map(|&s| (std::cmp::Reverse(s), 0, 0))
+                .collect()
+        };
+        assert_eq!(kept_of_new(&[9, 5], &new(&[7, 5, 2]), 2), 1);
+        assert_eq!(kept_of_new(&[9, 5], &new(&[7, 6]), 4), 2);
+        assert_eq!(kept_of_new(&[], &new(&[7, 6, 1]), 2), 2);
+        assert_eq!(kept_of_new(&[9, 8], &new(&[7]), 2), 0);
     }
 
     #[test]

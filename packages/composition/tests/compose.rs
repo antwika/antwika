@@ -176,6 +176,26 @@ fn settings_files_are_given_to_every_system_under_its_own_config() {
     assert_eq!(config("blink").get("x"), Some(&9));
     assert_eq!(config("blink").get("w"), Some(&2));
     assert_eq!(config("tally").get("x"), Some(&1));
+    // The world's own settings over the files', under a system's own
+    // (D-455).
+    let rings = std::str::from_utf8(
+        &antwika_ports::data_source::DataSource::read(&data, "game/data/worlds/rings.ron").unwrap(),
+    )
+    .unwrap()
+    .replace(
+        "    name: \"rings\",",
+        "    name: \"rings\",\n    settings: {\"w\": 7, \"x\": 7},",
+    );
+    let sized = data
+        .clone()
+        .with("game/data/worlds/rings.ron", rings.as_bytes().to_vec());
+    let (world, _) = compose_world(COMPOSITION, &sized).unwrap();
+    let of = |name: &str, key: &str| {
+        let system = world.systems().iter().find(|system| system.name == name);
+        system.unwrap().config.get(key).copied()
+    };
+    assert_eq!((of("blink", "w"), of("blink", "x")), (Some(7), Some(9)));
+    assert_eq!((of("tally", "w"), of("tally", "x")), (Some(7), Some(7)));
     let missing = data.with("game/data/b.ron", b"(".to_vec());
     assert!(
         compose_world(COMPOSITION, &missing)

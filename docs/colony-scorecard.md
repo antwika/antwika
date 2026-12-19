@@ -5507,3 +5507,247 @@ ended with one dwarf at -1,000.
 never moves, the pool still counts as reachable); the dark early; seed
 3's mining; a hearth on seed 1; wages as coins for deep dwarves; a
 thief's returned thing carried to its owner.
+
+### Iteration 176: ten thousand dwarves, a map nine times as wide
+
+The owner asked for an engine and a colony that carry ten thousand
+dwarves on a larger area, with a view that is no bottleneck (D-455). A
+crowd of ten thousand in a cave 240 by 180 was the measure, its
+checksum the guard: 178 ms a tick at the start, 76 ms now, 13 ticks a
+second where the game asks 15 (`tasks` 52 ms, `feel` 45, `think` 37,
+`perceive` 35, `hear` 30, the plan 30, side by side in 53; the commands
+13). A thousand: 10 ms.
+The view: the app followed each tick that spawned anything by taking the
+whole state, 137 ms; it now plays the tick's commands on its copy, some
+22 ms. The bar's figures took 160 ms a frame, each reader sorting every
+link of the world; under a millisecond now, 12 ms with a dwarf's sheet
+open. The scene is drawn anew once a tick, 11 ms, not once a frame at 22
+to 33.
+
+The map is the world's own now: 120 by 90 for the colony, the owner's
+choice, the camp in its middle; scenes stay 40 by 30. With only the
+founders, a map 240 by 180 took 27 ms a tick where the camp's took 2:
+counting groves, the walkers' terrain, the flood for dwarves shut in and
+the chunks sorted each tick by ground and dig. After: 11 ms there; on
+the colony's own 120 by 90, 3.8 ms a tick young (the camp's ground 1.9)
+and 13 ms by the 9,000th tick (3.1), 11 of them the architect.
+
+Three seeds to 36,000 ticks on the whole map (`m1` to `m3`) and, with the
+same code, on the camp's ground (`c1` to `c3`, the viewer's `WORLD=FILE`):
+none dead on either; mean mood over the run 615/686/479 against
+773/619/743, lowest on average 132/227/-102 against 405/0/307; alive
+39/34/15 against 41/40/18, rooms 23/13/8 against 9/18/5. Two seeds of
+three are gloomier on the wide map, one cheerier; whole runs there take
+13 minutes where the camp's take 3, three side by side.
+
+Three faults found on the way, each by a test, none by a checksum: the
+ground's kept levels took what they were made of before the levels were
+built, and a second system in the same tick was given last tick's
+ground (the kept-and-anew test, under load); a fifth world beside four
+puts every memo's keepings out each tick (four are kept); and the flood
+for dwarves shut in, stopped early, spun on an empty queue for a dwarf
+down a corridor, which only an unoptimised build shows.
+
+```
+[1 brief]  PASS  focus: 10,000 dwarves, a larger area, the view (the owner's ask)
+[2 cause]  PASS  crowd-10000: 178 ms a tick; follow 137 ms; bar 160 ms a frame; a wide map 27 ms with five dwarves
+[3 speed]  PASS  10,000: 178 -> 76 ms a tick; follow 137 -> 22 ms; bar 160 -> under 1 ms a frame; 240x180 with five: 27 -> 11 ms
+[4 size]   PASS  the owner chose 120 by 90; every world says its size; scenes unchanged but for that line
+[5 tests]  PASS  delta, engine, compose, bytes, ground, veins and scene unit tests; the colony's 305 tests
+[6 seeds]  PASS  3 seeds to 36,000, whole map against the camp's ground: none dead on either; mood 615/686/479 (773/619/743); 13 min a run (3 min)
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (610 s), web, coverage (12 min in all)
+```
+
+**Next:** the architect on the wide map (its survey, room placing and
+pricing look at all the known ground each tick: 11 of 13 ms with the
+founders at the 9,000th tick; a run to 36,000 takes over four times as
+long as on the camp's ground); the mood on the wide map (two seeds of
+three lower: longer walks, or the dark, not yet looked at); a crowd's `tasks`, `feel` and `think`
+(the dwarves' own turns, some 35 microseconds each); the tick on a
+thread of its own, so a slow tick does not hold a frame; and the open
+problems of iteration 175, unchanged.
+
+### Iteration 177: the architect on the wide map, lamps, and pay
+
+The owner kept the 120 by 90 map and asked for three things: the
+architect, how wages are paid, and no lamp refilled at a torch.
+
+**The architect** (D-456). With the founders at the 9,000th tick on the
+wide map it took 10.8 of 12.9 ms. The walk from the mason's bench was
+worked out anew for every option priced; the floor the colony reaches
+and the ways were flooded and set anew each tick. Kept while the ground
+is the very same: the plan 5.6 ms, the tick 7.7; the world the same to
+its checksum. Three seeds to 36,000 took 382 to 514 s where they took
+784 to 838.
+
+**Lamps** (D-457). No lamp is refilled at a torch. That alone left 33 of
+49 lamps empty by the 32,000th tick of seed 1: a lamp burnt a tick of
+fuel every tick, above ground and asleep, 49 a tick against a jar's
+4,500. A lamp now burns only awake, below the surface, out of a torch's
+light: none empty and none low at the 54,000th tick on two seeds.
+
+**Pay** (D-458). The treasurer kept up, mostly, at the price of half
+its day and more: 85 of 180 looks on seed 1 from the 27,000th tick, 142
+of 180 on seed 2 from the 54,000th, walking a coin or two to one dwarf
+at a time. Pay is now fetched: a dwarf the colony owes comes to the
+coffer, and the treasurer pays those who came (15 of 180 looks). An
+account counts the paydays its pay is in arrears, and a dwarf in
+arrears sinks 4 every 10 ticks for each: nobody was, at a payday, in
+the runs.
+
+Runs `r1` to `r3` to 54,000 on the wide map, three seeds, the code as
+it ended: none dead, mean mood over the run 733/651/677, lowest on
+average 189/179/155, alive 58/71/50, rooms 34/21/29; 717 to 1,053 s a
+run, three side by side. Nobody in arrears at the end on seeds 1 and 2,
+one dwarf a payday on seed 3; from there, over three paydays, the
+dwarves were at fetching their pay in 91 looks (32 of them waiting) and
+the treasurer at paying in 17 of 180. Before the treasurer put paying
+first (`q1` to `q3`): 794/626/730, 256/41/16, and 205 looks waiting.
+Before pay was fetched (`p1` to `p3`): 712/651/743, 61/-21/75. No
+baseline of the same length before this iteration: at 36,000, with the
+architect and the lamp rule only, 653/580/753 (`n1` to `n3`) against
+615/686/479 (`m1` to `m3`, iteration 176).
+
+```
+[1 brief]  PASS  focus: the architect on the wide map; wages; lamps (the owner's asks)
+[2 cause]  PASS  plan 10.8 of 12.9 ms at t9000: the mason's field per option, the reach and ways each tick
+[2 cause]  PASS  s1 t27000: treasurer 85/180 looks carrying pay; nobody in arrears; dwarves owe 34-69, are owed 0-8
+[2 cause]  PASS  s1 t32000 without torch refills: 33 of 49 lamps empty, barrels dry (a lamp burnt always)
+[3 speed]  PASS  plan 10.8 -> 5.6 ms, tick 12.9 -> 7.7; checksums unchanged; runs to 36,000 in 382-514 s (784-838)
+[4 change] FAIL  only those in arrears fetch pay: three stood ~450 ticks by the coffer, the treasurer off with another's
+[4 change] PASS  every dwarf owed fetches its pay; the treasurer pays at the coffer: 15/180 looks, none in arrears
+[4 change] FAIL  the four-seed test, seed 3: the treasurer, also the architect, drafted instead; 8 dwarves 5 paydays in arrears, all miserable, one dry
+[4 change] PASS  paying before its other work (`pay_want`): none in arrears on seed 3 at 9,000, 18,000, 27,000; mood 770
+[5 tests]  PASS  treasury (arrears, bitterness, fetching), needs (no torch refill, a lamp burns in the dark), 309 colony tests
+[6 seeds]  PASS  3 seeds to 54,000: none dead, mood 733/651/677, lowest 189/179/155 (712/651/743, 61/-21/75 before pay was fetched)
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (597 s), web, coverage (12 min in all)
+```
+
+**Next:** whether a lit lamp should spare its bearer the dark (an empty
+one costs nothing now, D-427); a paymaster or a coffer below, for
+dwarves deep down, who climb for their pay or sour; a new treasurer
+with no key yet, and no paymaster meanwhile; the rest of the
+architect (its survey, the places a room fits, the flood for dwarves
+shut in); a crowd's `tasks`, `feel` and `think`; the open problems of
+iteration 175.
+
+### Iteration 178: more coffers, each with a paymaster
+
+The owner asked for coffers spread through the colony, and more
+paymasters where the colony's need calls for them (D-459).
+
+A coffer is a build now, two blocks at a mark the architect sets on a
+level with no coffer: where dwarves stand whose pay is in arrears, or,
+with none in arrears, where dwarves have their beds, by the climb it
+spares them. Each has a paymaster, whoever carries its key: the colony
+appoints the dwarf the others think most of who has no coffer yet, and
+cuts it the key. The treasurer carries each coffer the pay owed on its
+level; a dwarf fetches its pay, and pays its dues, at the nearest.
+
+Keyed by arrears alone, none was built in three runs to the 54,000th
+tick (`u1` to `u3`): the dwarves climbed for their pay before a payday
+passed. With beds counted, two to four were built by then on every
+seed, on the first level down and the third to fifth.
+
+Seed 1 then lost a dwarf, six in arrears up to seven paydays and the
+worst mood -840 (`v1`): a keeper seven paydays unpaid stood at the
+first coffer with no water left in it, each payday waited weighing 300
+more with it, while five waited at the coffer on the first level down,
+whose key it carried. Pay in arrears now weighs 300 once.
+
+Runs `x1` to `x3` to 54,000, three seeds, the code as it ended: none
+dead; nobody in arrears at any look but one dwarf, one payday, on seed
+2; mean mood over the run 596/743/697, lowest on average 23/224/49,
+alive 56/73/43, rooms 25/25/36. Against the one coffer (`r1` to `r3`,
+iteration 177): 733/651/677 and 189/179/155. No better: the dwarves
+were paid in time there too, a level or two down. What the coffers are
+for, dwarves living deep, these runs do not reach. 781 to 861 s a run,
+three side by side.
+
+```
+[1 brief]  PASS  focus: coffers through the colony, a paymaster each, by need (the owner's ask)
+[4 change] FAIL  a coffer where dwarves wait in arrears: none built in 3 runs to 54,000, pay fetched in time
+[4 change] PASS  a level where dwarves have their beds counts too: 2 to 4 coffers by 54,000 on each seed, each with a paymaster
+[6 seeds]  FAIL  seed 1: 1 dead, 6 in arrears up to 7 paydays, lowest -840; a keeper waited dry at a coffer (arrears x 300 above thirst)
+[2 cause]  PASS  t54000: Torgun, water 0%, arrears 7, "fetching its pay" at the first coffer; 5 waiting at its own on L1
+[4 change] PASS  pay in arrears weighs 300 once: a dwarf with no water drinks before it goes for its pay (fails without)
+[5 tests]  PASS  treasury (paymaster, the treasurer's carry, thirst first), room (a coffer built), architect unit, 308 scene tests
+[6 seeds]  PASS  3 seeds to 54,000: none dead, none in arrears, mood 596/743/697, lowest 23/224/49 (733/651/677, 189/179/155)
+[7 check]  FAIL  coverage: the wiki's catalogue had no picture for the coffer build; the build is named `stone-coffer`, as the kind
+[7 check]  FAIL  coverage: no short test left a look with neither a child nor a migrant; arrivals reshaped, seed 1 the same to 27,000
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (658 s), web, coverage (12 min in all)
+```
+
+**Next:** a paymaster who lives or works by its coffer, or a second for
+one seldom at it (dwarves wait where the keyholder is elsewhere); a
+run deep enough to show what the coffers spare; a coffer nobody is near
+any more; the first coffer's key handed on at once when the treasurer
+changes; whether a lit lamp should spare its bearer the dark; the rest
+of the architect; a crowd's `tasks`, `feel` and `think`; the open
+problems of iteration 175.
+
+### Iteration 179: the architect draws on a frame of squares
+
+The owner asked that the architect lay the colony out "in an organized
+and beautiful manner", and that floor sprites be a full tile wide
+(D-460).
+
+**The floor.** A floor laid of stone was drawn as a thing is, a block
+sixteen pixels wide in the middle of its tile. It is flagstones the
+whole tile wide now, joined with the floors laid round it, under what
+lies on it.
+
+**The frame.** Squared paper from the map's middle, four tiles a
+square with its line: a bay in a square, a room's walls on the lines,
+beds in rows, a stockpile a square, nothing on the two lines through
+the middle, halls along rows of squares, streets paved along the lines
+from crossing to crossing where they are walked. A room costs 300 for
+each tile from the stairs of its level, and what mirrors another
+across an avenue is worth more. Screenshots of seed 1 at the 36,000th
+and 54,000th tick, before and after, are what this was judged by: the
+workshops stood a tile or two out of line and the rooms against
+outcrops fifteen tiles off; now the surface is a grid of streets, and
+the level below a cross of halls with rooms off them.
+
+**Blocks.** With streets to pave, rooms fell from 25/25/36 to 7/6/12
+at the 54,000th tick (`f1` to `f3`): a stretch of street takes four
+blocks, a room eight or more, and the four were spent whenever they
+were there. Blocks are saved up now for what gains more of each:
+15/15/19.
+
+**A frozen walker.** Seed 3 lost a dwarf with the blocks saved (`h3`):
+Kili, mining at an outcrop, a tree come up on its tile. The first step
+of a way was looked for as a tile that steps to the walker's, and none
+steps onto a tree. It is a tile the walker steps to now. The cask
+carrier of iteration 175 (open problem 0) froze the same way to look
+at; whether for the same cause is not known.
+
+Runs `j1` to `j3` to 54,000, three seeds, the code as it ended: none
+dead, nobody in arrears; mean mood over the run 751/595/691, lowest on
+average 159/-26/-63, alive 49/68/46, rooms 15/15/19, workshops
+12/11/11. Before (`x1` to `x3`, iteration 178): 596/743/697, 23/224/49,
+56/73/43, 25/25/36, 10/11/13. 906 to 935 s a run, three side by side
+with a screenshot.
+
+```
+[1 brief]  PASS  focus: the architect's layout, ordered and fine to look at; floors a tile wide (the owner's asks)
+[2 cause]  PASS  s1 t36000: bays out of line, rooms at outcrops 15 tiles off, beds in a clump; a laid floor a 16 px block
+[4 change] PASS  a frame of squares: bays, rooms, beds, piles, halls and streets on it; flagstones a tile wide
+[5 tests]  FAIL  3 scenes of a hall with one square free: the stockpile took it, then paving the blocks; tests count paving
+[6 seeds]  FAIL  3 seeds to 54,000: none dead, mood 739/830/810, but rooms 7/6/12 (25/25/36): streets took the blocks
+[2 cause]  PASS  s1 t27000: a room worth 9.97 its price lacks 8 blocks; a street worth 4.06, 4 blocks, is laid each time
+[4 change] PASS  blocks saved up for what gains more of each: rooms 15/15/19
+[6 seeds]  FAIL  seed 3: 1 dead, frozen 9,000 ticks on a tile a tree came up on
+[4 change] PASS  the first step of a way is a tile the walker steps to: it walks off, mood 1000 at 36,000
+[6 seeds]  PASS  3 seeds to 54,000: none dead, none in arrears, mood 751/595/691 (596/743/697), rooms 15/15/19
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (589 s), web
+[7 check]  FAIL  coverage: the desktop's window test, no display answering on the machine (it opened one this morning);
+                 without a display, every line covered but the two that test runs (apps/desktop/src/lib.rs 104-105)
+```
+
+**Next:** rooms are fewer than before the frame (15/15/19 for
+25/25/36): what a room far from the stairs costs, and streets against
+rooms; wells, coffers, torches and stairs set by the frame; a square
+kept open at the heart; chambers and widened passages on the frame;
+rooms of a street facing it; a paymaster by its coffer; the open
+problems of iteration 175.

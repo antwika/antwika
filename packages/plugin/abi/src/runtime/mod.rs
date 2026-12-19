@@ -11,7 +11,7 @@ mod tables;
 pub use byte_sink::ByteSink;
 pub use compute_vtable::{ComputeVtable, VtableCompute};
 pub use data_vtable::{DataVtable, VtableData};
-pub use delta::Delta;
+pub use delta::{Delta, write_ticks};
 pub use manifest::Manifest;
 pub use raw_plugin::{RawPlugin, RawPluginHost};
 pub use tables::{COMPOSITION_SYMBOL, CompositionApi, ENGINE_SYMBOL, EngineApi};

@@ -15,7 +15,7 @@ pub use ground::*;
 pub use memory::*;
 pub use supply::*;
 // A mind's `known`, not the chronicle's.
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// The trader's stall as `tasks` sees it this tick.
 #[derive(Clone, Copy)]
@@ -192,8 +192,9 @@ pub struct View {
     pub bed_at: Vec<(u32, (i32, i32))>,
     pub all_beds: usize,
     pub called: BTreeSet<(u32, u32)>,
-    pub minds: BTreeMap<u32, Vec<Recall>>,
-    pub bonds: BTreeMap<(u32, u32), i32>,
+    /// The rows of the memories, by who remembers (D-455).
+    pub minds: common_components::grouped::Grouped,
+    pub bonds: crate::feel::Bonds,
     /// The offers and wants each dwarf heard lately, and every kind any
     /// dwarf was heard to want (D-139), with the most bid for it (D-376).
     pub deals: BTreeMap<u32, Vec<Heard>>,
@@ -204,8 +205,8 @@ pub struct View {
 pub enum Piece {
     Beds(Vec<(u32, (i32, i32))>, usize),
     Called(BTreeSet<(u32, u32)>),
-    Minds(BTreeMap<u32, Vec<Recall>>),
-    Bonds(BTreeMap<(u32, u32), i32>),
+    Minds(common_components::grouped::Grouped),
+    Bonds(crate::feel::Bonds),
     Loose(Vec<(u32, Spot, u32)>),
     Deals(BTreeMap<u32, Vec<Heard>>, BTreeMap<u32, u32>),
 }
@@ -219,23 +220,23 @@ pub type Source = (u32, Spot);
 /// or waits for it. Neither changes a column before it has all it asks.
 #[derive(Default)]
 pub struct Common {
-    pub view: OnceLock<View>,
-    pub policies: OnceLock<Vec<Policy>>,
+    pub view: antwika_domain::cores::Once<View>,
+    pub policies: antwika_domain::cores::Once<Vec<Policy>>,
     /// Chests lying loose, and the rooms with who lives in each.
-    pub rooms: OnceLock<Rooms>,
-    pub offered: OnceLock<BTreeMap<u32, Vec<(u32, Spot)>>>,
+    pub rooms: antwika_domain::cores::Once<Rooms>,
+    pub offered: antwika_domain::cores::Once<BTreeMap<u32, Vec<(u32, Spot)>>>,
     /// The ground of every level, and the levels with rock left.
-    pub ground: OnceLock<(Levels, BTreeSet<i32>)>,
+    pub ground: antwika_domain::cores::Once<(Levels, BTreeSet<i32>)>,
     /// What any recipe takes, and the first workshop built taking each.
-    pub taken: OnceLock<(BTreeSet<u32>, BTreeMap<u32, u32>)>,
-    pub loads: OnceLock<Vec<(u32, Spot, u32)>>,
-    pub work: OnceLock<Arc<Work>>,
+    pub taken: antwika_domain::cores::Once<(BTreeSet<u32>, BTreeMap<u32, u32>)>,
+    pub loads: antwika_domain::cores::Once<Vec<(u32, Spot, u32)>>,
+    pub work: antwika_domain::cores::Once<Arc<Work>>,
     /// The decor lying loose on each level, each with its beauty, and
     /// where (D-137).
-    pub decor: OnceLock<DecorOn>,
+    pub decor: antwika_domain::cores::Once<DecorOn>,
     /// The levels reached, and on each the regions beside rock a miner
     /// may dig.
-    pub reach: OnceLock<Arc<Reach>>,
+    pub reach: antwika_domain::cores::Once<Arc<Reach>>,
 }
 
 /// The reach kept from tick to tick, for each world, while what it is
@@ -243,7 +244,57 @@ pub struct Common {
 #[derive(Default)]
 pub struct KeptReach {
     pub key: u64,
+    /// The ground of every level the reach was worked out of (D-455).
+    pub made_of: Levels,
     pub reach: Option<Arc<Reach>>,
+    /// Each level reached as last worked out, to keep while its ground
+    /// and its marks are the same (D-455).
+    pub fronts: BTreeMap<i32, Front>,
+}
+
+/// A level's part of the reach, with what it was worked out of: its
+/// ground and regions, and whether the colony plans, with the rock it
+/// has marked there, hashed (D-455).
+#[derive(Clone)]
+pub struct Front {
+    pub ground: Arc<Ground>,
+    pub regions: Arc<Regions>,
+    pub marks: (bool, u64),
+    /// The regions beside rock a miner may dig.
+    pub beside: Arc<BTreeSet<u32>>,
+    /// That rock, by tile.
+    pub rocks: Arc<Frontier>,
+}
+
+impl Front {
+    /// Whether it was worked out of this `ground`, these `regions` and
+    /// these `marks`: the very ones, not ones alike.
+    #[must_use]
+    pub fn of(&self, ground: &Arc<Ground>, regions: &Arc<Regions>, marks: (bool, u64)) -> bool {
+        Arc::ptr_eq(&self.ground, ground)
+            && Arc::ptr_eq(&self.regions, regions)
+            && self.marks == marks
+    }
+}
+
+/// Whether `levels` are the very levels of `kept`, each the same ground
+/// and regions (D-455): a level worked out again is another.
+#[must_use]
+pub fn same_levels(kept: &Levels, levels: &Levels) -> bool {
+    let same = |kept: &Arc<Ground>, level: &Arc<Ground>| Arc::ptr_eq(kept, level);
+    let same_regions = |kept: &Arc<Regions>, level: &Arc<Regions>| Arc::ptr_eq(kept, level);
+    kept.0.len() == levels.0.len()
+        && kept.1.len() == levels.1.len()
+        && kept
+            .0
+            .iter()
+            .zip(&levels.0)
+            .all(|((a, kept), (b, level))| a == b && same(kept, level))
+        && kept
+            .1
+            .iter()
+            .zip(&levels.1)
+            .all(|((a, kept), (b, level))| a == b && same_regions(kept, level))
 }
 
 /// The reach `think` and `tasks` keep between ticks, for each world.
@@ -267,9 +318,65 @@ pub type DecorOn = BTreeMap<i32, Vec<(u32, u32, (i32, i32))>>;
 /// (D-126, D-150), and the regions the stairs join to the surface (D-249).
 pub type Reach = (
     BTreeSet<i32>,
-    BTreeMap<i32, BTreeSet<u32>>,
+    BTreeMap<i32, Arc<BTreeSet<u32>>>,
     BTreeSet<(i32, u32)>,
+    Frontiers,
 );
+
+/// The rock a miner may dig that floor lies beside, on each level
+/// reached, by tile (D-455): whether it is ore, and the regions of the
+/// floor beside it, none where a side is no floor.
+pub type Frontiers = BTreeMap<i32, Arc<Frontier>>;
+
+/// A level's rock beside floor, by tile: whether it is ore, and the
+/// regions of the floor on each side.
+pub type Frontier = BTreeMap<(i32, i32), (bool, [Option<u32>; 4])>;
+
+/// The regions with rock free to dig beside them, on each level reached:
+/// with any, and with ore (D-455).
+pub type FreeRock = BTreeMap<i32, (BTreeSet<u32>, BTreeSet<u32>)>;
+
+/// The regions of each level beside rock of its `frontiers` that nobody
+/// is `claimed` to be headed for (D-455): worked out once a tick, so that
+/// a miner with every rock near it taken does not search its whole level
+/// to find none.
+pub fn free_rock(frontiers: &Frontiers, claimed: impl Fn(Spot) -> bool) -> FreeRock {
+    frontiers
+        .iter()
+        .map(|(&z, rocks)| {
+            let mut free = (BTreeSet::new(), BTreeSet::new());
+            let unclaimed = rocks.iter().filter(|&(&(x, y), _)| !claimed((x, y, z)));
+            for (_, &(ore, regions)) in unclaimed {
+                free.0.extend(regions.iter().flatten());
+                free.1.extend(regions.iter().flatten().filter(|_| ore));
+            }
+            (z, free)
+        })
+        .collect()
+}
+
+/// Whether a search of `region` on level `z` could find rock free to dig,
+/// ore if `ore` (D-455): rock nobody is headed for, or the rock `own`, the
+/// searcher's own to head for. A level with no frontier kept, or no
+/// region, is not known: it is searched.
+pub fn rock_to_find(
+    (frontiers, free): (&Frontiers, &FreeRock),
+    (z, region): (i32, Option<u32>),
+    ore: bool,
+    own: Option<Spot>,
+) -> bool {
+    let (Some(rocks), Some(region)) = (frontiers.get(&z), region) else {
+        return true;
+    };
+    let shared = free
+        .get(&z)
+        .is_some_and(|(any, with_ore)| if ore { with_ore } else { any }.contains(&region));
+    shared
+        || own
+            .filter(|&(_, _, level)| level == z)
+            .and_then(|(x, y, _)| rocks.get(&(x, y)))
+            .is_some_and(|&(is_ore, regions)| (is_ore || !ore) && regions.contains(&Some(region)))
+}
 
 /// Chests and cabinets lying loose: each, where, whose, whether it has
 /// room; and each room with who lives in it (D-167, D-168).

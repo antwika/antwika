@@ -22,6 +22,43 @@ impl Scene {
         self.with(dwarf, "Account", "balance", &format!("Int({balance})"))
     }
 
+    /// The scene with the colony owing `dwarf` `balance`, its pay
+    /// `arrears` paydays in arrears (D-458).
+    fn treasury_arrears(self, dwarf: &str, balance: i32, arrears: u32) -> Self {
+        let line = self.line(dwarf).to_string();
+        let from = line.find(r#""Account": {"#).unwrap();
+        let to = from + line[from..].find('}').unwrap() + 1;
+        let account =
+            format!(r#""Account": {{"balance": Int({balance}), "arrears": Int({arrears})}}"#);
+        let changed = format!("{}{account}{}", &line[..from], &line[to..]);
+        Self(self.0.replacen(&line, &changed, 1))
+    }
+
+    /// The scene with another coffer of the colony's, `id`, at `at`,
+    /// `gold` coins in it and no key cut for it yet (D-459).
+    fn treasury_coffer(self, id: &str, at: (i32, i32), gold: u32) -> Self {
+        let (x, y) = at;
+        let coffer = self
+            .line("coffer")
+            .replacen(
+                r#"(id: "coffer", at: (15, 11)"#,
+                &format!(r#"(id: "{id}", at: ({x}, {y})"#),
+                1,
+            )
+            .replacen(r#""Coffer": {}"#, r#""Coffer": {"branch": Bool(true)}"#, 1)
+            .replacen(r#"Signal(Entity("coffer-key"))"#, "Signal(None)", 1);
+        let coins = self
+            .line("treasure")
+            .replacen(
+                r#"(id: "treasure", at: (15, 11)"#,
+                &format!(r#"(id: "{id}-gold", at: ({x}, {y})"#),
+                1,
+            )
+            .replacen(r#"Int(50)"#, &format!("Int({gold})"), 1)
+            .replacen(r#"Entity("coffer")"#, &format!(r#"Entity("{id}")"#), 1);
+        self.work_add(coffer.trim()).work_add(coins.trim())
+    }
+
     /// The scene with the hand `hand` having put `count` of `kind`,
     /// `item`, into `into` the tick before.
     fn treasury_put(self, hand: &str, item: &str, into: &str, count: u32, kind: &str) -> Self {
@@ -89,6 +126,157 @@ fn the_treasurer_pays_a_dwarf_what_the_colony_owes_it_out_of_the_coffer() {
     // Nor does the treasurer stand at the coffer trying (D-260).
     let task = value(&world, "Mind", none.slot("dwarf-0")).unwrap()[0];
     assert_ne!(task, word("tasks", "pay"));
+}
+
+/// The paydays `dwarf`'s pay is in arrears.
+fn arrears(world: &World, scene: &Scene, dwarf: &str) -> u32 {
+    value(world, "Account", scene.slot(dwarf)).unwrap()[10]
+}
+
+#[test]
+fn pay_owed_a_payday_on_is_in_arrears_until_it_is_paid() {
+    // D-458: the colony owes the second dwarf 5, and with only the
+    // treasury kept nobody carries it its pay: at the first payday it is
+    // a payday in arrears, at the second two; the first dwarf, owed
+    // nothing, never.
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", 5);
+    let world = scene.play_with(1801, &["society"]);
+    assert_eq!(arrears(&world, &scene, "dwarf-1"), 1);
+    assert_eq!(arrears(&world, &scene, "dwarf-0"), 0);
+    let world = scene.play_with(3601, &["society"]);
+    assert_eq!(arrears(&world, &scene, "dwarf-1"), 2);
+    // Owed nothing any more, it is in arrears no more.
+    let paid = Scene::new("treasury").treasury_arrears("dwarf-1", 0, 2);
+    let world = paid.play_with(1, &["society"]);
+    assert_eq!(arrears(&world, &paid, "dwarf-1"), 0);
+}
+
+#[test]
+fn a_dwarf_in_arrears_grows_bitter_the_more_for_each_payday_it_has_waited() {
+    // D-458: forty seconds of feeling and nothing else. A dwarf whose
+    // pay is a payday in arrears sinks well below one owed nothing, and
+    // one two paydays in arrears as far again: 4 every ten ticks for
+    // each payday, against a mood that ebbs back a point every eight.
+    let mood = |arrears: u32| {
+        let scene = Scene::new("treasury").treasury_arrears("dwarf-1", 5, arrears);
+        let world = scene.play_with(600, &["feel"]);
+        value(&world, "Mood", scene.slot("dwarf-1")).unwrap()[0].cast_signed()
+    };
+    let (paid, once, twice) = (mood(0), mood(1), mood(2));
+    assert!(paid - once >= 100, "a payday in arrears: {paid} {once}");
+    assert!(once - twice >= 100, "two: {once} {twice}");
+}
+
+#[test]
+fn a_dwarf_fetches_its_pay_at_the_coffer_and_the_treasurer_carries_none_out() {
+    // D-458: the colony owes the second dwarf 12, a payday in arrears,
+    // and has a paymaster: it sets out for its pay itself, and is paid by
+    // the coffer. In arrears no more, it does not come again.
+    let scene = Scene::new("treasury").treasury_arrears("dwarf-1", 12, 1);
+    let task = |world: &World| value(world, "Mind", scene.slot("dwarf-1")).unwrap()[0];
+    let (_, fetching) = scene.play_until(300, |world| task(world) == word("tasks", "collect"));
+    assert!(fetching, "it goes for its pay");
+    let world = scene.play(300);
+    assert_eq!(treasury_coins(&world, &scene, "backpack-1"), 22);
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0);
+    assert_eq!(arrears(&world, &scene, "dwarf-1"), 0);
+    assert_ne!(task(&world), word("tasks", "collect"));
+    // The treasurer never left the coffer's side to pay it: it has not
+    // been farther from it than the second dwarf's tile, five off.
+    let (world, _) = scene.play_until(300, |world| {
+        value(world, "Walker", scene.slot("dwarf-0")).unwrap()[0] as i32 > 17
+    });
+    let treasurer = value(&world, "Walker", scene.slot("dwarf-0")).unwrap();
+    assert!(treasurer[0] as i32 <= 17, "at {}", treasurer[0]);
+    // With no paymaster, the coffer's lock opening to no key anybody
+    // carries, it stays at its work.
+    let none = scene
+        .clone()
+        .with("coffer", "Lock", "key", r#"Signal(Entity("treasure"))"#);
+    let key = none.line("coffer-key").to_string();
+    let uncut = key.replacen(r#", "Opens": {"lock": Signal(Entity("coffer"))}"#, "", 1);
+    let none = Scene(none.0.replacen(&key, &uncut, 1));
+    let world = none.play(300);
+    assert_eq!(balance(&world, &none, "dwarf-1"), 12);
+}
+
+#[test]
+fn a_thirsty_dwarf_long_unpaid_drinks_before_it_goes_for_its_pay() {
+    // D-459: the second dwarf is owed twelve, seven paydays in arrears,
+    // and has no water left in it or in its skin; the treasurer by the
+    // coffer is not thirsty. It drinks at the pool before it is paid, and
+    // is paid after. Before, each payday waited weighed as much again
+    // with it, and one seven paydays unpaid stood dry by a coffer nobody
+    // came to open.
+    let scene = Scene::new("busy-thirst")
+        .treasury_arrears("dwarf-1", 12, 7)
+        .with("dwarf-0", "Water", "amount", "Int(2400)")
+        .with("waterskin-1", "Water", "amount", "Int(0)")
+        .with("dwarf-1", "Water", "amount", "Int(0)");
+    let thirsty = scene.slot("dwarf-1");
+    let (world, drank) =
+        scene.play_until(600, |world| value(world, "Water", thirsty).unwrap()[0] > 0);
+    assert!(drank, "it drinks");
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 12, "before its pay");
+    let (_, paid) = scene.play_until(900, |world| balance(world, &scene, "dwarf-1") == 0);
+    assert!(paid, "and is paid after");
+}
+
+#[test]
+fn another_coffer_gets_a_paymaster_with_its_key_who_pays_out_of_it() {
+    // D-459: a second coffer five tiles off, twenty coins in it and no
+    // key cut for it. The colony appoints the second dwarf, its treasurer
+    // being the first, and cuts it the key; owed five, it pays itself
+    // out of its own coffer, and the first coffer is not touched.
+    let scene = Scene::new("treasury")
+        .treasury_coffer("branch", (20, 11), 20)
+        .treasury_owes("dwarf-1", 5);
+    let world = scene.play(300);
+    let branch = scene.slot("branch");
+    let key = values(&world, "Opens")
+        .into_iter()
+        .find(|(_, opens)| opens[0] == branch)
+        .map(|(key, _)| key)
+        .expect("a key cut for it");
+    let pack = value(&world, "Attached", key).unwrap()[0];
+    assert_eq!(pack, scene.slot("backpack-1"), "in its paymaster's pack");
+    assert_eq!(value(&world, "Lock", branch).unwrap()[0], key);
+    let coins = |id| treasury_coins(&world, &scene, id);
+    assert_eq!((coins("branch"), coins("coffer")), (15, 50));
+    assert_eq!(coins("backpack-1"), 15);
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0);
+    // What the colony has to pay wages with is what all its coffers
+    // hold: with the first empty, the second's twenty are shared out.
+    let poor = Scene::new("treasury")
+        .treasury_coffer("branch", (20, 11), 20)
+        .treasury_at("dwarf-0", "mine");
+    let empty = poor.line("treasure").replacen("Int(50)", "Int(0)", 1);
+    let poor = Scene(poor.0.replacen(poor.line("treasure"), &empty, 1));
+    let world = poor.play_with(1801, &["society"]);
+    assert!(
+        balance(&world, &poor, "dwarf-0") > 0,
+        "a wage of the branch's gold"
+    );
+}
+
+#[test]
+fn the_treasurer_carries_to_another_coffer_what_it_lacks_of_the_pay_owed_there() {
+    // D-459: a second coffer, empty, and the colony owes the second
+    // dwarf, its paymaster, five: the treasurer takes five from the first
+    // coffer and puts them in through the second's slot, and the
+    // paymaster pays itself out of it.
+    let scene = Scene::new("treasury")
+        .treasury_coffer("branch", (20, 11), 0)
+        .treasury_owes("dwarf-1", 5);
+    let world = scene.play(600);
+    let coins = |id| treasury_coins(&world, &scene, id);
+    assert_eq!((coins("coffer"), coins("branch")), (45, 0));
+    assert_eq!(coins("backpack-1"), 15);
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0);
+    // The treasurer's own account is as it was: coins carried between
+    // coffers are neither its dues nor its pay.
+    assert_eq!(balance(&world, &scene, "dwarf-0"), 0);
+    assert_eq!(coins("backpack-0"), 10);
 }
 
 #[test]

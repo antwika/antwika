@@ -262,6 +262,20 @@
             score: "thirst + thirst_reserve - price * thrift - away - climb"),
         // What it owes the colony, paid into the coffer as a chore, the
         // sooner the more it owes (D-164).
+        // What the colony owes it, fetched at a coffer, where the one who
+        // carries its key pays those who come (D-458): each walks its own
+        // way, where one treasurer walked to every dwarf in turn, half its
+        // day. The sooner the more it is owed, and `pay_want` sooner once
+        // a payday has passed: no more however long it has waited, so that
+        // thirst and hunger still come first; one seven paydays unpaid
+        // stood by the coffer with no water left in it. Only at a coffer
+        // where pay is to be had, lest a crowd stand waiting at one nobody
+        // opens: the nearest of the colony's (D-459). One who pays out of
+        // a coffer pays itself at its own, and fetches its pay at another
+        // like anyone.
+        (name: "fetch its pay", task: "collect", places: "coffer",
+            when: "credit > 0 && pays",
+            score: "work + eager + credit + min(arrears, 1) * pay_want - away - climb"),
         (name: "pay its dues", task: "settle", places: "coffer",
             when: "has_worker && dues > 0 && coins > 0", score: "work + eager + dues - away - climb",
             pays: "min(dues, coins)"),
@@ -291,8 +305,12 @@
             score: "work + keen - away - climb"),
         // The treasurer's work: what the colony owes a dwarf taken from
         // the coffer and paid into its purse, the more owed the sooner.
+        // Before its other work, by `pay_want` (D-458): those it pays
+        // stand waiting by the coffer, and a treasurer that was also the
+        // architect drafted on, `draft_eager` the keener, while eight
+        // dwarves waited five paydays and soured.
         (name: "pay wages", task: "pay", places: "payees", when: "treasurer && has_worker",
-            score: "work + eager + role_bonus + worth - away - climb", pays: "worth"),
+            score: "work + eager + role_bonus + worth + pay_want - away - climb", pays: "worth"),
         // Its pack full, it can gather nothing more that work wants, and
         // mining no longer comes first: a load out of it, taken to the
         // store that takes it, as a haul, and as the rest of the gathering
@@ -334,14 +352,12 @@
         (name: "lie in a hospital bed", task: "convalesce", places: "hospital_beds",
             when: "hurt_badly && free",
             score: "convalesce_want - away - climb"),
-        // Its lamp low on fuel, it refills it at a lit torch with fuel to
-        // give, a quarter of a lamp's at least (D-428): at a torch burnt
-        // out, a crowd stood waiting for ever.
-        // Or at a barrel of lamp oil (D-454), the nearer of the two.
+        // Its lamp low on fuel, it refills it at a barrel of lamp oil
+        // (D-454) with oil to give, a quarter of a lamp's at least: at one
+        // run dry, a crowd would stand waiting for ever (D-428). Never at
+        // a lit torch (D-457): a torch's fuel is the colony's light, not
+        // a dwarf's to take.
         (name: "refill its lamp", task: "refill", places: "oil",
-            when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
-            score: "lamp_want - away - climb"),
-        (name: "refill its lamp at a torch", task: "refill", places: "torches",
             when: "lamp_most > 0 && lamp_fuel * lamp_low_parts < lamp_most && fuel * lamp_low_parts > lamp_most",
             score: "lamp_want - away - climb"),
         (name: "tend a wound", task: "heal", places: "wounded",
@@ -547,6 +563,12 @@
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "wallet", count: "owed"),
+        ]),
+        // Come for its pay (D-458), it waits by the coffer for the
+        // treasurer to put it in its purse.
+        (name: "waiting for its pay", when: "task == collect && at_coffer", branches: [
+            (holding: "empty", act: "idle"),
+            (holding: "any", act: "idle"),
         ]),
         // The treasurer: at the coffer, what it pays taken out; then,
         // beside the dwarf it pays, put into its purse.

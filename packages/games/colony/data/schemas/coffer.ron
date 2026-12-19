@@ -2,4 +2,7 @@
 // coins struck from ore are hauled to and dues are paid into through
 // its slot, and that only the treasurer, with its key, takes coins out
 // of to pay wages.
-(name: "Coffer", version: 1, fields: [])
+// A `branch` is another coffer the colony built (D-459), on a level
+// where dwarves waited for their pay: its key a paymaster's, whom the
+// colony appoints, not the treasurer's.
+(name: "Coffer", version: 2, fields: [(name: "branch", kind: Bool)])

@@ -1,8 +1,9 @@
 //! Burning (D-428): each light lit burns a tick of its fuel, a torch's and
 //! a dwarf's lamp alike, and is dark once it has none. A torch burnt down
 //! by a load's worth feeds on a log or a lump of charcoal carried into it,
-//! `fuel_given` more; and a dwarf refilling its lamp at a torch takes from
-//! the torch's fuel what its lamp lacks.
+//! `fuel_given` more. No dwarf refills its lamp at a torch (D-457), and
+//! a dwarf's lamp burns only while it lights the dark for it: awake,
+//! below the surface, out of every torch's light.
 //!
 //! Lamp oil (D-454): a jar of oil carried into a barrel is poured into
 //! it, and gone once empty, the water of its lampnuts spilt by the
@@ -26,6 +27,8 @@ antwika_abi::reads! {
         oils: crate::Oils,
         water: crate::Water,
         tile: crate::Tile,
+        walker: crate::Walker,
+        rest: crate::Rest,
     }
 }
 

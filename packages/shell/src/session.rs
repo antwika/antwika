@@ -277,9 +277,10 @@ impl Session {
     }
 
     /// Brings the copy of the world up to date with what changed in the
-    /// engine: usually only the values systems wrote.
+    /// engine: the values systems wrote, and the commands of ticks that
+    /// spawned or took away (D-455).
     fn refresh(&mut self) -> Result<(), String> {
-        self.engine.delta()?.apply(&mut self.world)
+        self.engine.follow(&mut self.world)
     }
 
     /// Runs `count` ticks at once.

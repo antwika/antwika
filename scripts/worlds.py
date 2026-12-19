@@ -16,10 +16,13 @@ POSITION = '"Position": {"x": X(0), "y": Y(0)}'
 TILE = '"Tile": {"x": X(0), "y": Y(0)}'
 
 
-def world(name, comment, rows, entities, instances):
+def world(name, comment, rows, entities, instances, settings):
     out = ["// " + line if line else "//" for line in comment] + ["//"]
     out += ["// " + row for row in rows]
-    out += ["(", f'    name: "{name}",', "    entities: ["]
+    # What is true of this world and not of the game, given to every
+    # system over the tuning (D-455): how wide and high its map is.
+    own = ", ".join(f'"{key}": {value}' for key, value in settings.items())
+    out += ["(", f'    name: "{name}",', f"    settings: {{{own}}},", "    entities: ["]
     out += ["        " + entity + "," for entity in entities]
     out += ["    ],", "    instances: ["]
     out += ["        " + instance + "," for instance in instances]
@@ -617,11 +620,31 @@ def _hash(*words):
     return value
 
 
-def surface(width, height):
+# The colony's map, in tiles, the surface and every level under it, as
+# the tuning has it (D-455), and the ground its camp was laid out on,
+# which a scene and a crowd's corner keep: the camp is in the middle of
+# the map. Every world says its own size, in its settings.
+SIZE = (TUNING["width"], TUNING["height"])
+CAMP = (40, 30)
+
+
+def surface(width, height, camp=(0, 0), wide=False):
     """The surface (D-150): open ground, with outcrops of rock, each grown
-    by a walk from where it starts; no ore, which lies below."""
+    by a walk from where it starts; no ore, which lies below. The camp's
+    six outcrops are about `camp`, the corner of its ground; a `wide`
+    surface has as many again for each such ground beyond it, where a
+    fixed generator puts them (D-455)."""
     grid = [["."] * width for _ in range(height)]
+    ox, oy = camp
     outcrops = [(4, 4, 34), (33, 5, 30), (5, 24, 28), (33, 24, 34), (28, 14, 14), (10, 15, 12)]
+    outcrops = [(x + ox, y + oy, size) for x, y, size in outcrops]
+    if wide:
+        grounds = width * height // (CAMP[0] * CAMP[1]) - 1
+        for more in range(6 * grounds):
+            x, y = _hash(more, 12) % (width - 2) + 1, _hash(more, 13) % (height - 2) + 1
+            # None on the camp's own ground.
+            if not (ox <= x < ox + CAMP[0] and oy <= y < oy + CAMP[1]):
+                outcrops.append((x, y, 12 + _hash(more, 14) % 24))
     for number, (x, y, size) in enumerate(outcrops):
         for step in range(size):
             for dx, dy in [(0, 0), (1, 0), (0, 1)]:
@@ -665,7 +688,7 @@ ENTRANCE = 5
 PASSAGE_ODDS = 4
 
 
-def passages(levels, width, height, taken):
+def passages(levels, width, height, taken, camp=None):
     """The caves' passages between levels (D-150): a stair from each of
     the first `ENTRANCE` levels to the next, and from one level in
     `PASSAGE_ODDS` below them, so that caves join in systems a few levels
@@ -695,7 +718,12 @@ def passages(levels, width, height, taken):
                         cave.add((nx, ny))
                         edge.append((nx, ny))
         avoid = taken if z == 0 else springs_above
-        inner = [(x, y) for y in range(2, height - 2) for x in range(2, width - 2)
+        # The way down from the surface is on the camp's ground (D-455).
+        (left, top), (right, bottom) = (2, 2), (width - 2, height - 2)
+        if z == 0 and camp:
+            left, top = max(left, camp[0] + 2), max(top, camp[1] + 2)
+            right, bottom = min(right, camp[0] + CAMP[0] - 2), min(bottom, camp[1] + CAMP[1] - 2)
+        inner = [(x, y) for y in range(top, bottom) for x in range(left, right)
                  if upper[y][x] == "." and (x, y) not in avoid and (x, y) != foot
                  and (cave is None or (x, y) in cave)
                  and all((x + dx, y + dy) not in avoid for dx in (-1, 0, 1) for dy in (-1, 0, 1))]
@@ -724,20 +752,36 @@ def passages(levels, width, height, taken):
     return found
 
 
-def colony(scene=None, crowd=None):
-    """The dwarf colony, 40 by 30, and a row of readouts below it: its
+def colony(scene=None, crowd=None, size=None):
+    """The dwarf colony, as wide and high as the tuning says, its camp in
+    the middle (D-455): its
     surface, outcrops of rock on open ground, and the earth under it,
     levels of rock with caves and veins of ore (D-75, D-150). With a
     `scene`, a small world for a test of its own instead: its `map` drawn
     into solid rock from the cavern's corner, on one level unless it says
-    `below`, and its dwarves as it says (see `scenes`). With a `crowd`, the
+    `below`, and its dwarves as it says (see `scenes`). With a `size`, the
+    colony on a map that size, not the tuning's. With a `crowd`, the
     colony with that many dwarves in a cavern wide enough, to measure how
     it scales (D-126)."""
-    # A crowd of a thousand or more needs a wider cave: 120 by 90 (D-134).
-    width, height = (120, 90) if crowd and crowd >= 1000 else (40, 30)
+    # A crowd of a thousand or more needs a wider cave: 120 by 90 (D-134);
+    # one of five thousand or more, 240 by 180 (D-455).
+    width, height = CAMP
+    if crowd and crowd >= 5000:
+        width, height = (240, 180)
+    elif crowd and crowd >= 1000:
+        width, height = (120, 90)
+    elif not scene and not crowd:
+        width, height = size or SIZE
+    # The colony's camp is in the middle of its map (D-455); a scene's
+    # and a crowd's ground starts at the map's corner.
+    wide = not scene and not crowd
+    ox, oy = ((width - CAMP[0]) // 2, (height - CAMP[1]) // 2) if wide else (0, 0)
+
+    def camp(spots):
+        return [(x + ox, y + oy) for x, y in spots]
     # The surface (D-150): open ground, with outcrops of rock here and
     # there; the ore is below.
-    grid = surface(width, height)
+    grid = surface(width, height, (ox, oy), wide)
     if scene:
         grid = [["#"] * width for _ in range(height)]
         for dy, line in enumerate(scene["map"]):
@@ -759,31 +803,32 @@ def colony(scene=None, crowd=None):
     trees = []
     for y in range(1, height - 1):
         for x in range(1, width - 1):
-            clearing = 10 <= x <= 28 and 6 <= y <= 22
+            clearing = 10 <= x - ox <= 28 and 6 <= y - oy <= 22
             beside = any(abs(x - tx) <= 1 and abs(y - ty) <= 1 for tx, ty, *_ in trees)
-            if grid[y][x] == "." and not clearing and not beside and _hash(x, y, 31) % 9 == 0:
-                trees.append((x, y, _hash(x, y, 32) % 3, _hash(x, y, 33) % 9000, _hash(x, y, 34) % 3 == 0))
+            if grid[y][x] == "." and not clearing and not beside and _hash(x - ox, y - oy, 31) % 9 == 0:
+                trees.append((x, y, _hash(x - ox, y - oy, 32) % 3, _hash(x - ox, y - oy, 33) % 9000, _hash(x - ox, y - oy, 34) % 3 == 0))
     # Two cave goats grazing the open ground, away from the camp and the
     # trees (D-157).
-    goats = [(x, y) for y in range(1, height - 1) for x in range(1, width - 1)
-             if grid[y][x] == "." and not (10 <= x <= 28 and 6 <= y <= 22)
+    # On the camp's ground, the first two of them (D-455).
+    goats = [(x, y) for y in range(oy + 1, oy + CAMP[1] - 1) for x in range(ox + 1, ox + CAMP[0] - 1)
+             if grid[y][x] == "." and not (10 <= x - ox <= 28 and 6 <= y - oy <= 22)
              and all(abs(x - tx) > 1 or abs(y - ty) > 1 for tx, ty, *_ in trees)
-             and _hash(x, y, 35) % 97 == 0][:2]
-    dwarves = [(18, 15), (19, 15), (20, 15), (21, 15), (22, 15)]
+             and _hash(x - ox, y - oy, 35) % 97 == 0][:2]
+    dwarves = camp([(18, 15), (19, 15), (20, 15), (21, 15), (22, 15)])
     needs = [(300, 200, 900), (800, 1100, 200), (100, 600, 1500), (1000, 400, 600), (500, 1300, 1800)]
     # Each dwarf's temper (D-82): diligent, kind, thrifty, lazy, even.
     # Work, care, thrift, sloth, and how talkative (D-409).
     tempers = [(220, 300, 6, 600, 1300), (140, 700, 6, 700, 600), (170, 250, 12, 700, 900), (100, 400, 6, 1000, 400), (150, 400, 6, 700, 1100)]
-    pool = [(16, 12), (17, 12), (16, 13), (17, 13)]
-    beds = [(23, 12), (23, 14), (23, 16)]
-    mushrooms = [(17, 17), (19, 17), (21, 17)]
-    market = (20, 12)
+    pool = camp([(16, 12), (17, 12), (16, 13), (17, 13)])
+    beds = camp([(23, 12), (23, 14), (23, 16)])
+    mushrooms = camp([(17, 17), (19, 17), (21, 17)])
+    market = (20 + ox, 12 + oy)
     # The workshops in a row south of the camp, each three by three about
     # its middle, where its worker stands (D-292): forge, anvil and
     # mason's bench (D-115), and the architect's drafting table (D-125);
     # the hearth, still and jeweller's bench the colony builds where its
     # plan says (D-120, D-121).
-    workshops = [(12, 19), (15, 19), (18, 19), (21, 19), (24, 19)]
+    workshops = camp([(12, 19), (15, 19), (18, 19), (21, 19), (24, 19)])
     # And a carpenter's bench, for the wood of the trees round the camp,
     # to work while it has no metal (D-153).
     numbers = [0, 1, 2, 6, 12]
@@ -817,7 +862,7 @@ def colony(scene=None, crowd=None):
         market = None
     # The colony's coffer where the stall stood, its first dwarf its
     # treasurer, with nothing in it, and nothing owed (D-164).
-    coffer, treasurer, gold, doors, walls = (20, 12), 0, 0, [], []
+    coffer, treasurer, gold, doors, walls = (20 + ox, 12 + oy), 0, 0, [], []
     balances = [0] * len(dwarves)
     if scene:
         # A scene's places are its map's, in reading order, and each of
@@ -1121,7 +1166,7 @@ def colony(scene=None, crowd=None):
     # The caves' passages between levels, stairs worn in the rock: from
     # the surface down, and here and there deeper (D-150).
     taken = set(dwarves + pool + beds + mushrooms + workshops + ([market] if market else []))
-    for z, (x, y), springs in [] if scene else passages(levels, width, height, taken):
+    for z, (x, y), springs in [] if scene else passages(levels, width, height, taken, (ox, oy) if wide else None):
         entities.append(
             f'(id: "passage-{z}", at: ({x}, {y}), components: {{"Stair": {{}}, '
             f'"Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}, '
@@ -1158,21 +1203,25 @@ def colony(scene=None, crowd=None):
                 inside = y < height and x < width
                 if (level[y][x] in marks) if inside else beyond:
                     bits |= 1 << column
-            words.append(f'"row{row}": Int({bits})')
-        return ", ".join(words)
+            # A row with no bit set is left out: a field not given is
+            # zero (D-455), and most of the earth's rows of air and ore.
+            # A scene's are all written, for the tests that edit them.
+            if bits or scene:
+                words.append(f', "row{row}": Int({bits})')
+        return "".join(words)
 
-    nothing = ", ".join(f'"row{row}": Int(0)' for row in range(16))
+    nothing = "".join(f', "row{row}": Int(0)' for row in range(16)) if scene else ""
     for z, level in levels.items():
         for cy in range((height + 15) // 16):
             for cx in range((width + 15) // 16):
                 at = f'"cx": Int({cx}), "cy": Int({cy}), "z": Int({z})'
                 name = f"{cx}-{cy}" if z == 0 else f"{cx}-{cy}-{z}"
-                entities.append(f'(id: "chunk-{name}", components: {{"Chunk": {{{at}, {chunk_rows(level, cx, cy, "#$", beyond=True)}}}}})')
+                entities.append(f'(id: "chunk-{name}", components: {{"Chunk": {{{at}{chunk_rows(level, cx, cy, "#$", beyond=True)}}}}})')
                 ore = chunk_rows(level, cx, cy, "$")
                 # A chunk with no ore has no lode.
                 if ore != nothing or z <= 1 and scene:
-                    entities.append(f'(id: "lode-{name}", components: {{"Lode": {{{at}, {ore}}}}})')
-                entities.append(f'(id: "air-{name}", components: {{"Air": {{{at}, {nothing}}}}})')
+                    entities.append(f'(id: "lode-{name}", components: {{"Lode": {{{at}{ore}}}}})')
+                entities.append(f'(id: "air-{name}", components: {{"Air": {{{at}{nothing}}}}})')
                 # A scene's colony knows its ground, unless it says not
                 # (D-293); the colony itself knows none until it looks.
                 if scene and scene.get("known", True):
@@ -1181,7 +1230,7 @@ def colony(scene=None, crowd=None):
                 # Below the surface, the caves' natural floor (D-151).
                 hollow = chunk_rows(level, cx, cy, ".")
                 if z > 0 and not scene and hollow != nothing:
-                    entities.append(f'(id: "hollow-{name}", components: {{"Hollow": {{{at}, {hollow}}}}})')
+                    entities.append(f'(id: "hollow-{name}", components: {{"Hollow": {{{at}{hollow}}}}})')
     comment = [scene["about"]] if scene else [
         f"The dwarf colony's surface, {width} by {height}: # rock, . open ground, d dwarves,",
         "w the pool, b beds, m mushrooms, M the trader's stall, W the workshops:",
@@ -1227,7 +1276,7 @@ def colony(scene=None, crowd=None):
     # recipes and workshops, and plain rock, as its test expects, unless
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
-    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13}
+    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if first:
             # A scene with the first catalogue keeps the first blueprints,
@@ -1307,7 +1356,7 @@ def colony(scene=None, crowd=None):
     entities += [f'(id: "tree-{i}", at: ({x}, {y}), components: {{"Tree": {{"stage": Int({stage}), "age": Int({age}), '
                  f'"kind": Int({NUMBER["plum-tree" if fruit else "tree"]})}}, {offer("trees") + ", " if stage == 2 else ""}"Solid": {{}}, {TILE}, {POSITION}}})'
                  for i, (x, y, stage, age, fruit) in enumerate(trees)]
-    return world("colony", comment, rows, entities, instances)
+    return world("colony", comment, rows, entities, instances, {"width": width, "height": height})
 
 
 def appearance():
@@ -1331,9 +1380,15 @@ def appearance():
         lines.append(indent + line)
         return "\n".join(lines)
 
+    # A floor laid of stone is drawn by a rule of its own, by the floors
+    # round it and under all else (D-460): that rule is told its kind's
+    # number, and the kind is no thing drawn again over it.
+    laid = next(number for number, kind in enumerate(kinds) if kind["name"] == "stone-floor")
+    text, count = re.subn(r'(on: "paved", autotile: true, only: Some\(\(field: "kind", values: \[)\d+(\]\)\))', rf"\g<1>{laid}\g<2>", text)
+    assert count == 1, "the paved floor's rule"
     lists = re.split(r'(\(component: "Stack", field: "kind", values: \[\n)(.*?)(\n\s*\](?:, without: \[[^\]]*\])?\))', text, flags=re.S)
     assert len(lists) == 9, "two lists of kinds"
-    lists[2] = listed([kind.get("tile", kind["name"]) for kind in kinds], " " * 12)
+    lists[2] = listed(["empty" if number == laid else kind.get("tile", kind["name"]) for number, kind in enumerate(kinds)], " " * 12)
     lists[6] = listed([kind.get("label", kind["name"].replace("-", " ")) for kind in kinds], " " * 16)
     text = "".join(lists)
     # Each kind's picture, for its bubble, read through what is said of: a
@@ -1421,6 +1476,10 @@ def main():
     text = colony()
     with open("packages/games/colony/data/world.ron", "w") as file:
         file.write(text)
+    # The colony on its camp's ground alone, 40 by 30 (D-455): for the
+    # tests that play it long, or anew each tick.
+    with open("packages/games/colony/data/scenes/camp.ron", "w") as file:
+        file.write(colony(size=CAMP))
     # The colony at scale, to measure (D-126).
     for crowd in [50, 200]:
         with open(f"packages/games/colony/data/scenes/scale-{crowd}.ron", "w") as file:

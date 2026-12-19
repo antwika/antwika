@@ -28,13 +28,12 @@
         // A bed on any level, that a miner below sleeps near its work
         // (D-224).
         (set: "beds", source: "offered", climbs: true, senses: ["free"]),
-        // The colony's coffer, to pay dues into (D-164).
-        (set: "coffer", source: "offered", senses: []),
+        // A coffer of the colony's on any level (D-459), to pay dues into
+        // (D-164) and to fetch pay at, where pay is to be had (D-458).
+        (set: "coffer", source: "offered", climbs: true, senses: ["pays"]),
         (set: "trees", source: "offered", nearest: 3, aims: true, senses: ["free", "suits"], suits: "woodcutter"),
         // Water lying on the floor, by how much, to mop up (D-219).
         (set: "puddles", source: "puddles", senses: ["water", "free"]),
-        // A lit torch on any level, to refill a lamp at (D-428).
-        (set: "torches", source: "offered", climbs: true, aims: true, senses: ["free", "fuel"]),
         // A barrel of lamp oil on any level, to refill a lamp at (D-454).
         (set: "oil", source: "offered", climbs: true, aims: true, senses: ["free", "fuel"]),
         // A hospital bed on any level, to lie in badly wounded (D-428).

@@ -25,8 +25,7 @@ impl CpuKernel for Burn {
                     stack.kind == LOG || stack.kind == colony_core::content::kinds::CHARCOAL
                 })
         };
-        // Those at a torch, refilling their lamps there: each, and the
-        // torch.
+        // Those refilling their lamps at a barrel: each, and the barrel.
         let refilling: Vec<(u32, u32)> = entries(reading.dwarf)
             .map(|(slot, words)| (slot, Mind::read(words)))
             .filter(|(_, mind)| mind.task == REFILL && mind.working)
@@ -50,8 +49,36 @@ impl CpuKernel for Burn {
         else {
             return Err(1);
         };
+        // Where each lit torch stands, and how far it lights.
+        let torchlight: Vec<(Spot, u32)> = lights
+            .entries()
+            .filter_map(|(slot, words)| {
+                reading.torch.get(slot)?;
+                let tile = Tile::read(reading.tile.get(slot)?);
+                let light = Light::read(words);
+                (light.fuel > 0).then_some(((tile.x, tile.y, tile.z), light.radius))
+            })
+            .collect();
+        // A dwarf's lamp burns only while it lights the dark for it
+        // (D-457): awake, below the surface, out of every torch's light.
+        // Burning every tick, above ground and asleep too, the lamps of a
+        // colony took more oil than its lampnuts gave, and with no torch
+        // to refill at most went dry.
+        let unlit = |slot: u32| {
+            let walker = reading.walker.get(slot).map(Walker::read);
+            let asleep = reading
+                .rest
+                .get(slot)
+                .is_some_and(|words| Rest::read(words).asleep);
+            walker.is_some_and(|walker| {
+                asleep || !colony_core::feel::dark_at(&torchlight, (walker.x, walker.y, walker.z))
+            })
+        };
         let mut commands: Vec<PluginCommand> = Vec::new();
         for (slot, words) in lights.entries() {
+            if unlit(slot) {
+                continue;
+            }
             let mut light = burnt(Light::read(words));
             // A torch burnt down by a load's worth eats a load carried
             // into it.
@@ -141,12 +168,12 @@ impl CpuKernel for Burn {
                 });
             }
         }
-        // Lamps refilled at a barrel, from its oil (D-454), or at a
-        // torch, from its fuel.
-        for (dwarf, barrel) in refilling.iter().copied() {
-            let Some(oil) = value_mut(oils, barrel).map(|words| Oil::read(words)) else {
-                continue;
-            };
+        // Lamps refilled at a barrel, from its oil (D-454): at a barrel
+        // only, never at a torch (D-457).
+        for (dwarf, barrel) in refilling {
+            let oil = value_mut(oils, barrel)
+                .map(|words| Oil::read(words))
+                .unwrap_or_default();
             let lamp = value_mut(lights, dwarf).map(|words| Light::read(words));
             let taken = lamp.map_or(0, |lamp| {
                 lamp.most.saturating_sub(lamp.fuel).min(oil.amount)
@@ -162,33 +189,6 @@ impl CpuKernel for Burn {
                     ..oil
                 }
                 .write(words);
-            });
-        }
-        let refilling: Vec<(u32, u32)> = refilling
-            .into_iter()
-            .filter(|&(_, at)| value_mut(oils, at).is_none())
-            .collect();
-        for (dwarf, torch) in refilling {
-            let read = |lights: &mut WriteColumn<'_>, slot: u32| {
-                value_mut(lights, slot).map(|words| Light::read(words))
-            };
-            let (source, lamp) = (read(lights, torch), read(lights, dwarf));
-            let taken = source.zip(lamp).map_or(0, |(source, lamp)| {
-                lamp.most.saturating_sub(lamp.fuel).min(source.fuel)
-            });
-            lamp.into_iter().for_each(|lamp| {
-                value_mut(lights, dwarf)
-                    .into_iter()
-                    .for_each(|words| fed(lamp, taken).write(words));
-            });
-            source.into_iter().for_each(|source| {
-                let left = Light {
-                    fuel: source.fuel.saturating_sub(taken),
-                    ..source
-                };
-                value_mut(lights, torch)
-                    .into_iter()
-                    .for_each(|words| left.write(words));
             });
         }
         commands.iter().for_each(|command| kernel.command(command));

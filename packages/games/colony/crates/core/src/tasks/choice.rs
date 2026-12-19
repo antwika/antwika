@@ -357,6 +357,149 @@ pub fn claimed_by_another(first: Option<u32>, slot: u32) -> bool {
     first.is_some_and(|first| first != slot)
 }
 
+/// How many of some points lie within a square about a tile, asked in
+/// one step (D-455): a table of how many lie above and left of each
+/// tile of the box that holds them all, summed once. Before, each dwarf
+/// counted those near it by asking of every dwarf on its level.
+#[derive(Debug, Default, Clone)]
+pub struct Counts {
+    left: i32,
+    top: i32,
+    width: u32,
+    height: u32,
+    sums: Vec<u32>,
+}
+
+impl Counts {
+    /// The table of `points`.
+    pub fn of(points: &[(i32, i32)]) -> Self {
+        let xs = points.iter().map(|&(x, _)| x);
+        let ys = points.iter().map(|&(_, y)| y);
+        let (left, right) = (xs.clone().min().unwrap_or(0), xs.max().unwrap_or(-1));
+        let (top, bottom) = (ys.clone().min().unwrap_or(0), ys.max().unwrap_or(-1));
+        let span = |from: i32, to: i32| to.abs_diff(from).saturating_add(1);
+        let (width, height) = if points.is_empty() {
+            (0, 0)
+        } else {
+            (span(left, right), span(top, bottom))
+        };
+        // One more each way: the row above and the column left of all.
+        let across = usize::try_from(width.saturating_add(1)).unwrap_or(usize::MAX);
+        let down = usize::try_from(height.saturating_add(1)).unwrap_or(usize::MAX);
+        let mut sums = vec![0_u32; across.saturating_mul(down)];
+        for &(x, y) in points {
+            let column = usize::try_from(x.abs_diff(left))
+                .unwrap_or(0)
+                .saturating_add(1);
+            let row = usize::try_from(y.abs_diff(top))
+                .unwrap_or(0)
+                .saturating_add(1);
+            let at = row.saturating_mul(across).saturating_add(column);
+            sums[at] = sums[at].saturating_add(1);
+        }
+        for row in 1..down {
+            for column in 1..across {
+                let at = row.saturating_mul(across).saturating_add(column);
+                let above = sums[at.saturating_sub(across)];
+                let before = sums[at.saturating_sub(1)];
+                let both = sums[at.saturating_sub(across).saturating_sub(1)];
+                sums[at] = sums[at]
+                    .saturating_add(above)
+                    .saturating_add(before)
+                    .saturating_sub(both);
+            }
+        }
+        Self {
+            left,
+            top,
+            width,
+            height,
+            sums,
+        }
+    }
+
+    /// How many lie above and left of the corner `(column, row)` of the
+    /// table, each from 0 to its width and height.
+    fn before(&self, column: u32, row: u32) -> u32 {
+        let across = self.width.saturating_add(1);
+        let at = row.saturating_mul(across).saturating_add(column);
+        usize::try_from(at)
+            .ok()
+            .and_then(|at| self.sums.get(at))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// How many lie within `reach` tiles of `(x, y)`, corners too.
+    pub fn within(&self, (x, y): (i32, i32), reach: u32) -> u32 {
+        // The square, clipped to the table: from a column to one past
+        // another, and so the rows.
+        let clip = |at: i32, first: i32, size: u32| {
+            let reach = i64::from(reach);
+            let from = i64::from(at)
+                .saturating_sub(reach)
+                .saturating_sub(i64::from(first));
+            let to = i64::from(at)
+                .saturating_add(reach)
+                .saturating_sub(i64::from(first));
+            let inside = |edge: i64| u32::try_from(edge.clamp(0, i64::from(size))).unwrap_or(0);
+            (inside(from), inside(to.saturating_add(1)))
+        };
+        let (from_x, to_x) = clip(x, self.left, self.width);
+        let (from_y, to_y) = clip(y, self.top, self.height);
+        self.before(to_x, to_y)
+            .saturating_add(self.before(from_x, from_y))
+            .saturating_sub(self.before(from_x, to_y))
+            .saturating_sub(self.before(to_x, from_y))
+    }
+}
+
+/// A thing filed: its number, and its tile on its level.
+type Filed = (u32, (i32, i32));
+
+/// Things by where they are, filed by area (D-455): those within reach
+/// of a spot are found among the few areas round it, not by asking of
+/// every one. Each is known by a number the caller gives it.
+#[derive(Debug, Default, Clone)]
+pub struct Areas {
+    filed: BTreeMap<(i32, i32, i32), Vec<Filed>>,
+}
+
+impl Areas {
+    /// How many tiles wide an area is.
+    /// Not tuning: how the index is cut, not what it finds.
+    const AREA: i32 = 8;
+
+    /// The things `(number, spot)`, filed.
+    pub fn of(things: impl Iterator<Item = (u32, Spot)>) -> Self {
+        let mut filed: BTreeMap<(i32, i32, i32), Vec<Filed>> = BTreeMap::new();
+        for (number, (x, y, z)) in things {
+            let area = (z, x.div_euclid(Self::AREA), y.div_euclid(Self::AREA));
+            filed.entry(area).or_default().push((number, (x, y)));
+        }
+        Self { filed }
+    }
+
+    /// The numbers of those on the level of `at` within `reach` tiles of
+    /// it, corners too, in order.
+    pub fn within(&self, (x, y, z): Spot, reach: u32) -> Vec<u32> {
+        let reach_i = i32::try_from(reach).unwrap_or(i32::MAX);
+        let area = |at: i32, by: i32| at.saturating_add(by).div_euclid(Self::AREA);
+        let across = area(x, reach_i.saturating_neg())..=area(x, reach_i);
+        let mut found: Vec<u32> = across
+            .flat_map(|ax| {
+                (area(y, reach_i.saturating_neg())..=area(y, reach_i)).map(move |ay| (z, ax, ay))
+            })
+            .filter_map(|area| self.filed.get(&area))
+            .flatten()
+            .filter(|&&(_, (tx, ty))| tx.abs_diff(x) <= reach && ty.abs_diff(y) <= reach)
+            .map(|&(number, _)| number)
+            .collect();
+        found.sort_unstable();
+        found
+    }
+}
+
 /// The order a hauler weighs loads in, the first three of its level and
 /// of other levels (D-128, D-172): a load of what work worth doing takes
 /// first, then the rest (D-182); of each, the fewest levels away, then
@@ -458,6 +601,52 @@ pub fn spends_asked(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn those_within_reach_are_found_by_area_as_by_asking_of_each() {
+        // D-455.
+        use super::Areas;
+        let spots = [
+            (3, 4, 0),
+            (3, 4, 0),
+            (11, 4, 0),
+            (-2, 7, 0),
+            (9, -1, 1),
+            (4, 6, 1),
+            (40, 40, 0),
+        ];
+        let numbered = || (0_u32..).zip(spots);
+        let areas = Areas::of(numbered());
+        for at in [(3, 4, 0), (0, 0, 0), (9, 0, 1), (38, 41, 0), (3, 4, 2)] {
+            for reach in [0, 1, 3, 8, 20, 100] {
+                let asked: Vec<u32> = numbered()
+                    .filter(|&(_, (x, y, z))| {
+                        z == at.2 && x.abs_diff(at.0) <= reach && y.abs_diff(at.1) <= reach
+                    })
+                    .map(|(number, _)| number)
+                    .collect();
+                assert_eq!(areas.within(at, reach), asked, "{at:?} {reach}");
+            }
+        }
+    }
+
+    #[test]
+    fn points_within_a_square_are_counted_as_by_asking_of_each() {
+        // D-455.
+        use super::Counts;
+        let points = [(3, 4), (3, 4), (5, 4), (-2, 7), (9, -1), (4, 6)];
+        let counts = Counts::of(&points);
+        let asked = |(x, y): (i32, i32), reach: u32| {
+            let near = |&&(px, py): &&(i32, i32)| px.abs_diff(x).max(py.abs_diff(y)) <= reach;
+            u32::try_from(points.iter().filter(near).count()).unwrap()
+        };
+        for at in [(3, 4), (0, 0), (-5, 9), (9, -1), (20, 20), (4, 5)] {
+            for reach in [0, 1, 2, 6, 40] {
+                assert_eq!(counts.within(at, reach), asked(at, reach), "{at:?} {reach}");
+            }
+        }
+        assert_eq!(Counts::of(&[]).within((0, 0), 5), 0);
+    }
+
     #[test]
     fn a_tile_several_are_headed_for_is_the_first_by_slot() {
         use super::claimed_by_another;

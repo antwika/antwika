@@ -1,12 +1,14 @@
 //! What the systems of a plugin work out once a tick and share (D-99).
 
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// How many frames' worth a [`Shared`] holds at once, for worlds run
 /// side by side; the oldest goes first.
 const FRAMES: usize = 4;
 
-type Slot<T> = Arc<OnceLock<Arc<T>>>;
+/// What a frame keeps: worked out once, those waiting for it lending
+/// their cores to the work (D-455).
+type Slot<T> = Arc<antwika_domain::cores::Once<Arc<T>>>;
 
 /// Something every system of a plugin may need, worked out from the
 /// frozen world of a tick once, by the first system to ask, and handed
@@ -63,6 +65,7 @@ impl<T: Send + Sync + 'static> Shared<T> {
 fn let_go(old: Box<dyn Send>) {
     #[cfg(not(target_arch = "wasm32"))]
     {
+        use std::sync::OnceLock;
         static FREEING: OnceLock<std::sync::mpsc::SyncSender<Box<dyn Send>>> = OnceLock::new();
         let freeing = FREEING.get_or_init(|| {
             let (freeing, freed) = std::sync::mpsc::sync_channel::<Box<dyn Send>>(FRAMES);

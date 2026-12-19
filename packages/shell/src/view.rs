@@ -191,7 +191,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     scene.show_level(options.level);
     scene.update(world);
     let size = (options.size.0 as f32, options.size.1 as f32);
-    let mut camera = Camera::fit(scene.bounds(), size);
+    let mut camera = Camera::fit(scene.start(), size);
     if let Some(zoom) = options.zoom {
         camera.zoom = zoom;
     }
@@ -295,6 +295,9 @@ pub struct View {
     /// How far between the ticks the last frame was drawn, for a click
     /// to hit what moves where it was seen (D-427).
     blend: f32,
+    /// The world, by its lineage and tick, and the level the scene was
+    /// last drawn for (D-455).
+    drawn_for: Option<(u64, u64, i32)>,
 }
 
 impl View {
@@ -323,7 +326,9 @@ impl View {
             assets.appearance.background,
         );
         renderer.upload(scene.bounds(), scene.layers());
-        let camera = Camera::fit(scene.bounds(), (screen.0 as f32, screen.1 as f32));
+        // On what the appearance says to start on (D-455), not all of a
+        // wide map, its dwarves a few pixels each.
+        let camera = Camera::fit(scene.start(), (screen.0 as f32, screen.1 as f32));
         Ok(Self {
             scene,
             renderer,
@@ -334,6 +339,7 @@ impl View {
             ui: Ui::default(),
             said: Vec::new(),
             blend: 0.0,
+            drawn_for: None,
         })
     }
 
@@ -536,7 +542,17 @@ impl View {
             self.scene.show_level(level);
         }
         self.blend = blend;
-        let changed = self.scene.update(world);
+        // Drawn anew only for another tick, world or level (D-455): a
+        // world the session follows changes only with its ticks, and
+        // between two what moves is placed by its sprite. Before, every
+        // frame drew every tile and entity again.
+        let stamp = (world.lineage(), world.tick(), self.level());
+        let changed = if self.drawn_for == Some(stamp) {
+            Vec::new()
+        } else {
+            self.drawn_for = Some(stamp);
+            self.scene.update(world)
+        };
         // Where it is drawn between the ticks, not where it was at the
         // last: a camera at the tick's place stepped once a tick while
         // what it followed slid, and shook (D-289).

@@ -614,8 +614,15 @@ impl CpuKernel for Craft {
                 });
                 // Nothing lying loose where a wall, a well, a door or a bed
                 // is to stand: the builder clears it off first (D-348).
-                let bare = ![WALL_MARK, WELL_MARK, DOOR_MARK, BED_MARK, HOSPITAL_MARK]
-                    .contains(&mark.kind)
+                let bare = ![
+                    WALL_MARK,
+                    WELL_MARK,
+                    DOOR_MARK,
+                    BED_MARK,
+                    HOSPITAL_MARK,
+                    COFFER_MARK,
+                ]
+                .contains(&mark.kind)
                     || !stacks.slots.iter().any(|&thing| {
                         links.of(thing).is_some_and(|link| link.how == LOOSE)
                             && reading.door.get(thing).is_none()
@@ -639,6 +646,7 @@ impl CpuKernel for Craft {
                     DOOR_MARK => reading.door.slots.iter().any(at_site),
                     BED_MARK | HOSPITAL_MARK => reading.bed.slots.iter().any(at_site),
                     TORCH_MARK => reading.torch.slots.iter().any(at_site),
+                    COFFER_MARK => reading.coffer.slots.iter().any(at_site),
                     _ => false,
                 };
                 // Where nothing else stands, nor anything but its own mark
@@ -652,6 +660,7 @@ impl CpuKernel for Craft {
                     WALL_MARK => Some(colony_core::space::Fixture::Wall),
                     TORCH_MARK => Some(colony_core::space::Fixture::Torch),
                     HOSPITAL_MARK => Some(colony_core::space::Fixture::Bed),
+                    COFFER_MARK => Some(colony_core::space::Fixture::Coffer),
                     _ => None,
                 };
                 let fits = fixture
@@ -797,11 +806,45 @@ impl CpuKernel for Craft {
                             ),
                             (CraftWrites::offer, offer(places::HOSPITAL_BEDS)),
                         ]
+                    } else if mark.kind == COFFER_MARK {
+                        // Another coffer of the colony's (D-459), of stone
+                        // as the first: dues go in through its slot, and
+                        // its paymaster, with the key the colony cuts for
+                        // it, pays out of it.
+                        vec![
+                            (CraftWrites::coffer, Coffer { branch: true }.to_words()),
+                            (
+                                CraftWrites::stack,
+                                Stack {
+                                    kind: content::kinds::STONE_COFFER,
+                                    count: 1,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                            (
+                                CraftWrites::container,
+                                Container {
+                                    capacity: COFFER_ROOM,
+                                    items: false,
+                                }
+                                .to_words(),
+                            ),
+                            (
+                                CraftWrites::lock,
+                                Lock {
+                                    slot: true,
+                                    ..Lock::default()
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::offer, offer(places::COFFER)),
+                        ]
                     } else if mark.kind == TORCH_MARK {
                         // A torch, lit, lighting what is about it (D-427).
                         // Full, with room for two loads of fuel, which the
-                        // haulers bring (D-428), and offered to a dwarf to
-                        // refill its lamp at.
+                        // haulers bring (D-428). No dwarf refills its lamp
+                        // at it (D-457).
                         vec![
                             (CraftWrites::torch, Torch::default().to_words()),
                             (
@@ -821,7 +864,6 @@ impl CpuKernel for Craft {
                                 }
                                 .to_words(),
                             ),
-                            (CraftWrites::offer, offer(places::TORCHES)),
                         ]
                     } else if mark.kind == DOOR_MARK {
                         // Of stone, lying where it was built, to walk
@@ -869,6 +911,7 @@ impl CpuKernel for Craft {
                         && mark.kind != FLOOR_MARK
                         && mark.kind != TORCH_MARK
                         && mark.kind != HOSPITAL_MARK
+                        && mark.kind != COFFER_MARK
                     {
                         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                         let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);
@@ -1046,8 +1089,15 @@ impl CpuKernel for Craft {
                             );
                         }
                     }
-                    // Coins minted go into the colony's coffer (D-172).
-                    let coffer = reading.coffer.slots.first().copied();
+                    // Coins minted go into the colony's coffer (D-172): its
+                    // first, the treasury's own, not one built since
+                    // (D-459).
+                    let coffer = reading.coffer.slots.iter().copied().find(|&coffer| {
+                        reading
+                            .coffer
+                            .get(coffer)
+                            .is_some_and(|words| !Coffer::read(words).branch)
+                    });
                     let into = if recipe.makes == COIN {
                         coffer.or(store)
                     } else if recipe.keeps && !site_awaits.contains(&recipe.makes) {

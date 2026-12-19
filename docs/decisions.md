@@ -10602,6 +10602,378 @@ simulated.
   refill a lamp at the barrel, and sow a lampnut that takes root a
   lampnut bush.
 
+### D-455 Ten thousand dwarves, a map nine times as wide, and a view that keeps up
+
+- **Date:** 2026-12-19
+- **Decision:** The engine, the colony and the view reworked so that a
+  crowd of ten thousand plays, on a wider map, and is drawn without the
+  drawing being what it waits for.
+  - **The map is the world's own.** A world file may give settings
+    (`settings: {...}`), over the composition's settings files and under
+    a system's own: what is true of that world and not of the game. Every
+    world `scripts/worlds.py` makes says how wide and high it is. The
+    colony's map is 120 by 90 (`width`, `height` in the tuning, the
+    owner's choice of 80 by 60, 120 by 90 and 240 by 180), its camp, laid
+    out as before on 40 by 30, in the middle, with the first way down on
+    the camp's ground and outcrops over the rest; a scene's cavern and a
+    small crowd's stay 40 by 30, a crowd of a thousand 120 by 90, of five
+    thousand 240 by 180. `scenes/camp.ron` is the colony on its camp's
+    ground alone. A row of a chunk with no bit set is left out of the
+    colony's and the crowds' files.
+  - **The view.** The appearance names the settings that size the tiles
+    drawn (`sized`) and what the view starts on (`start`: the named
+    dwarves and fifteen tiles each way). A scene is drawn anew once a
+    tick, not once a frame, rule by rule over each rule's own column. The
+    bar's figures are read from their columns at once, and a world's
+    links are sorted once and kept while the column is the same, word
+    for word, by readers that ask for them only when they need them.
+  - **Following the engine.** A tick that spawns or takes away sends its
+    commands (`Delta::Changes`), which the app plays on its copy, where
+    it sent the whole state; values are written straight from the
+    world's columns and read straight into the copy's, in room kept from
+    call to call. With more commands waiting than the world has
+    entities, the whole state is sent.
+  - **The engine.** A thread waiting on what another works out lends its
+    core to it (`cores::Once`, in a world of 65,536 entities and more);
+    what a tick may undo is copied side by side.
+  - **A crowd's tick.** Links kept packed and read in runs side by side,
+    a body's parts by a climb from each part; places filed in runs;
+    stacks settled only for kinds that stack; the rock a miner may dig by
+    region, and whether any is free, worked out once; who stands near
+    whom from summed tables and areas; bonds by who holds them. A first
+    regard is made only if it would be among the strongest a dwarf keeps
+    (those held win ties): before, a crowd made and dropped thousands a
+    tick.
+  - **What a wide map cost each tick, whoever lives on it.** The groves
+    counted by the kinds of tree that are groves, found once; the ground
+    worked out again only on the levels a row or a solid thing differs
+    on, and the reach kept level by level while its ground and marks are
+    the very same; the walkers' terrain brought up to date chunk by
+    chunk; the flood for dwarves shut in stopped once it has reached
+    them all; the chunks' places and the patches laid out kept between
+    ticks; a level's tiles nearest first listed as they are asked for,
+    and rooms tried only by the floor the colony reaches.
+- **Why:** The owner asked for an engine and a colony that carry ten
+  thousand dwarves on a larger area, and a view that is no bottleneck.
+  Measured with ten thousand in a cave 240 by 180: the tick took 178 ms,
+  most of it in what every dwarf asked of all the others and in tables
+  built anew each tick; the app then took 137 ms more to follow each
+  tick that spawned anything, and 160 ms a frame for the bar's figures,
+  each reader sorting every link of the world. On a wide map with only
+  the five founders the tick went from 2 to 27 ms: counting groves
+  looked at every recipe for every tree, the walkers put every chunk in
+  its cell twice a tick, and the ground and the dig sorted every chunk
+  of 256 levels to find the one that had changed. The size is a setting
+  of the world, not of the game, because scenes, played by the tests and
+  on the web, are caverns of their own size.
+- **Consequence:** Ten thousand dwarves in a cave 240 by 180, after 400
+  ticks: 178 ms a tick before, 76 ms now, 13 ticks a second (the game
+  asks 15): the systems side by side take 53 ms, `tasks` the longest (52,
+  the dwarves' own turns some 35 microseconds each), then `feel` 45,
+  `think` 37, `perceive` 35, `hear` 30 and the plan 30; the commands 13.
+  A thousand, 10 ms. The app follows such a tick in some 22 ms where it
+  took 137; the bar's figures take under a millisecond a frame where
+  they took 160, 12 ms with a dwarf's sheet open; the scene is drawn
+  anew in 11 ms once a tick, where it took 22 to 33 every frame. The
+  founders on the wide map: 3.8 ms a tick while the colony is young
+  (1.9 on the camp's ground), and 13 ms by the 9,000th tick (3.1), 11 of
+  them the architect; on 240 by 180, 11 ms where it was 27. The colony's
+  world file is 11 MB (3 MB before) and loads in 0.4 s. Four seeds fare
+  as before on the camp's ground and the first on the whole map (the
+  slow test), which plays the whole map only fifty seconds: what systems
+  keep between ticks is kept for four worlds at once, and the whole
+  map's ticks are several times as long. Three seeds to 36,000 ticks on
+  the whole map and, with the same code, on the camp's ground (the
+  viewer's `WORLD=FILE` plays a world file in place of the colony's):
+  none dead on either; mean mood 615/686/479 against 773/619/743; a run
+  13 minutes against 3. The wide map is slower than was told the owner
+  when the size was chosen (twice, measured on a young colony): four
+  times and more once the colony has dug in, nearly all of it the
+  architect.
+  The 1,000-dwarf crowd's world is the same to its checksum through all
+  of it but the regard rule; the colony on the camp's ground is the same
+  to its checksum after 18,000 ticks. What kept state does is put at
+  once: a first cut of the ground's kept levels took what they were made
+  of before the levels were built, and a second system asking in the
+  same tick was given last tick's ground; the test that plays a world
+  kept and anew side by side found it under load. Scene tests edit scene
+  files as text, so a scene's rows are all written. The architect is now
+  most of a small colony's tick on the wide map (its survey, its room
+  placing and its pricing each look at the known ground): the next step
+  there.
+
+### D-456 The architect on a wide map: what it worked out anew each tick, kept
+
+- **Date:** 2026-12-19
+- **Decision:** Three things the architect's survey worked out each
+  tick, or for each option, are kept from tick to tick while what they
+  are worked out of is the very same:
+  - the walk blocks are fetched over from the mason's bench, a field
+    over all the known ground, now one of the fields the plan keeps
+    (D-245): it was worked out anew for every option priced;
+  - the floor the colony reaches on each level (`reached_kept`), kept
+    with the rock, air, solid things, known ground, marks, stairs and
+    table it was flooded from;
+  - the ways the fields are worked out over, kept with the rock, air,
+    solid things and stairs.
+  Two tile sets with the same rows are told equal at once.
+- **Why:** The owner kept the 120 by 90 map and asked for the architect
+  next: with the founders at the 9,000th tick it took 11 of the tick's
+  13 ms there (D-455). A quarter of that was the mason's field, worked
+  out for each option; a tenth the flood of the reached floor; as much
+  again the ways.
+- **Consequence:** At the 9,000th tick on the wide map the plan takes
+  5.6 ms where it took 10.8, the tick 7.7 where it took 12.9; on the
+  camp's ground 1.8 where it took 2.2. The colony's world is the same
+  to its checksum on both, and the 1,000-dwarf crowd's. Three seeds to
+  36,000 ticks on the wide map took 382 to 514 seconds where they took
+  784 to 838. What is left is spread: the survey itself (1.5 ms), the
+  places a room fits (1.3), the flood for dwarves shut in (1), the
+  level's ground as layouts see it (0.6); each is worked out of more
+  than the three kept here, and wants its own look.
+
+### D-457 A lamp is refilled at a barrel, never at a torch, and burns only in the dark
+
+- **Date:** 2026-12-19
+- **Decision:** No dwarf refills its lamp at a lit torch: the rule, the
+  place and the torch's offer of itself are gone, and a lamp is refilled
+  at a barrel of lamp oil (D-454), which stands on a stockpile. A
+  dwarf's lamp burns only while it lights the dark for it: awake, below
+  the surface, out of every lit torch's light; a torch burns always.
+- **Why:** The owner asked that dwarves not refill their lamps from lit
+  torches but find fuel elsewhere, as on a stockpile. With that alone,
+  at the 32,000th tick of seed 1, 33 of 49 lamps were empty and both
+  barrels dry: every lamp burnt a tick of fuel every tick, above ground
+  and asleep too, 49 a tick, where a jar of oil, three lampnuts' worth,
+  holds 4,500. The torches had been the lamps' fuel, logs by way of the
+  torch. A lamp that burns only where it is needed takes a tenth of
+  that.
+- **Consequence:** At the 54,000th tick of seeds 1 and 2, with 56 to
+  63 dwarves, no lamp is empty and none low, where 33 of 49 were empty
+  at the 32,000th before lamps burnt only in the dark. Scene tests: a
+  torch burnt low is fed a log and a dwarf with a low lamp takes nothing
+  from a full one; a lamp burns nothing on the surface, a tick's fuel a
+  tick in the dark a level down, and nothing by a lit torch there. An
+  empty lamp costs its dwarf nothing
+  yet: the dark sinks one out of every torch's light whether its lamp
+  is lit or not (D-427, "its own lamp lights its feet, not the way").
+  Whether a lit lamp should spare its bearer the dark is the owner's to
+  say.
+
+### D-458 Pay is fetched at the coffer, and a dwarf left unpaid grows bitter
+
+- **Date:** 2026-12-19
+- **Decision:** A dwarf the colony owes fetches its pay itself
+  (`collect`): it walks to the coffer and waits there, while the colony
+  has a paymaster, its treasurer alive and awake, with the coffer's key,
+  and coins in it; the more it is owed, and the more paydays it has
+  waited (`pay_want`, 300 each; 300 once, since D-459), the sooner. The
+  treasurer pays those
+  come to the coffer, and itself, before its other work (its rule
+  weighs `pay_want` more); it carries no pay out to a dwarf at its
+  work. An account counts the paydays its pay has been in
+  `arrears`: at each payday, one more while the colony still owes it
+  pay of a payday before; none once it is owed nothing. A dwarf in
+  arrears sinks `unpaid` (4) every `unpaid_every` (10) ticks for each
+  payday it has waited, four times the dark's drain at the first, so
+  that one left unpaid is miserable within a payday or two, and shoves,
+  strikes and breaks things as the miserable do (D-423). A dwarf's
+  sheet shows what it is owed, its last wage and its arrears, and the
+  viewer's `colony` how many are in arrears.
+- **Why:** The owner asked how the treasurer pays wages, thinking it
+  falls behind so that many dwarves seldom get theirs; that a dwarf not
+  paid be strongly embittered, to the point of fights and breakage; and
+  for ways the treasurer could keep up. Measured from the 27,000th tick
+  of seed 1 and the 54,000th of seed 2, 26 to 63 dwarves: the treasurer
+  spent 47 and 79 in a hundred of its looks "paying wages", on its way
+  to one dwarf at a time with a coin or two, wherever that dwarf was.
+  It mostly kept up, at that price; a first cut, in which only those in
+  arrears came to the coffer, had three of them stand there some 450
+  ticks each while the treasurer was off with another's pay. One
+  treasurer walking to each dwarf does not scale; each dwarf walking
+  its own way to the coffer does, and the treasurer's part is a coin
+  taken out and put in a purse. Most dwarves are owed nothing at all:
+  food and drink are charged to the account (D-392) and a wage of one
+  to three coins a payday goes to that; the colony owed its dwarves 0
+  to 8 coins and they owed it 34 to 102.
+- **Consequence:** Three seeds to 54,000 ticks on the wide map (`r1` to
+  `r3`, against `p1` to `p3`, the same but for the treasurer carrying
+  pay out): none dead on either, mean mood 733/651/677 (712/651/743),
+  lowest on average 189/179/155 (61/-21/75), 50 to 71 dwarves. At the
+  end nobody was in arrears on two seeds, one dwarf a payday on the
+  third; over three paydays from there the treasurer was at paying in
+  17 of 180 looks, where one carrying pay out was in 142, and the
+  dwarves at fetching theirs in 91, a third of that waiting by the
+  coffer. Scene tests: pay owed a payday on is in
+  arrears, two paydays on two, and none once paid; a dwarf in arrears
+  sinks well below one owed nothing, and as far again two paydays in; a
+  dwarf owed fetches its pay at the coffer and is paid there, the
+  treasurer never leaving the coffer's side, and stays at its work when
+  nobody holds the coffer's key. The four-seed test found what
+  bitterness does to a colony whose paymaster does not pay: on seed 3
+  the treasurer was also the architect, drafted on (`draft_eager`
+  outweighed a coin or two of pay), and by the 18,000th tick eight
+  dwarves were up to five paydays in arrears, the treasurer among them,
+  all at the bottom of their mood, one run dry at four looks. With
+  paying before its other work, nobody is in arrears there at the
+  9,000th, 18,000th or 27,000th tick, and the mean mood is 770. A new
+  treasurer voted in has no key till the old one's is handed on: no
+  paymaster meanwhile, and pay waits. A dwarf deep below weighs the climb
+  against its pay, and comes up for it when it is owed enough or has
+  waited long: till then it is in arrears, and sours. Not done, for the
+  owner to weigh: a second paymaster with a key of its own, or a
+  coffer on a deep level.
+
+### D-459 More coffers, each with a paymaster, where dwarves wait for their pay
+
+- **Date:** 2026-12-19
+- **Decision:** The colony may have several coffers. Its first, the
+  treasury's own, is the treasurer's, as before; each other is a
+  **branch** (`Coffer.branch`), built at a mark of a new kind
+  (`COFFER_MARK`, the build `stone-coffer`, two blocks), of stone, with
+  a slot and a lock.
+  - **Where one is built.** The architect marks one on a level with no
+    coffer, built or marked, where dwarves stand whose pay is in arrears
+    (D-458), worth a home's mood to each who waits there; or, with none
+    in arrears, where dwarves have their beds, worth the climb to the
+    nearest coffer and back it spares each: on free floor nearest the
+    first of them. A level nobody lives or waits on gets none.
+  - **Who pays out of it.** Whoever carries its key. With nobody grown
+    and living carrying it, as when it is newly built, the colony
+    appoints the dwarf the others think most of who is not the
+    treasurer and carries no coffer's key, and cuts it a key into its
+    pack, as it does the treasurer's (D-194). A paymaster pays those
+    who come to its own coffer, and itself, as the treasurer does at the
+    first (D-458), and fetches its own pay at another like anyone. The
+    colony's coins in a paymaster's hand are never pocketed: with nobody
+    left to pay them to, they go back into its coffer.
+  - **What is in it.** Dues paid in through its slot, by those nearer it
+    than another; and what the treasurer carries to it from the first
+    coffer: what it lacks of the pay owed the dwarves on its level, one
+    walk with the coins of all who would fetch theirs there.
+  - **The rest.** A dwarf fetches its pay, and pays its dues, at the
+    nearest coffer of any level, the climb weighed, and pay only where
+    it is to be had (`pays`: coins in it, and its paymaster alive and
+    awake). The treasury is what all the coffers hold: wages are shared
+    out of it, the architect's budget counts it, and the mint is asked
+    for while none holds a coin. Coins minted and coins found lying go
+    to the first coffer.
+  - **The wait.** Pay in arrears weighs `pay_want` more with the dwarf
+    who fetches it, once, however many paydays it has waited (D-458
+    weighed it for each): thirst and hunger come before it.
+- **Why:** The owner asked for coffers spread through the colony and
+  more paymasters where the colony's need calls for them, told that with
+  pay fetched at one coffer on the surface (D-458) a dwarf deep below
+  climbs for it or sours, and that a new treasurer has no key for a
+  while. A coffer where the unpaid stand, and a paymaster of its own,
+  is both: the pay comes to their level in one walk of the treasurer's,
+  and whoever holds that coffer's key pays it out whatever becomes of
+  the treasurer. Keyed by arrears, not laid out ahead, as the owner
+  asked: by need. Keyed by arrears alone, none was built in three runs
+  to the 54,000th tick: the dwarves, a level or two down, climbed for
+  their pay before a payday passed. So a level where dwarves have their
+  beds counts as need too, by the climb a coffer there spares them.
+- **Consequence:** Three seeds to the 54,000th tick on the wide map
+  (`x1` to `x3`): two to four more coffers built, on the first level
+  down and the third to fifth, each with a paymaster; none dead; nobody
+  in arrears at any look but one dwarf, one payday, on seed 2. Mean
+  mood over the run 596/743/697, lowest on average 23/224/49, against
+  733/651/677 and 189/179/155 with the one coffer (`r1` to `r3`): no
+  better, the dwarves having been paid in time there too; the lowest at
+  the end are newcomers without a home, none of them owed. With each
+  payday waited weighed anew (`v1`), seed 1 lost one, six in arrears up
+  to seven paydays and the worst mood -840: a keeper seven paydays
+  unpaid stood at the first coffer, no water left in it, while five
+  waited at the coffer it had the key of. Scene and unit tests: a
+  dwarf seven paydays unpaid with no water drinks before it goes for
+  its pay; a second coffer
+  with no key gets a paymaster, the key in its pack and the lock set to
+  it, who pays itself out of that coffer while the first is not touched;
+  wages are shared out of a second coffer's gold when the first is
+  empty; the treasurer carries five coins from the first coffer to a
+  second, empty, that owes five on its level, its own account as it
+  was; a mason builds a coffer at its mark, a branch with a slot, and a
+  key is cut for it into a dwarf's pack; the architect wants a coffer a
+  level away where two wait unpaid, worth a home's mood to each, and
+  none on a level that has one. Not done: a paymaster chosen among
+  those who live by its coffer, or a second for one that is seldom
+  at it; a coffer taken apart when nobody is left near it; the first
+  coffer's key handed on at once when the treasurer changes.
+
+### D-460 The architect draws on a frame of squares, and a floor of stone is drawn the tile wide
+
+- **Date:** 2026-12-19
+- **Decision:** The architect lays the colony out on a **frame**: squared
+  paper laid over the map from its middle, the heart, the squares `frame`
+  tiles a side with their lines (four: a square three by three between
+  lines one wide), the same on every level.
+  - **A bay** stands in a square, the lines the lanes round it.
+  - **A room** has a wall of its two across on a line, and one of its two
+    down: rooms three wide stand wall to wall, sharing the wall on the
+    line; smaller ones in pairs, a lane between pairs.
+  - **The avenues**, the two lines through the heart, nothing is laid
+    out on.
+  - **Beds** set down loose stand in rows, a row to walk on either side;
+    **a stockpile** takes a square whole.
+  - **A main hall** runs along a row of squares, their whole width,
+    before any that cuts across the lines.
+  - **Paths of stone** are laid along the lines: the stretch from one
+    crossing to the next that is walked most, all of it that is bare.
+    Only with no line walked, the tiles walked most, as before (D-426).
+  - **Near and even.** A room costs `home_far` for each tile it lies
+    from the nearest stair of its level, its dwarf's walks home, both in
+    where it is laid out and in what it is worth; and is worth `order`
+    more twice over for each room it mirrors across an avenue. A bay is
+    worth `balance` for each workshop it mirrors.
+  - **Blocks saved up.** An option that takes blocks waits while each
+    is worth more to another that lacks only blocks: no more of them
+    than the mason's store keeps, and only while a mason's bench stands
+    to make them.
+  - **Stepping off.** A walker whose own tile has grown solid under it
+    steps off it: the first step of a way is a tile it steps to, not one
+    that steps to it.
+  - **A floor laid of stone** is drawn as flagstones the whole tile
+    wide, under everything on it, by the floors laid round it, with a
+    rim at the edges (the family `paved`).
+- **Why:** The owner asked that the architect lay the colony out "in an
+  organized and beautiful manner", and that floor sprites be a full tile
+  wide. Until now each layout went wherever it was cheapest among the
+  nearest places, tile by tile: bays a tile or two out of line with each
+  other, rooms against whatever outcrop of rock spared them walls,
+  fifteen tiles from the camp, beds in a clump, paving in patches. An
+  order worth a quarter of a room's worth for an edge in line (D-355,
+  D-362) tipped few choices. A frame makes the order the paper it draws
+  on, not one weight among many: what is built lines up because there is
+  nowhere out of line to build it, and the lines left free are streets.
+  The weighing stays: which square, which room, when, is still the worth
+  for the price. A laid floor was drawn as a thing is, a block sixteen
+  pixels wide in the middle of its tile, its neighbours' edges apart.
+- **Consequence:** At the 54,000th tick the surface is a town on a
+  grid: bays in squares, beds in rows of three, straight streets of
+  flagstones from crossing to crossing; the level below, halls three
+  wide in a cross with rooms off them. Three seeds to the 54,000th
+  tick (`j1` to `j3`): none dead, nobody in arrears; mean mood over the
+  run 751/595/691, lowest on average 159/-26/-63, rooms 15/15/19,
+  against 596/743/697, 23/224/49 and 25/25/36 before (`x1` to `x3`):
+  the mood the same on the whole, and fewer rooms, the blocks shared
+  with the streets and a room dearer far from the stairs. Without the
+  blocks saved up (`f1` to `f3`), rooms 7/6/12: a stretch of street,
+  four blocks, was laid whenever four were to spare. A dwarf died on
+  seed 3 with them saved (`h3`), a tree come up on the tile it stood
+  mining on, frozen there nine thousand ticks: stepping off, it lives.
+  `worlds.py` writes the laid floor's kind into its rule and out of the
+  list of things. Unit tests: the frame's lines, squares, avenues and
+  rows; a bay in a square; a room near the stairs with its walls on the
+  lines, where one far off leaned on a wall; a mirror counted; beds in
+  rows and a stockpile a square; a street paved whole along the line
+  walked most; a hall along a row of squares; blocks saved up for what
+  gains more of each, not past what the store keeps; a walker stepping
+  off a tile grown solid. Three scenes of a hall with one square free
+  count paving with the workshops built of their blocks.
+  Not done: wells, coffers, torches and stairs set by the frame; a
+  square kept open at the heart; veins' chambers and widened passages
+  on the frame; rooms of one street facing it with their doors.
+
 ## Open questions
 
 - **The license** (D-33).

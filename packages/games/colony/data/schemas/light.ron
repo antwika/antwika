@@ -3,5 +3,7 @@
 // what no light reaches is dark. It burns its `fuel` a tick, lit while
 // it has any, `most` when full (D-428): a torch is fed logs or charcoal
 // carried into it, or lamp oil poured into it from a can, and a dwarf
-// refills its lamp at a barrel of oil or a lit torch (D-454).
+// refills its lamp at a barrel of oil (D-454), never at a torch (D-457).
+// A dwarf's lamp burns only while it lights the dark for it: awake,
+// below the surface, out of every torch's light (D-457).
 (name: "Light", version: 2, fields: [(name: "radius", kind: U32), (name: "fuel", kind: U32), (name: "most", kind: U32)])

@@ -701,19 +701,19 @@ fn settle(
     };
     // Each place: the stacks there, the count of parts that went, and
     // the tile of the last part, for a stack made of parts alone.
+    // Only of a kind that stacks (D-455): a thing of a kind that does
+    // not is alone in its place, joined by nothing, and filing every
+    // thing in the world cost more than all else the hands did.
     let mut places: BTreeMap<Place, (Vec<u32>, u32, Tile)> = BTreeMap::new();
-    for (&slot, stack) in &scene.stacks {
-        let Some(link) = scene.links.of(slot) else {
-            continue;
-        };
+    let stacking = scene
+        .stacks
+        .iter()
+        .filter(|(_, stack)| scene.kinds.stacks(stack.kind))
+        .filter_map(|(&slot, stack)| Some((slot, stack, scene.links.of(slot)?)));
+    for (slot, stack, link) in stacking {
         let tile = placed.get(&slot).copied().unwrap_or_default();
-        let alone = if scene.kinds.stacks(stack.kind) {
-            u32::MAX
-        } else {
-            slot
-        };
         places
-            .entry(place(link, tile, stack.kind, alone))
+            .entry(place(link, tile, stack.kind, u32::MAX))
             .or_default()
             .0
             .push(slot);
@@ -726,11 +726,11 @@ fn settle(
         *tile = part.tile;
     }
     let mut commands = Vec::new();
-    let mut counts: BTreeMap<u32, u32> = scene
-        .stacks
-        .iter()
-        .map(|(&slot, stack)| (slot, stack.count))
-        .collect();
+    // The counts that change, and the stacks joined to another, gone: the
+    // rest are as the hands left them.
+    let mut joined: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut gone: BTreeSet<u32> = BTreeSet::new();
+    let held = |slot: &u32| scene.stacks.get(slot).map_or(0, |stack| stack.count);
     for ((how, to, _, kind, _), (slots, more, tile)) in places {
         let Some((&first, others)) = slots.split_first() else {
             // Only parts: one new stack of them all.
@@ -746,22 +746,25 @@ fn settle(
             ]));
             continue;
         };
-        let total = others
-            .iter()
-            .map(|other| counts.get(other).copied().unwrap_or(0))
-            .fold(more, u32::saturating_add);
-        let kept = counts.entry(first).or_default();
-        *kept = kept.saturating_add(total);
+        let total = others.iter().map(held).fold(more, u32::saturating_add);
+        joined.insert(first, held(&first).saturating_add(total));
         for &other in others {
-            counts.remove(&other);
+            gone.insert(other);
             commands.push(PluginCommand::Despawn(thing(other)));
         }
     }
+    // Each stack's count written as the hands and the joining left it:
+    // the stacks and the column are both in slot order, walked together.
+    let mut left = scene.stacks.iter().peekable();
     for (slot, words) in stacks.entries() {
-        if let Some(&count) = counts.get(&slot) {
-            let mut stack = Stack::read(words);
-            stack.count = count;
-            stack.write(words);
+        while left.next_if(|&(&other, _)| other < slot).is_some() {}
+        let now = left
+            .next_if(|&(&other, _)| other == slot)
+            .filter(|_| !gone.contains(&slot));
+        if let Some((_, stack)) = now {
+            let mut written = Stack::read(words);
+            written.count = joined.get(&slot).copied().unwrap_or(stack.count);
+            written.write(words);
         }
     }
     commands

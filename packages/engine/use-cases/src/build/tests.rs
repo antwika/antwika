@@ -128,6 +128,7 @@ fn gate() -> Template {
             ],
         )],
         instances: vec![],
+        settings: BTreeMap::new(),
     }
 }
 
@@ -177,6 +178,7 @@ fn latch() -> Template {
                 ],
             ),
         ],
+        settings: BTreeMap::new(),
     }
 }
 
