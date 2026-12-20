@@ -95,6 +95,12 @@ pub struct Ui {
     /// ticks, if it is drawn: its frame and the dots from it go there, as
     /// the camera that follows it does, or they shook (D-416).
     pub picked_at: Option<(f32, f32)>,
+    /// Where what the picked is headed for is drawn between the ticks,
+    /// if it is headed for something that moves (D-466).
+    pub aimed_at: Option<(f32, f32)>,
+    /// How far from what it follows the view looks, in tiles (D-466):
+    /// dragged while following, the view stays so far off it.
+    pub aside: (f32, f32),
     /// The map over the ground shown, by its place in the appearance's
     /// list, if any (D-420).
     pub heat: Option<usize>,
@@ -177,7 +183,7 @@ impl Ui {
     pub fn unpick(&mut self) {
         self.picked = None;
         self.history.clear();
-        self.follow = false;
+        (self.follow, self.aside) = (false, (0.0, 0.0));
         self.sheet = Pane::default();
     }
 
@@ -381,7 +387,7 @@ impl Ui {
             .and_then(|(inspect, picked)| aim(world, inspect, picked))
             .filter(|&(_, z)| z == level);
         if let Some(((x, y), _)) = headed {
-            let to = (x as f32, y as f32);
+            let to = self.aimed_at.unwrap_or((x as f32, y as f32));
             frame_in(&mut overlay, corner(to), camera.zoom, AIM);
             placed.into_iter().for_each(|(from, _)| {
                 trail(&mut overlay, corner(from), corner(to), camera.zoom);
@@ -832,6 +838,56 @@ pub fn making_size(panels: f32) -> (f32, f32) {
     (width, gap * 2.0 + label + cell + gap + 6.0 * k + gap * 2.0)
 }
 
+/// Where each thing of what is being made is drawn, from `at`, its top
+/// right, beside panels at `panels`: the corner of its box, its kind and
+/// how many; what goes in, then, past the arrow's room, what comes out.
+fn making_boxes(
+    making: &crate::sheet::Making,
+    at: (f32, f32),
+    panels: f32,
+) -> Vec<((f32, f32), (u32, u32))> {
+    let k = inventory_scale(panels);
+    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
+    let left = at.0 - making_size(panels).0 + gap * 2.0;
+    let y = at.1 + gap * 2.0 + label;
+    let place = |nth: usize| (left + (cell + gap) * nth as f32, y);
+    let taken = making.takes.iter().copied().enumerate();
+    let made = making.makes.iter().copied().enumerate();
+    let past = making.takes.len() + 1;
+    taken
+        .map(|(nth, thing)| (place(nth), thing))
+        .chain(made.map(|(nth, thing)| (place(past + nth), thing)))
+        .collect()
+}
+
+/// What the thing of what is being made under `pointer` is, in a small
+/// box beside the pointer on a screen of `screen` pixels (D-466), as a
+/// thing carried is told of (D-461): the lines of `told` for it, which
+/// has them for each thing in the order they are drawn, what goes in
+/// and then what comes out; nothing with none under the pointer. Drawn
+/// from `at` beside panels at `panels`.
+pub fn making_told(
+    overlay: &mut Overlay,
+    making: &crate::sheet::Making,
+    (at, panels): ((f32, f32), f32),
+    pointer: (f32, f32),
+    screen: (f32, f32),
+    told: &[Vec<String>],
+) {
+    let cell = BOX * inventory_scale(panels);
+    let over = |corner: (f32, f32)| {
+        (corner.0..corner.0 + cell).contains(&pointer.0)
+            && (corner.1..corner.1 + cell).contains(&pointer.1)
+    };
+    let under = making_boxes(making, at, panels)
+        .into_iter()
+        .position(|(corner, _)| over(corner));
+    let lines = under
+        .and_then(|nth| told.get(nth))
+        .map_or(&[][..], Vec::as_slice);
+    paint(overlay, &tip(lines, pointer, screen));
+}
+
 /// What is being made, drawn from `at`, its top right, as large as panels
 /// drawn at `panels` (D-442): under the label, a box for each thing that
 /// goes in, an arrow, a box for each that comes out, each drawn as a
@@ -853,28 +909,19 @@ pub fn making(
     let mut y = at.1 + gap * 2.0;
     overlay.text((left + gap * 2.0, y), scale, text, "making");
     y += label;
-    // Each box: what goes in, then the arrow's room, then what comes out.
-    let boxes = making
-        .takes
-        .iter()
-        .map(|&kind| (Some(kind), 0))
-        .chain(std::iter::once((None, 1)))
-        .chain(making.makes.iter().map(|&kind| (Some(kind), 0)));
-    for (at, (kind, _)) in boxes.enumerate() {
-        let x = left + gap * 2.0 + (cell + gap) * at as f32;
-        let Some((kind, count)) = kind else {
-            let glyph = antwika_render_wgpu::overlay::CELL;
-            overlay.text(
-                (
-                    x + (cell - glyph.0 * 2.0 * scale) / 2.0,
-                    y + (cell - glyph.1 * scale) / 2.0,
-                ),
-                scale,
-                text,
-                "->",
-            );
-            continue;
-        };
+    // The arrow, in its room between what goes in and what comes out.
+    let glyph = antwika_render_wgpu::overlay::CELL;
+    let arrow = left + gap * 2.0 + (cell + gap) * making.takes.len() as f32;
+    overlay.text(
+        (
+            arrow + (cell - glyph.0 * 2.0 * scale) / 2.0,
+            y + (cell - glyph.1 * scale) / 2.0,
+        ),
+        scale,
+        text,
+        "->",
+    );
+    for ((x, y), (kind, count)) in making_boxes(making, at, panels) {
         overlay.fill((x, y), (cell, cell), [60, 54, 70, 255]);
         let inside = ((x + 2.0 * k, y + 2.0 * k), (cell - 4.0 * k, cell - 4.0 * k));
         overlay.fill(inside.0, inside.1, [36, 32, 44, 255]);
@@ -1159,6 +1206,19 @@ mod tests {
                 "{glyph}"
             );
         }
+        // D-466: the pointer over what goes in is told of that kind and
+        // how many; over what comes out, of that; over the arrow between
+        // them, or beside them all, of nothing.
+        let told = |x: f32| {
+            let mut overlay = Overlay::default();
+            let (drawn, screen) = (((500.0, 10.0), 2.0), (640.0, 480.0));
+            let told = [vec!["2x3".to_string()], vec!["6x9".to_string()]];
+            making_told(&mut overlay, &making, drawn, (x, 46.0), screen, &told);
+            let glyphs = overlay.quads().iter().filter_map(|quad| quad.glyph);
+            String::from_utf8(glyphs.collect()).unwrap()
+        };
+        assert_eq!((told(230.0), told(310.0)), ("2x3".into(), "6x9".into()));
+        assert_eq!((told(270.0), told(100.0)), (String::new(), String::new()));
         // Nothing along: the bar's track alone.
         let mut bare = Overlay::default();
         super::making(

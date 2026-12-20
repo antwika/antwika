@@ -11143,6 +11143,49 @@ simulated.
   Not done: the walls of halls and workshops' bays; rock smoothed that
   is dug away later, which a room's ring is not.
 
+### D-466 The followed view dragged aside, its aim on what moves, wells apart, and sprites paced by the ticks that come
+
+- **Date:** 2026-12-20
+- **Decision:**
+  - **Aside.** Dragged while it follows, the view stays as far off what
+    it follows as it was dragged (`Ui::aside`), and follows on from
+    there; following let go or taken up again, it looks at the middle.
+  - **The aim.** An appearance's aim may name the entity a thing is
+    headed for (`toward`, the colony's `Mind.aid`). While that one is
+    alive, on the level headed for and within a tile of the tile headed
+    for, the frame and the dots to it are drawn where it is drawn
+    between the ticks.
+  - **Wells.** A well is built `well_apart` tiles (8) or more from
+    every well the colony built on its level.
+  - **Making.** The pointer over a thing that goes into or comes out of
+    what a workshop makes shows its kind's name, how many, and the
+    lines the things' sheet has of the kind itself.
+  - **The pace of what is drawn.** With ticks worked out in pieces
+    (D-462), what moves is drawn over as long as the last tick took to
+    come since the one before, if that was longer than a tick's
+    interval, four intervals at most.
+- **Why:** The owner asked for the first four, and saw the dwarves on
+  the surface walk in lockstep about the 39,900th tick. Dragging did
+  nothing while following: the view was put back on its dwarf each
+  frame. The aim was the tile its dwarf was headed for when it chose,
+  which one walked up to had left. Each new well went on the free tile
+  nearest the drafting table, beside the last. What a workshop made
+  showed pictures and counts alone. And the lockstep: in the colony's
+  own ticks the walkers' steps are not in time with each other (at the
+  39,800th tick, thirteen walking on the surface, their waits spread
+  over every value); but a colony too large for the page to keep its
+  pace has ticks come later than their interval, and each sprite ran to
+  the end of its step in the interval and stood till the next tick
+  came, all of them at once.
+- **Consequence:** Unit tests: a drag while following moves the view
+  off its dwarf and it stays so; an aim names one a tile off and is
+  drawn there, not one two tiles off, gone, or with no name; a well
+  goes two tiles from one counted, not beside it, in the ladder's plan
+  and the architect's; the pointer over what goes in and what comes out
+  is told of each, over the arrow of nothing; a kind's lines by its
+  number; a tick come late is drawn over as long. Not seen in a
+  browser by me: the owner's own run is the test of the lockstep.
+
 ## Open questions
 
 - **The license** (D-33).

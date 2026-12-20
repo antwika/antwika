@@ -650,7 +650,8 @@
             (title: "in the way", key: "p", component: "Solid", place: "Tile", color: (230, 60, 60)),
         ],
         // Where a picked walker is headed, dotted to on the map (D-291).
-        aim: Some((component: "Destination", set: "set")),
+        // Where it is headed, and whom for, if for anybody (D-466).
+        aim: Some((component: "Destination", set: "set", toward: Some(("Mind", "aid")))),
         // The bar along the top (D-146).
         status: [
             // Dwarves, not goats (D-157).

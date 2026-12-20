@@ -198,6 +198,12 @@ impl Controls {
         let center = (size.0 / 2.0, size.1 / 2.0);
         match input {
             Input::Wheel { lines, at } => view.camera.zoom_at(1.2f32.powf(lines), at, size),
+            // Following, a drag moves the view off what it follows, and
+            // it stays so far off it (D-466); else it pans.
+            Input::Drag { by, .. } if view.ui.follow => {
+                view.ui.aside.0 -= by.0 / view.camera.zoom;
+                view.ui.aside.1 -= by.1 / view.camera.zoom;
+            }
             Input::Drag { by, .. } => view.camera.pan(by),
             Input::Click(at) => view.pick(self.session.world(), at, screen),
             Input::Hover(_) => {}
@@ -235,7 +241,10 @@ impl Controls {
                     "<" => view.change_level(-1),
                     // Back to what was looked at, and following it (D-146).
                     "b" => view.ui.back(),
-                    "f" => view.ui.follow = !view.ui.follow && view.picked().is_some(),
+                    "f" => {
+                        view.ui.follow = !view.ui.follow && view.picked().is_some();
+                        view.ui.aside = (0.0, 0.0);
+                    }
                     // Help, or a board (D-146).
                     key => {
                         view.toggle(key);

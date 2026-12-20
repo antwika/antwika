@@ -404,6 +404,11 @@ pub struct Aim {
     pub component: String,
     /// The field that says it is headed there.
     pub set: String,
+    /// The entity it is headed for, if a field names one: its component
+    /// and the field (D-466). One that moves is pointed at where it is
+    /// drawn as it moves, not at the tile it was on.
+    #[serde(default)]
+    pub toward: Option<(String, String)>,
 }
 
 /// A sheet for what has one of `select`: its sections, and what a

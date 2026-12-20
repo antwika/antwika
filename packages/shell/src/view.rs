@@ -172,13 +172,22 @@ fn carried(
             Some((tile, scene.picture(tile)))
         })
     });
-    making.map(|(making, setting)| {
-        crate::ui::making(overlay, &making, below, panels, |kind| {
+    making.as_ref().map(|(making, setting)| {
+        crate::ui::making(overlay, making, below, panels, |kind| {
             scene.icon_of(world, &setting.kind.0, kind)
         })
     });
-    // What the pointer is over, last, over the boxes.
+    // What the pointer is over, last, over the boxes: a thing carried,
+    // or a kind of what is made (D-466).
     let size = (screen.0 as f32, screen.1 as f32);
+    let made = ui.hover().zip(making.as_ref()).zip(inspect);
+    if let Some(((pointer, (making, _)), inspect)) = made {
+        let kinds = making.takes.iter().chain(&making.makes);
+        let told: Vec<Vec<String>> = kinds
+            .map(|&(kind, count)| crate::sheet::kind_details(world, inspect, kind, count))
+            .collect();
+        crate::ui::making_told(overlay, making, (below, panels), pointer, size, &told);
+    }
     let told = ui.hover().zip(places.as_ref()).zip(inspect);
     if let Some(((pointer, places), inspect)) = told {
         let tell = |thing| crate::sheet::details(world, inspect, thing);
@@ -576,7 +585,10 @@ impl View {
         // what it followed slid, and shook (D-289).
         if let Some((entity, (at, _))) = looked {
             let at = self.scene.drawn_at(entity, blend).unwrap_or(at);
-            self.camera.center = (at.0 + 0.5, at.1 + 0.5);
+            // As far off it as the view was dragged while following
+            // (D-466).
+            let aside = self.ui.aside;
+            self.camera.center = (at.0 + 0.5 + aside.0, at.1 + 0.5 + aside.1);
         }
         self.renderer.update(self.scene.layers(), &changed);
         let level = self.level();
@@ -589,6 +601,14 @@ impl View {
                 crate::sheet::locate(world, inspect, &self.position, picked)
             })
             .and_then(|(holder, _)| self.scene.drawn_at(holder, blend));
+        // What it is headed for, where that is drawn between the ticks
+        // (D-466): a dwarf walking was pointed at on the tile it had left.
+        let scene = &self.scene;
+        let drawn = |held: Entity| scene.drawn_at(held, blend);
+        let headed = self.inspect.as_ref().zip(self.ui.picked());
+        self.ui.aimed_at = headed.and_then(|(inspect, picked)| {
+            crate::sheet::aim_drawn(world, inspect, &self.position, picked, &drawn)
+        });
         // What watches said, over where its speaker is drawn between the
         // ticks, as the camera follows it: at the tick's place it
         // stepped, a tile a tick, and was hard to read (D-403).

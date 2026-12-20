@@ -393,6 +393,9 @@ pub struct Survey {
     pub stalls: BTreeSet<Spot>,
     /// The levels with water to drink on them (D-151).
     pub watered: BTreeSet<i32>,
+    /// Where the wells the colony built are (D-466): another is not built
+    /// near one.
+    pub wells: Vec<Spot>,
     /// Every tile marked, of any kind.
     pub marked: BTreeSet<Spot>,
     /// The tiles of every workshop, built or a site: three by three about
@@ -1035,6 +1038,18 @@ impl Survey {
             && self.rock.contains(&at)
             && !self.marked.contains(&at)
             && !self.kept.contains(&at)
+    }
+
+    /// Whether `at` is far enough from every well the colony built for
+    /// another (D-466): `well_apart` tiles or more from each on its
+    /// level, across or down. Before, each new well went on the free tile
+    /// nearest the drafting table, beside the last.
+    pub fn well_apart(&self, at: Spot) -> bool {
+        let apart = u32::try_from(self.economy.well_apart).unwrap_or(0);
+        self.wells
+            .iter()
+            .filter(|well| well.2 == at.2)
+            .all(|well| well.0.abs_diff(at.0).max(well.1.abs_diff(at.1)) >= apart)
     }
 
     /// Whether `at` is floor free for a bed or a site: no bed, stair,
@@ -1950,7 +1965,7 @@ impl Survey {
         // cuts no way off (D-153).
         let well = self
             .nearest(self.table)
-            .find(|&at| self.free(at) && self.keeps_joined(at))
+            .find(|&at| self.free(at) && self.keeps_joined(at) && self.well_apart(at))
             .filter(|_| self.parched && self.blocks >= self.well_blocks);
         if let Some(at) = well {
             return Step::Marks(vec![(WELL_MARK, 0, at)]);
@@ -2454,6 +2469,7 @@ impl CpuKernel for Planner {
             home_depth: tuned(kernel, "home_depth")?,
             throng: tuned(kernel, "throng_bay")?,
             torch_apart: tuned(kernel, "torch_apart")?,
+            well_apart: tuned(kernel, "well_apart")?,
             light_mood: tuned(kernel, "light_mood")?,
             litter: tuned(kernel, "litter_bay")?,
             zone: tuned(kernel, "zone_bay")?,
@@ -3536,6 +3552,10 @@ impl CpuKernel for Planner {
                     .filter_map(|&slot| place_of(slot))
                     .collect(),
                 watered: pools.iter().map(|&(_, _, z)| z).collect(),
+                wells: entries(reading.pool)
+                    .filter(|(_, words)| Pool::read(words).clean)
+                    .filter_map(|(slot, _)| place_of(slot))
+                    .collect(),
             };
             // What the marks not yet done will take (D-332).
             if weigh {
@@ -3741,6 +3761,7 @@ pub(super) mod tests {
             stairs: BTreeSet::new(),
             stalls: BTreeSet::new(),
             watered: BTreeSet::from([0]),
+            wells: Vec::new(),
             marked: BTreeSet::new(),
             bays: BTreeSet::new(),
             space: colony_core::space::Space::default(),
@@ -4660,6 +4681,20 @@ pub(super) mod tests {
         // The free tile nearest the table that cuts no way off: here, with
         // nothing solid at it, the table's own.
         assert_eq!(plan.next(), Step::Marks(vec![(WELL_MARK, 0, (1, 1, 0))]));
+        // D-466: a well counted at (1, 1), and wells kept two tiles
+        // apart: the next goes at the hall's far end, not beside it; a
+        // well on another level is no matter; and the weighing architect
+        // places its well so too.
+        plan.wells = vec![(1, 1, 0), (3, 1, 1)];
+        plan.economy.well_apart = 2;
+        let far = Step::Marks(vec![(WELL_MARK, 0, (3, 1, 0))]);
+        assert_eq!(plan.next(), far);
+        assert!(plan.well_apart((3, 1, 0)) && !plan.well_apart((1, 1, 0)));
+        let offers = plan.options();
+        let beside = Step::Marks(vec![(WELL_MARK, 0, (1, 1, 0))]);
+        assert!(offers.iter().any(|offer| offer.step == far));
+        assert!(!offers.iter().any(|offer| offer.step == beside));
+        plan.wells.clear();
         // Short of the blocks: ore first, as ever.
         plan.blocks = plan.well_blocks - 1;
         assert_eq!(plan.next(), digs(&[(3, 2), (3, 3)]));

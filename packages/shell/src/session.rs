@@ -98,6 +98,10 @@ pub struct Session {
     pieces: bool,
     under_way: bool,
     shown: Duration,
+    /// The real time from the tick before the last done in pieces to the
+    /// last (D-466): what is drawn moves at that pace when ticks come
+    /// later than their interval.
+    between: Duration,
 }
 
 /// The engine's pace and load over a second of real time (D-427): ticks
@@ -179,6 +183,7 @@ impl Session {
             pieces: false,
             under_way: false,
             shown: Duration::ZERO,
+            between: Duration::ZERO,
         })
     }
 
@@ -262,12 +267,17 @@ impl Session {
         // due: what it moved is drawn moving from when it was done, not
         // from when it was due, or it would jump most of its way at once
         // (D-462).
-        let into = if self.pieces {
-            self.shown
-        } else {
-            self.backlog
+        // And over as long as the last tick took to come, if that was
+        // longer than a tick's interval (D-466): a colony too large for
+        // the page to keep its pace ran every sprite to the end of its
+        // step in the interval, then held them all still till the next
+        // tick came, and they walked in lockstep, stop and go.
+        let interval = self.interval();
+        let (into, over) = match self.pieces {
+            true => (self.shown, self.between.max(interval)),
+            false => (self.backlog, interval),
         };
-        (into.as_secs_f32() / self.interval().as_secs_f32()).clamp(0.0, 1.0)
+        (into.as_secs_f32() / over.as_secs_f32()).clamp(0.0, 1.0)
     }
 
     /// Real time between two ticks at the current speed.
@@ -310,6 +320,7 @@ impl Session {
         // One under way in pieces is finished as the first of them.
         self.engine.tick(count)?;
         (self.under_way, self.shown) = (false, Duration::ZERO);
+        self.between = Duration::ZERO;
         self.refresh()
     }
 
@@ -443,6 +454,9 @@ impl Session {
         if self.under_way {
             return Ok(false);
         }
+        // How long it took to come, since the one before: no more than
+        // four intervals, a stall being no pace.
+        self.between = self.shown.min(self.interval().saturating_mul(4));
         self.shown = Duration::ZERO;
         self.refresh().map(|()| true)
     }

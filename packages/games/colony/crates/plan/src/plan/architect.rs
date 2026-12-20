@@ -124,6 +124,8 @@ pub struct Economy {
     /// a dwarf who walks in its light, as a home does (D-427).
     pub torch_apart: u32,
     pub light_mood: u32,
+    /// How far apart the colony's wells are built, in tiles (D-466).
+    pub well_apart: i32,
 }
 
 #[cfg(test)]
@@ -1674,7 +1676,7 @@ impl Survey {
         }
         let worth = self.mood_worth(self.economy.clean_mood, self.dwarves);
         self.nearest(self.table)
-            .find(|&at| self.free(at) && self.keeps_joined(at))
+            .find(|&at| self.free(at) && self.keeps_joined(at) && self.well_apart(at))
             .map(|at| Self::offer(vec![(WELL_MARK, 0, at)], worth, false))
             .into_iter()
             .collect()

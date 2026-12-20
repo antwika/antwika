@@ -283,6 +283,11 @@
             // for each workshop it mirrors across an avenue, in ticks of
             // work.
             "frame": 4, "home_far": 300, "balance": 1000,
+            // A well is built `well_apart` tiles or more from every other
+            // well on its level (D-466): two squares of the frame, so
+            // that they water different parts of the colony and none
+            // stands beside another.
+            "well_apart": 8,
             // How far a workshop keeps from one of another zone and a loud
             // one from a bed, between their middles, and what the nearest
             // of each costs its bay, less the farther, in ticks of work
