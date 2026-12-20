@@ -92,6 +92,12 @@ pub struct Session {
     /// what is counted toward the next (D-427).
     pace: Vec<Pace>,
     counted: (u32, Option<u64>, Duration),
+    /// Whether ticks are worked out a piece at a time between frames
+    /// (D-462), whether one is under way, and the real time since the
+    /// last was done, which what is drawn is blended by then.
+    pieces: bool,
+    under_way: bool,
+    shown: Duration,
 }
 
 /// The engine's pace and load over a second of real time (D-427): ticks
@@ -170,6 +176,9 @@ impl Session {
             hold: Duration::ZERO,
             pace: Vec::new(),
             counted: (0, None, Duration::ZERO),
+            pieces: false,
+            under_way: false,
+            shown: Duration::ZERO,
         })
     }
 
@@ -249,7 +258,16 @@ impl Session {
         if self.paused {
             return 1.0;
         }
-        (self.backlog.as_secs_f32() / self.interval().as_secs_f32()).clamp(0.0, 1.0)
+        // Worked out in pieces, a tick is done some frames after it was
+        // due: what it moved is drawn moving from when it was done, not
+        // from when it was due, or it would jump most of its way at once
+        // (D-462).
+        let into = if self.pieces {
+            self.shown
+        } else {
+            self.backlog
+        };
+        (into.as_secs_f32() / self.interval().as_secs_f32()).clamp(0.0, 1.0)
     }
 
     /// Real time between two ticks at the current speed.
@@ -289,7 +307,9 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn run(&mut self, count: u64) -> Result<(), String> {
+        // One under way in pieces is finished as the first of them.
         self.engine.tick(count)?;
+        (self.under_way, self.shown) = (false, Duration::ZERO);
         self.refresh()
     }
 
@@ -351,13 +371,89 @@ impl Session {
     ///
     /// A tick that fails.
     pub fn advance(&mut self, elapsed: Duration) -> Result<u32, String> {
-        let due = self.advance_ticks(elapsed);
+        let due = self.advance_ticks(elapsed, None);
         self.pace_frame(elapsed);
         due
     }
 
-    /// [`Self::advance`], but for the pace.
-    fn advance_ticks(&mut self, elapsed: Duration) -> Result<u32, String> {
+    /// [`Self::advance`] for a host that draws on the thread it ticks
+    /// on, a page in a browser (D-462): a tick due is worked out a piece
+    /// at a time, a system's run each, for as long as `spare` says the
+    /// frame has time to spare, and the rest of it in the frames after,
+    /// so that no frame waits for a whole tick; a piece at least each
+    /// frame, whatever `spare` says. What is drawn moves from when each
+    /// tick is done. One still under way when the next is due, the next
+    /// waits, and the game runs the slower for it, not in jerks. More
+    /// than one due at once and none under way, as at a faster speed or
+    /// after a stall, they are run whole, one after another while `spare`
+    /// says there is time, one at least, and the rest forgotten.
+    /// Returns how many were done.
+    ///
+    /// # Errors
+    ///
+    /// A tick that fails.
+    pub fn advance_within(
+        &mut self,
+        elapsed: Duration,
+        spare: &mut dyn FnMut() -> bool,
+    ) -> Result<u32, String> {
+        self.pieces = true;
+        let due = self.advance_ticks(elapsed, Some(spare));
+        self.pace_frame(elapsed);
+        due
+    }
+
+    /// The time from one tick to the next at the speed it runs at: what
+    /// a host shares a tick's work over (D-462).
+    #[must_use]
+    pub fn tick_interval(&self) -> Duration {
+        self.interval()
+    }
+
+    /// Of `due` ticks, run whole one after another, as many as `spare`
+    /// says the frame has time for, one at least if any is due; the time
+    /// of the rest is forgotten. How many were run.
+    fn whole_while(&mut self, due: u32, spare: &mut dyn FnMut() -> bool) -> Result<u32, String> {
+        let mut done = 0;
+        while done < due {
+            self.run(1)?;
+            done = done.saturating_add(1);
+            if !spare() {
+                self.backlog = Duration::ZERO;
+                break;
+            }
+        }
+        Ok(done)
+    }
+
+    /// Whether a tick is under way, worked out in pieces and not yet
+    /// done (D-462).
+    #[must_use]
+    pub fn tick_under_way(&self) -> bool {
+        self.under_way
+    }
+
+    /// The tick under way worked out a piece at a time, one at least and
+    /// more while `spare` says there is time: whether it was done.
+    fn piece_by_piece(&mut self, spare: &mut dyn FnMut() -> bool) -> Result<bool, String> {
+        self.under_way = !self.engine.slice()?;
+        while self.under_way && spare() {
+            self.under_way = !self.engine.slice()?;
+        }
+        if self.under_way {
+            return Ok(false);
+        }
+        self.shown = Duration::ZERO;
+        self.refresh().map(|()| true)
+    }
+
+    /// [`Self::advance`], but for the pace; a tick in pieces while
+    /// `spare`, if given, says the frame has time for more.
+    fn advance_ticks(
+        &mut self,
+        elapsed: Duration,
+        spare: Option<&mut dyn FnMut() -> bool>,
+    ) -> Result<u32, String> {
         // What watches had said fades with real time, held or paused;
         // what lasts, not while its entity matches the watch still.
         for said in &mut self.said {
@@ -380,6 +476,7 @@ impl Session {
         }
         let interval = self.interval();
         self.backlog += elapsed;
+        self.shown = self.shown.saturating_add(elapsed);
         let mut due = 0;
         while self.backlog >= interval && due < MAX_TICKS_PER_FRAME {
             self.backlog -= interval;
@@ -392,10 +489,28 @@ impl Session {
             let left = halt.saturating_sub(self.world.tick());
             due = due.min(u32::try_from(left).unwrap_or(u32::MAX));
         }
+        // In pieces: the one under way, whatever else is due by now, or
+        // the one due; several due and none under way are run whole, and
+        // so is every tick at a speed where one comes each frame or two:
+        // there is no frame to spread it over, and in pieces the game
+        // would run the slower for being asked to run faster.
+        let slow = interval >= elapsed.saturating_mul(2);
+        let pieces = self.watcher.is_empty() && slow && (self.under_way || due == 1);
         if self.watcher.is_empty() {
-            if due > 0 {
-                self.run(u64::from(due))?;
-            }
+            // One under way, run whole, is the first.
+            let whole = due.saturating_add(u32::from(self.under_way));
+            due = match spare {
+                Some(spare) if pieces => u32::from(self.piece_by_piece(spare)?),
+                // As many of them as the frame has time for, one at
+                // least, and the rest forgotten (D-462): a page asked for
+                // more ticks than it can work out ran 256 in a frame, and
+                // its frames took seconds.
+                Some(spare) => self.whole_while(whole, spare)?,
+                None => {
+                    self.run(u64::from(whole))?;
+                    whole
+                }
+            };
         } else {
             // Watched, a tick at a time, each looked at, and no more ticks
             // once one holds the world still.
@@ -495,6 +610,7 @@ impl Session {
                     .map_err(|error| format!("{SNAPSHOT}: {error}"))?;
                 self.saved = Some(snapshot);
                 self.log.clear();
+                self.under_way = false;
                 self.refresh()?;
                 Ok(format!("loaded tick {}", self.world.tick()))
             }
@@ -531,6 +647,7 @@ impl Session {
                     compute,
                 )?;
                 self.engine = engine;
+                self.under_way = false;
                 self.runtime = runtime;
                 Ok(format!("reloaded the engine at tick {}", self.world.tick()))
             }

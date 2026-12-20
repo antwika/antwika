@@ -128,7 +128,13 @@
         (name: "eat a mushroom", task: "eat", places: "mushrooms",
             when: "eats && ripe && free", score: "hunger + hunger_reserve + liking * hunger / liked_food_share - max(0, wild - hunger / wild_fades) - away - climb"),
         // Nor, rested, does it lie on in bed (D-426).
-        (name: "sleep", task: "sleep", places: "beds", when: "free && rested < rested_most", score: "weariness + weary_reserve - away - climb"),
+        // A bed under the open sky the less, by `sky_shy`, while there is
+        // one below to sleep in (D-463): a dwarf would rather sleep in the
+        // rock, and walks or climbs some way to. With none below it
+        // sleeps as soon above: weighing every bed there less had the
+        // founders put off their sleep, and wore them out.
+        (name: "sleep", task: "sleep", places: "beds", when: "free && rested < rested_most",
+            score: "weariness + weary_reserve - open * bed_below * sky_shy - away - climb"),
         // Or, tired, below half its rest, on the floor where it is, when
         // the walk and the climb to a bed outweigh what a bed is worth to
         // it (D-230); the climb back weighs on it alike, so that of the

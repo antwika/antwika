@@ -260,6 +260,24 @@ impl EngineInstance {
         self.call(|api, error| unsafe { (api.tick)(self.instance, count, error) })
     }
 
+    /// Works out a piece of the next tick (D-462): whether that was its
+    /// last, and the tick is done.
+    ///
+    /// # Errors
+    ///
+    /// Not wired, or a tick that fails.
+    pub fn slice(&mut self) -> Result<bool, String> {
+        let mut error = Vec::new();
+        let sink = ByteSink::into(&mut error);
+        // SAFETY: the instance is live; `error` outlives the call.
+        let state = unsafe { (self.runtime.engine_api().slice)(self.instance, sink) };
+        if state > 1 {
+            Err(text(&error))
+        } else {
+            Ok(state == 1)
+        }
+    }
+
     /// The time each system and step took since the last call, each
     /// name with its time and its runs (D-427).
     pub fn timings(&mut self) -> Vec<(String, std::time::Duration, u64)> {

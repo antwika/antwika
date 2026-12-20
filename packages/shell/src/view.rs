@@ -115,15 +115,19 @@ fn darkened(
 /// (D-427), and under them what it makes, if it is at work the
 /// inspection's making names (D-442); on a screen with no room left of
 /// the sheet, a phone's with it along the bottom, over it at its right
-/// (D-441). As large as the panels on a screen of `screen` pixels.
+/// (D-441). As large as the panels on a screen of `screen` pixels. A
+/// thing in it under the pointer is told of, its name and what its sheet
+/// says of it, in a box by the pointer (D-461); and the screen it covers
+/// is the ui's to know, so that no tile under it is glanced at too.
 fn carried(
     overlay: &mut Overlay,
-    ui: &Ui,
+    ui: &mut Ui,
     inspect: Option<&Inspect>,
     world: &World,
     scene: &Scene,
     screen: (u32, u32),
 ) {
+    ui.cover(None);
     let Some(frame) = ui.sheet_laid().map(|laid| laid.frame) else {
         return;
     };
@@ -156,9 +160,16 @@ fn carried(
     }
     let at = inventory_at(frame, size, panels);
     let below = (at.0, at.1 + carrying.1 + between);
-    places.map(|places| {
-        crate::ui::inventory(overlay, &places, at, panels, |thing| {
-            scene.icon(world, thing.slot)
+    ui.cover(Some(antwika_gui::Rect {
+        x: at.0 - size.0,
+        y: at.1,
+        w: size.0,
+        h: size.1,
+    }));
+    places.as_ref().map(|places| {
+        crate::ui::inventory(overlay, places, at, panels, |thing| {
+            let tile = scene.icon(world, thing.slot)?;
+            Some((tile, scene.picture(tile)))
         })
     });
     making.map(|(making, setting)| {
@@ -166,6 +177,13 @@ fn carried(
             scene.icon_of(world, &setting.kind.0, kind)
         })
     });
+    // What the pointer is over, last, over the boxes.
+    let size = (screen.0 as f32, screen.1 as f32);
+    let told = ui.hover().zip(places.as_ref()).zip(inspect);
+    if let Some(((pointer, places), inspect)) = told {
+        let tell = |thing| crate::sheet::details(world, inspect, thing);
+        crate::ui::inventory_told(overlay, places, (at, panels), pointer, size, tell);
+    }
 }
 
 /// Where an inventory of `size` goes beside a sheet laid in `frame`, its
@@ -236,7 +254,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         options.level,
         &session,
     );
-    carried(&mut overlay, &ui, inspect, world, &scene, options.size);
+    carried(&mut overlay, &mut ui, inspect, world, &scene, options.size);
     let overlay = darkened(
         overlay,
         world,
@@ -597,7 +615,7 @@ impl View {
         );
         carried(
             &mut overlay,
-            &self.ui,
+            &mut self.ui,
             self.inspect.as_ref(),
             world,
             &self.scene,

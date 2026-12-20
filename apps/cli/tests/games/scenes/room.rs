@@ -82,6 +82,31 @@ fn a_mason_sets_a_torch_where_the_plan_marks_one() {
 }
 
 #[test]
+fn a_mason_smooths_the_rock_the_plan_marks_for_the_work_alone() {
+    // D-465: a tile of the hall's north wall marked to smooth, and no
+    // block anywhere: the mason dresses it where it stands, and what it
+    // is seen as lies on the rock.
+    let mark = r#"(id: "smooth-mark", at: (22, 11), components: {"Mark": {"kind": Int(15), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("plan-pair").work_add(mark);
+    let smoothed = |world: &World| {
+        let kind = kind_number("smoothed-wall");
+        values(world, "Stack")
+            .into_iter()
+            .filter(|(_, stack)| stack[0] == kind)
+            .filter_map(|(thing, _)| value(world, "Tile", thing))
+            .map(|tile| (tile[0], tile[1]))
+            .collect::<Vec<_>>()
+    };
+    assert!(smoothed(&scene.play(0)).is_empty());
+    let (world, done) = scene.play_until(2500, |world| !smoothed(world).is_empty());
+    assert!(done, "smoothed");
+    assert_eq!(smoothed(&world), [(22, 11)]);
+    // Once only: the mark rubbed out, it is not smoothed again.
+    let later = scene.play(world.tick() + 1500);
+    assert_eq!(smoothed(&later), [(22, 11)]);
+}
+
+#[test]
 fn a_mason_builds_another_coffer_where_the_plan_marks_one_and_it_gets_a_paymaster() {
     // D-459: of two blocks, a coffer of the colony's, a branch, with a
     // slot and a lock; the colony cuts a key for it into the pack of the

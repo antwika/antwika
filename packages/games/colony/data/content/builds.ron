@@ -21,5 +21,8 @@
         // their pay on a level with none: a stone coffer, as the first,
         // and named as the kind it stands as.
         (name: "stone-coffer", mark: "coffer", blocks: 2),
+        // The rock of a room's wall smoothed (D-465): a mason's work and
+        // no block; named as the kind it stands as.
+        (name: "smoothed-wall", mark: "smooth", blocks: 0),
     ],
 )

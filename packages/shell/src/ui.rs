@@ -80,6 +80,8 @@ pub struct Ui {
     pub jump: bool,
     open: Option<Open>,
     hover: Option<(f32, f32)>,
+    /// What the inventory beside the sheet covers, as last drawn (D-461).
+    covered: Option<antwika_gui::Rect>,
     sheet: Pane,
     board: Pane,
     /// The sheet's tab shown, kept from one sheet to the next that has it
@@ -117,6 +119,19 @@ impl Ui {
     #[must_use]
     pub fn picked(&self) -> Option<Entity> {
         self.picked
+    }
+
+    /// Where the pointer is, if it is over the screen.
+    #[must_use]
+    pub fn hover(&self) -> Option<(f32, f32)> {
+        self.hover
+    }
+
+    /// Says what of the screen the inventory drawn beside the sheet
+    /// covers, if one is (D-461): the pointer over it glances at no tile
+    /// under it.
+    pub fn cover(&mut self, covered: Option<antwika_gui::Rect>) {
+        self.covered = covered;
     }
 
     /// The sheet's panel as last laid out, if one is open.
@@ -293,7 +308,7 @@ impl Ui {
                 pane.laid
                     .as_ref()
                     .is_some_and(|laid| laid.frame.contains(at))
-            })
+            }) || self.covered.is_some_and(|covered| covered.contains(at))
         };
         let hovered = self
             .hover
@@ -670,18 +685,93 @@ pub fn inventory_size(places: &[crate::Carrier], panels: f32) -> (f32, f32) {
     (width, height)
 }
 
+/// A box of an inventory: its corner, and what is in it with how many.
+type InventoryBox = ((f32, f32), Option<(Entity, u32)>);
+
+/// Each box of an inventory of `places` drawn from `at`, its top right,
+/// beside panels drawn at `panels`: its corner, and what is in it with
+/// how many; what is worn first, before the boxes of its places.
+fn inventory_boxes(places: &[crate::Carrier], at: (f32, f32), panels: f32) -> Vec<InventoryBox> {
+    let k = inventory_scale(panels);
+    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
+    let left = at.0 - inventory_size(places, panels).0 + gap * 2.0;
+    let mut y = at.1 + gap * 2.0;
+    let mut boxes = Vec::new();
+    for place in places {
+        y += label;
+        // A hand's one thing; or what is worn, then its places.
+        let first = if place.room == 0 {
+            place.inside.first().copied()
+        } else {
+            place.item.map(|item| (item, 1))
+        };
+        boxes.push(((left, y), first));
+        for at in 0..usize::try_from(place.room).unwrap_or(0) {
+            let (column, row) = (at % BOXES_A_ROW, at / BOXES_A_ROW);
+            let corner = (
+                left + (cell + gap) * (column as f32 + 1.0),
+                y + (cell + gap) * row as f32,
+            );
+            boxes.push((corner, place.inside.get(at).copied()));
+        }
+        y += inventory_rows(place) as f32 * (cell + gap) + gap;
+    }
+    boxes
+}
+
+/// The thing in the box of an inventory of `places`, drawn from `at`
+/// beside panels at `panels`, that the pixel `pointer` is over (D-461):
+/// what a pointer held over it is told of.
+#[must_use]
+pub fn inventory_hit(
+    places: &[crate::Carrier],
+    at: (f32, f32),
+    panels: f32,
+    pointer: (f32, f32),
+) -> Option<Entity> {
+    let cell = BOX * inventory_scale(panels);
+    let over = |corner: (f32, f32)| {
+        (corner.0..corner.0 + cell).contains(&pointer.0)
+            && (corner.1..corner.1 + cell).contains(&pointer.1)
+    };
+    inventory_boxes(places, at, panels)
+        .into_iter()
+        .find(|&(corner, _)| over(corner))
+        .and_then(|(_, thing)| Some(thing?.0))
+}
+
+/// What the thing of an inventory under `pointer` is, as `tell` says of
+/// it, in a small box beside the pointer on a screen of `screen` pixels,
+/// its first line a heading (D-461); nothing with no thing under it. The
+/// inventory is of `places`, drawn from `at` beside panels at `panels`.
+pub fn inventory_told(
+    overlay: &mut Overlay,
+    places: &[crate::Carrier],
+    (at, panels): ((f32, f32), f32),
+    pointer: (f32, f32),
+    screen: (f32, f32),
+    tell: impl Fn(Entity) -> Vec<String>,
+) {
+    let lines = inventory_hit(places, at, panels, pointer).map_or_else(Vec::new, tell);
+    paint(overlay, &tip(&lines, pointer, screen));
+}
+
 /// The places `places` carries things in, drawn from `at`, its top
 /// right (D-427), as large as panels drawn at `panels`, the gui's scale
 /// (D-441): a row each, its label over a box for each thing it may hold,
-/// each thing drawn in its box as it looks, `icon` says, with how many
-/// it is if more than one; what is worn drawn first, before its boxes.
+/// each thing drawn in its box as it looks, `icon` says, its tile and
+/// where in the tile its picture is, with how many it is if more than
+/// one; what is worn drawn first, before its boxes. A thing whose
+/// picture is smaller than its tile is drawn larger, as large as fits its
+/// box, twice at most, by halves (D-461): most things are a quarter of
+/// a tile, and were hard to tell apart so small.
 /// Returns how wide and high it was drawn.
 pub fn inventory(
     overlay: &mut Overlay,
     places: &[crate::Carrier],
     at: (f32, f32),
     panels: f32,
-    icon: impl Fn(Entity) -> Option<u16>,
+    icon: impl Fn(Entity) -> Option<(u16, (f32, f32, f32, f32))>,
 ) -> (f32, f32) {
     let k = inventory_scale(panels);
     let (scale, label, gap, cell) = (2.0 * k, 18.0 * k, 4.0 * k, BOX * k);
@@ -689,31 +779,6 @@ pub fn inventory(
     let left = at.0 - width;
     overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
     let mut y = at.1 + gap * 2.0;
-    let draw = |overlay: &mut Overlay, corner: (f32, f32), thing: Option<(Entity, u32)>| {
-        overlay.fill(corner, (cell, cell), [60, 54, 70, 255]);
-        overlay.fill(
-            (corner.0 + 2.0 * k, corner.1 + 2.0 * k),
-            (cell - 4.0 * k, cell - 4.0 * k),
-            [36, 32, 44, 255],
-        );
-        if let Some((thing, count)) = thing {
-            if let Some(tile) = icon(thing) {
-                overlay.icon(
-                    (corner.0 + 2.0 * k, corner.1 + 2.0 * k),
-                    (cell - 4.0 * k, cell - 4.0 * k),
-                    tile,
-                );
-            }
-            if count > 1 {
-                overlay.text(
-                    (corner.0 + 3.0 * k, corner.1 + cell - 8.0 * scale),
-                    scale,
-                    [250, 245, 220, 255],
-                    &count.to_string(),
-                );
-            }
-        }
-    };
     for place in places {
         overlay.text(
             (left + gap * 2.0, y),
@@ -721,31 +786,37 @@ pub fn inventory(
             [230, 225, 210, 255],
             &place.label,
         );
-        y += label;
-        if place.room == 0 {
-            // A hand: the one thing it holds.
-            draw(
-                overlay,
-                (left + gap * 2.0, y),
-                place.inside.first().copied(),
+        y += label + inventory_rows(place) as f32 * (cell + gap) + gap;
+    }
+    for (corner, thing) in inventory_boxes(places, at, panels) {
+        overlay.fill(corner, (cell, cell), [60, 54, 70, 255]);
+        let side = cell - 4.0 * k;
+        overlay.fill(
+            (corner.0 + 2.0 * k, corner.1 + 2.0 * k),
+            (side, side),
+            [36, 32, 44, 255],
+        );
+        let Some((thing, count)) = thing else {
+            continue;
+        };
+        if let Some((tile, (x, y, wide, high))) = icon(thing) {
+            let grow = (2.0 / wide.max(high).max(0.01)).floor().clamp(2.0, 4.0) / 2.0;
+            let drawn = side * grow;
+            let middle = (corner.0 + cell / 2.0, corner.1 + cell / 2.0);
+            let from = (
+                middle.0 - (x + wide / 2.0) * drawn,
+                middle.1 - (y + high / 2.0) * drawn,
             );
-        } else {
-            // What is worn, then its places.
-            draw(
-                overlay,
-                (left + gap * 2.0, y),
-                place.item.map(|item| (item, 1)),
-            );
-            for at in 0..usize::try_from(place.room).unwrap_or(0) {
-                let (column, row) = (at % BOXES_A_ROW, at / BOXES_A_ROW);
-                let corner = (
-                    left + gap * 2.0 + (cell + gap) * (column as f32 + 1.0),
-                    y + (cell + gap) * row as f32,
-                );
-                draw(overlay, corner, place.inside.get(at).copied());
-            }
+            overlay.icon(from, (drawn, drawn), tile);
         }
-        y += inventory_rows(place) as f32 * (cell + gap) + gap;
+        if count > 1 {
+            overlay.text(
+                (corner.0 + 3.0 * k, corner.1 + cell - 8.0 * scale),
+                scale,
+                [250, 245, 220, 255],
+                &count.to_string(),
+            );
+        }
     }
     (width, height)
 }
@@ -999,8 +1070,9 @@ mod tests {
             },
         ];
         let mut overlay = Overlay::default();
+        let whole = (0.0, 0.0, 1.0, 1.0);
         let (width, height) = inventory(&mut overlay, &places, (500.0, 10.0), 2.0, |thing| {
-            (thing == coins).then_some(5)
+            (thing == coins).then_some((5, whole))
         });
         let quads = overlay.quads();
         assert_eq!(quads.iter().filter(|quad| quad.tile == Some(5)).count(), 1);
@@ -1017,6 +1089,47 @@ mod tests {
             width > BOX * BOXES_A_ROW as f32 && height > BOX * 3.0,
             "{width} {height}"
         );
+        // D-461: its picture the whole tile, it is drawn in its box as it
+        // is, thirty-two pixels; a quarter of the tile, in its middle,
+        // twice as large about the same middle, the picture filling the box.
+        let drawn = |picture: (f32, f32, f32, f32)| {
+            let mut overlay = Overlay::default();
+            inventory(&mut overlay, &places, (500.0, 10.0), 2.0, |thing| {
+                (thing == coins).then_some((5, picture))
+            });
+            let quad = overlay.quads().iter().find(|quad| quad.tile == Some(5));
+            quad.map(|quad| (quad.at, quad.size)).unwrap()
+        };
+        let (at, size) = drawn(whole);
+        assert_eq!(size, (32.0, 32.0));
+        let (small_at, small_size) = drawn((0.25, 0.25, 0.5, 0.5));
+        assert_eq!(small_size, (64.0, 64.0));
+        assert_eq!(small_at, (at.0 - 16.0, at.1 - 16.0));
+        // A picture a little smaller than its tile, by halves: once and
+        // a half.
+        assert_eq!(drawn((0.0, 0.0, 0.6, 0.6)).1, (48.0, 48.0));
+        // The pointer over the hand's box is over the coins; over the
+        // pack's own box, the pack; over its first place, the flute; over
+        // an empty place, or beside them all, nothing.
+        let hit =
+            |dx: f32, dy: f32| inventory_hit(&places, (500.0, 10.0), 2.0, (at.0 + dx, at.1 + dy));
+        assert_eq!(hit(10.0, 10.0), Some(coins));
+        let down = 18.0 + BOX + 4.0 + 4.0;
+        assert_eq!(hit(10.0, down + 10.0), Some(pack));
+        assert_eq!(hit(BOX + 4.0 + 10.0, down + 10.0), Some(flute));
+        assert_eq!(hit(2.0 * (BOX + 4.0) + 10.0, down + 10.0), None);
+        assert_eq!(hit(-40.0, 10.0), None);
+        // What it is, in a box by the pointer; over nothing, no box.
+        let told = |dx: f32| {
+            let mut overlay = Overlay::default();
+            let (pointer, screen) = ((at.0 + dx, at.1 + 10.0), (640.0, 480.0));
+            let tell = |thing: Entity| vec![format!("thing {}", thing.slot)];
+            let drawn = ((500.0, 10.0), 2.0);
+            inventory_told(&mut overlay, &places, drawn, pointer, screen, tell);
+            overlay.quads().to_vec()
+        };
+        assert!(told(10.0).iter().any(|quad| quad.glyph == Some(b'1')));
+        assert!(told(-40.0).is_empty());
     }
 
     #[test]

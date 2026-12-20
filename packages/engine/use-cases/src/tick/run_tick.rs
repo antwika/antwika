@@ -12,7 +12,10 @@ use antwika_ports::compute::Compute;
 use antwika_ports::system::{ColumnWrite, KernelInput, KernelOutput};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::sync::Mutex;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
+use std::task::{self, Poll};
 use std::time::Duration;
 
 /// A moment to time from: the machine's clock, which the web does not
@@ -169,6 +172,121 @@ fn timed_tick(
     timings: Option<&Mutex<Timings>>,
     record: Option<&mut Vec<Command>>,
 ) -> Result<ApplyReport, TickError> {
+    let worked = at_once(computed(world, schedule, compute, timings, false))?;
+    applied(world, schedule, worked, timings, record)
+}
+
+/// What the systems of a tick worked out from the world as it was, not
+/// yet put into it (D-462): each system's copy of the columns it writes,
+/// and the commands they gave.
+pub struct Computed {
+    columns: Vec<Vec<(u32, SparseSet)>>,
+    commands: Vec<Command>,
+}
+
+/// A pause in a tick worked out a piece at a time (D-462): not ready
+/// the first time it is asked, ready the next.
+#[derive(Default)]
+struct Breath(bool);
+
+impl Future for Breath {
+    type Output = ();
+
+    fn poll(mut self: Pin<&mut Self>, _: &mut task::Context<'_>) -> Poll<()> {
+        let rested = std::mem::replace(&mut self.0, true);
+        if rested {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+}
+
+/// `work` done at once: asked until it is ready. A tick not worked out
+/// in pieces never pauses, and is ready the first time.
+fn at_once<T>(work: impl Future<Output = T>) -> T {
+    let mut work = std::pin::pin!(work);
+    let mut asked = task::Context::from_waker(task::Waker::noop());
+    loop {
+        if let Poll::Ready(done) = work.as_mut().poll(&mut asked) {
+            return done;
+        }
+    }
+}
+
+/// A tick being worked out a piece at a time (D-462): one system's run
+/// each time it is stepped, from the world as it was when it began,
+/// which nothing changes meanwhile. A host with one thread to draw and
+/// to tick on, a page in a browser, steps it between its frames, a few
+/// milliseconds each, where a whole tick at once held a frame up for
+/// tens. The result is the same as the tick worked out at once.
+pub struct Slices(Pin<Box<dyn Future<Output = Result<Computed, TickError>>>>);
+
+impl Slices {
+    /// Begins the tick after `world`'s, by `schedule`.
+    #[must_use]
+    pub fn begin(
+        world: Arc<World>,
+        schedule: Arc<Schedule>,
+        compute: Option<Arc<dyn Compute>>,
+        timings: Option<Arc<Mutex<Timings>>>,
+    ) -> Self {
+        Self(Box::pin(async move {
+            computed(
+                &world,
+                &schedule,
+                compute.as_deref(),
+                timings.as_deref(),
+                true,
+            )
+            .await
+        }))
+    }
+
+    /// Works out its next piece. Once all are, what they came to, to be
+    /// put into the world with [`tick_applied`]; it is stepped no more.
+    ///
+    /// # Errors
+    ///
+    /// As [`tick`], but for a conserved field: the world is not changed.
+    pub fn step(&mut self) -> Option<Result<Computed, TickError>> {
+        let mut asked = task::Context::from_waker(task::Waker::noop());
+        match self.0.as_mut().poll(&mut asked) {
+            Poll::Ready(worked) => Some(worked),
+            Poll::Pending => None,
+        }
+    }
+}
+
+/// Puts into `world` what [`Slices`] worked out from it, `worked`, by
+/// the same `schedule`: the tick is done. The time its steps take is
+/// added to `timings`, and the commands it applied put in `commands`,
+/// as [`tick_recorded`] does.
+///
+/// # Errors
+///
+/// A conserved field whose total the tick would change (D-79); the
+/// world is unchanged.
+pub fn tick_applied(
+    world: &mut World,
+    schedule: &Schedule,
+    worked: Computed,
+    timings: Option<&Mutex<Timings>>,
+    commands: &mut Vec<Command>,
+) -> Result<ApplyReport, TickError> {
+    applied(world, schedule, worked, timings, Some(commands))
+}
+
+/// The first half of a tick: every system due run on `world` as it is,
+/// each writing its own copy of its columns. In pieces, if `sliced`: it
+/// pauses after each system's run.
+async fn computed(
+    world: &World,
+    schedule: &Schedule,
+    compute: Option<&dyn Compute>,
+    timings: Option<&Mutex<Timings>>,
+    sliced: bool,
+) -> Result<Computed, TickError> {
     if schedule.schemas != world.schemas() {
         return Err(TickError::ScheduleMismatch);
     }
@@ -258,6 +376,7 @@ fn timed_tick(
             compute,
             timings,
             parallel: alive >= schedule.parallel_from && thread_budget(Threads::Auto) > 1,
+            later: sliced,
         };
         let pending: Vec<Pending<'_>> = schedule
             .systems
@@ -286,7 +405,19 @@ fn timed_tick(
         }
         jobs.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         let places: Vec<usize> = jobs.iter().map(|&(_, at, _)| at).collect();
-        let ran = cores::all(jobs.into_iter().map(|(_, _, job)| job).collect());
+        let jobs: Vec<Job<'_>> = jobs.into_iter().map(|(_, _, job)| job).collect();
+        // In pieces, one run and a pause (D-462); else all at once, on
+        // the machine's cores.
+        let ran = if sliced {
+            let mut ran = Vec::new();
+            for job in jobs {
+                ran.push(job());
+                Breath::default().await;
+            }
+            ran
+        } else {
+            cores::all(jobs)
+        };
         for (at, result) in places.into_iter().zip(ran) {
             results[at] = Some(result);
         }
@@ -297,6 +428,19 @@ fn timed_tick(
     for result in results {
         commands.extend(result?);
     }
+    Ok(Computed { columns, commands })
+}
+
+/// The second half of a tick: what its systems worked out, `worked`, put
+/// into `world`, their commands applied, and the tick counted.
+fn applied(
+    world: &mut World,
+    schedule: &Schedule,
+    worked: Computed,
+    timings: Option<&Mutex<Timings>>,
+    record: Option<&mut Vec<Command>>,
+) -> Result<ApplyReport, TickError> {
+    let Computed { columns, commands } = worked;
     // Kept for whoever follows the world by what changed (D-455).
     record
         .into_iter()
@@ -425,6 +569,9 @@ struct Context<'w> {
     compute: Option<&'w dyn Compute>,
     timings: Option<&'w Mutex<Timings>>,
     parallel: bool,
+    /// Whether every run is left for later, none done as it is started:
+    /// a tick worked out in pieces (D-462).
+    later: bool,
 }
 
 enum Pending<'env> {
@@ -541,7 +688,7 @@ impl<'w> Context<'w> {
                             error,
                         })
                 };
-                if single && !self.parallel {
+                if single && !self.parallel && !self.later {
                     Pending::Done(job())
                 } else {
                     Pending::Running(Box::new(job), key)
@@ -666,6 +813,16 @@ fn index(value: u32) -> usize {
 #[cfg(test)]
 mod copying {
     use super::*;
+
+    #[test]
+    fn work_done_at_once_is_asked_until_it_is_ready() {
+        // D-462: work that pauses once is asked again, and comes out.
+        let paused = async {
+            Breath::default().await;
+            7
+        };
+        assert_eq!(at_once(paused), 7);
+    }
 
     #[test]
     fn written_columns_are_copied_on_as_many_threads_as_their_words_pay_for() {

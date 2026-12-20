@@ -150,7 +150,7 @@
             "tin-scrap", "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
-            "bandage", "splint",
+            "bandage", "splint", "smoothed-wall",
         ], through: Some((field: "about", component: "Stack")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "number", values: [
             "coin", "purse", "mining-pick", "mushroom", "meal", "key",
@@ -272,7 +272,7 @@
             "tin-scrap", "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
-            "bandage", "splint",
+            "bandage", "splint", "smoothed-wall",
         ], through: Some((field: "about", component: "Kind")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "task", values: [
             "bubble-help", "bubble-waterskin", "bubble-meal",
@@ -442,12 +442,17 @@
             "tin-scrap", "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "empty",
-            "bandage", "splint",
+            "bandage", "splint", "empty",
         ], without: ["Wall", "Door"]),
         // A built wall by the walls round it, so that a run of them reads
         // as one, with faces only at its ends and sides (D-346), running
         // into a door beside it as into a wall (D-350).
         (component: "Wall", field: "", on: "wall", autotile: true, joins: ["Door"]),
+        // The rock of a room's wall smoothed by a mason (D-465), a thing of
+        // kind 0 in the catalogue lying on its rock: drawn as a wall is, by
+        // the smoothed rock, walls and doors round it, in the rock's own
+        // colours.
+        (component: "Stack", field: "", on: "smooth", autotile: true, joins: ["Wall", "Door"], only: Some((field: "kind", values: [506]))),
         // A built door, by the walls it joins: across a run east and
         // west, upright in one north and south (D-350, D-351).
         (component: "Door", field: "", on: "door", autotile: true, joins: ["Wall"]),
@@ -470,9 +475,12 @@
         // A hospital bed, by its cross (D-428).
         (component: "Hospital", field: "", on: "hospital-bed"),
         (component: "Bed", field: "", on: "bed", without: ["Hospital"]),
-        // A pool by the pools round it, so that its banks show only at
-        // its edges (D-241).
-        (component: "Pool", field: "", on: "water", autotile: true),
+        // A well the colony built, a pool whose water is drawn clean
+        // (D-322): a ring of stone with a bucket over it, no pond (D-461).
+        (component: "Pool", field: "", on: "well", only: Some((field: "clean", values: [1]))),
+        // A pool of nature's by the pools round it, so that its banks show
+        // only at its edges (D-241).
+        (component: "Pool", field: "", on: "water", autotile: true, only: Some((field: "clean", values: [0]))),
         // A torch set below, lit (D-427).
         (component: "Torch", field: "", on: "torch"),
         // Blood lying on the floor from a bleeding wound (D-427), joined
@@ -804,7 +812,7 @@
                 "lead scrap", "pewter scrap", "electrum scrap",
                 "bright steel scrap", "offcuts", "cullet", "sherds", "rags",
                 "leather scraps", "stone door", "stone wall", "mop",
-                "stone floor", "bandage", "splint",
+                "stone floor", "bandage", "splint", "smoothed wall",
             ]),
         ],
         sections: [
@@ -995,6 +1003,7 @@
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop", "stone floor", "bandage", "splint",
+                    "smoothed wall",
                 ])]),
                 (label: "Loathes", component: "Nature", fields: [(field: "loathes", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1136,6 +1145,7 @@
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop", "stone floor", "bandage", "splint",
+                    "smoothed wall",
                 ])]),
                 (label: "Loves", component: "Nature", fields: [(field: "pastime", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1277,6 +1287,7 @@
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop", "stone floor", "bandage", "splint",
+                    "smoothed wall",
                 ])]),
                 // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "suturer", "bonesetter", "diagnostician"])]),

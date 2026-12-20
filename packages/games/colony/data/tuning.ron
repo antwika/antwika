@@ -8,6 +8,11 @@
     // size. A world says its own in its settings, over these: a scene's
     // cavern and a small crowd's are 40 by 30.
     "width": 120, "height": 90,
+    // Whether the top level is the surface, under the open sky, which a
+    // dwarf dislikes (D-463): not unless a world says so in its
+    // settings, as it says its size; the colony's does, a scene's cavern
+    // does not.
+    "sky": 0,
     // What a dwarf is doing already counts this much more (D-131); a tile
     // of walk weighs `distance` in a score.
     "inertia": 100, "distance": 4,
@@ -194,6 +199,10 @@
     // `pay_want` more with a dwarf, and paying those who came for theirs
     // as much more with the one who pays (D-458).
     "pay_want": 300,
+    // A bed on the surface weighs `sky_shy` less with a dwarf than one
+    // below, while there is one below for it (D-463): it would walk some
+    // way, and climb a level or two, to sleep under rock.
+    "sky_shy": 300,
     // Lampnuts are sown while the colony has fewer lampnut bushes, sown
     // or grown, than a `grove_share`th of its dwarves (D-454).
     "grove_share": 10,

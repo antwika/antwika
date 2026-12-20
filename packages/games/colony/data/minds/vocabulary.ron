@@ -109,6 +109,9 @@
         // Whether it has a wound that will not heal of itself, not yet
         // healed (D-428).
         "hurt_badly",
+        // Whether a bed below the surface is its to sleep in, when the
+        // top level lies under the open sky (D-463).
+        "bed_below",
     ],
     place_sensors: [
         "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
@@ -144,6 +147,8 @@
         // Whether pay is to be had at a coffer (D-458, D-459): coins in
         // it, and its paymaster, who carries its key, alive and awake.
         "pays",
+        // Whether the place is on the surface, under the open sky (D-463).
+        "open",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -203,6 +208,9 @@
         // How much more the architect wants to draft, as every miner's
         // work waits on the plan it drafts (D-446).
         "draft_eager",
+        // How much less a dwarf wants a bed, or the ground to sleep on,
+        // under the open sky than one below (D-463).
+        "sky_shy",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

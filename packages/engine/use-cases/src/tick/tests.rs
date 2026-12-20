@@ -461,3 +461,53 @@ fn a_system_that_names_its_own_chunk_is_split_so_and_comes_out_the_same() {
     let counts = |world: &World| world.set(3).unwrap().values().to_vec();
     assert_eq!(counts(&one), counts(&other));
 }
+
+#[test]
+fn a_tick_worked_out_in_pieces_comes_out_as_one_worked_out_at_once() {
+    // D-462: two systems, so two pieces: stepped once the tick is still
+    // under way, the world as it was; stepped again it is worked out,
+    // and applied it is the tick done at once, its commands and timings
+    // with it.
+    let world = world(
+        3,
+        vec![
+            config("copy", Placement::Cpu, Threads::Count(1)),
+            config("count", Placement::Cpu, Threads::Auto),
+            config("spawn", Placement::Cpu, Threads::Auto),
+        ],
+    );
+    let schedule = Arc::new(schedule(&world));
+    let whole = run_tick(&world, &schedule, None).unwrap();
+    let shared = Arc::new(world.clone());
+    let timings = Arc::new(std::sync::Mutex::new(Timings::default()));
+    let mut slices = Slices::begin(
+        shared.clone(),
+        schedule.clone(),
+        None,
+        Some(timings.clone()),
+    );
+    let mut steps = 1;
+    let worked = loop {
+        if let Some(worked) = slices.step() {
+            break worked.unwrap();
+        }
+        steps += 1;
+        assert_eq!(*shared, world, "nothing changed while it is under way");
+    };
+    assert_eq!(steps, 4, "a piece for each system, and the end");
+    drop(slices);
+    let mut next = Arc::try_unwrap(shared).unwrap();
+    let mut commands = Vec::new();
+    let report = tick_applied(&mut next, &schedule, worked, Some(&timings), &mut commands).unwrap();
+    assert_eq!((&next, report), (&whole.world, whole.report));
+    assert_eq!(commands.len() as u32, whole.report.applied);
+    let timings = timings.lock().unwrap();
+    assert!(timings.spent.contains_key("count") && timings.spent.contains_key("(commands)"));
+    // A schedule for other schemas fails at its first step.
+    let other = Arc::new(World::new(vec![schema("Other", &[FieldKind::U32])], 0).unwrap());
+    let mut wrong = Slices::begin(other, schedule, None, None);
+    assert_eq!(
+        wrong.step().map(|worked| worked.err()),
+        Some(Some(TickError::ScheduleMismatch))
+    );
+}

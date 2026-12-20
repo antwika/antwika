@@ -694,5 +694,9 @@
         // sewn up, a splint for a bone set.
         (name: "bandage", weight: 100, stacks: true, worth: 1, look: ("bolt", (235, 230, 215), (200, 60, 60))),
         (name: "splint", weight: 300, stacks: true, worth: 1, look: ("plank", (200, 165, 115), (235, 230, 215))),
+        // The rock of a room's wall dressed smooth by a mason, where it
+        // stands (D-465): finer to look at than rock as dug, as a wall
+        // built is, and no block goes into it.
+        (name: "smoothed-wall", weight: 40000, decor: 1, worth: 1, look: ("block", (150, 138, 128), (92, 86, 88)), label: "smoothed wall"),
     ],
 )

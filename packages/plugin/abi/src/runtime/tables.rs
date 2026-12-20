@@ -53,6 +53,13 @@ pub struct EngineApi {
     /// line each, its name, a tab, its nanoseconds, a tab and its runs,
     /// and starts counting again (D-427).
     pub timings: unsafe extern "C" fn(instance: *mut c_void, out: ByteSink),
+    /// Works out a piece of the next tick, one system's run, from the
+    /// state as it is, which stays so until the last piece (D-462):
+    /// returns `0` with more to work out, `1` once the tick is done and
+    /// the state is the next tick's, and `2` after writing a message to
+    /// `error`. A host that draws on the thread it ticks on calls it a
+    /// few times a frame, in place of `tick`.
+    pub slice: unsafe extern "C" fn(instance: *mut c_void, error: ByteSink) -> u32,
 }
 
 /// The composition: builds tick 0 and says what the instance needs.

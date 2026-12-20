@@ -1383,19 +1383,15 @@ impl Wiki {
             .iter()
             .map(|build| {
                 let name = build.name();
-                // Drawn as itself, a build named as the kind it stands
-                // as once built being that kind's picture, as a coffer
-                // (D-459), or else as its mark.
-                let tile = if self.atlas.cells.contains_key(name) {
-                    name.to_string()
-                } else {
-                    format!("mark-{}", text(&build.fields, "mark"))
-                };
+                // Drawn as itself: each has a picture of its name, a
+                // build named as the kind it stands as once built that
+                // kind's, as a coffer (D-459).
+                let tile = name;
                 let facts = self.facts(&build.fields, &["name"]);
                 format!(
                     r#"<div class="card wide" data-search="{0}">{1}<span>{0}</span>{facts}</div>"#,
                     esc(&human(name)),
-                    self.atlas.sprite(&tile, 2)
+                    self.atlas.sprite(tile, 2)
                 )
             })
             .collect();
@@ -1877,7 +1873,7 @@ mod tests {
         let site = generate(&sources).expect("the wiki is made");
         assert_eq!(site.atlas, "colony.png");
         let wiki = Wiki::new(&sources).unwrap();
-        assert_eq!(wiki.kinds.len(), 506);
+        assert_eq!(wiki.kinds.len(), 507);
         // Every kind and creature has its tile, and every workshop but
         // felling, which is the trees themselves.
         assert_eq!(wiki.kind_tiles.len(), wiki.kinds.len());

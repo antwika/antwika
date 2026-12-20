@@ -28,6 +28,11 @@ struct App {
     gpu: Rc<RefCell<Option<Gpu>>>,
     view: Option<View>,
     last: f64,
+    /// The milliseconds of each frame given to working out a tick, and
+    /// what the tick under way has cost so far (D-462).
+    share: f64,
+    cost: f64,
+    last_frame: f64,
     pointer: Pointer,
     touches: crate::touch::Touches,
     /// A scene test played back, told as it plays, if one is.
@@ -190,6 +195,15 @@ thread_local! {
     static PRESSES: RefCell<Vec<(String, bool)>> = const { RefCell::new(Vec::new()) };
     /// The buttons the page draws for a phone, as (key, label).
     static PAD: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// The tick the world shown is at, for the page to read.
+    static TICK: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// The tick the world shown is at: what a page, or one driving it to
+/// measure its frames, reads the game's progress by.
+#[wasm_bindgen]
+pub fn tick() -> f64 {
+    TICK.with(std::cell::Cell::get)
 }
 
 /// A button of the page's pad goes down, or up: as if `key` were pressed
@@ -210,6 +224,13 @@ pub fn pad() -> Vec<String> {
             .collect()
     })
 }
+
+/// The milliseconds of a frame the page gives to working out a tick
+/// (D-462): at least, at most, and how much more than the last tick's
+/// cost spread evenly over its frames.
+const SHARE_LEAST: f64 = 4.0;
+const SHARE_MOST: f64 = 40.0;
+const SHARE_MORE: f64 = 1.25;
 
 fn now() -> f64 {
     web_sys::window()
@@ -330,6 +351,9 @@ fn launch(
         gpu: Rc::new(RefCell::new(None)),
         view: None,
         last: now(),
+        share: SHARE_LEAST,
+        cost: 0.0,
+        last_frame: now(),
         pointer: Pointer::default(),
         touches: crate::touch::Touches::default(),
         showing,
@@ -504,9 +528,36 @@ impl App {
         let time = now();
         let elapsed = Duration::from_secs_f64(((time - self.last) / 1000.0).max(0.0));
         self.last = time;
-        if let Err(error) = self.controls.session.advance(elapsed) {
-            log(&error);
+        // A tick due is worked out a piece at a time, for as long as the
+        // frame has time to spare, and the rest in the frames after
+        // (D-462): a whole tick at once held every fourth frame up for
+        // two or three frames' time, and the page ran at forty a second,
+        // in jerks.
+        // Its share of each frame, what the last tick cost spread over
+        // the frames from one tick to the next, and a quarter more: a
+        // colony grown large takes more of each frame, evenly, and the
+        // frames slow all alike.
+        // At a speed where a tick comes each frame or two they are run
+        // whole, as many as fit the most a frame may take.
+        let between = self.controls.session.tick_interval().as_secs_f64() * 1000.0;
+        let fast = between < 2.0 * (time - self.last_frame).clamp(4.0, 50.0);
+        let share = if fast { SHARE_MOST } else { self.share };
+        self.last_frame = time;
+        let mut spare = || now() - time < share;
+        match self.controls.session.advance_within(elapsed, &mut spare) {
+            Ok(done) => {
+                self.cost += now() - time;
+                if done > 0 && !fast {
+                    let frame = (elapsed.as_secs_f64() * 1000.0).clamp(4.0, 50.0);
+                    let frames = (between / frame).max(1.0);
+                    self.share = (self.cost / frames * SHARE_MORE).clamp(SHARE_LEAST, SHARE_MOST);
+                    self.cost = 0.0;
+                }
+            }
+            Err(error) => log(&error),
         }
+
+        TICK.with(|tick| tick.set(self.controls.session.world().tick() as f64));
         let gpu = self.gpu.borrow();
         let Some(gpu) = gpu.as_ref() else { return };
         let screen = (gpu.config.width, gpu.config.height);

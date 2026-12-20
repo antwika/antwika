@@ -795,6 +795,30 @@ pub fn pick_all(
         .collect()
 }
 
+/// What a thing carried shows held under the pointer (D-461): its name,
+/// then every line its sheet has of its own components, whatever section
+/// they are in: how many, how worn, what it holds, weighs and is worth.
+#[must_use]
+pub fn details(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> {
+    if !world.entities().is_alive(entity) {
+        return Vec::new();
+    }
+    let reader = Reader::new(world, inspect);
+    let sections = reader
+        .sheet_of(entity.slot)
+        .map_or(&[][..], |(sections, _)| sections);
+    let rows = sections.iter().filter_map(|section| match &section.rows {
+        Rows::Fields(rows) => Some(rows),
+        _ => None,
+    });
+    let mut lines = vec![reader.name(entity)];
+    lines.extend(
+        rows.flatten()
+            .filter_map(|row| Some(reader.row(row, entity.slot)?.0)),
+    );
+    lines
+}
+
 /// A place a thing carries something in (D-427): a hand, holding one
 /// thing, or what it wears, holding so many, each with its things.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -2396,6 +2420,15 @@ mod tests {
             vec!["Dorna", "is: 5", "of: one, three"]
         );
         assert!(brief(&world, &looked, *entities.last().unwrap()).is_empty());
+        // What a thing carried is, held under the pointer (D-461): its
+        // name, then the lines of its own in every section of its sheet,
+        // none of those that list its parts or what holds it.
+        assert_eq!(details(&world, &looked, entities[0]), ["Dorna"]);
+        let mut fielded = looked.clone();
+        let own = Rows::Fields(vec![looked.brief[0].clone()]);
+        fielded.sections.push(section(own));
+        assert_eq!(details(&world, &fielded, entities[0]), ["Dorna", "is: 5"]);
+        assert!(details(&world, &looked, *entities.last().unwrap()).is_empty());
         // Where a thing is: where what holds it is; loose with no place,
         // nowhere.
         assert_eq!(

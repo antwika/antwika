@@ -206,11 +206,11 @@ const PATH_TILES: usize = 9;
 
 /// The kind of option that is a bedroom, among the architect's kinds
 /// (D-412). Not tuning: its place in the list of kinds.
-const BEDROOMS_KIND: u32 = 10;
+const BEDROOMS_KIND: u32 = 8;
 
 /// The kind of option that is a workshop (D-412). Not tuning: its place
 /// in the list of kinds.
-const WORKSHOPS_KIND: u32 = 9;
+const WORKSHOPS_KIND: u32 = 7;
 
 /// How many places a bedroom is laid out from in one piece of the
 /// architect's sweep (D-412). Not tuning: how finely the sweep's work
@@ -290,7 +290,7 @@ impl Survey {
     fn finish_worth(&self, marks: &[(u32, u32, Spot)]) -> u64 {
         let built = marks
             .iter()
-            .filter(|&&(kind, _, _)| kind == WALL_MARK || kind == FLOOR_MARK)
+            .filter(|&&(kind, _, _)| [WALL_MARK, FLOOR_MARK, SMOOTH_MARK].contains(&kind))
             .count();
         let seen = u32::try_from(built)
             .unwrap_or(u32::MAX)
@@ -330,7 +330,9 @@ impl Survey {
                 let blocks = self.blocks_of(kind, what);
                 let work = match kind {
                     DIG_MARK => u64::from(self.economy.dig),
-                    APART_MARK | RAZE_MARK => u64::from(self.economy.build),
+                    // Taking apart, and smoothing rock where it stands
+                    // (D-465): the work, and no block.
+                    APART_MARK | RAZE_MARK | SMOOTH_MARK => u64::from(self.economy.build),
                     _ if blocks > 0 => {
                         let walk = fetch(at).unwrap_or(0);
                         u64::from(blocks)
@@ -1354,9 +1356,18 @@ impl Survey {
         let spot = self
             .nearest(anchor)
             .find(|&at| self.free(at) && self.bed_row(at));
+        // The colony living below, a bed left under the open sky that
+        // nobody lies in is taken apart with it, its blocks for the one
+        // below (D-463): the beds move down as they are built again.
+        let left_above = self
+            .beds
+            .iter()
+            .filter(|_| self.living_below)
+            .find(|&&at| at.2 == 0 && !self.stood.contains(&at) && !self.marked.contains(&at))
+            .map(|&at| (RAZE_MARK, BED_MARK, at));
         spot.map(|at| vec![(BED_MARK, 0, at)])
             .or_else(|| self.room(anchor))
-            .map(|bed| Self::offer(bed, 0, true))
+            .map(|bed| Self::offer(bed.into_iter().chain(left_above).collect(), 0, true))
             .into_iter()
             .collect()
     }
@@ -1464,6 +1475,39 @@ impl Survey {
                 (!bare.is_empty()).then(|| {
                     let worth = self.finish_worth(&bare);
                     Self::offer(bare, worth, false)
+                })
+            })
+            .collect()
+    }
+
+    /// The rock round a room dressed smooth by a mason (D-465): each
+    /// tile of rock standing as a wall of a room there is, not smoothed
+    /// yet nor marked, a room's at a time; worth the finer look to the
+    /// dwarf who sees it, as a wall built is (D-333), for the work alone.
+    /// So the masons have rock to dress when no block is to be laid, and
+    /// a room dug is finished as one built is.
+    fn smoothed_walls(&self, _: Spot) -> Vec<Offer> {
+        if self.economy.finish_mood == 0 {
+            return Vec::new();
+        }
+        self.rooms
+            .iter()
+            .filter_map(|&(x0, y0, x1, y1, z)| {
+                let (left, right) = (x0.saturating_sub(1), x1.saturating_add(1));
+                let (top, bottom) = (y0.saturating_sub(1), y1.saturating_add(1));
+                let rough: Marks = (top..=bottom)
+                    .flat_map(|y| (left..=right).map(move |x| (x, y, z)))
+                    .filter(|&(x, y, _)| x == left || x == right || y == top || y == bottom)
+                    .filter(|at| {
+                        self.rock.contains(at)
+                            && !self.smoothed.contains(at)
+                            && !self.marked.contains(at)
+                    })
+                    .map(|at| (SMOOTH_MARK, 0, at))
+                    .collect();
+                (!rough.is_empty()).then(|| {
+                    let worth = self.finish_worth(&rough);
+                    Self::offer(rough, worth, false)
                 })
             })
             .collect()
@@ -2223,6 +2267,29 @@ impl Survey {
             .fold(0, u32::saturating_add)
     }
 
+    /// The blocks `step` at `price` brings the colony, for what lacks
+    /// only blocks to be worth it by: those taking its marks apart gives
+    /// back (D-335), and the stones the rock it digs leaves, each a block
+    /// once dressed (D-464). So that while a room waits for blocks, rock
+    /// is marked for the miners who stand idle, and its stone builds the
+    /// room: before, a tile of rock was worth its stone at what a block
+    /// takes to make, a third over the digging, and with forty dwarves
+    /// nine tiles were marked, twenty-five of them stood where the last
+    /// rock had been, and the rooms waited for blocks.
+    fn blocks_back(&self, step: &Step, price: Price) -> u32 {
+        // No more stones than the mason's store has room for the blocks
+        // of: with it full, more rock dug brings the room that waits for
+        // blocks no nearer, and took the work its walls were to be built
+        // with.
+        let room = self.economy.store.saturating_sub(self.blocks);
+        match step {
+            Step::Marks(marks) => self
+                .given_back(marks)
+                .saturating_add(price.stones.min(room)),
+            Step::Open(_) => 0,
+        }
+    }
+
     /// A room nobody owns, rents or walks in taken apart (D-335): its
     /// door, walls, beds and floors, worth the blocks they give back, each
     /// the work of making one, or more while the colony is short of them
@@ -2240,23 +2307,26 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 16] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 17] = [
         Self::bed,
         Self::pile,
         Self::well,
         Self::supplied,
-        Self::ore_dug,
         Self::way_down,
         Self::stair,
         Self::moved,
-        Self::stone,
         |plan, _| plan.workshops(),
         Self::bedrooms,
         Self::razed,
+        // Rock dug after what may lack blocks, which its stones are worth
+        // the more to (D-464).
+        Self::ore_dug,
+        Self::stone,
         Self::widened,
         Self::refloored,
         Self::paved_paths_and_torches,
         Self::coffer,
+        Self::smoothed_walls,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -2357,10 +2427,7 @@ impl Survey {
         priced
             .into_iter()
             .map(|(mut offer, price)| {
-                let back = match &offer.step {
-                    Step::Marks(marks) => self.given_back(marks),
-                    Step::Open(_) => 0,
-                };
+                let back = self.blocks_back(&offer.step, price);
                 offer.worth = offer.worth.max(u64::from(back).saturating_mul(*short));
                 (offer, price)
             })
@@ -2457,10 +2524,7 @@ impl Survey {
             .into_iter()
             .zip(prices)
             .map(|(mut offer, price)| {
-                let back = match &offer.step {
-                    Step::Marks(marks) => self.given_back(marks),
-                    Step::Open(_) => 0,
-                };
+                let back = self.blocks_back(&offer.step, price);
                 offer.worth = offer.worth.max(u64::from(back).saturating_mul(short));
                 (offer, price)
             })
@@ -3196,6 +3260,42 @@ mod tests {
     }
 
     #[test]
+    fn the_rock_round_a_room_is_offered_to_a_mason_to_smooth() {
+        // D-465: a room dug north of the hall, its floor x 5 to 6, y 1 to
+        // 2, its door at (5, 3): the rock round it, fifteen tiles of the
+        // sixteen but for its doorway, marked to smooth, worth the finer
+        // look, for a mason's work on each and no block.
+        let mut plan = hall();
+        plan.economy.finish_mood = plan_tuned("finish_mood");
+        plan.economy.seen = plan_tuned("seen");
+        for at in [(5, 1, 0), (6, 1, 0), (5, 2, 0), (6, 2, 0), (5, 3, 0)] {
+            plan.rock.remove(&at);
+        }
+        plan.rooms = vec![(5, 1, 6, 2, 0)];
+        plan.doors = BTreeSet::from([(5, 3, 0)]);
+        let offers = plan.smoothed_walls((0, 0, 0));
+        assert_eq!(offers.len(), 1);
+        let rough = marks(&offers[0].step);
+        assert_eq!(count(&rough, SMOOTH_MARK), 11, "{rough:?}");
+        assert!(rough.iter().all(|&(_, _, at)| plan.rock.contains(&at)));
+        assert_eq!(offers[0].worth, plan.finish_worth(&rough));
+        let price = plan.price(&rough);
+        let work = u64::from(plan.economy.build) * 11;
+        assert_eq!((price.work, price.blocks), (work, 0));
+        // Some smoothed and some marked, the rest; all, none.
+        plan.smoothed = rough.iter().take(4).map(|&(_, _, at)| at).collect();
+        plan.marked = rough.iter().skip(4).take(4).map(|&(_, _, at)| at).collect();
+        let left = marks(&plan.smoothed_walls((0, 0, 0))[0].step);
+        assert_eq!(count(&left, SMOOTH_MARK), 3);
+        plan.smoothed = rough.iter().map(|&(_, _, at)| at).collect();
+        assert!(plan.smoothed_walls((0, 0, 0)).is_empty());
+        // Worth nothing to look at, none.
+        plan.smoothed.clear();
+        plan.economy.finish_mood = 0;
+        assert!(plan.smoothed_walls((0, 0, 0)).is_empty());
+    }
+
+    #[test]
     fn the_floor_walked_on_most_is_offered_a_path_of_stone() {
         // D-426: of three tiles walked on, the two walked on more than the
         // floor is on the whole are paved; paved, none; worth nothing to
@@ -3487,6 +3587,44 @@ mod tests {
         plan.economy.store = u32::MAX;
         plan.spare = 3;
         assert_eq!(count(&marks(&plan.weighed()), SITE_MARK), 1);
+    }
+
+    #[test]
+    fn rock_is_dug_for_its_stone_while_something_lacks_only_blocks() {
+        // D-464: the hall's cave, all seen to row 8, nothing marked to
+        // dig, a tile of rock leaving a stone. A hall into rock not seen
+        // is worth little for what it may find, less than its digging:
+        // the architect rests.
+        let mut plan = hall();
+        plan.to_dig = 0;
+        plan.economy.stone_odds = 1;
+        plan.economy.ore = 0;
+        plan.economy.stone = 0;
+        plan.known = Some(
+            (0..15)
+                .flat_map(|y| (0..15).map(move |x| (x, y, 0)))
+                .filter(|&(_, y, _)| y <= 8)
+                .collect(),
+        );
+        assert_eq!(plan.weighed(), REST);
+        // A workshop much wanted, its three blocks one more than there
+        // are: each of the hall's stones is a block it lacks, and the
+        // hall is dug for them.
+        plan.spare = 2;
+        plan.wanted = vec![(3, 9, 3)];
+        plan.site_blocks = BTreeMap::from([(3, 3)]);
+        let step = plan.weighed();
+        let dug = marks(&step);
+        assert_eq!(count(&dug, DIG_MARK), 9, "{dug:?}");
+        let price = plan.price_of(&step);
+        assert_eq!(plan.blocks_back(&step, price), 9, "a stone a tile");
+        assert_eq!(plan.blocks_back(&Step::Open(1), price), 0);
+        // The mason's store with room for four blocks more, four of its
+        // stones count; full, none, and the architect rests again.
+        plan.economy.store = plan.blocks + 4;
+        assert_eq!(plan.blocks_back(&step, price), 4);
+        plan.economy.store = plan.blocks;
+        assert_eq!(plan.blocks_back(&step, price), 0);
     }
 
     #[test]
@@ -4103,6 +4241,29 @@ mod tests {
         assert!(loose.contains(&(2, 5, 0)), "{loose:?}");
         plan.economy.frame = 0;
         assert_eq!(pile(&plan), loose);
+    }
+
+    #[test]
+    fn living_below_a_bed_left_under_the_sky_is_taken_apart_as_one_is_marked() {
+        // D-463: short of a bed, one is marked; the colony living below,
+        // a bed above that nobody lies in is taken apart with it, not one
+        // a dwarf stands at, nor one marked already.
+        let mut plan = hall();
+        plan.short_of_beds = true;
+        plan.beds = vec![(8, 5, 0), (9, 5, 0)];
+        let step = |plan: &Survey| marks(&plan.sleeping_bed((5, 5, 0))[0].step);
+        assert_eq!(count(&step(&plan), RAZE_MARK), 0, "not living below");
+        plan.living_below = true;
+        let moved = step(&plan);
+        assert_eq!(count(&moved, BED_MARK), 1);
+        assert!(
+            moved.contains(&(RAZE_MARK, BED_MARK, (8, 5, 0))),
+            "{moved:?}"
+        );
+        plan.stood = vec![(8, 5, 0)];
+        assert!(step(&plan).contains(&(RAZE_MARK, BED_MARK, (9, 5, 0))));
+        plan.marked = BTreeSet::from([(9, 5, 0)]);
+        assert_eq!(count(&step(&plan), RAZE_MARK), 0, "none left to take");
     }
 
     #[test]

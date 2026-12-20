@@ -5751,3 +5751,81 @@ rooms; wells, coffers, torches and stairs set by the frame; a square
 kept open at the heart; chambers and widened passages on the frame;
 rooms of a street facing it; a paymaster by its coffer; the open
 problems of iteration 175.
+
+### Iteration 180: the owner's seven asks from the browser
+
+The owner played the web build and asked for seven things: smoother
+frames, a well that looks like one, the inventory larger and told of
+under the pointer, rock walls smoothed by masons, dwarves living below
+and disliking the outdoors, and dwarves kept busy, not in clumps.
+
+**Frames** (D-462). The whole tick ran in the frame it was due in, on
+the page's one thread: at the 33,000th tick a frame of 33 to 67 ms for
+every tick. A tick is worked out a system at a time between frames now,
+its result applied at the end; the page shares a tick's cost over the
+frames between two ticks. Fast-forward ran up to 256 ticks in a frame,
+frames of seconds once the page fell behind: it runs what fits 40 ms.
+
+**A well, and the inventory** (D-461). A well is drawn as a ring of
+stone with a bucket over it. What a dwarf carries is drawn up to twice
+as large, and the pointer over it tells its name and its sheet's lines.
+
+**Smoothed walls** (D-465). The rock round each room is offered to
+smooth, a build's work a tile and no block; a mason dresses it where it
+stands, and it is drawn as a wall in the cave's own stone.
+
+**Below** (D-463). A dwarf sinks under the open sky, awake a little
+and asleep more; a bed above weighs less while one below is free; the
+home moves at the second level, not the third; and once it has, a bed
+is marked below for each dwarf short of one there, a bed above taken
+apart with it.
+
+**Busy** (D-464). Over 3,000 ticks from the 54,000th, 14% of looks found
+a dwarf at work, 60% on its way and 12% talking: nine tiles of rock
+marked for forty-nine dwarves, twenty-five of them stood at mining with
+no rock to go to. Rock is dug for its stone while a room or a workshop
+lacks only blocks, as far as the mason's store has room.
+
+Tried and let go: the home at the first level (three workshops at the
+45,000th tick); a sky that sank a dwarf a point every five ticks (half
+the migrants); every surface bed weighed less (the founders put off
+sleep); a stone worth a block with the store full (three rooms for
+nine).
+
+Seed 1 to 54,000 with the code as it ended (`s1`; the other seeds'
+runs were lost to a restart of the machine): none dead, 63 alive, mean
+mood over the run 685, lowest on average -33, rooms 7, 851 tiles
+mined, nobody in arrears. Before (`k1`): 49 alive, 751, 159, rooms 15,
+929 tiles. At the 36,000th tick 31 of 46 dwarves were two levels down;
+at the 54,000th, 49 of 61 were on the surface, 34 of them at mining
+with no rock to go to. Before the beds moved, three seeds (`r1` to
+`r3`): none dead, alive 55/67/38, rooms 8/13/10.
+
+```
+[1 brief]  PASS  focus: the owner's seven asks from the web build
+[2 cause]  PASS  web, t33000, 45 dwarves: every tick's frame 33-67 ms (92 long frames in 90 ticks)
+[4 change] PASS  a tick in pieces between frames; with 8 ms a frame, 75 long frames in 207 ticks
+[4 change] FAIL  a tick costing more than 4 x 8 ms was caught up whole; fast-forward ran 256 ticks a frame
+[4 change] PASS  the share follows the tick's cost; whole ticks while 40 ms last (not measured clean: the machine busy)
+[2 cause]  PASS  s1 t54000: 14% of looks at work, 60% on the way, 12% talking; 9 dig marks for 49, 25 stood at mining
+[4 change] PASS  rock dug for its stone while blocks lack: 948 tiles for 708 by 45,000 on seed 1
+[3 sweep]  FAIL  home at level 1: 3 workshops at 45,000; outdoors -1 every 5: half the migrants
+[3 sweep]  FAIL  every surface bed 300 less: the founders at 30% rest, mood -176 at 9,000
+[4 change] PASS  a bed above less only with one free below; outdoors -1 every 7; home at level 2
+[6 seeds]  FAIL  3 seeds to 54,000: none dead, but 36/55, 37/67, 17/38 still on the surface (17/49 before)
+[4 change] PASS  living below, beds above are not counted, and one is taken apart for each marked below
+[5 tests]  PASS  310 scene tests, 94 plan unit tests, shell, runtime and tick tests
+[6 seeds]  FAIL  seed 1 to 54,000: none dead, 63 alive, mood 685; 31/46 below at 36,000 but 49/61 above at 54,000, idle
+[7 check]  FAIL  a fixture's ABI version, a mood test under the settings' sky, the wiki's count of kinds, four lines not covered
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (628 s), web; coverage but for the two lines of
+                 the desktop's window, run with no display (apps/desktop/src/lib.rs 104-105)
+```
+
+**Next:** dwarves with no work marked, which stand at mining still,
+thirty-four of sixty-one, and gather where the last rock was: work of
+their own trades to stock, and no mining chosen with no rock to go to;
+measure the page's frames on a quiet machine, and split a system's run
+where one takes longer than a frame; a paymaster by its coffer (ten
+waited at one two levels down); the workshops and stockpiles moved
+below with the beds; smoothing halls and bays; rooms, fewer since the
+frame; the open problems of iteration 175.
