@@ -351,6 +351,24 @@ pub struct Inspect {
     /// Where what is picked is headed, marked on the map (D-291).
     #[serde(default)]
     pub aim: Option<Aim>,
+    /// The ties drawn between two entities on the map (D-467).
+    #[serde(default)]
+    pub ties: Vec<Tie>,
+}
+
+/// A tie between two entities (D-467): a dotted line in `color` from
+/// each entity whose component and field `when` names has one of its
+/// values to what its field `toward` names, or to who carries that, and
+/// the thing named drawn sliding along the line to it. A deal, the buyer
+/// tied to its seller while it goes on, the ware on its way.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Tie {
+    /// The component, its field, and the values of it that tie.
+    pub when: (String, String, Vec<u32>),
+    /// The field of the component that names the thing it is tied by.
+    pub toward: String,
+    /// The line's colour.
+    pub color: (u8, u8, u8),
 }
 
 /// What lights the world (D-427): the component and field of a light's

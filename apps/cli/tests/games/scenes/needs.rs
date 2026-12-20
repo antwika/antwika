@@ -208,6 +208,26 @@ fn a_tired_dwarf_goes_to_bed_unless_it_is_keen_enough_to_work_on() {
 }
 
 #[test]
+fn two_tired_dwarves_by_one_bed_do_not_both_lie_down_in_it() {
+    // Two dwarves two thirds tired, a bed between them, each a step from
+    // it (D-467): both set out for it in the same tick, the first by slot
+    // has it, and the other does not lie down in it too. In the colony two
+    // were found in one bed; this scene holds what is wanted, it did not
+    // show the fault: here the second thinks again before it arrives.
+    let scene = Scene::new("needs-bed-two");
+    let world = scene.play(40);
+    let lies = |name: &str| {
+        let slot = scene.slot(name);
+        let asleep = value(&world, "Rest", slot).unwrap()[2] == 1;
+        let walker = value(&world, "Walker", slot).unwrap();
+        (asleep, (walker[0], walker[1]))
+    };
+    let ((first, bed), (second, at)) = (lies("dwarf-0"), lies("dwarf-1"));
+    assert!(first, "the first by slot asleep in the bed");
+    assert!(!(second && at == bed), "the other not in it too");
+}
+
+#[test]
 fn a_dwarf_too_full_to_swallow_what_is_in_its_mouth_is_not_held_eating() {
     // As above, the dwarf two thirds tired by a bed, with a mushroom in
     // its mouth. Its stomach full, the mushroom stays in its mouth until

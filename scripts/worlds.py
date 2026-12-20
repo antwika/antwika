@@ -1440,6 +1440,10 @@ def appearance():
     roles = quoted(words["roles"])
     text, count = re.subn(r'(component: "Role", fields: \[\(field: "held", flags: true, values: \[)[^\]]*(\])', rf"\g<1>{roles}\g<2>", text)
     assert count == 1
+    # A deal's tie (D-467): the number of the task that is dealing.
+    deal = [task["name"] for task in task_list].index("deal")
+    text, count = re.subn(r'(when: \("Mind", "task", \[)\d+(\]\), toward: "aid")', rf"\g<1>{deal}\g<2>", text)
+    assert count == 1, "the deal's tie"
     # A dwarf's knack and fumble, and the kinds it relishes, loathes and
     # loves to pass the time with, by name on its sheet (D-162).
     text, count = re.subn(r'(component: "Nature", fields: \[\(field: "(?:knack|fumble)", values: \[)[^\]]*(\])', rf"\g<1>{roles}\g<2>", text)

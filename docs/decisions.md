@@ -11186,6 +11186,78 @@ simulated.
   number; a tick come late is drawn over as long. Not seen in a
   browser by me: the owner's own run is the test of the lockstep.
 
+### D-467 No bed shared, a deal handed over and shown, the colony dug down first and spread through the cave
+
+- **Date:** 2026-12-20
+- **Decision:**
+  - **A bed is one dwarf's.** A body asleep claims the tile it lies on,
+    before any dwarf headed there (`choice::claims`); and a dwarf does
+    not lie down in a bed that is another's, one headed for it before
+    it or asleep in it.
+  - **Beds apart.** A bed set down loose stands `bed_apart` tiles (2)
+    or more from every bed on its level, floor between them; on the
+    frame, at every other tile of every other row. A bedroom's beds
+    are its pattern's, side by side where it has two.
+  - **A deal handed over.** While a seller hands a ware over, the hand
+    that holds a thing held in both hands puts it down first, and its
+    hands that hold nothing take nothing up but the ware
+    (`choice::handing_hands`).
+  - **A deal shown.** An appearance may tie two entities (`ties`): a
+    dotted line from each entity whose field has one of the values
+    named to who carries the thing another field names, and that
+    thing drawn sliding along the line, once every twenty ticks. The
+    colony ties a dealing dwarf to its seller in gold, the ware
+    sliding from seller to buyer. `worlds.py` keeps the number of the
+    dealing task in it.
+  - **Making named.** The panel of what a workshop makes is headed
+    "making" and the name of what it makes, as much as fits.
+  - **Down first.** Under the open sky, till the colony has dug down
+    to the level it is to live on (`home_depth`), the way down is a
+    must-have as soon as the store has a stair's blocks. Once stairs
+    whose feet the colony has seen lead down to that level, the plan
+    is drawn from the foot of the one nearest the drafting table
+    (`plan::seat`), though the table still stands above: the first
+    stockpile, beds and workshops below are laid out there, and the
+    table follows as before (D-426).
+  - **Through the cave.** Living below, the architect takes ground
+    down there it has not seen for the rock it is, and lays rooms and
+    bays out into it; and it lays workshops out at the foot of every
+    stair the colony reaches and in line with the workshops of every
+    level below, not on the table's level alone.
+- **Why:** The owner asked for all seven. Two dwarves were found in one
+  bed at the 18,000th tick: one had lain down and, the tick before it
+  fell asleep, thought of a haul; it slept on with its destination at
+  the haul, so the bed read as free, and the next to tire lay down in
+  it. A buyer stood "dealing" for 1,500 ticks: its seller held its pick
+  in both hands, and reached for the ware in its pack with its other
+  hand, which takes nothing while the pick is held (D-342); both
+  stood. The colony lived on the surface for half an hour of play (no
+  level below reached at the 27,000th tick), then moved; and below,
+  everything stood on the table's level and the two beside it. A
+  first try at laying rooms out into unseen rock from the start sent
+  the five founders down every passage the world was made with, to
+  rooms four levels apart, and their mood fell to -297 by the 4,500th
+  tick: so only once the colony lives below. A first try at keeping
+  every block for the stairs is not kept: a stair's blocks are aside
+  as it is (D-150).
+- **Consequence:** The default colony reaches the third level by the
+  6,000th tick and lives on the second from then (before, the surface
+  till the 30,000th). Unit tests: the claims of two headed for a tile
+  and of one asleep on it; a seller's hands with a pick held, both
+  free, and the ware in hand; a kind held in both hands; the seat by
+  stairs seen, not by a cave's, nor with a level between unjoined; the
+  way down a must-have while settling, once it has its blocks; unseen
+  rock taken for rock only living below; workshop places at the feet
+  of stairs reached and by workshops below; beds two tiles apart, in
+  the ladder's plan and the architect's; ties found and drawn, and a
+  panel's long heading cut to its width. A scene of two tired dwarves
+  by one bed holds that only one lies in it; it passes without the
+  change too, the fault having shown only in the colony. A shell test
+  draws ties through the view. Open: a site that waits for raw stone
+  while the mason has dressed every stone holds the plan up (a kiln's
+  four stones, for twenty minutes of play in one run), and most of a
+  grown colony still stands talking between the architect's steps.
+
 ## Open questions
 
 - **The license** (D-33).

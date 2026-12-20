@@ -357,6 +357,33 @@ pub fn claimed_by_another(first: Option<u32>, slot: u32) -> bool {
     first.is_some_and(|first| first != slot)
 }
 
+/// The claims by tile, on its level and on any (D-135): of those headed
+/// for a tile the first by slot, and before any of them the body asleep
+/// on it (D-467). A dwarf that lay down and then thought of other work
+/// slept on with its destination elsewhere: the bed read as free, and
+/// the next to tire lay down in it too.
+pub fn claims(headed: &[(u32, Spot)], lying: &[(u32, Spot)]) -> (Claims, ClaimsAcross) {
+    let (mut on, mut across) = (Claims::new(), ClaimsAcross::new());
+    for &(slot, (x, y, z)) in headed {
+        for first in [
+            on.entry((x, y, z)).or_insert(slot),
+            across.entry((x, y)).or_insert(slot),
+        ] {
+            *first = (*first).min(slot);
+        }
+    }
+    for &(slot, (x, y, z)) in lying {
+        on.insert((x, y, z), slot);
+        across.insert((x, y), slot);
+    }
+    (on, across)
+}
+
+/// Who claims each tile of a level, and each across the levels.
+pub type Claims = BTreeMap<Spot, u32>;
+/// See [`Claims`].
+pub type ClaimsAcross = BTreeMap<(i32, i32), u32>;
+
 /// How many of some points lie within a square about a tile, asked in
 /// one step (D-455): a table of how many lie above and left of each
 /// tile of the box that holds them all, summed once. Before, each dwarf
@@ -570,6 +597,37 @@ pub fn handing(held: Option<u32>, ware: u32, pack: u32) -> (u32, u32, u32) {
     }
 }
 
+/// What each of a seller's hands does while it hands a ware over
+/// (D-139, D-467): one hands it over, as [`handing`] says, the others
+/// that hold nothing take nothing up meanwhile, `act` 0 for idle. The
+/// one is the hand that holds the ware; else one that holds a thing held
+/// in both hands (`both`), which it puts down first; else as
+/// [`handing_hand`] says. Before, a seller with its pick in both hands
+/// reached for the ware in its pack with its other hand, which takes
+/// nothing while the pick is held (D-342), and its buyer, paid up, stood
+/// waiting with it for good.
+pub fn handing_hands(
+    hands: &[u32],
+    held_by: impl Fn(u32) -> Option<u32>,
+    both: impl Fn(u32) -> bool,
+    (ware, pack): (u32, u32),
+) -> Vec<(u32, (u32, u32, u32))> {
+    let holds = |hand: &u32| held_by(*hand).is_some_and(|held| held != ware && both(held));
+    let giving = handing_hand(hands, &held_by, ware)
+        .filter(|&hand| held_by(hand).is_some())
+        .or_else(|| hands.iter().copied().find(holds))
+        .or_else(|| handing_hand(hands, &held_by, ware));
+    hands
+        .iter()
+        .filter_map(|&hand| {
+            let held = held_by(hand);
+            let idle = held.is_none().then_some((0, u32::MAX, u32::MAX));
+            let does = (Some(hand) == giving).then(|| handing(held, ware, pack));
+            Some((hand, does.or(idle)?))
+        })
+        .collect()
+}
+
 /// Whether there are fewer of `kind`, of what there is (`have`), than a
 /// thing asked for aloud takes, by `asked` (D-378).
 pub fn short_of(kind: u32, asked: &BTreeMap<(u32, u32), u32>, have: &BTreeMap<u32, u32>) -> bool {
@@ -654,6 +712,17 @@ mod tests {
         assert!(!claimed_by_another(Some(4), 4), "its own, alone or first");
         assert!(claimed_by_another(Some(2), 4), "one before it");
         assert!(claimed_by_another(Some(7), 4), "another's, not its own");
+        // D-467: of two headed for a tile the first by slot has it, on
+        // its level and across them; a body asleep on it has it before
+        // either.
+        let headed = [(7, (3, 3, 0)), (4, (3, 3, 0)), (9, (5, 5, 1))];
+        let (on, across) = claims(&headed, &[]);
+        assert_eq!((on[&(3, 3, 0)], across[&(3, 3)], on[&(5, 5, 1)]), (4, 4, 9));
+        let (on, across) = claims(&headed, &[(8, (3, 3, 0))]);
+        assert_eq!(
+            (on[&(3, 3, 0)], across[&(3, 3)], across[&(5, 5)]),
+            (8, 8, 9)
+        );
     }
 
     use super::*;
@@ -798,5 +867,28 @@ mod tests {
         assert_eq!(handing(Some(9), 9, 4), (PUT, 9, 4), "into the pack");
         assert_eq!(handing(Some(8), 9, 4), (PUT, 8, u32::MAX), "down first");
         assert_eq!(handing(None, 9, 4), (TAKE, 9, u32::MAX), "taken up");
+        // D-467: hand 5 holds a pick (8) in both hands, hand 6 nothing,
+        // hand 7 coins (3). The pick is put down by the hand that holds
+        // it, the free hand waits, the coins stay in hand; both free, the
+        // last takes the ware and the other idles; the ware in hand, it
+        // goes into the pack.
+        let held = |hand| [(5, 8), (7, 3)].into_iter().find(|&(of, _)| of == hand);
+        let held = |hand| held(hand).map(|(_, item)| item);
+        let both = |thing| thing == 8;
+        let (down, idle) = ((PUT, 8, u32::MAX), (0, u32::MAX, u32::MAX));
+        assert_eq!(
+            handing_hands(&[5, 6, 7], held, both, (9, 4)),
+            vec![(5, down), (6, idle)]
+        );
+        assert_eq!(
+            handing_hands(&[5, 6], |_| None, both, (9, 4)),
+            vec![(5, idle), (6, (TAKE, 9, u32::MAX))]
+        );
+        let ware = |hand| (hand == 6).then_some(9);
+        assert_eq!(
+            handing_hands(&[5, 6], ware, both, (9, 4)),
+            vec![(5, idle), (6, (PUT, 9, 4))]
+        );
+        assert_eq!(handing_hands(&[], held, both, (9, 4)), vec![]);
     }
 }

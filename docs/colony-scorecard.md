@@ -5853,3 +5853,49 @@ sprite at its step's end and still till a late tick came.
 ```
 
 **Next:** as iteration 180's.
+
+### Iteration 182: beds unshared, deals handed over and shown, down first
+
+The owner's seven (D-467): no two dwarves in one bed; beds apart; a
+deal that hung handed over; a deal shown; "making" what; the colony
+dug down first; its things spread through the cave. Not a scored run:
+one hour on seeds 1 and 2, against seed 1 before the layout changes
+(with the bed and deal fixes).
+
+| To 54,000 ticks | before, seed 1 | seed 1 | seed 2 |
+|---|---|---|---|
+| alive, dead | 56, 0 | 79, 0 | 42, 0 |
+| mean mood, lowest | 804, 50 | 961, 124 | 960, -16 |
+| first level below reached | 30,000th tick | 6,000th | 6,000th |
+| deepest level | 3 | 6 | 8 |
+| tiles mined | 889 | 420 | 1,030 |
+| workshops | 11 | 9 | 8 |
+| rooms (below) | 2 (0) | 1 (1) | 35 (35) |
+| samples with two in a bed | 3 | 0 | 0 |
+
+At the hour on seed 1 the dwarves stand on levels 0 to 4 (24, 6, 32, 6
+and 11 of them). Seed 1's plan stalls: one room, and 32 to 47 of its
+dwarves talking at each look from the 27,000th tick on; the one before
+stood so too, less (16 to 28 of 48).
+
+```
+[1 brief]  PASS  focus: the owner's seven asks
+[2 cause]  PASS  t17926: Gromm lies down, thinks of a haul the tick before it sleeps, its destination leaves the bed; Kili lies in it
+[2 cause]  PASS  t11456: Inga paid a mallet for 3 stone; Gromm's free hand takes nothing while its pick is held; both stand 1,500 ticks
+[3 change] FAIL  the foot of any stair as the seat: a cave's passage, not reached; nothing drawn
+[3 change] FAIL  every block kept for the stairs: not needed, one stair's are aside (D-150)
+[3 change] FAIL  unseen rock laid out into from the start: founders on four levels, mood -297 at t4500
+[3 change] PASS  seat by stairs seen; unseen rock once living below; workshops by every stair reached
+[5 tests]  PASS  plan 97, core 201, shell 23 + 21, scenes 316
+[6 seeds]  PASS  seeds 1 and 2 to the hour: none dead, mood 961 and 960
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (584 s), web; coverage but for the two lines of
+                 the desktop's window, run with no display
+```
+
+**Next:** a site that waits for parts nobody makes or raw stone the
+mason has dressed (a kiln's four stones, a tannery's barrels) holds
+the whole plan up, and the crowd stands talking: rock marked for the
+stone a waiting site lacks, and more than one thing drawn at a time;
+seed 1's rooms (one at the hour, thirty-five on seed 2); the
+architect's walk up to eat, its table two levels down; a whole scored
+run on three seeds; then as iteration 180's.

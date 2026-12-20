@@ -89,6 +89,13 @@ impl<'a> Catalogue<'a> {
         self.kinds.get(kind).map(|(slot, _)| slot)
     }
 
+    /// Whether the thing in `slot` is held in both hands (D-342).
+    pub fn both_hands(&self, item: u32) -> bool {
+        self.kind(item)
+            .and_then(|kind| self.kinds.get(kind))
+            .is_some_and(|(_, kind)| kind.hands >= 2)
+    }
+
     /// Whether things of the kind numbered `kind` stack.
     pub fn stacks(&self, kind: u32) -> bool {
         self.kinds.stacks(kind)
@@ -220,8 +227,22 @@ mod tests {
             kind: COIN,
             count: 5,
         };
-        let columns = columns(&[(20, kind(COIN, 10))], &[(1, five)], &[], &[]);
+        let pick = Kind {
+            hands: 2,
+            ..kind(2, 0)
+        };
+        let columns = columns(
+            &[(20, kind(COIN, 10)), (21, pick)],
+            &[(1, five), (2, one(2))],
+            &[],
+            &[],
+        );
         let catalogue = read(&columns);
         assert_eq!((catalogue.each(COIN), catalogue.weight(1)), (10, 50));
+        // D-342: a pick is held in both hands, coins and nothing are not.
+        assert_eq!(
+            [1, 2, 3].map(|item| catalogue.both_hands(item)),
+            [false, true, false]
+        );
     }
 }
