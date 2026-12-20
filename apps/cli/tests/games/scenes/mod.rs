@@ -225,6 +225,14 @@ impl Scene {
         (0..count).fold(self, |scene, at| scene.room_begun(at * 6 + 4, at))
     }
 
+    /// The scene with its top level the surface, under the open sky, as
+    /// the colony's is (D-463): a scene's is a cavern like the rest.
+    fn under_the_sky(self) -> Self {
+        let sky = r#""sky": 0"#;
+        assert!(self.0.contains(sky), "the scene says whether it has a sky");
+        Self(self.0.replacen(sky, r#""sky": 1"#, 1))
+    }
+
     /// The scene with a room begun in the rock, its door at `(x, 5)` and
     /// the room above it, rows 2 to 4, marked to dig.
     fn room_begun(self, x: i32, at: i32) -> Self {

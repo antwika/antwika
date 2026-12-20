@@ -167,6 +167,8 @@ fn mind<'a>(
     };
     {
         let (width, height) = (tuned_i32("width")?, tuned_i32("height")?);
+        // Whether the top level lies under the open sky (D-463).
+        let sky = tuned_i32("sky")? != 0;
         // What weighs in a choice (D-103).
         let (inertia, distance) = (tuned_i32("inertia")?, tuned_i32("distance")?);
         // How long what is heard is acted on, how far one lying spent is
@@ -4642,6 +4644,19 @@ fn mind<'a>(
                 // none is.
                 // Badly wounded (D-428).
                 (sensors::HURT_BADLY, so(hurt_badly.contains(&slot))),
+                // A bed below for it, in no room another lives in, while
+                // the top level lies under the open sky (D-463).
+                (
+                    sensors::BED_BELOW,
+                    so(sky
+                        && offered
+                            .get(&places::BEDS)
+                            .into_iter()
+                            .flatten()
+                            .any(|&(_, at)| {
+                                at.2 > 0 && occupant_at(at).is_none_or(|other| other == slot)
+                            })),
+                ),
                 // The lamp it carries, its fuel and the most (D-428).
                 (
                     sensors::LAMP_FUEL,
@@ -4912,7 +4927,7 @@ fn mind<'a>(
                     found.sort_by_key(|&(thing, at, _)| (away(at), thing));
                     found.truncate(gathered.nearest);
                 }
-                let sensed = |thing: u32, at: (i32, i32)| -> Vec<(u32, i32)> {
+                let sensed = |thing: u32, at: (i32, i32), z: i32| -> Vec<(u32, i32)> {
                     gathered
                         .senses
                         .iter()
@@ -4953,6 +4968,8 @@ fn mind<'a>(
                                 place_sensors::PAYS => {
                                     so(paying.contains(&thing) && keeper_of(thing) != Some(slot))
                                 }
+                                // On the surface, under the open sky (D-463).
+                                place_sensors::OPEN => so(sky && z == 0),
                                 // A barrel's oil (D-454).
                                 place_sensors::FUEL => many(
                                     reading
@@ -4974,14 +4991,21 @@ fn mind<'a>(
                         .unwrap_or(i32::MAX)
                         .saturating_mul(level_climb)
                         .saturating_mul(distance);
-                    let mut senses = sensed(thing, at);
+                    let mut senses = sensed(thing, at, z);
                     senses.push((place_sensors::CLIMB, up));
                     let mut there = place(gathered.set, at, false, aid(thing), &senses);
                     there.level = z;
                     there
                 }));
                 weighed.extend(found.into_iter().map(|(thing, at, first)| {
-                    place(gathered.set, at, first, aid(thing), &sensed(thing, at))
+                    place(
+                        gathered.set,
+                        at,
+                        first,
+                        aid(thing),
+                        // On the surface, if `first`, a climb away.
+                        &sensed(thing, at, if first { 0 } else { level }),
+                    )
                 }));
             }
             weighed.extend(can_buy.map(|(at, cost)| {
@@ -5990,9 +6014,10 @@ fn mind<'a>(
             let open_sites: Vec<&(u32, Mark, Spot)> = marks
                 .iter()
                 // Not one still in rock, as a doorway is till dug (D-168);
-                // a wall to take apart is worked at from beside it (D-335).
+                // a wall to take apart is worked at from beside it (D-335),
+                // and rock to smooth is rock (D-465).
                 .filter(|&&(_, kind, (x, y, z))| {
-                    (ground_on(z).open((x, y)) || kind.kind == RAZE_MARK)
+                    (ground_on(z).open((x, y)) || [RAZE_MARK, SMOOTH_MARK].contains(&kind.kind))
                         && (z == level
                             || (levels_reached.contains(&z) && levels_reached.contains(&level)))
                 })
@@ -8353,7 +8378,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 63] = [
+const MIND_SETTINGS: [&str; 65] = [
     "grove_share",
     "width",
     "height",
@@ -8417,6 +8442,8 @@ const MIND_SETTINGS: [&str; 63] = [
     "pay_want",
     "convalesce_want",
     "scrub_left",
+    "sky_shy",
+    "sky",
 ];
 
 impl<'a> Info<'a> {

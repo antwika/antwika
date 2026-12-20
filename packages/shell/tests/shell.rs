@@ -88,6 +88,85 @@ fn the_engines_pace_is_sampled_a_second_of_real_time_apart() {
 }
 
 #[test]
+fn a_tick_is_worked_out_in_pieces_while_the_frame_has_time_to_spare() {
+    // D-462: sixty ticks a second, drawn four frames to a tick. A frame
+    // with no time to spare works out one piece of the tick due: it is
+    // under way, the world as it was; the frames after finish it, a piece
+    // each, and what is drawn moves from when it was done.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    let frame = Duration::from_micros(4_167);
+    let mut none = || false;
+    // Frames with no time to spare, till a tick is under way.
+    let begun = |session: &mut Session| {
+        let before = session.world().tick();
+        for _ in 0..8 {
+            if session.tick_under_way() {
+                break;
+            }
+            assert_eq!(session.advance_within(frame, &mut || false).unwrap(), 0);
+        }
+        assert!(session.tick_under_way());
+        assert_eq!(session.world().tick(), before, "as it was, under way");
+    };
+    begun(&mut session);
+    // Paused, it waits; let go, with time to spare, it is done at once.
+    session.act(Action::TogglePause).unwrap();
+    assert_eq!(session.advance_within(frame, &mut || true).unwrap(), 0);
+    assert!(session.tick_under_way());
+    session.act(Action::TogglePause).unwrap();
+    assert_eq!(session.advance_within(frame, &mut || true).unwrap(), 1);
+    assert_eq!(session.world().tick(), 1);
+    assert!(!session.tick_under_way());
+    assert!(session.blend() < 0.01, "done just now: {}", session.blend());
+    assert_eq!(session.advance_within(frame, &mut none).unwrap(), 0);
+    assert!((session.blend() - 0.25).abs() < 0.01, "{}", session.blend());
+    // With no time to spare, a piece a frame all the same: it comes to an
+    // end, and the ticks due meanwhile wait, the game the slower for it.
+    begun(&mut session);
+    let mut frames = 0;
+    while session.advance_within(frame, &mut none).unwrap() == 0 {
+        frames += 1;
+        assert!(frames < 100, "a piece each frame comes to an end");
+    }
+    assert_eq!(session.world().tick(), 2);
+    assert_eq!(session.tick_interval(), Duration::from_nanos(16_666_666));
+    // One under way is the first of a step taken by hand.
+    begun(&mut session);
+    session.act(Action::TogglePause).unwrap();
+    session.act(Action::Step).unwrap();
+    assert_eq!(session.world().tick(), 3);
+    assert!(!session.tick_under_way());
+    session.act(Action::TogglePause).unwrap();
+    // And of the ticks a frame as long as a tick runs whole: there is no
+    // frame to spread a tick over, in pieces or not.
+    begun(&mut session);
+    let long = frame * 4;
+    let done = session.advance_within(long, &mut || true).unwrap();
+    assert!(done >= 2, "the one under way, and the one due: {done}");
+    assert_eq!(session.world().tick(), 3 + u64::from(done));
+    // Several due at once, as after a stall, are run whole too: as many
+    // as the frame has time for, one at least, the rest forgotten.
+    let before = session.world().tick();
+    let done = session.advance_within(long * 3, &mut || true).unwrap();
+    assert!(done >= 3, "{done}");
+    assert_eq!(session.world().tick(), before + u64::from(done));
+    assert_eq!(session.advance_within(long * 9, &mut none).unwrap(), 1);
+    assert_eq!(session.advance_within(frame, &mut none).unwrap(), 0);
+    let mut two = {
+        let mut left = 1;
+        move || std::mem::replace(&mut left, 0) > 0
+    };
+    assert_eq!(session.advance_within(long * 9, &mut two).unwrap(), 2);
+    // The same world as one played whole.
+    let ticks = session.world().tick();
+    let other = tempfile::tempdir().unwrap();
+    let mut whole = self::session(other.path());
+    whole.run(ticks).unwrap();
+    assert_eq!(session.world(), whole.world());
+}
+
+#[test]
 fn runs_at_the_composition_rate_and_speed() {
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path());

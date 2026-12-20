@@ -60,7 +60,7 @@ ComputeVtable size 24 align 8
   state 0
   run 8
   drop 16
-EngineApi size 104 align 8
+EngineApi size 112 align 8
   abi_version 0
   create 8
   destroy 16
@@ -74,6 +74,7 @@ EngineApi size 104 align 8
   delta 80
   push_input 88
   timings 96
+  slice 104
 CompositionApi size 16 align 8
   abi_version 0
   compose 8

@@ -33,3 +33,10 @@ torch 5 0
 # the badly wounded lie.
 hospital-bed 6 0
   tags: furniture
+
+# A well the colony built (D-461): a ring of stone round its water, seen
+# from above and before, two posts and a beam over it with a bucket on
+# its rope, so that it reads as built and not as a pond. Laid out by a
+# throwaway script, then the sheet is the source.
+well 7 0
+  tags: furniture

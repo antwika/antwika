@@ -1276,7 +1276,7 @@ def colony(scene=None, crowd=None, size=None):
     # recipes and workshops, and plain rock, as its test expects, unless
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
-    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14}
+    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14, "smooth": 15}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if first:
             # A scene with the first catalogue keeps the first blueprints,
@@ -1356,7 +1356,10 @@ def colony(scene=None, crowd=None, size=None):
     entities += [f'(id: "tree-{i}", at: ({x}, {y}), components: {{"Tree": {{"stage": Int({stage}), "age": Int({age}), '
                  f'"kind": Int({NUMBER["plum-tree" if fruit else "tree"]})}}, {offer("trees") + ", " if stage == 2 else ""}"Solid": {{}}, {TILE}, {POSITION}}})'
                  for i, (x, y, stage, age, fruit) in enumerate(trees)]
-    return world("colony", comment, rows, entities, instances, {"width": width, "height": height})
+    # Its top level is the surface, under the open sky; a scene's is a
+    # cavern like the rest (D-463).
+    sky = 0 if scene else 1
+    return world("colony", comment, rows, entities, instances, {"width": width, "height": height, "sky": sky})
 
 
 def appearance():
@@ -1386,9 +1389,13 @@ def appearance():
     laid = next(number for number, kind in enumerate(kinds) if kind["name"] == "stone-floor")
     text, count = re.subn(r'(on: "paved", autotile: true, only: Some\(\(field: "kind", values: \[)\d+(\]\)\))', rf"\g<1>{laid}\g<2>", text)
     assert count == 1, "the paved floor's rule"
+    # And a wall of rock smoothed, likewise, by the walls round it (D-465).
+    smoothed = next(number for number, kind in enumerate(kinds) if kind["name"] == "smoothed-wall")
+    text, count = re.subn(r'(on: "smooth", autotile: true, joins: \["Wall", "Door"\], only: Some\(\(field: "kind", values: \[)\d+(\]\)\))', rf"\g<1>{smoothed}\g<2>", text)
+    assert count == 1, "the smoothed wall's rule"
     lists = re.split(r'(\(component: "Stack", field: "kind", values: \[\n)(.*?)(\n\s*\](?:, without: \[[^\]]*\])?\))', text, flags=re.S)
     assert len(lists) == 9, "two lists of kinds"
-    lists[2] = listed(["empty" if number == laid else kind.get("tile", kind["name"]) for number, kind in enumerate(kinds)], " " * 12)
+    lists[2] = listed(["empty" if number in (laid, smoothed) else kind.get("tile", kind["name"]) for number, kind in enumerate(kinds)], " " * 12)
     lists[6] = listed([kind.get("label", kind["name"].replace("-", " ")) for kind in kinds], " " * 16)
     text = "".join(lists)
     # Each kind's picture, for its bubble, read through what is said of: a

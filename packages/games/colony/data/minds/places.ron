@@ -27,7 +27,7 @@
         (set: "mushrooms", source: "surface_food", senses: ["ripe", "juice", "free", "liking"]),
         // A bed on any level, that a miner below sleeps near its work
         // (D-224).
-        (set: "beds", source: "offered", climbs: true, senses: ["free"]),
+        (set: "beds", source: "offered", climbs: true, senses: ["free", "open"]),
         // A coffer of the colony's on any level (D-459), to pay dues into
         // (D-164) and to fetch pay at, where pay is to be had (D-458).
         (set: "coffer", source: "offered", climbs: true, senses: ["pays"]),

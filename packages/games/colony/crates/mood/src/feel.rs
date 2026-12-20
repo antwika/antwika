@@ -47,6 +47,7 @@ impl CpuKernel for Feel {
         );
         // What sleeping under the open sky sinks a dwarf, and how often
         // (D-426).
+        let sky = tuned::<i32>(kernel, "sky")? != 0;
         let (open_sky, open_sky_every): (i32, u64) = (
             tuned(kernel, "open_sky")?,
             tuned::<u64>(kernel, "open_sky_every")?.max(1),
@@ -70,6 +71,10 @@ impl CpuKernel for Feel {
             tuned::<u64>(kernel, "dark_every")?.max(1),
         );
         // Pay owed and not come, a payday and more (D-458).
+        let (outdoors_drain, outdoors_every): (i32, u64) = (
+            tuned(kernel, "outdoors")?,
+            tuned::<u64>(kernel, "outdoors_every")?.max(1),
+        );
         let (unpaid, unpaid_every): (i32, u64) = (
             tuned(kernel, "unpaid")?,
             tuned::<u64>(kernel, "unpaid_every")?.max(1),
@@ -343,6 +348,7 @@ impl CpuKernel for Feel {
                 reading.bed.get(item).is_none()
                     && reading.door.get(item).is_none()
                     && reading.wall.get(item).is_none()
+                    && !catalogue.is(item, content::kinds::SMOOTHED_WALL)
                     && !catalogue.is(item, content::kinds::STONE_FLOOR)
                     // Food grows where it lies, and is eaten there.
                     && !catalogue.edible(item)
@@ -635,11 +641,16 @@ impl CpuKernel for Feel {
                 feeling = feeling.saturating_add(pain);
             }
             // Asleep on the surface, under the open sky (D-426).
-            let outdoors = walkers
-                .get(slot)
-                .is_some_and(|words| Walker::read(words).z == 0);
+            let outdoors = sky
+                && walkers
+                    .get(slot)
+                    .is_some_and(|words| Walker::read(words).z == 0);
             if rest.asleep && outdoors && tick.is_multiple_of(open_sky_every) {
                 feeling = feeling.saturating_add(open_sky);
+            }
+            // And awake there, less (D-463).
+            if !rest.asleep && outdoors && tick.is_multiple_of(outdoors_every) {
+                feeling = feeling.saturating_add(outdoors_drain);
             }
             if spent || rest.asleep || !living(slot) {
                 return Felt {

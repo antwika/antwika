@@ -1548,6 +1548,17 @@ impl Scene {
         Some(self.tile_of(world, slot, rule))
     }
 
+    /// Where in its tile the picture of `tile` is: its left and top, and
+    /// how wide and high, each as a share of the tile (D-461). The whole
+    /// tile, for one the tileset says nothing of.
+    #[must_use]
+    pub fn picture(&self, tile: u16) -> (f32, f32, f32, f32) {
+        self.pictures
+            .get(usize::from(tile))
+            .copied()
+            .unwrap_or((0.0, 0.0, 1.0, 1.0))
+    }
+
     /// The tile a thing whose `component`'s drawn field is `value` is
     /// drawn with, by the first rule that draws `component` by a field:
     /// a kind's look, with no thing of it to look at (D-442).
@@ -3181,6 +3192,12 @@ mod tests {
             Some(tiles.index("nand-on").unwrap())
         );
         assert_eq!(scene.icon(&world, bare.slot), None);
+        // Where in its tile a tile's picture is (D-461): one the tileset
+        // has, within the tile; one it has not, the whole of it.
+        let (x, y, wide, high) = scene.picture(tiles.index("nand-on").unwrap());
+        assert!(x >= 0.0 && y >= 0.0 && wide > 0.0 && high > 0.0);
+        assert!(x + wide <= 1.0 && y + high <= 1.0);
+        assert_eq!(scene.picture(u16::MAX), (0.0, 0.0, 1.0, 1.0));
         // A rule only for one task: the dwarf at task 0 drawn by it, at
         // task 1 by none.
         let mut only = appearance.clone();

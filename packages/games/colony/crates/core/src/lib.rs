@@ -341,6 +341,7 @@ pub fn to_build_at(kind: u32) -> bool {
         || kind == TORCH_MARK
         || kind == HOSPITAL_MARK
         || kind == COFFER_MARK
+        || kind == SMOOTH_MARK
 }
 /// The kinds of the plan's marks: rock to dig, a bed's place, a
 /// workshop's site; the ticks of drafting a step of the plan takes; and
@@ -395,6 +396,10 @@ pub const HOSPITAL_MARK: u32 = 13;
 /// where dwarves wait for their pay with none.
 /// Not tuning: a number that names it (D-390).
 pub const COFFER_MARK: u32 = 14;
+/// A rock wall to smooth (D-465): rock standing as a room's wall,
+/// dressed by a mason where it stands, for the work alone.
+/// Not tuning: a number that names it (D-390).
+pub const SMOOTH_MARK: u32 = 15;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.
 /// Not tuning: a number that names it (D-390).

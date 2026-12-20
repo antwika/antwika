@@ -10974,6 +10974,175 @@ simulated.
   square kept open at the heart; veins' chambers and widened passages
   on the frame; rooms of one street facing it with their doors.
 
+### D-461 A well looks like a well, and what a dwarf carries is drawn larger and told of under the pointer
+
+- **Date:** 2026-12-20
+- **Decision:** A pool whose water is drawn clean, a well the colony
+  built, is drawn as a well: a ring of stone round its water, two posts
+  and a beam with a bucket over it. A pool of nature's is drawn by the
+  pools round it as before. In the inventory beside a sheet, a thing
+  whose picture is smaller than its tile is drawn larger, as large as
+  fits its box, twice at most, by halves, about the same middle. The
+  pointer held over a thing there shows a box by it: the thing's name,
+  then every line its sheet has of its own, how many, how worn, what it
+  holds, weighs and is worth. Under the inventory no tile is glanced at.
+- **Why:** The owner asked for all three. A well was a square of water,
+  told from a pond by its size alone. Most things are drawn in a quarter
+  of a tile, and in a box a tile wide they were sixteen pixels of
+  thirty-two. The inventory showed pictures and counts and nothing
+  more; what a thing was took a click through the sheet's rows.
+- **Consequence:** `Scene::picture` says where in its tile a tile's
+  picture is, from the tileset's bounds; `ui::inventory_boxes` lays the
+  boxes out once for drawing and for the pointer; `sheet::details`
+  gives a thing's lines. Unit tests: a picture a quarter of its tile is
+  drawn twice as large about the same middle, one a little smaller than
+  its tile once and a half; the pointer over the hand's box, the pack's
+  own and a place in it finds each thing, and over an empty box or
+  beside them nothing; a box by the pointer tells of it.
+
+### D-462 A tick worked out in pieces between the frames of a page
+
+- **Date:** 2026-12-20
+- **Decision:** A tick has two halves: its systems run on the world as
+  it is, each writing its own copy of its columns (`computed`), and
+  what they came to is put into the world with their commands
+  (`applied`). The first half can be worked out a piece at a time,
+  `Slices`: one system's run each time it is stepped, from a world it
+  shares and nothing changes meanwhile; the result is the same as the
+  tick at once. The engine has `slice`, in its table too (ABI 10): a
+  piece of the next tick, and whether that was the last. An input
+  pushed while one is under way begins it again; a load forgets it; one
+  under way is the first of ticks run whole. The session has
+  `advance_within`: a tick due is worked out in pieces for as long as
+  the host says the frame has time to spare, one at least a frame, and
+  what is drawn moves from when the tick is done, not from when it was
+  due. One under way when the next is due, the next waits. Only at a
+  pace where a tick spans two frames or more; faster, or several due
+  at once, they are run whole. The page gives each frame a share: what
+  the last tick cost, spread over the frames between two ticks, and a
+  quarter more, between 4 and 40 ms.
+- **Why:** The owner saw forty frames a second in the browser, in
+  jerks, and asked whether the work could be done without them. A page
+  has one thread: the whole tick ran inside the frame it was due in,
+  and with forty-five dwarves that frame took 33 to 67 ms, every fourth
+  one. Measured in a headless browser at the 33,000th tick: 92 frames
+  over 33 ms in 90 ticks. Threads are not to be had on a page without
+  headers its host does not send; a worker would need the session's
+  every call made to wait for an answer. A tick's systems already read
+  a frozen world and are independent of each other: between two of
+  them is a place to stop, and nothing is seen half done.
+- **Consequence:** With a fixed 8 ms a frame, at the 39,000th tick and
+  the normal pace: 75 frames over 33 ms in 207 ticks, from one a tick.
+  A tick then cost more than four frames' 8 ms, and was caught up
+  whole; so the share follows the tick's cost, and a tick late lets the
+  next wait. That, as it ended, was not measured clean: the machine was
+  busy with colony runs, and a busy machine's frames are long of
+  themselves (`scripts/web-frames.js` in the colony skill measures it).
+  Fast-forward, which ran up to 256 ticks in a frame, seconds long once
+  the page fell behind, runs as many whole ticks as fit 40 ms, and
+  forgets the rest. A system's run is the smallest piece: one
+  that takes longer than a frame still holds it up. The desktop runs
+  ticks whole, on its cores, as before. Unit tests: a tick in pieces
+  comes out as one at once, the world as it was until its last piece,
+  its commands and timings with it; through the plugin runtime, with an
+  input pushed and a load midway; a session with a piece a frame, time
+  to spare, a pause, a step by hand and a stall, the same world as one
+  played whole. The page exports `tick()`, the tick shown, to be
+  measured by.
+
+### D-463 Dwarves dislike the open sky, and the colony lives two levels down
+
+- **Date:** 2026-12-20
+- **Decision:** A world says whether its top level is the surface,
+  under the open sky (`sky`, in its settings: the colony's is, a
+  scene's cavern is not). There, awake, a dwarf sinks a point every
+  `outdoors_every` ticks (7), a little faster than a mood ebbs back;
+  asleep, every six as before (D-426). A bed on the surface weighs
+  `sky_shy` (300) less with a dwarf while a bed below is free for it
+  (the sense `bed_below`, the place sense `open`). And `home_depth` is
+  2, from 3: the drafting table, and with it the beds, stockpiles,
+  wells and workshops laid out from it, move down once the colony
+  reaches the second level.
+- **Why:** The owner saw the colony live on the ground level too long,
+  and suggested they dislike being outdoors. At the 54,000th tick 21 of
+  49 dwarves were on the surface, the table not yet moved. Tried and
+  let go: a drain of a point every five ticks awake and three asleep
+  halved the migrants, the founders sour with nowhere else to be; any
+  bed on the surface weighed 300 less had them put off sleep, every bed
+  being there, and wore them out; the home at the first level moved the
+  table while five dwarves had three workshops, and they built no
+  more. A drain slower than the ebb, a point in eight ticks, sinks
+  nobody at all.
+- **Consequence:** Once the colony lives below, the beds left on the
+  surface are counted no more: a bed is marked below for each dwarf
+  short of one there, a must-have, and with it a bed above nobody lies
+  in is taken apart, its blocks for the next. Before that last step,
+  three seeds to the 54,000th tick (`r1` to `r3`): none dead, alive
+  55/67/38, and 36, 37 and 17 of them still on the surface, more than
+  before the change (17 of 49): the table had moved, the old beds had
+  not. Seed 1 had nine dwarves in arrears up to seven paydays, ten
+  waiting at the coffer two levels down for a paymaster elsewhere
+  (D-459's open end). With the beds moving, seed 1 (`s1`): none dead,
+  63 alive, nobody in arrears, mean mood over the run 685; 31 of 46
+  were two levels down at the 36,000th tick, and 49 of 61 on the
+  surface again at the 54,000th, 34 of them at mining with no rock to
+  go to: where the dwarves are follows where their work is more than
+  where their beds are.
+  Scene tests: a dwarf on the top level is
+  as glad in a cavern, sinks under the sky and faster asleep; a lazy
+  dwarf below walks to a far bed in the rock where, in a cavern, it
+  climbs to the nearer one above, and sleeps above all the same with
+  none below.
+
+### D-464 Rock is dug for its stone while something lacks only blocks
+
+- **Date:** 2026-12-20
+- **Decision:** What a block is worth to an option that lacks only
+  blocks (D-335, D-460) is what each stone a step's digging leaves is
+  worth too, as each block a room taken apart gives back is: no more
+  stones than the mason's store has room for the blocks of. Rock to
+  dig is weighed after the workshops and rooms that may lack blocks.
+- **Why:** The owner saw the dwarves move about in clumps, talking, and
+  asked that each be kept busy and that they spread through the colony.
+  Over 3,000 ticks from the 54,000th, 14% of looks found a dwarf at
+  work, 60% on its way somewhere and 12% talking. Nine tiles of rock
+  were marked for forty-nine dwarves; twenty-five stood where the last
+  rock had been, their task mining and no rock to go to, cooks and
+  brewers among the miners, while rooms waited for blocks. A tile of
+  rock was worth its stone at what a block takes to make, a third over
+  its digging: nearly every other option came first.
+- **Consequence:** On seed 1 with the home two levels down, before the
+  store's room was counted: 948 tiles mined by the 45,000th tick for
+  708, forty-five dwarves for forty, and three rooms for nine, the work
+  the budget allows gone to digging for blocks the full store had no
+  room for; so only as many stones count as it has room for. A dwarf
+  with no rock nobody else heads
+  for still stands at mining; hands idle with nothing marked and no
+  block lacking are idle still. Unit tests: a hall worth less than its
+  digging is dug once a workshop lacks a block, each stone a block to
+  it; with room in the store for four, four count; full, none.
+
+### D-465 Masons smooth the rock of a room's walls
+
+- **Date:** 2026-12-20
+- **Decision:** The architect offers, for each room there is, the rock
+  standing round it as its walls, not smoothed yet nor marked, to be
+  smoothed (`SMOOTH_MARK`, the build `smoothed-wall`, no blocks): worth
+  the finer look to the dwarf who sees it, as a wall built is, for a
+  build's work on each tile. A builder, a mason sooner, works at it
+  from beside it; done, a `smoothed-wall` lies on the rock, and is
+  drawn as a built wall is, by the smoothed rock, walls and doors round
+  it, in the cave's own stone (the family `smooth`).
+- **Why:** The owner asked that masons smooth the rock walls of rooms.
+  A room dug had rock as dug round it, whatever the colony's wealth,
+  where one built on open ground had walls of dressed stone; and a
+  mason with no block to lay had nothing to do.
+- **Consequence:** Unit and scene tests: the rock round a room dug,
+  but for its doorway, is offered to smooth, for its work and no block,
+  less what is smoothed or marked; a mason smooths a tile marked, once.
+  Not done: the walls of halls and workshops' bays; rock smoothed that
+  is dug away later, which a room's ring is not.
+
 ## Open questions
 
 - **The license** (D-33).

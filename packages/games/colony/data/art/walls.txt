@@ -82,6 +82,31 @@ door-nesw
   tags: ground
   from: door-across
 
+# The rock of a room's wall smoothed (D-465): a built wall's shapes in
+# the cave's own stone, `scree`, so that it reads as rock dressed where it
+# stands and not as blocks laid; the family `smooth`.
+smooth
+  tags: ground
+  from: wall
+  swap: stone=scree
+  sides: s=smooth-face-s n=smooth-edge-n e=smooth-edge-e w=smooth-edge-w
+smooth-face-s
+  tags: layer
+  from: wall-face-s
+  swap: stone=scree
+smooth-edge-n
+  tags: layer
+  from: wall-edge-n
+  swap: stone=scree
+smooth-edge-e
+  tags: layer
+  from: wall-edge-e
+  swap: stone=scree
+smooth-edge-w
+  tags: layer
+  from: wall-edge-w
+  swap: stone=scree
+
 paved 0 1
   tags: ground
   sides: s=paved-edge-s n=paved-edge-n e=paved-edge-e w=paved-edge-w

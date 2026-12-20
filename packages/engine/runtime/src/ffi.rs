@@ -20,6 +20,7 @@ pub(crate) static API: EngineApi = EngineApi {
     delta,
     push_input,
     timings,
+    slice,
 };
 
 /// # Safety
@@ -91,6 +92,14 @@ unsafe extern "C" fn set_compute(instance: *mut c_void, compute: ComputeVtable) 
 unsafe extern "C" fn tick(instance: *mut c_void, count: u64, error: ByteSink) -> u32 {
     // SAFETY: the caller passes a live instance.
     status(unsafe { engine(instance) }.tick(count), &error)
+}
+
+unsafe extern "C" fn slice(instance: *mut c_void, error: ByteSink) -> u32 {
+    // SAFETY: the caller passes a live instance.
+    match unsafe { engine(instance) }.slice() {
+        Ok(done) => u32::from(done),
+        Err(message) => status(Err(message), &error).saturating_add(1),
+    }
 }
 
 unsafe extern "C" fn snapshot(instance: *const c_void, out: ByteSink) {

@@ -32,3 +32,4 @@ fog       open   nesw   fog
 wall      open   nesw   wall
 door      set    nesw   door
 paved     open   nesw   paved
+smooth    open   nesw   smooth

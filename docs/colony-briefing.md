@@ -44,6 +44,16 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   `colony` says how many are in arrears; a
   dwarf's sheet, what it is owed. Most dwarves are owed nothing, their
   wage going to the food charged to their account.
+- **Iteration 180** (D-461 to D-465): on a page a tick is worked out a
+  system at a time between frames (`Session::advance_within`,
+  `Engine::slice`), and fast-forward runs what fits a frame; a well is
+  drawn as a well; the inventory's things are larger and told of under
+  the pointer; masons smooth the rock round rooms (`SMOOTH_MARK`, no
+  blocks); a world says whether its top level lies under the sky
+  (`sky`), where a dwarf sinks, a bed weighs less while one below is
+  free, and beds are not counted once the home is below (`home_depth`
+  2); rock is dug for its stone while something lacks only blocks.
+  `scripts/web-frames.js` measures the page's frames.
 - **The frame** (D-460): the architect draws on squared paper from
   the map's middle, four tiles a square with its line (`frame`): a bay
   in a square, a room's walls on the lines, beds in rows, a stockpile a
@@ -115,6 +125,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 
 ## Open problems (the scorecard's latest Next)
 
+00. Most of a grown colony stands idle (iteration 180): at the
+   54,000th tick of seed 1, 34 of 61 dwarves were "mining (on the way)"
+   with no rock marked that nobody else heads for, gathered where the
+   last rock was, on the surface or below; only one in seven looks
+   finds a dwarf at work. Digging for blocks (D-464) marks rock only
+   while something lacks blocks.
 0. A cask carrier froze a step from a deep pool and died of thirst
    (seed 2 of iteration 175, Brakk at 6,5 L16 from the 93,000th tick,
    `n2/t81000.snap`): its walker never moves, and holding the cask it

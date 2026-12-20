@@ -142,6 +142,13 @@ PATTERN`: the loop's own command line matches, so it never ends. To wait
 for a background command, let its completion notify you, or wait on the
 file it writes last.
 
+**The page's frames.** `scripts/web-frames.js URL TARGET [SECS]` drives
+the web build in a headless browser: it fast-forwards to tick TARGET and
+counts the frames of SECS seconds at the normal pace, how many a second
+and how many took over 20, 33 and 50 ms (D-462). Build and serve first
+(`cargo xtask web --release`, `cargo xtask serve --port 8097`), and
+run it alone: on a busy machine every frame is long.
+
 Commands: `go N` (15 ticks a second since D-290, 900 a minute; the scored
 run is 216000 ticks, called two hours from when it was 30 a second),
 `time`, `dwarves`, `dwarf NAME`, `map [Z [X Y W H]]`, `tile X Y [Z]`,

@@ -647,6 +647,10 @@ impl CpuKernel for Craft {
                     BED_MARK | HOSPITAL_MARK => reading.bed.slots.iter().any(at_site),
                     TORCH_MARK => reading.torch.slots.iter().any(at_site),
                     COFFER_MARK => reading.coffer.slots.iter().any(at_site),
+                    // Rock smoothed is smoothed no smoother (D-465).
+                    SMOOTH_MARK => stacks.slots.iter().any(|thing| {
+                        at_site(thing) && catalogue.is(*thing, content::kinds::SMOOTHED_WALL)
+                    }),
                     _ => false,
                 };
                 // Where nothing else stands, nor anything but its own mark
@@ -770,6 +774,20 @@ impl CpuKernel for Craft {
                                 CraftWrites::stack,
                                 Stack {
                                     kind: content::kinds::STONE_WALL,
+                                    count: 1,
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                        ]
+                    } else if mark.kind == SMOOTH_MARK {
+                        // The rock dressed smooth where it stands (D-465):
+                        // what it is seen as, lying on it.
+                        vec![
+                            (
+                                CraftWrites::stack,
+                                Stack {
+                                    kind: content::kinds::SMOOTHED_WALL,
                                     count: 1,
                                 }
                                 .to_words(),
@@ -912,6 +930,7 @@ impl CpuKernel for Craft {
                         && mark.kind != TORCH_MARK
                         && mark.kind != HOSPITAL_MARK
                         && mark.kind != COFFER_MARK
+                        && mark.kind != SMOOTH_MARK
                     {
                         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                         let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);

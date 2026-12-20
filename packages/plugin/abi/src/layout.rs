@@ -42,7 +42,7 @@ fn layout() -> String {
         "ComputeVtable" ComputeVtable { state, run, drop }
         "EngineApi" EngineApi {
             abi_version, create, destroy, add_plugin, clear_plugins, wire, set_compute, tick,
-            snapshot, load, delta, push_input, timings,
+            snapshot, load, delta, push_input, timings, slice,
         }
         "CompositionApi" CompositionApi { abi_version, compose }
     }

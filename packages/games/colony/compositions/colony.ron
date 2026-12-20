@@ -90,6 +90,14 @@
             // dwarf every `open_sky_every` ticks (D-426): a dwarf would
             // rather live below, in the rock.
             "open_sky": -1, "open_sky_every": 6,
+            // And awake there, at work or idle, every `outdoors_every`
+            // (D-463), a little faster than a mood ebbs back, a point
+            // every eight ticks: a dwarf dislikes the surface, and is the
+            // gladder the more of its day is spent in the rock. A drain
+            // slower than the ebb sinks nobody; one much faster soured the
+            // founders, who have nowhere else to be yet, and no migrant
+            // came.
+            "outdoors": -1, "outdoors_every": 7,
             // An open wound, a cut or worse not tended, what it sinks a
             // dwarf every `pain_every` ticks (D-427).
             "pain": -1, "pain_every": 4,
@@ -284,7 +292,7 @@
             // level so far down, or the deepest above it, its drafting
             // table is built again there, and its beds, its stockpile and
             // its wells follow; the mines go on below.
-            "home_depth": 3,
+            "home_depth": 2,
             // The architect drafts the faster the more there are to plan
             // for (D-427): one tick's drafting more for each `draft_crowd`
             // dwarves, so that a hundred do not wait on it in a crowd.

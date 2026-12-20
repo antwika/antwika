@@ -208,3 +208,57 @@ fn reports_only_what_changed() {
     engine.load(&saved).unwrap();
     assert!(matches!(engine.delta().unwrap(), Delta::Everything(_)));
 }
+
+#[test]
+fn works_a_tick_out_in_pieces_as_one_run_whole() {
+    // D-462: an engine stepped a piece at a time comes to the state of
+    // one ticked at once, and is as it was until its last piece.
+    let runtime = runtime();
+    let (world, manifest) = runtime.compose(COMPOSITION, &data()).unwrap();
+    let wired = || {
+        let mut engine = runtime.engine(&world).unwrap();
+        for plugin in plugins(&manifest.plugins) {
+            engine.add_plugin(plugin).unwrap();
+        }
+        engine.wire().unwrap();
+        engine
+    };
+    let mut unwired = runtime.engine(&world).unwrap();
+    assert_eq!(unwired.slice(), Err("wire the systems first".into()));
+    let (mut whole, mut pieces) = (wired(), wired());
+    let before = pieces.snapshot();
+    assert_eq!(pieces.slice(), Ok(false), "a system's run, and more to do");
+    assert_eq!(pieces.snapshot(), before, "as it was, under way");
+    let mut steps = 1;
+    while !pieces.slice().unwrap() {
+        steps += 1;
+    }
+    assert!(steps >= 1);
+    whole.tick(1).unwrap();
+    assert_eq!(pieces.snapshot(), whole.snapshot());
+    // A tick under way is the first of those run whole.
+    assert_eq!(pieces.slice(), Ok(false));
+    pieces.tick(2).unwrap();
+    whole.tick(2).unwrap();
+    assert_eq!(pieces.snapshot(), whole.snapshot());
+    // An input pushed while one is under way begins it again, so that it
+    // sees it; a load forgets it.
+    let event = antwika_domain::input::InputEvent {
+        tick: 3,
+        kind: 0,
+        words: vec![1],
+    };
+    assert_eq!(pieces.slice(), Ok(false));
+    pieces.push_input(&event);
+    while !pieces.slice().unwrap() {}
+    whole.push_input(&event);
+    whole.tick(1).unwrap();
+    assert_eq!(pieces.snapshot(), whole.snapshot());
+    assert_eq!(pieces.slice(), Ok(false));
+    pieces.load(&before).unwrap();
+    assert_eq!(pieces.snapshot(), before);
+    while !pieces.slice().unwrap() {}
+    let mut again = wired();
+    again.tick(1).unwrap();
+    assert_eq!(pieces.snapshot(), again.snapshot());
+}

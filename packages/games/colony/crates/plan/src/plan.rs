@@ -419,6 +419,9 @@ pub struct Survey {
     pub beds: Vec<Spot>,
     /// Whether the colony has fewer beds, and beds marked, than dwarves.
     pub short_of_beds: bool,
+    /// Whether the colony lives below a surface under the open sky
+    /// (D-463): its drafting table down, the beds above no longer counted.
+    pub living_below: bool,
     /// The drafting table.
     pub table: Spot,
     /// The workshop to build next, if the mason's store has the blocks.
@@ -440,6 +443,8 @@ pub struct Survey {
     pub pile_levels: BTreeSet<i32>,
     /// The floor laid, slabs of stone (D-333, D-421).
     pub paved: BTreeSet<Spot>,
+    /// Where rock standing as a room's wall is smoothed (D-465).
+    pub smoothed: BTreeSet<Spot>,
     /// The torches set, and those marked (D-427).
     pub torches: BTreeSet<Spot>,
     /// The hospital beds built and marked, and the badly wounded (D-428).
@@ -2519,6 +2524,9 @@ impl CpuKernel for Planner {
         // The level the plan is drawn on, the drafting table's: the first
         // level till it moves down (D-297).
         let home = table.map_or(0, |(_, _, z)| z);
+        // Living below a surface under the open sky (D-463): the beds left
+        // up there are no beds to count on.
+        let living_below = home > 0 && tuned::<i32>(kernel, "sky")? != 0;
         let active = !architects.is_empty() && table.is_some();
         let stairs: BTreeSet<Spot> = reading
             .stair
@@ -2622,7 +2630,8 @@ impl CpuKernel for Planner {
                         .filter_map(|&item| place_of(item)),
                 )
                 .collect();
-            let all_beds = beds.len().saturating_add(
+            let roofed = |at: &&Spot| !living_below || at.2 > 0;
+            let all_beds = beds.iter().filter(roofed).count().saturating_add(
                 made_beds
                     .iter()
                     .filter(|&&item| links.of(item).is_some_and(|link| link.how != LOOSE))
@@ -2697,6 +2706,15 @@ impl CpuKernel for Planner {
             let piled_home = marks
                 .iter()
                 .any(|&(_, mark, (_, _, z))| mark.kind == PILE_MARK && z == home);
+            // The rock smoothed (D-465): what it is seen as, lying on it.
+            let smoothed: BTreeSet<Spot> = reading
+                .stack
+                .slots
+                .iter()
+                .copied()
+                .filter(|&thing| catalogue.kind(thing) == Some(content::kinds::SMOOTHED_WALL))
+                .filter_map(&place_of)
+                .collect();
             let done = |&(_, mark, at): &(u32, Mark, Spot)| match mark.kind {
                 PILE_MARK => piled_home && at.2 != home,
                 DIG_MARK => !rock.contains(&at),
@@ -2710,6 +2728,7 @@ impl CpuKernel for Planner {
                 DOOR_MARK => doors.contains(&at),
                 WALL_MARK => walls.contains(&at),
                 FLOOR_MARK => paved.contains(&at),
+                SMOOTH_MARK => smoothed.contains(&at),
                 TORCH_MARK => torches.contains(&at),
                 HOSPITAL_MARK => wards.contains(&at),
                 COFFER_MARK => vaults.contains(&at),
@@ -3413,6 +3432,7 @@ impl CpuKernel for Planner {
                     })
                     .collect(),
                 short_of_beds: all_beds.saturating_add(count(BED_MARK)) < living.len(),
+                living_below,
                 table: table.unwrap_or((0, 0, 0)),
                 to_build,
                 shops: shops.clone(),
@@ -3436,6 +3456,7 @@ impl CpuKernel for Planner {
                     && !piles_full(&loose, &pile_at, homeless, |kind| catalogue.stacks(kind)),
                 pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
                 paved: paved.clone(),
+                smoothed,
                 coffers: kept
                     .iter()
                     .filter(|(_, mark, _)| mark.kind == COFFER_MARK)
@@ -3730,6 +3751,7 @@ pub(super) mod tests {
             stood: Vec::new(),
             beds: Vec::new(),
             short_of_beds: false,
+            living_below: false,
             table: (1, 1, 0),
             to_build: None,
             shops: Vec::new(),
@@ -3741,6 +3763,7 @@ pub(super) mod tests {
             piled: true,
             pile_levels: BTreeSet::new(),
             paved: BTreeSet::new(),
+            smoothed: BTreeSet::new(),
             strewn: BTreeSet::new(),
             torches: BTreeSet::new(),
             wards: 0,

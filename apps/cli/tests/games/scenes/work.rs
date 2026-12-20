@@ -1271,12 +1271,63 @@ fn a_tired_dwarf_far_from_a_bed_sleeps_rough_by_its_temper_and_a_near_bed_wins()
     assert_eq!(slept(&easy), (1, rough), "on the floor where it is");
     let lazy = scene.with("dwarf-0", "Temper", "sloth", "Int(1000)");
     assert_eq!(slept(&lazy), (0, sleep), "in the bed above");
+    // D-463: a bed below at the far end of a passage, 23 tiles off, and
+    // another above by the stair's head, nearer for all its climb: in a
+    // cavern it goes up to the nearer; the beds above under the open
+    // sky, which weigh `sky_shy` less with it, it walks to the one in
+    // the rock. With none below, it sleeps above under the sky all the
+    // same.
+    let bed = |id: &str, at: (i32, i32), z: i32| {
+        format!(
+            r#"(id: "{id}", at: ({}, {}), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            at.0,
+            at.1,
+            offer("beds")
+        )
+    };
+    let below = lazy
+        .clone()
+        .work_dig(1, |(x, y)| y == 11 && (14..=38).contains(&x))
+        .work_add(&bed("bed-below", (38, 11), 1))
+        .work_add(&bed("bed-head", (18, 11), 0));
+    assert_eq!(slept(&below), (0, sleep), "the nearer, above");
+    assert_eq!(slept(&below.under_the_sky()), (1, sleep), "in the rock");
+    assert_eq!(
+        slept(&lazy.clone().under_the_sky()),
+        (0, sleep),
+        "none below"
+    );
     let near = easy.work_add(&format!(
         r#"(id: "bed-here", at: (14, 11), components: {{"Bed": {{}}, {}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
         offer("beds")
     ));
     let near = near.work_dig(1, |at| at == (14, 11));
     assert_eq!(slept(&near), (1, sleep), "in the bed beside it");
+}
+
+#[test]
+fn a_dwarf_on_the_surface_sinks_under_the_open_sky_and_faster_asleep() {
+    // D-463: forty seconds of feeling and nothing else, a dwarf on the
+    // top level. A cavern, it is as glad as it was; the surface, under
+    // the open sky, it sinks; and asleep there, faster.
+    let scene = Scene::new("bed-levels");
+    let asleep = scene.clone().with(
+        "dwarf-0",
+        "Rest",
+        "amount",
+        "Int(10), \"asleep\": Bool(true)",
+    );
+    let mood = |scene: &Scene| {
+        let world = scene.play_with(600, &["feel"]);
+        value(&world, "Mood", scene.slot("dwarf-0")).unwrap()[0].cast_signed()
+    };
+    let (cavern, surface) = (mood(&scene), mood(&scene.clone().under_the_sky()));
+    assert!(cavern - surface >= 5, "awake: {cavern} {surface}");
+    let (under_rock, under_sky) = (mood(&asleep), mood(&asleep.clone().under_the_sky()));
+    assert!(
+        under_rock - under_sky > cavern - surface,
+        "asleep: {under_rock} {under_sky}"
+    );
 }
 
 #[test]
