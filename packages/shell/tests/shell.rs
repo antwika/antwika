@@ -1302,6 +1302,42 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         ..Framing::default()
     };
     screenshot(&assets, controls.session.world(), &unopened).unwrap();
+    // A deal shown (D-467): every dwarf dealing for a thing the first
+    // carries, each is tied to it by dots, and the screenshot is another.
+    let mut dealing = controls.session.world().clone();
+    let attached = dealing.component_id("Attached").unwrap();
+    let to = usize::try_from(schemas[attached as usize].field("to").unwrap().0).unwrap();
+    let hangs = schemas[attached as usize].words() as usize;
+    let links = dealing.set(attached).unwrap();
+    let carried = links
+        .slots()
+        .iter()
+        .zip(links.values().chunks(hangs))
+        .find(|(_, link)| link[to] == dwarf)
+        .and_then(|(&slot, _)| dealing.entities().entity_at(slot))
+        .unwrap();
+    let aid = usize::try_from(schemas[mind as usize].field("aid").unwrap().0).unwrap();
+    for value in dealing.sets_mut()[mind as usize]
+        .values_mut()
+        .chunks_mut(words)
+    {
+        value[task] = 15;
+        value[aid..aid + 2].copy_from_slice(&carried.to_words());
+    }
+    let plain = Framing {
+        size: (320, 200),
+        ..Framing::default()
+    };
+    let tied = screenshot(&assets, &dealing, &plain).unwrap();
+    let untied = screenshot(&assets, controls.session.world(), &plain).unwrap();
+    assert!(tied.rgba != untied.rgba, "the ties drawn");
+    view.draw(
+        &dealing,
+        &target.create_view(&Default::default()),
+        screen,
+        1.0,
+        "colony",
+    );
     // A map over the ground, and the figures over time (D-420).
     for key in ["t", "g"] {
         let shown = Framing {

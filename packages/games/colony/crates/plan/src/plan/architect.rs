@@ -126,6 +126,8 @@ pub struct Economy {
     pub light_mood: u32,
     /// How far apart the colony's wells are built, in tiles (D-466).
     pub well_apart: i32,
+    /// How far apart beds set down loose stand, in tiles (D-467).
+    pub bed_apart: i32,
 }
 
 #[cfg(test)]
@@ -394,8 +396,19 @@ impl Survey {
     /// own cells may stand there: a wall, rock to dig or free floor, all
     /// known; else, round them, floor still walked on, or a thing.
     fn ground(&self, at: Spot) -> (u8, bool) {
-        if !self.inner(at) || !self.knows(at) {
+        if !self.inner(at) {
             return (TAKEN, false);
+        }
+        // Living below, ground down there it has not seen it takes for
+        // the rock it is (D-467): a room is laid out into the rock beside
+        // what is dug, not only where a corridor has shown it. Before, a
+        // colony gone below had seen no rock but its own walls, no bay
+        // was drawn for a workshop, and it had three of them an hour on.
+        // Not while it lives above: its founders were sent down every
+        // passage the world was made with, to rooms four levels apart.
+        if !self.knows(at) {
+            let rock = at.2 > 0 && self.table.2 > 0 && self.unmarked_rock(at);
+            return if rock { (ROCK, true) } else { (TAKEN, false) };
         }
         // Where a stair comes up or down: kept open, walked, never a
         // layout's (D-384). Before, a room's wall stood at a stair's foot,
@@ -490,11 +503,13 @@ impl Survey {
         self.economy.frame > 1 && (x == hx || y == hy)
     }
 
-    /// Whether a bed may stand at `at` by the frame: in a row of a square
-    /// with a row to walk on either side of it, off the frame's lines.
+    /// Whether a bed may stand at `at` by the frame: at every other tile
+    /// of every other row, off the frame's lines, so that no bed stands
+    /// beside another and there is floor to walk on round each (D-467).
+    /// Before, they stood three in a row, side by side.
     fn bed_row(&self, at: Spot) -> bool {
         self.past_line(at)
-            .is_none_or(|(across, down)| across != 0 && down.rem_euclid(2) == 1)
+            .is_none_or(|(across, down)| across.rem_euclid(2) == 1 && down.rem_euclid(2) == 1)
     }
 
     /// Whether a layout of `pattern` about `middle` keeps to the frame
@@ -1143,7 +1158,21 @@ impl Survey {
         // beside one of a kind wanted, or a tile from one of another, along
         // its row or its column (D-352).
         let mut anchors = vec![anchor];
-        for &(number, (x, y, z)) in self.shops.iter().filter(|&&(_, at)| at.2 == anchor.2) {
+        // Living below, at the foot of every stair the colony reaches
+        // too, and in line with the workshops of every level down there
+        // (D-467): the cave is its to spread through, and a workshop
+        // that would crowd those of the table's level has a level of its
+        // own to stand on. Before, every workshop stood on the one level.
+        let below = |z: i32| anchor.2 > 0 && z > 0;
+        anchors.extend(
+            self.stairs
+                .iter()
+                .map(|&(x, y, z)| (x, y, z.saturating_add(1)))
+                .filter(|&foot| below(foot.2) && foot.2 != anchor.2)
+                .filter(|foot| self.reached_kept(foot.2).contains(foot)),
+        );
+        let near = |z: i32| z == anchor.2 || below(z);
+        for &(number, (x, y, z)) in self.shops.iter().filter(|&&(_, at)| near(at.2)) {
             let like = chosen.iter().any(|&(wanted, _)| wanted == number);
             let step: i32 = if like { 3 } else { 4 };
             anchors.extend(
@@ -1345,7 +1374,7 @@ impl Survey {
         }
         let at = self
             .nearest(anchor)
-            .find(|&at| self.free(at) && self.bed_row(at))?;
+            .find(|&at| self.free(at) && self.bed_row(at) && self.bed_apart(at))?;
         Some(Self::offer(vec![(HOSPITAL_MARK, 0, at)], 0, true))
     }
 
@@ -1357,7 +1386,7 @@ impl Survey {
         // In rows by the frame, a row to walk between them (D-460).
         let spot = self
             .nearest(anchor)
-            .find(|&at| self.free(at) && self.bed_row(at));
+            .find(|&at| self.free(at) && self.bed_row(at) && self.bed_apart(at));
         // The colony living below, a bed left under the open sky that
         // nobody lies in is taken apart with it, its blocks for the one
         // below (D-463): the beds move down as they are built again.
@@ -1381,12 +1410,12 @@ impl Survey {
     /// is taken apart (D-296), and the plan is drawn from below.
     fn descend(&self, _: Spot) -> Vec<Offer> {
         let depth = self.economy.home_depth;
-        if depth <= self.table.2
+        if depth <= self.drafted.2
             || self.sited.contains(&DRAFTING_TABLE)
             || self
                 .shops
                 .iter()
-                .any(|&(number, (_, _, z))| number == DRAFTING_TABLE && z > self.table.2)
+                .any(|&(number, (_, _, z))| number == DRAFTING_TABLE && z > self.drafted.2)
             || self
                 .site_blocks
                 .get(&DRAFTING_TABLE)
@@ -2182,11 +2211,16 @@ impl Survey {
                     let down = u64::from(self.height.saturating_sub(2).unsigned_abs());
                     self.unseen_worth(across.saturating_mul(down))
                 };
-                Offer {
-                    step: Step::Open(z),
-                    worth,
-                    must: false,
-                }
+                // First of all, a must-have as soon as there are the
+                // blocks for it, while the colony has yet to dig down to
+                // where it is to live (D-467); a stair's blocks are kept
+                // aside for it as it is (D-150). Not before it has them:
+                // a must-have that lacked its blocks made a block worth
+                // so much to it that the mason's bench waited, and no
+                // block was made.
+                let step = Step::Open(z);
+                let must = self.settling && self.price_of(&step).blocks <= self.blocks;
+                Offer { step, worth, must }
             })
             .into_iter()
             .collect()
@@ -3940,6 +3974,62 @@ mod tests {
         assert_ne!(plan.weighed(), REST);
     }
 
+    #[test]
+    fn settling_the_way_down_comes_first_once_it_has_its_blocks() {
+        // D-467. A colony with a level below it knows ore on: the way
+        // down is weighed with the rest, till it is settling, under the
+        // sky above where it is to live; then it is a must-have, once
+        // there are the blocks for its stair.
+        let mut plan = hall();
+        plan.rock
+            .extend((0..15).flat_map(|y| (0..15).map(move |x| (x, y, 1))));
+        plan.ore.insert((3, 3, 1));
+        let must = |plan: &Survey| plan.way_down(plan.table).iter().all(|offer| offer.must);
+        assert!(!must(&plan));
+        plan.settling = true;
+        assert!(must(&plan));
+        plan.blocks = 1;
+        assert!(!must(&plan), "not without its blocks");
+    }
+
+    #[test]
+    fn below_the_surface_unseen_rock_is_rock_and_workshops_spread_by_the_stairs() {
+        // D-467. The colony has seen its hall, and nothing of the rock
+        // about it: on the surface that is no ground to lay out on; below,
+        // rock it has not seen is rock to dig, and what is no rock is not.
+        let mut plan = hall();
+        plan.rock.insert((3, 3, 1));
+        plan.known = Some(
+            (4..=6)
+                .flat_map(|y| (1..=13).map(move |x| (x, y, 0)))
+                .collect(),
+        );
+        assert_eq!(plan.ground((3, 5, 0)), (FLOOR, true));
+        assert_eq!(plan.ground((3, 2, 0)), (TAKEN, false));
+        assert_eq!(plan.ground((3, 3, 1)), (TAKEN, false), "living above");
+        plan.table.2 = 1;
+        assert_eq!(plan.ground((3, 3, 1)), (ROCK, true));
+        assert_eq!(plan.ground((4, 3, 1)), (TAKEN, false));
+        assert_eq!(plan.ground((3, 2, 0)), (TAKEN, false));
+        (plan.table.2, plan.known) = (0, None);
+        // Workshops are laid out by the table on the surface; living
+        // below, at the foot of every stair the colony reaches too, and
+        // in line with the workshops of every level down there.
+        plan.wanted = vec![(9, 10, 2)];
+        plan.stairs = [(3, 5, 1), (3, 5, 5)].into_iter().collect();
+        plan.shops.push((7, (7, 5, 2)));
+        let anchors = |plan: &Survey| plan.workshop_anchors().unwrap().2;
+        let above = anchors(&plan);
+        assert!(!above.contains(&(3, 5, 2)) && !above.contains(&(11, 5, 2)));
+        plan.table = (1, 5, 1);
+        plan.forget();
+        let below = anchors(&plan);
+        assert_eq!(below.first(), Some(&(1, 5, 1)));
+        assert!(below.contains(&(3, 5, 2)), "{below:?}");
+        assert!(below.contains(&(11, 5, 2)), "{below:?}");
+        assert!(!below.contains(&(3, 5, 6)), "a stair it does not reach");
+    }
+
     /// The sweep of `plan` over `survey` once, a piece a tick (D-412), a
     /// spell of drafting `done` or not: the Drafts as the commands leave
     /// them in `drafted`, and the marks set down.
@@ -4119,9 +4209,10 @@ mod tests {
         assert!(!plan.avenue((3, 2, 0)), "a line, but not through the heart");
         // Beds in the rows either side of a square's middle row, off the
         // lines.
-        assert!(plan.bed_row((4, 8, 0)) && plan.bed_row((5, 10, 0)));
+        assert!(plan.bed_row((4, 8, 0)) && plan.bed_row((6, 10, 0)));
         assert!(!plan.bed_row((3, 8, 0)), "on a line");
         assert!(!plan.bed_row((4, 9, 0)), "the row to walk on");
+        assert!(!plan.bed_row((5, 8, 0)), "beside a bed's place");
         // A bay in a square.
         assert!(plan.framed(&layout::BAY, &letters, (5, 5, 0)));
         assert!(!plan.framed(&layout::BAY, &letters, (6, 5, 0)));
@@ -4223,6 +4314,18 @@ mod tests {
         plan.economy.frame = 4;
         assert_eq!(bed_at(&plan), (BED_MARK, 0, (4, 4, 0)));
         assert_eq!(ward_at(&plan), (HOSPITAL_MARK, 0, (4, 4, 0)));
+        // D-467: a bed there, the next stands two tiles along, floor
+        // between them; and with no frame, two tiles from a bed too.
+        plan.economy.bed_apart = 2;
+        plan.beds = vec![(4, 4, 0)];
+        assert_eq!(bed_at(&plan), (BED_MARK, 0, (6, 4, 0)));
+        assert!(plan.bed_apart((6, 4, 0)) && !plan.bed_apart((5, 5, 0)));
+        assert!(plan.bed_apart((5, 5, 1)), "a bed on another level");
+        plan.economy.frame = 0;
+        plan.beds = vec![(5, 5, 0)];
+        assert_eq!(bed_at(&plan), (BED_MARK, 0, (3, 4, 0)));
+        (plan.economy.frame, plan.economy.bed_apart) = (4, 0);
+        plan.beds.clear();
         // A stockpile: the square about (5, 5), whole, the nearest the
         // table at (1, 5) that is free.
         let pile = |plan: &Survey| -> BTreeSet<Spot> {

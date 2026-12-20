@@ -652,6 +652,12 @@
         // Where a picked walker is headed, dotted to on the map (D-291).
         // Where it is headed, and whom for, if for anybody (D-466).
         aim: Some((component: "Destination", set: "set", toward: Some(("Mind", "aid")))),
+        // A deal shown (D-467): its buyer tied to its seller by gold dots
+        // while it deals, and the ware it deals for over their
+        // heads, sliding from the seller to the buyer.
+        ties: [
+            (when: ("Mind", "task", [15]), toward: "aid", color: (240, 200, 60)),
+        ],
         // The bar along the top (D-146).
         status: [
             // Dwarves, not goats (D-157).

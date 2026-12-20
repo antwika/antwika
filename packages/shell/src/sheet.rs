@@ -745,6 +745,69 @@ pub fn aim_drawn(
     near.then(|| drawn(holder)).flatten()
 }
 
+/// A tie drawn on the map (D-467): from where the tied is drawn to where
+/// who carries the `thing` it is tied by is, in `color`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tied {
+    /// Where the tied is drawn: a deal's buyer.
+    pub from: (f32, f32),
+    /// Where who carries the thing is drawn: its seller.
+    pub to: (f32, f32),
+    /// The thing.
+    pub thing: Entity,
+    /// The line's colour.
+    pub color: [u8; 4],
+}
+
+/// The ties of the appearance to draw on `level` (D-467): for each
+/// entity a tie's field ties, drawn where `drawn` says, the thing its
+/// `toward` names, if that is alive and another carries it on the level.
+#[must_use]
+pub fn ties(
+    world: &World,
+    inspect: &Inspect,
+    position: &str,
+    level: i32,
+    drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
+) -> Vec<Tied> {
+    let reader = Reader::new(world, inspect);
+    let on_level = |entity: Entity| {
+        let (holder, (_, on)) = locate(world, inspect, position, entity)?;
+        (on == level)
+            .then(|| Some((holder, drawn(holder)?)))
+            .flatten()
+    };
+    let tied = |tie: &antwika_render_wgpu::appearance::Tie, slot: u32| {
+        let (component, field, values) = &tie.when;
+        let value = reader.word(component, slot, field)?;
+        values.contains(&value).then_some(())?;
+        let words = reader.raw(component, slot, &tie.toward)?.0;
+        let thing = Entity::from_words([*words.first()?, *words.get(1)?]);
+        world.entities().is_alive(thing).then_some(())?;
+        let (holder, from) = on_level(world.entities().entity_at(slot)?)?;
+        let (other, to) = on_level(thing)?;
+        let (r, g, b) = tie.color;
+        (other != holder).then_some(Tied {
+            from,
+            to,
+            thing,
+            color: [r, g, b, 255],
+        })
+    };
+    inspect
+        .ties
+        .iter()
+        .flat_map(|tie| {
+            world
+                .component_id(&tie.when.0)
+                .and_then(|id| world.set(id))
+                .into_iter()
+                .flat_map(|set| set.slots().iter().copied())
+                .filter_map(move |slot| tied(tie, slot))
+        })
+        .collect()
+}
+
 /// The tabs of `entity`'s sheet that show something, in the order its
 /// sections first name them (D-291).
 #[must_use]
@@ -848,6 +911,21 @@ pub fn details(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> 
     lines
 }
 
+/// What things of the kind numbered `kind` are called, as the
+/// inspection names things by their kind's number; "kind N" if it names
+/// none so, or reads no kinds.
+#[must_use]
+pub fn kind_name(inspect: &Inspect, kind: u32) -> String {
+    let named = inspect.kinds.as_ref().and_then(|kinds| {
+        inspect
+            .names
+            .iter()
+            .filter(|naming| naming.component == kinds.component && naming.field == kinds.field)
+            .find_map(|naming| naming.values.get(usize::try_from(kind).ok()?))
+    });
+    named.map_or_else(|| format!("kind {kind}"), String::clone)
+}
+
 /// What a kind of thing shows held under the pointer, `count` of the
 /// kind numbered `kind`, where no thing of it is there to look at, as in
 /// what a workshop makes (D-466): its name, how many if more than one,
@@ -860,13 +938,7 @@ pub fn kind_details(world: &World, inspect: &Inspect, kind: u32, count: u32) -> 
         return Vec::new();
     };
     let reader = Reader::new(world, inspect);
-    // What things of it are called, by their kind's number.
-    let named = inspect
-        .names
-        .iter()
-        .filter(|naming| naming.component == kinds.component && naming.field == kinds.field)
-        .find_map(|naming| naming.values.get(usize::try_from(kind).ok()?))
-        .map_or_else(|| format!("kind {kind}"), String::clone);
+    let named = kind_name(inspect, kind);
     let heading = if count > 1 {
         format!("{count} {named}")
     } else {
@@ -2829,6 +2901,58 @@ mod tests {
         assert_eq!(pointed(&by_friend, to_dorna), None);
         assert_eq!(pointed(&by_friend, to_gone), None);
         assert_eq!(pointed(&aiming(None), to_brakk), None);
+        // D-467: tied, each seeker to the friend its Stat names, while
+        // the first word of its Stat is 0: to Brakk and to Dorna, drawn
+        // where each is, not to one gone; none on another level, nor
+        // with another value.
+        use antwika_render_wgpu::appearance::Tie;
+        let tying = |values: Vec<u32>| Inspect {
+            ties: vec![Tie {
+                when: ("Stat".into(), "amount".into(), values),
+                toward: "friend".into(),
+                color: (240, 200, 60),
+            }],
+            ..looked.clone()
+        };
+        let tied = |inspect: &Inspect, level| ties(&world, inspect, "Position", level, &drawn);
+        let found = tied(&tying(vec![0]), 0);
+        let ends: Vec<(f32, f32)> = found.iter().map(|tie| (tie.from.0, tie.to.0)).collect();
+        assert_eq!(
+            ends,
+            vec![
+                (to_brakk.slot as f32, entities[1].slot as f32),
+                (to_dorna.slot as f32, entities[0].slot as f32)
+            ]
+        );
+        assert_eq!(found[0].thing, entities[1]);
+        assert_eq!(found[0].color, [240, 200, 60, 255]);
+        assert_eq!(tied(&tying(vec![0]), 1), vec![]);
+        assert_eq!(tied(&tying(vec![7]), 0), vec![]);
+        // Drawn: dots in its colour between the two, and the thing as
+        // its tile, 5, part of the way along; one with no tile, the dots
+        // alone.
+        let gold = |overlay: &Overlay| {
+            let dots = overlay.quads().iter();
+            dots.filter(|quad| quad.color == [240, 200, 60, 255])
+                .count()
+        };
+        let tiles = |overlay: &Overlay| {
+            let drawn = overlay.quads().iter();
+            drawn.filter(|quad| quad.tile == Some(5)).count()
+        };
+        let mut dealing = crate::ui::Ui::default();
+        let plain = dealing.overlay(&world, None, "Position", &camera, (400, 300), 0, "");
+        assert_eq!((gold(&plain), tiles(&plain)), (0, 0));
+        let far = crate::sheet::Tied {
+            from: (2.0, 3.0),
+            to: (6.0, 3.0),
+            ..found[0].clone()
+        };
+        dealing.ties = vec![(Some(5), far.clone()), (None, far)];
+        dealing.tie_phase = 0.5;
+        let shown = dealing.overlay(&world, None, "Position", &camera, (400, 300), 0, "");
+        assert!(gold(&shown) > 4, "{}", gold(&shown));
+        assert_eq!(tiles(&shown), 1);
         // D-466: what a kind of thing is, with none of it to look at:
         // its name by its number, how many, and the lines of the things'
         // sheet that are of the kind itself; here a kind is what has

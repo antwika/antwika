@@ -288,6 +288,9 @@
             // that they water different parts of the colony and none
             // stands beside another.
             "well_apart": 8,
+            // And a bed set down loose two tiles or more from every other
+            // bed (D-467): none beside another, floor round each.
+            "bed_apart": 2,
             // How far a workshop keeps from one of another zone and a loud
             // one from a bed, between their middles, and what the nearest
             // of each costs its bay, less the farther, in ticks of work

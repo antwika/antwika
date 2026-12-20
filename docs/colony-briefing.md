@@ -54,6 +54,20 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   free, and beds are not counted once the home is below (`home_depth`
   2); rock is dug for its stone while something lacks only blocks.
   `scripts/web-frames.js` measures the page's frames.
+- **Iteration 182** (D-467): the colony digs down first. Under the
+  sky the way down is a must-have as soon as there are a stair's blocks;
+  once stairs whose feet it has seen lead to the level it is to live on
+  (`home_depth`, 2), the plan is drawn from the stair's foot there
+  (`plan::seat`), and living below the architect lays rooms out into
+  rock it has not seen and workshops at the foot of every stair it
+  reaches. To one hour, seeds 1 and 2 (`watch6`, `watch5s2` under
+  `target/snaps`, not whole scored runs): 79 and 42 alive, none dead,
+  mean mood 961 and 960, deepest level 6 and 8, rooms 1 and 35; before
+  on seed 1, 56 alive, mood 804, no level below till the 30,000th tick.
+  A body asleep claims its tile and no dwarf lies down in another's bed;
+  loose beds stand two tiles apart (`bed_apart`); a seller with its pick
+  in both hands puts it down to hand a ware over; a deal is drawn, its
+  buyer tied to its seller in gold (`ties` in the appearance).
 - **The view** (D-466): dragged while following, it stays aside
   (`Ui::aside`); an aim may name whom a thing heads for (`toward`), and
   is drawn where that one is drawn; hovering what a workshop makes

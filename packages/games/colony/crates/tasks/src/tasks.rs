@@ -1287,17 +1287,16 @@ fn mind<'a>(
             .collect();
         // The claims by tile, on its level and on any: the first by slot
         // to claim it, so that a dwarf asks once, not of every other
-        // (D-135).
-        let mut claims: BTreeMap<Spot, u32> = BTreeMap::new();
-        let mut claims_across: BTreeMap<(i32, i32), u32> = BTreeMap::new();
-        for &(slot, (x, y, z)) in &claimed {
-            for first in [
-                claims.entry((x, y, z)).or_insert(slot),
-                claims_across.entry((x, y)).or_insert(slot),
-            ] {
-                *first = (*first).min(slot);
-            }
-        }
+        // (D-135); and a body asleep claims the tile it lies on, before
+        // any headed there (D-467).
+        let abed: Vec<(u32, Spot)> = rests
+            .slots
+            .iter()
+            .zip(rests.values.chunks(Rest::WORDS))
+            .filter(|(_, words)| Rest::read(words).asleep)
+            .filter_map(|(&slot, _)| Some((slot, place_of(slot)?)))
+            .collect();
+        let (claims, claims_across) = choice::claims(&claimed, &abed);
         // Whether one but `slot` claims a tile: of several, the first's
         // (D-449).
         let by_another =
@@ -7578,6 +7577,12 @@ fn mind<'a>(
             let arrived = target.set
                 && target.z == level
                 && (reached(grid, here, at) || (seller.is_some() && near(here, at)));
+            // Not in a bed that is another's (D-467): one headed for it
+            // before it, or asleep in it. Two that set out for a bed in
+            // the same tick both reached it before either thought again,
+            // and both lay down in it.
+            let abed = by_another(claims.get(&(target.x, target.y, target.z)), slot);
+            let arrived = arrived && !(dwarf.task == SLEEP && abed);
             // The workshop it is headed for, whose store it takes from:
             // not one it only stands on, come to eat what lies loose on its
             // floor, walked through as it is (D-292, D-297).
@@ -8164,21 +8169,22 @@ fn mind<'a>(
         // Each seller paid in full hands the thing over: out of its pack,
         // into the buyer's, setting down what its hand held first (D-139);
         // with the hand that holds it, if one does, as hands are alike
-        // (D-174, D-179).
-        let sellers = handing.iter().filter_map(|&(seller, item, pack)| {
-            let hand = choice::handing_hand(&hands_of(seller), |hand| links.held_by(hand), item)?;
-            Some((hand, item, pack))
+        // (D-174, D-179); a thing it holds in both hands put down, and
+        // its free hands taking nothing up meanwhile (D-467).
+        let sellers = handing.iter().flat_map(|&(seller, item, pack)| {
+            choice::handing_hands(
+                &hands_of(seller),
+                |hand| links.held_by(hand),
+                |held| catalogue.both_hands(held),
+                (item, pack),
+            )
         });
-        for (hand, item, pack) in sellers {
-            let (act, what, into) = choice::handing(links.held_by(hand), item, pack);
+        let named = |slot: u32| Some(slot).filter(|&slot| slot != u32::MAX).map(thing);
+        for (hand, (act, what, into)) in sellers {
             let grip = Grip {
                 act,
-                item: thing(what),
-                into: if into == u32::MAX {
-                    Entity::NONE
-                } else {
-                    thing(into)
-                },
+                item: named(what).unwrap_or(Entity::NONE),
+                into: named(into).unwrap_or(Entity::NONE),
                 count: 0,
             };
             served.push((hand, grip));

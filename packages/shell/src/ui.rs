@@ -98,6 +98,12 @@ pub struct Ui {
     /// Where what the picked is headed for is drawn between the ticks,
     /// if it is headed for something that moves (D-466).
     pub aimed_at: Option<(f32, f32)>,
+    /// The ties to draw on the shown level, each with the tile its thing
+    /// is drawn as, if any (D-467); and how far along its tie each thing
+    /// has slid, from none to all of the way.
+    pub ties: Vec<(Option<u16>, crate::sheet::Tied)>,
+    /// See `ties`.
+    pub tie_phase: f32,
     /// How far from what it follows the view looks, in tiles (D-466):
     /// dragged while following, the view stays so far off it.
     pub aside: (f32, f32),
@@ -381,6 +387,22 @@ impl Ui {
                 camera.zoom * (span * 2.0 + 1.0),
             );
         }
+        // The ties (D-467): a deal's buyer and seller joined by dots, and
+        // the ware over their heads, sliding from the seller to the buyer
+        // again and again while they deal.
+        for (icon, tie) in &self.ties {
+            let (from, to) = (corner(tie.from), corner(tie.to));
+            trail(&mut overlay, from, to, camera.zoom, tie.color);
+            let small = camera.zoom * TIE_ICON;
+            let along = self.tie_phase.clamp(0.0, 1.0);
+            let middle = (camera.zoom - small) / 2.0;
+            let at = (
+                to.0 + (from.0 - to.0) * along + middle,
+                to.1 + (from.1 - to.1) * along + middle - small / 2.0,
+            );
+            icon.iter()
+                .for_each(|&tile| overlay.icon(at, (small, small), tile));
+        }
         // Where it is headed: dots from it to a frame there (D-291).
         let headed = inspect
             .zip(self.picked)
@@ -390,7 +412,7 @@ impl Ui {
             let to = self.aimed_at.unwrap_or((x as f32, y as f32));
             frame_in(&mut overlay, corner(to), camera.zoom, AIM);
             placed.into_iter().for_each(|(from, _)| {
-                trail(&mut overlay, corner(from), corner(to), camera.zoom);
+                trail(&mut overlay, corner(from), corner(to), camera.zoom, AIM);
             });
         }
         // What a name in a panel under the pointer names, framed where it
@@ -408,7 +430,7 @@ impl Ui {
         if let Some((at, _)) = shown_at {
             frame_in(&mut overlay, corner(at), camera.zoom, NAMED);
             placed.into_iter().for_each(|(from, _)| {
-                trail(&mut overlay, corner(from), corner(at), camera.zoom);
+                trail(&mut overlay, corner(from), corner(at), camera.zoom, AIM);
             });
         }
         // The bar along the top.
@@ -554,11 +576,13 @@ impl Ui {
 /// under the pointer names (D-291).
 const AIM: [u8; 4] = [120, 220, 200, 220];
 const NAMED: [u8; 4] = [130, 200, 250, 255];
+/// How large the thing of a tie is drawn, of a tile (D-467).
+const TIE_ICON: f32 = 0.6;
 
 /// Dots from the middle of the tile at `from` to that at `to`, both
 /// corners on screen, tiles `size` pixels a side: a path drawn straight,
 /// to show what goes where (D-291).
-fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32) {
+fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32, color: [u8; 4]) {
     let (dx, dy) = (to.0 - from.0, to.1 - from.1);
     let steps = ((dx.abs().max(dy.abs()) / size) * 3.0).ceil() as usize;
     let dot = (size / 8.0).max(2.0);
@@ -568,7 +592,7 @@ fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32) {
             from.0 + dx * t + (size - dot) / 2.0,
             from.1 + dy * t + (size - dot) / 2.0,
         );
-        overlay.fill(at, (dot, dot), AIM);
+        overlay.fill(at, (dot, dot), color);
     }
 }
 
@@ -889,13 +913,14 @@ pub fn making_told(
 }
 
 /// What is being made, drawn from `at`, its top right, as large as panels
-/// drawn at `panels` (D-442): under the label, a box for each thing that
+/// drawn at `panels` (D-442): under `title`, which says what, a box for each thing that
 /// goes in, an arrow, a box for each that comes out, each drawn as a
 /// thing of its kind looks, `icon` says, with how many if more than one;
 /// and under them a bar of how far along it is.
 pub fn making(
     overlay: &mut Overlay,
     making: &crate::sheet::Making,
+    title: &str,
     at: (f32, f32),
     panels: f32,
     icon: impl Fn(u32) -> Option<u16>,
@@ -907,10 +932,13 @@ pub fn making(
     overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
     let text = [230, 225, 210, 255];
     let mut y = at.1 + gap * 2.0;
-    overlay.text((left + gap * 2.0, y), scale, text, "making");
+    // What it is making, as much of its name as the panel is wide (D-467).
+    let glyph = antwika_render_wgpu::overlay::CELL;
+    let fits = ((width - gap * 4.0) / (glyph.0 * scale)).floor().max(0.0) as usize;
+    let title: String = title.chars().take(fits).collect();
+    overlay.text((left + gap * 2.0, y), scale, text, &title);
     y += label;
     // The arrow, in its room between what goes in and what comes out.
-    let glyph = antwika_render_wgpu::overlay::CELL;
     let arrow = left + gap * 2.0 + (cell + gap) * making.takes.len() as f32;
     overlay.text(
         (
@@ -1189,9 +1217,14 @@ mod tests {
             done: Some(250),
         };
         let mut overlay = Overlay::default();
-        let (width, height) = super::making(&mut overlay, &making, (500.0, 10.0), 2.0, |kind| {
-            Some(u16::try_from(kind).unwrap())
-        });
+        let (width, height) = super::making(
+            &mut overlay,
+            &making,
+            "making",
+            (500.0, 10.0),
+            2.0,
+            |kind| Some(u16::try_from(kind).unwrap()),
+        );
         assert_eq!((width, height), making_size(2.0));
         let quads = overlay.quads();
         for tile in [3, 9] {
@@ -1227,6 +1260,7 @@ mod tests {
                 done: None,
                 ..making
             },
+            "making a name far too long for a panel no wider than seven boxes",
             (500.0, 10.0),
             2.0,
             |_| None,
@@ -1239,6 +1273,24 @@ mod tests {
                 .count()
         };
         assert_eq!(fills(&overlay), fills(&bare) + 1);
+        // D-467: its title says what is made, as much of a long name as
+        // the panel is wide: no letter past its right edge.
+        let letters = |overlay: &Overlay| -> Vec<(u8, f32)> {
+            let glyphs = overlay.quads().iter().filter(|quad| quad.glyph.is_some());
+            glyphs
+                .map(|quad| (quad.glyph.unwrap_or(0), quad.at.0 + quad.size.0))
+                .collect()
+        };
+        assert!(letters(&overlay).iter().any(|&(glyph, _)| glyph == b'm'));
+        assert!(
+            letters(&bare).iter().any(|&(glyph, _)| glyph == b'f'),
+            "far"
+        );
+        assert!(letters(&bare).iter().all(|&(_, right)| right <= 500.0));
+        assert!(
+            !letters(&bare).iter().any(|&(glyph, _)| glyph == b'x'),
+            "boxes"
+        );
         // Three in and three out, the most a recipe has: every box within
         // the panel, none over another.
         let full = crate::sheet::Making {
@@ -1247,7 +1299,7 @@ mod tests {
             done: None,
         };
         let mut most = Overlay::default();
-        let (width, _) = super::making(&mut most, &full, (500.0, 10.0), 2.0, |kind| {
+        let (width, _) = super::making(&mut most, &full, "making", (500.0, 10.0), 2.0, |kind| {
             Some(u16::try_from(kind).unwrap())
         });
         let tiles: Vec<_> = most

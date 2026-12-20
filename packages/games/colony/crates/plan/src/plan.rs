@@ -425,8 +425,16 @@ pub struct Survey {
     /// Whether the colony lives below a surface under the open sky
     /// (D-463): its drafting table down, the beds above no longer counted.
     pub living_below: bool,
-    /// The drafting table.
+    /// Where the plan is drawn from: the drafting table, or, while that
+    /// still stands above where the colony is to live, the foot of the
+    /// stair down to there (D-467, see [`seat`]).
     pub table: Spot,
+    /// The drafting table itself.
+    pub drafted: Spot,
+    /// Whether the colony, under the open sky, has yet to dig its way
+    /// down to where it is to live (D-467): till then the way down is
+    /// all the architect draws.
+    pub settling: bool,
     /// The workshop to build next, if the mason's store has the blocks.
     pub to_build: Option<u32>,
     /// Every workshop built, by number and place, and the numbers sited
@@ -650,6 +658,34 @@ pub fn room_floor(
 }
 
 /// The four tiles beside `(x, y, z)`, on its level.
+/// Where the plan is drawn from while the drafting table at `table`
+/// still stands above the level `depth` the colony is to live on
+/// (D-467): the foot there of the stair nearest the table, once stairs
+/// whose feet the colony has seen (`seen`) lead down from the table's
+/// level to it; a passage the world was made with, in a cave it has not
+/// found, leads it nowhere. So that the colony's first beds, stockpile
+/// and workshops are laid out below, not round a table on the surface
+/// that it then leaves: before, it lived under the sky for half an hour
+/// of play before it dug down.
+pub fn seat(
+    table: Spot,
+    stairs: &BTreeSet<Spot>,
+    depth: i32,
+    seen: impl Fn(Spot) -> bool,
+) -> Option<Spot> {
+    let feet = |z: i32| {
+        stairs
+            .iter()
+            .filter(move |&&(_, _, on)| on == z)
+            .map(|&(x, y, on)| (x, y, on.saturating_add(1)))
+            .filter(|&foot| seen(foot))
+    };
+    let led = (table.2..depth).all(|z| feet(z).next().is_some());
+    feet(depth.saturating_sub(1))
+        .filter(|_| led && table.2 < depth)
+        .min_by_key(|&(x, y, _)| (x.abs_diff(table.0).max(y.abs_diff(table.1)), y, x))
+}
+
 fn around((x, y, z): Spot) -> [Spot; 4] {
     [
         (x, y.saturating_sub(1), z),
@@ -1050,6 +1086,18 @@ impl Survey {
             .iter()
             .filter(|well| well.2 == at.2)
             .all(|well| well.0.abs_diff(at.0).max(well.1.abs_diff(at.1)) >= apart)
+    }
+
+    /// Whether `at` is far enough from every bed for another set down
+    /// loose (D-467): `bed_apart` tiles or more from each on its level,
+    /// across or down, so that none stands beside another. A bed in a
+    /// room of its own is laid out with its room, and is not asked.
+    pub fn bed_apart(&self, at: Spot) -> bool {
+        let apart = u32::try_from(self.economy.bed_apart).unwrap_or(0);
+        self.beds
+            .iter()
+            .filter(|bed| bed.2 == at.2)
+            .all(|bed| bed.0.abs_diff(at.0).max(bed.1.abs_diff(at.1)) >= apart)
     }
 
     /// Whether `at` is floor free for a bed or a site: no bed, stair,
@@ -1971,7 +2019,9 @@ impl Survey {
             return Step::Marks(vec![(WELL_MARK, 0, at)]);
         }
         let bed = || {
-            let spot = self.nearest(anchor).find(|&at| self.free(at));
+            let spot = self
+                .nearest(anchor)
+                .find(|&at| self.free(at) && self.bed_apart(at));
             spot.map(|at| vec![(BED_MARK, 0, at)])
                 .or_else(|| self.room(anchor))
         };
@@ -2470,6 +2520,7 @@ impl CpuKernel for Planner {
             throng: tuned(kernel, "throng_bay")?,
             torch_apart: tuned(kernel, "torch_apart")?,
             well_apart: tuned(kernel, "well_apart")?,
+            bed_apart: tuned(kernel, "bed_apart")?,
             light_mood: tuned(kernel, "light_mood")?,
             litter: tuned(kernel, "litter_bay")?,
             zone: tuned(kernel, "zone_bay")?,
@@ -2537,19 +2588,15 @@ impl CpuKernel for Planner {
             .filter(|&&(number, _)| number == DRAFTING_TABLE)
             .map(|&(_, at)| at)
             .max_by_key(|&(x, y, z)| (z, std::cmp::Reverse((y, x))));
-        // The level the plan is drawn on, the drafting table's: the first
-        // level till it moves down (D-297).
-        let home = table.map_or(0, |(_, _, z)| z);
-        // Living below a surface under the open sky (D-463): the beds left
-        // up there are no beds to count on.
-        let living_below = home > 0 && tuned::<i32>(kernel, "sky")? != 0;
-        let active = !architects.is_empty() && table.is_some();
         let stairs: BTreeSet<Spot> = reading
             .stair
             .slots
             .iter()
             .filter_map(|&slot| place_of(slot))
             .collect();
+        let sky = tuned::<i32>(kernel, "sky")? != 0;
+        let stands = table;
+        let active = !architects.is_empty() && stands.is_some();
         // The colony as the architect surveys it, and the marks done with,
         // looked at only when it looks.
         let survey_now = || {
@@ -2593,6 +2640,22 @@ impl CpuKernel for Planner {
             let rock = TileSet::clone(&rock);
             // Only the ore the colony has seen is sought (D-293).
             let known = spots(bits_in(on_levels(reading.known, &near), 3));
+            // Under the open sky the plan is drawn from the foot of the
+            // stair down to where the colony is to live, as soon as it
+            // has seen one, though the table still stands above (D-467).
+            let table = stands
+                .filter(|_| sky)
+                .and_then(|table| {
+                    seat(table, &stairs, economy.home_depth, |at| known.contains(&at))
+                })
+                .or(stands);
+            // The level the plan is drawn on, the drafting table's: the
+            // first level till it moves down (D-297).
+            let home = table.map_or(0, |(_, _, z)| z);
+            // Living below a surface under the open sky (D-463): the beds
+            // left up there are no beds to count on.
+            let living_below = home > 0 && sky;
+            let settling = sky && home < economy.home_depth;
             let ore: BTreeSet<Spot> = spots(bits_in(on_levels(reading.lode, &near), 3))
                 .intersection(&known)
                 .copied()
@@ -3450,6 +3513,8 @@ impl CpuKernel for Planner {
                 short_of_beds: all_beds.saturating_add(count(BED_MARK)) < living.len(),
                 living_below,
                 table: table.unwrap_or((0, 0, 0)),
+                drafted: stands.unwrap_or((0, 0, 0)),
+                settling,
                 to_build,
                 shops: shops.clone(),
                 sited: kept
@@ -3666,6 +3731,26 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_plan_is_drawn_from_the_foot_of_the_stairs_the_colony_has_seen_down() {
+        // D-467. A table on the surface, the colony to live two levels
+        // down: with a stair down from each level between, the feet of
+        // both seen, the plan is drawn from the foot of the one nearest
+        // the table on the level it is to live on.
+        let table = (5, 5, 0);
+        let stairs: BTreeSet<Spot> = [(6, 5, 0), (6, 6, 1), (20, 6, 1)].into_iter().collect();
+        let all = |_: Spot| true;
+        assert_eq!(seat(table, &stairs, 2, all), Some((6, 6, 2)));
+        // Not by a stair whose foot it has not seen, a cave's it has not
+        // found; nor with a level between it has no stair down from; nor
+        // once the table is down there.
+        let near = |at: Spot| at != (6, 6, 2);
+        assert_eq!(seat(table, &stairs, 2, near), Some((20, 6, 2)));
+        assert_eq!(seat(table, &stairs, 2, |at| at.2 != 2), None);
+        assert_eq!(seat(table, &stairs, 3, all), None);
+        assert_eq!(seat((5, 5, 2), &stairs, 2, all), None);
+    }
+
+    #[test]
     fn the_plan_builds_the_workshop_whose_work_is_wanted_most_once_it_has_the_blocks() {
         // Workshop 7 makes cards, 70, of paper, 71, which 8 makes; 9 makes
         // nothing wanted.
@@ -3774,6 +3859,8 @@ pub(super) mod tests {
             short_of_beds: false,
             living_below: false,
             table: (1, 1, 0),
+            drafted: (1, 1, 0),
+            settling: false,
             to_build: None,
             shops: Vec::new(),
             sited: BTreeSet::new(),

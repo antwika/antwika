@@ -172,8 +172,19 @@ fn carried(
             Some((tile, scene.picture(tile)))
         })
     });
+    // Named by what it makes, its first thing (D-467).
+    let title = making
+        .as_ref()
+        .zip(inspect)
+        .map_or_else(String::new, |((made, _), inspect)| {
+            let first = made
+                .makes
+                .first()
+                .map(|&(kind, _)| crate::sheet::kind_name(inspect, kind));
+            first.map_or_else(|| "making".into(), |name| format!("making {name}"))
+        });
     making.as_ref().map(|(making, setting)| {
-        crate::ui::making(overlay, making, below, panels, |kind| {
+        crate::ui::making(overlay, making, &title, below, panels, |kind| {
             scene.icon_of(world, &setting.kind.0, kind)
         })
     });
@@ -253,6 +264,7 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
     if let Some(at) = options.hover {
         ui.offer(&Input::Hover(at));
     }
+    (ui.ties, ui.tie_phase) = tied(world, inspect, position, options.level, &scene, 1.0);
     let session = format!("tick {}", world.tick());
     let mut overlay = ui.overlay(
         world,
@@ -609,6 +621,12 @@ impl View {
         self.ui.aimed_at = headed.and_then(|(inspect, picked)| {
             crate::sheet::aim_drawn(world, inspect, &self.position, picked, &drawn)
         });
+        // The ties on the shown level, each end where it is drawn between
+        // the ticks, and the thing each is tied by sliding along it once
+        // every `TIE_TICKS` ticks (D-467).
+        let inspect = self.inspect.as_ref();
+        (self.ui.ties, self.ui.tie_phase) =
+            tied(world, inspect, &self.position, level, scene, blend);
         // What watches said, over where its speaker is drawn between the
         // ticks, as the camera follows it: at the tick's place it
         // stepped, a tile a tick, and was hard to read (D-403).
@@ -665,7 +683,31 @@ impl View {
 
 /// How far a shown camera goes toward where it should look, a frame
 /// (D-426).
+/// The ties to draw on `level` (D-467), each end where `scene` draws it
+/// `blend` of the way through the tick, with the tile its thing is drawn
+/// as; and how far along its tie each thing has slid, once every
+/// `TIE_TICKS` ticks.
+fn tied(
+    world: &World,
+    inspect: Option<&Inspect>,
+    position: &str,
+    level: i32,
+    scene: &Scene,
+    blend: f32,
+) -> (Vec<(Option<u16>, crate::sheet::Tied)>, f32) {
+    let drawn = |held: Entity| scene.drawn_at(held, blend);
+    let found = inspect.map_or_else(Vec::new, |inspect| {
+        crate::sheet::ties(world, inspect, position, level, &drawn)
+    });
+    let iconed = |tie: crate::sheet::Tied| (scene.icon(world, tie.thing.slot), tie);
+    let phase = ((world.tick() % TIE_TICKS) as f32 + blend) / TIE_TICKS as f32;
+    (found.into_iter().map(iconed).collect(), phase)
+}
+
 const EASE: f32 = 0.25;
+/// How many ticks the thing of a tie takes to slide along it (D-467):
+/// a second and a third of play.
+const TIE_TICKS: u64 = 20;
 
 /// `shown` a frame nearer `target` (D-426): its zoom by a share of the
 /// way as a ratio, its center by a share of the way; there once near.
