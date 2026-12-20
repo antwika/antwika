@@ -5829,3 +5829,27 @@ where one takes longer than a frame; a paymaster by its coffer (ten
 waited at one two levels down); the workshops and stockpiles moved
 below with the beds; smoothing halls and bays; rooms, fewer since the
 frame; the open problems of iteration 175.
+
+### Iteration 181: five asks of the view and the wells
+
+The owner's next five (D-466): the view dragged aside while it follows
+stays aside; the frame and dots of where a dwarf is headed are drawn at
+whom it walks up to, as that one moves; a well is built eight tiles or
+more from every other; the pointer over what a workshop takes and makes
+tells of each kind; and what moves is drawn over as long as ticks take
+to come. The last is for dwarves seen walking in lockstep: in the
+ticks their steps are not in time (thirteen walking on the surface at
+the 39,800th tick, waits of every value), so it is the drawing, each
+sprite at its step's end and still till a late tick came.
+
+```
+[1 brief]  PASS  focus: the owner's five asks of the view and the wells
+[2 cause]  PASS  t39800: surface walkers' waits spread over 0..5, no two in step: the lockstep is drawn, not walked
+[4 change] PASS  aside while following; aim at the drawn place; wells 8 apart; making told of; blend over the tick's time
+[5 tests]  PASS  shell 23 unit and 21 integration tests, plan 94
+[7 check]  FAIL  a scene with one hall expected two wells; three lines not covered
+[7 check]  PASS  fmt, art, boundaries, floats, numbers, clippy, slow tests (612 s), web; coverage but for the two lines of
+                 the desktop's window, run with no display
+```
+
+**Next:** as iteration 180's.

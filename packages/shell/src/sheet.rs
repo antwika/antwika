@@ -312,6 +312,12 @@ impl<'a> Reader<'a> {
     /// component.
     fn row(&self, row: &Row, slot: u32) -> Option<(String, Option<Entity>)> {
         let on = if row.kind { self.kind_of(slot)? } else { slot };
+        self.row_on(row, on)
+    }
+
+    /// A row's fields on `on`, the entity that has them: the thing, or
+    /// its kind.
+    fn row_on(&self, row: &Row, on: u32) -> Option<(String, Option<Entity>)> {
         let (shown, link) = self.fields(&row.component, on, &row.fields)?;
         // A labelled row that says nothing is left out (D-291).
         if !row.label.is_empty() && shown.trim().is_empty() {
@@ -716,6 +722,29 @@ pub fn aim(world: &World, inspect: &Inspect, entity: Entity) -> Option<((i32, i3
     Some(((signed("x")?, signed("y")?), signed("z").unwrap_or(0)))
 }
 
+/// Where what `entity` is headed for is drawn, as `drawn` says, if its
+/// aim names what it is headed for (D-466) and that is alive, on the
+/// level it heads for and within a tile of where it heads: a dwarf it
+/// walks up to, pointed at as it moves. Else none, and its aim's tile
+/// is where it is headed.
+#[must_use]
+pub fn aim_drawn(
+    world: &World,
+    inspect: &Inspect,
+    position: &str,
+    entity: Entity,
+    drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
+) -> Option<(f32, f32)> {
+    let ((x, y), z) = aim(world, inspect, entity)?;
+    let (of, by) = inspect.aim.as_ref()?.toward.as_ref()?;
+    let words = Reader::new(world, inspect).raw(of, entity.slot, by)?.0;
+    let named = Entity::from_words([*words.first()?, *words.get(1)?]);
+    world.entities().is_alive(named).then_some(())?;
+    let (holder, ((tx, ty), on)) = locate(world, inspect, position, named)?;
+    let near = on == z && (tx - x as f32).abs() <= 1.0 && (ty - y as f32).abs() <= 1.0;
+    near.then(|| drawn(holder)).flatten()
+}
+
 /// The tabs of `entity`'s sheet that show something, in the order its
 /// sections first name them (D-291).
 #[must_use]
@@ -817,6 +846,56 @@ pub fn details(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> 
             .filter_map(|row| Some(reader.row(row, entity.slot)?.0)),
     );
     lines
+}
+
+/// What a kind of thing shows held under the pointer, `count` of the
+/// kind numbered `kind`, where no thing of it is there to look at, as in
+/// what a workshop makes (D-466): its name, how many if more than one,
+/// then every line the things' sheet has of the kind itself: what one
+/// weighs, is worth, digs or feeds. Nothing, if the inspection reads no
+/// kinds.
+#[must_use]
+pub fn kind_details(world: &World, inspect: &Inspect, kind: u32, count: u32) -> Vec<String> {
+    let Some(kinds) = inspect.kinds.as_ref() else {
+        return Vec::new();
+    };
+    let reader = Reader::new(world, inspect);
+    // What things of it are called, by their kind's number.
+    let named = inspect
+        .names
+        .iter()
+        .filter(|naming| naming.component == kinds.component && naming.field == kinds.field)
+        .find_map(|naming| naming.values.get(usize::try_from(kind).ok()?))
+        .map_or_else(|| format!("kind {kind}"), String::clone);
+    let heading = if count > 1 {
+        format!("{count} {named}")
+    } else {
+        named
+    };
+    // The kind itself, and the rows of the things' sheet that are of it.
+    let of_kind = world
+        .component_id(&kinds.kind)
+        .and_then(|id| world.set(id))
+        .into_iter()
+        .flat_map(|set| set.slots().iter().copied())
+        .find(|&slot| reader.word(&kinds.kind, slot, &kinds.number) == Some(kind));
+    let sheets = std::iter::once((&inspect.select, &inspect.sections)).chain(
+        inspect
+            .sheets
+            .iter()
+            .map(|sheet| (&sheet.select, &sheet.sections)),
+    );
+    let rows = sheets
+        .filter(|(select, _)| select.contains(&kinds.component))
+        .flat_map(|(_, sections)| sections.iter())
+        .filter_map(|section| match &section.rows {
+            Rows::Fields(rows) => Some(rows),
+            _ => None,
+        })
+        .flatten()
+        .filter(|row| row.kind);
+    let lines = rows.filter_map(|row| Some(reader.row_on(row, of_kind?)?.0));
+    std::iter::once(heading).chain(lines).collect()
 }
 
 /// A place a thing carries something in (D-427): a hand, holding one
@@ -2714,5 +2793,86 @@ mod tests {
             "",
         );
         assert_ne!(said, bare);
+        // D-466: a seeker at (4, 3) headed for where it stands, and for
+        // Brakk, a tile off at (5, 3): pointed at where Brakk is drawn.
+        // Headed for Dorna, two tiles off, or for one gone, or its aim
+        // naming nobody, at its aim's tile.
+        let (stat, at) = (
+            world.component_id("Stat").unwrap(),
+            world.component_id("Position").unwrap(),
+        );
+        let mut seeking = |friend: Entity| {
+            let friend = [vec![0, 0, 0, 0, 0], friend.to_words().to_vec()].concat();
+            world
+                .spawn(vec![(at, vec![4, 3, 0]), (stat, friend)])
+                .unwrap()
+        };
+        let gone = *entities.last().unwrap();
+        let (to_brakk, to_dorna, to_gone) =
+            (seeking(entities[1]), seeking(entities[0]), seeking(gone));
+        let aiming = |toward: Option<(String, String)>| Inspect {
+            aim: Some(antwika_render_wgpu::appearance::Aim {
+                component: "Position".into(),
+                set: "y".into(),
+                toward,
+            }),
+            ..looked.clone()
+        };
+        let by_friend = aiming(Some(("Stat".into(), "friend".into())));
+        let drawn = |held: Entity| Some((held.slot as f32, 0.5));
+        let pointed =
+            |inspect: &Inspect, seeker| aim_drawn(&world, inspect, "Position", seeker, &drawn);
+        assert_eq!(
+            pointed(&by_friend, to_brakk),
+            Some((entities[1].slot as f32, 0.5))
+        );
+        assert_eq!(pointed(&by_friend, to_dorna), None);
+        assert_eq!(pointed(&by_friend, to_gone), None);
+        assert_eq!(pointed(&aiming(None), to_brakk), None);
+        // D-466: what a kind of thing is, with none of it to look at:
+        // its name by its number, how many, and the lines of the things'
+        // sheet that are of the kind itself; here a kind is what has
+        // Health, its number the amount, 3, and the things' sheet says
+        // the most of it. A kind no entity is, its name alone; with no
+        // kinds read, nothing.
+        use antwika_render_wgpu::appearance::{Kinds, Naming, Sheet};
+        let of_kind = |label: &str, kind: bool| Row {
+            gauge: None,
+            label: label.into(),
+            component: "Health".into(),
+            fields: vec![field("most", &[], "")],
+            kind,
+        };
+        let mut by_kind = looked.clone();
+        by_kind.kinds = Some(Kinds {
+            component: "Stack".into(),
+            field: "kind".into(),
+            kind: "Health".into(),
+            number: "amount".into(),
+        });
+        by_kind.names.push(Naming {
+            component: "Stack".into(),
+            field: "kind".into(),
+            values: ["coin", "purse", "pick", "plank"]
+                .map(String::from)
+                .to_vec(),
+            name: String::new(),
+        });
+        by_kind.sheets.push(Sheet {
+            select: vec!["Stack".into()],
+            sections: vec![
+                section(Rows::Fields(vec![
+                    of_kind("most", true),
+                    of_kind("own", false),
+                ])),
+                section(Rows::Holder),
+            ],
+            brief: Vec::new(),
+            span: 0,
+        });
+        assert_eq!(kind_details(&world, &by_kind, 3, 1), ["plank", "most: 9"]);
+        assert_eq!(kind_details(&world, &by_kind, 2, 5), ["5 pick"]);
+        assert_eq!(kind_details(&world, &by_kind, 77, 1), ["kind 77"]);
+        assert!(kind_details(&world, &looked, 3, 1).is_empty());
     }
 }

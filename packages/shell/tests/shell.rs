@@ -119,8 +119,11 @@ fn a_tick_is_worked_out_in_pieces_while_the_frame_has_time_to_spare() {
     assert_eq!(session.world().tick(), 1);
     assert!(!session.tick_under_way());
     assert!(session.blend() < 0.01, "done just now: {}", session.blend());
+    // It came five frames after the start, a frame over a tick's
+    // interval, and what it moved is drawn over as long (D-466): a
+    // frame on, a fifth of the way.
     assert_eq!(session.advance_within(frame, &mut none).unwrap(), 0);
-    assert!((session.blend() - 0.25).abs() < 0.01, "{}", session.blend());
+    assert!((session.blend() - 0.2).abs() < 0.01, "{}", session.blend());
     // With no time to spare, a piece a frame all the same: it comes to an
     // end, and the ticks due meanwhile wait, the game the slower for it.
     begun(&mut session);
@@ -131,6 +134,18 @@ fn a_tick_is_worked_out_in_pieces_while_the_frame_has_time_to_spare() {
     }
     assert_eq!(session.world().tick(), 2);
     assert_eq!(session.tick_interval(), Duration::from_nanos(16_666_666));
+    // D-466: that tick came later than a tick's interval after the one
+    // before, and what is drawn moves over as long: a frame on, it is a
+    // frame of that time along, not a quarter of an interval, so that it
+    // is not at its step's end, and still, before the next tick comes.
+    let slow = session.blend();
+    assert!(slow < 0.01, "just done: {slow}");
+    assert_eq!(session.advance_within(frame, &mut none).unwrap(), 0);
+    let along = session.blend();
+    assert!(
+        along > 0.0 && along < 0.25,
+        "slower than a tick's pace: {along}"
+    );
     // One under way is the first of a step taken by hand.
     begun(&mut session);
     session.act(Action::TogglePause).unwrap();
@@ -1145,6 +1160,19 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         screen,
     );
     draw(&mut view, &controls);
+    // Dragged while following, the view looks so far off what it follows
+    // (D-466), and goes on following it from there.
+    let aside = 300.0 / view.camera.zoom;
+    let off = (58.5 - aside, 45.5 - aside);
+    let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01;
+    assert!(near(view.camera.center, off), "{:?}", view.camera.center);
+    assert_eq!(view.level(), 0);
+    draw(&mut view, &controls);
+    assert!(near(view.camera.center, off), "still so far off it");
+    // Let go and followed again, it is looked at in the middle.
+    key(&mut controls, &mut view, "f");
+    key(&mut controls, &mut view, "f");
+    draw(&mut view, &controls);
     assert_eq!((view.camera.center, view.level()), ((58.5, 45.5), 0));
     key(&mut controls, &mut view, "f");
     // A minute on, the boards: the dwarves, which lead to each, the
@@ -1259,9 +1287,11 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         stands[field(walker, "x")].cast_signed(),
         stands[field(walker, "y")].cast_signed(),
     );
+    // With the pointer on the screen, over what it makes or not (D-466).
     let picking = Framing {
         size: (320, 200),
         pick: Some((x, y)),
+        hover: Some((160.0, 100.0)),
         ..Framing::default()
     };
     let image = screenshot(&assets, &crafting, &picking).unwrap();

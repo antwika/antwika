@@ -340,11 +340,12 @@ fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
             .ladder()
             .work_stack("blocks", "stone-block", 8, "workshop-2");
     let pools = |scene: &Scene| values(&scene.play(1500), "Pool").len();
-    // A: the pool low: a well is marked and built, a second pool; and,
-    // the blocks carried two-handed, sooner (D-314), another while the
-    // water is still low, a third.
+    // A: the pool low: a well is marked and built, a second pool. No
+    // third, though the water is still low and the blocks are there: the
+    // hall has no tile eight or more from the well for another (D-466);
+    // before, a second well went up beside the first.
     let low = scene.clone().with("pool-0", "Water", "amount", "Int(100)");
-    assert_eq!(pools(&low), 3);
+    assert_eq!(pools(&low), 2);
     // B: the pool full, and deep enough for the two of them, but as
     // nature has it, its water uncleaned: a well is built for clean
     // water all the same (D-322).

@@ -54,6 +54,11 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   free, and beds are not counted once the home is below (`home_depth`
   2); rock is dug for its stone while something lacks only blocks.
   `scripts/web-frames.js` measures the page's frames.
+- **The view** (D-466): dragged while following, it stays aside
+  (`Ui::aside`); an aim may name whom a thing heads for (`toward`), and
+  is drawn where that one is drawn; hovering what a workshop makes
+  tells of the kind (`sheet::kind_details`); in pieces, sprites are
+  paced by how long ticks take to come. Wells stand `well_apart` apart.
 - **The frame** (D-460): the architect draws on squared paper from
   the map's middle, four tiles a square with its line (`frame`): a bay
   in a square, a room's walls on the lines, beds in rows, a stockpile a
