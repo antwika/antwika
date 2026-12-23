@@ -11347,6 +11347,14 @@ simulated.
   - None when it is already where the new task is done, none within three
     seconds of its last, so that one of two minds does not bounce, and
     none while ticks are passed over, fast-forwarding.
+- **D-475: a dwarf hops as it picks a thing up.** The owner asked for
+  the hop of D-474 then too.
+  - Told by the hand's `Deed` (`takes` of a rule's `facing`): a thing
+    taken off the floor, or out of a store or a chest; not one out of
+    its own pack or its other hand, as when it takes out its pick or
+    coins to pay with.
+  - Whatever it is at, and however lately it hopped; picking up more
+    while it hops, it hops once more when it is done. Drawn only.
 
 ## Open questions
 
