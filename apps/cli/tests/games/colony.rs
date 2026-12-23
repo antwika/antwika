@@ -28,7 +28,7 @@ fn coins(world: &World) -> usize {
 
 #[test]
 fn the_ground_past_the_colonys_edge_is_rock() {
-    // The surface is as wide and high as the world says, 120 by 90
+    // The surface is as wide and high as the world says, 60 by 45
     // (`data/world.ron`, D-455), but its chunks are 16 across and run on
     // to 128 by 96. A woodcutter once walked out past the edge, where no
     // path back was looked for, and died of thirst there: every tile
@@ -42,7 +42,7 @@ fn the_ground_past_the_colonys_edge_is_rock() {
         i32::try_from(*given.unwrap()).unwrap()
     };
     let (width, height) = (setting("width"), setting("height"));
-    assert_eq!((width, height), (120, 90));
+    assert_eq!((width, height), (60, 45));
     let mut beyond = 0;
     for (_, chunk) in values(&world, "Chunk") {
         let (cx, cy) = (chunk[0] as i32, chunk[1] as i32);

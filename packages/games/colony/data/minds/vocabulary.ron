@@ -43,109 +43,295 @@
         "seeds",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
-    // says, in senses of its own.
+    // says, in senses of its own. Each is told of above it, as the wiki
+    // tells of it where a formula names it (D-468).
     sensors: [
-        "work_drive", "care_drive", "mood", "water_held", "water_held_most", "fed", "fed_most",
-        "rested", "rested_most", "company", "company_most", "sloth",
-        "thrift", "has_mouth", "has_worker", "food_in_hand", "mushrooms_known", "task",
-        "arrived", "at_stall", "buying", "paid", "agreed", "pick_near", "pick_far", "eating",
+        // How strongly the dwarf is driven to work, from its temper (D-82).
+        "work_drive",
+        // How much it cares for others and for the colony, from its temper
+        // (D-82).
+        "care_drive",
+        // Its mood, from -1,000, the worst, to 1,000, the best (D-82).
+        "mood",
+        // The water it holds, in its blood and in the waterskin it carries
+        // (D-132).
+        "water_held",
+        // The most water its blood and its waterskin hold.
+        "water_held_most",
+        // The energy it holds, what it has eaten and not yet digested
+        // counted, up to the most (D-132).
+        "fed",
+        // The most energy it holds.
+        "fed_most",
+        // The rest left in it, which being awake wears down.
+        "rested",
+        // The most rest it holds.
+        "rested_most",
+        // How sated of company it is: talk builds it up, being alone wears
+        // it down.
+        "company",
+        // The most company it holds.
+        "company_most",
+        // How much its tiredness and boredom weigh with it, from its temper,
+        // in thousandths (D-82).
+        "sloth",
+        // What a coin weighs with it against its needs, from its temper
+        // (D-82).
+        "thrift",
+        // Whether it has a mouth to eat, drink and talk with.
+        "has_mouth",
+        // Whether it has a hand fit to work.
+        "has_worker",
+        // Whether it holds food in its hand.
+        "food_in_hand",
+        // How many places with food growing or lying about it knows of.
+        "mushrooms_known",
+        // The task it is at now.
+        "task",
+        // Whether it has come to where its task is done.
+        "arrived",
+        // Whether it is headed for the trader's stall.
+        "at_stall",
+        // Whether it is to buy a thing it is headed for.
+        "buying",
+        // The coins it has paid so far for what it buys, or has been paid
+        // for what it sells.
+        "paid",
+        // The price agreed for what it buys, in coins.
+        "agreed",
+        // Whether its pick lies within its reach.
+        "pick_near",
+        // Whether its pick lies somewhere it knows of, out of its reach.
+        "pick_far",
+        // Whether there is food in its mouth.
+        "eating",
+        // Whether its mouth is empty.
         "mouth_free",
-        "beside_patient", "carry_room", "ballast", "giving_back", "hauling", "fetching",
-        "setting_stool", "can_take", "fetch_count", "body_water", "body_water_most",
-        "skin_water", "at_store", "wares", "owed_me", "block_in_hand", "delivering", "to_store", "can_mine",
-        "goods_owed", "leisure", "leisure_most", "mine_suits", "belt_room", "reserve", "food_carried",
-        "drink_carried", "logs_wanted",
-        // Its account with the treasury (D-164): what it owes the colony,
-        // the coins it has to pay with, whether it is the treasurer, at
-        // the coffer, and beside the dwarf it pays; and what its account
-        // holds in its favour, which pays what is charged to it (D-392).
-        "dues", "coins", "treasurer", "at_coffer", "beside_payee", "credit",
-        // The paydays running the colony has owed it pay of a payday
-        // before (D-458).
+        // Whether it stands beside the fallen dwarf it is feeding.
+        "beside_patient",
+        // The grams more it could carry, as if it had put its pick down,
+        // less the blocks it is about to fetch (D-108, D-417).
+        "carry_room",
+        // How many things it carries that it gathered and could put down
+        // (D-108).
+        "ballast",
+        // How many things it carries that it stole and is to give back.
+        "giving_back",
+        // Whether it is hauling a load (D-128).
+        "hauling",
+        // Whether it stands where there are blocks to fetch for what it
+        // builds or makes.
+        "fetching",
+        // Whether it stands where it is to set a stool down.
+        "setting_stool",
+        // How many of the nearest stuff lying about it could take up.
+        "can_take",
+        // How many of the blocks it came for it is to take.
+        "fetch_count",
+        // The water in its blood, its waterskin's not counted.
+        "body_water",
+        // The most water its blood holds.
+        "body_water_most",
+        // The water in its waterskin.
+        "skin_water",
+        // Whether the place it is headed for is a workshop's store.
+        "at_store",
+        // The coins that what it carries to sell would fetch.
+        "wares",
+        // The coins it has been paid so far for what it is selling.
+        "owed_me",
+        // Whether it holds a stone block of its own work, not a load it
+        // hauls.
+        "block_in_hand",
+        // Whether it has its load and is on its way to set it down (D-128).
+        "delivering",
+        // Whether its load goes into a store or a container, not onto the
+        // floor.
+        "to_store",
+        // Whether there is rock for it to mine that nobody else is headed
+        // for, on its level or where the stairs lead, or a way down for it
+        // to open (D-128, D-427).
+        "can_mine",
+        // Whether it has a thing in hand that its buyer has paid for.
+        "goods_owed",
+        // The leisure left in it, which work wears down (D-143).
+        "leisure",
+        // The most leisure it holds.
+        "leisure_most",
+        // Whether mining comes first: it is a miner with rock marked, or the
+        // one to open a way, at least half fed and watered, with room in its
+        // pack (D-150, D-188).
+        "mine_suits",
+        // Whether it wears a belt with room for a tool.
+        "belt_room",
+        // What the climb back to the first level costs it from where it is,
+        // in the points of a score (D-151).
+        "reserve",
+        // How many things to eat it carries in its pack.
+        "food_carried",
+        // How many drinks it carries, juice or brew with water in it
+        // (D-153).
+        "drink_carried",
+        // Whether the colony's work wants logs, too few lie about, and fewer
+        // than enough dwarves are felling (D-159).
+        "logs_wanted",
+        // What it owes the colony, by its account with the treasury, in
+        // coins (D-164).
+        "dues",
+        // The coins it has to pay with (D-164).
+        "coins",
+        // Whether it pays out of a coffer, the key in its keeping: the
+        // treasurer, or a paymaster (D-459).
+        "treasurer",
+        // Whether it stands at the coffer (D-164).
+        "at_coffer",
+        // Whether it stands beside the dwarf it is to pay (D-164).
+        "beside_payee",
+        // The coins its account holds in its favour, which pay what is
+        // charged to it (D-392).
+        "credit",
+        // The paydays that the colony has owed it pay (D-458).
         "arrears",
-        // Coins in its working hand, which go into its purse unless it
-        // pays with them or carries them for the colony.
+        // Whether it holds coins of its own, which go into its purse unless
+        // it pays with them.
         "coin_in_hand",
-        // A thing to wear where it wears nothing yet, in hand or in its
-        // pack, and a hand to put it on with (D-166).
+        // Whether it has a thing to wear where it wears nothing yet, and a
+        // hand to put it on with (D-166).
         "dressing",
-        // The things of its own it carries and has no use for now, to
+        // How many things of its own it carries and has no use for now, to
         // put away in a chest (D-167).
         "keepsakes",
-        // What would come of a theft (D-170): how many see it now, the
-        // odds in thousandths the colony's judge convicts a thief, by
-        // its thefts and convictions, and the fine, in thousandths of
-        // what was stolen; and whether it is the judge.
-        "watched", "caught_odds", "fine", "judge",
-        // Stone blocks it carries and is not building with (D-175).
+        // How many dwarves see it now, as a thief would count them (D-170).
+        "watched",
+        // The odds, in thousandths, that the judge convicts a thief, by the
+        // thefts and convictions so far (D-170).
+        "caught_odds",
+        // What a convicted thief pays, in thousandths of what was stolen
+        // (D-170).
+        "fine",
+        // Whether it is the colony's judge (D-170).
+        "judge",
+        // How many stone blocks it carries and is not building with (D-175).
         "spare_blocks",
-        // The water in the mop it carries, and the room left in it; none
-        // with no mop (D-219). The water on its feet, in its boots or on
-        // its bare feet (D-218); whether it is on the surface, outside,
-        // where the earth takes water poured on it; and the grams it
-        // carries, which a slip falls the harder for (D-217, D-220).
-        "mop_water", "mop_room", "feet_wet", "outside", "load",
-        // Stocking a supply, whether it is on its way to fill the cask it
-        // carries at a pool, or at it (D-235); the most water a cask or a
-        // pool on its own level it can walk to holds, and the food it
-        // knows of lying there, so near that it need not keep back the
-        // climb for them.
-        "filling", "water_near", "food_near",
-        // Helping carry, beside the hauler it helps (D-265).
+        // The water in the mop it carries; none with no mop (D-219).
+        "mop_water",
+        // The water the mop it carries has room for still; none with no mop
+        // (D-219).
+        "mop_room",
+        // The water on its feet, in its boots or on its bare feet (D-218).
+        "feet_wet",
+        // Whether it is on the surface, where the earth takes water poured
+        // on it (D-219).
+        "outside",
+        // The grams it carries, which a slip falls the harder for (D-217,
+        // D-220).
+        "load",
+        // Whether it is on its way to a pool, or at it, to fill the cask it
+        // carries down to a supply (D-235).
+        "filling",
+        // The most water a cask or a pool on its own level that it can walk
+        // to holds (D-236).
+        "water_near",
+        // How many ripe things to eat it knows of on its own level (D-236).
+        "food_near",
+        // Whether it helps carry a load, beside the hauler it helps (D-265).
         "helping",
-        // A tool to hang from its belt, with room there: in hand, or in
-        // its pack while the pack is full (D-277).
+        // Whether it has a tool to hang from its belt, with room there: in
+        // hand, or in its pack with a hand free (D-277).
         "tool_to_belt",
-        // Sentenced to work off a debt, without leisure, till it is paid
-        // (D-330).
+        // Whether it is sentenced to work off a debt, without leisure, till
+        // it is paid (D-330).
         "sentenced",
-        // A thing lying on the site of what it builds, where it stands
-        // beside it, to clear off before it builds (D-348).
+        // Whether a thing lies on the site it builds, beside it, to clear
+        // off before it builds (D-348).
         "site_litter",
-        // Shut in on its level from water and the stairs (D-385).
+        // Whether it is shut in on its level, from the stairs and from water
+        // (D-385).
         "shut_in",
-        // The fuel in the lamp it carries, and the most it holds (D-428).
-        "lamp_fuel", "lamp_most",
+        // The fuel in the lamp it carries (D-428).
+        "lamp_fuel",
+        // The most fuel the lamp it carries holds (D-428).
+        "lamp_most",
         // Whether it has a wound that will not heal of itself, not yet
         // healed (D-428).
         "hurt_badly",
-        // Whether a bed below the surface is its to sleep in, when the
-        // top level lies under the open sky (D-463).
+        // Whether a bed below the surface is its to sleep in, when the top
+        // level lies under the open sky (D-463).
         "bed_below",
     ],
+    // What it senses of each place it weighs a task at.
     place_sensors: [
-        "away", "climb", "water", "price", "ripe", "free", "same_level", "not_me", "unaided",
-        "noticed", "warmth", "edible", "cheer", "worth", "suits", "joy", "juice",
-        // What it makes of the thing as its nature has it (D-162): 1 the
-        // food it relishes, the pastime it loves, the work it has a knack
-        // for; -1 the food it loathes, the work it fumbles; 0 else.
+        // How far the place is, what a walk there weighs in a score.
+        "away",
+        // What the climb to the place's level weighs in a score; none on its
+        // own level (D-151).
+        "climb",
+        // The water the place holds.
+        "water",
+        // What the thing there costs, in coins.
+        "price",
+        // Whether the food there is ripe to eat (D-120).
+        "ripe",
+        // Whether the place is open to it: nobody else's, nor taken by
+        // another.
+        "free",
+        // Whether the place, or the dwarf there, is on its own level.
+        "same_level",
+        // Whether the dwarf there is another than itself.
+        "not_me",
+        // Whether nobody else is helping the dwarf there.
+        "unaided",
+        // Whether it has seen or heard that the dwarf there needs help
+        // (D-92).
+        "noticed",
+        // How fond it is of the dwarf there (D-83).
+        "warmth",
+        // The energy in the food there, none if it is no food.
+        "edible",
+        // How much the drink there cheers.
+        "cheer",
+        // What the thing there is worth to it, or would fetch, in coins.
+        "worth",
+        // Whether the work there is of a role it holds (D-124).
+        "suits",
+        // How much the pastime or the decor there gives (D-143).
+        "joy",
+        // The water in the food there (D-153).
+        "juice",
+        // What it makes of the thing there as its nature has it (D-162): 1
+        // the food it relishes, the pastime it loves, the work it has a
+        // knack for or likes; -1 the food it loathes, the work it fumbles or
+        // dislikes; 0 any other.
         "liking",
         // How blunt the pick it digs with is, past half worn through, in
-        // thousandths of the rest of its life, at a recipe that would
-        // mend it; 0 elsewhere (D-203).
+        // thousandths of the rest of its life, at a recipe that would mend
+        // it; 0 elsewhere (D-203).
         "blunt",
         // The room left in a pool, to wring a mop into (D-219).
         "room",
-        // How late in the plan's turn a site comes, in the walk it weighs
-        // as (D-228): 0 for the first turn, then `turn` tiles more for
-        // each later turn.
+        // How late in the plan's turn a site comes, in the walk it weighs as
+        // (D-228): 0 for the first turn, then `turn` tiles more for each
+        // later one.
         "turn",
-        // What carrying a thing down to a supply spares the miners at work
+        // What bringing the thing to a supply spares the miners at work
         // there (D-235): how many they are, by how short the supply is of
-        // it, in thousandths, by the climb each would make for it
-        // otherwise.
+        // it, in thousandths, by the climb each would make for it otherwise.
         "want",
-        // Whether water is clean (D-322): 1 a well's, or a cask's; 0 a
-        // pool as nature has it.
+        // Whether the water there is clean (D-322): 1 a well's or a cask's,
+        // 0 a pool as nature has it.
         "clean",
-        // Of a wounded dwarf (D-428): whether its wound has been looked
-        // at; whether the dwarf weighing it holds the role that treats it,
-        // and the diagnostician's.
-        "known", "treats", "diagnoses",
-        // The oil a barrel holds, to refill a lamp from (D-454).
+        // Whether the wound of the dwarf there has been looked at (D-428).
+        "known",
+        // Whether it holds the role that treats the wound of the dwarf there
+        // (D-428).
+        "treats",
+        // Whether it is a diagnostician, to look at the wound of the dwarf
+        // there (D-428).
+        "diagnoses",
+        // The oil the barrel there holds, to refill a lamp from (D-454).
         "fuel",
-        // Whether pay is to be had at a coffer (D-458, D-459): coins in
-        // it, and its paymaster, who carries its key, alive and awake.
+        // Whether pay is to be had at the coffer there (D-458, D-459): coins
+        // in it, and its paymaster, who carries its key, alive and awake.
         "pays",
         // Whether the place is on the surface, under the open sky (D-463).
         "open",
@@ -155,61 +341,125 @@
     // mind knows of below and on the surface.
     // And the puddles lying on the floor (D-219).
     sources: ["offered", "cave_food", "surface_food", "puddles", "blood"],
+    // The weights the minds' rules are written with, each a setting in the
+    // colony's tuning, `data/tuning.ron` (D-390).
     settings: [
-        "inertia", "wet", "craft_eager", "unload_room", "role_bonus", "haul_eager", "thirst_urge",
-        "hunger_urge", "social_urge",
+        // How much more what it does already counts (D-131).
+        "inertia",
+        // The least water a pool holds to drink from.
+        "wet",
+        // How much more it would craft than mine (D-115, D-120).
+        "craft_eager",
+        // The room, in grams, it keeps for its pick or food, should it
+        // weaken (D-115).
+        "unload_room",
+        // How much more work that suits its role weighs with it (D-124).
+        "role_bonus",
+        // How much more it would haul than idle (D-128).
+        "haul_eager",
+        // How much thirst weighs at its most (D-132): the tuning's `thirst`.
+        "thirst_urge",
+        // How much hunger weighs at its most (D-132): the tuning's `hunger`.
+        "hunger_urge",
+        // How much loneliness weighs at its most (D-132): the tuning's
+        // `social`.
+        "social_urge",
         // What a bed is worth over the floor to a dwarf whose tiredness
         // weighs its most, in the walk it would make for one (D-230).
         "comfort",
         // How much it would rather not eat what nature gives, raw, in the
         // score of a need (D-321).
         "wild",
-        // The weights the minds' rules are written with, each a setting in
-        // the colony's tuning, `data/tuning.ron`, where each is told of
-        // (D-390).
+        // What boredom, its emptiness squared by its sloth, is divided by:
+        // half what a need weighs (D-145).
         "boredom_scale",
+        // The climb back weighs on a need once less than one part in this
+        // many of it is left (D-211).
         "reserve_parts",
+        // Of how many parts of its blood's water `low_of` is counted.
         "low_parts",
+        // Its blood's water is low below this many parts in `low_parts`
+        // (D-112).
         "low_of",
+        // Of how many parts of its fill `sated_of` is counted.
         "sated_parts",
+        // It has room to eat below this many parts in `sated_parts` of its
+        // fill (D-153).
         "sated_of",
+        // The care past which it dares step on no wet floor (D-220).
         "nerve_care",
+        // How much water it dares step on for each point its care falls
+        // short of `nerve_care` (D-220).
         "nerve_weight",
+        // The grams it carries that count as one toward the harder fall it
+        // fears (D-220).
         "nerve_load",
+        // How much a need takes off its dislike of wild food and water: one
+        // part in this many of the need (D-327).
         "wild_fades",
+        // Food it relishes or loathes weighs one part in this many of its
+        // hunger more or less (D-162).
         "liked_food_share",
+        // It would sleep on the floor with less than one part in this many
+        // of its rest left (D-230).
         "rough_parts",
+        // Its fondness for a fallen dwarf adds one part in this many of it
+        // to feeding them.
         "warmth_share",
+        // Work it likes or dislikes weighs one part in this many of its
+        // role's bonus more or less (D-162).
         "liked_role_share",
+        // How much a drink must cheer for it to want it for the cheer.
         "cheer_least",
+        // The mood below which a drink that cheers draws it, the more the
+        // further below (D-319).
         "cheer_mood",
+        // What it adds to a drink that it is one it relishes, and takes off
+        // that it is one it loathes.
         "liked_meal",
+        // Its care adds one part in this many of it to helping another carry
+        // (D-265).
         "care_share",
+        // A pastime it loves weighs one part in this many of its boredom
+        // more (D-162).
         "liked_pastime_share",
+        // How much each point of a pastime's joy weighs (D-143).
         "joy_weight",
+        // Its fondness for a friend adds one part in this many of it to a
+        // game with them.
         "played_warmth_share",
+        // It eats what it carries, wherever it is, with less than one part
+        // in this many of its energy left (D-151).
         "snack_parts",
+        // How much of its care, by a puddle's water, weighs to mop it up:
+        // divided by this (D-219).
         "puddle_care",
+        // The water past which its mop is full, to wring out (D-219).
         "mop_full",
+        // How much its care, by the water on its feet, weighs to wipe them:
+        // divided by this (D-219).
         "wet_feet_care",
+        // How much its mood bends its drives: by one part in this many at
+        // the most (D-82).
         "mood_sway",
-        // How much a dwarf whose lamp is low wants it refilled, as a need
-        // (D-428); and below what share of its fuel it is low.
+        // How much it wants a low lamp refilled, as a need (D-428).
         "lamp_want",
+        // A lamp is low with less than one part in this many of its fuel
+        // left (D-428).
         "lamp_low_parts",
-        // How much more a dwarf wants pay it is owed once a payday has
-        // passed, and the one who pays wants to pay it (D-458).
+        // How much more it wants pay owed it once a payday has passed, and
+        // the one who pays wants to pay it (D-458).
         "pay_want",
         // How much a badly wounded dwarf wants a hospital bed (D-428).
         "convalesce_want",
-        // How much a dwarf's care weighs blood on the floor to scrub up,
-        // in thousandths (D-433).
+        // How much its care weighs blood on the floor to scrub up, in
+        // thousandths (D-433).
         "blood_care",
-        // How much more the architect wants to draft, as every miner's
-        // work waits on the plan it drafts (D-446).
+        // How much more the architect wants to draft, as every miner's work
+        // waits on the plan it drafts (D-446).
         "draft_eager",
-        // How much less a dwarf wants a bed, or the ground to sleep on,
-        // under the open sky than one below (D-463).
+        // How much less it wants a bed under the open sky than one below
+        // (D-463).
         "sky_shy",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the

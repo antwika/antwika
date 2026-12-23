@@ -211,7 +211,7 @@ pub use components::{
     Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
     Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Oil,
     Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard,
-    Renown, Role, Room, Rule, Sense, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper,
+    Renown, Role, Room, Rule, Sense, Sex, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper,
     Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound,
     Youth,
 };
@@ -473,7 +473,7 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 92] = [
+pub static SCHEMAS: [SchemaEntry; 93] = [
     Footfall::SCHEMA,
     Doing::SCHEMA,
     Soaks::SCHEMA,
@@ -550,6 +550,7 @@ pub static SCHEMAS: [SchemaEntry; 92] = [
     Natures::SCHEMA,
     Anatomy::SCHEMA,
     Species::SCHEMA,
+    Sex::SCHEMA,
     Market::SCHEMA,
     Attached::SCHEMA,
     Deed::SCHEMA,

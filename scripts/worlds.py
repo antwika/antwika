@@ -759,13 +759,16 @@ def colony(scene=None, crowd=None, size=None):
     levels of rock with caves and veins of ore (D-75, D-150). With a
     `scene`, a small world for a test of its own instead: its `map` drawn
     into solid rock from the cavern's corner, on one level unless it says
-    `below`, and its dwarves as it says (see `scenes`). With a `size`, the
+    `below`, the world no larger than its map if it says `tight` (D-470), and its dwarves as it says (see `scenes`). With a `size`, the
     colony on a map that size, not the tuning's. With a `crowd`, the
     colony with that many dwarves in a cavern wide enough, to measure how
     it scales (D-126)."""
     # A crowd of a thousand or more needs a wider cave: 120 by 90 (D-134);
     # one of five thousand or more, 240 by 180 (D-455).
     width, height = CAMP
+    if scene and scene.get("tight"):
+        # A scene only as wide and high as its map (D-470).
+        width, height = len(scene["map"][0]), len(scene["map"])
     if crowd and crowd >= 5000:
         width, height = (240, 180)
     elif crowd and crowd >= 1000:
@@ -784,9 +787,10 @@ def colony(scene=None, crowd=None, size=None):
     grid = surface(width, height, (ox, oy), wide)
     if scene:
         grid = [["#"] * width for _ in range(height)]
+        left, top = (0, 0) if scene.get("tight") else (15, 11)
         for dy, line in enumerate(scene["map"]):
             for dx, tile in enumerate(line):
-                grid[11 + dy][15 + dx] = tile
+                grid[top + dy][left + dx] = tile
     # Veins: short wandering runs of ore from fixed starts, by a small
     # fixed generator so the map is the same every time it is made.
     state = 7
@@ -810,7 +814,7 @@ def colony(scene=None, crowd=None, size=None):
     # Two cave goats grazing the open ground, away from the camp and the
     # trees (D-157).
     # On the camp's ground, the first two of them (D-455).
-    goats = [(x, y) for y in range(oy + 1, oy + CAMP[1] - 1) for x in range(ox + 1, ox + CAMP[0] - 1)
+    goats = [(x, y) for y in range(oy + 1, min(oy + CAMP[1], height) - 1) for x in range(ox + 1, min(ox + CAMP[0], width) - 1)
              if grid[y][x] == "." and not (10 <= x - ox <= 28 and 6 <= y - oy <= 22)
              and all(abs(x - tx) > 1 or abs(y - ty) > 1 for tx, ty, *_ in trees)
              and _hash(x - ox, y - oy, 35) % 97 == 0][:2]
@@ -907,6 +911,11 @@ def colony(scene=None, crowd=None, size=None):
     # Each dwarf its own nature (D-162); a scene's are plain, so that
     # only what it tests sets them apart.
     natures = [None] * len(dwarves) if scene else [nature_of(i, roles[i]) for i in range(len(dwarves))]
+    # A female and a male in turn, as the names take turns (D-469); a
+    # scene's as it says.
+    sexes = [1 - i % 2 for i in range(len(dwarves))]
+    if scene:
+        sexes = [{"male": 0, "female": 1}.get(d.get("sex"), sexes[i]) for i, d in enumerate(said)]
     for tile, places in [("d", dwarves), ("w", pool), ("b", beds), ("m", mushrooms), ("M", [market] if market else []), ("W", workshops), ("C", [coffer] if coffer else []), ("D", doors), ("X", walls)]:
         for x, y in places:
             assert grid[y][x] == ".", (x, y)
@@ -1044,7 +1053,7 @@ def colony(scene=None, crowd=None, size=None):
             f'"Rest": {{"amount": Int({most_rest - r}), "most": Int({most_rest})}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Leisure": {{"amount": Int({LEISURE[i % 5]}), "most": Int(6000)}}, '
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
-            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Mood": {{}}, "Light": {{"radius": Int({TUNING["lamp_light"]}), "fuel": Int({TUNING["lamp_fuel"]}), "most": Int({TUNING["lamp_fuel"]})}}, {'' if scene else '"Skill": {}, '}'
+            f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Sex": {{"number": Int({sexes[i]})}}, "Mood": {{}}, "Light": {{"radius": Int({TUNING["lamp_light"]}), "fuel": Int({TUNING["lamp_fuel"]}), "most": Int({TUNING["lamp_fuel"]})}}, {'' if scene else '"Skill": {}, '}'
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
             f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'

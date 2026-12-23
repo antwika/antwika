@@ -5,7 +5,7 @@
 # the right of them, as the light is top-left.
 #
 # A pose is `odwarf-feet-*` (feet and shadow) and `odwarf-front` or
-# `-back` (body and head) under a cell of its arms and what it holds,
+# `-back` (body and head) under its arms and what it holds, `odwarf-arms-*`,
 # with any layer behind (the pick). Facing south unless named -n or -e.
 # Written by a throwaway layout script, then the sheet is the source.
 #
@@ -22,18 +22,32 @@ odwarf-front 2 0
   tags: layer
 odwarf-back 3 0
   tags: layer
+# A female dwarf's body and head (D-469): hair and a band over the brow
+# for the helmet, braids for the beard, and a skirt under the belt.
+odwarf-front-f 0 2
+  tags: layer
 odwarf-pick-behind 4 0
   tags: layer
-dwarf-mine 0 1
-  from: odwarf-pick-behind odwarf-feet-stand odwarf-front
-dwarf-drink 1 1
-  from: odwarf-feet-stand odwarf-front
-dwarf-eat 2 1
-  from: odwarf-feet-stand odwarf-front
-dwarf-chat 3 1
-  from: odwarf-feet-stand odwarf-front
-dwarf-walk 4 1
-  from: odwarf-feet-walk odwarf-front
+odwarf-arms-mine 0 1
+  tags: layer
+dwarf-mine
+  from: odwarf-pick-behind odwarf-feet-stand odwarf-front odwarf-arms-mine
+odwarf-arms-drink 1 1
+  tags: layer
+dwarf-drink
+  from: odwarf-feet-stand odwarf-front odwarf-arms-drink
+odwarf-arms-eat 2 1
+  tags: layer
+dwarf-eat
+  from: odwarf-feet-stand odwarf-front odwarf-arms-eat
+odwarf-arms-chat 3 1
+  tags: layer
+dwarf-chat
+  from: odwarf-feet-stand odwarf-front odwarf-arms-chat
+odwarf-arms-walk 4 1
+  tags: layer
+dwarf-walk
+  from: odwarf-feet-walk odwarf-front odwarf-arms-walk
 dwarf-walk-n 5 1
   from: odwarf-feet-walk odwarf-back
 dwarf-walk-e 6 1
@@ -114,3 +128,88 @@ dwarf-chat-v4
 dwarf-sleep-v4
   from: dwarf-sleep
   swap: beard=rust tunic=amethyst helm=copper
+
+# Each pose of a female dwarf (D-469), and the same looks of each.
+dwarf-mine-f
+  from: odwarf-pick-behind odwarf-feet-stand odwarf-front-f odwarf-arms-mine
+dwarf-drink-f
+  from: odwarf-feet-stand odwarf-front-f odwarf-arms-drink
+dwarf-eat-f
+  from: odwarf-feet-stand odwarf-front-f odwarf-arms-eat
+dwarf-chat-f
+  from: odwarf-feet-stand odwarf-front-f odwarf-arms-chat
+dwarf-walk-f
+  from: odwarf-feet-walk odwarf-front-f odwarf-arms-walk
+dwarf-sleep-f 1 2
+dwarf-walk-v1-f
+  from: dwarf-walk-f
+  swap: beard=straw tunic=red
+dwarf-mine-v1-f
+  from: dwarf-mine-f
+  swap: beard=straw tunic=red
+dwarf-drink-v1-f
+  from: dwarf-drink-f
+  swap: beard=straw tunic=red
+dwarf-eat-v1-f
+  from: dwarf-eat-f
+  swap: beard=straw tunic=red
+dwarf-chat-v1-f
+  from: dwarf-chat-f
+  swap: beard=straw tunic=red
+dwarf-sleep-v1-f
+  from: dwarf-sleep-f
+  swap: beard=straw tunic=red
+dwarf-walk-v2-f
+  from: dwarf-walk-f
+  swap: beard=coal tunic=green gold=silver
+dwarf-mine-v2-f
+  from: dwarf-mine-f
+  swap: beard=coal tunic=green gold=silver
+dwarf-drink-v2-f
+  from: dwarf-drink-f
+  swap: beard=coal tunic=green gold=silver
+dwarf-eat-v2-f
+  from: dwarf-eat-f
+  swap: beard=coal tunic=green gold=silver
+dwarf-chat-v2-f
+  from: dwarf-chat-f
+  swap: beard=coal tunic=green gold=silver
+dwarf-sleep-v2-f
+  from: dwarf-sleep-f
+  swap: beard=coal tunic=green gold=silver
+dwarf-walk-v3-f
+  from: dwarf-walk-f
+  swap: beard=linen tunic=wood gold=ruby
+dwarf-mine-v3-f
+  from: dwarf-mine-f
+  swap: beard=linen tunic=wood gold=ruby
+dwarf-drink-v3-f
+  from: dwarf-drink-f
+  swap: beard=linen tunic=wood gold=ruby
+dwarf-eat-v3-f
+  from: dwarf-eat-f
+  swap: beard=linen tunic=wood gold=ruby
+dwarf-chat-v3-f
+  from: dwarf-chat-f
+  swap: beard=linen tunic=wood gold=ruby
+dwarf-sleep-v3-f
+  from: dwarf-sleep-f
+  swap: beard=linen tunic=wood gold=ruby
+dwarf-walk-v4-f
+  from: dwarf-walk-f
+  swap: beard=rust tunic=amethyst
+dwarf-mine-v4-f
+  from: dwarf-mine-f
+  swap: beard=rust tunic=amethyst
+dwarf-drink-v4-f
+  from: dwarf-drink-f
+  swap: beard=rust tunic=amethyst
+dwarf-eat-v4-f
+  from: dwarf-eat-f
+  swap: beard=rust tunic=amethyst
+dwarf-chat-v4-f
+  from: dwarf-chat-f
+  swap: beard=rust tunic=amethyst
+dwarf-sleep-v4-f
+  from: dwarf-sleep-f
+  swap: beard=rust tunic=amethyst

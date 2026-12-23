@@ -4,7 +4,7 @@
 //! strength. A child takes after one parent or the other in each, but
 //! its knack and fumble are its own.
 
-use crate::components::{Nature, Natures, Temper};
+use crate::components::{Nature, Natures, Sex, Temper};
 use antwika_domain::storage::ColumnRef;
 
 /// Hundredths: a pace or a strength as its species' plain one.
@@ -85,6 +85,34 @@ pub fn draw(
         dislikes,
     };
     (temper, nature)
+}
+
+/// A dwarf's sex (D-469): one or the other, as likely, by `roll` of its
+/// own number, after every trait's, so that they draw as they did.
+pub fn sex(roll: &dyn Fn(u32) -> u32) -> Sex {
+    Sex {
+        number: roll(20) & 1,
+    }
+}
+
+/// The number of a [`Sex`] that bears a child, the mother; the other's is
+/// the father's. Not tuning: what a number means (D-390).
+pub const FEMALE: u32 = 1;
+
+/// The first name from `least` on for one of `sex` (D-469): in the names
+/// the appearance lists, a female's and a male's take turns, a female's
+/// first.
+pub fn name_from(least: u32, sex: Sex) -> u32 {
+    let first = u32::from(sex.number != FEMALE);
+    least.saturating_add((least ^ first) & 1)
+}
+
+/// Of two dwarves of the sexes `(a, b)`, each if it has one, whether they
+/// may have a child together (D-469), a female and a male, and whether it
+/// is the first who is the mother; none if they may not.
+pub fn mother_first((a, b): (Option<Sex>, Option<Sex>)) -> Option<bool> {
+    let (a, b) = (a?.number == FEMALE, b?.number == FEMALE);
+    (a != b).then_some(a)
 }
 
 /// A knack and a fumble of `choices`' roles, by `roll`: two roles apart,
@@ -241,6 +269,24 @@ mod tests {
         assert_eq!(nature.strength, 89);
         let (temper, nature) = draw(&bounds(), &choices(), 0, &|_| u32::MAX);
         assert!((100..=220).contains(&temper.work) && (80..=125).contains(&nature.strength));
+    }
+
+    #[test]
+    fn only_a_female_and_a_male_may_have_a_child_and_each_is_named_as_it_is() {
+        // D-469.
+        let of = |number| Some(Sex { number });
+        assert_eq!(mother_first((of(FEMALE), of(0))), Some(true));
+        assert_eq!(mother_first((of(0), of(FEMALE))), Some(false));
+        assert_eq!(mother_first((of(0), of(0))), None);
+        assert_eq!(mother_first((of(FEMALE), of(FEMALE))), None);
+        assert_eq!(mother_first((None, of(0))), None, "one of neither");
+        assert_eq!(sex(&|_| 6), Sex { number: 0 });
+        assert_eq!(sex(&|_| 7), Sex { number: FEMALE });
+        // Names even for a female, odd for a male, never one before.
+        let female = Sex { number: FEMALE };
+        assert_eq!((name_from(6, female), name_from(7, female)), (6, 8));
+        let male = Sex { number: 0 };
+        assert_eq!((name_from(6, male), name_from(7, male)), (7, 7));
     }
 
     #[test]

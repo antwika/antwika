@@ -4,10 +4,10 @@
 // `set KEY VALUE`, no rebuild.
 {
     // The colony's map, its width and height in tiles, the camp in its
-    // middle (D-455): `scripts/worlds.py` makes the colony's world this
-    // size. A world says its own in its settings, over these: a scene's
+    // middle (D-455, half as wide and high since D-472):
+    // `scripts/worlds.py` makes the colony's world this size. A world says its own in its settings, over these: a scene's
     // cavern and a small crowd's are 40 by 30.
-    "width": 120, "height": 90,
+    "width": 60, "height": 45,
     // Whether the top level is the surface, under the open sky, which a
     // dwarf dislikes (D-463): not unless a world says so in its
     // settings, as it says its size; the colony's does, a scene's cavern

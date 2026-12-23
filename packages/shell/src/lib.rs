@@ -19,7 +19,7 @@ pub use sheet::{
     Carrier, Line, board, brief, frame, inventory, lights, paint, panel, pick, pick_all,
     pick_drawn, place, sheet, status,
 };
-pub use ui::{HELP, Open, Ui};
+pub use ui::{HELP, Open, TOUCH_HELP, Ui};
 pub use view::{Assets, View, load_assets, opening, screenshot};
 pub use watch::{Effect, Fired, Trigger, Watch, Watcher};
 

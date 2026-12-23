@@ -91,6 +91,8 @@ pub struct Pointer {
     at: (f32, f32),
     held: bool,
     travelled: f32,
+    /// How much farther than `CLICK` a press may move and still be one.
+    loose: f32,
 }
 
 impl Pointer {
@@ -98,6 +100,18 @@ impl Pointer {
     #[must_use]
     pub fn at(&self) -> (f32, f32) {
         self.at
+    }
+
+    /// Lets a press move `loose` pixels more and still be a click (D-471):
+    /// a finger is never as still as a mouse.
+    pub fn loosen(&mut self, loose: f32) {
+        self.loose = loose;
+    }
+
+    /// Whether what is held has moved too far to be a click.
+    #[must_use]
+    pub fn dragging(&self) -> bool {
+        self.held && self.travelled >= CLICK + self.loose
     }
 
     /// The button goes down.
@@ -127,7 +141,7 @@ impl Pointer {
     /// The button comes up: a click, if it hardly moved since it went
     /// down.
     pub fn release(&mut self) -> Option<Input> {
-        let click = self.held && self.travelled < CLICK;
+        let click = self.held && !self.dragging();
         self.held = false;
         click.then_some(Input::Click(self.at))
     }
@@ -218,7 +232,7 @@ impl Controls {
                 KeyName::Escape if view.ui.close() => {}
                 KeyName::Escape => return false,
                 KeyName::Space => self.act(Action::TogglePause),
-                KeyName::F3 => view.ui.pacing = !view.ui.pacing,
+                KeyName::F3 => view.ui.toggle_pacing(),
                 KeyName::F5 if self.shift => self.act(Action::SaveTexture),
                 KeyName::F5 => self.act(Action::Save),
                 KeyName::F6 => self.act(Action::Reload),
@@ -276,6 +290,16 @@ mod tests {
             Some(Input::Drag { .. })
         ));
         assert!(pointer.release().is_none());
+        // A finger's press moves farther and is a click still (D-471).
+        pointer.press();
+        pointer.moved((10.0, 4.0));
+        assert!(pointer.dragging());
+        assert!(pointer.release().is_none());
+        pointer.loosen(8.0);
+        pointer.press();
+        pointer.moved((17.0, 4.0));
+        assert!(!pointer.dragging());
+        assert!(pointer.release().is_some());
         // Without moving at all, still no click.
         pointer.press_pan();
         assert!(pointer.release().is_none());

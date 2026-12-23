@@ -16,6 +16,9 @@ bed 0 0
   tags: furniture
 bed-sleeping 1 0
   tags: furniture
+# A female dwarf asleep in it (D-469).
+bed-sleeping-f 0 1
+  tags: furniture
 table 2 0
   tags: furniture
 # A barrel standing, as furniture would be (D-242): not drawn yet, as a

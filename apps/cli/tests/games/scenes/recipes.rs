@@ -9,10 +9,10 @@ use super::*;
 
 /// The stockpiles, one for each making, each a tile apart from the others
 /// so that each fetch is its own walk: east of the dwarf, who stands at
-/// (21, 14), the workshop's bay running from 17 to 19 on row 14; then
+/// (6, 3), the workshop's bay running from 2 to 4 on row 3; then
 /// north-east and south-east. The first on the bay's row: a mint's smith
-/// fetches its bar from there, and from (23, 12) or (26, 14) never did.
-const PILES: [(i32, i32); 3] = [(23, 14), (26, 12), (26, 16)];
+/// fetches its bar from there, and from (8, 1) or (11, 3) never did.
+const PILES: [(i32, i32); 3] = [(8, 3), (11, 1), (11, 5)];
 
 /// A mark's kind for a tile of a stockpile (D-128).
 const PILE_MARK: u32 = 3;

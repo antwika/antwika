@@ -33,6 +33,20 @@ pub const HELP: &[&str] = &[
     "F3: ticks and frames a second, and what the systems take",
 ];
 
+/// The controls of a screen pressed with a finger, as help lists them
+/// (D-471): its buttons have the keys.
+pub const TOUCH_HELP: &[&str] = &[
+    "tap: look at what is there; again: the next thing there",
+    "tap a name in a sheet or a board: look at what it names",
+    "tap a tab at the top of a sheet: what more there is to see",
+    "tap a thing in the boxes over a sheet: what it is",
+    "drag: move the view, or scroll a sheet or a board",
+    "pinch: zoom in or out",
+    "the buttons at the foot: pause, slower and faster, a level up or down",
+    "looking at something: back to what you looked at before, follow it, or close it",
+    "menu: the boards, the maps, the graphs, and saving and loading",
+];
+
 /// A panel on screen: where it was laid, how far it is scrolled, and
 /// where its links lead.
 #[derive(Default)]
@@ -98,6 +112,15 @@ pub struct Ui {
     /// Where what the picked is headed for is drawn between the ticks,
     /// if it is headed for something that moves (D-466).
     pub aimed_at: Option<(f32, f32)>,
+    /// Whether the screen was taller than wide when last drawn, as a
+    /// phone held upright (D-471): one panel at a time, the sheet at the
+    /// foot, a board in its place while it is open.
+    tall: bool,
+    /// The part of the screen no panel covered when last drawn.
+    clear: Rect,
+    /// Whether what was picked last has still to be brought out from
+    /// under the panels, on a tall screen.
+    reveal: bool,
     /// The ties to draw on the shown level, each with the tile its thing
     /// is drawn as, if any (D-467); and how far along its tie each thing
     /// has slid, from none to all of the way.
@@ -165,6 +188,43 @@ impl Ui {
         }
         self.picked = Some(entity);
         self.sheet.scroll = Scroll::default();
+        self.reveal = true;
+    }
+
+    /// Which board is open, or help.
+    #[must_use]
+    pub fn open(&self) -> Option<Open> {
+        self.open
+    }
+
+    /// Whether there is something to go back to.
+    #[must_use]
+    pub fn has_back(&self) -> bool {
+        !self.history.is_empty()
+    }
+
+    /// How far, in pixels, the middle of what no panel covers is from the
+    /// middle of a screen of `screen` pixels (D-471): on a tall screen,
+    /// where what the view follows is shown; none on a wide one, whose
+    /// panels are at its sides.
+    #[must_use]
+    pub fn off_middle(&self, screen: (f32, f32)) -> (f32, f32) {
+        if !self.tall {
+            return (0.0, 0.0);
+        }
+        (
+            self.clear.x + self.clear.w / 2.0 - screen.0 / 2.0,
+            self.clear.y + self.clear.h / 2.0 - screen.1 / 2.0,
+        )
+    }
+
+    /// Whether what was just picked, drawn at the pixel `at`, is under a
+    /// panel of a tall screen, for the view to bring it out (D-471): told
+    /// once, when its sheet is first drawn.
+    pub fn hidden(&mut self, at: (f32, f32)) -> bool {
+        let ready = self.reveal && self.sheet.laid.is_some();
+        self.reveal &= !ready;
+        ready && self.tall && !self.clear.contains(at)
     }
 
     /// Looks at what a link leads to, if anything, the camera going there
@@ -172,7 +232,13 @@ impl Ui {
     fn lead(&mut self, to: Option<Entity>, jump: bool) {
         if let Some(entity) = to {
             self.go(entity);
-            self.jump = jump;
+            // On a tall screen the view goes to whatever is looked at, and
+            // the board that led there makes way for its sheet (D-471).
+            self.jump = jump || self.tall;
+            if self.tall {
+                self.open = None;
+                self.board = Pane::default();
+            }
         }
     }
 
@@ -210,6 +276,28 @@ impl Ui {
     pub fn toggle(&mut self, open: Open) {
         self.open = (self.open != Some(open)).then_some(open);
         self.board = Pane::default();
+        // One at a time on a tall screen (D-471).
+        if self.tall && self.open.is_some() {
+            (self.graphs, self.pacing) = (false, false);
+        }
+    }
+
+    /// Shows the bar's figures over time, or the engine's pace, or hides
+    /// what is shown of them; on a tall screen each in place of the other
+    /// and of a board (D-471).
+    pub fn toggle_graphs(&mut self) {
+        self.graphs = !self.graphs;
+        if self.tall && self.graphs {
+            (self.pacing, self.open) = (false, None);
+        }
+    }
+
+    /// See [`Self::toggle_graphs`].
+    pub fn toggle_pacing(&mut self) {
+        self.pacing = !self.pacing;
+        if self.tall && self.pacing {
+            (self.graphs, self.open) = (false, None);
+        }
     }
 
     /// Closes what is open: a board first, then the sheet; whether
@@ -237,6 +325,17 @@ impl Ui {
             }
             Input::Key(_) | Input::KeyUp(_) => return false,
         };
+        // A press on the inventory is for the thing there, told of as if
+        // pointed at (D-471): a finger points at nothing before it
+        // presses. Pressed elsewhere, a finger points there no more.
+        if let Input::Click(at) = *input {
+            let covered = self.covered.is_some_and(|covered| covered.contains(at));
+            if covered {
+                self.hover = Some(at);
+                return true;
+            }
+            self.hover = self.hover.filter(|&hover| hover == at);
+        }
         let board = self.board.offer(event);
         match board {
             Response::Link(at) => {
@@ -303,6 +402,7 @@ impl Ui {
         session: &str,
     ) -> Overlay {
         let size = (screen.0 as f32, screen.1 as f32);
+        self.tall = size.1 > size.0;
         let mut overlay = Overlay::default();
         let corner = |(x, y): (f32, f32)| {
             (
@@ -434,7 +534,9 @@ impl Ui {
             });
         }
         // The bar along the top.
-        let mut items = vec![session.to_string(), format!("level {level}")];
+        // The font has no middle dot.
+        let mut items: Vec<String> = session.split(" · ").map(Into::into).collect();
+        items.push(format!("level {level}"));
         if self.follow {
             items.push("following".into());
         }
@@ -450,7 +552,9 @@ impl Ui {
                 .map(|inspect| status(world, inspect))
                 .unwrap_or_default(),
         );
-        items.push("h: help".into());
+        if !antwika_gui::touch() {
+            items.push("h: help".into());
+        }
         let (paints, height) = bar(&items, size);
         paint(&mut overlay, &paints);
         // The bar's figures over time (D-420): sampled a minute of play
@@ -469,13 +573,22 @@ impl Ui {
             }
         }
         if self.graphs {
-            graphs(&mut overlay, &self.sampled, (8.0, height + 8.0));
+            graphs(
+                &mut overlay,
+                &self.sampled,
+                (8.0, height + 8.0),
+                graph_scale(size),
+            );
         }
         if self.pacing {
             pacing(
                 &mut overlay,
                 &self.pace,
-                (size.0 - PACE_WIDTH - 24.0, height + 8.0),
+                (
+                    size.0 - (PACE_WIDTH + 24.0) * graph_scale(size),
+                    height + 8.0,
+                ),
+                graph_scale(size),
             );
         }
         let area = Rect {
@@ -502,7 +615,11 @@ impl Ui {
                 self.tabs.get(shown).map(String::as_str),
             )
         });
+        // On a tall screen a board is shown in the sheet's place (D-471):
+        // the two together left nothing of the world to see.
+        let stands_aside = self.tall && self.open.is_some();
         match lines {
+            Some(_) if stands_aside => self.sheet.laid = None,
             Some(mut lines) => {
                 if let Some(&before) = self.history.last()
                     && let Some(inspect) = inspect
@@ -538,11 +655,23 @@ impl Ui {
         match opened {
             Some(lines) => {
                 let (mut panel, targets) = panel(&lines, &[], 0);
-                panel.side = Side::Left;
+                // At the foot of a tall screen, as the sheet is, where a
+                // thumb reaches it (D-471).
+                panel.side = if self.tall { Side::Right } else { Side::Left };
                 self.board.lay(&panel, targets, area, size);
             }
             None => self.board = Pane::default(),
         }
+        let foot = [&self.board, &self.sheet]
+            .iter()
+            .filter_map(|pane| Some(pane.laid.as_ref()?.frame.y))
+            .fold(size.1, f32::min);
+        // What the inventory covers, as it was last drawn.
+        let foot = self.covered.map_or(foot, |covered| foot.min(covered.y));
+        self.clear = Rect {
+            h: (foot - height).max(0.0),
+            ..area
+        };
         for pane in [&self.board, &self.sheet] {
             if let Some(laid) = &pane.laid {
                 paint(&mut overlay, &laid.paints);
@@ -599,17 +728,19 @@ fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32, col
 /// The bar's figures over time in `overlay` from `at`, its top left
 /// (D-420): a row for each, its label, its newest value and its least and
 /// most, over a bar for each sample, as high as its share between them.
-fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32, f32)) {
-    const SCALE: f32 = 2.0;
-    const ROW: f32 = 56.0;
-    const WIDTH: f32 = 360.0;
-    const BARS: f32 = 28.0;
+/// Drawn `k` times as large as on a screen of one pixel a point.
+fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32, f32), k: f32) {
+    let (scale, line, wide, bars) = (2.0 * k, 56.0 * k, 360.0 * k, 28.0 * k);
     let Some((_, newest)) = history.last() else {
         return;
     };
     let rows = newest.len() as f32;
-    overlay.fill(at, (WIDTH + 16.0, rows * ROW + 8.0), [20, 18, 26, 220]);
-    let width = (WIDTH / SAMPLES as f32).max(1.0);
+    overlay.fill(
+        at,
+        (wide + 16.0 * k, rows * line + 8.0 * k),
+        [20, 18, 26, 220],
+    );
+    let width = (wide / SAMPLES as f32).max(1.0);
     for (row, (label, value)) in newest.iter().enumerate() {
         let values: Vec<i64> = history
             .iter()
@@ -619,24 +750,34 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
             values.iter().copied().min().unwrap_or(0),
             values.iter().copied().max().unwrap_or(0),
         );
-        let top = at.1 + 4.0 + row as f32 * ROW;
+        let top = at.1 + 4.0 * k + row as f32 * line;
         overlay.text(
-            (at.0 + 8.0, top),
-            SCALE,
+            (at.0 + 8.0 * k, top),
+            scale,
             [230, 225, 210, 255],
             &format!("{label} {value}  ({least} to {most})"),
         );
-        let base = top + 18.0 + BARS;
+        let base = top + 18.0 * k + bars;
         let span = (most - least).max(1) as f32;
         for (at_x, &sampled) in values.iter().enumerate() {
             let share = (sampled - least) as f32 / span;
-            let high = (share * BARS).max(1.0);
+            let high = (share * bars).max(1.0);
             overlay.fill(
-                (at.0 + 8.0 + at_x as f32 * width, base - high),
+                (at.0 + 8.0 * k + at_x as f32 * width, base - high),
                 (width.max(1.0), high),
                 [120, 200, 170, 230],
             );
         }
+    }
+}
+
+/// How many times as large as on a mouse's screen the graphs are drawn
+/// on one of `screen` pixels: as much as its text is (D-471).
+fn graph_scale(screen: (f32, f32)) -> f32 {
+    if antwika_gui::touch() {
+        (antwika_gui::scale(screen) / 2.0).max(1.0)
+    } else {
+        1.0
     }
 }
 
@@ -694,77 +835,143 @@ fn inventory_scale(panels: f32) -> f32 {
     panels / 2.0
 }
 
+/// How an inventory is drawn: beside panels drawn at the gui's scale
+/// `panels`, a place under another; or, `across` so many pixels, one
+/// beside another as many as fit, over the sheet of a tall screen (D-471).
+#[derive(Clone, Copy, Debug)]
+pub struct Boxes {
+    /// The gui's scale.
+    pub panels: f32,
+    /// How wide a strip of them is, if they are drawn in one.
+    pub across: Option<f32>,
+}
+
+impl From<f32> for Boxes {
+    fn from(panels: f32) -> Self {
+        Self {
+            panels,
+            across: None,
+        }
+    }
+}
+
+/// An inventory laid out from its top left corner: how large it is, where
+/// each place's label goes, and each place's boxes, the first of them its
+/// hand's or what is worn.
+struct InventoryLaid {
+    size: (f32, f32),
+    labels: Vec<(f32, f32)>,
+    boxes: Vec<Vec<(f32, f32)>>,
+}
+
+/// Where an inventory of `places` is drawn, as `drawn` says.
+fn inventory_laid(places: &[crate::Carrier], drawn: Boxes) -> InventoryLaid {
+    let k = inventory_scale(drawn.panels);
+    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
+    let step = cell + gap;
+    let mut laid = InventoryLaid {
+        size: (step * (BOXES_A_ROW as f32 + 1.0) + gap * 2.0, 0.0),
+        labels: Vec::new(),
+        boxes: Vec::new(),
+    };
+    let Some(across) = drawn.across else {
+        let (left, mut y) = (gap * 2.0, gap * 2.0);
+        for place in places {
+            laid.labels.push((left, y));
+            y += label;
+            let mut boxes = vec![(left, y)];
+            boxes.extend((0..usize::try_from(place.room).unwrap_or(0)).map(|at| {
+                let (column, row) = (at % BOXES_A_ROW, at / BOXES_A_ROW);
+                (left + step * (column as f32 + 1.0), y + step * row as f32)
+            }));
+            laid.boxes.push(boxes);
+            y += inventory_rows(place) as f32 * step + gap;
+        }
+        laid.size.1 = y;
+        return laid;
+    };
+    // As many boxes as fit across, the strip's own edges aside.
+    let fit = (((across - gap * 4.0) / step).floor().max(1.0)) as usize;
+    let glyph = antwika_render_wgpu::overlay::CELL.0 * 2.0 * k;
+    let (mut column, mut y, mut rows) = (0, gap * 2.0, 0);
+    for place in places {
+        let boxes = usize::try_from(place.room).unwrap_or(0) + 1;
+        // As wide as its label, if that is wider than its boxes.
+        let named = (place.label.chars().count() as f32 * glyph / step).ceil() as usize;
+        let wide = boxes.max(named).min(fit);
+        if column > 0 && column + wide > fit {
+            y += label + rows as f32 * step + gap;
+            (column, rows) = (0, 0);
+        }
+        let left = gap * 2.0 + step * column as f32;
+        laid.labels.push((left, y));
+        let spot = |at: usize| {
+            (
+                left + step * (at % wide) as f32,
+                y + label + step * (at / wide) as f32,
+            )
+        };
+        laid.boxes.push((0..boxes).map(spot).collect());
+        rows = rows.max(boxes.div_ceil(wide));
+        column += wide;
+    }
+    laid.size = (across, y + label + rows as f32 * step + gap);
+    laid
+}
+
 /// How many rows of boxes a place takes.
 fn inventory_rows(place: &crate::Carrier) -> usize {
     let boxes = usize::try_from(place.room.max(1)).unwrap_or(1);
     boxes.div_ceil(BOXES_A_ROW)
 }
 
-/// How wide and high [`inventory`] draws `places` beside panels drawn at
-/// `panels`, the gui's scale.
+/// How wide and high [`inventory`] draws `places`, as `drawn` says.
 #[must_use]
-pub fn inventory_size(places: &[crate::Carrier], panels: f32) -> (f32, f32) {
-    let k = inventory_scale(panels);
-    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
-    let width = (cell + gap) * (BOXES_A_ROW as f32 + 1.0) + gap * 2.0;
-    let height: f32 = places
-        .iter()
-        .map(|place| label + inventory_rows(place) as f32 * (cell + gap) + gap)
-        .sum::<f32>()
-        + gap * 2.0;
-    (width, height)
+pub fn inventory_size(places: &[crate::Carrier], drawn: impl Into<Boxes>) -> (f32, f32) {
+    inventory_laid(places, drawn.into()).size
 }
 
 /// A box of an inventory: its corner, and what is in it with how many.
 type InventoryBox = ((f32, f32), Option<(Entity, u32)>);
 
 /// Each box of an inventory of `places` drawn from `at`, its top right,
-/// beside panels drawn at `panels`: its corner, and what is in it with
-/// how many; what is worn first, before the boxes of its places.
-fn inventory_boxes(places: &[crate::Carrier], at: (f32, f32), panels: f32) -> Vec<InventoryBox> {
-    let k = inventory_scale(panels);
-    let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
-    let left = at.0 - inventory_size(places, panels).0 + gap * 2.0;
-    let mut y = at.1 + gap * 2.0;
-    let mut boxes = Vec::new();
-    for place in places {
-        y += label;
+/// as `drawn` says: its corner, and what is in it with how many; what is
+/// worn first, before the boxes of its places.
+fn inventory_boxes(places: &[crate::Carrier], at: (f32, f32), drawn: Boxes) -> Vec<InventoryBox> {
+    let laid = inventory_laid(places, drawn);
+    let left = at.0 - laid.size.0;
+    let mut found = Vec::new();
+    for (place, boxes) in places.iter().zip(&laid.boxes) {
         // A hand's one thing; or what is worn, then its places.
         let first = if place.room == 0 {
             place.inside.first().copied()
         } else {
             place.item.map(|item| (item, 1))
         };
-        boxes.push(((left, y), first));
-        for at in 0..usize::try_from(place.room).unwrap_or(0) {
-            let (column, row) = (at % BOXES_A_ROW, at / BOXES_A_ROW);
-            let corner = (
-                left + (cell + gap) * (column as f32 + 1.0),
-                y + (cell + gap) * row as f32,
-            );
-            boxes.push((corner, place.inside.get(at).copied()));
-        }
-        y += inventory_rows(place) as f32 * (cell + gap) + gap;
+        let inside = (0..place.room as usize).map(|at| place.inside.get(at).copied());
+        let things = std::iter::once(first).chain(inside);
+        found.extend(boxes.iter().map(|&(x, y)| (left + x, at.1 + y)).zip(things));
     }
-    boxes
+    found
 }
 
 /// The thing in the box of an inventory of `places`, drawn from `at`
-/// beside panels at `panels`, that the pixel `pointer` is over (D-461):
+/// as `drawn` says, that the pixel `pointer` is over (D-461):
 /// what a pointer held over it is told of.
 #[must_use]
 pub fn inventory_hit(
     places: &[crate::Carrier],
     at: (f32, f32),
-    panels: f32,
+    drawn: impl Into<Boxes>,
     pointer: (f32, f32),
 ) -> Option<Entity> {
-    let cell = BOX * inventory_scale(panels);
+    let drawn = drawn.into();
+    let cell = BOX * inventory_scale(drawn.panels);
     let over = |corner: (f32, f32)| {
         (corner.0..corner.0 + cell).contains(&pointer.0)
             && (corner.1..corner.1 + cell).contains(&pointer.1)
     };
-    inventory_boxes(places, at, panels)
+    inventory_boxes(places, at, drawn)
         .into_iter()
         .find(|&(corner, _)| over(corner))
         .and_then(|(_, thing)| Some(thing?.0))
@@ -773,22 +980,22 @@ pub fn inventory_hit(
 /// What the thing of an inventory under `pointer` is, as `tell` says of
 /// it, in a small box beside the pointer on a screen of `screen` pixels,
 /// its first line a heading (D-461); nothing with no thing under it. The
-/// inventory is of `places`, drawn from `at` beside panels at `panels`.
+/// inventory is of `places`, drawn from `at` as `drawn` says.
 pub fn inventory_told(
     overlay: &mut Overlay,
     places: &[crate::Carrier],
-    (at, panels): ((f32, f32), f32),
+    (at, drawn): ((f32, f32), impl Into<Boxes>),
     pointer: (f32, f32),
     screen: (f32, f32),
     tell: impl Fn(Entity) -> Vec<String>,
 ) {
-    let lines = inventory_hit(places, at, panels, pointer).map_or_else(Vec::new, tell);
+    let lines = inventory_hit(places, at, drawn, pointer).map_or_else(Vec::new, tell);
     paint(overlay, &tip(&lines, pointer, screen));
 }
 
 /// The places `places` carries things in, drawn from `at`, its top
-/// right (D-427), as large as panels drawn at `panels`, the gui's scale
-/// (D-441): a row each, its label over a box for each thing it may hold,
+/// right (D-427), as `drawn` says, as large as the panels it is beside
+/// (D-441): a row each, or side by side in a strip, its label over a box for each thing it may hold,
 /// each thing drawn in its box as it looks, `icon` says, its tile and
 /// where in the tile its picture is, with how many it is if more than
 /// one; what is worn drawn first, before its boxes. A thing whose
@@ -800,25 +1007,25 @@ pub fn inventory(
     overlay: &mut Overlay,
     places: &[crate::Carrier],
     at: (f32, f32),
-    panels: f32,
+    drawn: impl Into<Boxes>,
     icon: impl Fn(Entity) -> Option<(u16, (f32, f32, f32, f32))>,
 ) -> (f32, f32) {
-    let k = inventory_scale(panels);
-    let (scale, label, gap, cell) = (2.0 * k, 18.0 * k, 4.0 * k, BOX * k);
-    let (width, height) = inventory_size(places, panels);
+    let drawn = drawn.into();
+    let k = inventory_scale(drawn.panels);
+    let (scale, cell) = (2.0 * k, BOX * k);
+    let laid = inventory_laid(places, drawn);
+    let (width, height) = laid.size;
     let left = at.0 - width;
     overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
-    let mut y = at.1 + gap * 2.0;
-    for place in places {
+    for (place, &(x, y)) in places.iter().zip(&laid.labels) {
         overlay.text(
-            (left + gap * 2.0, y),
+            (left + x, at.1 + y),
             scale,
             [230, 225, 210, 255],
             &place.label,
         );
-        y += label + inventory_rows(place) as f32 * (cell + gap) + gap;
     }
-    for (corner, thing) in inventory_boxes(places, at, panels) {
+    for (corner, thing) in inventory_boxes(places, at, drawn) {
         overlay.fill(corner, (cell, cell), [60, 54, 70, 255]);
         let side = cell - 4.0 * k;
         overlay.fill(
@@ -987,16 +1194,14 @@ const PACE_WIDTH: f32 = 300.0;
 /// time, each a row of bars over its newest figure, and the systems
 /// that took the most of the newest second's ticks, each its share of a
 /// tick drawn as a bar.
-fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32)) {
-    const SCALE: f32 = 2.0;
-    const ROW: f32 = 50.0;
-    const BARS: f32 = 26.0;
-    const LINE: f32 = 18.0;
+fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32), k: f32) {
+    let (scale, high_row, bars, high_line) = (2.0 * k, 50.0 * k, 26.0 * k, 18.0 * k);
+    let wide = PACE_WIDTH * k;
     let Some(newest) = pace.last() else {
-        overlay.fill(at, (PACE_WIDTH + 16.0, 30.0), [20, 18, 26, 220]);
+        overlay.fill(at, (wide + 16.0 * k, 30.0 * k), [20, 18, 26, 220]);
         overlay.text(
-            (at.0 + 8.0, at.1 + 6.0),
-            SCALE,
+            (at.0 + 8.0 * k, at.1 + 6.0 * k),
+            scale,
             [230, 225, 210, 255],
             "pace: a second...",
         );
@@ -1011,43 +1216,43 @@ fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32)) {
     overlay.fill(
         at,
         (
-            PACE_WIDTH + 16.0,
-            rows.len() as f32 * ROW + systems * LINE + 12.0,
+            wide + 16.0 * k,
+            rows.len() as f32 * high_row + systems * high_line + 12.0 * k,
         ),
         [20, 18, 26, 220],
     );
-    let width = (PACE_WIDTH / crate::PACES as f32).max(1.0);
+    let width = (wide / crate::PACES as f32).max(1.0);
     for (row, (label, of, color)) in rows.iter().enumerate() {
-        let top = at.1 + 4.0 + row as f32 * ROW;
+        let top = at.1 + 4.0 * k + row as f32 * high_row;
         let most = pace.iter().map(of).fold(f32::EPSILON, f32::max);
         overlay.text(
-            (at.0 + 8.0, top),
-            SCALE,
+            (at.0 + 8.0 * k, top),
+            scale,
             [230, 225, 210, 255],
             &format!("{label} {:.1}  (most {most:.1})", of(newest)),
         );
-        let base = top + 16.0 + BARS;
+        let base = top + 16.0 * k + bars;
         for (x, sample) in pace.iter().enumerate() {
-            let high = (of(sample) / most * BARS).max(1.0);
+            let high = (of(sample) / most * bars).max(1.0);
             overlay.fill(
-                (at.0 + 8.0 + x as f32 * width, base - high),
+                (at.0 + 8.0 * k + x as f32 * width, base - high),
                 (width, high),
                 *color,
             );
         }
     }
-    let top = at.1 + 8.0 + rows.len() as f32 * ROW;
+    let top = at.1 + 8.0 * k + rows.len() as f32 * high_row;
     let whole = newest.tick_ms.max(f32::EPSILON);
     for (line, (name, ms)) in newest.systems.iter().enumerate() {
-        let y = top + line as f32 * LINE;
+        let y = top + line as f32 * high_line;
         overlay.fill(
-            (at.0 + 8.0, y),
-            ((ms / whole).min(1.0) * PACE_WIDTH, LINE - 4.0),
+            (at.0 + 8.0 * k, y),
+            ((ms / whole).min(1.0) * wide, high_line - 4.0 * k),
             [90, 80, 120, 200],
         );
         overlay.text(
-            (at.0 + 10.0, y),
-            SCALE,
+            (at.0 + 10.0 * k, y),
+            scale,
             [230, 225, 210, 255],
             &format!("{name} {ms:.2} ms"),
         );
@@ -1057,6 +1262,11 @@ fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32)) {
 /// The help board: the controls, and the boards the appearance lists.
 fn help(inspect: Option<&Inspect>) -> Vec<Line> {
     let mut lines = vec![Line::heading("Help"), Line::heading("Controls")];
+    // Its menu has all the rest (D-471).
+    if antwika_gui::touch() {
+        lines.extend(TOUCH_HELP.iter().map(|line| Line::text(*line)));
+        return lines;
+    }
     lines.extend(HELP.iter().map(|line| Line::text(*line)));
     let boards = inspect.map_or(&[][..], |inspect| &inspect.boards[..]);
     if !boards.is_empty() {
@@ -1164,6 +1374,24 @@ mod tests {
             width > BOX * BOXES_A_ROW as f32 && height > BOX * 3.0,
             "{width} {height}"
         );
+        // D-471: in a strip, the hand's one box and the pack's nine side
+        // by side where there is room, and under each other where not; a
+        // place wider than the strip goes on in rows; none past its edge.
+        let strip = |across: f32| {
+            let drawn = super::Boxes {
+                panels: 2.0,
+                across: Some(across),
+            };
+            let boxes = super::inventory_boxes(&places, (across, 0.0), drawn);
+            assert_eq!(boxes.len(), 10);
+            assert!(boxes.iter().all(|&((x, _), _)| x + BOX <= across));
+            let tops: std::collections::BTreeSet<i32> =
+                boxes.iter().map(|&((_, y), _)| y as i32).collect();
+            (tops.len(), super::inventory_size(&places, drawn).1)
+        };
+        let (wide, narrow) = (strip(480.0), strip(220.0));
+        assert_eq!((wide.0, narrow.0), (1, 3));
+        assert!(wide.1 < narrow.1 && wide.1 < height);
         // D-461: its picture the whole tile, it is drawn in its box as it
         // is, thirty-two pixels; a quarter of the tile, in its middle,
         // twice as large about the same middle, the picture filling the box.

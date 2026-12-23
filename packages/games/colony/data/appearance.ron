@@ -317,8 +317,10 @@
         (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat"], without: ["Species"],
             over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
             facing: Some((south: "dwarf-walk", pose: "working")),
-            // Five looks, by its name (D-419).
-            variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"]))),
+            // Five looks, by its name (D-419), each a male's, bearded and
+            // helmeted, and a female's, her hair in braids (D-469).
+            variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
+                then: Some((component: "Sex", field: "number", suffixes: ["", "-f"]))))),
         (component: "Trader", field: "", on: "trader"),
         // Every thing by its kind's number in the catalogue (D-109); but a
         // floor laid of stone, drawn under all the rest, last (D-460).
@@ -670,7 +672,7 @@
             Count(label: "work", with: ["Mark"]),
         ],
         names: [
-            (component: "Name", field: "index", values: ["Dorna", "Brakk", "Helvi", "Torgun", "Masa", "Odelia", "Ragna", "Bjarki", "Sigrun", "Thrain", "Ylva", "Kili", "Astrid", "Durin", "Inga", "Gromm", "Freyja", "Balin", "Hild", "Orri", "Edda", "Varin", "Solveig", "Nain", "Gudrun", "Fili", "Runa", "Dvalin", "Ase", "Bruni", "Tova", "Hrolf", "Saga", "Knurr", "Embla", "Ulfar", "Disa", "Torvi", "Ketil", "Vigdis", "Borin", "Alva", "Grimr", "Ylfa", "Hakon", "Liv", "Snorri", "Brynja"]),
+            (component: "Name", field: "index", values: ["Dorna", "Brakk", "Helvi", "Torgun", "Masa", "Odrik", "Ragna", "Bjarki", "Sigrun", "Thrain", "Ylva", "Kili", "Astrid", "Durin", "Inga", "Gromm", "Freyja", "Balin", "Hild", "Orri", "Edda", "Varin", "Solveig", "Nain", "Gudrun", "Fili", "Runa", "Dvalin", "Ase", "Bruni", "Tova", "Hrolf", "Saga", "Knurr", "Embla", "Ulfar", "Disa", "Torvi", "Vigdis", "Ketil", "Alva", "Borin", "Ylfa", "Grimr", "Liv", "Hakon", "Brynja", "Snorri"]),
             (component: "Species", field: "number", values: ["dwarf", "goat"]),
             (component: "Limb", field: "kind", values: ["head", "neck", "chest", "belly", "hips", "upper arm", "forearm", "thigh", "shin"]),
             (component: "Hand", name: "hand"),
@@ -859,6 +861,8 @@
             // tastes; its lists of roles and kinds kept by
             // `scripts/worlds.py`.
             (title: "Nature", tab: "Self", rows: Fields([
+                // Two of its sex have no child together (D-469).
+                (label: "Sex", component: "Sex", fields: [(field: "number", values: ["male", "female"])]),
                 (label: "Drive", component: "Temper", fields: [(field: "work", bands: [(200, "tireless"), (160, "diligent"), (130, "steady"), (0, "idle")])]),
                 (label: "Care", component: "Temper", fields: [(field: "care", bands: [(600, "kind-hearted"), (400, "caring"), (0, "aloof")])]),
                 (label: "Coin", component: "Temper", fields: [(field: "thrift", bands: [(10, "thrifty"), (8, "careful"), (0, "free-handed")])]),

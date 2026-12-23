@@ -14,6 +14,8 @@
         "X............X",
         "XXXXXXXXXXXXXX",
     ],
+    // No rock round it: watched, it fills the view (D-470).
+    tight: true,
     dwarves: [(role: "miner")],
     workshops: [0],
     catalogue: "all",
