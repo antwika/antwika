@@ -225,12 +225,26 @@ pub fn density() -> f32 {
     }
 }
 
-/// How large text is drawn on a screen of `screen` pixels: one step up
-/// for every few hundred points of its shorter side, so that it reads
-/// alike on a phone and a large monitor (D-432), as every other text on
-/// it is (D-440).
+/// How large the font is drawn, of the size of what it is in (D-473).
+pub const FONT: f32 = 0.75;
+
+/// How large text is drawn on a screen of `screen` pixels, in pixels to
+/// one of the font: `FONT` of [`unit`], and no smaller than one, where its
+/// strokes would fade.
 #[must_use]
 pub fn scale(screen: (f32, f32)) -> f32 {
+    let scale = unit(screen) * FONT;
+    // Whole pixels on a phone, whose text is the smallest: sharper.
+    let scale = if touch() { scale.round() } else { scale };
+    scale.max(1.0)
+}
+
+/// How large what is not text, an inventory's boxes, is drawn on a
+/// screen of `screen` pixels: one step up for every few hundred points of
+/// its shorter side, so that it reads alike on a phone and a large
+/// monitor (D-432).
+#[must_use]
+pub fn unit(screen: (f32, f32)) -> f32 {
     let density = density();
     let steps = (screen.0.min(screen.1) / density / STEP)
         .floor()
@@ -317,14 +331,18 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
         spans.push((first, first + width, index));
     }
     rows.push((text, Style::Tabs(spans, shown)));
-    // Pressed with a finger, each row of tabs twice as tall: a blank row
-    // under it, of the same tabs (D-440).
+    // Pressed with a finger, each row of tabs three times as tall: a
+    // blank row either side of it, of the same tabs (D-440, D-473).
     if touch() {
         rows = rows
             .into_iter()
             .flat_map(|(text, style)| {
                 let blank = " ".repeat(text.chars().count());
-                [(text, style.clone()), (blank, style)]
+                [
+                    (blank.clone(), style.clone()),
+                    (text, style.clone()),
+                    (blank, style),
+                ]
             })
             .collect();
     }
@@ -380,15 +398,13 @@ fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
                 continue;
             }
         };
-        rows.extend(
-            wrap(text, columns)
-                .into_iter()
-                .map(|line| (line, style.clone())),
-        );
-        // A link pressed with a finger a row taller, as tabs are (D-471).
-        if touch() && matches!(style, Style::Link(_)) {
-            rows.push((String::new(), style));
-        }
+        // A link pressed with a finger as tall as tabs are (D-471).
+        let blank = || (touch() && matches!(style, Style::Link(_))).then(String::new);
+        let lines = blank()
+            .into_iter()
+            .chain(wrap(text, columns))
+            .chain(blank());
+        rows.extend(lines.map(|line| (line, style.clone())));
     }
     rows
 }
@@ -432,7 +448,7 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
         rows(&panel.items, columns)
     };
     // A finger's title bar, with the close box, taller (D-471).
-    let title_height = if touch() { row * 2.2 } else { row + margin };
+    let title_height = if touch() { row * 2.9 } else { row + margin };
     let wanted = title_height + row * body_rows.len() as f32 + margin * 2.0;
     let most = if wide {
         screen.1 - margin * 2.0
@@ -550,16 +566,8 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
             }
             _ => {}
         }
-        // What is two rows tall has its text in the middle of them, while
-        // both are shown.
-        let tall = touch() && matches!(style, Style::Tabs(..) | Style::Link(_));
-        let down = if tall && index + 1 < shown {
-            row / 2.0
-        } else {
-            0.0
-        };
         texts.push(Paint::Text {
-            at: (body.x, top + down),
+            at: (body.x, top),
             scale,
             color: match style {
                 Style::Heading | Style::Tabs(..) => HEADING,
@@ -898,24 +906,27 @@ mod tests {
     }
 
     #[test]
-    fn a_dense_screen_draws_in_points_and_one_touched_larger_and_its_tabs_and_links_two_rows_tall()
-    {
+    fn a_dense_screen_draws_in_points_and_one_touched_larger_and_its_tabs_and_links_three_rows_tall()
+     {
         // One process a test (nextest): the density is the process's.
-        assert_eq!(scale((1000.0, 2000.0)), 2.0);
+        assert_eq!(unit((1000.0, 2000.0)), 2.0);
         set_density(3.0);
         // A phone 393 points across: a point a pixel of the font, as any
         // text on it (D-440).
-        assert_eq!(scale((1179.0, 2556.0)), 3.0);
+        assert_eq!(unit((1179.0, 2556.0)), 3.0);
+        // Its text three quarters of it (D-473).
+        assert_eq!(scale((1179.0, 2556.0)), 2.25);
         // A tablet 1,100 points across: three.
-        assert_eq!(scale((3300.0, 4400.0)), 9.0);
+        assert_eq!(unit((3300.0, 4400.0)), 9.0);
         // Pressed with a finger, larger, in whole pixels (D-471).
         set_touch(true);
-        assert_eq!(scale((1179.0, 2556.0)), 4.0);
-        assert_eq!(scale((3300.0, 4400.0)), 9.0, "large enough as it is");
-        // Its tabs two rows tall, the second blank, both pressed.
+        assert_eq!(unit((1179.0, 2556.0)), 4.0);
+        assert_eq!(scale((1179.0, 2556.0)), 3.0);
+        assert_eq!(unit((3300.0, 4400.0)), 9.0, "large enough as it is");
+        // Its tabs three rows tall, the word in the middle, all pressed.
         let laid = rows(&[Item::Tabs(vec!["Now".into(), "Mind".into()], 0)], 30);
-        assert_eq!(laid.len(), 2);
-        assert_eq!(laid[1].0.trim(), "");
+        assert_eq!(laid.len(), 3);
+        assert_eq!((laid[0].0.trim(), laid[2].0.trim()), ("", ""));
         assert_eq!(laid[0].1, laid[1].1);
         // A finger on the blank row presses the tab above it.
         let panel = Panel {
@@ -941,15 +952,15 @@ mod tests {
             ..Panel::default()
         };
         let laid = lay(&panel, (1179.0, 2556.0), &mut scroll);
-        assert_eq!(laid.links, vec![Some(7), Some(7), None]);
+        assert_eq!(laid.links, vec![Some(7), Some(7), Some(7), None]);
         on_screen(&laid, (1179.0, 2556.0));
         assert!(laid.close.w > 2.0 * laid.row && laid.close.h == laid.close.w);
         set_touch(false);
         assert!(!touch());
         set_density(1.25);
-        assert_eq!(scale((1250.0, 900.0)), 2.5);
+        assert_eq!(unit((1250.0, 900.0)), 2.5);
         set_density(f32::NAN);
-        assert_eq!(scale((1000.0, 2000.0)), 2.0);
+        assert_eq!(scale((1000.0, 2000.0)), 1.5);
         set_density(0.5);
         assert_eq!(scale((360.0, 360.0)), 1.0);
     }
@@ -964,7 +975,7 @@ mod tests {
                 (9000.0, 9000.0)
             ]
             .map(scale),
-            [1.0, 2.0, 4.0, 4.0]
+            [1.0, 1.5, 3.0, 3.0]
         );
         assert_eq!(wrap("a bb ccc", 4), vec!["a bb", "ccc"]);
         assert_eq!(wrap("abcdefghij", 4), vec!["abcd", "efgh", "ij"]);
@@ -1006,7 +1017,7 @@ mod tests {
         let wide = lay(&panel(3), (1280.0, 720.0), &mut Scroll::default());
         assert_eq!(
             (wide.frame.x + wide.frame.w, wide.frame.y),
-            (1280.0 - 8.0, 8.0),
+            (1280.0 - 6.0, 6.0),
             "at the right"
         );
         let tall = lay(&panel(3), (390.0, 844.0), &mut Scroll::default());

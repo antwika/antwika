@@ -204,6 +204,11 @@ pub struct Facing {
     /// shows its rule's own tile.
     #[serde(default)]
     pub pose: String,
+    /// A field of the rule's component whose change makes it hop in place
+    /// before it walks on (D-474), a dwarf's `task`, unless it is where it
+    /// goes already, as `pose` says. None if empty.
+    #[serde(default)]
+    pub hop: String,
 }
 
 /// Ground drawn from bits (D-84): every entity with `component`, which has

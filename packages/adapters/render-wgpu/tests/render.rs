@@ -183,6 +183,7 @@ fn uploads_again_without_new_textures_when_bounds_stay() {
         to: (0.0, 0.0),
         scale: 1.0,
         offset: (0.0, 0.0),
+        hop: (0.0, 0.0),
     };
     let none = Overlay::default();
     renderer.draw(&view, &camera, (4, 4), &[], 1.0, &none);
@@ -363,6 +364,7 @@ fn sprites_draw_like_the_grid_and_between_its_tiles() {
         to: (x, 0.0),
         scale: 1.0,
         offset: (0.0, 0.0),
+        hop: (0.0, 0.0),
     };
     // On a whole tile, a sprite is what the grid draws.
     let grid = field(&[vec![key(segment), key(0)]], &[], 16.0);

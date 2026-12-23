@@ -141,7 +141,7 @@ fn carried(
             inspect.making.as_ref()?,
         ))
     });
-    let panels = antwika_gui::scale((screen.0 as f32, screen.1 as f32));
+    let panels = antwika_gui::unit((screen.0 as f32, screen.1 as f32));
     let gap = 4.0 * panels;
     // Over the sheet of a tall screen, in a strip as wide as it (D-471).
     let tall = screen.1 > screen.0;

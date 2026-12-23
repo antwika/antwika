@@ -40,6 +40,8 @@ fn vertex(
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
     var alpha = in.color.a;
+    // How much of a glyph's cell a pixel covers, in the font's pixels.
+    let covers = max(fwidth(in.local) * view.screen.zw, vec2<f32>(0.0001));
     // A tile of the tileset, as the sprites draw it (D-427).
     if (in.glyph != 0xffffffffu && (in.glyph & 0x80000000u) != 0u) {
         let tile = in.glyph & 0x7fffffffu;
@@ -53,9 +55,24 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     }
     if (in.glyph != 0xffffffffu) {
         let cell = view.screen.zw;
-        let inside = min(floor(clamp(in.local, vec2<f32>(0.0), vec2<f32>(1.0)) * cell), cell - 1.0);
-        let texel = vec2<i32>(i32(f32(in.glyph) * cell.x + inside.x), i32(inside.y));
-        alpha = alpha * textureLoad(font, texel, 0).a;
+        // As much of the pixel as the glyph covers (D-473): at a whole
+        // scale a font's pixel is so many whole ones, as sharp as they
+        // are; at any other, its strokes are all as wide as each other.
+        let low = in.local * cell - covers / 2.0;
+        let high = low + covers;
+        let first = vec2<i32>(max(floor(low), vec2<f32>(0.0)));
+        let last = min(min(vec2<i32>(ceil(high)), vec2<i32>(cell)), first + vec2<i32>(8));
+        var covered = 0.0;
+        for (var y = first.y; y < last.y; y = y + 1) {
+            for (var x = first.x; x < last.x; x = x + 1) {
+                let from_ = max(low, vec2<f32>(f32(x), f32(y)));
+                let to = min(high, vec2<f32>(f32(x + 1), f32(y + 1)));
+                let share = max(to - from_, vec2<f32>(0.0));
+                let texel = vec2<i32>(i32(in.glyph * u32(cell.x)) + x, y);
+                covered = covered + share.x * share.y * textureLoad(font, texel, 0).a;
+            }
+        }
+        alpha = alpha * clamp(covered / (covers.x * covers.y), 0.0, 1.0);
     }
     // The color is sRGB; the target takes light.
     let rgb = pow(in.color.rgb, vec3<f32>(2.2));
