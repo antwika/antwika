@@ -11320,6 +11320,33 @@ simulated.
   and 663, rooms 0, 9 and 33 (on the wide map, iteration 177: 50 to 71
   alive, 733, 651 and 677, rooms 34, 21 and 29); a run of three side by
   side takes some 11 minutes where it took 15.
+- **D-473: what is said stands in the world, and text is smaller.** The
+  owner asked that a scene's words over a dwarf (going to fetch, picked
+  up, crafting) be smaller, hover just over it without hiding it, and
+  grow with the world as the view zooms; and that text in general be
+  three quarters of its size.
+  - What a watch says is drawn by the camera, a letter an eighth of a
+    tile high, its middle over its thing's tile and its foot just clear
+    of it, under the panels; what would lie over another stands on it.
+    On a phone showing a whole scene it is small until zoomed in.
+  - Text is drawn at 0.75 (`antwika_gui::FONT`) of what it was, never
+    less than a pixel to one of the font's. An inventory's boxes and what
+    a finger presses are as large as before: tabs and links are three of
+    the smaller rows.
+  - A glyph covers as much of each pixel as it lies over, so that its
+    strokes are even at a scale that is no whole number; at a whole one
+    it is as sharp as it was.
+- **D-474: a dwarf hops as it sets out for something new.** The owner
+  asked for a very slight jump in place before it walks to its next
+  target, when it changes task.
+  - Drawn only (`hop` of a rule's `facing`): the colony plays as it did.
+    It is drawn where it was for four ticks, a quarter of a second,
+    rising a sixth of a tile and landing; then along the way it went
+    since, half as fast again, till it is where it is, eight ticks on.
+    What it carries, and the bubble over it, go with it.
+  - None when it is already where the new task is done, none within three
+    seconds of its last, so that one of two minds does not bounce, and
+    none while ticks are passed over, fast-forwarding.
 
 ## Open questions
 

@@ -1594,7 +1594,8 @@ pub fn paint(overlay: &mut Overlay, paints: &[Paint]) {
                 color,
                 text,
             } => {
-                overlay.text(*at, *scale, *color, text);
+                // On a whole pixel, as sharp as it can be (D-473).
+                overlay.text((at.0.round(), at.1.round()), *scale, *color, text);
             }
         }
     }

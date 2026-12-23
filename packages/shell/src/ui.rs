@@ -672,19 +672,13 @@ impl Ui {
             h: (foot - height).max(0.0),
             ..area
         };
+        // What watches have said, in the world over what it was said of
+        // (D-403, D-473), under the panels.
+        labels(&mut overlay, &self.said, camera, size);
         for pane in [&self.board, &self.sheet] {
             if let Some(laid) = &pane.laid {
                 paint(&mut overlay, &laid.paints);
             }
-        }
-        // What watches have said, over what it was said of (D-403): each
-        // line it begins, wrapped.
-        for &((x, y), ref text) in &self.said {
-            let lines: Vec<String> = text
-                .split('\n')
-                .flat_map(|line| antwika_gui::wrap(line, SAID_COLUMNS))
-                .collect();
-            paint(&mut overlay, &tip(&lines, corner((x + 0.5, y)), size));
         }
         // A glance at what is under the pointer; where nothing is, what
         // the ground is (D-424).
@@ -705,6 +699,76 @@ impl Ui {
 /// under the pointer names (D-291).
 const AIM: [u8; 4] = [120, 220, 200, 220];
 const NAMED: [u8; 4] = [130, 200, 250, 255];
+/// How many of the font's pixels are as wide as a tile in what is said
+/// over a thing (D-473): a letter an eighth of a tile high.
+const SAID_TILE: f32 = 56.0;
+/// How far over the tile of what it is said of it stands, in tiles: just
+/// clear of a dwarf's head.
+const SAID_OVER: f32 = 0.06;
+
+/// What is said, `said`, each over the tile whose corner it comes with, as
+/// `camera` shows them on a screen of `screen` pixels (D-473): as large as
+/// the world it is in, so that it grows as the view zooms in; its middle
+/// over the tile's, its foot just over the tile, clear of who stands
+/// there. What would lie over another's stands on it.
+fn labels(
+    overlay: &mut Overlay,
+    said: &[((f32, f32), String)],
+    camera: &Camera,
+    screen: (f32, f32),
+) {
+    let scale = camera.zoom / SAID_TILE;
+    let (cell, row) = (
+        antwika_gui::CELL.0 * scale,
+        (antwika_gui::CELL.1 + 1.0) * scale,
+    );
+    let margin = 2.0 * scale;
+    let mut drawn: Vec<Rect> = Vec::new();
+    for ((x, y), text) in said {
+        let lines: Vec<String> = text
+            .split('\n')
+            .flat_map(|line| antwika_gui::wrap(line, SAID_COLUMNS))
+            .collect();
+        let wide = |line: &String| line.chars().count() as f32 * cell;
+        let w = lines.iter().map(wide).fold(0.0, f32::max) + margin * 2.0;
+        let h = lines.len() as f32 * row + margin * 2.0;
+        let middle = (x + 0.5 - camera.center.0) * camera.zoom + screen.0 / 2.0;
+        let foot = (y - SAID_OVER - camera.center.1) * camera.zoom + screen.1 / 2.0;
+        let mut rect = Rect {
+            x: middle - w / 2.0,
+            y: foot - h,
+            w,
+            h,
+        };
+        let crossed = |rect: &Rect, drawn: &[Rect]| {
+            drawn
+                .iter()
+                .find(|other| {
+                    rect.x < other.x + other.w
+                        && other.x < rect.x + rect.w
+                        && rect.y < other.y + other.h
+                        && other.y < rect.y + rect.h
+                })
+                .map(|other| other.y)
+        };
+        while let Some(top) = crossed(&rect, &drawn) {
+            rect.y = top - h - scale;
+        }
+        drawn.push(rect);
+        overlay.fill((rect.x, rect.y), (rect.w, rect.h), [18, 18, 26, 190]);
+        for (at, line) in lines.iter().enumerate() {
+            let color = if at == 0 {
+                [240, 200, 90, 255]
+            } else {
+                [230, 230, 225, 255]
+            };
+            let left = middle - wide(line) / 2.0;
+            let top = rect.y + margin + scale / 2.0 + row * at as f32;
+            overlay.text((left, top), scale, color, line);
+        }
+    }
+}
+
 /// How large the thing of a tie is drawn, of a tile (D-467).
 const TIE_ICON: f32 = 0.6;
 
@@ -730,7 +794,7 @@ fn trail(overlay: &mut Overlay, from: (f32, f32), to: (f32, f32), size: f32, col
 /// most, over a bar for each sample, as high as its share between them.
 /// Drawn `k` times as large as on a screen of one pixel a point.
 fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32, f32), k: f32) {
-    let (scale, line, wide, bars) = (2.0 * k, 56.0 * k, 360.0 * k, 28.0 * k);
+    let (scale, line, wide, bars) = (text_scale(k), 56.0 * k, 360.0 * k, 28.0 * k);
     let Some((_, newest)) = history.last() else {
         return;
     };
@@ -775,7 +839,7 @@ fn graphs(overlay: &mut Overlay, history: &[(u64, Vec<(String, i64)>)], at: (f32
 /// on one of `screen` pixels: as much as its text is (D-471).
 fn graph_scale(screen: (f32, f32)) -> f32 {
     if antwika_gui::touch() {
-        (antwika_gui::scale(screen) / 2.0).max(1.0)
+        (antwika_gui::unit(screen) / 2.0).max(1.0)
     } else {
         1.0
     }
@@ -822,6 +886,12 @@ pub fn darkness(
             overlay.fill(at, (camera.zoom, camera.zoom), [6, 5, 10, alpha]);
         }
     }
+}
+
+/// How large text is drawn in what is drawn `k` times as large as on a
+/// screen of panels at two (D-473).
+fn text_scale(k: f32) -> f32 {
+    (2.0 * k * antwika_gui::FONT).max(1.0)
 }
 
 /// How large a place of an inventory is drawn, in pixels, and how many
@@ -892,18 +962,20 @@ fn inventory_laid(places: &[crate::Carrier], drawn: Boxes) -> InventoryLaid {
     };
     // As many boxes as fit across, the strip's own edges aside.
     let fit = (((across - gap * 4.0) / step).floor().max(1.0)) as usize;
-    let glyph = antwika_render_wgpu::overlay::CELL.0 * 2.0 * k;
-    let (mut column, mut y, mut rows) = (0, gap * 2.0, 0);
+    let glyph = antwika_render_wgpu::overlay::CELL.0 * text_scale(k);
+    // A little room between one place and the next.
+    let apart = gap * 2.0;
+    let (mut x, mut y, mut rows) = (gap * 2.0, gap * 2.0, 0);
     for place in places {
         let boxes = usize::try_from(place.room).unwrap_or(0) + 1;
         // As wide as its label, if that is wider than its boxes.
         let named = (place.label.chars().count() as f32 * glyph / step).ceil() as usize;
         let wide = boxes.max(named).min(fit);
-        if column > 0 && column + wide > fit {
+        if rows > 0 && x + step * wide as f32 > across - gap {
             y += label + rows as f32 * step + gap;
-            (column, rows) = (0, 0);
+            (x, rows) = (gap * 2.0, 0);
         }
-        let left = gap * 2.0 + step * column as f32;
+        let left = x;
         laid.labels.push((left, y));
         let spot = |at: usize| {
             (
@@ -913,7 +985,7 @@ fn inventory_laid(places: &[crate::Carrier], drawn: Boxes) -> InventoryLaid {
         };
         laid.boxes.push((0..boxes).map(spot).collect());
         rows = rows.max(boxes.div_ceil(wide));
-        column += wide;
+        x += step * wide as f32 + apart;
     }
     laid.size = (across, y + label + rows as f32 * step + gap);
     laid
@@ -1012,7 +1084,7 @@ pub fn inventory(
 ) -> (f32, f32) {
     let drawn = drawn.into();
     let k = inventory_scale(drawn.panels);
-    let (scale, cell) = (2.0 * k, BOX * k);
+    let (scale, cell) = (text_scale(k), BOX * k);
     let laid = inventory_laid(places, drawn);
     let (width, height) = laid.size;
     let left = at.0 - width;
@@ -1133,7 +1205,7 @@ pub fn making(
     icon: impl Fn(u32) -> Option<u16>,
 ) -> (f32, f32) {
     let k = inventory_scale(panels);
-    let (scale, label, gap, cell) = (2.0 * k, 18.0 * k, 4.0 * k, BOX * k);
+    let (scale, label, gap, cell) = (text_scale(k), 18.0 * k, 4.0 * k, BOX * k);
     let (width, height) = making_size(panels);
     let left = at.0 - width;
     overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
@@ -1195,7 +1267,7 @@ const PACE_WIDTH: f32 = 300.0;
 /// that took the most of the newest second's ticks, each its share of a
 /// tick drawn as a bar.
 fn pacing(overlay: &mut Overlay, pace: &[crate::Pace], at: (f32, f32), k: f32) {
-    let (scale, high_row, bars, high_line) = (2.0 * k, 50.0 * k, 26.0 * k, 18.0 * k);
+    let (scale, high_row, bars, high_line) = (text_scale(k), 50.0 * k, 26.0 * k, 18.0 * k);
     let wide = PACE_WIDTH * k;
     let Some(newest) = pace.last() else {
         overlay.fill(at, (wide + 16.0 * k, 30.0 * k), [20, 18, 26, 220]);
@@ -1433,6 +1505,47 @@ mod tests {
         };
         assert!(told(10.0).iter().any(|quad| quad.glyph == Some(b'1')));
         assert!(told(-40.0).is_empty());
+    }
+
+    #[test]
+    fn what_is_said_stands_over_its_tile_and_grows_with_the_world() {
+        // D-473.
+        let said = vec![
+            ((4.0, 5.0), "Crafting\nstone bed".to_string()),
+            ((4.0, 5.0), "Made!".to_string()),
+        ];
+        let screen = (800.0, 600.0);
+        let boxes = |zoom: f32| {
+            let camera = Camera {
+                center: (4.5, 5.5),
+                zoom,
+            };
+            let mut overlay = Overlay::default();
+            super::labels(&mut overlay, &said, &camera, screen);
+            let boxes: Vec<Rect> = overlay
+                .quads()
+                .iter()
+                .filter(|quad| quad.glyph.is_none())
+                .map(|quad| Rect {
+                    x: quad.at.0,
+                    y: quad.at.1,
+                    w: quad.size.0,
+                    h: quad.size.1,
+                })
+                .collect();
+            assert_eq!(boxes.len(), 2);
+            boxes
+        };
+        let (near, far) = (boxes(112.0), boxes(56.0));
+        // Twice as near, twice as large.
+        assert!((near[0].w - far[0].w * 2.0).abs() < 1e-3);
+        assert!((near[0].h - far[0].h * 2.0).abs() < 1e-3);
+        // Its middle over the tile's, clear of the tile, but only just.
+        assert!((near[0].x + near[0].w / 2.0 - 400.0).abs() < 1e-3);
+        let gap = 300.0 - 56.0 - (near[0].y + near[0].h);
+        assert!(gap > 0.0 && gap < 112.0 / 8.0, "{gap}");
+        // The other said of the same stands on it.
+        assert!(near[1].y + near[1].h <= near[0].y);
     }
 
     #[test]
