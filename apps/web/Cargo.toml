@@ -16,6 +16,7 @@ antwika-ports.workspace = true
 antwika-gui.workspace = true
 antwika-host-static.workspace = true
 antwika-runtime.workspace = true
+antwika-render-wgpu.workspace = true
 antwika-shell.workspace = true
 antwika-storage-web.workspace = true
 common-systems.workspace = true

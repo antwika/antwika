@@ -143,8 +143,14 @@ fn carried(
     });
     let panels = antwika_gui::scale((screen.0 as f32, screen.1 as f32));
     let gap = 4.0 * panels;
+    // Over the sheet of a tall screen, in a strip as wide as it (D-471).
+    let tall = screen.1 > screen.0;
+    let boxes = crate::ui::Boxes {
+        panels,
+        across: tall.then_some(frame.w),
+    };
     let carrying = places.as_ref().map_or((0.0, 0.0), |places| {
-        crate::ui::inventory_size(places, panels)
+        crate::ui::inventory_size(places, boxes)
     });
     let made = making
         .as_ref()
@@ -167,7 +173,7 @@ fn carried(
         h: size.1,
     }));
     places.as_ref().map(|places| {
-        crate::ui::inventory(overlay, places, at, panels, |thing| {
+        crate::ui::inventory(overlay, places, at, boxes, |thing| {
             let tile = scene.icon(world, thing.slot)?;
             Some((tile, scene.picture(tile)))
         })
@@ -202,7 +208,7 @@ fn carried(
     let told = ui.hover().zip(places.as_ref()).zip(inspect);
     if let Some(((pointer, places), inspect)) = told {
         let tell = |thing| crate::sheet::details(world, inspect, thing);
-        crate::ui::inventory_told(overlay, places, (at, panels), pointer, size, tell);
+        crate::ui::inventory_told(overlay, places, (at, boxes), pointer, size, tell);
     }
 }
 
@@ -367,7 +373,11 @@ impl View {
         renderer.upload(scene.bounds(), scene.layers());
         // On what the appearance says to start on (D-455), not all of a
         // wide map, its dwarves a few pixels each.
-        let camera = Camera::fit(scene.start(), (screen.0 as f32, screen.1 as f32));
+        let mut camera = Camera::fit(scene.start(), (screen.0 as f32, screen.1 as f32));
+        // On a phone, tiles large enough to see and to press (D-471).
+        if antwika_gui::touch() {
+            camera.zoom = camera.zoom.max(TOUCH_TILE * antwika_gui::density());
+        }
         Ok(Self {
             scene,
             renderer,
@@ -393,11 +403,22 @@ impl View {
             .world_at(pixel, (screen.0 as f32, screen.1 as f32));
         let level = self.level();
         let (scene, blend) = (&self.scene, self.blend);
-        let here = self.inspect.as_ref().map_or_else(Vec::new, |inspect| {
-            pick_drawn(world, inspect, &self.position, at, level, |entity| {
-                scene.drawn_at(entity, blend)
+        let found = |at: (f32, f32)| {
+            self.inspect.as_ref().map_or_else(Vec::new, |inspect| {
+                pick_drawn(world, inspect, &self.position, at, level, |entity| {
+                    scene.drawn_at(entity, blend)
+                })
             })
-        });
+        };
+        let mut here = found(at);
+        // A finger that found nothing, the nearest thing about it (D-471).
+        if here.is_empty() && antwika_gui::touch() {
+            let reach = FINGER * antwika_gui::density() / self.shown.zoom;
+            here = about(reach)
+                .map(|(x, y)| found((at.0 + x, at.1 + y)))
+                .find(|here| !here.is_empty())
+                .unwrap_or_default();
+        }
         self.ui.click(&here);
     }
 
@@ -456,7 +477,7 @@ impl View {
             .as_ref()
             .is_some_and(|inspect| !inspect.graphs.is_empty() && inspect.graphs == key)
         {
-            self.ui.graphs = !self.ui.graphs;
+            self.ui.toggle_graphs();
             return true;
         }
         let open = opening(self.inspect.as_ref(), key);
@@ -464,6 +485,25 @@ impl View {
             self.ui.toggle(open);
         }
         open.is_some()
+    }
+
+    /// The keys of what is shown (D-471): each board, map or graph open,
+    /// and `f` while following; for buttons to show which are pressed.
+    #[must_use]
+    pub fn active(&self) -> Vec<String> {
+        let mut keys = Vec::new();
+        let inspect = self.inspect.as_ref();
+        keys.extend(self.ui.open().and_then(|open| match open {
+            Open::Help => Some("h".to_string()),
+            Open::Board(at) => Some(inspect?.boards.get(at)?.key.clone()),
+        }));
+        let heat = self.ui.heat.zip(inspect);
+        keys.extend(heat.and_then(|(at, inspect)| Some(inspect.heats.get(at)?.key.clone())));
+        let graphs = inspect.filter(|_| self.ui.graphs);
+        keys.extend(graphs.map(|inspect| inspect.graphs.clone()));
+        keys.extend(self.ui.pacing.then(|| "F3".into()));
+        keys.extend(self.ui.follow.then(|| "f".into()));
+        keys
     }
 
     /// Shows the level `by` levels down from the one shown, `by` below
@@ -539,6 +579,28 @@ impl View {
                 .saturating_add(1)
                 .unsigned_abs(),
         };
+        // No farther than the world goes (D-470).
+        let world = self.scene.bounds();
+        let clip = |from: i32, size: u32, low: i32, most: u32| {
+            let end = from.saturating_add_unsigned(size);
+            let end = end.min(low.saturating_add_unsigned(most));
+            let from = from.max(low);
+            (from, end.saturating_sub(from).max(1).unsigned_abs())
+        };
+        let (x, width) = clip(bounds.x, bounds.width, world.x, world.width);
+        let (y, height) = clip(bounds.y, bounds.height, world.y, world.height);
+        // Most of a small world is all of it: its middle in the view's.
+        let most = |part: u32, all: u32| part.saturating_mul(4) >= all.saturating_mul(3);
+        let bounds = if most(width, world.width) && most(height, world.height) {
+            world
+        } else {
+            antwika_render_wgpu::scene::Bounds {
+                x,
+                y,
+                width,
+                height,
+            }
+        };
         self.scene.show_level(level);
         self.camera = Camera::fit(bounds, (screen.0 as f32, screen.1 as f32));
     }
@@ -559,6 +621,16 @@ impl View {
     /// Shows the whole world again.
     pub fn fit(&mut self, screen: (u32, u32)) {
         self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));
+    }
+
+    /// Where the view looks to have the tile drawn at `at` in the middle
+    /// of what the panels leave of the screen.
+    fn centred(&self, at: (f32, f32), screen: (u32, u32)) -> (f32, f32) {
+        let off = self.ui.off_middle((screen.0 as f32, screen.1 as f32));
+        (
+            at.0 + 0.5 - off.0 / self.camera.zoom,
+            at.1 + 0.5 - off.1 / self.camera.zoom,
+        )
     }
 
     /// Draws the current state of `world`, sending only the tiles that
@@ -600,7 +672,9 @@ impl View {
             // As far off it as the view was dragged while following
             // (D-466).
             let aside = self.ui.aside;
-            self.camera.center = (at.0 + 0.5 + aside.0, at.1 + 0.5 + aside.1);
+            self.camera.center = self.centred(at, screen);
+            self.camera.center.0 += aside.0;
+            self.camera.center.1 += aside.1;
         }
         self.renderer.update(self.scene.layers(), &changed);
         let level = self.level();
@@ -641,6 +715,18 @@ impl View {
                 })
                 .collect()
         });
+        // What was just picked, brought out from under its own sheet on a
+        // tall screen (D-471).
+        if let Some(at) = self.ui.picked_at {
+            let size = (screen.0 as f32, screen.1 as f32);
+            let pixel = (
+                (at.0 + 0.5 - self.camera.center.0) * self.camera.zoom + size.0 / 2.0,
+                (at.1 + 0.5 - self.camera.center.1) * self.camera.zoom + size.1 / 2.0,
+            );
+            if self.ui.hidden(pixel) {
+                self.camera.center = self.centred(at, screen);
+            }
+        }
         self.shown = eased(self.shown, self.camera);
         let mut overlay = self.ui.overlay(
             world,
@@ -702,6 +788,23 @@ fn tied(
     let iconed = |tie: crate::sheet::Tied| (scene.icon(world, tie.thing.slot), tie);
     let phase = ((world.tick() % TIE_TICKS) as f32 + blend) / TIE_TICKS as f32;
     (found.into_iter().map(iconed).collect(), phase)
+}
+
+/// How many points a tile is drawn at the least, at first, on a screen
+/// pressed with a finger, and how far about it a finger finds things
+/// (D-471).
+const TOUCH_TILE: f32 = 16.0;
+const FINGER: f32 = 22.0;
+
+/// Places about a point, as far as `reach`, the nearer first.
+fn about(reach: f32) -> impl Iterator<Item = (f32, f32)> {
+    (1..=3_u8).flat_map(move |ring| {
+        let far = reach * f32::from(ring) / 3.0;
+        (0..8_u8).map(move |turn| {
+            let angle = f32::from(turn) * std::f32::consts::FRAC_PI_4;
+            (far * angle.cos(), far * angle.sin())
+        })
+    })
 }
 
 const EASE: f32 = 0.25;

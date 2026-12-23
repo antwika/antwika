@@ -92,13 +92,12 @@ fn element(id: &str, style: &str) -> Option<web_sys::Element> {
 /// watch for and the keys, folded away on a phone, and the log under them.
 fn caption(title: &str, play: u32, note: &str) {
     let hint = "Space pause · . step · [ ] slower, faster · wheel zoom · Home whole cave · r dwarves · e events";
-    let phone = web_sys::window()
-        .and_then(|window| window.match_media("(pointer: coarse)").ok().flatten())
-        .is_some_and(|query| query.matches());
+    let phone = touched();
+    // Its keys are buttons there.
+    let hint = if phone { "" } else { hint };
     if let Some(panel) = element(
         "scene",
-        "position:fixed;left:8px;bottom:8px;width:min(460px,calc(100% - 16px));max-height:min(40%,260px);\
-         display:flex;flex-direction:column;box-sizing:border-box;padding:6px 10px;\
+        "display:flex;flex-direction:column;box-sizing:border-box;padding:6px 10px;\
          background:rgba(12,14,20,0.85);border:1px solid #3a4152;border-radius:8px;\
          color:#d8dce6;font:13px sans-serif;",
     ) {
@@ -114,7 +113,7 @@ fn caption(title: &str, play: u32, note: &str) {
         panel.set_inner_html(&format!(
             concat!(
                 r#"<details{open} style="flex:none"><summary style="cursor:pointer">"#,
-                r#"<b>{title}</b> <span style="color:#8890a0">(play {play})</span></summary>"#,
+                r#"<b style="overflow-wrap:anywhere">{title}</b> <span style="color:#8890a0">(play {play})</span></summary>"#,
                 r#"{note}<div style="color:#8890a0;font-size:11px;margin-bottom:4px">{hint}</div></details>"#,
                 r#"<div id="story" style="flex:1 1 auto;min-height:0;overflow-y:auto;"#,
                 r#"margin-top:4px;color:#c8cdd8;font:12px monospace"></div>"#,
@@ -160,8 +159,7 @@ fn tell(tick: u64, text: &str) {
 fn ending(tick: u64, note: &str) {
     if let Some(card) = element(
         "ending",
-        "position:fixed;top:40%;left:50%;transform:translate(-50%,-50%);\
-         width:min(520px,calc(100% - 32px));box-sizing:border-box;padding:14px 16px;\
+        "box-sizing:border-box;padding:14px 16px;\
          background:rgba(12,14,20,0.94);border:1px solid #5a6582;border-radius:10px;\
          color:#d8dce6;font:15px sans-serif;text-align:center;",
     ) {
@@ -181,7 +179,7 @@ fn ending(tick: u64, note: &str) {
                 r#"<div style="margin-top:10px">"#,
                 r#"<button style="{button}" onclick="location.reload()">Watch again</button>"#,
                 r#"<button style="{button}" onclick="this.closest('#ending').remove()">Look around</button>"#,
-                r#"<a style="margin:4px;color:#9fb4ff" href="wiki/scenes.html">All scenes</a></div>"#,
+                r#"<a style="margin:4px;color:#9fb4ff;white-space:nowrap" href="wiki/scenes.html">All scenes</a></div>"#,
             ),
             clock = clock(tick),
             note = note,
@@ -193,8 +191,11 @@ fn ending(tick: u64, note: &str) {
 thread_local! {
     /// Presses and releases of the page's buttons, for the next frame.
     static PRESSES: RefCell<Vec<(String, bool)>> = const { RefCell::new(Vec::new()) };
-    /// The buttons the page draws for a phone, as (key, label).
-    static PAD: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+    /// The buttons the page draws for a phone.
+    static PAD: RefCell<Vec<crate::touch::Button>> = const { RefCell::new(Vec::new()) };
+    /// The keys whose buttons are lit, and `looking` and `back`, while
+    /// something is looked at and there is something to go back to.
+    static LIT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The tick the world shown is at, for the page to read.
     static TICK: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
@@ -213,16 +214,42 @@ pub fn press(key: &str, down: bool) {
     PRESSES.with(|presses| presses.borrow_mut().push((key.to_string(), down)));
 }
 
-/// The pad's buttons for the game being played, as key and label pairs,
-/// one after another.
+/// The buttons for the game being played, once it is: where each is, its
+/// key and its label, one after another.
 #[wasm_bindgen]
 pub fn pad() -> Vec<String> {
     PAD.with(|pad| {
         pad.borrow()
             .iter()
-            .flat_map(|(key, label)| [key.clone(), label.clone()])
+            .flat_map(|button| {
+                [
+                    button.place.clone(),
+                    button.key.clone(),
+                    button.label.clone(),
+                ]
+            })
             .collect()
     })
+}
+
+/// The keys whose buttons are lit now: what is open, followed or paused;
+/// `looking` while there is something to close, and `back` while there is
+/// something to go back to.
+#[wasm_bindgen]
+pub fn lit() -> Vec<String> {
+    LIT.with(|lit| lit.borrow().clone())
+}
+
+/// Whether the page is on a phone or a tablet, pressed with a finger.
+fn touched() -> bool {
+    web_sys::window()
+        .and_then(|window| {
+            window
+                .match_media("(hover: none) and (pointer: coarse)")
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|query| query.matches())
 }
 
 /// The milliseconds of a frame the page gives to working out a tick
@@ -341,7 +368,9 @@ fn launch(
     assets: Assets,
     showing: Option<Showing>,
 ) -> Result<(), String> {
-    let buttons = crate::touch::pad(&session.manifest().inputs);
+    antwika_gui::set_touch(touched());
+    let inspect = assets.appearance.inspect.as_ref();
+    let buttons = crate::touch::buttons(&session.manifest().inputs, inspect);
     PAD.with(|pad| *pad.borrow_mut() = buttons);
     let event_loop = EventLoop::new().map_err(|error| error.to_string())?;
     event_loop.spawn_app(App {
@@ -418,6 +447,10 @@ fn named(key: &str) -> KeyName {
         "ArrowRight" => KeyName::Right,
         "ArrowUp" => KeyName::Up,
         "ArrowDown" => KeyName::Down,
+        "F3" => KeyName::F3,
+        "F5" => KeyName::F5,
+        "F9" => KeyName::F9,
+        "F10" => KeyName::F10,
         key => KeyName::Char(key.to_string()),
     }
 }
@@ -459,7 +492,11 @@ fn show(
     let lines = view.board_lines(world, DWARVES);
     if !showing.framed {
         showing.framed = true;
-        view.toggle(DWARVES);
+        // Not on a phone, where it would cover the scene: the log under
+        // it tells the same (D-471).
+        if !antwika_gui::touch() {
+            view.toggle(DWARVES);
+        }
         let dwarves: Vec<_> = lines.iter().filter_map(|line| line.link).collect();
         view.frame_on(world, &dwarves, 6, screen);
     }
@@ -587,6 +624,13 @@ impl App {
             show(showing, view, &self.controls.session, screen);
         }
         if let Some(view) = self.view.as_mut() {
+            let mut lit = view.active();
+            let paused = self.controls.session.paused();
+            lit.extend(paused.then(|| "Space".to_string()));
+            let looking = view.picked().is_some() || view.ui.open().is_some();
+            lit.extend(looking.then(|| "looking".to_string()));
+            lit.extend(view.ui.has_back().then(|| "back".to_string()));
+            LIT.with(|kept| *kept.borrow_mut() = lit);
             view.say(self.controls.session.sayings());
             view.pace(self.controls.session.pace());
             let blend = self.controls.session.blend();

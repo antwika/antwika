@@ -2,66 +2,168 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
     <title>antwika</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #0c0e14; overflow: hidden; }
+      html, body { margin: 0; height: 100%; background: #0c0e14; overflow: hidden; overscroll-behavior: none; }
       /* Fingers on the canvas go to the game, not to the page's own
          scrolling and zooming. */
       canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
       p { position: fixed; bottom: 0; margin: 8px; color: #8890a0; font: 13px sans-serif; pointer-events: none; }
-      .touch { display: none; }
-      /* A phone's pad: the game's keys and the app's, as buttons. */
-      #pad { position: fixed; left: 0; right: 0; bottom: 0; display: none; flex-wrap: wrap;
-             justify-content: center; gap: 6px; padding: 6px; touch-action: none;
-             user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-      #pad button { min-width: 48px; height: 44px; padding: 0 10px; border: 1px solid #3a4152;
-                    border-radius: 8px; background: rgba(28, 32, 44, 0.85); color: #d8dce6;
-                    font: 15px sans-serif; touch-action: none; }
-      #pad button.held { background: rgba(80, 92, 120, 0.95); }
-      /* On a phone the pad has a strip of its own under the canvas, so
-         it covers none of the game's panels. */
+      /* What tells of a scene played back. */
+      #scene { position: fixed; left: 8px; bottom: 8px; width: min(460px, calc(100% - 16px)); max-height: min(40%, 260px); }
+      /* And of its end, out of the scene's way: in the corner, or, on a
+         phone, over the log. */
+      #ending { position: fixed; right: 8px; bottom: 8px; width: min(520px, calc(100% - 500px)); min-width: 300px; }
+      #touch { display: none; }
+      /* On a phone the page is a column: the canvas, what tells of a
+         scene, and a row of buttons, none over another (D-471). */
       @media (hover: none) and (pointer: coarse) {
-        body { display: flex; flex-direction: column; }
+        body { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box;
+               padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
         canvas { order: 1; flex: 1 1 auto; min-height: 0; height: auto; }
-        #pad { display: flex; order: 2; position: static; flex: none; }
+        #scene { order: 2; position: static; flex: none; width: 100%; max-height: 24dvh; border-radius: 0 !important; }
+        #ending { order: 2; position: static; flex: none; width: 100%; border-radius: 0 !important; }
+        #touch { order: 3; display: block; flex: none; position: relative; }
         .mouse { display: none; }
-        .touch { display: block; bottom: auto; top: 28px; }
+      }
+      #touch, #touch button { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+                              -webkit-tap-highlight-color: transparent; touch-action: manipulation; font-family: sans-serif; }
+      #touch button { box-sizing: border-box; margin: 0; padding: 0 4px; border: 1px solid #3a4152; border-radius: 10px;
+                      background: #1c202c; color: #d8dce6; font-size: 15px; }
+      #touch button.held { background: #505c78; }
+      #touch button.lit { background: #50421e; border-color: #c8a048; color: #ffe2a0; }
+      #touch button:disabled { opacity: 0.35; }
+      .row { display: flex; gap: 4px; padding: 5px; }
+      .row button { flex: 1 1 0; min-width: 0; height: 50px; }
+      .row b { display: block; font: 19px/22px sans-serif; }
+      .row small { display: block; font: 11px/13px sans-serif; color: inherit; opacity: 0.8; }
+      .row:empty { display: none; }
+      /* The menu, over the canvas and up from the row, and what is
+         outside it, which a tap closes it by. */
+      #shade { position: fixed; inset: 0; background: #0008; }
+      #menu { position: absolute; left: 0; right: 0; bottom: 100%; max-height: calc(100dvh - 110px); overflow-y: auto;
+              overscroll-behavior: contain; box-sizing: border-box; padding: 4px 10px 12px; background: #12151e;
+              border-top: 1px solid #3a4152; border-radius: 14px 14px 0 0; }
+      #touch [hidden] { display: none; }
+      #menu h2 { margin: 12px 2px 6px; color: #9aa4b8; font: 13px sans-serif; }
+      #menu .part { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
+      #menu button { min-height: 46px; overflow-wrap: anywhere; }
+      #menu button::first-letter { text-transform: uppercase; }
+      /* A phone on its side is short: the row lower. */
+      @media (max-height: 460px) {
+        .row { padding: 3px 5px; }
+        .row button { height: 36px; }
+        .row small { display: none; }
       }
     </style>
   </head>
   <body>
     <p class="mouse">Drag or arrows to pan · wheel or +/- to zoom · Home to fit · Space to pause · . to step · [ ] speed · F5 save · F9 load · F10 replay</p>
-    <p class="touch">Drag to pan · pinch to zoom · tap to pick, tap again for what is under it · tap nothing to let go</p>
-    <div id="pad"></div>
+    <div id="touch">
+      <div id="shade" hidden></div>
+      <div id="menu" role="menu" hidden></div>
+      <div class="row" id="play"></div>
+      <div class="row" id="row"></div>
+    </div>
     <script type="module">
-      import init, { pad, press } from "./antwika_web.js";
+      import init, { lit, pad, press } from "./antwika_web.js";
       await init();
-      // The hint goes at the first touch: it would cover the panels.
-      addEventListener("pointerdown", () => document.querySelector(".touch")?.remove(), { once: true });
-      const keys = pad();
-      const box = document.getElementById("pad");
-      for (let i = 0; i < keys.length; i += 2) {
-        const [key, label] = [keys[i], keys[i + 1]];
-        const button = document.createElement("button");
-        button.textContent = label;
-        // Held while the finger is on it: games read releases too.
+      const at = (id) => document.getElementById(id);
+      const [menu, shade] = [at("menu"), at("shade")];
+      const open = (shown) => { menu.hidden = shade.hidden = !shown; };
+      shade.addEventListener("pointerdown", (event) => { event.preventDefault(); open(false); });
+      // What stays of use pressed again and again leaves the menu open.
+      const again = new Set(["[", "]", ".", "+", "-"]);
+      const made = [];
+      const button = (label, box) => {
+        const node = document.createElement("button");
+        const [sign, word] = label.split("|");
+        if (word) {
+          node.innerHTML = "<b></b><small></small>";
+          node.firstChild.textContent = sign;
+          node.lastChild.textContent = word;
+          node.setAttribute("aria-label", word);
+        } else {
+          node.textContent = label;
+        }
+        node.addEventListener("contextmenu", (event) => event.preventDefault());
+        box.append(node);
+        return node;
+      };
+      // Held while the finger is on it: games read releases too.
+      const held = (node, key) => {
         const up = () => {
-          if (!button.classList.contains("held")) return;
-          button.classList.remove("held");
+          if (!node.classList.contains("held")) return;
+          node.classList.remove("held");
           press(key, false);
         };
-        button.addEventListener("pointerdown", (event) => {
+        node.addEventListener("pointerdown", (event) => {
           event.preventDefault();
-          button.setPointerCapture(event.pointerId);
-          button.classList.add("held");
+          node.setPointerCapture(event.pointerId);
+          node.classList.add("held");
           press(key, true);
         });
-        button.addEventListener("pointerup", up);
-        button.addEventListener("pointercancel", up);
-        button.addEventListener("contextmenu", (event) => event.preventDefault());
-        box.append(button);
-      }
+        node.addEventListener("pointerup", up);
+        node.addEventListener("pointercancel", up);
+      };
+      const build = (keys) => {
+        const parts = new Map();
+        for (let i = 0; i < keys.length; i += 3) {
+          const [place, key, label] = keys.slice(i, i + 3);
+          if (place === "play" || place === "row" || place === "idle" || place === "looking") {
+            const node = button(label, at(place === "play" ? "play" : "row"));
+            held(node, key);
+            made.push({ node, key, place });
+            continue;
+          }
+          // In the menu pressed as it is let go, so that a finger may
+          // scroll it.
+          if (!parts.has(place)) {
+            const head = document.createElement("h2");
+            head.textContent = place;
+            const part = document.createElement("div");
+            part.className = "part";
+            menu.append(head, part);
+            parts.set(place, part);
+          }
+          const node = button(label, parts.get(place));
+          node.addEventListener("click", () => {
+            press(key, true);
+            press(key, false);
+            if (!again.has(key)) open(false);
+          });
+          made.push({ node, key, place });
+        }
+        const node = button("☰|menu", at("row"));
+        node.addEventListener("click", () => open(menu.hidden));
+      };
+      // The buttons once there is a game, a scene's fetched first; then
+      // each lit, or shown, as the game is.
+      let told = null;
+      const follow = () => {
+        if (!made.length) {
+          const keys = pad();
+          if (keys.length) build(keys);
+        }
+        const now = lit();
+        if (made.length && now.join() !== told) {
+          told = now.join();
+          const on = new Set(now);
+          for (const { node, key, place } of made) {
+            node.classList.toggle("lit", on.has(key));
+            if (place === "looking") node.hidden = !on.has("looking");
+            if (place === "idle") node.hidden = on.has("looking");
+            if (key === "b" && place === "looking") node.disabled = !on.has("back");
+            if (key === "Space" && node.firstElementChild) {
+              node.firstElementChild.textContent = on.has("Space") ? "▶" : "❙❙";
+              node.lastElementChild.textContent = on.has("Space") ? "play" : "pause";
+            }
+          }
+        }
+        setTimeout(follow, 100);
+      };
+      follow();
     </script>
   </body>
 </html>

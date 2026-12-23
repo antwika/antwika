@@ -396,19 +396,25 @@ impl CpuKernel for Arrive {
                     .map(|parents| nature::inherit(parents, &choices, &roll))
                     .or(fresh(nth))
                     .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
+                // Its sex by a roll of its own, and a name of its own that
+                // fits it, two apart for each who comes at once (D-469).
+                let of_its_own = |salt: u32| roll(salt.wrapping_add(nth.wrapping_mul(DRAWS)));
+                let sex = nature::sex(&of_its_own);
                 Newcomer {
                     at,
                     role,
-                    name: name.saturating_add(nth),
+                    name: nature::name_from(name, sex).saturating_add(nth.saturating_mul(2)),
                     temper,
                     nature,
+                    sex,
                     parents: (mother, father),
                     grown,
                     lamp,
                 }
             };
-            // Two content dwarves, grown, each fond of the other: the
-            // fondest pair.
+            // Two content dwarves, grown, a female and a male (D-469),
+            // each fond of the other: the fondest pair.
+            let sex = |slot: u32| reading.sex.get(slot).map(Sex::read);
             let warmth: BTreeMap<(u32, u32), i32> = entries(reading.regard)
                 .map(|(_, words)| Regard::read(words))
                 .map(|regard| ((regard.who.slot, regard.whom.slot), regard.warmth))
@@ -435,12 +441,17 @@ impl CpuKernel for Arrive {
                 .filter(|&(_, b)| grown(&b) && glad(b))
                 .filter_map(|(a, b)| {
                     let each = warmth.get(&(a, b))?.min(warmth.get(&(b, a))?);
+                    nature::mother_first((sex(a), sex(b)))?;
                     (*each >= bond).then_some((*each, a, b))
                 })
                 .max_by_key(|&(each, a, b)| (each, std::cmp::Reverse((a, b))));
             let born = pair
                 .filter(|_| thriving && !youth_growing && lucky(2))
-                .and_then(|(_, a, b)| Some((a, b, spot(a)?)));
+                .and_then(|(_, a, b)| {
+                    let first = nature::mother_first((sex(a), sex(b)))?;
+                    let (mother, father) = if first { (a, b) } else { (b, a) };
+                    Some((mother, father, spot(mother)?))
+                });
             let child = born.map(|(mother, father, at)| {
                 let grown = Some(now.saturating_add(grow_up));
                 newcomer(at, (thing(mother), thing(father)), grown, 0)
@@ -602,6 +613,7 @@ mod tests {
             name: 0,
             temper: mind::even(|key| colony_core::tuning::given::setting("arrive", key)).unwrap(),
             nature,
+            sex: Sex { number: 1 },
             parents: (Entity::NONE, Entity::NONE),
             grown: None,
             lamp: (2, 6000),

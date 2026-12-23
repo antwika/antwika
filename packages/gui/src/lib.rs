@@ -183,9 +183,26 @@ pub struct Laid {
 /// ratio), as `f32` bits; 0 for one (D-432).
 static DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// A density past which the screen is a phone's or a tablet's, touched
-/// with a finger: its tabs are two rows tall (D-440).
-const DENSE: f32 = 1.5;
+/// Whether the screen is pressed with a finger (D-471).
+static TOUCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The least scale of text on a screen pressed with a finger, in points
+/// to a pixel of the font (D-471): a phone is held no nearer than its
+/// text of one point asks for.
+const TOUCH_SCALE: f32 = 1.4;
+
+/// Sets whether the screen is pressed with a finger (D-471): its text is
+/// larger, and its tabs, its links and a panel's close box are as tall as
+/// a finger wants.
+pub fn set_touch(touch: bool) {
+    TOUCH.store(touch, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the screen is pressed with a finger, as [`set_touch`] said.
+#[must_use]
+pub fn touch() -> bool {
+    TOUCH.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// Sets how many of the screen's pixels make one of its points (D-432):
 /// text and what is pressed are sized in points, so that a dense phone
@@ -200,7 +217,8 @@ pub fn set_density(pixels_per_point: f32) {
 }
 
 /// The density [`set_density`] set, one if none.
-fn density() -> f32 {
+#[must_use]
+pub fn density() -> f32 {
     match DENSITY.load(std::sync::atomic::Ordering::Relaxed) {
         0 => 1.0,
         bits => f32::from_bits(bits),
@@ -217,6 +235,10 @@ pub fn scale(screen: (f32, f32)) -> f32 {
     let steps = (screen.0.min(screen.1) / density / STEP)
         .floor()
         .clamp(1.0, LARGEST);
+    if touch() {
+        // Whole pixels, so that every glyph is as sharp as another.
+        return (steps.max(TOUCH_SCALE) * density).round().max(1.0);
+    }
     steps * density
 }
 
@@ -297,7 +319,7 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
     rows.push((text, Style::Tabs(spans, shown)));
     // Pressed with a finger, each row of tabs twice as tall: a blank row
     // under it, of the same tabs (D-440).
-    if density() > DENSE {
+    if touch() {
         rows = rows
             .into_iter()
             .flat_map(|(text, style)| {
@@ -363,6 +385,10 @@ fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
                 .into_iter()
                 .map(|line| (line, style.clone())),
         );
+        // A link pressed with a finger a row taller, as tabs are (D-471).
+        if touch() && matches!(style, Style::Link(_)) {
+            rows.push((String::new(), style));
+        }
     }
     rows
 }
@@ -405,7 +431,8 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
     } else {
         rows(&panel.items, columns)
     };
-    let title_height = row + margin;
+    // A finger's title bar, with the close box, taller (D-471).
+    let title_height = if touch() { row * 2.2 } else { row + margin };
     let wanted = title_height + row * body_rows.len() as f32 + margin * 2.0;
     let most = if wide {
         screen.1 - margin * 2.0
@@ -439,11 +466,18 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
     };
     let shown = (body.h / row).floor() as usize;
     scroll.row = scroll.row.min(body_rows.len().saturating_sub(shown));
+    let side = if touch() { title_height } else { row };
     let close = Rect {
-        x: frame.x + frame.w - row,
+        x: frame.x + frame.w - side,
         y: frame.y,
-        w: row,
-        h: row,
+        w: side,
+        h: side,
+    };
+    // The title's text, in the middle of a taller bar.
+    let inset = if touch() {
+        (title_height - CELL.1 * scale) / 2.0
+    } else {
+        margin / 2.0
     };
     let mut paints = vec![
         Paint::Fill {
@@ -458,21 +492,24 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
             color: TITLE,
         },
     ];
-    let title_columns = ((frame.w - row - margin * 2.0) / cell).floor().max(0.0) as usize;
+    let title_columns = ((frame.w - side - margin * 2.0) / cell).floor().max(0.0) as usize;
     paints.push(Paint::Text {
-        at: (frame.x + margin, frame.y + margin / 2.0),
+        at: (frame.x + margin, frame.y + inset),
         scale,
         color: HEADING,
         text: shortened(&panel.title, title_columns),
     });
-    if frame.w >= row + margin * 2.0 && frame.h >= row {
+    if frame.w >= side + margin * 2.0 && frame.h >= side {
         paints.push(Paint::Text {
-            at: (close.x + (row - cell) / 2.0, close.y + margin / 2.0),
+            at: (close.x + (side - cell) / 2.0, close.y + inset),
             scale,
             color: TEXT,
             text: "x".into(),
         });
     }
+    // The rows' text over all their boxes: a taller row's text lies over
+    // the box of the row under it too.
+    let mut texts = Vec::new();
     for (index, (text, style)) in body_rows.iter().skip(scroll.row).take(shown).enumerate() {
         let top = body.y + row * index as f32;
         let span = |first: usize, past: usize, inset: f32| Rect {
@@ -513,8 +550,16 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
             }
             _ => {}
         }
-        paints.push(Paint::Text {
-            at: (body.x, top),
+        // What is two rows tall has its text in the middle of them, while
+        // both are shown.
+        let tall = touch() && matches!(style, Style::Tabs(..) | Style::Link(_));
+        let down = if tall && index + 1 < shown {
+            row / 2.0
+        } else {
+            0.0
+        };
+        texts.push(Paint::Text {
+            at: (body.x, top + down),
             scale,
             color: match style {
                 Style::Heading | Style::Tabs(..) => HEADING,
@@ -524,6 +569,7 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
             text: text.clone(),
         });
     }
+    paints.append(&mut texts);
     // Where the rows shown are among all of them.
     if body_rows.len() > shown && shown > 0 {
         let total = body_rows.len() as f32;
@@ -602,16 +648,37 @@ impl Rect {
     }
 }
 
+/// `items` in lines of at most `columns`, set apart in each.
+fn flowed(items: &[String], columns: usize) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for item in items {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 3 + item.chars().count() <= columns => {
+                line.push_str("   ");
+                line.push_str(item);
+            }
+            _ => lines.push(item.clone()),
+        }
+    }
+    lines
+}
+
 /// A bar along the top of a screen of `screen` pixels, of `items` set
-/// apart, cut to fit; and how tall it is (D-146).
+/// apart, cut to fit; and how tall it is (D-146). On a screen taller than
+/// wide, or pressed with a finger, on as many lines as they need (D-471): on a phone all but the
+/// first two or three were cut off.
 #[must_use]
 pub fn bar(items: &[String], screen: (f32, f32)) -> (Vec<Paint>, f32) {
     let scale = scale(screen);
     let (cell, row) = (CELL.0 * scale, (CELL.1 + 2.0) * scale);
     let margin = 4.0 * scale;
-    let height = (row + margin).min(screen.1);
     let columns = ((screen.0 - margin * 2.0) / cell).floor().max(0.0) as usize;
-    let text = shortened(&items.join("   "), columns);
+    let lines = if screen.1 > screen.0 || touch() {
+        flowed(items, columns)
+    } else {
+        vec![items.join("   ")]
+    };
+    let height = (row * lines.len().max(1) as f32 + margin).min(screen.1);
     let mut paints = vec![Paint::Fill {
         rect: Rect {
             x: 0.0,
@@ -621,13 +688,16 @@ pub fn bar(items: &[String], screen: (f32, f32)) -> (Vec<Paint>, f32) {
         },
         color: STATUS,
     }];
-    if !text.is_empty() {
-        paints.push(Paint::Text {
-            at: (margin, margin / 2.0),
-            scale,
-            color: TEXT,
-            text,
-        });
+    for (index, line) in lines.iter().enumerate() {
+        let text = shortened(line, columns);
+        if !text.is_empty() {
+            paints.push(Paint::Text {
+                at: (margin, margin / 2.0 + row * index as f32),
+                scale,
+                color: TEXT,
+                text,
+            });
+        }
     }
     (paints, height)
 }
@@ -828,7 +898,8 @@ mod tests {
     }
 
     #[test]
-    fn a_dense_screen_draws_in_points_and_its_tabs_two_rows_tall() {
+    fn a_dense_screen_draws_in_points_and_one_touched_larger_and_its_tabs_and_links_two_rows_tall()
+    {
         // One process a test (nextest): the density is the process's.
         assert_eq!(scale((1000.0, 2000.0)), 2.0);
         set_density(3.0);
@@ -837,6 +908,10 @@ mod tests {
         assert_eq!(scale((1179.0, 2556.0)), 3.0);
         // A tablet 1,100 points across: three.
         assert_eq!(scale((3300.0, 4400.0)), 9.0);
+        // Pressed with a finger, larger, in whole pixels (D-471).
+        set_touch(true);
+        assert_eq!(scale((1179.0, 2556.0)), 4.0);
+        assert_eq!(scale((3300.0, 4400.0)), 9.0, "large enough as it is");
         // Its tabs two rows tall, the second blank, both pressed.
         let laid = rows(&[Item::Tabs(vec!["Now".into(), "Mind".into()], 0)], 30);
         assert_eq!(laid.len(), 2);
@@ -859,6 +934,18 @@ mod tests {
             respond(&laid, &mut scroll, Event::Click(at)),
             Response::Tab(which)
         );
+        // A link too, and the close box as tall as the title's bar.
+        let panel = Panel {
+            title: "Dwarves".into(),
+            items: vec![Item::Link("Dorna".into(), 7), Item::Text("plain".into())],
+            ..Panel::default()
+        };
+        let laid = lay(&panel, (1179.0, 2556.0), &mut scroll);
+        assert_eq!(laid.links, vec![Some(7), Some(7), None]);
+        on_screen(&laid, (1179.0, 2556.0));
+        assert!(laid.close.w > 2.0 * laid.row && laid.close.h == laid.close.w);
+        set_touch(false);
+        assert!(!touch());
         set_density(1.25);
         assert_eq!(scale((1250.0, 900.0)), 2.5);
         set_density(f32::NAN);
@@ -1158,6 +1245,13 @@ mod tests {
         let (paints, height) = bar(&["Dwarves 5".into(), "Coins 50".into()], screen);
         assert!(height > 0.0);
         assert!(matches!(&paints[1], Paint::Text { text, .. } if text == "Dwarves 5   Coins 50"));
+        // On a tall screen, on as many lines as it takes (D-471).
+        let (paints, tall) = bar(
+            &["Dwarves 5".into(), "Coins 50".into(), "Mood 7".into()],
+            (160.0, 600.0),
+        );
+        assert_eq!(paints.len(), 3, "{paints:?}");
+        assert_eq!(tall, 24.0);
         let (_, none) = bar(&[], (800.0, 0.0));
         assert_eq!(none, 0.0);
         for at in [(10.0, 10.0), (790.0, 590.0)] {

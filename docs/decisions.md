@@ -11258,6 +11258,69 @@ simulated.
   four stones, for twenty minutes of play in one run), and most of a
   grown colony still stands talking between the architect's steps.
 
+- **D-468: every name in a mind's formulas leads to what it is.** The
+  owner asked that a name such as `thirst_empty`, in how a task is
+  weighed, be pressed to see what it is and its formula.
+  - The wiki's page of a mind links each name in a formula to its row
+    on the same page: what the mind makes of what it senses, with its
+    own formula, itself linked; what it senses of itself and of a place;
+    a setting, with the value it is set to; and a task's name to the
+    first rule that offers it. Only the words a mind reads are listed.
+  - Each sensor, place's sensor and setting in `vocabulary.ron` has a
+    comment of its own, and so has each sense of the minds: the page says
+    what they say. A test follows every link, and fails on a row that
+    tells of nothing.
+- **D-469: dwarves are female or male.** The owner asked that they look
+  different, and that only a female and a male have a child.
+  - A component of its own, `Sex`, on every dwarf, drawn as it comes by a
+    roll after its nature's, so that natures draw as they did; the
+    founders' take turns, three females and two males. A child's is one
+    or the other as likely.
+  - A child is born to a female and a male fond of each other; before,
+    to any two. The female is its mother, and it is born where she is.
+  - The names the appearance lists take turns, a female's and a male's,
+    and a newcomer has the first unused that fits it.
+  - A female has her hair in braids under a band, no beard and a skirt,
+    in every pose, asleep and in bed, in the same five looks. A rule's
+    `variety` may have another after it, `then`.
+- **D-470: a recipe is watched in a world no larger than it needs.** The
+  owner asked that the wiki's demonstrations lose the rock round them.
+  - A scene may say it is `tight`: its world is as wide and high as its
+    map, 14 by 7 for a recipe where it was 40 by 30, on one level, as it
+    had been. The view frames all of a world when what it would frame is
+    most of it, and never past a world's edge.
+  - The card at a scene's end stands in the corner, not over the scene.
+  - The other scenes, whose tests name places by their tiles, keep the
+    cavern of 40 by 30.
+- **D-471: a phone held upright.** The owner asked that the page work
+  nicely on a phone, nothing over another, and all of it within a
+  finger's reach.
+  - Under the canvas, one row of seven buttons where there were three
+    rows: pause, a level up or down, the menu, and, by whether anything
+    is looked at, slower, faster and fit, or back, follow and close. The
+    menu has a button for every board, map and graph, for the time, the
+    zoom, saving, loading, replaying and help: before, a finger could
+    open no board or map at all. A test holds that each has its button.
+  - Text pressed with a finger is larger (1.4 points to a pixel of the
+    font, in whole pixels), and tabs, links and a panel's close box are
+    two rows tall. Whether a screen is pressed with a finger is asked of
+    the browser, no longer guessed from its density.
+  - On a tall screen one panel at a time, at the foot; the inventory in
+    a strip over the sheet; the bar on as many lines as it needs. What
+    is picked is brought out from under its sheet, and what is followed
+    is kept in the middle of what is left.
+  - A press on a thing carried tells of it, as pointing does. A finger
+    may slip eight points and still tap (it was four pixels, a point and
+    a third on a phone), and finds the nearest thing within 22 points.
+- **D-472: the colony's map is 60 by 45.** The owner asked for half the
+  size: half as wide and half as high, a quarter of the ground of D-455's
+  120 by 90. The
+  camp stays in its middle, and it is one setting still. Three seeds to
+  the 54,000th tick: nobody dead, 66, 71 and 45 alive, mean mood 773, 747
+  and 663, rooms 0, 9 and 33 (on the wide map, iteration 177: 50 to 71
+  alive, 733, 651 and 677, rooms 34, 21 and 29); a run of three side by
+  side takes some 11 minutes where it took 15.
+
 ## Open questions
 
 - **The license** (D-33).

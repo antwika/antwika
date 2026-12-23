@@ -33,6 +33,115 @@ impl Mind {
     }
 }
 
+/// A word of the vocabulary a formula may read (D-468).
+pub(super) struct Word {
+    name: String,
+    /// The list it is in: `sensors`, `place_sensors` or `settings`.
+    list: &'static str,
+    note: String,
+}
+
+/// The lists of the vocabulary whose words formulas read, each with what
+/// its words are, as a mind's page heads them.
+const READ: &[(&str, &str, &str)] = &[
+    (
+        "sensors",
+        "What it senses of itself",
+        "What its formulas are worked out from: read off its body, what it carries and what it knows, each time it thinks. Whether something is so counts as 1 or 0.",
+    ),
+    (
+        "place_sensors",
+        "What it senses of a place",
+        "Read off each place it weighs a task at; 0 of a place there is nothing of the kind to sense of.",
+    ),
+    (
+        "settings",
+        "What its formulas weigh by",
+        "Set for the whole colony, the same for all its dwarves.",
+    ),
+];
+
+/// The words of the vocabulary formulas read, each with the comment above
+/// it.
+pub(super) fn words(vocabulary: &str) -> Result<Vec<Word>, String> {
+    let mut found = Vec::new();
+    for (list, ..) in READ {
+        let named = noted(vocabulary, list)?;
+        found.extend(
+            named
+                .into_iter()
+                .map(|(name, note)| Word { name, list, note }),
+        );
+    }
+    Ok(found)
+}
+
+/// A formula in its parts: each name in it, and what is between them.
+fn parts(formula: &str) -> Vec<(bool, &str)> {
+    let named = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut found = Vec::new();
+    let mut rest = formula;
+    while let Some(first) = rest.chars().next() {
+        let name = named(first);
+        let end = rest.find(|c| named(c) != name).unwrap_or(rest.len());
+        found.push((name, &rest[..end]));
+        rest = &rest[end..];
+    }
+    found
+}
+
+/// Where what `name` names is told of on a mind's page.
+fn entry(name: &str) -> String {
+    format!("is-{name}")
+}
+
+impl Mind {
+    /// Where the page tells of `name`, a name in a formula: what it makes
+    /// of what it senses, a word of the vocabulary, or the task of a rule;
+    /// none of a number, nor of `min` and `max`.
+    fn told(&self, words: &[Word], name: &str) -> Option<String> {
+        let known = self.senses.iter().any(|sense| sense.name() == name)
+            || words.iter().any(|word| word.name == name);
+        if known {
+            return Some(entry(name));
+        }
+        self.rules
+            .iter()
+            .find(|rule| text(&rule.fields, "task") == name)
+            .map(|rule| super::topics::anchor(rule.name()))
+    }
+
+    /// `formula` as HTML, each name in it leading to where the page tells
+    /// of it (D-468).
+    fn formula(&self, words: &[Word], formula: &str) -> String {
+        let shown: String = parts(formula)
+            .into_iter()
+            .map(|(name, part)| {
+                let told = self.told(words, part).filter(|_| name);
+                told.map_or_else(
+                    || esc(part),
+                    |at| format!(r##"<a href="#{at}">{}</a>"##, esc(part)),
+                )
+            })
+            .collect();
+        format!("<code>{shown}</code>")
+    }
+
+    /// Whether any formula the page shows reads `name`.
+    fn reads(&self, name: &str) -> bool {
+        let senses = self.senses.iter().map(|sense| text(&sense.fields, "is"));
+        let rules = self.rules.iter().flat_map(|rule| {
+            ["when", "score", "pays"]
+                .into_iter()
+                .map(|key| text(&rule.fields, key))
+        });
+        senses
+            .chain(rules)
+            .flat_map(parts)
+            .any(|(named, part)| named && part == name)
+    }
+}
+
 /// The groups a mind page lists its rules in, by the task each offers;
 /// a task named in none is under "Other".
 const GROUPS: &[(&str, &[&str])] = &[
@@ -130,7 +239,7 @@ impl Wiki {
                 .rules
                 .iter()
                 .filter(|rule| group_of(text(&rule.fields, "task")) == group)
-                .map(rule)
+                .map(|entry| rule(entry, mind, &self.words))
                 .collect();
             if !rules.is_empty() {
                 body += &format!("<h2>{group}</h2>{rules}");
@@ -141,21 +250,60 @@ impl Wiki {
             .iter()
             .map(|sense| {
                 format!(
-                    "<tr><th><code>{}</code></th><td>{}</td><td><code>{}</code></td></tr>",
-                    esc(text(&sense.fields, "name")),
+                    r#"<tr id="{}"><th><code>{}</code></th><td>{}<br>{}</td></tr>"#,
+                    entry(sense.name()),
+                    esc(sense.name()),
                     prose(&sense.note),
-                    esc(text(&sense.fields, "is"))
+                    mind.formula(&self.words, text(&sense.fields, "is"))
                 )
             })
             .collect();
         body += &format!(
-            r#"<h2>What it makes of what it senses</h2><p class="muted">Worked out in order, before it weighs its rules; each may read those above it.</p><table class="facts">{senses}</table>"#
+            r#"<h2>What it makes of what it senses</h2><p class="muted">Worked out in order, before it weighs its rules; each may read those above it. A name in a formula, here and above, leads to what it is.</p><table class="facts terms">{senses}</table>"#
         );
+        body += &self.read_by(mind);
         let habits: String = mind.habits.iter().map(habit).collect();
         body += &format!(
             r#"<h2>How it goes about it</h2><p class="muted">What each part of its body does while a habit holds: the first of its own that holds.</p><ul>{habits}</ul>"#
         );
         page(&format!("how a {species} decides"), &body)
+    }
+
+    /// The words of the vocabulary the formulas of `mind` read, list by
+    /// list, each with what it is, and a setting's value (D-468).
+    fn read_by(&self, mind: &Mind) -> String {
+        let tuning = parse::<Value>(&self.tuning, "tuning").unwrap_or(Value::Unit);
+        let value = |name: &str| {
+            // The urges are tuned by the needs' own names (D-132).
+            let key = name.strip_suffix("_urge").unwrap_or(name);
+            super::get(&tuning, key).map(plain)
+        };
+        READ.iter()
+            .map(|(list, title, about)| {
+                let rows: String = self
+                    .words
+                    .iter()
+                    .filter(|word| word.list == *list && mind.reads(&word.name))
+                    .map(|word| {
+                        let set = value(&word.name)
+                            .filter(|_| *list == "settings")
+                            .map(|value| {
+                                format!(r#"<br><a href="settings.html#tuning">Set</a> to <code>{value}</code>."#)
+                            })
+                            .unwrap_or_default();
+                        format!(
+                            r#"<tr id="{}"><th><code>{}</code></th><td>{}{set}</td></tr>"#,
+                            entry(&word.name),
+                            esc(&word.name),
+                            prose(&word.note)
+                        )
+                    })
+                    .collect();
+                format!(
+                    r#"<h2>{title}</h2><p class="muted">{about}</p><table class="facts terms">{rows}</table>"#
+                )
+            })
+            .collect()
     }
 
     /// The tuning every system is given (D-390): each setting with the
@@ -257,7 +405,7 @@ impl Wiki {
 
 /// A rule: what it is called and for, the task it offers and where, and,
 /// folded away, how it is weighed.
-fn rule(entry: &Entry) -> String {
+fn rule(entry: &Entry, mind: &Mind, words: &[Word]) -> String {
     let fields = &entry.fields;
     let mut does = format!("Does: <b>{}</b>", esc(&human(text(fields, "task"))));
     let places = text(fields, "places");
@@ -269,8 +417,8 @@ fn rule(entry: &Entry) -> String {
         .filter(|(key, _)| !text(fields, key).is_empty())
         .map(|(key, label)| {
             format!(
-                "<tr><th>{label}</th><td><code>{}</code></td></tr>",
-                esc(text(fields, key))
+                "<tr><th>{label}</th><td>{}</td></tr>",
+                mind.formula(words, text(fields, key))
             )
         })
         .collect();
@@ -355,9 +503,15 @@ pub(super) fn species(vocabulary: &str) -> Result<Vec<String>, String> {
 
 /// Each role of the vocabulary, with the comment above it.
 pub(super) fn roles(vocabulary: &str) -> Result<BTreeMap<String, String>, String> {
-    let slice = list_slice(vocabulary, "roles")
-        .ok_or_else(|| "minds/vocabulary.ron: no list `roles`".to_string())?;
-    let mut found = BTreeMap::new();
+    Ok(noted(vocabulary, "roles")?.into_iter().collect())
+}
+
+/// Each name of the vocabulary's list `list`, in its order, with the
+/// comment above it.
+fn noted(vocabulary: &str, list: &str) -> Result<Vec<(String, String)>, String> {
+    let slice = list_slice(vocabulary, list)
+        .ok_or_else(|| format!("minds/vocabulary.ron: no list `{list}`"))?;
+    let mut found = Vec::new();
     let mut note: Vec<&str> = Vec::new();
     for line in slice.lines() {
         if let Some(comment) = line.trim().strip_prefix("//") {
@@ -365,9 +519,7 @@ pub(super) fn roles(vocabulary: &str) -> Result<BTreeMap<String, String>, String
             continue;
         }
         let names = line.split('"').skip(1).step_by(2);
-        for name in names {
-            found.insert(name.to_string(), clean(&note.join(" ")));
-        }
+        found.extend(names.map(|name| (name.to_string(), clean(&note.join(" ")))));
         note.clear();
     }
     Ok(found)
@@ -554,6 +706,31 @@ mod tests {
             )
         );
         assert!(lines[1].is_empty());
+    }
+
+    #[test]
+    fn a_name_in_a_formula_leads_to_what_it_is() {
+        // D-468.
+        let vocabulary = "(\n    sensors: [\n        // The water it holds.\n        \"held\", \"most\",\n    ],\n    place_sensors: [\n        \"away\",\n    ],\n    settings: [\n        \"urge\",\n    ],\n)";
+        let words = words(vocabulary).unwrap();
+        assert_eq!(words.len(), 4);
+        assert_eq!(
+            (words[0].list, words[0].note.as_str()),
+            ("sensors", "The water it holds.")
+        );
+        assert!(super::words("(sensors: [])").is_err());
+        let mind = "// A mind.\n(\n    senses: [\n        (name: \"thirst\", is: \"max(most - held, 0) * 2\"),\n    ],\n    rules: [\n        (name: \"have a drink\", task: \"drink\", when: \"task == drink && thirst > 0\"),\n    ],\n    habits: [\n        (name: \"rest\"),\n    ],\n)";
+        let mind = Mind::read("dwarf", mind).unwrap();
+        assert_eq!(
+            mind.formula(&words, "max(most - held, 0) * 2"),
+            r##"<code>max(<a href="#is-most">most</a> - <a href="#is-held">held</a>, 0) * 2</code>"##
+        );
+        assert_eq!(
+            mind.formula(&words, "drink && thirst > 0"),
+            r##"<code><a href="#rule-have-a-drink">drink</a> &amp;&amp; <a href="#is-thirst">thirst</a> &gt; 0</code>"##
+        );
+        assert!(mind.reads("held") && mind.reads("thirst"));
+        assert!(!mind.reads("away"), "in no formula of its own");
     }
 
     #[test]

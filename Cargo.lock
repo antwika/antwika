@@ -343,6 +343,7 @@ dependencies = [
  "antwika-gui",
  "antwika-host-static",
  "antwika-ports",
+ "antwika-render-wgpu",
  "antwika-runtime",
  "antwika-shell",
  "antwika-storage-web",

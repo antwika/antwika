@@ -11,6 +11,8 @@
         "X............X",
         "XXXXXXXXXXXXXX",
     ],
+    // No rock round it: watched, it fills the view (D-470).
+    tight: true,
     dwarves: [(role: "smith"), (role: "smith")],
     workshops: [1],
     catalogue: "all",

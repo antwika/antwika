@@ -68,6 +68,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   loose beds stand two tiles apart (`bed_apart`); a seller with its pick
   in both hands puts it down to hand a ware over; a deal is drawn, its
   buyer tied to its seller in gold (`ties` in the appearance).
+- **On a phone** (D-471) the page has one row of buttons and a menu of
+  every board, map and graph (`apps/web/src/touch.rs`,
+  `static/index.html`); `antwika_gui::touch()` says a finger presses
+  the screen. A recipe's scene is `tight` (D-470); dwarves have a `Sex`
+  (D-469); each word of the minds' vocabulary has a comment of its own,
+  which the wiki links its formulas to (D-468).
 - **The view** (D-466): dragged while following, it stays aside
   (`Ui::aside`); an aim may name whom a thing heads for (`toward`), and
   is drawn where that one is drawn; hovering what a workshop makes
@@ -85,7 +91,8 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   screenshots: `antwika-desktop --composition ... --screenshot FILE
   --ticks N --level Z --zoom 32 --center 60,45` (build it alone:
   `cargo build --release -p antwika-desktop`).
-- **The map is 120 by 90** (D-455, was 40 by 30), the camp in its
+- **The map is 60 by 45** (D-472; 120 by 90 from D-455, 40 by 30
+  before), the camp in its
   middle: `width` and `height` in the tuning, which `scripts/worlds.py`
   makes the colony's world by; every world file says its own size in its
   `settings`, so a scene's cavern stays 40 by 30. `scenes/camp.ron` is

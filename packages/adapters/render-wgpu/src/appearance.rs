@@ -113,6 +113,10 @@ pub struct Variety {
     pub field: String,
     /// The suffixes, in order.
     pub suffixes: Vec<String>,
+    /// Looks they differ by besides (D-469): their suffix after this
+    /// one's.
+    #[serde(default)]
+    pub then: Option<Box<Variety>>,
 }
 
 /// A tile drawn in place of a rule's where its entity lies on another

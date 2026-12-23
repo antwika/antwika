@@ -410,6 +410,8 @@ struct Wiki {
     /// What each role does, from the comment above it in the vocabulary.
     role_notes: BTreeMap<String, String>,
     minds: Vec<how::Mind>,
+    /// The words the minds' formulas read, from the vocabulary (D-468).
+    words: Vec<how::Word>,
     composition: String,
     tuning: String,
     /// What the roles with no workshop are drawn by, and the settings.
@@ -496,6 +498,7 @@ impl Wiki {
             roles,
             role_notes,
             minds,
+            words: how::words(&sources.vocabulary)?,
             composition: sources.composition.clone(),
             tuning: sources.tuning.clone(),
             schemas: topics::schema_notes(&sources.schemas),
@@ -1487,6 +1490,11 @@ code { color: var(--muted); }
 .rule p { margin: .25rem 0; max-width: 46rem; }
 details summary { cursor: pointer; color: var(--muted); }
 td code { overflow-wrap: anywhere; }
+code a { color: var(--link); }
+.terms th { white-space: normal; overflow-wrap: anywhere; min-width: 7rem; }
+.terms td { max-width: 46rem; }
+:target { scroll-margin-top: 1rem; }
+tr:target, .rule:target { background: #6b4e2466; outline: 2px solid var(--link); }
 "#;
 
 /// A page of the wiki.
@@ -1908,6 +1916,8 @@ mod tests {
                     continue;
                 }
                 let (target, place) = target.split_once('#').unwrap_or((target, ""));
+                // A place on the page itself (D-468).
+                let target = if target.is_empty() { name } else { target };
                 let found = site.files.iter().find(|(file, _)| file == target);
                 assert!(
                     found.is_some(),
@@ -1920,6 +1930,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn every_name_in_a_minds_formulas_leads_to_an_entry_that_says_what_it_is() {
+        // D-468.
+        let site = generate(&colony()).unwrap();
+        for species in ["dwarf", "goat"] {
+            let page = file(&site, &format!("mind-{species}.html"));
+            for link in page.split(r##"<a href="#"##).skip(1) {
+                let at = link.split('"').next().unwrap();
+                assert_eq!(page.matches(&format!(r#"id="{at}""#)).count(), 1, "{at}");
+            }
+            for row in page.split(r#"<tr id="is-"#).skip(1) {
+                let (name, rest) = row.split_once('"').unwrap();
+                assert!(
+                    !rest.contains("<td><"),
+                    "{species}: `{name}` is not told of"
+                );
+            }
+        }
+        let dwarf = file(&site, "mind-dwarf.html");
+        assert!(dwarf.contains(r##"<a href="#is-thirst_empty">thirst_empty</a>"##));
+        assert!(dwarf.contains(r#"<tr id="is-thirst_empty">"#));
+        assert!(dwarf.contains(r#"<tr id="is-water_held">"#));
+        assert!(dwarf.contains("Set</a> to <code>1000</code>"));
     }
 
     #[test]

@@ -1,0 +1,4 @@
+// A dwarf's sex (D-469): `number` is 0, male, or 1, female. Only a male
+// and a female have a child together, which is one or the other as
+// likely; and each looks its own.
+(name: "Sex", version: 1, fields: [(name: "number", kind: U32)])

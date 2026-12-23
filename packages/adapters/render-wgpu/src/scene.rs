@@ -110,7 +110,7 @@ struct Rule {
     deeper: i32,
     /// The component and field its looks differ by, and each of its tiles
     /// in each look, by the tile, the first the tile itself (D-419).
-    variety: Option<(u32, usize, BTreeMap<u16, Vec<u16>>)>,
+    variety: Option<Looks>,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -133,6 +133,58 @@ struct Ground {
     tiles: Vec<u16>,
     joins: Option<Bits>,
     period: usize,
+}
+
+/// What a rule's entities differ in looks by (D-419, D-469): each field,
+/// its component and how many looks it tells apart; and each tile's
+/// looks, by the tile, the last field's changing the quickest.
+#[derive(Clone, Debug)]
+struct Looks {
+    fields: Vec<(u32, usize, usize)>,
+    tiles: BTreeMap<u16, Vec<u16>>,
+}
+
+/// The looks of the tiles `names` by `variety`: each name with a suffix of
+/// each of its fields in turn, where the tileset has it, without the ones
+/// it lacks.
+fn looks(
+    world: &World,
+    tileset: &Tileset,
+    variety: &crate::appearance::Variety,
+    names: Vec<&String>,
+) -> Result<Looks, SceneError> {
+    let mut fields = Vec::new();
+    let mut suffixes: Vec<&Vec<String>> = Vec::new();
+    let mut next = Some(variety);
+    while let Some(variety) = next {
+        let (component, field) = field_index(world, &variety.component, &variety.field)?;
+        fields.push((component, field, variety.suffixes.len()));
+        suffixes.push(&variety.suffixes);
+        next = variety.then.as_deref();
+    }
+    let mut tiles: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
+    for name in names.into_iter().filter(|name| !name.is_empty()) {
+        let own = tile(tileset, name)?;
+        let named = suffixes
+            .iter()
+            .fold(vec![(name.clone(), own)], |named, suffixes| {
+                named
+                    .iter()
+                    .flat_map(|(name, own)| {
+                        suffixes.iter().map(move |suffix| {
+                            let with = format!("{name}{suffix}");
+                            match tileset.index(&with) {
+                                Some(tile) => (with, tile),
+                                None => (name.clone(), *own),
+                            }
+                        })
+                    })
+                    .collect()
+            });
+        let drawn = named.into_iter().map(|(_, tile)| tile).collect();
+        tiles.entry(own).or_insert(drawn);
+    }
+    Ok(Looks { fields, tiles })
 }
 
 /// A floor, resolved: its tiles by mask and variant, the bits that set
@@ -490,10 +542,9 @@ impl Scene {
                 // with, each with each suffix, where the tileset has it.
                 let variety = match rule.variety.as_ref().filter(|_| appearance.dynamic) {
                     Some(variety) => {
-                        let (component, field) =
-                            field_index(world, &variety.component, &variety.field)?;
                         let mut names: Vec<&String> = rule.values.iter().collect();
                         names.extend([&rule.on, &rule.off]);
+                        names.extend(rule.over.iter().map(|over| &over.draws));
                         if let Some(facing) = &rule.facing {
                             names.extend([
                                 &facing.north,
@@ -502,20 +553,7 @@ impl Scene {
                                 &facing.south,
                             ]);
                         }
-                        let mut looks: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
-                        for name in names.into_iter().filter(|name| !name.is_empty()) {
-                            let own = tile(tileset, name)?;
-                            looks.entry(own).or_insert_with(|| {
-                                variety
-                                    .suffixes
-                                    .iter()
-                                    .map(|suffix| {
-                                        tileset.index(&format!("{name}{suffix}")).unwrap_or(own)
-                                    })
-                                    .collect()
-                            });
-                        }
-                        Some((component, field, looks))
+                        Some(looks(world, tileset, variety, names)?)
                     }
                     None => None,
                 };
@@ -931,26 +969,24 @@ impl Scene {
     /// `tile` as `slot` looks, by `rule`'s variety, if it has one and a
     /// look of the tile (D-419).
     fn look(&self, world: &World, rule: usize, slot: u32, tile: u16) -> u16 {
-        let Some((component, field, tiles)) =
-            self.rules[rule]
-                .variety
-                .as_ref()
-                .and_then(|(component, field, looks)| {
-                    let tiles = looks.get(&tile).filter(|tiles| !tiles.is_empty())?;
-                    Some((component, field, tiles))
-                })
-        else {
+        let found = self.rules[rule]
+            .variety
+            .as_ref()
+            .and_then(|looks| Some((&looks.fields, looks.tiles.get(&tile)?)));
+        let Some((fields, tiles)) = found else {
             return tile;
         };
-        let value = world
-            .set(*component)
-            .and_then(|set| set.get(slot))
-            .and_then(|words| words.get(*field).copied())
-            .unwrap_or(0);
-        let at = usize::try_from(value)
-            .unwrap_or(0)
-            .checked_rem(tiles.len())
-            .unwrap_or(0);
+        // Its look among them all: by each field in turn, round as many as
+        // that field tells apart.
+        let at = fields.iter().fold(0, |at, &(component, field, count)| {
+            let value = world
+                .set(component)
+                .and_then(|set| set.get(slot))
+                .and_then(|words| words.get(field).copied())
+                .unwrap_or(0);
+            let value = usize::try_from(value).unwrap_or(0);
+            at * count + value.checked_rem(count).unwrap_or(0)
+        });
         tiles.get(at).copied().unwrap_or(tile)
     }
 
@@ -3339,6 +3375,7 @@ mod tests {
                     component: "Name".into(),
                     field: "index".into(),
                     suffixes: vec![String::new(), "-v1".into(), "-v2".into()],
+                    then: None,
                 }),
             }],
             terrain: Vec::new(),
@@ -3370,8 +3407,30 @@ mod tests {
             component: "Name".into(),
             field: "nope".into(),
             suffixes: Vec::new(),
+            then: None,
         });
         assert!(Scene::new(&world, &stray, &tiles).is_err());
+        // Two fields (D-469): the second's suffix after the first's, and
+        // a look the tileset lacks drawn without that suffix.
+        let mut both = appearance.clone();
+        both.tiles[0].variety = Some(crate::appearance::Variety {
+            component: "Name".into(),
+            field: "index".into(),
+            suffixes: vec!["-v1".into(), String::new()],
+            then: Some(Box::new(crate::appearance::Variety {
+                component: "Name".into(),
+                field: "index".into(),
+                suffixes: vec!["-f".into(), String::new()],
+                then: None,
+            })),
+        });
+        let mut scene = Scene::new(&world, &both, &tiles).unwrap();
+        scene.update(&world);
+        let drawn: Vec<u16> = scene.keys().iter().map(|&key| crate::index(key)).collect();
+        assert_eq!(
+            drawn,
+            vec![named("look-v1"), named("look"), named("look-v1")]
+        );
     }
 
     #[test]

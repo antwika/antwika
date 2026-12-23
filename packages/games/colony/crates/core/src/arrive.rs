@@ -1,5 +1,5 @@
 //! Newcomers (D-145): migrants drawn to a colony that does well, and
-//! children born to two dwarves fond of each other.
+//! children born to a female and a male dwarf fond of each other.
 //!
 //! A dwarf is many things linked together, its body's parts and what it
 //! carries, and a system cannot know the entity of a thing it spawns
@@ -17,8 +17,8 @@
 //! watered, have beds and food in store, and how many have died; of the
 //! trade the colony most wants and lacks. And while the colony has a bed
 //! for each, a good meal for each besides what they carry, is half fed
-//! and watered on the whole, none spent, and is content, two dwarves fond
-//! of each other, both content, with no child yet growing up, have one,
+//! and watered on the whole, none spent, and is content, a female and a
+//! male dwarf (D-469) fond of each other, both content, with no child yet growing up, have one,
 //! which grows up at play and starts work once grown.
 
 use super::*;
@@ -262,6 +262,7 @@ antwika_abi::reads! {
         sweat: crate::Sweat,
         natures: crate::Natures,
         nature: crate::Nature,
+        sex: crate::Sex,
         temper: crate::Temper,
         pastime: crate::Pastime,
     }
@@ -287,6 +288,7 @@ antwika_abi::writes! {
         leisure: crate::Leisure,
         temper: crate::Temper,
         nature: crate::Nature,
+        sex: crate::Sex,
         mood: crate::Mood,
         light: crate::Light,
         skill: crate::Skill,
@@ -350,6 +352,7 @@ pub struct Newcomer {
     pub name: u32,
     pub temper: Temper,
     pub nature: Option<Nature>,
+    pub sex: Sex,
     pub parents: (Entity, Entity),
     pub grown: Option<u32>,
     /// How far the lamp it carries lights (D-427), and the fuel it holds,
@@ -422,6 +425,7 @@ pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> 
             .to_words(),
         ),
         (ArriveWrites::temper, newcomer.temper.to_words()),
+        (ArriveWrites::sex, newcomer.sex.to_words()),
         (ArriveWrites::mood, Mood::default().to_words()),
         (ArriveWrites::skill, Skill::default().to_words()),
         (
