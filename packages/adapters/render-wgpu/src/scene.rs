@@ -12,7 +12,7 @@ use crate::tileset::Tileset;
 use crate::{Key, key};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The tiles a scene covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -107,12 +107,26 @@ struct Rule {
     pose: Option<usize>,
     /// The field of its component whose change makes it hop (D-474).
     hop: Option<usize>,
+    /// What tells that it picked a thing up, at which it hops (D-475).
+    takes: Option<Taken>,
     /// How many levels below its entity's own it draws on: none, or one,
     /// a rule's `below`, drawn where its entity reaches down (D-419).
     deeper: i32,
     /// The component and field its looks differ by, and each of its tiles
     /// in each look, by the tile, the first the tile itself (D-419).
     variety: Option<Looks>,
+}
+
+/// What tells that a hand took a thing (D-475), resolved: the hand's
+/// component, the fields saying what it did, if it is done and what the
+/// thing was taken from, and what it did when it took one.
+#[derive(Clone, Copy, Debug)]
+struct Taken {
+    component: u32,
+    act: usize,
+    take: u32,
+    done: usize,
+    from: usize,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -432,6 +446,9 @@ pub struct Scene {
     /// last did.
     hops: BTreeMap<Entity, Hop>,
     hopped: BTreeMap<Entity, u64>,
+    /// Those to hop for a thing picked up, once done with the hop they are
+    /// at (D-475).
+    glad: BTreeSet<Entity>,
     /// The component by which one entity is carried by another, and the
     /// field that names it: what a hopping dwarf holds hops with it.
     carried: Option<(u32, usize)>,
@@ -636,6 +653,23 @@ impl Scene {
                         Ok::<_, SceneError>(field_index(world, &rule.component, &facing.hop)?.1)
                     })
                     .transpose()?;
+                let takes = rule
+                    .facing
+                    .as_ref()
+                    .and_then(|facing| facing.takes.as_ref())
+                    .filter(|_| appearance.dynamic)
+                    .map(|takes| {
+                        let field = |name: &String| field_index(world, &takes.component, name);
+                        let (component, act) = field(&takes.act.0)?;
+                        Ok::<_, SceneError>(Taken {
+                            component,
+                            act,
+                            take: takes.act.1,
+                            done: field(&takes.done)?.1,
+                            from: field(&takes.from)?.1,
+                        })
+                    })
+                    .transpose()?;
                 // Each of its tiles in each look (D-419): the names it draws
                 // with, each with each suffix, where the tileset has it.
                 let variety = match rule.variety.as_ref().filter(|_| appearance.dynamic) {
@@ -720,6 +754,7 @@ impl Scene {
                     facing,
                     pose,
                     hop,
+                    takes,
                     deeper: 0,
                     variety,
                 })
@@ -974,6 +1009,7 @@ impl Scene {
             minded: BTreeMap::new(),
             hops: BTreeMap::new(),
             hopped: BTreeMap::new(),
+            glad: BTreeSet::new(),
             carried,
             sprites: vec![Vec::new(); layers],
             rules,
@@ -1243,16 +1279,46 @@ impl Scene {
         if self.hops.is_empty() {
             return None;
         }
-        let carrier = |at: &Entity| {
+        self.carriers(world, world.entities().entity_at(slot))
+            .find_map(|at| self.hops.get(&at))
+    }
+
+    /// `entity`, what carries it, what carries that, and so on.
+    fn carriers<'a>(
+        &'a self,
+        world: &'a World,
+        entity: Option<Entity>,
+    ) -> impl Iterator<Item = Entity> + 'a {
+        let carrier = move |at: &Entity| {
             let (component, field) = self.carried?;
             let words = world.set(component)?.get(at.slot)?;
             let by = Entity::new(*words.get(field)?, *words.get(field + 1)?);
             world.entities().is_alive(by).then_some(by)
         };
         // A thing in a pack, in a hand, on an arm, on a body: few.
-        std::iter::successors(world.entities().entity_at(slot), carrier)
-            .take(16)
-            .find_map(|at| self.hops.get(&at))
+        std::iter::successors(entity, carrier).take(16)
+    }
+
+    /// Who picked a thing up the tick before, as `taken` tells (D-475): off
+    /// the floor, or out of what is not its own.
+    fn picked(&self, world: &World, taken: Taken) -> Vec<Entity> {
+        let whose = |entity: Option<Entity>| self.carriers(world, entity).last();
+        let word = |words: &[u32], at: usize| words.get(at).copied().unwrap_or(0);
+        world.set(taken.component).map_or_else(Vec::new, |set| {
+            set.slots()
+                .iter()
+                .filter_map(|&hand| Some((hand, set.get(hand)?)))
+                .filter(|(_, words)| {
+                    word(words, taken.act) == taken.take && word(words, taken.done) != 0
+                })
+                .filter_map(|(hand, words)| {
+                    let who = whose(world.entities().entity_at(hand))?;
+                    let from = Entity::new(word(words, taken.from), word(words, taken.from + 1));
+                    let from = Some(from).filter(|&from| world.entities().is_alive(from));
+                    (whose(from) != Some(who)).then_some(who)
+                })
+                .collect()
+        })
     }
 
     /// Notes who sets out for something new this tick, to hop, and where
@@ -1263,7 +1329,14 @@ impl Scene {
         let mut minded = BTreeMap::new();
         if !next {
             self.hops.clear();
+            self.glad.clear();
         }
+        let takes = self.rules.iter().filter_map(|rule| rule.takes);
+        let picked: Vec<Entity> = takes
+            .filter(|_| next)
+            .flat_map(|taken| self.picked(world, taken))
+            .collect();
+        self.glad.extend(picked);
         let now = world.tick();
         let hops = self.rules.iter().filter_map(|rule| {
             let sets = world.set(rule.component).zip(world.set(id))?;
@@ -1304,8 +1377,15 @@ impl Scene {
                     .hopped
                     .get(&entity)
                     .is_none_or(|&last| now >= last.saturating_add(HOP_REST));
-                let changed = self.minded.get(&entity).filter(|was| was.0 != value);
-                if let Some(&(_, was)) = changed.filter(|_| next && rested && !there) {
+                // For a new task; or, whatever it is at, for a thing picked
+                // up, as soon as it is done with a hop before.
+                let glad = self.glad.contains(&entity) && !self.hops.contains_key(&entity);
+                let was = self
+                    .minded
+                    .get(&entity)
+                    .filter(|&&(before, _)| next && (glad || before != value && rested && !there));
+                if let Some(&(_, was)) = was {
+                    self.glad.remove(&entity);
                     self.hopped.insert(entity, now);
                     let hop = Hop {
                         began: now,
@@ -1329,6 +1409,7 @@ impl Scene {
             minded.contains_key(entity) && walked && hop.been.len() == seen && !hop.over()
         });
         self.hopped.retain(|entity, _| minded.contains_key(entity));
+        self.glad.retain(|entity| minded.contains_key(entity));
         self.minded = minded;
     }
 
@@ -3412,6 +3493,82 @@ mod tests {
         // A hop by a field the component lacks is an error.
         let mut stray = appearance.clone();
         stray.tiles[0].facing.as_mut().unwrap().hop = "nope".into();
+        assert!(Scene::new(&world, &stray, &tiles).is_err());
+    }
+
+    #[test]
+    fn a_dwarf_hops_as_it_picks_a_thing_up_but_not_out_of_its_own_pack() {
+        // D-475: a dwarf, its hand, its pack, and a store that is not its.
+        let entity = FieldKind::Entity;
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Mind", &[("task", FieldKind::U32)]),
+                schema("Held", &[("to", entity), ("how", FieldKind::U32)]),
+                schema(
+                    "Deed",
+                    &[
+                        ("act", FieldKind::U32),
+                        ("done", FieldKind::Bool),
+                        ("into", entity),
+                    ],
+                ),
+            ],
+            0,
+        )
+        .unwrap();
+        let id = |name: &str| world.component_id(name).unwrap();
+        let (pos, mind, held, deed) = (id("Position"), id("Mind"), id("Held"), id("Deed"));
+        let on = |to: Entity| {
+            let [slot, generation] = to.to_words();
+            (held, vec![slot, generation, 1])
+        };
+        let dwarf = world
+            .spawn(vec![(pos, vec![1, 1]), (mind, vec![0])])
+            .unwrap();
+        let [none, never] = Entity::NONE.to_words();
+        world
+            .spawn(vec![on(dwarf), (deed, vec![0, 0, none, never])])
+            .unwrap();
+        let pack = world.spawn(vec![on(dwarf)]).unwrap();
+        let store = world.spawn(vec![(pos, vec![2, 2])]).unwrap();
+        let rules = r#"(position: "Position", tileset: "", dynamic: true, bounds: Some((0, 0, 4, 4)), background: (0, 0, 0), tiles: [
+            (component: "Mind", field: "", on: "nand-on", facing: Some((hop: "task",
+                takes: Some((component: "Deed", act: ("act", 1), done: "done", from: "into"))))),
+        ], inspect: Some((links: (component: "Held", to: "to", how: "how", part: 1, held: 2, inside: 3, worn: 4), select: [], names: [], sections: [])))"#;
+        let appearance = crate::appearance::parse_appearance(rules).unwrap();
+        let tiles = tileset();
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        scene.update(&world);
+        // The hand did `act`, done or not, with a thing out of `from`; how
+        // far through a hop the dwarf is then.
+        let mut play = |act: u32, done: u32, from: Entity| {
+            let [slot, generation] = from.to_words();
+            world.sets_mut()[deed as usize]
+                .values_mut()
+                .copy_from_slice(&[act, done, slot, generation]);
+            let tick = world.tick() + 1;
+            world.set_tick(tick);
+            scene.update(&world);
+            scene.sprites()[0]
+                .first()
+                .map_or(0.0, |sprite| sprite.hop.1)
+        };
+        // Out of its own pack, not done, or put down: none.
+        assert!(play(1, 1, pack).abs() < f32::EPSILON);
+        assert!(play(1, 0, Entity::NONE).abs() < f32::EPSILON);
+        assert!(play(2, 1, store).abs() < f32::EPSILON);
+        // Off the floor, a hop; another thing taken as it hops, out of a
+        // store, one more when it is done with that.
+        assert!((play(1, 1, Entity::NONE) - 0.25).abs() < f32::EPSILON);
+        assert!((play(1, 1, store) - 0.5).abs() < f32::EPSILON);
+        let risen: Vec<f32> = (0..40).map(|_| play(0, 0, Entity::NONE)).collect();
+        let begun = risen.iter().filter(|&&risen| risen == 0.25).count();
+        assert_eq!(begun, 1, "{risen:?}");
+        // What it tells by, a field the component lacks, is an error.
+        let mut stray = appearance.clone();
+        let facing = stray.tiles[0].facing.as_mut().unwrap();
+        facing.takes.as_mut().unwrap().from = "nope".into();
         assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 

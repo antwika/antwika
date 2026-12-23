@@ -209,6 +209,25 @@ pub struct Facing {
     /// goes already, as `pose` says. None if empty.
     #[serde(default)]
     pub hop: String,
+    /// What tells that it picked a thing up, at which it hops too (D-475).
+    #[serde(default)]
+    pub takes: Option<Takes>,
+}
+
+/// What tells that a hand took a thing (D-475): a component of the hand,
+/// which hangs from who hops, saying what it did the tick before.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Takes {
+    /// The component.
+    pub component: String,
+    /// Its field saying what the hand did, and that field's value when it
+    /// took something.
+    pub act: (String, u32),
+    /// Its field set if that was done.
+    pub done: String,
+    /// Its field naming what the thing was taken out of, if anything: of
+    /// one's own, a pack's or the other hand's, it is not picked up.
+    pub from: String,
 }
 
 /// Ground drawn from bits (D-84): every entity with `component`, which has

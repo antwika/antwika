@@ -317,8 +317,9 @@
         (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat"], without: ["Species"],
             over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
             // Off to do something new, it hops once where it stands
-            // (D-474).
-            facing: Some((south: "dwarf-walk", pose: "working", hop: "task")),
+            // (D-474); and when it has picked a thing up (D-475).
+            facing: Some((south: "dwarf-walk", pose: "working", hop: "task",
+                takes: Some((component: "Deed", act: ("act", 1), done: "done", from: "into")))),
             // Five looks, by its name (D-419), each a male's, bearded and
             // helmeted, and a female's, her hair in braids (D-469).
             variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
