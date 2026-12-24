@@ -11378,6 +11378,24 @@ simulated.
   tile takes in all (`Toil`'s `needs`), and its sheet shows it; and the
   panel beside the sheet that shows what is made shows, of work with no
   recipe, its name and the bar (`jobs` of the inspection's `making`).
+- **D-478: a layer of few tiles is drawn a tile at a time.** The owner
+  asked for the drawing to be profiled, and for its worst cost to go.
+  - Every rule of the appearance is a layer, 38 of them, and each was a
+    pass over every pixel of the screen, whatever was on it: half of
+    them had nothing on them, and all but a few less than a tile in
+    twenty. What the processor does for a frame, the panels and the dark
+    among it, was a millisecond or so.
+  - Now a layer with a tile in four or fewer is drawn as sprites, one a
+    tile, and one with none not at all (`Renderer`'s `loose`, told again
+    as tiles change). Zoomed out past two pixels a tile it is drawn whole
+    as before, by its mips; so is one whose tiles are turned by flags.
+  - A grown colony underground at 1920 by 1080: 54 ms a frame to 10 in
+    software, 1.6 to 0.4 on an RTX 3050. A new one in a browser with no
+    GPU, 1280 by 720: 5 frames a second to 37. The picture is the same to
+    the pixel: a test holds it at ten views, and five screenshots of the
+    colony, before and after, were alike.
+  - Left as it is: a sheet and a board open are laid out anew each frame,
+    0.4 ms.
 
 ## Open questions
 
