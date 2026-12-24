@@ -509,7 +509,19 @@ impl Session {
         // there is no frame to spread it over, and in pieces the game
         // would run the slower for being asked to run faster.
         let slow = interval >= elapsed.saturating_mul(2);
-        let pieces = self.watcher.is_empty() && slow && (self.under_way || due == 1);
+        let spread = self.watcher.is_empty() && slow && spare.is_some();
+        if spread {
+            // One is begun at a time, and none while another is under way:
+            // the rest wait, two at the most (D-479). Before, one due while
+            // another was under way was forgotten, and a page with half its
+            // time to spare ran at thirteen ticks a second for fifteen.
+            let begun = due.min(u32::from(!self.under_way));
+            let waits = interval.saturating_mul(due.saturating_sub(begun));
+            let most = interval.saturating_mul(2);
+            self.backlog = self.backlog.saturating_add(waits).min(most);
+            due = begun;
+        }
+        let pieces = spread && (self.under_way || due == 1);
         if self.watcher.is_empty() {
             // One under way, run whole, is the first.
             let whole = due.saturating_add(u32::from(self.under_way));

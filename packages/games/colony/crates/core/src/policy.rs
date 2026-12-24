@@ -86,8 +86,20 @@ impl Policy {
         let steps = usize::try_from(expr)
             .ok()
             .and_then(|expr| self.exprs.get(expr));
-        let mut stack: Vec<i64> = Vec::new();
-        for op in steps.into_iter().flatten() {
+        // As deep as it has steps at the most: a few words here, or, for an
+        // expression longer than any the minds have, a list (D-479). A list
+        // made for each of the thousands a tick was a tenth of a thought.
+        let steps = steps.map_or(&[][..], Vec::as_slice);
+        let mut few = [0_i64; FEW];
+        let mut more = Vec::new();
+        let room = if steps.len() <= FEW {
+            &mut few[..]
+        } else {
+            more.resize(steps.len(), 0);
+            &mut more[..]
+        };
+        let mut stack = Stack { room, depth: 0 };
+        for op in steps {
             let read = |words: &[i32]| {
                 usize::try_from(op.arg)
                     .ok()
@@ -100,15 +112,15 @@ impl Policy {
                 ops::SENSOR => Some(read(senses)),
                 ops::PLACE => Some(read(place)),
                 ops::SETTING => Some(read(settings)),
-                ops::NOT => Some(i64::from(stack.pop().unwrap_or(0) == 0)),
+                ops::NOT => Some(i64::from(stack.pop() == 0)),
                 _ => None,
             };
             if let Some(word) = word {
                 stack.push(word);
                 continue;
             }
-            let b = stack.pop().unwrap_or(0);
-            let a = stack.pop().unwrap_or(0);
+            let b = stack.pop();
+            let a = stack.pop();
             stack.push(match op.code {
                 ops::ADD => a.saturating_add(b),
                 ops::SUB => a.saturating_sub(b),
@@ -125,7 +137,7 @@ impl Policy {
         }
         // Worked in wide numbers, so that a square of thousandths does not
         // overflow; the value is as near as a word holds.
-        let value = stack.pop().unwrap_or(0);
+        let value = stack.pop();
         i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX })
     }
 
@@ -161,6 +173,33 @@ impl Policy {
         settings: &Settings,
     ) -> bool {
         expr == NONE || self.value(expr, senses, place, settings) != 0
+    }
+}
+
+/// How many steps an expression has whose stack is made without a list.
+const FEW: usize = 64;
+
+/// The words an expression is worked on, the last on top.
+struct Stack<'a> {
+    room: &'a mut [i64],
+    depth: usize,
+}
+
+impl Stack<'_> {
+    fn push(&mut self, word: i64) {
+        // Always room: there is as much as the expression has steps.
+        let top = self.room.get_mut(self.depth);
+        top.into_iter().for_each(|top| *top = word);
+        self.depth = self.depth.saturating_add(1);
+    }
+
+    /// The last word, taken off; nothing, of none.
+    fn pop(&mut self) -> i64 {
+        let Some(below) = self.depth.checked_sub(1) else {
+            return 0;
+        };
+        self.depth = below;
+        self.room.get(below).copied().unwrap_or(0)
     }
 }
 
@@ -324,6 +363,17 @@ mod tests {
             [ops::ADD, ops::SUB, ops::MUL, ops::DIV, ops::MIN, ops::MAX].map(|code| of(code, 7, 2)),
             [9, 5, 14, 3, 2, 7]
         );
+    }
+
+    #[test]
+    fn an_expression_however_long_is_worked_whole() {
+        // D-479: a hundred ones, then a sum of them all; and one that takes
+        // more than there is.
+        let ones = std::iter::repeat_n((ops::NUMBER, 1), 100);
+        let sums = std::iter::repeat_n((ops::ADD, 0), 99);
+        let steps: Vec<(u32, i32)> = ones.chain(sums).collect();
+        assert_eq!(value(&steps), 100);
+        assert_eq!(value(&[(ops::NUMBER, 3), (ops::ADD, 0), (ops::ADD, 0)]), 3);
     }
 
     #[test]

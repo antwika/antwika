@@ -17,6 +17,45 @@ pub struct Ground {
     pub order: TileMap,
 }
 
+/// How a tile is come to (D-479): its level, the regions of it and of the
+/// tiles beside it, and whether the stairs lead to any of them. The same
+/// for every mind, told once a tick, where each had looked the five tiles
+/// up for each thing it might make for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Way {
+    pub level: i32,
+    beside: [Option<u32>; 5],
+    /// Whether the colony's stairs lead to it.
+    pub joined: bool,
+}
+
+impl Way {
+    /// The way to `(x, y, z)`, of each level's `regions`, `joined` those
+    /// the stairs join.
+    pub fn to(
+        (x, y, z): Spot,
+        regions: &BTreeMap<i32, std::sync::Arc<Regions>>,
+        joined: &BTreeSet<(i32, u32)>,
+    ) -> Self {
+        let on = regions.get(&z);
+        let region = |tile| on.and_then(|regions| regions.of(tile));
+        let [north, west, east, south] = sides((x, y));
+        let beside = [(x, y), north, west, east, south].map(region);
+        let leads = |region: &u32| joined.contains(&(z, *region));
+        Self {
+            level: z,
+            beside,
+            joined: beside.iter().flatten().any(leads),
+        }
+    }
+
+    /// Whether one standing in the region `here` of its level can walk to
+    /// it, or beside it.
+    pub fn from(&self, here: Option<u32>) -> bool {
+        here.is_some() && self.beside.contains(&here)
+    }
+}
+
 /// A number for some tiles of a level, looked up by tile in an array,
 /// where searches ask of every tile they pass (D-135); a tile outside
 /// has none.

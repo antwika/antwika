@@ -11396,6 +11396,32 @@ simulated.
     colony, before and after, were alike.
   - Left as it is: a sheet and a board open are laid out anew each frame,
     0.4 ms.
+- **D-479: a grown colony's tick takes a page a quarter less.** The owner
+  asked to go on from the drawing (D-478) to the simulation. A page has
+  one thread: a colony of seventy, an hour on, took 50 ms of the 67 a
+  tick has, on a fast machine.
+  - Told once for all the minds instead of by each: which regions a
+    thing offered or a load lies beside and whether the stairs lead there
+    (`Way`), what a load weighs, what lies on each tile of the stockpile.
+    Asked first of a load whether it can be come to at all. A thing
+    another owns is priced only if it is one of the few weighed.
+  - A kind is looked up in a list by its number, not in a tree; an
+    expression is worked without a list made for it; what a workshop's
+    work is wanted for, what tiles fit side by side and a room's own
+    tiles are not looked for again and again by the plan.
+  - Now 37 ms, 27 % less. Nothing plays otherwise: four colonies played
+    1,500 to 3,000 ticks on, and a new one 6,000, are the same to the
+    byte before and after.
+  - A tick that came due while another was under way was forgotten, so
+    that a page with time to spare ran below its pace. It waits now, two
+    at the most.
+  - On a page slowed to half its speed the colony plays at 13 ticks a
+    second for 10.5, drawn 21 times a second for 10.6; to a third, 9.5
+    for 7.
+  - To measure again: a profile of the page itself, by function, tells
+    more than the systems' times of the viewer, which shares its work
+    among the machine's cores. Most left: `think` 10 ms, `tasks` 7, the
+    plan 7, `perceive` 2.5.
 
 ## Open questions
 
