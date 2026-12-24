@@ -163,6 +163,11 @@ impl CpuKernel for Dig {
                 .get(slot)
                 .map_or(Destination::default(), Destination::read);
             if !(dwarf.working && dwarf.task == MINE && target.set) {
+                Toil {
+                    needs: 0,
+                    ..Toil::read(value)
+                }
+                .write(value);
                 continue;
             }
             // The tile it works: its rock, as it heads for it, or the tile
@@ -223,7 +228,8 @@ impl CpuKernel for Dig {
                 commands.push(noted(slot, chronicle::CUT, 0));
             }
             let work = if dwarf.act == STAIRS { stair_work } else { dig };
-            if toil.progress < work.saturating_mul(PLAIN_PICK) {
+            toil.needs = work.saturating_mul(PLAIN_PICK);
+            if toil.progress < toil.needs {
                 toil.write(value);
                 continue;
             }

@@ -3,9 +3,11 @@
 // a better pick does faster (D-114). Another tile starts the count over
 // (D-100). The tick it `began` the tile; and of the last tile it dug
 // out, the tick after it did, `done`, and how many ticks it `took`
-// (D-153).
-(name: "Toil", version: 3, fields: [
+// (D-153). And what the tile it dug at this tick takes in all, `needs`,
+// as `progress` counts it, none while it digs none, for its sheet to show
+// how far along it is (D-477).
+(name: "Toil", version: 4, fields: [
     (name: "progress", kind: U32), (name: "x", kind: I32), (name: "y", kind: I32),
     (name: "z", kind: I32), (name: "began", kind: U32), (name: "done", kind: U32),
-    (name: "took", kind: U32),
+    (name: "took", kind: U32), (name: "needs", kind: U32),
 ])

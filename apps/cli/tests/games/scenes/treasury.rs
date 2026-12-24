@@ -263,14 +263,20 @@ fn another_coffer_gets_a_paymaster_with_its_key_who_pays_out_of_it() {
 fn the_treasurer_carries_to_another_coffer_what_it_lacks_of_the_pay_owed_there() {
     // D-459: a second coffer, empty, and the colony owes the second
     // dwarf, its paymaster, five: the treasurer takes five from the first
-    // coffer and puts them in through the second's slot, and the
-    // paymaster pays itself out of it.
+    // coffer and puts them in through the second's slot; and the
+    // paymaster has its five, once: out of the second, or, as it stands a
+    // moment by the first before it sets out for its own (D-476), out of
+    // the treasurer's hand, the five it carried left for the next pay.
     let scene = Scene::new("treasury")
         .treasury_coffer("branch", (20, 11), 0)
         .treasury_owes("dwarf-1", 5);
+    let carried = scene
+        .play_until(600, |world| treasury_coins(world, &scene, "branch") == 5)
+        .1;
+    assert!(carried, "five put into the second coffer");
     let world = scene.play(600);
     let coins = |id| treasury_coins(&world, &scene, id);
-    assert_eq!((coins("coffer"), coins("branch")), (45, 0));
+    assert_eq!(coins("coffer") + coins("branch"), 45);
     assert_eq!(coins("backpack-1"), 15);
     assert_eq!(balance(&world, &scene, "dwarf-1"), 0);
     // The treasurer's own account is as it was: coins carried between

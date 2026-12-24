@@ -11355,6 +11355,29 @@ simulated.
     coins to pay with.
   - Whatever it is at, and however lately it hopped; picking up more
     while it hops, it hops once more when it is done. Drawn only.
+- **D-476: a dwarf stands a moment with a new thing in mind.** The owner
+  asked that it pause after the hop of D-474 before it goes on, as if it
+  got a new idea; that it not move as it hops; and that it hop slightly
+  higher.
+  - The pause is the colony's own, no longer drawn over a dwarf that had
+    set out: a `Destination` says till what tick (`hold`) its walker
+    takes no step. `tasks` sets it, `muse` ticks as a dwarf turns to a
+    new task elsewhere, `take_pause` as it picks a thing up (D-475); the
+    view hops a dwarf told a new `hold`, once it stands still. The
+    catching up of D-474 is gone, and hops show while fast-forwarding.
+  - It hops a quarter of a tile high (it was a sixth), a third of a
+    second.
+  - None while a need presses, and a new thought no sooner than six
+    seconds after it set out for the last. A first try, 16 ticks and two
+    seconds between, cost the colony its mood: 559, 489 and 509 on
+    average over three seeds to the 54,000th tick, where they had 773,
+    747 and 663 before; now 549, 719 and 746, with 56, 63 and 50 alive
+    where there were 66, 71 and 45, none dead in any.
+- **D-477: digging, building and felling show how far along they are.** The
+  owner asked for the bar crafting has. A dwarf's digging says what its
+  tile takes in all (`Toil`'s `needs`), and its sheet shows it; and the
+  panel beside the sheet that shows what is made shows, of work with no
+  recipe, its name and the bar (`jobs` of the inspection's `making`).
 
 ## Open questions
 

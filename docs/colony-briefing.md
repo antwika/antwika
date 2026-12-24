@@ -68,6 +68,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   loose beds stand two tiles apart (`bed_apart`); a seller with its pick
   in both hands puts it down to hand a ware over; a deal is drawn, its
   buyer tied to its seller in gold (`ties` in the appearance).
+- **A dwarf stands a moment** (D-476) before each new task and with
+  each thing picked up (`muse`, `muse_rest`, `take_pause`): runs before it
+  are a little brisker. Set `muse` and `take_pause` to 0 to compare.
 - **On a phone** (D-471) the page has one row of buttons and a menu of
   every board, map and graph (`apps/web/src/touch.rs`,
   `static/index.html`); `antwika_gui::touch()` says a finger presses

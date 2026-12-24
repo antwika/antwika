@@ -1130,15 +1130,23 @@ pub fn inventory(
     (width, height)
 }
 
-/// How wide and high [`making`] draws what is being made beside panels
-/// drawn at `panels`: as wide as an inventory, a row of boxes under its
-/// label, and a bar of how far along under them (D-442).
+/// How wide and high [`making`] draws `making` beside panels drawn at
+/// `panels`: as wide as an inventory, a row of boxes under its label, if
+/// anything goes in or comes out (D-477), and a bar of how far along under
+/// them (D-442).
 #[must_use]
-pub fn making_size(panels: f32) -> (f32, f32) {
+pub fn making_size(making: &crate::sheet::Making, panels: f32) -> (f32, f32) {
     let k = inventory_scale(panels);
     let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
     let width = (cell + gap) * (BOXES_A_ROW as f32 + 1.0) + gap * 2.0;
-    (width, gap * 2.0 + label + cell + gap + 6.0 * k + gap * 2.0)
+    let boxes = if bare(making) { 0.0 } else { cell + gap };
+    (width, gap * 2.0 + label + boxes + 6.0 * k + gap * 2.0)
+}
+
+/// Whether nothing goes into `making` nor comes out of it, as far as is
+/// told: digging, felling (D-477).
+fn bare(making: &crate::sheet::Making) -> bool {
+    making.takes.is_empty() && making.makes.is_empty()
 }
 
 /// Where each thing of what is being made is drawn, from `at`, its top
@@ -1151,7 +1159,7 @@ fn making_boxes(
 ) -> Vec<((f32, f32), (u32, u32))> {
     let k = inventory_scale(panels);
     let (label, gap, cell) = (18.0 * k, 4.0 * k, BOX * k);
-    let left = at.0 - making_size(panels).0 + gap * 2.0;
+    let left = at.0 - making_size(making, panels).0 + gap * 2.0;
     let y = at.1 + gap * 2.0 + label;
     let place = |nth: usize| (left + (cell + gap) * nth as f32, y);
     let taken = making.takes.iter().copied().enumerate();
@@ -1206,7 +1214,7 @@ pub fn making(
 ) -> (f32, f32) {
     let k = inventory_scale(panels);
     let (scale, label, gap, cell) = (text_scale(k), 18.0 * k, 4.0 * k, BOX * k);
-    let (width, height) = making_size(panels);
+    let (width, height) = making_size(making, panels);
     let left = at.0 - width;
     overlay.fill((left, at.1), (width, height), [24, 20, 30, 235]);
     let text = [230, 225, 210, 255];
@@ -1219,6 +1227,7 @@ pub fn making(
     y += label;
     // The arrow, in its room between what goes in and what comes out.
     let arrow = left + gap * 2.0 + (cell + gap) * making.takes.len() as f32;
+    let arrowed = if bare(making) { "" } else { "->" };
     overlay.text(
         (
             arrow + (cell - glyph.0 * 2.0 * scale) / 2.0,
@@ -1226,7 +1235,7 @@ pub fn making(
         ),
         scale,
         text,
-        "->",
+        arrowed,
     );
     for ((x, y), (kind, count)) in making_boxes(making, at, panels) {
         overlay.fill((x, y), (cell, cell), [60, 54, 70, 255]);
@@ -1244,7 +1253,7 @@ pub fn making(
             );
         }
     }
-    y += cell + gap;
+    y += if bare(making) { 0.0 } else { cell + gap };
     // How far along.
     let bar = width - gap * 4.0;
     overlay.fill((left + gap * 2.0, y), (bar, 6.0 * k), [48, 48, 60, 255]);
@@ -1556,6 +1565,7 @@ mod tests {
             takes: vec![(3, 2)],
             makes: vec![(9, 6)],
             done: Some(250),
+            title: None,
         };
         let mut overlay = Overlay::default();
         let (width, height) = super::making(
@@ -1566,7 +1576,7 @@ mod tests {
             2.0,
             |kind| Some(u16::try_from(kind).unwrap()),
         );
-        assert_eq!((width, height), making_size(2.0));
+        assert_eq!((width, height), making_size(&making, 2.0));
         let quads = overlay.quads();
         for tile in [3, 9] {
             assert_eq!(
@@ -1580,6 +1590,30 @@ mod tests {
                 "{glyph}"
             );
         }
+        // D-477: of work with nothing in nor out, its title and its bar.
+        let digging = crate::sheet::Making {
+            takes: Vec::new(),
+            makes: Vec::new(),
+            done: Some(500),
+            title: Some("digging".into()),
+        };
+        let mut bar = Overlay::default();
+        let size = super::making(&mut bar, &digging, "digging", (500.0, 10.0), 2.0, |_| None);
+        assert!(size.1 < height && size.0 == width);
+        assert_eq!(
+            bar.quads()
+                .iter()
+                .filter(|quad| quad.glyph.is_none())
+                .count(),
+            3
+        );
+        assert_eq!(
+            bar.quads()
+                .iter()
+                .filter(|quad| quad.glyph.is_some())
+                .count(),
+            7
+        );
         // D-466: the pointer over what goes in is told of that kind and
         // how many; over what comes out, of that; over the arrow between
         // them, or beside them all, of nothing.
@@ -1635,6 +1669,7 @@ mod tests {
         // Three in and three out, the most a recipe has: every box within
         // the panel, none over another.
         let full = crate::sheet::Making {
+            title: None,
             takes: vec![(1, 6), (2, 2), (3, 10)],
             makes: vec![(4, 1), (5, 1), (6, 2)],
             done: None,
