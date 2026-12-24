@@ -32,6 +32,7 @@ impl Destination {
             y,
             set: true,
             z: 0,
+            hold: 0,
         }
     }
 }

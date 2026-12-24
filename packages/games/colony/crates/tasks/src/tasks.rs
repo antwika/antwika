@@ -209,6 +209,14 @@ fn mind<'a>(
         // where it goes, and how long it then sets that place aside
         // (D-298).
         let patience = tuned_u32("patience")?;
+        // How long it stands with something new in mind, and with a thing
+        // it has picked up, and how long at the least from one such to the
+        // next (D-476).
+        let (muse, muse_rest, take_pause) = (
+            tuned_u32("muse")?,
+            tuned_u32("muse_rest")?,
+            tuned_u32("take_pause")?,
+        );
         let set_aside = tuned_u32("set_aside")?;
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let wet = tuned_u32("wet")?;
@@ -3453,6 +3461,7 @@ fn mind<'a>(
                 .get(&slot)
                 .map_or(Errand::default(), |words| Errand::read(words));
             let mut target = Destination::read(target_words);
+            let (was_at, held_till) = (dwarf.task, target.hold);
             // The tile it is headed for, if it is the first headed there:
             // rock it would find free, though claimed (D-455).
             let own_claim = Some((target.x, target.y, target.z))
@@ -8014,6 +8023,33 @@ fn mind<'a>(
                 dwarf.since = now;
                 target.set = false;
             }
+            // Off to do something new, a dwarf stands a moment first, and
+            // hops (D-476); and so as it has picked a thing up, off the
+            // floor or out of what is not its own. Not a goat, nor one with a
+            // need that presses, which does not stop to think.
+            let off = dwarf.task != was_at
+                && target.set
+                && !dwarf.working
+                && (target.x, target.y, target.z) != stands;
+            let took = || {
+                its_hands
+                    .iter()
+                    .filter_map(|&hand| deeds.get(hand).map(Deed::read))
+                    .any(|deed| {
+                        deed.done
+                            && deed.act == TAKE
+                            && (deed.into == Entity::NONE || links.root(deed.into.slot).0 != slot)
+                    })
+            };
+            target.hold = if reading.species.get(slot).is_some() || pressed || now < held_till {
+                held_till
+            } else if off && now >= held_till.saturating_add(muse_rest) {
+                now.saturating_add(muse)
+            } else if took() {
+                now.saturating_add(take_pause)
+            } else {
+                held_till
+            };
             dwarf.write(value);
             target.write(target_words);
             out.dwarf = value.to_vec();
@@ -8384,7 +8420,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 65] = [
+const MIND_SETTINGS: [&str; 68] = [
     "grove_share",
     "width",
     "height",
@@ -8405,6 +8441,9 @@ const MIND_SETTINGS: [&str; 65] = [
     "turn",
     "comfort",
     "patience",
+    "muse",
+    "muse_rest",
+    "take_pause",
     "set_aside",
     "wild",
     "glut",

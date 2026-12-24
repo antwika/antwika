@@ -44,6 +44,13 @@
     // A dwarf making no headway twenty seconds gives up where it goes, and
     // sets that place aside two minutes (D-298).
     "patience": 300, "set_aside": 1800,
+    // A dwarf that turns to something new stands `muse` ticks, near a
+    // second, before it sets out for it, and hops, as if struck by a
+    // thought; and `take_pause` as it has picked a thing up. A new thought
+    // comes no sooner than `muse_rest` after it set out for the last: at
+    // 30, one flitting between chores stood a third of its day, and mood
+    // sank by a quarter (D-476).
+    "muse": 14, "muse_rest": 90, "take_pause": 8,
     // How much more a dwarf would craft than mine, more than it keeps on
     // with mining for (D-115, D-120); how much more work that suits its
     // role weighs with it (D-124); and how much more it would haul than

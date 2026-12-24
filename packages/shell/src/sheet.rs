@@ -1037,6 +1037,9 @@ pub struct Making {
     pub makes: Vec<(u32, u32)>,
     /// How far along, in thousandths, if the inspection says.
     pub done: Option<u16>,
+    /// What it is called, if not by what it makes: work with no recipe,
+    /// digging or felling (D-477).
+    pub title: Option<String>,
 }
 
 /// What `picked` makes, as the inspection's making reads it (D-442): none
@@ -1049,6 +1052,24 @@ pub fn making(world: &World, inspect: &Inspect, picked: Entity) -> Option<Making
     let slot = picked.slot;
     let (component, field, tasks) = &setting.when;
     let task = reader.word(component, slot, field)?;
+    // How far along, by a component's `progress` of its `needs`; none
+    // while it needs none.
+    let along = |(component, progress, needs): &(String, String, String)| {
+        let needs = reader
+            .word(component, slot, needs)
+            .filter(|&needs| needs > 0)?;
+        let progress = reader.word(component, slot, progress)?.min(needs);
+        u16::try_from(u64::from(progress) * 1000 / u64::from(needs)).ok()
+    };
+    // Work with no recipe, while it is at it (D-477).
+    if let Some(job) = setting.jobs.iter().find(|job| job.task == task) {
+        return along(&job.progress).map(|done| Making {
+            takes: Vec::new(),
+            makes: Vec::new(),
+            done: Some(done),
+            title: Some(job.title.clone()),
+        });
+    }
     if !tasks.contains(&task) {
         return None;
     }
@@ -1073,20 +1094,11 @@ pub fn making(world: &World, inspect: &Inspect, picked: Entity) -> Option<Making
             .filter(|&(_, count)| count > 0)
             .collect()
     };
-    let done = setting
-        .progress
-        .as_ref()
-        .and_then(|(component, progress, needs)| {
-            let needs = reader
-                .word(component, slot, needs)
-                .filter(|&needs| needs > 0)?;
-            let progress = reader.word(component, slot, progress)?.min(needs);
-            u16::try_from(u64::from(progress) * 1000 / u64::from(needs)).ok()
-        });
     Some(Making {
         takes: pairs(&setting.takes),
         makes: pairs(&setting.makes),
-        done,
+        done: setting.progress.as_ref().and_then(along),
+        title: None,
     })
 }
 
@@ -2192,10 +2204,12 @@ mod tests {
             makes: vec![pair("makes", "yields")],
             kind: pair("Stack", "kind"),
             progress: Some(("Crafting".into(), "progress".into(), "needs".into())),
+            jobs: Vec::new(),
         });
         assert_eq!(
             making(&world, &inspect, crafter),
             Some(Making {
+                title: None,
                 takes: vec![(3, 2)],
                 makes: vec![(9, 6)],
                 done: Some(250),
@@ -2204,6 +2218,24 @@ mod tests {
         // At no craft, or a recipe there is none of: nothing.
         assert_eq!(making(&world, &inspect, idle), None);
         assert_eq!(making(&world, &inspect, lost), None);
+        // Work with no recipe (D-477): how far along it is, and no more;
+        // one that needs nothing now is not at it.
+        let job = |needs: &str| antwika_render_wgpu::appearance::Job {
+            task: 6,
+            title: "digging".into(),
+            progress: ("Crafting".into(), "progress".into(), needs.into()),
+        };
+        let mut told = |needs: &str| {
+            inspect.making.as_mut().unwrap().jobs = vec![job(needs)];
+            making(&world, &inspect, crafter)
+        };
+        let digging = told("needs").unwrap();
+        assert_eq!(
+            (digging.title.as_deref(), digging.done),
+            (Some("digging"), Some(250))
+        );
+        assert!(digging.takes.is_empty() && digging.makes.is_empty());
+        assert_eq!(told("nope"), None);
     }
 
     #[test]

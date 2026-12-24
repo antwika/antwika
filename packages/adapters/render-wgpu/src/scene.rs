@@ -12,7 +12,7 @@ use crate::tileset::Tileset;
 use crate::{Key, key};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// The tiles a scene covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -105,28 +105,15 @@ struct Rule {
     /// The field of its component set once its entity has come to where
     /// it goes: until then it is drawn walking (D-416).
     pose: Option<usize>,
-    /// The field of its component whose change makes it hop (D-474).
-    hop: Option<usize>,
-    /// What tells that it picked a thing up, at which it hops (D-475).
-    takes: Option<Taken>,
+    /// The component and field that say till what tick it is to stand
+    /// (D-476).
+    hop: Option<(u32, usize)>,
     /// How many levels below its entity's own it draws on: none, or one,
     /// a rule's `below`, drawn where its entity reaches down (D-419).
     deeper: i32,
     /// The component and field its looks differ by, and each of its tiles
     /// in each look, by the tile, the first the tile itself (D-419).
     variety: Option<Looks>,
-}
-
-/// What tells that a hand took a thing (D-475), resolved: the hand's
-/// component, the fields saying what it did, if it is done and what the
-/// thing was taken from, and what it did when it took one.
-#[derive(Clone, Copy, Debug)]
-struct Taken {
-    component: u32,
-    act: usize,
-    take: u32,
-    done: usize,
-    from: usize,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -255,14 +242,10 @@ const SNAP: f32 = 2.0;
 /// How high, of a tile, what walks rises at each step (D-404).
 const BOB: f32 = 0.1;
 
-/// How high, of a tile, what sets out for something new hops, and for how
-/// many ticks (D-474): a quarter of a second of play.
-const HOP: f32 = 0.16;
-const HOP_TICKS: usize = 4;
-
-/// The fewest ticks from one hop of an entity to its next: one that
-/// changes its mind again and again does not bounce.
-const HOP_REST: u64 = 45;
+/// How high, of a tile, what is told to stand a moment hops, and for how
+/// many ticks (D-474, D-476): a third of a second of play.
+const HOP: f32 = 0.24;
+const HOP_TICKS: u64 = 5;
 
 /// The steps what walks takes to cross a tile (D-404).
 const STEPS_PER_TILE: f32 = 2.0;
@@ -328,62 +311,11 @@ impl Sprite {
     }
 }
 
-/// An entity that set out for something new (D-474): it is drawn hopping
-/// where it was, and then going the way it went since, a little faster
-/// till it is where it is.
-#[derive(Clone, Debug)]
-struct Hop {
-    /// The tick it set out at.
-    began: u64,
-    /// Where it was the tick before, and at each tick since: its corner,
-    /// in tiles, and its level.
-    been: Vec<Place>,
-}
-
-impl Hop {
-    /// How many ticks behind where it is it is drawn, `after` ticks into
-    /// it: one more each as it hops, then half of one less.
-    fn behind(after: usize) -> f32 {
-        if after < HOP_TICKS {
-            after as f32 + 1.0
-        } else {
-            let caught = (after + 1 - HOP_TICKS) as f32 / 2.0;
-            (HOP_TICKS as f32 - caught).max(0.0)
-        }
-    }
-
-    /// How many ticks into it it is.
-    fn after(&self) -> usize {
-        self.been.len().saturating_sub(2)
-    }
-
-    /// Whether it has caught up with where it is.
-    fn over(&self) -> bool {
-        Self::behind(self.after()) <= 0.0
-    }
-
-    /// Where it is drawn now, less where it is.
-    fn lag(&self) -> (f32, f32) {
-        let last = self.been.len().saturating_sub(1);
-        let at = (last as f32 - Self::behind(self.after())).max(0.0);
-        let (whole, part) = (at.floor() as usize, at.fract());
-        let place = |at: usize| self.been[at.min(last)].0;
-        let (from, to, now) = (place(whole), place(whole + 1), place(last));
-        (
-            from.0 + (to.0 - from.0) * part - now.0,
-            from.1 + (to.1 - from.1) * part - now.1,
-        )
-    }
-
-    /// How far through its hop it was at the tick before, and is now.
-    fn risen(&self) -> (f32, f32) {
-        let after = self.after();
-        if after >= HOP_TICKS {
-            return (0.0, 0.0);
-        }
-        let share = |ticks: usize| ticks as f32 / HOP_TICKS as f32;
-        (share(after), share(after + 1))
-    }
+/// How far through a hop begun at the tick `began` an entity is at `tick`,
+/// of all of it (D-474).
+fn risen(began: u64, tick: u64) -> f32 {
+    let since = tick.saturating_add(1).saturating_sub(began).min(HOP_TICKS);
+    since as f32 / HOP_TICKS as f32
 }
 
 /// Where an entity is: its corner, in tiles, and its level.
@@ -439,16 +371,12 @@ pub struct Scene {
     /// where it was at the tick before.
     points: BTreeMap<Entity, (f32, f32)>,
     before: BTreeMap<Entity, (f32, f32)>,
-    /// The value of the field each entity that may hop hops by, and where
-    /// it was, when last looked at (D-474).
-    minded: BTreeMap<Entity, (u32, Place)>,
-    /// Those hopping, or catching up after it, and when each that hopped
-    /// last did.
-    hops: BTreeMap<Entity, Hop>,
-    hopped: BTreeMap<Entity, u64>,
-    /// Those to hop for a thing picked up, once done with the hop they are
-    /// at (D-475).
-    glad: BTreeSet<Entity>,
+    /// Till what tick each entity that may hop is to stand, where it was
+    /// when last looked at, and whether it is still to hop (D-476).
+    minded: BTreeMap<Entity, (u64, Place, bool)>,
+    /// Those hopping: how far through it each was when looked at before,
+    /// and is now, and the tick it began.
+    hops: BTreeMap<Entity, ((f32, f32), u64)>,
     /// The component by which one entity is carried by another, and the
     /// field that names it: what a hopping dwarf holds hops with it.
     carried: Option<(u32, usize)>,
@@ -648,27 +576,9 @@ impl Scene {
                 let hop = rule
                     .facing
                     .as_ref()
-                    .filter(|facing| appearance.dynamic && !facing.hop.is_empty())
-                    .map(|facing| {
-                        Ok::<_, SceneError>(field_index(world, &rule.component, &facing.hop)?.1)
-                    })
-                    .transpose()?;
-                let takes = rule
-                    .facing
-                    .as_ref()
-                    .and_then(|facing| facing.takes.as_ref())
+                    .and_then(|facing| facing.hop.as_ref())
                     .filter(|_| appearance.dynamic)
-                    .map(|takes| {
-                        let field = |name: &String| field_index(world, &takes.component, name);
-                        let (component, act) = field(&takes.act.0)?;
-                        Ok::<_, SceneError>(Taken {
-                            component,
-                            act,
-                            take: takes.act.1,
-                            done: field(&takes.done)?.1,
-                            from: field(&takes.from)?.1,
-                        })
-                    })
+                    .map(|(component, field)| field_index(world, component, field))
                     .transpose()?;
                 // Each of its tiles in each look (D-419): the names it draws
                 // with, each with each suffix, where the tileset has it.
@@ -754,7 +664,6 @@ impl Scene {
                     facing,
                     pose,
                     hop,
-                    takes,
                     deeper: 0,
                     variety,
                 })
@@ -1008,8 +917,6 @@ impl Scene {
             before: BTreeMap::new(),
             minded: BTreeMap::new(),
             hops: BTreeMap::new(),
-            hopped: BTreeMap::new(),
-            glad: BTreeSet::new(),
             carried,
             sprites: vec![Vec::new(); layers],
             rules,
@@ -1213,11 +1120,8 @@ impl Scene {
         if self.dynamic {
             if self.tick != Some(world.tick()) {
                 self.before = std::mem::take(&mut self.points);
-                // Hops are told a tick at a time: past ticks not seen, as
-                // fast-forward passes them, there are none.
-                let next = self.tick.map(|tick| tick.wrapping_add(1)) == Some(world.tick());
                 self.tick = Some(world.tick());
-                self.hop(world, next);
+                self.hop(world);
             }
             let frame = self.draw_all(world);
             let changed = (0..frame.top.len())
@@ -1273,14 +1177,16 @@ impl Scene {
         touched
     }
 
-    /// Whose hop the entity in `slot` is drawn with: its own, or that of
-    /// what carries it, through however many carry each other.
-    fn hopping(&self, world: &World, slot: u32) -> Option<&Hop> {
+    /// How far through a hop the entity in `slot` is drawn, at the tick
+    /// before and now: its own, or that of what carries it, through however
+    /// many carry each other.
+    fn hopping(&self, world: &World, slot: u32) -> (f32, f32) {
         if self.hops.is_empty() {
-            return None;
+            return (0.0, 0.0);
         }
         self.carriers(world, world.entities().entity_at(slot))
             .find_map(|at| self.hops.get(&at))
+            .map_or((0.0, 0.0), |&(risen, _)| risen)
     }
 
     /// `entity`, what carries it, what carries that, and so on.
@@ -1299,56 +1205,24 @@ impl Scene {
         std::iter::successors(entity, carrier).take(16)
     }
 
-    /// Who picked a thing up the tick before, as `taken` tells (D-475): off
-    /// the floor, or out of what is not its own.
-    fn picked(&self, world: &World, taken: Taken) -> Vec<Entity> {
-        let whose = |entity: Option<Entity>| self.carriers(world, entity).last();
-        let word = |words: &[u32], at: usize| words.get(at).copied().unwrap_or(0);
-        world.set(taken.component).map_or_else(Vec::new, |set| {
-            set.slots()
-                .iter()
-                .filter_map(|&hand| Some((hand, set.get(hand)?)))
-                .filter(|(_, words)| {
-                    word(words, taken.act) == taken.take && word(words, taken.done) != 0
-                })
-                .filter_map(|(hand, words)| {
-                    let who = whose(world.entities().entity_at(hand))?;
-                    let from = Entity::new(word(words, taken.from), word(words, taken.from + 1));
-                    let from = Some(from).filter(|&from| world.entities().is_alive(from));
-                    (whose(from) != Some(who)).then_some(who)
-                })
-                .collect()
-        })
-    }
-
-    /// Notes who sets out for something new this tick, to hop, and where
-    /// each hopping is now (D-474); all forgotten unless this is the
-    /// `next` tick after the last looked at.
-    fn hop(&mut self, world: &World, next: bool) {
+    /// Notes who is told to stand a moment, to hop as soon as it stands
+    /// still, and how far through it each hopping is (D-476).
+    fn hop(&mut self, world: &World) {
         let (id, x_offset, y_offset) = self.position;
-        let mut minded = BTreeMap::new();
-        if !next {
-            self.hops.clear();
-            self.glad.clear();
-        }
-        let takes = self.rules.iter().filter_map(|rule| rule.takes);
-        let picked: Vec<Entity> = takes
-            .filter(|_| next)
-            .flat_map(|taken| self.picked(world, taken))
-            .collect();
-        self.glad.extend(picked);
         let now = world.tick();
+        let mut minded = BTreeMap::new();
         let hops = self.rules.iter().filter_map(|rule| {
-            let sets = world.set(rule.component).zip(world.set(id))?;
-            Some((rule, rule.hop?, sets))
+            let (component, field) = rule.hop?;
+            let sets = world.set(rule.component)?.slots();
+            Some((rule, field, sets, world.set(component)?, world.set(id)?))
         });
-        for (rule, field, (set, positions)) in hops {
-            for &slot in set.slots() {
+        for (rule, field, slots, holds, positions) in hops {
+            for &slot in slots {
                 let without = |&other: &u32| world.set(other).is_some_and(|set| set.contains(slot));
                 let found = world
                     .entities()
                     .entity_at(slot)
-                    .zip(set.get(slot))
+                    .zip(holds.get(slot))
                     .zip(positions.get(slot));
                 let Some(((entity, words), at)) =
                     found.filter(|_| !rule.without.iter().any(without))
@@ -1368,48 +1242,27 @@ impl Scene {
                         .and_then(|z| at.get(z))
                         .map_or(0, |z| z.cast_signed()),
                 );
-                let value = words.get(field).copied().unwrap_or(0);
-                minded.insert(entity, (value, place));
-                let there = rule
-                    .pose
-                    .is_some_and(|pose| words.get(pose).copied().unwrap_or(0) != 0);
-                let rested = self
-                    .hopped
-                    .get(&entity)
-                    .is_none_or(|&last| now >= last.saturating_add(HOP_REST));
-                // For a new task; or, whatever it is at, for a thing picked
-                // up, as soon as it is done with a hop before.
-                let glad = self.glad.contains(&entity) && !self.hops.contains_key(&entity);
-                let was = self
-                    .minded
-                    .get(&entity)
-                    .filter(|&&(before, _)| next && (glad || before != value && rested && !there));
-                if let Some(&(_, was)) = was {
-                    self.glad.remove(&entity);
-                    self.hopped.insert(entity, now);
-                    let hop = Hop {
-                        began: now,
-                        been: vec![was],
-                    };
-                    self.hops.insert(entity, hop);
+                let hold = u64::from(words.get(field).copied().unwrap_or(0));
+                let before = self.minded.get(&entity).copied();
+                let still = before.is_some_and(|(_, was, _)| was == place);
+                // Told anew, it is to hop; but not once it may go again.
+                let told = before.is_some_and(|(was, _, waits)| waits || was != hold);
+                let waits = told && now < hold;
+                if !still {
+                    // Shoved, or off already.
+                    self.hops.remove(&entity);
+                } else if waits {
+                    self.hops.insert(entity, ((0.0, 0.0), now));
                 }
-                if let Some(hop) = self.hops.get_mut(&entity) {
-                    hop.been.push(place);
-                }
+                minded.insert(entity, (hold, place, waits && !still));
             }
         }
-        // Done once it has caught up; or gone, or on another level, or
-        // farther than anything walks in a tick, drawn where it is.
-        self.hops.retain(|entity, hop| {
-            let walked = hop.been.windows(2).all(|two| {
-                let (((ax, ay), az), ((bx, by), bz)) = (two[0], two[1]);
-                az == bz && (ax - bx).abs() <= SNAP && (ay - by).abs() <= SNAP
-            });
-            let seen = usize::try_from(now.saturating_sub(hop.began)).unwrap_or(0) + 2;
-            minded.contains_key(entity) && walked && hop.been.len() == seen && !hop.over()
+        // Each a tick, or as many as were passed over, farther through it,
+        // till it is through.
+        self.hops.retain(|entity, (along, began)| {
+            *along = (along.1, risen(*began, now));
+            minded.contains_key(entity) && along.0 < 1.0
         });
-        self.hopped.retain(|entity, _| minded.contains_key(entity));
-        self.glad.retain(|entity| minded.contains_key(entity));
         self.minded = minded;
     }
 
@@ -1603,18 +1456,15 @@ impl Scene {
             // the last of them kept moved the others from its height,
             // so a bubble jittered up and down over its speaker.
             let raise = up as f32 / 32.0;
-            // Hopping, or catching up after it, somewhat behind where it
-            // is (D-474), and what it carries, and what is over it, too.
+            // Hopping (D-474), what it carries and what is over it with it.
             let whose = self.rules[rule]
                 .follow
                 .and_then(|(field, _)| word(self.rules[rule].component, slot, field))
                 .unwrap_or(slot);
             let hop = self.hopping(world, whose);
-            let lag = hop.map_or((0.0, 0.0), Hop::lag);
-            let hop = hop.map_or((0.0, 0.0), Hop::risen);
             let stands = (
-                left as f32 + fraction(dx) + lag.0,
-                top as f32 + Self::rows(up) as f32 + fraction(dy) + lag.1,
+                left as f32 + fraction(dx),
+                top as f32 + Self::rows(up) as f32 + fraction(dy),
             );
             let to = (stands.0, stands.1 - raise);
             let generation = generations.get(slot as usize).copied().unwrap_or(0);
@@ -1630,7 +1480,6 @@ impl Scene {
                 .map_or(to, |from| (from.0, from.1 - raise));
             let moving = from != to
                 || hop.1 > 0.0
-                || lag != (0.0, 0.0)
                 || dx != 0
                 || dy != 0
                 || self.rules[rule].follow.is_some();
@@ -3372,61 +3221,13 @@ mod tests {
     }
 
     #[test]
-    fn one_off_to_something_new_hops_in_place_and_then_catches_up_the_way_it_went() {
-        // D-474: a dwarf walking east a quarter of a tile a tick, holding
-        // a thing, takes up another task at its third tick.
-        let walked = |step: f32| {
-            let mut been = vec![((0.0, 0.0), 0)];
-            let mut drawn = Vec::new();
-            loop {
-                let x = been.len() as f32 * step;
-                been.push(((x, 0.0), 0));
-                let hop = Hop {
-                    began: 0,
-                    been: been.clone(),
-                };
-                drawn.push((x + hop.lag().0, hop.risen()));
-                if hop.over() {
-                    return drawn;
-                }
-            }
-        };
-        let drawn = walked(0.25);
-        // Where it was as long as it hops, up and down again.
-        assert!(drawn[..HOP_TICKS].iter().all(|&(x, _)| x == 0.0));
-        assert_eq!(drawn[0].1.0, 0.0);
-        assert_eq!(drawn[HOP_TICKS - 1].1.1, 1.0);
-        assert!(drawn[HOP_TICKS..].iter().all(|&(_, hop)| hop == (0.0, 0.0)));
-        // Then on, half as fast again, till it is where it is.
-        for two in drawn[HOP_TICKS - 1..].windows(2) {
-            assert!((two[1].0 - two[0].0 - 0.375).abs() < 1e-4, "{drawn:?}");
-        }
-        assert_eq!(drawn.len(), HOP_TICKS * 3);
-        assert_eq!(drawn[drawn.len() - 1].0, drawn.len() as f32 * 0.25);
-        let up = |blend| {
-            Sprite {
-                tile: 0,
-                from: (0.0, 0.0),
-                to: (0.0, 0.0),
-                scale: 1.0,
-                offset: (0.0, 0.0),
-                hop: (0.25, 0.75),
-            }
-            .bob(blend)
-        };
-        assert!((up(0.5) - HOP).abs() < 1e-6 && up(0.0) < HOP && up(0.0) > 0.0);
-    }
-
-    #[test]
-    fn a_dwarf_hops_as_its_task_changes_with_what_it_carries_and_not_over_and_over() {
-        // D-474.
+    fn one_told_to_stand_hops_once_it_is_still_with_what_it_carries() {
+        // D-474, D-476.
         let mut world = World::new(
             vec![
                 schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
-                schema(
-                    "Mind",
-                    &[("task", FieldKind::U32), ("working", FieldKind::Bool)],
-                ),
+                schema("Mind", &[]),
+                schema("Destination", &[("hold", FieldKind::U32)]),
                 schema(
                     "Held",
                     &[("to", FieldKind::Entity), ("how", FieldKind::U32)],
@@ -3435,17 +3236,13 @@ mod tests {
             0,
         )
         .unwrap();
-        let id = |world: &World, name: &str| world.component_id(name).unwrap();
-        let (pos, mind, held) = (
-            id(&world, "Position"),
-            id(&world, "Mind"),
-            id(&world, "Held"),
-        );
+        let id = |name: &str| world.component_id(name).unwrap();
+        let (pos, mind, to, held) = (id("Position"), id("Mind"), id("Destination"), id("Held"));
         let dwarf = world
-            .spawn(vec![(pos, vec![1, 1]), (mind, vec![0, 0])])
+            .spawn(vec![(pos, vec![1, 1]), (mind, vec![]), (to, vec![0])])
             .unwrap();
         let [slot, generation] = dwarf.to_words();
-        let pick = world
+        world
             .spawn(vec![(pos, vec![1, 1]), (held, vec![slot, generation, 2])])
             .unwrap();
         // One lying about, carried by nobody.
@@ -3456,119 +3253,57 @@ mod tests {
                 (held, vec![nobody[0], nobody[1], 0]),
             ])
             .unwrap();
-        let rules = r#"(position: "Position", tileset: "", dynamic: true, bounds: Some((0, 0, 4, 4)), background: (0, 0, 0), tiles: [
-            (component: "Mind", field: "", on: "nand-on", facing: Some((south: "wire-on", pose: "working", hop: "task"))),
+        let rules = r#"(position: "Position", tileset: "", dynamic: true, bounds: Some((0, 0, 9, 4)), background: (0, 0, 0), tiles: [
+            (component: "Mind", field: "", on: "nand-on", facing: Some((south: "wire-on", hop: Some(("Destination", "hold"))))),
             (component: "Held", field: "", on: "wire-off"),
         ], inspect: Some((links: (component: "Held", to: "to", how: "how", part: 1, held: 2, inside: 3, worn: 4), select: [], names: [], sections: [])))"#;
         let appearance = crate::appearance::parse_appearance(rules).unwrap();
         let tiles = tileset();
         let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
         scene.update(&world);
-        let mut play = |world: &mut World, task: u32, working: u32, by: u64| {
-            let row = &mut world.sets_mut()[mind as usize];
-            row.values_mut()[..2].copy_from_slice(&[task, working]);
+        // `by` ticks on, at column `x`, told to stand till `hold`: how far
+        // through a hop each thing drawn hopping was, and is.
+        let mut play = |x: u32, hold: u32, by: u64| {
+            world.sets_mut()[to as usize].values_mut()[0] = hold;
+            let at = world.sets_mut()[pos as usize].values_mut();
+            (at[0], at[2]) = (x, x);
             let tick = world.tick() + by;
             world.set_tick(tick);
-            scene.update(world);
-            let risen: Vec<f32> = scene.sprites().iter().flatten().map(|s| s.hop.1).collect();
-            (
-                risen,
-                scene.drawn_at(pick, 1.0) == scene.drawn_at(dwarf, 1.0),
-            )
-        };
-        // The same task, none; a new one, it and its pick, not the other.
-        assert!(play(&mut world, 0, 0, 1).0.is_empty());
-        assert_eq!(play(&mut world, 1, 0, 1), (vec![0.25, 0.25], true));
-        assert_eq!(play(&mut world, 1, 0, 1), (vec![0.5, 0.5], true));
-        // Another so soon after: it goes on with the hop it began.
-        assert_eq!(play(&mut world, 2, 0, 1).0, vec![0.75, 0.75]);
-        for _ in 0..HOP_REST {
-            play(&mut world, 2, 0, 1);
-        }
-        // Where it is to do it already, none; nor past ticks not seen.
-        assert!(play(&mut world, 3, 1, 1).0.is_empty());
-        assert!(play(&mut world, 4, 0, 5).0.is_empty());
-        assert_eq!(play(&mut world, 5, 0, 1).0, vec![0.25, 0.25]);
-        assert!(play(&mut world, 5, 0, 9).0.is_empty(), "forgotten");
-        // A hop by a field the component lacks is an error.
-        let mut stray = appearance.clone();
-        stray.tiles[0].facing.as_mut().unwrap().hop = "nope".into();
-        assert!(Scene::new(&world, &stray, &tiles).is_err());
-    }
-
-    #[test]
-    fn a_dwarf_hops_as_it_picks_a_thing_up_but_not_out_of_its_own_pack() {
-        // D-475: a dwarf, its hand, its pack, and a store that is not its.
-        let entity = FieldKind::Entity;
-        let mut world = World::new(
-            vec![
-                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
-                schema("Mind", &[("task", FieldKind::U32)]),
-                schema("Held", &[("to", entity), ("how", FieldKind::U32)]),
-                schema(
-                    "Deed",
-                    &[
-                        ("act", FieldKind::U32),
-                        ("done", FieldKind::Bool),
-                        ("into", entity),
-                    ],
-                ),
-            ],
-            0,
-        )
-        .unwrap();
-        let id = |name: &str| world.component_id(name).unwrap();
-        let (pos, mind, held, deed) = (id("Position"), id("Mind"), id("Held"), id("Deed"));
-        let on = |to: Entity| {
-            let [slot, generation] = to.to_words();
-            (held, vec![slot, generation, 1])
-        };
-        let dwarf = world
-            .spawn(vec![(pos, vec![1, 1]), (mind, vec![0])])
-            .unwrap();
-        let [none, never] = Entity::NONE.to_words();
-        world
-            .spawn(vec![on(dwarf), (deed, vec![0, 0, none, never])])
-            .unwrap();
-        let pack = world.spawn(vec![on(dwarf)]).unwrap();
-        let store = world.spawn(vec![(pos, vec![2, 2])]).unwrap();
-        let rules = r#"(position: "Position", tileset: "", dynamic: true, bounds: Some((0, 0, 4, 4)), background: (0, 0, 0), tiles: [
-            (component: "Mind", field: "", on: "nand-on", facing: Some((hop: "task",
-                takes: Some((component: "Deed", act: ("act", 1), done: "done", from: "into"))))),
-        ], inspect: Some((links: (component: "Held", to: "to", how: "how", part: 1, held: 2, inside: 3, worn: 4), select: [], names: [], sections: [])))"#;
-        let appearance = crate::appearance::parse_appearance(rules).unwrap();
-        let tiles = tileset();
-        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
-        scene.update(&world);
-        // The hand did `act`, done or not, with a thing out of `from`; how
-        // far through a hop the dwarf is then.
-        let mut play = |act: u32, done: u32, from: Entity| {
-            let [slot, generation] = from.to_words();
-            world.sets_mut()[deed as usize]
-                .values_mut()
-                .copy_from_slice(&[act, done, slot, generation]);
-            let tick = world.tick() + 1;
-            world.set_tick(tick);
             scene.update(&world);
-            scene.sprites()[0]
-                .first()
-                .map_or(0.0, |sprite| sprite.hop.1)
+            let sprites = scene.sprites().iter().flatten();
+            let hops: Vec<(f32, f32)> = sprites.map(|s| s.hop).filter(|hop| hop.1 > 0.0).collect();
+            hops
         };
-        // Out of its own pack, not done, or put down: none.
-        assert!(play(1, 1, pack).abs() < f32::EPSILON);
-        assert!(play(1, 0, Entity::NONE).abs() < f32::EPSILON);
-        assert!(play(2, 1, store).abs() < f32::EPSILON);
-        // Off the floor, a hop; another thing taken as it hops, out of a
-        // store, one more when it is done with that.
-        assert!((play(1, 1, Entity::NONE) - 0.25).abs() < f32::EPSILON);
-        assert!((play(1, 1, store) - 0.5).abs() < f32::EPSILON);
-        let risen: Vec<f32> = (0..40).map(|_| play(0, 0, Entity::NONE)).collect();
-        let begun = risen.iter().filter(|&&risen| risen == 0.25).count();
-        assert_eq!(begun, 1, "{risen:?}");
-        // What it tells by, a field the component lacks, is an error.
+        assert!(play(1, 0, 1).is_empty(), "told nothing");
+        // Told as it comes to the end of a step, not till it is still.
+        assert!(play(2, 20, 1).is_empty());
+        // It and what it carries, not the other, once, and no more.
+        for along in [(0.0, 0.2), (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.0)] {
+            assert_eq!(play(2, 20, 1), vec![along; 2]);
+        }
+        assert!(play(2, 20, 1).is_empty());
+        assert!(play(2, 20, 1).is_empty());
+        // Ticks passed over, fast-forwarding, it is so much farther on.
+        assert_eq!(play(2, 60, 1), vec![(0.0, 0.2); 2]);
+        assert_eq!(play(2, 60, 3), vec![(0.2, 0.8); 2]);
+        // Shoved off its tile, it hops no more.
+        assert!(play(3, 60, 1).is_empty());
+        assert!(play(3, 60, 1).is_empty());
+        // Told to stand till a tick gone by, not at all.
+        assert!(play(3, 2, 1).is_empty());
+        // Halfway through, it is as high as it gets.
+        let sprite = Sprite {
+            tile: 0,
+            from: (0.0, 0.0),
+            to: (0.0, 0.0),
+            scale: 1.0,
+            offset: (0.0, 0.0),
+            hop: (0.4, 0.6),
+        };
+        assert!((sprite.bob(0.5) - HOP).abs() < 1e-6 && sprite.bob(0.0) < HOP);
+        // A field the component lacks is an error.
         let mut stray = appearance.clone();
-        let facing = stray.tiles[0].facing.as_mut().unwrap();
-        facing.takes.as_mut().unwrap().from = "nope".into();
+        stray.tiles[0].facing.as_mut().unwrap().hop = Some(("Destination".into(), "nope".into()));
         assert!(Scene::new(&world, &stray, &tiles).is_err());
     }
 

@@ -304,6 +304,8 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                     .get(slot)
                     .map(Destination::read)
                     .filter(|destination| destination.set && walker.wait == 0 && !spent && !lame)
+                    // Not while it stands with a new thing in mind (D-476).
+                    .filter(|destination| tick >= u64::from(destination.hold))
                     .map(|destination| (destination.x, destination.y, destination.z))
                     .filter(|&target| !goals(terrain, target, gait).contains(&at));
                 let going = Going {
@@ -562,7 +564,15 @@ mod tests {
             }
             .to_words()
         };
-        let to = |x, y, set| Destination { x, y, set, z: 0 }.to_words();
+        let to = |x, y, set| {
+            Destination {
+                x,
+                y,
+                set,
+                ..Destination::default()
+            }
+            .to_words()
+        };
         // A rock at (1, 0); walker 0 heads for it, 1 for (2, 0) past it,
         // 2 waits, 3 has nowhere to go, 4 is where it wants to be.
         let reads = [
@@ -626,6 +636,7 @@ mod tests {
             y: 0,
             set: true,
             z: 0,
+            ..Destination::default()
         }
         .to_words();
         let energy = |amount| Energy { amount, most: 100 }.to_words();
@@ -903,7 +914,13 @@ mod tests {
         let system = system("walk");
         let destinations: Vec<Vec<u32>> = trips
             .iter()
-            .map(|&(_, (x, y, z))| Destination { x, y, z, set: true }.to_words())
+            .map(|&(_, (x, y, z))| {
+                Destination {
+                    z,
+                    ..Destination::to(x, y)
+                }
+                .to_words()
+            })
             .collect();
         let destinations: Vec<(u32, &[u32])> = destinations
             .iter()

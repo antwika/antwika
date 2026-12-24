@@ -204,30 +204,11 @@ pub struct Facing {
     /// shows its rule's own tile.
     #[serde(default)]
     pub pose: String,
-    /// A field of the rule's component whose change makes it hop in place
-    /// before it walks on (D-474), a dwarf's `task`, unless it is where it
-    /// goes already, as `pose` says. None if empty.
+    /// The component and field that say till what tick it is to stand
+    /// where it is (D-476), a dwarf's `hold`: given a new one, it hops
+    /// once, as soon as it stands still.
     #[serde(default)]
-    pub hop: String,
-    /// What tells that it picked a thing up, at which it hops too (D-475).
-    #[serde(default)]
-    pub takes: Option<Takes>,
-}
-
-/// What tells that a hand took a thing (D-475): a component of the hand,
-/// which hangs from who hops, saying what it did the tick before.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-pub struct Takes {
-    /// The component.
-    pub component: String,
-    /// Its field saying what the hand did, and that field's value when it
-    /// took something.
-    pub act: (String, u32),
-    /// Its field set if that was done.
-    pub done: String,
-    /// Its field naming what the thing was taken out of, if anything: of
-    /// one's own, a pack's or the other hand's, it is not picked up.
-    pub from: String,
+    pub hop: Option<(String, String)>,
 }
 
 /// Ground drawn from bits (D-84): every entity with `component`, which has
@@ -431,6 +412,20 @@ pub struct Making {
     pub kind: (String, String),
     #[serde(default)]
     pub progress: Option<(String, String, String)>,
+    /// Work with no recipe, of which how far along it is alone is shown
+    /// (D-477).
+    #[serde(default)]
+    pub jobs: Vec<Job>,
+}
+
+/// Work with no recipe (D-477): the task it is, what it is called, and
+/// how far along it is, a component's `progress` of its `needs`; it is
+/// worked at while it needs any.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Job {
+    pub task: u32,
+    pub title: String,
+    pub progress: (String, String, String),
 }
 
 /// What an inventory reads (D-427): the component its parts that hold a

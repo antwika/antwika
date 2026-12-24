@@ -205,6 +205,43 @@ fn a_steel_pick_digs_half_again_as_fast_as_a_plain_one() {
 }
 
 #[test]
+fn a_dwarf_stands_a_moment_with_a_new_task_in_mind_and_how_far_along_its_digging_is_is_known() {
+    // D-476: a dwarf that mines, gathers and dresses stone is told now
+    // and then to stand till a tick to come, and takes no step onto
+    // another tile before it. One parched does not stop to think.
+    let told = |scene: &Scene, ticks: u64| {
+        let dwarf = scene.slot("dwarf-0");
+        let was = std::cell::Cell::new(None);
+        let told = std::cell::Cell::new(0);
+        scene.play_until(ticks, |world| {
+            let now = u32::try_from(world.tick()).unwrap();
+            let hold = value(world, "Destination", dwarf).unwrap()[4];
+            let walker = value(world, "Walker", dwarf).unwrap();
+            let at = (walker[0], walker[1]);
+            match was.replace(Some((hold, at))) {
+                Some((held, stood)) if held == hold && now <= hold => {
+                    assert_eq!(at, stood, "a step at {now}, told to stand till {hold}");
+                }
+                Some((held, _)) if held != hold => {
+                    assert!(hold > now && hold <= now + 14, "{hold} at {now}");
+                    told.set(told.get() + 1);
+                }
+                _ => {}
+            }
+            false
+        });
+        told.get()
+    };
+    assert!(told(&Scene::new("work-mason"), 1200) > 1);
+    assert_eq!(told(&Scene::new("needs-thirst"), 20), 0);
+    // D-477: a tile of rock takes forty-five ticks of a plain pick; nine
+    // are done.
+    let scene = Scene::new("work-ore");
+    let toil = value(&scene.play(10), "Toil", scene.slot("dwarf-0")).unwrap();
+    assert_eq!((toil[0], toil[7]), (900, 4500));
+}
+
+#[test]
 fn a_dwarf_with_a_plain_pick_makes_steel_bars_into_a_steel_one() {
     // A dwarf by the forge and anvil, two steel bars in its pack; steel
     // is smelted from iron, not forged of gold ore (D-149).
@@ -255,8 +292,9 @@ fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // since its store holds any number of what it makes, the slower the
     // more (D-418), and nothing a site lacks is set on its bay (D-419): before, ten at most, and six were stored once a
     // hauler carried out the part of the blocks its hands could take
-    // (D-417).
-    assert_eq!(dressed(&scene, 2400), (17, 1));
+    // (D-417). None in hand since it stands a moment with each thing
+    // picked up (D-476).
+    assert_eq!(dressed(&scene, 2400), (17, 0));
     // B: twenty blocks stored, past the ten that crowd it (D-413). The
     // bench works them too, into stone beds, so they are not carried out
     // but kept for that and for builders, who fetch them from its store;

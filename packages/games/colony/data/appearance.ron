@@ -316,10 +316,9 @@
         // (D-243).
         (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat"], without: ["Species"],
             over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
-            // Off to do something new, it hops once where it stands
-            // (D-474); and when it has picked a thing up (D-475).
-            facing: Some((south: "dwarf-walk", pose: "working", hop: "task",
-                takes: Some((component: "Deed", act: ("act", 1), done: "done", from: "into")))),
+            // Told to stand a moment, with something new in mind or a
+            // thing picked up, it hops once (D-474, D-476).
+            facing: Some((south: "dwarf-walk", pose: "working", hop: Some(("Destination", "hold")))),
             // Five looks, by its name (D-419), each a male's, bearded and
             // helmeted, and a female's, her hair in braids (D-469).
             variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
@@ -630,6 +629,13 @@
             makes: [("makes", "yields"), ("makes2", "yields2"), ("makes3", "yields3")],
             kind: ("Stack", "kind"),
             progress: Some(("Crafting", "progress", "needs")),
+            // Work that has no recipe, how far along it is alone: digging,
+            // building and felling (D-477).
+            jobs: [
+                (task: 0, title: "digging", progress: ("Toil", "progress", "needs")),
+                (task: 10, title: "building", progress: ("Crafting", "progress", "needs")),
+                (task: 18, title: "felling", progress: ("Crafting", "progress", "needs")),
+            ],
         )),
         // Below the surface it is dark but by a torch or a dwarf's lamp
         // (D-427).
@@ -846,6 +852,8 @@
                 // How far along what it crafts, builds or fells it is
                 // (D-424).
                 (label: "Progress", component: "Crafting", gauge: Some(("progress", "needs")), fields: []),
+                // And the rock it digs, or the stair it builds (D-477).
+                (label: "Progress", component: "Toil", gauge: Some(("progress", "needs")), fields: []),
                 (label: "Telling", component: "Role", fields: [(field: "whom")]),
             ])),
             (title: "Needs", tab: "Now", rows: Fields([

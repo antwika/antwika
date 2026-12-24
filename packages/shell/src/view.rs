@@ -154,7 +154,7 @@ fn carried(
     });
     let made = making
         .as_ref()
-        .map_or((0.0, 0.0), |_| crate::ui::making_size(panels));
+        .map_or((0.0, 0.0), |(made, _)| crate::ui::making_size(made, panels));
     let between = if carrying.1 > 0.0 && made.1 > 0.0 {
         gap
     } else {
@@ -183,6 +183,9 @@ fn carried(
         .as_ref()
         .zip(inspect)
         .map_or_else(String::new, |((made, _), inspect)| {
+            if let Some(title) = &made.title {
+                return title.clone();
+            }
             let first = made
                 .makes
                 .first()
