@@ -10,6 +10,12 @@ use crate::tileset::Tileset;
 
 /// The largest chunk side, in tiles. WebGL2 guarantees 2048 texels.
 const CHUNK: u32 = 2048;
+/// A layer with at most one tile in this many is drawn a tile at a time
+/// (D-478).
+const SPARSE: usize = 4;
+/// The zoom, in pixels a tile, below which a layer is drawn by its mips
+/// (D-21), as the shader does.
+const NEAR: f32 = 2.0;
 /// Bytes a sprite instance: its corner, two floats, and its tile.
 const INSTANCE: u64 = 16;
 
@@ -189,6 +195,36 @@ fn update_plane(
     }
 }
 
+/// The tiles of a layer of `keys` over `bounds`, each a sprite standing on
+/// its tile, if they are few (D-478): none at all of an empty layer. None
+/// if the layer is to be drawn whole, its tiles many, or turned by flags,
+/// which sprites are not.
+fn loose(bounds: Bounds, keys: &[Key]) -> Option<Vec<Sprite>> {
+    let nothing = |key: &Key| crate::index(*key) == 0 || key[3] & crate::flags::EMPTY != 0;
+    let tiles = keys.iter().filter(|key| !nothing(key)).count();
+    let turned = keys.iter().any(|key| !nothing(key) && key[3] != 0);
+    if turned || tiles * SPARSE > keys.len() {
+        return None;
+    }
+    let width = usize::try_from(bounds.width.max(1)).unwrap_or(1);
+    let sprite = |(at, key): (usize, &Key)| {
+        let place = (
+            bounds.x as f32 + (at % width) as f32,
+            bounds.y as f32 + (at / width) as f32,
+        );
+        Sprite {
+            tile: crate::index(*key),
+            from: place,
+            to: place,
+            scale: 1.0,
+            offset: (0.0, 0.0),
+            hop: (0.0, 0.0),
+        }
+    };
+    let found = keys.iter().enumerate().filter(|(_, key)| !nothing(key));
+    Some(found.map(sprite).collect())
+}
+
 /// Draws a scene's keys with a tileset.
 pub struct Renderer {
     device: wgpu::Device,
@@ -203,6 +239,10 @@ pub struct Renderer {
     bounds: Bounds,
     /// Each layer's chunks, bottom layer first.
     planes: Vec<Vec<GpuChunk>>,
+    /// Each layer's tiles where they are few, drawn a tile at a time
+    /// zoomed in, in place of its chunks (D-478): a chunk is looked at by
+    /// every pixel of the screen, whatever is on it.
+    loose: Vec<Option<Vec<Sprite>>>,
     sprite_pipeline: wgpu::RenderPipeline,
     sprite_uniform: wgpu::Buffer,
     sprite_group: wgpu::BindGroup,
@@ -442,15 +482,20 @@ fn sprite_parts(
     (pipeline, uniform, group)
 }
 
-/// Each layer's sprites as instance bytes, `blend` of the way from the
+/// Each of `layers`' sprites as instance bytes, `blend` of the way from the
 /// tick before to now, what walks stepping (D-404), and the range of
 /// instances of each layer.
-fn instances(sprites: &[Vec<Sprite>], blend: f32) -> (Vec<u8>, Vec<std::ops::Range<u32>>) {
+fn instances<'a>(
+    layers: impl Iterator<Item = impl Iterator<Item = &'a Sprite>>,
+    blend: f32,
+) -> (Vec<u8>, Vec<std::ops::Range<u32>>) {
     let mut bytes = Vec::new();
     let mut ranges = Vec::new();
     let mut start = 0u32;
-    for layer in sprites {
+    for layer in layers {
+        let mut end = start;
         for sprite in layer {
+            end += 1;
             let (x, y) = sprite.at(blend);
             let y = y - sprite.bob(blend);
             bytes.extend(x.to_le_bytes());
@@ -458,7 +503,6 @@ fn instances(sprites: &[Vec<Sprite>], blend: f32) -> (Vec<u8>, Vec<std::ops::Ran
             bytes.extend(u32::from(sprite.tile).to_le_bytes());
             bytes.extend(sprite.scale.to_le_bytes());
         }
-        let end = start + u32::try_from(layer.len()).unwrap_or(0);
         ranges.push(start..end);
         start = end;
     }
@@ -637,6 +681,7 @@ impl Renderer {
             },
             bounds: Bounds::default(),
             planes: Vec::new(),
+            loose: Vec::new(),
             sprite_pipeline,
             sprite_uniform,
             sprite_group,
@@ -665,6 +710,7 @@ impl Renderer {
                 .collect();
             self.planes = planes;
         }
+        self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
         for (plane, keys) in self.planes.iter_mut().zip(layers) {
             for gpu in plane {
                 gpu.chain = chain(
@@ -690,6 +736,10 @@ impl Renderer {
     pub fn update(&mut self, layers: &[Vec<Key>], changed: &[usize]) {
         for (plane, keys) in self.planes.iter_mut().zip(layers) {
             update_plane(&self.queue, self.bounds.width.max(1), plane, keys, changed);
+        }
+        if !changed.is_empty() {
+            let bounds = self.bounds;
+            self.loose = layers.iter().map(|keys| loose(bounds, keys)).collect();
         }
     }
 
@@ -753,8 +803,9 @@ impl Renderer {
         }
     }
 
-    /// Draws every chunk into `target`, one draw call each, the bottom
-    /// layer first, each layer's sprites over its chunks, `blend` of the
+    /// Draws every layer into `target`, the bottom one first: its chunks,
+    /// one draw call each, or its tiles, where they are few (D-478); and
+    /// each layer's sprites over them, `blend` of the
     /// way from where they were at the tick before to where they are.
     pub fn draw(
         &mut self,
@@ -765,7 +816,20 @@ impl Renderer {
         blend: f32,
         overlay: &Overlay,
     ) {
-        let (bytes, ranges) = instances(sprites, blend);
+        // Far off, every layer by its mips.
+        let near = camera.zoom >= NEAR;
+        let tiles = |layer: usize| {
+            let few = self.loose.get(layer).filter(|_| near);
+            few.and_then(Option::as_deref)
+        };
+        let layers = (0..self.planes.len().max(sprites.len())).map(|layer| {
+            let over = sprites.get(layer).map_or(&[][..], Vec::as_slice);
+            tiles(layer).unwrap_or_default().iter().chain(over)
+        });
+        let (bytes, ranges) = instances(layers, blend);
+        let whole: Vec<bool> = (0..self.planes.len())
+            .map(|layer| tiles(layer).is_none())
+            .collect();
         let size = u64::try_from(bytes.len()).unwrap_or(0);
         if self
             .instances
@@ -836,7 +900,7 @@ impl Renderer {
             let empty = 0..0;
             for (layer, plane) in self.planes.iter().enumerate() {
                 pass.set_pipeline(&self.pipeline);
-                for gpu in plane {
+                for gpu in plane.iter().filter(|_| whole[layer]) {
                     pass.set_bind_group(0, &gpu.bind_group, &[]);
                     pass.draw(0..3, 0..1);
                 }
@@ -993,6 +1057,16 @@ pub fn render_offscreen(
         1.0,
         layers.overlay,
     );
+    read(&device, &queue, &target, size)
+}
+
+/// The pixels of `target`, of `size`.
+fn read(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    target: &wgpu::Texture,
+    size: (u32, u32),
+) -> Result<Image, String> {
     let row = (4 * size.0).div_ceil(256) * 256;
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("screenshot"),
@@ -1092,6 +1166,126 @@ mod tests {
         }
         renderer.update(&[keys.clone()], &[]);
         renderer.update(&[keys], &[usize::MAX]);
+    }
+
+    #[test]
+    fn a_layer_of_few_tiles_is_drawn_a_tile_at_a_time_and_looks_the_same() {
+        // D-478.
+        let (device, queue) = headless().unwrap();
+        // Four tiles of four pixels, a color and an opacity to a pixel; the
+        // first is nothing.
+        let named = |index: u32| crate::tileset::TileInfo {
+            name: format!("tile-{index}"),
+            color: (50, 100, 150, 255),
+            cell: None,
+            bounds: None,
+        };
+        let tileset = Tileset {
+            tile_size: 4,
+            columns: 4,
+            image: String::new(),
+            tiles: (0..4).map(named).collect(),
+            groups: std::collections::BTreeMap::new(),
+        };
+        let pixel = |i: u32| {
+            let byte = |salt: u32| u8::try_from((i * salt + 40) % 256).unwrap();
+            [
+                byte(37),
+                byte(91),
+                byte(13),
+                if i.is_multiple_of(5) { 0 } else { 255 },
+            ]
+        };
+        let atlas = Image {
+            width: 16,
+            height: 4,
+            rgba: (0..64).flat_map(pixel).collect(),
+        };
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let (d, q) = (device.clone(), queue.clone());
+        let mut renderer = Renderer::new(d, q, format, &tileset, &atlas, (12, 14, 20));
+        let bounds = Bounds {
+            x: -3,
+            y: 2,
+            width: 12,
+            height: 9,
+        };
+        // The ground, all of it; a few things; nothing; and a few more.
+        let layer =
+            |of: &dyn Fn(u16) -> u16| -> Vec<Key> { (0..108).map(|i| crate::key(of(i))).collect() };
+        let mut layers = vec![
+            layer(&|i| 1 + i % 2),
+            layer(&|i| if i % 7 == 0 { 3 } else { 0 }),
+            layer(&|_| 0),
+            layer(&|i| if i % 11 < 2 { 2 } else { 0 }),
+        ];
+        renderer.upload(bounds, &layers);
+        let few = |renderer: &Renderer| -> Vec<Option<usize>> {
+            let count = |tiles: &Option<Vec<Sprite>>| tiles.as_ref().map(Vec::len);
+            renderer.loose.iter().map(count).collect()
+        };
+        assert_eq!(few(&renderer), [None, Some(16), Some(0), Some(20)]);
+        let size = (160, 120);
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        // A sprite between the things and what is over them.
+        let sprite = Sprite {
+            tile: 1,
+            from: (1.5, 4.0),
+            to: (1.5, 4.0),
+            scale: 1.0,
+            offset: (0.0, 0.0),
+            hop: (0.0, 0.0),
+        };
+        let sprites = [vec![], vec![sprite]];
+        let alike = |renderer: &mut Renderer, camera: Camera| {
+            let image = |renderer: &mut Renderer| {
+                let view = target.create_view(&wgpu::TextureViewDescriptor::default());
+                renderer.draw(&view, &camera, size, &sprites, 1.0, &Overlay::default());
+                read(&device, &queue, &target, size).unwrap()
+            };
+            let drawn = image(renderer);
+            let loose = std::mem::replace(&mut renderer.loose, vec![None; 4]);
+            let whole = image(renderer);
+            renderer.loose = loose;
+            assert!(drawn == whole, "not alike at {camera:?}");
+            assert!(drawn.rgba.chunks(4).any(|p| p != [12, 14, 20, 255]));
+        };
+        for zoom in [1.0, 3.0, 8.0, 12.5, 16.0] {
+            for center in [(3.0, 6.5), (0.2, 4.7)] {
+                alike(&mut renderer, Camera { center, zoom });
+            }
+        }
+        // Changed, it is told again how many there are.
+        layers[2][5] = crate::key(3);
+        layers[1][..60].fill(crate::key(3));
+        renderer.update(&layers, &(0..60).collect::<Vec<_>>());
+        assert_eq!(few(&renderer), [None, None, Some(1), Some(20)]);
+        let camera = Camera {
+            center: (3.0, 6.5),
+            zoom: 8.0,
+        };
+        alike(&mut renderer, camera);
+        // Tiles turned by flags are drawn whole, and those that say they are
+        // nothing not at all.
+        let [low, high, variant, _] = crate::key(2);
+        let mut keys = layers[2].clone();
+        keys[7] = [low, high, variant, crate::flags::EMPTY];
+        assert_eq!(loose(bounds, &keys).map(|tiles| tiles.len()), Some(1));
+        keys[8] = [low, high, variant, crate::flags::ROTATE];
+        assert!(loose(bounds, &keys).is_none());
     }
 
     #[test]
