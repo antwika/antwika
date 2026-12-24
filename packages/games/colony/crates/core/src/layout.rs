@@ -154,7 +154,13 @@ const FACING: [usize; 4] = [2, 3, 0, 1];
 const SIDES: [usize; 4] = [0, 1, 2, 3];
 
 /// For each tile and side, the tiles that may stand beside it there.
-fn beside() -> Vec<[u64; 4]> {
+fn beside() -> &'static [[u64; 4]] {
+    // The same each time: worked out once (D-479).
+    static BESIDE: std::sync::LazyLock<Vec<[u64; 4]>> = std::sync::LazyLock::new(worked_beside);
+    &BESIDE
+}
+
+fn worked_beside() -> Vec<[u64; 4]> {
     RULES
         .iter()
         .map(|rule| {
@@ -299,11 +305,11 @@ pub fn solve(region: &Region, draw: impl Fn(u32) -> u32) -> Option<Vec<u32>> {
     let beside = beside();
     let mut cells = region.cells.clone();
     let all: Vec<usize> = (0..cells.len()).collect();
-    if !settle(region, &mut cells, &beside, all) {
+    if !settle(region, &mut cells, beside, all) {
         return None;
     }
     let mut draws = 0_u32;
-    search(region, &beside, cells, &draw, &mut draws)
+    search(region, beside, cells, &draw, &mut draws)
 }
 
 /// [`solve`] from `cells`, settled.

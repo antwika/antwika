@@ -1680,14 +1680,37 @@ fn mind<'a>(
         };
         // One stack a tile of it, or one thing of a kind that does not
         // stack (D-426). What grows there is no matter.
-        let pile_for = |kind: u32| {
-            piles.iter().copied().find(|&at| {
-                view().loose.iter().all(|&(item, there, other)| {
-                    there != at
-                        || (other == kind && catalogue.stacks(kind))
-                        || reading.grow.get(item).is_some()
-                })
+        // What lies on each tile of it, but what grows, told once (D-479):
+        // nothing, things of one kind, or of more, which take no other.
+        let piled_kept: std::sync::OnceLock<Vec<(Spot, Option<Option<u32>>)>> =
+            std::sync::OnceLock::new();
+        let piled = || {
+            piled_kept.get_or_init(|| {
+                let mut lying: BTreeMap<Spot, Option<u32>> = BTreeMap::new();
+                let tiles: BTreeSet<Spot> = piles.iter().copied().collect();
+                for &(item, there, kind) in &view().loose {
+                    if !tiles.contains(&there) || reading.grow.get(item).is_some() {
+                        continue;
+                    }
+                    lying
+                        .entry(there)
+                        .and_modify(|kept| *kept = kept.filter(|&other| other == kind))
+                        .or_insert(Some(kind));
+                }
+                piles
+                    .iter()
+                    .map(|&at| (at, lying.get(&at).copied()))
+                    .collect()
             })
+        };
+        let pile_for = |kind: u32| {
+            let free = |what: Option<Option<u32>>| {
+                what.is_none_or(|one| one == Some(kind) && catalogue.stacks(kind))
+            };
+            piled()
+                .iter()
+                .find(|&&(_, what)| free(what))
+                .map(|&(at, _)| at)
         };
         // A crop lying wild on the surface, where it sprouted (D-426):
         // nature's, carried to a workshop that takes it, not a load for
@@ -1702,12 +1725,15 @@ fn mind<'a>(
         // Nothing a dwarf owns (D-167).
         let loads = || {
             common.loads.get_or_init(|| {
+                let stocked: BTreeSet<Spot> = piles.iter().copied().collect();
                 view()
                     .loose
                     .iter()
                     .copied()
                     .filter(|&(item, at, kind)| {
-                        material(kind) && !piles.contains(&at) && reading.owner.get(item).is_none()
+                        material(kind)
+                            && !stocked.contains(&at)
+                            && reading.owner.get(item).is_none()
                     })
                     // Wild, only to a workshop's store that takes it.
                     .filter(|&(_, at, kind)| {
@@ -2934,6 +2960,28 @@ fn mind<'a>(
         };
         let past_stock = |kind: u32| book.past_stock(kind, &work.stored, lying_about);
         let (levels_reached, beside_rock, joined, frontiers): &Reach = reach();
+        // How each thing offered and each load is come to (D-479), told once
+        // for all who weigh going for it; none, of those only acting.
+        let way = |at: Spot| colony_core::tasks::Way::to(at, ground_regions, joined);
+        let thinks = intents.is_some();
+        let offered_ways: BTreeMap<u32, Vec<colony_core::tasks::Way>> = offered
+            .iter()
+            .filter(|_| thinks)
+            .map(|(&set, things)| (set, things.iter().map(|&(_, at)| way(at)).collect()))
+            .collect();
+        // And what each load weighs to one who lifts of it what it can:
+        // one of what stacks, or all of any other, with what is in it.
+        let heft = |item: u32| match catalogue.kind(item) {
+            Some(kind) if catalogue.stacks(kind) => catalogue.each(kind),
+            _ => links.load(item, &weigh),
+        };
+        let load_ways: Vec<(colony_core::tasks::Way, u64)> = loads
+            .iter()
+            .chain(&store_loads)
+            .filter(|_| thinks)
+            .map(|&(item, at, _)| (way(at), heft(item)))
+            .collect();
+        let hauled: BTreeSet<u32> = haulers.iter().map(|&(_, held)| held).collect();
         // The regions with rock nobody is headed for, once a tick (D-455).
         let free_rocks =
             colony_core::tasks::free_rock(frontiers, |spot| claims.contains_key(&spot));
@@ -3776,16 +3824,6 @@ fn mind<'a>(
             // its body can bear that too, with what it would first put
             // down out of its hand. What it cannot lift it does not go for:
             // it would reach for it without end (D-252).
-            let heft = |item: u32| {
-                if catalogue
-                    .kind(item)
-                    .is_some_and(|kind| catalogue.stacks(kind))
-                {
-                    catalogue.kind(item).map_or(0, |kind| catalogue.each(kind))
-                } else {
-                    links.load(item, &weigh)
-                }
-            };
             // Its working hand's grip, and that of each other hand it has
             // that holds nothing, which lends it (D-314): a body carries
             // with both hands what one cannot grip.
@@ -4509,12 +4547,12 @@ fn mind<'a>(
             // away, and no place to go (D-397). Before, it was, and three
             // dwarves walled in a room set out for the water and food above
             // till they died, never digging out.
-            let climbs =
-                level == 0 || here_region.is_some_and(|region| joined.contains(&(level, region)));
+            let here_joined = here_region.is_some_and(|region| joined.contains(&(level, region)));
+            let climbs = level == 0 || here_joined;
             // What on another level it can walk to by the stairs: it and
             // the thing, or a tile beside it, each where they lead (D-249).
             let by_stairs = |at: (i32, i32), z: i32| {
-                here_region.is_some_and(|region| joined.contains(&(level, region)))
+                here_joined
                     && ground_regions.get(&z).is_some_and(|regions| {
                         std::iter::once(at)
                             .chain(sides(at))
@@ -4886,17 +4924,18 @@ fn mind<'a>(
                         .get(&gathered.set)
                         .into_iter()
                         .flatten()
+                        .zip(offered_ways.get(&gathered.set).into_iter().flatten())
                         // A bed in a room another lives in is its own
                         // (D-169).
-                        .filter(|&&(_, at)| {
+                        .filter(|&(&(_, at), _)| {
                             gathered.set != places::BEDS
                                 || occupant_at(at).is_none_or(|occupant| occupant == slot)
                         })
-                        .filter_map(|&(thing, (x, y, z))| {
-                            if (z == 0 && climbs) || (z == level && reachable((x, y))) {
+                        .filter_map(|(&(thing, (x, y, z)), way)| {
+                            if (z == 0 && climbs) || (z == level && way.from(here_region)) {
                                 return Some((thing, (x, y), z == 0));
                             }
-                            if gathered.climbs && z != level && by_stairs((x, y), z) {
+                            if gathered.climbs && z != level && here_joined && way.joined {
                                 elsewhere.push((thing, (x, y), z));
                             }
                             None
@@ -4932,8 +4971,15 @@ fn mind<'a>(
                         .collect(),
                 };
                 if gathered.nearest > 0 {
-                    found.sort_by_key(|&(thing, at, _)| (away(at), thing));
-                    found.truncate(gathered.nearest);
+                    // The nearest so many picked out first, and only they
+                    // put in order (D-479): of the trees all over the
+                    // surface, two or three.
+                    let key = |&(thing, at, _): &(u32, (i32, i32), bool)| (away(at), thing);
+                    if gathered.nearest < found.len() {
+                        found.select_nth_unstable_by_key(gathered.nearest, key);
+                        found.truncate(gathered.nearest);
+                    }
+                    found.sort_by_key(key);
                 }
                 let sensed = |thing: u32, at: (i32, i32), z: i32| -> Vec<(u32, i32)> {
                     gathered
@@ -5872,31 +5918,29 @@ fn mind<'a>(
                     links.root(key).0 == slot
                 })
             };
-            let mut loot: Vec<(u32, (i32, i32), u32, u32)> = lying_owned
+            let mut loot: Vec<(u32, (i32, i32), u32)> = lying_owned
                 .get(&level)
                 .into_iter()
                 .flatten()
-                .filter(|_| pack_room)
+                .filter(|_| pack_room && weighed.open)
                 .filter(|&&(_, owner, chest, _)| owner != slot && chest.is_none_or(unlocked))
                 .filter_map(|&(item, _, _, at)| {
                     (reachable(at) && lifts(item)).then_some(())?;
-                    let kind = catalogue.kind(item)?;
-                    let (value, _) = personal(kind, have_of(kind));
-                    Some((item, at, value, coins_for(kind)))
+                    Some((item, at, catalogue.kind(item)?))
                 })
                 .collect();
-            loot.sort_by_key(|&(item, at, ..)| (away(at), item));
-            weighed.extend(
-                loot.into_iter()
-                    .take(loot_weighed)
-                    .map(|(item, at, value, price)| {
-                        let senses = [
-                            (place_sensors::WORTH, many(value)),
-                            (place_sensors::PRICE, many(price)),
-                        ];
-                        place(places::LOOT, at, false, item, &senses)
-                    }),
-            );
+            loot.sort_by_key(|&(item, at, _)| (away(at), item));
+            weighed.extend(loot.into_iter().take(loot_weighed).map(|(item, at, kind)| {
+                // What each is worth, only of those it weighs
+                // (D-479).
+                let (value, _) = personal(kind, have_of(kind));
+                let price = coins_for(kind);
+                let senses = [
+                    (place_sensors::WORTH, many(value)),
+                    (place_sensors::PRICE, many(price)),
+                ];
+                place(places::LOOT, at, false, item, &senses)
+            }));
             // The judge's work (D-170): a thief seen, wherever it is.
             let judge = polity.judge == thing(slot);
             weighed.extend(
@@ -6159,34 +6203,39 @@ fn mind<'a>(
             // A load too heavy for its hand it takes on too, if the
             // colony's hands together could grip it, and its body bear it
             // (D-265).
-            let together = |item: u32| {
-                heft(item) <= carried_room.saturating_add(put_down)
-                    && heft(item) <= grip.saturating_mul(hands_about)
-            };
+            // Only where it can walk, or the stairs lead from where it is:
+            // down a hole with no stair yet there is no way back (D-255).
+            // Asked first, of what was told for all (D-479).
             let haul: Vec<(u32, Spot, u32)> = loads
                 .iter()
                 .chain(&store_loads)
+                .zip(&load_ways)
                 .filter(|_| weighed.open && worker.is_some())
-                .filter(|&&(item, _, _)| {
-                    !haulers.iter().any(|&(other, held)| {
-                        other != slot && held == item && (other < slot || errand.item.slot != item)
-                    })
+                .filter(|(_, (way, _))| {
+                    if way.level == level {
+                        way.from(here_region)
+                    } else {
+                        here_joined && way.joined
+                    }
                 })
-                .filter(|&&(item, _, _)| lifts(item) || together(item))
+                .filter(|&(_, &(_, heft))| {
+                    let borne = carried_room.saturating_add(put_down);
+                    heft <= grip.min(borne)
+                        || (heft <= borne && heft <= grip.saturating_mul(hands_about))
+                })
+                .map(|(load, _)| load)
+                .filter(|&&(item, _, _)| {
+                    !hauled.contains(&item)
+                        || !haulers.iter().any(|&(other, held)| {
+                            other != slot
+                                && held == item
+                                && (other < slot || errand.item.slot != item)
+                        })
+                })
                 .copied()
                 .collect();
-            let mut here_loads: Vec<(u32, Spot, u32)> = Vec::new();
-            let mut there_loads: Vec<(u32, Spot, u32)> = Vec::new();
-            // Only where it can walk, or the stairs lead from where it is:
-            // down a hole with no stair yet there is no way back (D-255).
-            for load in haul {
-                let at = (load.1.0, load.1.1);
-                if load.1.2 == level {
-                    here_loads.extend(reachable(at).then_some(load));
-                } else if by_stairs(at, load.1.2) {
-                    there_loads.push(load);
-                }
-            }
+            let (here_loads, there_loads): (Vec<_>, Vec<_>) =
+                haul.into_iter().partition(|load| load.1.2 == level);
             // What a thing asked for aloud is made of first, then what
             // work worth doing takes (D-182, D-266).
             let load_rank = |(item, (x, y, z), kind): (u32, Spot, u32)| {

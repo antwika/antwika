@@ -68,6 +68,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   loose beds stand two tiles apart (`bed_apart`); a seller with its pick
   in both hands puts it down to hand a ware over; a deal is drawn, its
   buyer tied to its seller in gold (`ties` in the appearance).
+- **A page has one thread** (D-479): a grown colony's tick costs it some
+  37 ms of 67; the viewer's ticks a second, worked on every core, do not
+  tell. A speed-up must leave the saved worlds the same to the byte.
 - **A dwarf stands a moment** (D-476) before each new task and with
   each thing picked up (`muse`, `muse_rest`, `take_pause`): runs before it
   are a little brisker. Set `muse` and `take_pause` to 0 to compare.

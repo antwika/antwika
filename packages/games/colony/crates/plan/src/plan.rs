@@ -137,38 +137,49 @@ fn most_wanted(
     recipes: &[Recipe],
     wants: &[(u32, u32)],
 ) -> Option<(u64, u32, u32)> {
+    let asked = asked(recipes, wants);
     missing
         .iter()
-        .map(|&(number, takes)| (demand(number, recipes, wants), number, takes))
+        .map(|&(number, takes)| (demand(number, recipes, &asked), number, takes))
         .max_by_key(|&(wanted, number, _)| (wanted, std::cmp::Reverse(number)))
 }
 
-/// How much the colony wants the work of the workshop `number` (D-144),
-/// by what its dwarves ask for, `wants`, each a kind and what it bids:
-/// twice the bid for what it makes, the bid for what goes into what is
-/// asked for.
-pub fn demand(number: u32, recipes: &[Recipe], wants: &[(u32, u32)]) -> u64 {
+/// What the dwarves ask for, each a kind, what it bids, and what goes
+/// into it, by any recipe: worked out once for all the workshops weighed
+/// (D-479).
+type Asked = Vec<(u32, u64, BTreeSet<u32>)>;
+
+fn asked(recipes: &[Recipe], wants: &[(u32, u32)]) -> Asked {
+    let into = |kind: u32| {
+        let making = recipes.iter().filter(|recipe| recipe.makes == kind);
+        making.flat_map(makings).map(|(making, _)| making).collect()
+    };
     wants
         .iter()
-        .map(|&(kind, bid)| {
-            let bid = u64::from(bid.max(1));
-            let makes = recipes
-                .iter()
-                .any(|recipe| recipe.at == number && recipe.makes == kind);
-            let feeds = recipes
-                .iter()
-                .filter(|recipe| recipe.makes == kind)
-                .any(|wanted| {
-                    makings(wanted).iter().any(|&(making, _)| {
-                        recipes
-                            .iter()
-                            .any(|recipe| recipe.at == number && recipe.makes == making)
-                    })
-                });
-            if makes {
+        .map(|&(kind, bid)| (kind, u64::from(bid.max(1)), into(kind)))
+        .collect()
+}
+
+/// How much the colony wants the work of the workshop `number` (D-144),
+/// by what its dwarves ask for, `asked`:
+/// twice the bid for what it makes, the bid for what goes into what is
+/// asked for.
+fn demand(number: u32, recipes: &[Recipe], asked: &Asked) -> u64 {
+    // What is made there, once, not looked for again for each want and
+    // each of its makings (D-479).
+    let made: Vec<u32> = recipes
+        .iter()
+        .filter(|recipe| recipe.at == number)
+        .map(|recipe| recipe.makes)
+        .collect();
+    asked
+        .iter()
+        .map(|(kind, bid, into)| {
+            if made.contains(kind) {
                 bid.saturating_mul(2)
             } else {
-                u64::from(feeds).saturating_mul(bid)
+                let feeds = made.iter().any(|making| into.contains(making));
+                u64::from(feeds).saturating_mul(*bid)
             }
         })
         .fold(0_u64, u64::saturating_add)
@@ -1213,7 +1224,21 @@ impl Survey {
             solids_left.retain(|&solid| !around(solid).contains(&at));
             sides_left.is_empty() && solids_left.is_empty()
         };
+        // The footprint's own tiles as if seen, not looked for in its set at
+        // each step (D-479).
         let mut seen = vec![false; level.open.len()];
+        for &at in footprint {
+            let tile = level.index(at).and_then(|index| seen.get_mut(index));
+            tile.into_iter().for_each(|seen| *seen = true);
+        }
+        let floor = |at: Spot| {
+            at.2 == z
+                && level
+                    .index(at)
+                    .and_then(|index| level.open.get(index))
+                    .copied()
+                    .unwrap_or(false)
+        };
         let mut see = |at: Spot| {
             level
                 .index(at)
@@ -1230,7 +1255,7 @@ impl Survey {
         }
         while let Some(at) = queue.pop_front() {
             for next in around(at) {
-                if open(next) && see(next) {
+                if floor(next) && see(next) {
                     if reach(next, &mut sides_left) {
                         return true;
                     }
@@ -3387,16 +3412,22 @@ impl CpuKernel for Planner {
             // The ticks worked at a number's workshops, all busy (D-407):
             // the work another would take, wanted as much.
             let worked_at = |number: u32| -> u64 {
+                let its: Vec<Spot> = shops
+                    .iter()
+                    .filter(|&&(of, _)| of == number)
+                    .map(|&(_, shop)| shop)
+                    .collect();
                 footfall
                     .iter()
-                    .filter(|(at, _)| shops.iter().any(|&(of, shop)| of == number && shop == *at))
+                    .filter(|(at, _)| its.contains(at))
                     .map(|(_, tile)| u64::from(tile.worked))
                     .fold(0, u64::saturating_add)
             };
+            let asked_for = asked(&recipes, &wants);
             let wanted: Vec<(u32, u64, u32)> = missing
                 .iter()
                 .map(|&(number, takes)| {
-                    let asked = demand(number, &recipes, &wants);
+                    let asked = demand(number, &recipes, &asked_for);
                     let wanted = if asked > 0 {
                         asked
                     } else {

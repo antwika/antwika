@@ -8,28 +8,49 @@ use antwika_domain::storage::ColumnRef;
 use std::collections::BTreeMap;
 
 /// The kinds of things, by number: each kind's entity and its Kind.
+///
+/// Asked thousands of times a tick, those of the first numbers, as a
+/// catalogue numbers its kinds, are kept at their number in a list
+/// (D-479); any past `LISTED`, in a map.
 #[derive(Clone, Debug, Default)]
 pub struct Kinds {
-    by_number: BTreeMap<u32, (u32, Kind)>,
+    listed: Vec<Option<(u32, Kind)>>,
+    others: BTreeMap<u32, (u32, Kind)>,
 }
+
+/// How many numbers, from 0, are kept in a list.
+const LISTED: usize = 4096;
 
 impl Kinds {
     /// Reads the catalogue from the Kind column; of two entities of one
     /// number, the one in the lower slot.
     #[must_use]
     pub fn new(kinds: ColumnRef<'_>) -> Self {
-        let mut by_number = BTreeMap::new();
+        let mut found = Self::default();
         for (&slot, words) in kinds.slots.iter().zip(kinds.values.chunks(Kind::WORDS)) {
             let kind = Kind::read(words);
-            by_number.entry(kind.number).or_insert((slot, kind));
+            let at = usize::try_from(kind.number).unwrap_or(usize::MAX);
+            if at >= LISTED {
+                found.others.entry(kind.number).or_insert((slot, kind));
+                continue;
+            }
+            if at >= found.listed.len() {
+                found.listed.resize(at.saturating_add(1), None);
+            }
+            let kept = found.listed.get_mut(at);
+            kept.map(|kept| kept.get_or_insert((slot, kind)));
         }
-        Self { by_number }
+        found
     }
 
     /// The entity of the kind numbered `number`, and its Kind.
     #[must_use]
     pub fn get(&self, number: u32) -> Option<(u32, Kind)> {
-        self.by_number.get(&number).copied()
+        let at = usize::try_from(number).unwrap_or(usize::MAX);
+        match self.listed.get(at) {
+            Some(kind) => *kind,
+            None => self.others.get(&number).copied(),
+        }
     }
 
     /// Whether things of the kind numbered `number` stack: those of a kind
@@ -124,6 +145,17 @@ mod tests {
         assert_eq!(kinds.weight(stacks, 3), 0, "a kind with no entity");
         assert_eq!(kinds.weight(stacks, 4), 0, "no stack");
         assert!(kinds.stacks(0) && !kinds.stacks(1) && kinds.stacks(9));
+        // One numbered past those listed is found as any (D-479).
+        let far = Kind {
+            number: 1 << 20,
+            weight: 3,
+            ..Kind::default()
+        };
+        let far =
+            SparseSet::from_parts(u32::try_from(Kind::WORDS).unwrap(), vec![5], far.to_words())
+                .unwrap();
+        let far = Kinds::new(far.view());
+        assert_eq!((far.each(1 << 20), far.each(0)), (3, 0));
         assert_eq!(
             (Kinds::of(stacks, 2), Kinds::of(stacks, 4)),
             (Some(1), None)

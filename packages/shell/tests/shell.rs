@@ -88,6 +88,26 @@ fn the_engines_pace_is_sampled_a_second_of_real_time_apart() {
 }
 
 #[test]
+fn a_tick_due_while_another_is_under_way_waits_its_turn() {
+    // D-479: sixty ticks a second, drawn two frames to a tick. One
+    // tick in five has no time to spare, and is still under way as the
+    // next is due; the others have all they need. None is forgotten:
+    // before, each that came due so was, and the game ran the slower.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    let frame = Duration::from_micros(8_333);
+    let mut overlapped = 0;
+    for _ in 0..400 {
+        let hurried = session.world().tick().is_multiple_of(5);
+        overlapped += u32::from(session.tick_under_way());
+        session.advance_within(frame, &mut || !hurried).unwrap();
+    }
+    assert!(overlapped > 60, "ticks under way over frames: {overlapped}");
+    let ran = session.world().tick();
+    assert!(ran >= 196, "{ran} of two hundred");
+}
+
+#[test]
 fn a_tick_is_worked_out_in_pieces_while_the_frame_has_time_to_spare() {
     // D-462: sixty ticks a second, drawn four frames to a tick. A frame
     // with no time to spare works out one piece of the tick due: it is
