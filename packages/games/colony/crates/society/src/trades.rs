@@ -564,6 +564,13 @@ mod tests {
         assert_eq!(wanted(roles::MANAGER, &calls, 5, W), 0);
         assert_eq!(wanted(roles::MANAGER, &calls, 6, W), 1);
         assert_eq!(wanted(roles::ARCHITECT, &calls, 6, W), 0);
+        // Masons by what waits to be built, a share of it each, however few
+        // the benches (D-487); a trade of the bench by those.
+        let waiting = |role: u32| Calls::from([(role, (30, 1, 0))]);
+        let share = 30_u32.div_ceil(W.dig_share);
+        assert!(share > 1);
+        assert_eq!(wanted(roles::MASON, &waiting(roles::MASON), 9, W), share);
+        assert_eq!(wanted(roles::SMITH, &waiting(roles::SMITH), 9, W), 1);
         assert_eq!(wanted(roles::MINER, &calls, 6, W), 1);
         assert_eq!(
             wanted(roles::MINER, &Calls::from([(0, (13, 0, 0))]), 6, W),
