@@ -45,10 +45,11 @@ const TRACK: [u8; 4] = [48, 48, 60, 255];
 const HIGH: [u8; 4] = [96, 186, 96, 255];
 const MIDDLING: [u8; 4] = [220, 176, 60, 255];
 const LOW: [u8; 4] = [214, 80, 64, 255];
-/// The columns a gauge's label takes.
-const LABEL: usize = 9;
-/// The fewest columns a gauge's bar takes.
-const SHORTEST: usize = 4;
+/// The most columns a gauge's label takes, those its bar takes, and those
+/// between a gauge and the next beside it (D-481).
+const LABEL: usize = 8;
+const LONGEST: usize = 8;
+const APART: usize = 2;
 
 /// A box on screen, in pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -305,7 +306,8 @@ enum Style {
     Text,
     Link(usize),
     Tabs(Vec<(usize, usize, usize)>, usize),
-    Gauge(usize, usize, u16),
+    /// Each bar: its first column, the one past its last, and how full.
+    Gauges(Vec<(usize, usize, u16)>),
 }
 
 /// Tabs laid in rows of at most `columns`, each word set apart by a
@@ -349,11 +351,62 @@ fn tab_rows(tabs: &[String], shown: usize, columns: usize) -> Vec<(String, Style
     rows
 }
 
+/// Gauges, each its label, how full and its note, side by side in columns
+/// as many as `columns` have room for (D-481): a label, its bar, and the
+/// note after it, over the columns beside it as far as it needs; one with
+/// no room for its note has it on the rows under it.
+fn gauge_rows(gauges: &[(&String, u16, &String)], columns: usize) -> Vec<(String, Style)> {
+    let widest = gauges.iter().map(|(label, ..)| label.chars().count()).max();
+    let lead = (widest.unwrap_or(0).min(LABEL) + 1).min(columns);
+    let slot = (lead + LONGEST).min(columns);
+    let mut rows = Vec::new();
+    let (mut text, mut bars) = (String::new(), Vec::new());
+    for (label, fill, note) in gauges {
+        let note_width = note.chars().count();
+        let whole = slot + note_width + usize::from(note_width > 0);
+        let fits = whole <= columns;
+        // The next column free.
+        let used = text.chars().count();
+        let mut at = (used + APART).div_ceil(slot + APART) * (slot + APART);
+        if used == 0 || !fits || at + whole > columns {
+            if used > 0 {
+                let bars = std::mem::take(&mut bars);
+                rows.push((std::mem::take(&mut text), Style::Gauges(bars)));
+            }
+            at = 0;
+        }
+        let label: String = label.chars().take(lead.saturating_sub(1)).collect();
+        text = format!("{text:<at$}{label:<slot$}");
+        bars.push((at + lead, at + slot, *fill));
+        if fits && note_width > 0 {
+            text = format!("{text} {note}");
+        }
+        if !fits {
+            let under = format!("{}{note}", " ".repeat(lead.min(columns - 1)));
+            let bars = std::mem::take(&mut bars);
+            rows.push((std::mem::take(&mut text), Style::Gauges(bars)));
+            rows.extend(
+                wrap(&under, columns)
+                    .into_iter()
+                    .map(|line| (line, Style::Text)),
+            );
+        }
+    }
+    if !text.is_empty() {
+        rows.push((text, Style::Gauges(bars)));
+    }
+    rows
+}
+
 /// One row of a panel's body: its text and how it is drawn; a blank row
 /// sets a heading apart.
 fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
     let mut rows = Vec::new();
+    let mut gauges = Vec::new();
     for item in items {
+        if !matches!(item, Item::Gauge { .. }) {
+            rows.extend(gauge_rows(&std::mem::take(&mut gauges), columns));
+        }
         let (text, style) = match item {
             Item::Heading(text) => {
                 if !rows.is_empty() {
@@ -367,34 +420,9 @@ fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
                 rows.extend(tab_rows(tabs, *shown, columns));
                 continue;
             }
+            // Those one after another laid out together, below.
             Item::Gauge { label, fill, note } => {
-                // The label, the bar, then the note, on one row while
-                // there is room; the note on the next if not.
-                let label: String = label.chars().take(LABEL - 1).collect();
-                let note_width = note.chars().count();
-                let fits = LABEL + SHORTEST + 1 + note_width <= columns;
-                let end = if fits {
-                    columns - note_width - usize::from(note_width > 0)
-                } else {
-                    columns
-                };
-                let start = LABEL.min(end);
-                let mut text = format!("{label:<LABEL$}{}", " ".repeat(end - start));
-                if fits && note_width > 0 {
-                    text.push(' ');
-                    text.push_str(note);
-                }
-                rows.push((text, Style::Gauge(start, end, (*fill).min(1000))));
-                if !fits && note_width > 0 {
-                    rows.extend(
-                        wrap(
-                            &format!("{}{note}", " ".repeat(LABEL.min(columns - 1))),
-                            columns,
-                        )
-                        .into_iter()
-                        .map(|line| (line, Style::Text)),
-                    );
-                }
+                gauges.push((label, (*fill).min(1000), note));
                 continue;
             }
         };
@@ -406,6 +434,7 @@ fn rows(items: &[Item], columns: usize) -> Vec<(String, Style)> {
             .chain(blank());
         rows.extend(lines.map(|line| (line, style.clone())));
     }
+    rows.extend(gauge_rows(&gauges, columns));
     rows
 }
 
@@ -543,25 +572,27 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
                     });
                 }
             }
-            Style::Gauge(first, past, fill) if past > first => {
-                let track = span(*first, *past, scale * 2.0);
-                let fill = f32::from(*fill) / 1000.0;
-                paints.push(Paint::Fill {
-                    rect: track,
-                    color: TRACK,
-                });
-                if fill > 0.0 {
+            Style::Gauges(bars) => {
+                for &(first, past, fill) in bars.iter().filter(|(first, past, _)| past > first) {
+                    let track = span(first, past, scale * 2.0);
+                    let fill = f32::from(fill) / 1000.0;
                     paints.push(Paint::Fill {
-                        rect: Rect {
-                            w: (track.w * fill).max(scale),
-                            ..track
-                        },
-                        color: match fill {
-                            f if f < 0.25 => LOW,
-                            f if f < 0.5 => MIDDLING,
-                            _ => HIGH,
-                        },
+                        rect: track,
+                        color: TRACK,
                     });
+                    if fill > 0.0 {
+                        paints.push(Paint::Fill {
+                            rect: Rect {
+                                w: (track.w * fill).max(scale),
+                                ..track
+                            },
+                            color: match fill {
+                                f if f < 0.25 => LOW,
+                                f if f < 0.5 => MIDDLING,
+                                _ => HIGH,
+                            },
+                        });
+                    }
                 }
             }
             _ => {}
@@ -571,7 +602,7 @@ pub fn lay_in(panel: &Panel, area: Rect, screen: (f32, f32), scroll: &mut Scroll
             scale,
             color: match style {
                 Style::Heading | Style::Tabs(..) => HEADING,
-                Style::Text | Style::Gauge(..) => TEXT,
+                Style::Text | Style::Gauges(..) => TEXT,
                 Style::Link(_) => LINK,
             },
             text: text.clone(),
@@ -1223,6 +1254,32 @@ mod tests {
         assert_eq!(filled(TAB), 6);
         assert_eq!((filled(HIGH), filled(MIDDLING), filled(LOW)), (1, 1, 1));
         assert_eq!(filled(TRACK), 4);
+        // D-481: bars no longer than they need be, two side by side where
+        // there is room, one with a note over as much of the row as that
+        // takes, and one whose note has no room by itself.
+        let texts = |items: &[Item], columns: usize| -> Vec<String> {
+            let laid = super::rows(items, columns).into_iter();
+            laid.map(|(text, _)| text.trim_end().to_string()).collect()
+        };
+        let needs = ["", "", "asleep", "", ""].map(|note| gauge(500, note));
+        assert_eq!(
+            texts(&needs, 34),
+            [
+                "Water           Water",
+                "Water          asleep",
+                "Water           Water",
+            ]
+        );
+        assert_eq!(texts(&needs[..2], 48), ["Water           Water"]);
+        assert_eq!(texts(&needs[..3], 30).len(), 2);
+        assert_eq!(
+            texts(&[gauge(1, ""), gauge(1, "far too long"), gauge(1, "")], 18),
+            ["Water", "Water", "      far too long", "Water"]
+        );
+        let mixed = [gauge(1, ""), Item::Text("told".into()), gauge(1, "")];
+        assert_eq!(texts(&mixed, 40), ["Water", "told", "Water"]);
+        // Too narrow for a bar at all, it is still laid out.
+        assert_eq!(super::rows(&needs, 1).len(), 11);
         let (on, first, _, which) = laid.tabs[2];
         let at = (
             laid.body.x + laid.cell * (first as f32 + 1.0),
