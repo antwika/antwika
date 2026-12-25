@@ -1579,16 +1579,45 @@ fn mind<'a>(
                 || jar_of(kind).is_some()
         };
         // Torches burnt half down with room for fuel (D-428): a log or a
-        // lump of charcoal is carried to the first.
-        let torch_wants: Option<(u32, Spot)> =
-            reading.torch.slots.iter().copied().find_map(|torch| {
+        // lump of charcoal is carried to the one with the least left, but
+        // for those one is being carried to (D-483). Before, to the first,
+        // however many were dark.
+        let fed_by: BTreeSet<u32> = dwarves
+            .entries()
+            .filter(|(_, words)| Mind::read(words).task == HAUL)
+            .filter_map(|(slot, _)| Some(Errand::read(value_mut(errands, slot)?)))
+            .filter(|errand| errand.step == DELIVER)
+            .map(|errand| errand.into.slot)
+            .collect();
+        let low_torches: Vec<(u32, u32, Spot, i32)> = reading
+            .torch
+            .slots
+            .iter()
+            .copied()
+            .filter_map(|torch| {
                 let light = Light::read(reading.light.get(torch)?);
                 let room = containers.get(torch).map(Container::read)?.capacity;
                 let fed = u32::try_from(links.inside(torch).len()).unwrap_or(u32::MAX);
                 let tile = Tile::read(tiles.get(torch)?);
-                (light.fuel.saturating_mul(2) < light.most && fed < room)
-                    .then_some((torch, (tile.x, tile.y, tile.z)))
-            });
+                let wants = light.fuel.saturating_mul(2) < light.most && fed < room;
+                // How empty, in thousandths.
+                let left = u64::from(light.fuel).saturating_mul(1000);
+                let left = left.checked_div(u64::from(light.most)).unwrap_or(0);
+                let empty = 1000_i32.saturating_sub(i32::try_from(left).unwrap_or(1000));
+                wants.then_some((light.fuel, torch, (tile.x, tile.y, tile.z), empty))
+            })
+            .collect();
+        // The logs kept ahead before another tree is felled: one more for
+        // each torch burnt low (D-483), or none was left to carry to them.
+        let logs_ahead =
+            logs_ahead.saturating_add(u32::try_from(low_torches.len()).unwrap_or(u32::MAX));
+        let torch_empty = low_torches
+            .iter()
+            .copied()
+            .filter(|(_, torch, ..)| !fed_by.contains(torch))
+            .min();
+        let torch_wants: Option<(u32, Spot)> = torch_empty.map(|(_, torch, at, _)| (torch, at));
+        let burns = |kind: u32| kind == LOG || kind == colony_core::content::kinds::CHARCOAL;
         // Lamp oil (D-454): the barrels lying loose, each with the oil it
         // holds, where, and whether it has a place for a jar or a can.
         let oil_of = |slot: u32| reading.oil.get(slot).map(Oil::read);
@@ -1652,6 +1681,14 @@ fn mind<'a>(
                 Some((can, (tile.x, tile.y, tile.z), catalogue.kind(can)?))
             })
             .collect();
+        // How much the torch with the least left wants what a load is, how
+        // empty it is, in thousandths (D-483): a log, charcoal, or a can
+        // with oil in it; nothing, of any other load.
+        let light_want = |item: u32, kind: u32| -> i32 {
+            let feeds = burns(kind)
+                || oil_of(item).is_some_and(|oil| oil.amount > 0) && can_to(item).is_some();
+            torch_empty.filter(|_| feeds).map_or(0, |torch| torch.3)
+        };
         // A hospital bed with room in its stock for `kind` (D-428): none of
         // it there, or a stack of it with room.
         let hospital_wants = |kind: u32| -> Option<(u32, Spot)> {
@@ -1668,7 +1705,7 @@ fn mind<'a>(
             if kind == COIN {
                 return coffer.map(|(coffer, (x, y))| (coffer, (x, y, 0)));
             }
-            if (kind == LOG || kind == colony_core::content::kinds::CHARCOAL)
+            if burns(kind)
                 && let Some(torch) = torch_wants
             {
                 return Some(torch);
@@ -1739,8 +1776,10 @@ fn mind<'a>(
                     .iter()
                     .copied()
                     .filter(|&(item, at, kind)| {
+                        // Off a stockpile, only what a torch burns, for one
+                        // that wants it (D-483).
                         material(kind)
-                            && !stocked.contains(&at)
+                            && (!stocked.contains(&at) || (burns(kind) && torch_wants.is_some()))
                             && reading.owner.get(item).is_none()
                     })
                     // Wild, only to a workshop's store that takes it.
@@ -1929,7 +1968,7 @@ fn mind<'a>(
             parts_wanted().hash(&mut hash);
             seen.all_beds.hash(&mut hash);
             rooms().0.hash(&mut hash);
-            (in_coffer, in_till, planning).hash(&mut hash);
+            (in_coffer, in_till, planning, low_torches.len()).hash(&mut hash);
             hash.finish()
         };
         let work_out = || {
@@ -2362,8 +2401,10 @@ fn mind<'a>(
                     );
                 // Or a site lacks them, as the drafting table the founders
                 // mark does (D-414, D-415).
-                let logs_short = (worth_all.1.contains(&LOG) && logs_had < logs_ahead)
-                    || parts_wanted().contains(&LOG);
+                // Or a torch wants one (D-483).
+                let logs_used = worth_all.1.contains(&LOG) || !low_torches.is_empty();
+                let logs_short =
+                    (logs_used && logs_had < logs_ahead) || parts_wanted().contains(&LOG);
                 let to_fell = grown_trees.len().min(fell_at_once);
                 calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
                     u32::try_from(to_fell).unwrap_or(u32::MAX)
@@ -4803,7 +4844,8 @@ fn mind<'a>(
                 (
                     sensors::LOGS_WANTED,
                     so(
-                        ((wanted(LOG) && logs_had < logs_ahead) || parts_wanted().contains(&LOG))
+                        (((wanted(LOG) || !low_torches.is_empty()) && logs_had < logs_ahead)
+                            || parts_wanted().contains(&LOG))
                             && fellers.iter().filter(|&&other| other < slot).count() < fell_at_once,
                     ),
                 ),
@@ -6253,7 +6295,7 @@ fn mind<'a>(
             // work worth doing takes (D-182, D-266).
             let load_rank = |(item, (x, y, z), kind): (u32, Spot, u32)| {
                 (
-                    !asked_kinds.contains(&kind),
+                    !asked_kinds.contains(&kind) && light_want(item, kind) == 0,
                     choice::load_order(
                         worth_all.1.contains(&kind),
                         z.abs_diff(level),
@@ -6281,7 +6323,12 @@ fn mind<'a>(
             let keep = |loads: Vec<(u32, Spot, u32)>| -> Vec<(u32, Spot, u32)> {
                 loads
                     .into_iter()
-                    .filter(|&(item, ..)| !asked_waits || asked(item) || own_load(item))
+                    // And fuel for a torch (D-483): with something asked
+                    // for all the while, none was carried for half an
+                    // hour, and fourteen torches of sixteen went dark.
+                    .filter(|&(item, _, kind)| {
+                        !asked_waits || asked(item) || own_load(item) || light_want(item, kind) > 0
+                    })
                     .collect()
             };
             // The first few, and its own load whatever its rank (D-424):
@@ -6317,18 +6364,25 @@ fn mind<'a>(
                             .iter()
                             .any(|&(other, held)| held == item && other < slot))
             };
-            weighed.extend(here_loads.into_iter().map(|(item, (x, y, _), _)| {
-                let free = [(place_sensors::FREE, so(load_free(item, (x, y))))];
+            weighed.extend(here_loads.into_iter().map(|(item, (x, y, _), kind)| {
+                let free = [
+                    (place_sensors::FREE, so(load_free(item, (x, y)))),
+                    (place_sensors::WANT, light_want(item, kind)),
+                ];
                 place(places::LOADS, (x, y), false, item, &free)
             }));
-            weighed.extend(there_loads.into_iter().map(|(item, (x, y, z), _)| {
+            weighed.extend(there_loads.into_iter().map(|(item, (x, y, z), kind)| {
                 let up = z
                     .abs_diff(level)
                     .try_into()
                     .unwrap_or(i32::MAX)
                     .saturating_mul(level_climb)
                     .saturating_mul(distance);
-                let senses = [(place_sensors::FREE, so(true)), (place_sensors::CLIMB, up)];
+                let senses = [
+                    (place_sensors::FREE, so(true)),
+                    (place_sensors::CLIMB, up),
+                    (place_sensors::WANT, light_want(item, kind)),
+                ];
                 let mut load = place(places::LOADS, (x, y), false, item, &senses);
                 load.level = z;
                 load

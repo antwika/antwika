@@ -217,7 +217,10 @@
         // Loose materials carried to the workshop that takes them, or to a
         // stockpile; less than keeping on mining (D-128).
         // A load on another level a climb away (D-172).
-        (name: "haul", task: "haul", places: "loads", when: "free", score: "work + keen - away - climb"),
+        // Fuel to a torch that burns low the sooner the emptier it is, up
+        // to `light_want` more (D-483).
+        (name: "haul", task: "haul", places: "loads", when: "free",
+            score: "work + keen + want * light_want / 1000 - away - climb"),
         // A hauler with a load too heavy for one hand, helped to carry it,
         // as hauling is weighed, and the more the more it cares for others
         // (D-265).

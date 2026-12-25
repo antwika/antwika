@@ -79,17 +79,8 @@ impl CpuKernel for Feel {
             tuned(kernel, "unpaid")?,
             tuned::<u64>(kernel, "unpaid_every")?.max(1),
         );
-        let torchlight: Vec<(Spot, u32)> = reading
-            .torch
-            .slots
-            .iter()
-            .filter_map(|&torch| {
-                let tile = Tile::read(reading.tile.get(torch)?);
-                // Lit, burning (D-428).
-                let light = Light::read(reading.light.get(torch)?);
-                (light.fuel > 0).then_some(((tile.x, tile.y, tile.z), light.radius))
-            })
-            .collect();
+        let torchlight =
+            colony_core::feel::torchlight((reading.torch, reading.light, reading.tile));
         // How far a dwarf sees another lying spent.
         let spent_sight: u32 = tuned(kernel, "spent_sight")?;
         let felt = mind::Feelings::of(|key| kernel.setting_given(key))?;

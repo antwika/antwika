@@ -124,6 +124,10 @@ pub struct Economy {
     /// a dwarf who walks in its light, as a home does (D-427).
     pub torch_apart: u32,
     pub light_mood: u32,
+    /// How far a torch lights, and the ticks between two halvings of the
+    /// maps' counts, which a dwarf's time in the dark is told by (D-483).
+    pub torch_light: u32,
+    pub fade_every: u32,
     /// How far apart the colony's wells are built, in tiles (D-466).
     pub well_apart: i32,
     /// How far apart beds set down loose stand, in tiles (D-467).
@@ -1635,27 +1639,121 @@ impl Survey {
         offers
     }
 
-    /// A torch where the colony walks most below the surface, out of any
-    /// torch's light, `torch_apart` from the nearest (D-427): worth what
-    /// walking in light lifts the dwarves.
+    /// Torches where they are worth their work, what light lifts the
+    /// dwarves who would be in it (D-427, D-483), of the blocks to spare;
+    /// with none to spare, none: what lacks blocks makes them dear, and
+    /// rock was dug for them before a wall was ever smoothed.
     fn torches(&self) -> Option<Offer> {
+        let worth = |ticks| self.light_worth(ticks);
+        let spots = self.dark_spots(self.spare, |at, ticks| {
+            worth(ticks) > self.price(&[(TORCH_MARK, 0, at)]).work
+        });
+        let sum = spots.iter().map(|&(_, ticks)| worth(ticks));
+        let sum = sum.fold(0, u64::saturating_add);
+        let marks: Marks = spots.iter().map(|&(at, _)| (TORCH_MARK, 0, at)).collect();
+        (!marks.is_empty()).then(|| Self::offer(marks, sum, false))
+    }
+
+    /// The torches the architect draws in with whatever step it sets down
+    /// (D-483), without `beside`, the step's own marks: where as much as
+    /// one dwarf's whole time is spent in the dark, of the blocks there
+    /// are. No drawing of their own: a colony waits on each, and torches
+    /// took the turns its walls were to be smoothed in.
+    pub fn torches_with(&self, beside: &[(u32, u32, Spot)]) -> Vec<(u32, u32, Spot)> {
+        let whole = u64::from(self.economy.fade_every).max(1);
+        self.dark_spots(self.blocks, |at, ticks| {
+            ticks >= whole && beside.iter().all(|&(_, _, mark)| mark != at)
+        })
+        .into_iter()
+        .map(|(at, _)| (TORCH_MARK, 0, at))
+        .collect()
+    }
+
+    /// Where torches light the most of the time the dwarves spend below
+    /// the surface out of any torch's light, living, walking and working
+    /// (D-483): each on a tile they come by, `torch_apart` from the
+    /// nearest, with the ticks it lights, the most first; as many as `due`
+    /// says and `blocks` pay for.
+    fn dark_spots(&self, blocks: u32, due: impl Fn(Spot, u64) -> bool) -> Vec<(Spot, u64)> {
         if self.economy.light_mood == 0 {
-            return None;
+            return Vec::new();
         }
-        let apart = i32::try_from(self.economy.torch_apart).unwrap_or(i32::MAX);
-        let lit = |(x, y, z): Spot| {
-            self.torches.iter().any(|&(tx, ty, tz)| {
-                tz == z && tx.abs_diff(x).max(ty.abs_diff(y)) < apart.unsigned_abs()
+        let apart = self.economy.torch_apart;
+        let reach = i32::try_from(self.economy.torch_light).unwrap_or(i32::MAX);
+        let near = |(ax, ay, az): Spot, (bx, by, bz): Spot, within: u32| {
+            az == bz && ax.abs_diff(bx).max(ay.abs_diff(by)) < within
+        };
+        let served = |at: Spot| self.torches.iter().any(|&torch| near(torch, at, apart));
+        // The time in the dark a torch on each tile would light: each
+        // tile's, counted for all it would be lit from.
+        let around = |(x, y, z): Spot| {
+            let across = x.saturating_sub(reach)..=x.saturating_add(reach);
+            across.flat_map(move |x| {
+                (y.saturating_sub(reach)..=y.saturating_add(reach)).map(move |y| (x, y, z))
             })
         };
-        let (at, _) = self
+        let mut dark: BTreeMap<Spot, u32> = self
             .footfall
             .iter()
-            .filter(|&&(at, tile)| at.2 > 0 && tile.steps > 0 && self.free(at) && !lit(at))
-            .map(|&(at, tile)| (at, tile.steps))
-            .max_by_key(|&(at, steps)| (steps, std::cmp::Reverse(at)))?;
-        let worth = self.mood_worth(self.economy.light_mood, self.dwarves);
-        Some(Self::offer(vec![(TORCH_MARK, 0, at)], worth, false))
+            .filter(|&&(at, tile)| at.2 > 0 && tile.dark > 0 && !served(at))
+            .map(|&(at, tile)| (at, tile.dark))
+            .collect();
+        let levels: BTreeSet<i32> = dark.keys().map(|at| at.2).collect();
+        let levels: Vec<i32> = levels.into_iter().collect();
+        let place = |at: Spot| colony_core::maps::index_of(self.width, self.height, &levels, at);
+        let side = |tiles: i32| usize::try_from(tiles).unwrap_or(0);
+        let all = side(self.width)
+            .saturating_mul(side(self.height))
+            .saturating_mul(levels.len());
+        let mut lights: Vec<u64> = vec![0; all];
+        for (&at, &ticks) in &dark {
+            for from in around(at).filter_map(place) {
+                lights[from] = lights[from].saturating_add(u64::from(ticks));
+            }
+        }
+        let lit = |lights: &[u64], at: Spot| place(at).map_or(0, |at| lights[at]);
+        let mut stands: Vec<Spot> = self
+            .footfall
+            .iter()
+            .map(|&(at, _)| at)
+            .filter(|&at| lit(&lights, at) > 0 && !served(at) && self.free(at))
+            .collect();
+        let mut spots: Vec<(Spot, u64)> = Vec::new();
+        let paid = blocks.checked_div(self.torch_blocks).unwrap_or(u32::MAX);
+        let paid = usize::try_from(paid).unwrap_or(usize::MAX);
+        while spots.len() < paid
+            && let Some((at, ticks)) = stands
+                .iter()
+                .map(|&at| (at, lit(&lights, at)))
+                .max_by_key(|&(at, ticks)| (ticks, std::cmp::Reverse(at)))
+                .filter(|&(at, ticks)| due(at, ticks))
+        {
+            spots.push((at, ticks));
+            // What it lights is dark no more to the next.
+            for tile in around(at) {
+                let Some(ticks) = dark.remove(&tile) else {
+                    continue;
+                };
+                for from in around(tile).filter_map(place) {
+                    lights[from] = lights[from].saturating_sub(u64::from(ticks));
+                }
+            }
+            stands.retain(|&stand| !near(stand, at, apart));
+        }
+        spots
+    }
+
+    /// What lighting `ticks` of the time the dwarves spent in the dark is
+    /// worth (D-483): what light lifts one of them, for each who was there
+    /// all of the time the maps remember.
+    fn light_worth(&self, ticks: u64) -> u64 {
+        u64::from(self.economy.light_mood)
+            .saturating_mul(u64::from(self.economy.horizon))
+            .checked_div(MOOD_RANGE)
+            .unwrap_or(0)
+            .saturating_mul(ticks)
+            .checked_div(u64::from(self.economy.fade_every))
+            .unwrap_or(0)
     }
 
     /// A stockpile down where most of the colony's workshops are, if that
@@ -3878,36 +3976,69 @@ mod tests {
     }
 
     #[test]
-    fn a_torch_is_set_where_the_colony_walks_most_below_out_of_any_torchs_light() {
-        // D-427: walked on level 1 at (4, 5) and (8, 5), the first the
-        // more: a torch there; a torch there already, the other, apart
-        // enough; nothing walked below, or nothing worth it, none.
+    fn torches_are_set_where_they_light_the_most_of_the_time_spent_in_the_dark() {
+        // D-483: a passage on level 1, from (3, 5) to (9, 5). A dwarf at
+        // work at one end, and one that comes by the other half as much.
         let mut plan = hall_with_stair();
         plan.economy.light_mood = 100;
+        plan.economy.horizon = 100_000;
+        plan.economy.fade_every = 1000;
         plan.economy.torch_apart = 3;
+        plan.economy.torch_light = 1;
         plan.dwarves = 4;
+        plan.spare = 9;
+        plan.blocks = 9;
         for x in 3..=9 {
             plan.rock.remove(&(x, 5, 1));
         }
         plan.forget();
-        let tread = |steps: u32| Footfall {
-            steps,
+        let there = |dark: u32| Footfall {
+            steps: 1,
+            dark,
             ..Footfall::default()
         };
         plan.footfall = vec![
-            ((4, 5, 1), tread(9)),
-            ((8, 5, 1), tread(5)),
-            ((6, 5, 0), tread(50)),
+            ((3, 5, 1), there(900)),
+            ((4, 5, 1), there(100)),
+            ((5, 5, 1), there(300)),
+            ((8, 5, 1), there(500)),
+            ((6, 5, 0), there(5000)),
         ];
-        let torch = |plan: &Survey| plan.torches().map(|offer| marks(&offer.step));
-        assert_eq!(torch(&plan), Some(vec![(TORCH_MARK, 0, (4, 5, 1))]));
-        plan.torches.insert((4, 5, 1));
-        assert_eq!(torch(&plan), Some(vec![(TORCH_MARK, 0, (8, 5, 1))]));
-        plan.torches.insert((7, 5, 1));
-        assert_eq!(torch(&plan), None);
+        let torches = |plan: &Survey| {
+            plan.torches().map(|offer| {
+                let at: Vec<Spot> = marks(&offer.step).iter().map(|mark| mark.2).collect();
+                (at, offer.worth)
+            })
+        };
+        // Both at once: the first where it lights all that is spent on the
+        // first three tiles, the second worth its work too.
+        let (first, second) = ((4, 5, 1), (8, 5, 1));
+        assert_eq!(torches(&plan), Some((vec![first, second], 6500 + 2500)));
+        // With a block to spare for one, one; for none, none.
+        plan.spare = 1;
+        assert_eq!(torches(&plan), Some((vec![first], 6500)));
+        plan.spare = 0;
+        assert_eq!(torches(&plan), None);
+        // Drawn in with another step, of the blocks there are, only where
+        // more than one dwarf's whole time is dark; not on its marks.
+        let with = |plan: &Survey, beside: &[(u32, u32, Spot)]| plan.torches_with(beside);
+        assert_eq!(with(&plan, &[]), vec![(TORCH_MARK, 0, first)]);
+        assert_eq!(with(&plan, &[(DOOR_MARK, 0, first)]), Vec::new());
+        // One set there, the other; both, none: nobody is in the dark but
+        // on the surface, where there is light.
+        plan.spare = 9;
+        plan.torches.insert(first);
+        assert_eq!(torches(&plan), Some((vec![second], 2500)));
+        assert_eq!(with(&plan, &[]), Vec::new());
+        plan.torches.insert(second);
+        assert_eq!(torches(&plan), None);
+        // Nor where a dwarf comes by too seldom to be worth the work.
         plan.torches.clear();
+        plan.footfall = vec![((8, 5, 1), there(3))];
+        assert_eq!(torches(&plan), None);
+        plan.footfall = vec![((8, 5, 1), there(500))];
         plan.economy.light_mood = 0;
-        assert_eq!(torch(&plan), None);
+        assert_eq!(torches(&plan), None);
         assert_eq!(plan.blocks_of(TORCH_MARK, 0), plan.torch_blocks);
     }
 

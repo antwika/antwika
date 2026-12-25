@@ -92,7 +92,7 @@
     // How fast a drink or a fruit fills from the earth, a tick (D-153).
     "fill_rate": 10,
     // How far a torch lights, and the lamp a dwarf carries, in tiles; and
-    // how far apart the plan sets torches where the colony walks below
+    // how far apart the plan sets torches where the dwarves are below
     // (D-427).
     "torch_light": 5, "lamp_light": 2, "torch_apart": 6,
     // The fuel a torch and a lamp hold, a tick's burning each, and what a
@@ -208,6 +208,9 @@
     // A lamp below a `lamp_low_parts`th of its fuel is low, and refilling
     // it weighs `lamp_want` with a dwarf, as a need does (D-428).
     "lamp_want": 400, "lamp_low_parts": 4,
+    // Fuel hauled to a torch gone dark weighs `light_want` more with a
+    // dwarf than any other load, to one half burnt down half that (D-483).
+    "light_want": 200,
     // Pay owed a payday and not come, fetching it at a coffer weighs
     // `pay_want` more with a dwarf, and paying those who came for theirs
     // as much more with the one who pays (D-458).

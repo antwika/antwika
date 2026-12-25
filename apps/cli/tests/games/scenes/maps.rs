@@ -45,3 +45,29 @@ fn a_dwarf_walking_to_the_well_marks_its_steps_and_its_thirst_where_it_struck() 
     });
     assert_eq!(mapped(&faded), ([0; 4], 0));
 }
+
+#[test]
+fn the_maps_count_a_dwarfs_time_in_the_dark_below_out_of_a_burning_torchs_light() {
+    // D-483: sixty ticks of the maps and nothing else, two dwarves
+    // standing still. In daylight, nothing; one of them a level down, a
+    // tick each tick on its tile, though it takes no step; by a torch
+    // burning there, nothing; by one burnt out, as without.
+    let dark = |scene: &Scene| -> Vec<u32> {
+        values(&scene.play_with(60, &["maps"]), "Footfall")
+            .into_iter()
+            .map(|(_, tile)| tile[11])
+            .collect()
+    };
+    let above = Scene::new("carry-pair");
+    assert_eq!(dark(&above), Vec::<u32>::new(), "in daylight");
+    let below = above.work_on_level("dwarf-1", 1);
+    assert_eq!(dark(&below), [60], "in the dark below");
+    let torch = |fuel: u32| {
+        format!(
+            r#"(id: "torch", at: (18, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(40), "fuel": Int({fuel}), "most": Int(9000)}}, "Tile": {{"x": X(0), "y": Y(0), "z": Int(1)}}, "Position": {{"x": X(0), "y": Y(0), "z": Int(1)}}}}),"#
+        )
+    };
+    let lit = below.clone().work_add(&torch(9000));
+    assert_eq!(dark(&lit), Vec::<u32>::new(), "by a torch");
+    assert_eq!(dark(&below.work_add(&torch(0))), [60], "by one burnt out");
+}

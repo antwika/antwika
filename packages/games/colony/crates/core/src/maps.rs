@@ -341,7 +341,7 @@ pub fn need(task: u32, walk: u32) -> Footfall {
 }
 
 /// A footfall's counts, in its schema's order.
-pub fn counts(tile: &mut Footfall) -> [&mut u32; 8] {
+pub fn counts(tile: &mut Footfall) -> [&mut u32; 9] {
     [
         &mut tile.steps,
         &mut tile.thirst,
@@ -351,6 +351,7 @@ pub fn counts(tile: &mut Footfall) -> [&mut u32; 8] {
         &mut tile.tired,
         &mut tile.tired_walk,
         &mut tile.worked,
+        &mut tile.dark,
     ]
 }
 
@@ -379,6 +380,9 @@ antwika_abi::reads! {
         attached: crate::Attached,
         health: crate::Health,
         vital: crate::Vital,
+        torch: crate::Torch,
+        light: crate::Light,
+        tile: crate::Tile,
     }
 }
 

@@ -152,7 +152,8 @@ run it alone: on a busy machine every frame is long.
 Commands: `go N` (15 ticks a second since D-290, 900 a minute; the scored
 run is 216000 ticks, called two hours from when it was 30 a second),
 `time`, `dropped N` (plays N ticks, counts the tasks taken up and dropped,
-and where the time went, D-482), `dwarves`, `dwarf NAME`, `map [Z [X Y W H]]`, `tile X Y [Z]`,
+and where the time went, D-482), `dark N` (the time spent in the dark, and
+at what, D-483), `dwarves`, `dwarf NAME`, `map [Z [X Y W H]]`, `tile X Y [Z]`,
 `rooms`, `colony`, `crimes`, `find KIND` (each thing's slot, where it
 is, and its water), `made` (the kinds recipes make that there are now),
 `marks [Z]`, `score`, `profile N` (plays N ticks and lists the time

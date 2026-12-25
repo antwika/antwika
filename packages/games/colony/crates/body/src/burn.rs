@@ -153,12 +153,16 @@ impl CpuKernel for Burn {
                         ])
                     }));
                 }
-            } else if reading.torch.get(into).is_some()
-                && let Some(words) = value_mut(lights, into)
-            {
-                let light = Light::read(words);
-                let given = light.most.saturating_sub(light.fuel).min(oil.amount);
-                fed(light, given).write(words);
+            } else {
+                // Into a torch; a vessel in anything else keeps its oil.
+                let torch = reading.torch.get(into);
+                let light = torch.and_then(|_| value_mut(lights, into));
+                let given = light.map_or(0, |words| {
+                    let light = Light::read(words);
+                    let given = light.most.saturating_sub(light.fuel).min(oil.amount);
+                    fed(light, given).write(words);
+                    given
+                });
                 value_mut(oils, vessel).into_iter().for_each(|words| {
                     Oil {
                         amount: oil.amount.saturating_sub(given),

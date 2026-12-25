@@ -10,13 +10,15 @@
 // in tiles and each level a climb's tiles, in `thirst_walk`,
 // `hunger_walk` and `tired_walk`. `worked`, a tick a dwarf is at work
 // crafting on the tile adds one (D-407): on a workshop's middle, how busy
-// it is. The `maps` system halves every count every `fade_every` ticks,
+// it is. `dark`, a tick a dwarf is on the tile, whatever it does there,
+// below the surface and out of every burning torch's light, adds one
+// (D-483): where the plan sets torches. The `maps` system halves every count every `fade_every` ticks,
 // and lets the entity go once all are none.
-(name: "Footfall", version: 1, fields: [
+(name: "Footfall", version: 2, fields: [
     (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
     (name: "steps", kind: U32),
     (name: "thirst", kind: U32), (name: "thirst_walk", kind: U32),
     (name: "hunger", kind: U32), (name: "hunger_walk", kind: U32),
     (name: "tired", kind: U32), (name: "tired_walk", kind: U32),
-    (name: "worked", kind: U32),
+    (name: "worked", kind: U32), (name: "dark", kind: U32),
 ])

@@ -823,6 +823,26 @@ fn a_torch_burnt_low_is_fed_a_log_and_no_lamp_is_refilled_at_a_torch() {
         value(world, "Light", slot).is_some_and(|light| light[1] > 1000)
     });
     assert!(fed, "the log burnt in it");
+    // Of two, the one with the less left is fed first, though another is
+    // nearer and before it by slot, and the log is taken off a stockpile
+    // for it (D-483): before, a log piled was never carried to a torch.
+    let pile = r#"(id: "pile", at: (16, 13), components: {"Mark": {"kind": Int(3), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let darker = torch(1000)
+        .replacen(r#"id: "torch""#, r#"id: "darker""#, 1)
+        .replacen("(18, 13)", "(21, 13)", 1)
+        .replacen("Int(1000)", "Int(0)", 1);
+    let two = planned(
+        Scene::new("carry-pair")
+            .work_add(&torch(4000))
+            .work_add(&darker)
+            .work_add(pile)
+            .work_add(&log),
+    );
+    let (near, dark) = (two.slot("torch"), two.slot("darker"));
+    let left = |world: &World, slot| value(world, "Light", slot).unwrap()[1];
+    let (world, lit) = two.play_until(1500, |world| left(world, dark) > 0);
+    assert!(lit, "the dark one lit");
+    assert!(left(&world, near) < 4000, "the other burnt on, not fed");
     // A lamp low, a torch full.
     let lamp = Scene::new("carry-pair")
         .work_add(&torch(9000))

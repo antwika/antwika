@@ -11499,9 +11499,36 @@ simulated.
   - Seven seeds to the 54,000th tick, against the same with `commit` 0:
     none dead either way; 1,165 tiles dug for 963, 18 rooms for 22, 38
     alive for 49, mean mood over the run 550 for 652, at its end 866 for
-    903. The mood is that of miners who stay at the rock, in the dark,
-    which sours them (D-427): more torches where they dig would help.
-    Neither an earlier meal nor company weighed as a meal is changed it.
+    903. It was put down to the dark where the miners dig, wrongly:
+    counted (D-483), it is that they loiter less by what is beautiful and
+    talk less. Neither an earlier meal nor company weighed as a meal is
+    changed it.
+- **D-483: torches where the dwarves live, walk and work, kept
+  burning.** The owner asked for torches where the miners dig, and in
+  general where dwarves are living, walking and working. The plan had set
+  them where most steps fell, and a miner at its rock, a smith at its
+  bench or friends talking take none. Colonies had none or a few by the
+  27,000th tick, and their dwarves were in the dark three quarters of
+  their time; later most torches were burnt out.
+  - The maps count each tick a dwarf is on a tile below, out of every
+    burning torch's light, whatever it does there (`dark` in Footfall).
+    A torch goes where it lights the most of that time.
+  - Where as much as one dwarf's whole time is dark, torches are drawn in
+    with whatever the architect sets down next. As drawings of their own
+    they took the turns in which walls are smoothed, and half the joy of
+    seeing them was lost. Elsewhere one is weighed by its worth, with a
+    block to spare for it.
+  - Fuel goes to the torch with the least left, off a stockpile too, and
+    weighs up to `light_want` more than another load. It is carried though
+    something else is asked for aloud: that had stopped it for half an
+    hour on end. Each torch burnt low is a log more kept ahead.
+  - Seven seeds: in the dark 28 % of the time at the 27,000th tick and
+    10 % at the 54,000th, for some 75 % and 35 %; every torch lit. 1,271
+    tiles dug for 1,165, 26 rooms for 18. The mean mood over the run, 466
+    for 550, is no better, and within what chance moves it.
+  - What moves a mood, in points for 10,000 ticks of a dwarf's time:
+    beauty some 10,000, blood seen 1,800, the dark 470, 260 with torches.
+    The viewer's `dark N` tells the time spent in the dark, and at what.
 
 ## Open questions
 

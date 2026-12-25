@@ -2236,7 +2236,8 @@ fn marks_of(marks: Vec<(u32, u32, Spot)>) -> impl Iterator<Item = PluginCommand>
 /// A tick of the architect's sweep of its options (D-412): a spell of
 /// drafting done, the step its last whole sweep chose set down, if it
 /// still may be, its marks where none stands since nor anything solid,
-/// rock still where it digs; then a piece of its options weighed against
+/// rock still where it digs, the torches the colony lacks drawn in with
+/// it (D-483); then a piece of its options weighed against
 /// the best so far, as [`Survey::weighed`] weighs them all: a must-have
 /// first, the cheapest, else the most worth for its work; and its sweep
 /// ended, the best of it chosen; a spell done, it waits for that, and
@@ -2288,6 +2289,8 @@ fn sweep(
             });
             commands.extend(rub_out(1));
             if still {
+                // And the torches the colony lacks drawn in with it (D-483).
+                commands.extend(marks_of(survey.torches_with(&marks)));
                 commands.extend(marks_of(marks));
                 plan.progress = 0;
                 restart = true;
@@ -2545,6 +2548,8 @@ impl CpuKernel for Planner {
             well_apart: tuned(kernel, "well_apart")?,
             bed_apart: tuned(kernel, "bed_apart")?,
             light_mood: tuned(kernel, "light_mood")?,
+            torch_light: tuned(kernel, "torch_light")?,
+            fade_every: tuned(kernel, "fade_every")?,
             litter: tuned(kernel, "litter_bay")?,
             zone: tuned(kernel, "zone_bay")?,
             loud_apart: tuned(kernel, "loud_apart")?,
