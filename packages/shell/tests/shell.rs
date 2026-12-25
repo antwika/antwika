@@ -1528,3 +1528,230 @@ fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
         assert!(frames < 4000, "{:?}", session.sayings());
     }
 }
+
+/// An engine somewhere else, as a session has it: a keeper that does what
+/// it was sent only once `works`, and is gone once `gone`.
+struct Elsewhere {
+    keeper: antwika_runtime::distant::Keeper,
+    asked: Vec<Vec<u8>>,
+    told: std::collections::VecDeque<Vec<u8>>,
+    state: std::rc::Rc<std::cell::Cell<(bool, bool)>>,
+}
+
+impl antwika_runtime::distant::Distant for Elsewhere {
+    fn send(&mut self, ask: Vec<u8>) {
+        self.asked.push(ask);
+    }
+
+    fn told(&mut self) -> Result<Option<Vec<u8>>, String> {
+        let (works, gone) = self.state.get();
+        if gone {
+            return Err("gone".into());
+        }
+        if works {
+            for ask in self.asked.drain(..) {
+                self.told.extend(self.keeper.hear(&ask));
+            }
+        }
+        Ok(self.told.pop_front())
+    }
+}
+
+/// A clock by which a tick, asked before and after, takes two
+/// milliseconds.
+fn ticking() -> Duration {
+    static MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    Duration::from_millis(MS.fetch_add(2, std::sync::atomic::Ordering::Relaxed))
+}
+
+/// An engine somewhere else, with nothing to tell yet.
+fn apart(state: std::rc::Rc<std::cell::Cell<(bool, bool)>>) -> Elsewhere {
+    let runtime = loader()().unwrap();
+    let host = Box::new(built_in());
+    Elsewhere {
+        keeper: antwika_runtime::distant::Keeper::new(runtime, host, ticking),
+        asked: Vec::new(),
+        told: std::collections::VecDeque::new(),
+        state,
+    }
+}
+
+/// Has `session`'s engine run elsewhere, ready there built from `build`:
+/// whether it works, and whether it is gone.
+fn elsewhere(session: &mut Session, build: &str) -> std::rc::Rc<std::cell::Cell<(bool, bool)>> {
+    let state = std::rc::Rc::new(std::cell::Cell::new((true, false)));
+    let build = build.into();
+    let ready = antwika_runtime::distant::Told::Ready { build };
+    let mut there = apart(state.clone());
+    there.told.push_back(ready.encode());
+    session.run_at(Box::new(there), "this");
+    state
+}
+
+#[test]
+fn an_engine_elsewhere_plays_the_same_world_and_the_one_here_goes_on_when_it_is_gone() {
+    // D-480: sixty ticks a second, drawn two frames to a tick.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    let frame = Duration::from_micros(8_334);
+    let mut spare = || true;
+    session.advance_within(frame * 2, &mut spare).unwrap();
+    assert_eq!(session.world().tick(), 1, "here at first");
+    session.input(0, true);
+    let state = elsewhere(&mut session, "this");
+    assert!(!session.runs_away());
+    for _ in 0..300 {
+        session.advance_within(frame, &mut spare).unwrap();
+    }
+    assert!(session.runs_away());
+    let ran = session.world().tick();
+    assert!((148..=151).contains(&ran), "{ran} of a hundred and fifty");
+    let pace = session.pace().last().unwrap();
+    assert!(!pace.systems.is_empty(), "timed there: {pace:?}");
+    // Slow to answer, two ticks are asked of it and no more; input is for
+    // the tick after them.
+    state.set((false, false));
+    let before = session.world().tick();
+    for _ in 0..20 {
+        assert_eq!(session.advance_within(frame, &mut spare).unwrap(), 0);
+    }
+    session.input(0, false);
+    // Saved with them on their way, the save is of the state shown.
+    let saved = session.act(Action::Save).unwrap();
+    assert!(saved.starts_with(&format!("saved tick {before} ")));
+    assert!(session.act(Action::SaveTexture).is_ok());
+    // Paused, what was asked for still comes, and a step is taken there.
+    session.act(Action::TogglePause).unwrap();
+    state.set((true, false));
+    assert_eq!(session.advance_within(frame, &mut spare).unwrap(), 2);
+    assert_eq!(session.act(Action::Step), Ok("stepping".into()));
+    assert_eq!(session.advance_within(frame, &mut spare).unwrap(), 1);
+    assert_eq!(session.world().tick(), before + 3);
+    assert_eq!(
+        session.act(Action::Replay).unwrap(),
+        "replayed 3 ticks: same state"
+    );
+    assert!(session.act(Action::Reload).is_err());
+    // Loaded with a tick on its way, that one is not listened to.
+    assert_eq!(session.act(Action::Step), Ok("stepping".into()));
+    state.set((false, false));
+    session.act(Action::Load).unwrap();
+    assert_eq!(session.world().tick(), before);
+    state.set((true, false));
+    assert_eq!(session.advance_within(frame, &mut spare).unwrap(), 0);
+    assert_eq!(session.world().tick(), before);
+    // As fast as it goes, many are asked for at once.
+    session.act(Action::TogglePause).unwrap();
+    for _ in 0..5 {
+        session.act(Action::Faster).unwrap();
+    }
+    for _ in 0..20 {
+        session.advance_within(frame, &mut spare).unwrap();
+    }
+    let fast = session.world().tick();
+    assert!(fast > before + 200, "{fast} from {before}");
+    // Halted at a tick, it is asked for none past it.
+    session.halt_at(Some(fast + 100));
+    for _ in 0..40 {
+        session.advance_within(frame, &mut spare).unwrap();
+    }
+    assert!(session.paused());
+    assert_eq!(session.world().tick(), fast + 100);
+    // Gone, with ticks on their way: the one here goes on from what is
+    // shown, and it is the world of one that never was elsewhere.
+    session.act(Action::TogglePause).unwrap();
+    state.set((false, false));
+    session.advance_within(frame, &mut spare).unwrap();
+    state.set((false, true));
+    let left = session.advance_within(frame, &mut spare);
+    assert_eq!(left, Err("the engine elsewhere is left: gone".into()));
+    assert!(!session.runs_away());
+    session.advance_within(frame, &mut spare).unwrap();
+    let ticks = session.world().tick();
+    assert!(ticks > fast + 100);
+    let other = tempfile::tempdir().unwrap();
+    let mut whole = self::session(other.path());
+    whole.run(1).unwrap();
+    whole.input(0, true);
+    whole.run(before + 2 - 1).unwrap();
+    whole.input(0, false);
+    whole.run(ticks - before - 2).unwrap();
+    assert_eq!(session.world().sets(), whole.world().sets());
+}
+
+#[test]
+fn an_engine_elsewhere_is_used_only_if_it_is_of_the_same_sources_and_nothing_is_watched() {
+    // D-480.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path());
+    let frame = Duration::from_millis(17);
+    elsewhere(&mut session, "that");
+    assert_eq!(
+        session.advance(frame),
+        Err("the engine elsewhere is left: it was built from other sources".into())
+    );
+    assert!(!session.runs_away());
+    session.advance(frame).unwrap();
+    assert!(session.world().tick() > 0, "here, then");
+    // One that says it could not do what it was asked is left as well.
+    let state = elsewhere(&mut session, "this");
+    state.set((false, false));
+    session.advance(frame).unwrap();
+    let failed = antwika_runtime::distant::Told::Failed {
+        run: 1,
+        reason: "why".into(),
+    };
+    session.run_at(
+        Box::new(Elsewhere {
+            told: [
+                antwika_runtime::distant::Told::Ready { build: "x".into() }.encode(),
+                failed.encode(),
+            ]
+            .into(),
+            ..apart(state)
+        }),
+        "x",
+    );
+    let left = session.advance(frame);
+    assert_eq!(left, Err("the engine elsewhere is left: why".into()));
+    session.advance(frame).unwrap();
+    assert!(!session.runs_away());
+    // And so is one that says nothing for ten seconds; a frame that took
+    // as long, the page not looked at, is not silence.
+    let state = elsewhere(&mut session, "this");
+    session.advance(frame).unwrap();
+    state.set((false, false));
+    session.advance(Duration::from_secs(60)).unwrap();
+    session.advance(Duration::from_secs(60)).unwrap();
+    assert!(session.runs_away());
+    let second = Duration::from_secs(1);
+    let left = (0..60).find_map(|_| session.advance(second).err());
+    let silent = "the engine elsewhere is left: nothing comes from it";
+    assert_eq!(left.as_deref(), Some(silent));
+    // Nor is one used for a world that is watched.
+    let watch = r#"[(when: Appears(component: "Tally"), then: [Pause(seconds: 1.0)])]"#;
+    session.watch(ron::from_str(watch).unwrap());
+    elsewhere(&mut session, "this");
+    session.advance(frame).unwrap();
+    assert!(!session.runs_away());
+}
+
+#[test]
+fn an_engine_elsewhere_says_what_it_cannot_do() {
+    // D-480.
+    use antwika_runtime::distant::{Ask, Told};
+    let mut there = apart(std::rc::Rc::default());
+    let mut told = |ask: &Ask| {
+        let told = there.keeper.hear(&ask.encode()).unwrap();
+        format!("{:?}", Told::decode(&told).unwrap())
+    };
+    assert!(told(&Ask::Ticks(1)).contains("nothing loaded"));
+    let load = |plugin: &str| Ask::Load {
+        run: 7,
+        plugins: vec![plugin.into()],
+        snapshot: Vec::new(),
+    };
+    let failed = told(&load("none"));
+    assert!(failed.contains("run: 7") && failed.contains("plugin: "));
+    assert!(told(&load("fixture")).contains("snapshot: "));
+}

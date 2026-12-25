@@ -7,7 +7,8 @@ composed and started.
 
 **Toolchain pinning (D-41).** `rust-toolchain.toml` pins an exact
 stable Rust version with the targets `wasm32-unknown-unknown` and
-`x86_64-pc-windows-gnu`; `rustup` installs it on first use. The pinned
+`x86_64-pc-windows-gnu`, and the standard library's source, which the
+web's threads are built from (D-480); `rustup` installs it on first use. The pinned
 version is the minimum supported version too. Host and plugins are
 always built by the same toolchain in the same workspace.
 
@@ -40,7 +41,7 @@ tests and the desktop app with CodeLLDB.
 | Task | What it does |
 | --- | --- |
 | `cargo xtask plugins [--release] [--windows]` | Builds every plugin, the engine and the composition into `target/<profile>/plugins/` |
-| `cargo xtask web [--release]` | Builds the web app into `target/web/` |
+| `cargo xtask web [--release] [--modules]` | Builds the web app into `target/web/`: the page, and its engine's worker for one thread (`engine/`) and for several (`threaded/`, D-480); `--modules` only compiles them |
 | `cargo xtask serve [--port N]` | Serves `target/web/` on <http://localhost:8080>, or on port N |
 | `cargo xtask wiki` | Makes the colony's wiki from its data into `target/wiki/` (D-272) |
 | `cargo xtask pages` | Builds the web app for release and the wiki, as the one site GitHub Pages publishes, into `target/pages/` (D-273) |
@@ -169,7 +170,12 @@ The page runs the colony with the plugins linked in and its files
 built in (D-430); `?seed=N` starts another colony, from seed `N`
 (D-432); `#scene=<name>` after the address plays a scene test's
 recording instead; saves last until the page closes. It draws with
-WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU.
+WebGPU, or WebGL2 where a browser lacks it. Systems run on the CPU, in a
+worker of the page (D-480): on up to six threads where the page is
+cross-origin isolated, on one otherwise. `cargo xtask serve` sends the
+headers for that; elsewhere `sw.js` adds them, over HTTPS or on
+localhost, after the page has loaded itself once more. F3 shows what a
+tick takes.
 
 ### On GitHub Pages
 

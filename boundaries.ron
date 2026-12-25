@@ -7,7 +7,7 @@
 // Nothing may depend on an app, and `dev_only` crates only as a
 // dev-dependency. Every workspace crate needs a rule.
 (
-    apps: ["antwika-cli", "antwika-desktop", "antwika-inspector", "antwika-web"],
+    apps: ["antwika-cli", "antwika-desktop", "antwika-inspector", "antwika-web", "antwika-web-worker"],
     dev_only: ["antwika-test-kit", "antwika-fixture"],
     rules: [
         (crates: "antwika-domain", may_use: []),
@@ -35,6 +35,7 @@
         (crates: "antwika-desktop", may_use: ["antwika-*", "common-*", "colony-*", "game-*"]),
         (crates: "antwika-inspector", may_use: ["antwika-*", "common-*", "colony-*", "game-*"]),
         (crates: "antwika-web", may_use: ["antwika-*", "common-*", "colony-*", "game-*"]),
+        (crates: "antwika-web-worker", may_use: ["antwika-*", "common-*", "colony-*", "game-*"]),
         (crates: "xtask", may_use: []),
     ],
     // Crates that hold or change state: no floats (principle 4).

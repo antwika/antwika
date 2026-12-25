@@ -68,6 +68,21 @@
     </div>
     <script type="module">
       import init, { lit, pad, press } from "./antwika_web.js";
+      // Threads need headers the server may not send: sw.js puts them on,
+      // from the page's next load on, which is right away, once (D-480).
+      // A scene played back needs none. Whatever goes wrong, the page
+      // plays without.
+      const isolate = async () => {
+        if (crossOriginIsolated || !navigator.serviceWorker || location.hash.startsWith("#scene=")) return;
+        if (sessionStorage.getItem("isolate")) return;
+        sessionStorage.setItem("isolate", "tried");
+        await navigator.serviceWorker.register("./sw.js");
+        const late = new Promise((done) => setTimeout(done, 3000));
+        if (!await Promise.race([navigator.serviceWorker.ready, late])) return;
+        location.reload();
+        await new Promise(() => {});
+      };
+      await isolate().catch((error) => console.warn("one thread:", error));
       await init();
       const at = (id) => document.getElementById(id);
       const [menu, shade] = [at("menu"), at("shade")];

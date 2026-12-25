@@ -24,6 +24,7 @@ members = [
     "apps/desktop",
     "apps/inspector",
     "apps/web",
+    "apps/worker",
     "xtask",
     "packages/games/common/components",
     "packages/games/common/systems",

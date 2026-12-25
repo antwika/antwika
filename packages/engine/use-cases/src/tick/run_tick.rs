@@ -19,10 +19,13 @@ use std::task::{self, Poll};
 use std::time::Duration;
 
 /// A moment to time from: the machine's clock, which the web does not
-/// have, so that there every span is none and the systems keep the order
-/// they were given; nothing else is timed there.
+/// have but as its host lends one (D-480); without, every span is none
+/// there and the systems keep the order they were given.
 #[derive(Clone, Copy)]
-struct Clock(#[cfg(not(target_arch = "wasm32"))] std::time::Instant);
+struct Clock(
+    #[cfg(not(target_arch = "wasm32"))] std::time::Instant,
+    #[cfg(target_arch = "wasm32")] Duration,
+);
 
 impl Clock {
     /// Now.
@@ -30,6 +33,8 @@ impl Clock {
         Self(
             #[cfg(not(target_arch = "wasm32"))]
             std::time::Instant::now(),
+            #[cfg(target_arch = "wasm32")]
+            cores::machine().map_or(Duration::ZERO, cores::Machine::now),
         )
     }
 
@@ -41,7 +46,7 @@ impl Clock {
         }
         #[cfg(target_arch = "wasm32")]
         {
-            Duration::ZERO
+            Self::now().0.saturating_sub(self.0)
         }
     }
 }

@@ -17,6 +17,8 @@ use std::any::Any;
 use std::ffi::c_void;
 use std::sync::Arc;
 
+pub mod distant;
+
 /// What keeps a runtime's libraries loaded.
 pub type Libraries = Arc<dyn Any + Send + Sync>;
 
@@ -318,16 +320,22 @@ impl EngineInstance {
         })
     }
 
+    /// What changed since the last call, as a [`Delta`]'s bytes: for a
+    /// copy of the world somewhere else (D-480).
+    pub fn changes(&mut self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        // SAFETY: the instance is live; `bytes` outlives the call.
+        unsafe { (self.runtime.engine_api().delta)(self.instance, ByteSink::into(&mut bytes)) };
+        bytes
+    }
+
     /// What changed since the last call (see [`Delta`]).
     ///
     /// # Errors
     ///
     /// Bytes that are not a delta.
     pub fn delta(&mut self) -> Result<Delta, String> {
-        let mut bytes = Vec::new();
-        // SAFETY: the instance is live; `bytes` outlives the call.
-        unsafe { (self.runtime.engine_api().delta)(self.instance, ByteSink::into(&mut bytes)) };
-        Delta::decode(&bytes)
+        Delta::decode(&self.changes())
     }
 
     /// Brings `world`, a copy of the instance's as it was at the last
