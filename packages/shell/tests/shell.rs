@@ -1427,6 +1427,63 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
 }
 
 #[test]
+fn a_dwarf_looked_at_shows_the_rock_it_digs_and_whom_it_heads_for() {
+    // The colony's first minutes, each dwarf looked at in turn: one at a
+    // rock has its digging shown (D-477), and one that heads for a thing
+    // that lies there is pointed at where that is drawn (D-466).
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    let colony = "../../packages/games/colony/compositions/colony.ron";
+    let mut session = session_at(colony, dir.path(), host);
+    let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
+    let screen = (800, 600);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let world = session.world();
+    let mut view = View::new(device.clone(), queue, format, &assets, world, screen).unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: screen.0,
+            height: screen.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let (mut digs, mut heads) = (false, false);
+    for _ in 0..200 {
+        session.run(20).unwrap();
+        let world = session.world();
+        let set = |name: &str| world.set(world.component_id(name).unwrap()).unwrap();
+        let minds: Vec<u32> = set("Mind").slots().to_vec();
+        for slot in minds {
+            view.ui.go(world.entities().entity_at(slot).unwrap());
+            view.draw(
+                world,
+                &target.create_view(&Default::default()),
+                screen,
+                1.0,
+                "colony",
+            );
+            digs |= set("Toil").get(slot).is_some_and(|toil| toil[7] > 0);
+            heads |= view.ui.aimed_at.is_some();
+        }
+        if digs && heads {
+            break;
+        }
+    }
+    assert!(digs && heads, "digs {digs}, heads {heads}");
+}
+
+#[test]
 fn a_watch_fires_as_what_it_watches_for_appears_says_it_and_holds_the_world() {
     // The colony watched for a note in its chronicle, a dwarf's thing
     // happening: none at the start counts; at the first new one, said over

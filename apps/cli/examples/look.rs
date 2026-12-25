@@ -2397,6 +2397,75 @@ fn main() {
                 }
                 out
             }
+            // Plays N ticks and counts the tasks taken up, and those of
+            // them dropped on the way there or half worked at (D-482).
+            "dropped" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
+                let set = |world: &World, name: &str| -> BTreeMap<u32, Vec<u32>> {
+                    let id = world.component_id(name).expect("the colony's");
+                    let set = world.set(id).expect("a column");
+                    let view = set.view();
+                    let wide = view.words as usize;
+                    let rows = view.values.chunks(wide.max(1)).map(<[u32]>::to_vec);
+                    view.slots.iter().copied().zip(rows).collect()
+                };
+                let (mut taken, mut dropped) = (0_u64, BTreeMap::<(u32, u32), u64>::new());
+                let mut minds = set(&world, "Mind");
+                let mut shares = BTreeMap::new();
+                for _ in 0..ticks {
+                    let (heads, jobs) = (set(&world, "Destination"), set(&world, "Crafting"));
+                    let now = u32::try_from(world.tick()).unwrap_or(0);
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    let after = set(&world, "Mind");
+                    for mind in after.values() {
+                        let spent = shares.entry(mind[0]).or_insert((0_u64, 0_u64));
+                        spent.0 += 1;
+                        spent.1 += u64::from(mind[1] != 0);
+                    }
+                    for (slot, mind) in &after {
+                        let Some(was) = minds.get(slot).filter(|was| was[0] != mind[0]) else {
+                            continue;
+                        };
+                        taken += 1;
+                        let heading = heads.get(slot).is_some_and(|words| words[2] != 0);
+                        let half = jobs
+                            .get(slot)
+                            .is_some_and(|words| words[0] > 0 && words[2] != now);
+                        if heading || half {
+                            *dropped.entry((was[0], mind[0])).or_default() += 1;
+                        }
+                    }
+                    minds = after;
+                }
+                tick += ticks;
+                let all: u64 = dropped.values().sum();
+                let mut most: Vec<_> = dropped.into_iter().collect();
+                most.sort_by_key(|&(pair, count)| (std::cmp::Reverse(count), pair));
+                let mut out = format!(
+                    "{ticks} ticks, {} dwarves: {taken} tasks taken up, {all} dropped\n",
+                    minds.len()
+                );
+                for ((from, to), count) in most.into_iter().take(14) {
+                    let name = |task: u32| Words::load().doing[task as usize].clone();
+                    out.push_str(&format!("  {count:>5} {} for {}\n", name(from), name(to)));
+                }
+                // And what they spent their time at, the first of it in all
+                // and the second at work there, in thousandths.
+                let whole = ticks * minds.len() as u64;
+                let mut spent: Vec<_> = shares.into_iter().collect();
+                spent.sort_by_key(|&(_, (all, _))| std::cmp::Reverse(all));
+                for (task, (all, there)) in spent.into_iter().take(14) {
+                    let share = |of: u64| of * 1000 / whole.max(1);
+                    let doing = &Words::load().doing[task as usize];
+                    out.push_str(&format!(
+                        "  {:>4} {:>4} {doing}\n",
+                        share(all),
+                        share(there)
+                    ));
+                }
+                out
+            }
             // Plays N ticks timing each, and says how far the slowest
             // stand above the rest, and what took the time in them: the
             // spikes a player feels as stutter.

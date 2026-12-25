@@ -293,8 +293,9 @@ fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // more (D-418), and nothing a site lacks is set on its bay (D-419): before, ten at most, and six were stored once a
     // hauler carried out the part of the blocks its hands could take
     // (D-417). None in hand since it stands a moment with each thing
-    // picked up (D-476).
-    assert_eq!(dressed(&scene, 2400), (17, 0));
+    // picked up (D-476). Fifteen and one in hand since it digs the rock it
+    // began on out before it dresses the stones it has (D-482).
+    assert_eq!(dressed(&scene, 2400), (15, 1));
     // B: twenty blocks stored, past the ten that crowd it (D-413). The
     // bench works them too, into stone beds, so they are not carried out
     // but kept for that and for builders, who fetch them from its store;
@@ -530,14 +531,15 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // (One before workshops were walked through, D-292, which changed
     // where the dwarf stands and digs; two before needs ran down at a third
     // of the pace, D-401; three before a store's fullness slowed its work,
-    // D-413.)
-    assert_eq!(cut(&scene), ((0, 0), 2));
+    // D-413; one since it eats and drinks its fill, D-482.)
+    assert_eq!(cut(&scene), ((0, 0), 1));
     // B: the bench a forge: the gems lie where they turned up, two of them
-    // since it digs more between its needs (D-401).
+    // since it digs more between its needs (D-401), one since it eats and
+    // drinks its fill (D-482).
     let forge = scene
         .clone()
         .with("workshop-5", "Workshop", "number", "Int(0)");
-    assert_eq!(cut(&forge), ((2, 2), 0));
+    assert_eq!(cut(&forge), ((1, 1), 0));
 }
 
 #[test]
@@ -574,8 +576,9 @@ fn with_fewer_beds_than_dwarves_a_dwarf_makes_a_stone_bed_and_sets_it_down() {
     };
     // A: one bed for two: it makes a stone bed and sets it down. The two
     // take turns at the bench (D-406): a block fewer dressed than when
-    // both worked it at once.
-    assert_eq!(beds(&scene), ((1, 1), 6));
+    // both worked it at once. And another fewer since each finishes what
+    // it is at first (D-482).
+    assert_eq!(beds(&scene), ((1, 1), 5));
     // B: a bed each: it dresses its stones into blocks instead, one fewer
     // since the two step round each other at the bench (D-427).
     let second = format!(

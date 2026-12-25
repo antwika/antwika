@@ -86,8 +86,9 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
         "held",
         &format!("Int({})", 1 << word("roles", "miner")),
     );
-    // 11 since a mushroom eaten raw lowers its mood (D-321).
-    assert_eq!(planned(&miner), (false, (2, 11)));
+    // 11 since a mushroom eaten raw lowers its mood (D-321); 10 since it
+    // eats and drinks its fill once it does (D-482).
+    assert_eq!(planned(&miner), (false, (2, 10)));
 }
 
 #[test]

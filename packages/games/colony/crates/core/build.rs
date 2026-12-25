@@ -212,12 +212,32 @@ fn task_words(text: &str) -> String {
         .map(|(name, _)| name.to_uppercase())
         .collect();
     writeln!(code, "    /// The tasks that are work (D-143).").unwrap();
-    writeln!(
-        code,
-        "    pub const WORK: &[u32] = &[{}];\n}}",
-        work.join(", ")
-    )
-    .unwrap();
+    writeln!(code, "    pub const WORK: &[u32] = &[{}];", work.join(", ")).unwrap();
+    for (constant, key, what) in [
+        (
+            "URGENT",
+            "urgent: true",
+            "what no other task holds a mind from",
+        ),
+        ("POST", "post: true", "what is never done"),
+        ("ALONE", "alone: true", "for one mind at a time"),
+    ] {
+        let named: Vec<String> = text
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or("").trim_start())
+            .filter(|line| line.contains(key))
+            .filter_map(|line| line.strip_prefix("(name: \"")?.split('"').next())
+            .map(str::to_uppercase)
+            .collect();
+        writeln!(code, "    /// The tasks that are {what} (D-482).").unwrap();
+        writeln!(
+            code,
+            "    pub const {constant}: &[u32] = &[{}];",
+            named.join(", ")
+        )
+        .unwrap();
+    }
+    code.push_str("}\n");
     code
 }
 

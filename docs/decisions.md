@@ -11470,6 +11470,38 @@ simulated.
   - A bar with a note after it, as a workshop's inputs and outputs have,
     takes as many columns as the note needs. Rest says no more "asleep":
     the task above it says that it sleeps.
+- **D-482: a dwarf keeps to the task it took up.** The owner asked that
+  dwarves commit to a task once they have decided on it, and do it unless
+  they cannot or something needs them at once. A dwarf weighed everything
+  anew each tick and turned to whatever weighed `inertia` more: 73 of them
+  took up 11,356 tasks in 3,000 ticks, and dropped 8,761 on the way there
+  or half done.
+  - It keeps to a task till it is done (a rock dug out, a job of work
+    finished, a load delivered) or can be done no more: the thing gone,
+    the place taken. Then it has `muse` ticks to think of something else.
+    Company and play have no end: it goes there, and leaves as before.
+  - An emergency gets it away: thirst, hunger or tiredness past
+    `pressing`, 300, some way before it is a hardship; one lying spent to
+    be fed, a wound to be looked at or tended, its own bad wounds
+    (`urgent` in `tasks.ron`). What it eats or drinks it finishes, and
+    tired past `pressing` only thirst and hunger get it out of bed.
+  - The plan is urgent to the architect. Every miner waits on it: with the
+    architect finishing its tree or its wall first, the colony dug half as
+    much.
+  - A job for one (`alone`) is taken up by one of those who choose it on
+    the same tick. Before, every idle dwarf set out for a load just laid
+    down, and all but one turned round.
+  - To eat, drink or lie down it goes only for what is worth the walk:
+    those with nothing to do made for a bed though they were not tired.
+  - On the same colony the 73 now take up some 1,800 tasks and drop some
+    800, many of those a thing another had finished. The viewer's
+    `dropped N` counts them, and says where the time goes.
+  - Seven seeds to the 54,000th tick, against the same with `commit` 0:
+    none dead either way; 1,165 tiles dug for 963, 18 rooms for 22, 38
+    alive for 49, mean mood over the run 550 for 652, at its end 866 for
+    903. The mood is that of miners who stay at the rock, in the dark,
+    which sours them (D-427): more torches where they dig would help.
+    Neither an earlier meal nor company weighed as a meal is changed it.
 
 ## Open questions
 
