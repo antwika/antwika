@@ -11553,6 +11553,19 @@ simulated.
   - A mood's points for 10,000 ticks: blood 1,800, now 550; the dark some
     600, 1,400 with few torches. What tells one colony from another is
     beauty, from 4,000 to 17,000, most of it walls smoothed by masons.
+- **D-485: a room's walls are smoothed with whatever the architect draws
+  next.** Beauty decides a colony's mood (D-484), most of it walls masons
+  smooth (D-465), and a room's walls had a drawing of their own only when
+  nothing was worth more: in some colonies never. The owner agreed that
+  masons should get round to it in every colony.
+  - With each step it sets down the architect draws in the rough walls of
+    one room, the one the dwarves walk most in, as it does torches
+    (D-483). It takes no block, but a mason's work on each tile.
+  - Seven seeds, the same before and after: mean mood over the run 350,
+    now 522; at its end 565, now 796, the lowest colony at 684 for 238;
+    beautiful things lying 156 at the end, now 338. 1,550 tiles dug for
+    1,324, 37 alive for 33, 21 rooms for 24. The masons have less time to
+    build: 7 workshops for 9, 33 kinds of things made for 36.
 
 ## Open questions
 
