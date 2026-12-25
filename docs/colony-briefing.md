@@ -88,9 +88,10 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   in with whatever the architect sets down, and are kept fed. `dark N`
   tells how much of the time is dark, and at what. The dark is seven
   times as bad since D-484, and blood rare: cuts clot (`clots`), picks
-  slip less (`accident`). Next: beauty decides a colony's mood, most of it
-  walls smoothed, which come late or never where masons build other
-  things; a piece of the plan's sweep takes up to 100 ms in a grown colony.
+  slip less (`accident`). Beauty decides a colony's mood, most of it walls
+  smoothed, a room's drawn in with each step (D-485). Next: masons are
+  short of time for workshops; a piece of the plan's sweep takes up to
+  100 ms in a grown colony.
 - **On a phone** (D-471) the page has one row of buttons and a menu of
   every board, map and graph (`apps/web/src/touch.rs`,
   `static/index.html`); `antwika_gui::touch()` says a finger presses

@@ -2236,8 +2236,8 @@ fn marks_of(marks: Vec<(u32, u32, Spot)>) -> impl Iterator<Item = PluginCommand>
 /// A tick of the architect's sweep of its options (D-412): a spell of
 /// drafting done, the step its last whole sweep chose set down, if it
 /// still may be, its marks where none stands since nor anything solid,
-/// rock still where it digs, the torches the colony lacks drawn in with
-/// it (D-483); then a piece of its options weighed against
+/// rock still where it digs, the torches the colony lacks (D-483) and a
+/// room's walls to smooth (D-485) drawn in with it; then a piece of its options weighed against
 /// the best so far, as [`Survey::weighed`] weighs them all: a must-have
 /// first, the cheapest, else the most worth for its work; and its sweep
 /// ended, the best of it chosen; a spell done, it waits for that, and
@@ -2290,7 +2290,10 @@ fn sweep(
             commands.extend(rub_out(1));
             if still {
                 // And the torches the colony lacks drawn in with it (D-483).
-                commands.extend(marks_of(survey.torches_with(&marks)));
+                // And a room's walls to smooth (D-485).
+                let mut with = survey.torches_with(&marks);
+                with.extend(survey.walls_with(&marks));
+                commands.extend(marks_of(with));
                 commands.extend(marks_of(marks));
                 plan.progress = 0;
                 restart = true;

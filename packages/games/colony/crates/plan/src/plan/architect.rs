@@ -191,6 +191,9 @@ fn halfway(a: i32, b: i32) -> i32 {
 /// distance from a stair, its start and its way.
 type HallKey = (bool, usize, u32, Spot, (i32, i32));
 
+/// A room's floor, from its least to its greatest tile, and its level.
+type Walls = (i32, i32, i32, i32, i32);
+
 /// A layout's marks: each its kind, what, and tile.
 type Marks = Vec<(u32, u32, Spot)>;
 
@@ -1525,29 +1528,57 @@ impl Survey {
     /// So the masons have rock to dress when no block is to be laid, and
     /// a room dug is finished as one built is.
     fn smoothed_walls(&self, _: Spot) -> Vec<Offer> {
-        if self.economy.finish_mood == 0 {
-            return Vec::new();
-        }
-        self.rooms
-            .iter()
-            .filter_map(|&(x0, y0, x1, y1, z)| {
-                let (left, right) = (x0.saturating_sub(1), x1.saturating_add(1));
-                let (top, bottom) = (y0.saturating_sub(1), y1.saturating_add(1));
-                let rough: Marks = (top..=bottom)
-                    .flat_map(|y| (left..=right).map(move |x| (x, y, z)))
-                    .filter(|&(x, y, _)| x == left || x == right || y == top || y == bottom)
-                    .filter(|at| {
-                        self.rock.contains(at)
-                            && !self.smoothed.contains(at)
-                            && !self.marked.contains(at)
-                    })
-                    .map(|at| (SMOOTH_MARK, 0, at))
-                    .collect();
-                (!rough.is_empty()).then(|| {
-                    let worth = self.finish_worth(&rough);
-                    Self::offer(rough, worth, false)
-                })
+        self.rough_rooms()
+            .map(|(_, rough)| {
+                let worth = self.finish_worth(&rough);
+                Self::offer(rough, worth, false)
             })
+            .collect()
+    }
+
+    /// Each room there is with rough walls about it: the room, and the
+    /// rock to smooth, none marked yet.
+    fn rough_rooms(&self) -> impl Iterator<Item = (Walls, Marks)> + '_ {
+        let worth_it = self.economy.finish_mood > 0;
+        let rooms = self.rooms.iter().filter(move |_| worth_it);
+        rooms.filter_map(|&room| {
+            let (x0, y0, x1, y1, z) = room;
+            let (left, right) = (x0.saturating_sub(1), x1.saturating_add(1));
+            let (top, bottom) = (y0.saturating_sub(1), y1.saturating_add(1));
+            let rough: Marks = (top..=bottom)
+                .flat_map(|y| (left..=right).map(move |x| (x, y, z)))
+                .filter(|&(x, y, _)| x == left || x == right || y == top || y == bottom)
+                .filter(|at| {
+                    self.rock.contains(at)
+                        && !self.smoothed.contains(at)
+                        && !self.marked.contains(at)
+                })
+                .map(|at| (SMOOTH_MARK, 0, at))
+                .collect();
+            (!rough.is_empty()).then_some((room, rough))
+        })
+    }
+
+    /// The rough walls of a room, drawn in with whatever step the
+    /// architect sets down (D-485), without `beside`, the step's own
+    /// marks: of the room the dwarves walk most in, as beauty lifts those
+    /// who see it. As drawings of their own, what beauty a colony had hung
+    /// on whether anything else was ever worth less.
+    pub fn walls_with(&self, beside: &[(u32, u32, Spot)]) -> Vec<(u32, u32, Spot)> {
+        let walked = |&(x0, y0, x1, y1, level): &Walls| {
+            self.footfall
+                .iter()
+                .filter(|&&((x, y, z), _)| {
+                    z == level && (x0..=x1).contains(&x) && (y0..=y1).contains(&y)
+                })
+                .map(|&(_, tile)| u64::from(tile.steps))
+                .fold(0, u64::saturating_add)
+        };
+        self.rough_rooms()
+            .max_by_key(|(room, _)| (walked(room), std::cmp::Reverse(*room)))
+            .into_iter()
+            .flat_map(|(_, rough)| rough)
+            .filter(|&(_, _, at)| beside.iter().all(|&(_, _, mark)| mark != at))
             .collect()
     }
 
@@ -3425,10 +3456,26 @@ mod tests {
         assert_eq!(count(&left, SMOOTH_MARK), 3);
         plan.smoothed = rough.iter().map(|&(_, _, at)| at).collect();
         assert!(plan.smoothed_walls((0, 0, 0)).is_empty());
-        // Worth nothing to look at, none.
+        // Drawn in with another step (D-485): a room's a step, of two the
+        // one walked in more; not on a tile the step marks itself.
         plan.smoothed.clear();
+        plan.marked.clear();
+        let other = (3, 3, 4, 4, 0);
+        plan.rooms.push(other);
+        let tread = |steps: u32| Footfall {
+            steps,
+            ..Footfall::default()
+        };
+        plan.footfall = vec![((5, 1, 0), tread(9)), ((3, 3, 0), tread(4))];
+        assert_eq!(plan.walls_with(&[]), rough);
+        let taken = [(DIG_MARK, 0, rough[0].2)];
+        assert_eq!(plan.walls_with(&taken), rough[1..]);
+        plan.footfall[1].1.steps = 40;
+        assert_ne!(plan.walls_with(&[]), rough, "the other room's");
+        // Worth nothing to look at, none.
         plan.economy.finish_mood = 0;
         assert!(plan.smoothed_walls((0, 0, 0)).is_empty());
+        assert!(plan.walls_with(&[]).is_empty());
     }
 
     #[test]
