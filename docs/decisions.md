@@ -11566,6 +11566,25 @@ simulated.
     beautiful things lying 156 at the end, now 338. 1,550 tiles dug for
     1,324, 37 alive for 33, 21 rooms for 24. The masons have less time to
     build: 7 workshops for 9, 33 kinds of things made for 36.
+- **D-486: no more ticks of a tenth of a second for the plan.** The owner
+  wants no lag. In a grown colony the piece of the architect's sweep
+  (D-412) that weighs another stair took up to 150 ms in one tick: a
+  search over two levels from each place a stair could go.
+  - What a stair could spare at the most is reckoned for each place first,
+    as if nothing stood in the way; the most promising are searched from,
+    till none left could beat the best.
+  - Whether a room drawn at a place leaves the floor joined is asked once
+    a tick for each place, not for each anchor and draw; and a room's fit
+    looks its tiles up in grids, not in sorted sets.
+  - Three grown colonies, 3,000 ticks: the longest tick 153, 146 and
+    72 ms, now some 32; one in ten took 18, 20 and 12 ms or more, now 12,
+    11 and 12; the plan's time down 43, 38 and 7 %. In a browser with four
+    threads the longest was 203 ms, now 39.
+  - Nothing plays otherwise: seven colonies played on are the same to the
+    byte.
+  - Left: the plan is still most of a tick where there are threads, as it
+    is worked on one. Keeping the ground the colony knows from tick to
+    tick made no difference, and was taken out.
 
 ## Open questions
 

@@ -90,8 +90,8 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   times as bad since D-484, and blood rare: cuts clot (`clots`), picks
   slip less (`accident`). Beauty decides a colony's mood, most of it walls
   smoothed, a room's drawn in with each step (D-485). Next: masons are
-  short of time for workshops; a piece of the plan's sweep takes up to
-  100 ms in a grown colony.
+  short of time for workshops. No tick waits long on the plan since D-486
+  (some 30 ms at the most), but it is most of a tick with threads.
 - **On a phone** (D-471) the page has one row of buttons and a menu of
   every board, map and graph (`apps/web/src/touch.rs`,
   `static/index.html`); `antwika_gui::touch()` says a finger presses

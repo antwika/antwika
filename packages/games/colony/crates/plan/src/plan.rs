@@ -530,6 +530,9 @@ pub struct Survey {
     /// Its levels as layouts see them, worked out when first asked for
     /// (D-358).
     pub levels: std::cell::RefCell<BTreeMap<i32, std::rc::Rc<architect::Level>>>,
+    /// Whether the floor round what a layout builds on stays joined, for
+    /// each looked at (D-486).
+    pub joins: std::cell::RefCell<BTreeMap<Vec<Spot>, bool>>,
     /// The floor it reaches on each level, worked out when first asked
     /// for (D-411).
     pub reach: std::cell::RefCell<Reached>,
@@ -1217,9 +1220,20 @@ impl Survey {
         // (D-359).
         let mut sides_left = sides.clone();
         let mut solids_left = solid_beside;
+        // The tiles that count, those sides and what is beside each of
+        // those things: asked of the sets only at one of them (D-486).
+        let mut counts = vec![false; level.open.len()];
+        let beside = solids_left.iter().flat_map(|&solid| around(solid));
+        for at in beside.chain(sides.iter().copied()) {
+            let tile = level.index(at).and_then(|index| counts.get_mut(index));
+            tile.into_iter().for_each(|counts| *counts = true);
+        }
         let mut reach = |at: Spot, sides_left: &mut BTreeSet<Spot>| {
-            sides_left.remove(&at);
-            solids_left.retain(|&solid| !around(solid).contains(&at));
+            let counts = level.index(at).and_then(|index| counts.get(index));
+            if counts == Some(&true) {
+                sides_left.remove(&at);
+                solids_left.retain(|&solid| !around(solid).contains(&at));
+            }
             sides_left.is_empty() && solids_left.is_empty()
         };
         // The footprint's own tiles as if seen, not looked for in its set at
@@ -1629,7 +1643,47 @@ impl Survey {
                 .filter_map(|&(at, _)| fields.stair.at(at))
                 .max()
                 .unwrap_or(0);
-            for &(x, y, _) in places {
+            // What a stair at each would spare at the most (D-486), the walk
+            // to it as if nothing stood in the way: the most promising
+            // first, and none searched from that could spare no more than
+            // the best so far. A search from each, over both levels, took a
+            // grown colony a tenth of a second, in one tick.
+            let now: Vec<((i32, i32), u32, u32)> = traffic
+                .iter()
+                .filter_map(|&((x, y, z), count)| {
+                    Some(((x, y), count, fields.stair.at((x, y, z))?))
+                })
+                .collect();
+            let worth_of = |saving: u64, (x, y): (i32, i32)| {
+                let spared = saving.saturating_mul(crossings).checked_div(total);
+                let fetched = fetch
+                    .and_then(|field| field.at((x, y, top)))
+                    .map_or(u64::MAX, u64::from);
+                spared.unwrap_or(0).saturating_sub(fetched)
+            };
+            let spares = |walk: &dyn Fn((i32, i32)) -> u32| {
+                now.iter()
+                    .map(|&(at, count, now)| {
+                        u64::from(count).saturating_mul(u64::from(now.saturating_sub(walk(at))))
+                    })
+                    .fold(0, u64::saturating_add)
+            };
+            let mut hopes: Vec<(u64, usize, (i32, i32))> = places
+                .enumerate()
+                .map(|(order, &(x, y, _))| {
+                    let straight =
+                        |(tx, ty): (i32, i32)| tx.abs_diff(x).saturating_add(ty.abs_diff(y));
+                    (worth_of(spares(&straight), (x, y)), order, (x, y))
+                })
+                .filter(|&(most, ..)| most > best.map_or(0, |(had, _)| had))
+                .collect();
+            hopes.sort_unstable_by_key(|&(most, order, _)| (std::cmp::Reverse(most), order));
+            // The best of this level, of two alike the first as they come.
+            let mut found: Option<(u64, std::cmp::Reverse<usize>, (i32, i32))> = None;
+            for (most, order, (x, y)) in hopes {
+                if found.is_some_and(|(had, ..)| most < had) {
+                    break;
+                }
                 let from =
                     self.ways()
                         .field_within(&[(x, y, top), (x, y, below)], self.climb(), farthest);
@@ -1641,17 +1695,13 @@ impl Survey {
                         Some(u64::from(count).saturating_mul(u64::from(now.saturating_sub(then))))
                     })
                     .fold(0, u64::saturating_add);
-                let spared = saving
-                    .saturating_mul(crossings)
-                    .checked_div(total)
-                    .unwrap_or(0);
-                let fetched = fetch
-                    .and_then(|field| field.at((x, y, top)))
-                    .map_or(u64::MAX, u64::from);
-                let worth = spared.saturating_sub(fetched);
-                if worth > best.map_or(0, |(had, _)| had) {
-                    best = Some((worth, (x, y, top)));
-                }
+                let worth = worth_of(saving, (x, y));
+                found = found.max(Some((worth, std::cmp::Reverse(order), (x, y))));
+            }
+            if let Some((worth, _, (x, y))) = found
+                && worth > best.map_or(0, |(had, _)| had)
+            {
+                best = Some((worth, (x, y, top)));
             }
         }
         best
@@ -1867,6 +1917,7 @@ impl Survey {
     #[cfg(test)]
     pub fn forget(&mut self) {
         self.levels.get_mut().clear();
+        self.joins.get_mut().clear();
         *self.reach.get_mut() = Reached::default();
     }
 
@@ -3483,6 +3534,7 @@ impl CpuKernel for Planner {
                 ways: std::cell::OnceCell::new(),
                 fields: std::cell::OnceCell::new(),
                 levels: std::cell::RefCell::default(),
+                joins: std::cell::RefCell::default(),
                 reach: std::cell::RefCell::default(),
                 width,
                 height,
@@ -3939,6 +3991,7 @@ pub(super) mod tests {
             ways: std::cell::OnceCell::new(),
             fields: std::cell::OnceCell::new(),
             levels: std::cell::RefCell::default(),
+            joins: std::cell::RefCell::default(),
             reach: std::cell::RefCell::default(),
             weigh: false,
             economy: Economy::given(),
