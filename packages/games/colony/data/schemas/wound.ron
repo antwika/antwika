@@ -2,8 +2,9 @@
 // bruise, 2 a cut, 3 a deep cut, 4 a broken bone, the worse the more harm
 // it took; the ticks `left` before it is healed; and whether a healer has
 // `tended` it. A bruise and a cut heal of themselves; a deep cut and a
-// broken bone only once tended, the faster abed. A cut or a deep cut not
-// tended bleeds on the floor the body walks over.
+// broken bone only once tended, the faster abed. A deep cut not
+// tended, and a cut till it clots (D-484), bleeds on the floor the body
+// walks over.
 // A diagnostician `known`s it first, and the suturer or bone setter then
 // tends it; `dressed`, with a bandage or a splint from a hospital bed's
 // stock, it heals the faster (D-428).

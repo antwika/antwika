@@ -226,10 +226,10 @@
     // need (D-428).
     "convalesce_want": 600,
     // Blood on the floor weighs a dwarf's care a `blood_care`th of a
-    // thousand to scrub up (D-433), a chore below work (D-443); and only
-    // a pool, that lies longer than `scrub_left`, a drop's while: a drop
-    // dries of itself (D-443).
-    "blood_care": 200, "scrub_left": 1200,
+    // thousand to scrub up (D-433), twice what it did while dwarves
+    // crowded about each (D-443, D-484); and only a pool, that lies longer
+    // than `scrub_left`, a drop's while: a drop dries of itself (D-443).
+    "blood_care": 400, "scrub_left": 1200,
     // The architect wants to draft `draft_eager` more than other work, as
     // the miners' work waits on its plan (D-446).
     "draft_eager": 200,

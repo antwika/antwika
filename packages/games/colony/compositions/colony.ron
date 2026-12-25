@@ -31,7 +31,10 @@
         // Every tile of rock dug leaves a stone (`stone_odds` 1, D-193),
         // as the strata promise blocks to build with never run short.
         (name: "dig", config: {
-            "dig": 45, "dig_work": 1, "accident": 500, "cut": 12,
+            // A pick slips and cuts the hand one tick of digging in
+            // `accident`: a cut every thirty tiles or so (D-484), for
+            // eleven, when no miner at work ever stopped bleeding.
+            "dig": 45, "dig_work": 1, "accident": 1500, "cut": 12,
             "mushroom_odds": 12, "stone_odds": 1, "gem_odds": 40,
             // How many tiles across and down a patch of one stone is, and
             // of one ore or gem.
@@ -102,11 +105,13 @@
             // dwarf every `pain_every` ticks (D-427).
             "pain": -1, "pain_every": 4,
             // Below the surface, out of any torch's light, what the dark
-            // sinks a dwarf every `dark_every` ticks (D-427).
-            "dark": -1, "dark_every": 10,
+            // sinks a dwarf every `dark_every` ticks (D-427): seven times
+            // what it did, on the owner's word, as much as the blood it
+            // saw cost it (D-484).
+            "dark": -7, "dark_every": 10,
             // In arrears, its pay owed a payday and not come, what a dwarf
             // sinks every `unpaid_every` ticks for each payday it has
-            // waited (D-458): four times the dark's drain at the first,
+            // waited (D-458): over half the dark's drain at the first,
             // so that a dwarf left unpaid is miserable within a payday or
             // two, and shoves, strikes and breaks things as the miserable
             // do (D-423).
@@ -150,12 +155,13 @@
         // Wounds (D-427): harm a tick of `cut_at` or more cuts, of
         // `deep_at` cuts deep, of `broken_at` breaks a bone, less bruises;
         // each heals in its time, a deep cut and a broken bone once
-        // tended; a cut not tended bleeds every `bleed_every` ticks: a
+        // tended; a cut bleeds till it clots, `clots` ticks (D-484), a
+        // deep one till it is tended, every `bleed_every` ticks: a
         // drop lies `drop_lasts`, blood shed again on blood `blood_lasts`
         // more, a pool at most `pool_lasts` (D-433).
         (name: "injury", config: {"cut_at": 8, "deep_at": 15, "broken_at": 25,
             "bruise_heal": 1800, "cut_heal": 3600, "deep_heal": 9000, "broken_heal": 18000,
-            "bleed_every": 90, "drop_lasts": 1200, "blood_lasts": 9000, "pool_lasts": 27000}),
+            "clots": 900, "bleed_every": 90, "drop_lasts": 1200, "blood_lasts": 9000, "pool_lasts": 27000}),
         // A step onto wet floor, or with wet feet, may slip (D-217): the
         // odds, in millionths, a point of water on the floor and on the
         // feet, and the thousandths more a kilogram carried; boots grip as
@@ -312,8 +318,14 @@
             "throng_bay": 300, "litter_bay": 50,
             // What walking in a torch's light below lifts a dwarf's mood, on
             // the average over the horizon, for the plan to weigh a torch
-            // (D-427).
-            "light_mood": 100,
+            // (D-427, D-484): what a dwarf always in the dark settles below
+            // one in the light, seven tenths of a point a tick against a
+            // mood that fades by a thousandth.
+            "light_mood": 700,
+            // The ticks the dwarves spent in the dark about a place, as the
+            // maps remember them, that are due a torch there with whatever
+            // the architect draws next (D-483, D-484).
+            "torch_due": 500,
         }),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved

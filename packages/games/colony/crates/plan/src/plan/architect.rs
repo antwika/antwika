@@ -128,6 +128,9 @@ pub struct Economy {
     /// maps' counts, which a dwarf's time in the dark is told by (D-483).
     pub torch_light: u32,
     pub fade_every: u32,
+    /// The ticks spent in the dark at a place, as the maps remember them,
+    /// that are due a torch with the architect's next step (D-484).
+    pub torch_due: u32,
     /// How far apart the colony's wells are built, in tiles (D-466).
     pub well_apart: i32,
     /// How far apart beds set down loose stand, in tiles (D-467).
@@ -1655,14 +1658,13 @@ impl Survey {
     }
 
     /// The torches the architect draws in with whatever step it sets down
-    /// (D-483), without `beside`, the step's own marks: where as much as
-    /// one dwarf's whole time is spent in the dark, of the blocks there
-    /// are. No drawing of their own: a colony waits on each, and torches
+    /// (D-483), without `beside`, the step's own marks: where `torch_due`
+    /// ticks or more were spent in the dark, of the blocks there are. No drawing of their own: a colony waits on each, and torches
     /// took the turns its walls were to be smoothed in.
     pub fn torches_with(&self, beside: &[(u32, u32, Spot)]) -> Vec<(u32, u32, Spot)> {
-        let whole = u64::from(self.economy.fade_every).max(1);
+        let due = u64::from(self.economy.torch_due).max(1);
         self.dark_spots(self.blocks, |at, ticks| {
-            ticks >= whole && beside.iter().all(|&(_, _, mark)| mark != at)
+            ticks >= due && beside.iter().all(|&(_, _, mark)| mark != at)
         })
         .into_iter()
         .map(|(at, _)| (TORCH_MARK, 0, at))
@@ -3983,6 +3985,7 @@ mod tests {
         plan.economy.light_mood = 100;
         plan.economy.horizon = 100_000;
         plan.economy.fade_every = 1000;
+        plan.economy.torch_due = 1000;
         plan.economy.torch_apart = 3;
         plan.economy.torch_light = 1;
         plan.dwarves = 4;
@@ -4020,7 +4023,7 @@ mod tests {
         plan.spare = 0;
         assert_eq!(torches(&plan), None);
         // Drawn in with another step, of the blocks there are, only where
-        // more than one dwarf's whole time is dark; not on its marks.
+        // enough of their time is dark; not on its marks.
         let with = |plan: &Survey, beside: &[(u32, u32, Spot)]| plan.torches_with(beside);
         assert_eq!(with(&plan, &[]), vec![(TORCH_MARK, 0, first)]);
         assert_eq!(with(&plan, &[(DOOR_MARK, 0, first)]), Vec::new());

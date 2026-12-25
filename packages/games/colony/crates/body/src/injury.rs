@@ -24,6 +24,8 @@ impl CpuKernel for Injure {
                 tuned(kernel, "broken_heal")?,
             ],
         };
+        // A cut bleeds till it clots, `clots` ticks (D-484).
+        let clots: u32 = tuned(kernel, "clots")?;
         let bleed_every = tuned::<u64>(kernel, "bleed_every")?.max(1);
         // A drop lies `drop_lasts`; blood shed again where blood lies
         // pools, `blood_lasts` more, up to `pool_lasts` (D-433).
@@ -154,7 +156,9 @@ impl CpuKernel for Injure {
             let due = tick
                 .wrapping_add(u64::from(part))
                 .is_multiple_of(bleed_every);
-            let at = stands(body).filter(|_| due && bleeds(wound.kind, wound.tended));
+            let age = healing.time(wound.kind).saturating_sub(wound.left);
+            let bleeding = bleeds(wound.kind, wound.tended, (age, clots));
+            let at = stands(body).filter(|_| due && bleeding);
             let pooled = at
                 .and_then(|at| bloodied.get(&at).copied())
                 .and_then(|slot| value_mut(bloods, slot));
@@ -262,8 +266,10 @@ mod tests {
         assert_eq!(healing.time(BROKEN), 40);
         assert_eq!(healing.time(0), 0);
         assert!(!needs_tending(CUT) && needs_tending(DEEP_CUT) && needs_tending(BROKEN));
-        assert!(bleeds(CUT, false) && bleeds(DEEP_CUT, false));
-        assert!(!bleeds(DEEP_CUT, true) && !bleeds(BROKEN, false) && !bleeds(BRUISE, false));
+        assert!(bleeds(CUT, false, (0, 9)) && bleeds(DEEP_CUT, false, (99, 9)));
+        assert!(!bleeds(CUT, false, (9, 9)), "clotted (D-484)");
+        let dry = |kind, tended| !bleeds(kind, tended, (0, 9));
+        assert!(dry(DEEP_CUT, true) && dry(BROKEN, false) && dry(BRUISE, false));
         // D-428: who treats it, and what dresses it.
         assert_eq!(treated_by(BROKEN), roles::BONESETTER);
         assert_eq!(treated_by(DEEP_CUT), roles::SUTURER);
