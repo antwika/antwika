@@ -9,7 +9,7 @@ use xtask::{boundaries, coverage, floats, numbers, plugins, serve, wiki};
 const USAGE: &str = "usage: cargo xtask <task>
 
   plugins [--release] [--windows]   build the plugins into target/<profile>/plugins/
-  web [--release]                   build the web app into target/web/
+  web [--release] [--modules]       build the web app into target/web/; --modules: only compile it
   serve [--port N]                  serve target/web/ on http://localhost:N, 8080 if not given
   wiki                              make the colony's wiki into target/wiki/
   pages                             the web app (release), the wiki and the scene tests' recordings as one site in target/pages/
@@ -215,38 +215,111 @@ fn build_plugins(release: bool, windows: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// What names the sources a web build is made from: the page and its
+/// worker, built apart, each carry it, and work together only if it is the
+/// same (D-480), as it is not when a browser kept one of them from before.
+fn web_sources() -> Result<String, String> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    output("git", &["rev-parse", "HEAD"])?.hash(&mut hasher);
+    output("git", &["diff", "HEAD"])?.hash(&mut hasher);
+    output("git", &["status", "--porcelain"])?.hash(&mut hasher);
+    Ok(format!("{:016x}", hasher.finish()))
+}
+
+/// What the linker is told for a module whose memory several workers
+/// share: that it is, the most it may grow to, which it has to say, and
+/// what each worker sets its own part of it up by.
+const SHARED_MEMORY: &str = "-C target-feature=+atomics \
+    -C link-arg=--shared-memory -C link-arg=--import-memory \
+    -C link-arg=--max-memory=536870912 \
+    -C link-arg=--export=__wasm_init_tls -C link-arg=--export=__tls_size \
+    -C link-arg=--export=__tls_align -C link-arg=--export=__tls_base \
+    -C link-arg=--export=__heap_base";
+
+/// Builds the page and the engine's worker, the worker twice: for one
+/// thread, and for several that share memory (D-480).
 fn build_web(release: bool) -> Result<(), String> {
-    let mut args = vec![
-        "build",
-        "-p",
-        "antwika-web",
-        "--target",
-        "wasm32-unknown-unknown",
-    ];
-    if release {
-        args.push("--release");
+    let sources = web_sources()?;
+    web_module("antwika-web", release, false, &sources, "target/web")?;
+    let worker = "antwika-web-worker";
+    web_module(worker, release, false, &sources, "target/web/engine")?;
+    web_module(worker, release, true, &sources, "target/web/threaded")?;
+    for name in ["index.html", "engine.js", "sw.js"] {
+        std::fs::copy(
+            root().join("apps/web/static").join(name),
+            root().join("target/web").join(name),
+        )
+        .map_err(|e| format!("{name}: {e}"))?;
     }
-    run("cargo", &args)?;
-    let profile = if release { "release" } else { "debug" };
-    let wasm = format!("target/wasm32-unknown-unknown/{profile}/antwika_web.wasm");
-    run(
-        "wasm-bindgen",
-        &[
-            "--target",
-            "web",
-            "--no-typescript",
-            "--out-dir",
-            "target/web",
-            &wasm,
-        ],
-    )?;
-    std::fs::copy(
-        root().join("apps/web/static/index.html"),
-        root().join("target/web/index.html"),
-    )
-    .map_err(|e| e.to_string())?;
     eprintln!("web app in {}", root().join("target/web").display());
     Ok(())
+}
+
+/// Builds `package` for the web, `threaded` with a memory that workers may
+/// share: where its module is. For that the standard library is built too, since
+/// the one that comes with the toolchain is not made for it; a stable
+/// toolchain does so only when told that it may (`RUSTC_BOOTSTRAP`).
+fn web_build(
+    package: &str,
+    release: bool,
+    threaded: bool,
+    sources: &str,
+) -> Result<String, String> {
+    // Apart, so that neither build undoes the other's.
+    let target = if threaded {
+        "target/threaded"
+    } else {
+        "target"
+    };
+    let mut command = Command::new("cargo");
+    command.current_dir(root()).env("ANTWIKA_BUILD", sources);
+    command.args(["build", "-p", package, "--target", "wasm32-unknown-unknown"]);
+    command.args(["--target-dir", target]);
+    if release {
+        command.arg("--release");
+    }
+    if threaded {
+        command.arg("-Zbuild-std=std,panic_abort");
+        command.env("RUSTC_BOOTSTRAP", "1");
+        command.env("RUSTFLAGS", SHARED_MEMORY);
+    }
+    let status = command.status().map_err(|e| format!("cargo: {e}"))?;
+    if !status.success() {
+        return Err(format!("{package} did not build for the web"));
+    }
+    let profile = if release { "release" } else { "debug" };
+    let name = package.replace('-', "_");
+    Ok(format!(
+        "{target}/wasm32-unknown-unknown/{profile}/{name}.wasm"
+    ))
+}
+
+/// Builds what the web app is made of, without the scripts to load it by:
+/// that it does build.
+fn web_modules(release: bool) -> Result<(), String> {
+    web_build("antwika-web", release, false, "")?;
+    web_build("antwika-web-worker", release, false, "")?;
+    web_build("antwika-web-worker", release, true, "").map(|_| ())
+}
+
+/// Builds `package` for the web, as [`web_build`] does, and the script the
+/// page loads it by, into `out`.
+fn web_module(
+    package: &str,
+    release: bool,
+    threaded: bool,
+    sources: &str,
+    out: &str,
+) -> Result<(), String> {
+    let wasm = web_build(package, release, threaded, sources)?;
+    let mut args = vec!["--target", "web", "--no-typescript", "--out-dir", out];
+    if release {
+        // A third of the module, of use only to who profiles it.
+        args.push("--remove-name-section");
+    }
+    args.push(&wasm);
+    run("wasm-bindgen", &args)
 }
 
 fn serve_web(port: u16) -> Result<(), String> {
@@ -291,8 +364,12 @@ fn respond(stream: std::net::TcpStream) {
         let file = serve::requested(&line).map(|path| root().join("target/web").join(path));
         let response = match file.and_then(|path| Some((std::fs::read(&path).ok()?, path))) {
             Some((body, path)) => {
+                // With these the page's workers may share memory (D-480).
                 let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n",
+                    "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
+                     Cross-Origin-Opener-Policy: same-origin\r\n\
+                     Cross-Origin-Embedder-Policy: require-corp\r\n\
+                     Connection: {connection}\r\n\r\n",
                     serve::content_type(&path.to_string_lossy()),
                     body.len()
                 );
@@ -486,20 +563,7 @@ fn check(quick: bool) -> Result<(), String> {
                 run("cargo", &["test", "--workspace", "--", "--ignored"])
             })
         })
-        .and_then(|()| {
-            step("web", || {
-                run(
-                    "cargo",
-                    &[
-                        "build",
-                        "-p",
-                        "antwika-web",
-                        "--target",
-                        "wasm32-unknown-unknown",
-                    ],
-                )
-            })
-        });
+        .and_then(|()| step("web", || web_modules(false)));
     let coverage = coverage
         .join()
         .unwrap_or_else(|_| Err("coverage stopped".to_string()));
@@ -511,6 +575,7 @@ fn main() -> ExitCode {
     let flag = |name: &str| args.iter().any(|a| a == name);
     let result = match args.first().map(String::as_str) {
         Some("plugins") => build_plugins(flag("--release"), flag("--windows")),
+        Some("web") if flag("--modules") => web_modules(flag("--release")),
         Some("web") => build_web(flag("--release")),
         Some("serve") => serve::port(&args).and_then(serve_web),
         Some("wiki") => build_wiki(),

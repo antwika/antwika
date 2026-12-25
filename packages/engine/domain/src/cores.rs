@@ -7,6 +7,39 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+/// What a host lends that the standard library has not on its platform
+/// (D-480): a page's worker has no threads to start, but a few that were
+/// started for it, and no clock, but the browser's.
+pub trait Machine: Sync {
+    /// How many threads there are to work, the calling one with them.
+    fn cores(&self) -> usize;
+
+    /// The time since some moment of the calling thread's own: only the
+    /// time between two of them means anything.
+    fn now(&self) -> Duration;
+
+    /// Runs `own` on the calling thread, and `help` on at most `most` of
+    /// the others as they are idle. `help` returns once there is nothing
+    /// left for it to do. Returns when `own` has and no thread is in
+    /// `help` any more.
+    fn beside(&self, most: usize, help: &(dyn Fn() + Sync), own: &mut dyn FnMut());
+}
+
+static MACHINE: OnceLock<&'static dyn Machine> = OnceLock::new();
+
+/// Works on `machine` from now on, in place of threads of the standard
+/// library's; the first one given stays.
+pub fn work_on(machine: &'static dyn Machine) {
+    let _ = MACHINE.set(machine);
+}
+
+/// The machine lent, if one is.
+#[must_use]
+pub fn machine() -> Option<&'static dyn Machine> {
+    MACHINE.get().copied()
+}
 
 /// The cores no thread is working on, and those a thread that lent its
 /// own took back while none was spare: owed to it by the next given
@@ -68,17 +101,13 @@ fn pool() -> &'static Pool {
 }
 
 /// How many cores the machine has: one on the web, where nothing runs
-/// side by side.
+/// side by side, but on a [`Machine`] with more.
 #[must_use]
 pub fn cores() -> usize {
-    #[cfg(target_arch = "wasm32")]
-    {
-        1
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
-    }
+    machine().map_or_else(
+        || std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
+        Machine::cores,
+    )
 }
 
 /// A spare core, given back when dropped.
@@ -207,6 +236,13 @@ pub fn side_by_side<J: Sync, R: Send>(
             .unwrap_or_else(std::sync::PoisonError::into_inner) = results;
         helping();
     };
+    if let Some(machine) = machine() {
+        // Its threads are there already, and take up what is offered as
+        // they come idle: none is counted or recruited here (D-480).
+        let share = || take_chunks(&|| {});
+        machine.beside(chunks.saturating_sub(1), &share, &mut || share());
+        return in_order(done);
+    }
     std::thread::scope(|scope| {
         let helpers = AtomicUsize::new(0);
         // A helper for each spare core, while there are chunks no one
@@ -231,6 +267,11 @@ pub fn side_by_side<J: Sync, R: Send>(
         recruit();
         take_chunks(&recruit);
     });
+    in_order(done)
+}
+
+/// The results of each chunk, one after another.
+fn in_order<R>(done: Vec<Mutex<Vec<R>>>) -> Vec<R> {
     done.into_iter()
         .flat_map(|slot| {
             slot.into_inner()

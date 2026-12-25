@@ -18,7 +18,7 @@ table drops that prefix.
 | `abi` | `packages/plugin/abi` | `repr(C)` descriptor, kernel context and API, command words, host-side adapter |
 | `host-native` | `packages/plugin/host-native` | Loads `.so`/`.dll` plugins, copying each first so it can be loaded again |
 | `host-static` | `packages/plugin/host-static` | Registers plugins linked into the app |
-| `runtime` | `packages/plugin/runtime` | The app's side of the engine and composition tables |
+| `runtime` | `packages/plugin/runtime` | The app's side of the engine and composition tables, and of an engine that runs elsewhere (D-480) |
 | `schema` | `packages/schema/model` | Reads component schema files |
 | `codegen` | `packages/schema/codegen` | Generates Rust component types, from `build.rs` |
 | `composition` | `packages/composition` | Builds tick 0 and the manifest from a composition; also a plugin (D-57) |
@@ -37,7 +37,9 @@ table drops that prefix.
 | `colony-*` | `packages/games/colony/crates/<group>` | The colony's systems by group, each crate only their kernels: `tasks` (think, tasks), `plan`, `craft`, `society` (society, roles, practice), `mood` (feel, talk, faces, heed, unwind, discover), `body` (arrive, injury, slip, wear, burn) and `land` (dig, grove, sprout, maps, market) (D-431) |
 | `xtask` | `xtask` | Build and check tasks |
 
-The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`. The
+The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`, and so
+is `web-worker` (`apps/worker`), the engine that `web` runs in a worker of
+its page (D-480). The
 desktop and web apps reach the engine and the composition only through
 `runtime`; the headless cli and inspector link them directly (D-57).
 

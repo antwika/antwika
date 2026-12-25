@@ -350,6 +350,7 @@ dependencies = [
  "common-systems",
  "console_error_panic_hook",
  "game-colony",
+ "js-sys",
  "ron",
  "serde",
  "wasm-bindgen",
@@ -357,6 +358,23 @@ dependencies = [
  "web-sys",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "antwika-web-worker"
+version = "0.1.0"
+dependencies = [
+ "antwika-abi",
+ "antwika-composition",
+ "antwika-domain",
+ "antwika-engine",
+ "antwika-host-static",
+ "antwika-runtime",
+ "antwika-storage-fs",
+ "common-systems",
+ "console_error_panic_hook",
+ "game-colony",
+ "wasm-bindgen",
 ]
 
 [[package]]

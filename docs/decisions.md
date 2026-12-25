@@ -11422,6 +11422,45 @@ simulated.
     more than the systems' times of the viewer, which shares its work
     among the machine's cores. Most left: `think` 10 ms, `tasks` 7, the
     plan 7, `perceive` 2.5.
+- **D-480: the page's engine runs in a worker, on several threads.** The
+  owner asked whether the web app can use more than one thread, and for
+  both ways at once: the simulation off the thread the page draws on, and
+  each tick shared among threads.
+  - The page starts as before, the engine beside the drawing. Meanwhile a
+    worker of the page (`engine.js`, `apps/worker`) loads the engine; once
+    that says it is there it is sent the state, and the page asks it for
+    ticks and follows by the same deltas as before
+    (`antwika_runtime::distant`). At most two messages asking for ticks
+    wait at it, some 40 ms of work each, so that a pause is soon heeded.
+  - If it fails, says nothing for ten seconds or was built from other
+    sources (a browser may keep an old file), the page goes on with the
+    engine it has, from the state it shows. A scene test played back stays
+    on the page: it is small, and looked at after every tick.
+  - Threads need memory shared between workers, which a browser allows
+    only on a page sent with two headers. GitHub Pages cannot send them:
+    a service worker (`sw.js`) puts them on, and the page loads itself
+    again once, on the first visit. Where that does not work the worker
+    has one thread.
+  - A worker cannot start a thread and wait for it. `engine.js` starts up
+    to five helpers, leaving a core to the page; they wait for work, and
+    `cores::side_by_side` offers it to them through `cores::Machine`
+    (`crew.rs`).
+  - The allocator Rust has for the web has one lock: with it, eight
+    threads were slower than one. `hoard.rs` keeps each thread's freed
+    pieces with the thread.
+  - The module with threads needs the standard library built with them,
+    which a stable toolchain does only with `RUSTC_BOOTSTRAP=1`
+    (`xtask`). The compiler warns that a later version will refuse the
+    `atomics` flag as it is given now: to look at when the pinned version
+    is raised.
+  - The colony of seventy, an hour on, in a headless browser on a machine
+    of 24 cores: 29 ms a tick on one thread, 15 on two, 11 on three, 9.5
+    on four, 8.3 on six, no less on eight. At the fastest speed the page
+    ran 83 ticks a second for 30, drawn 36 times a second for 16. Not
+    measured on a phone.
+  - Nothing plays otherwise: the last tick's changes were the same with
+    each number of threads, and a test plays the colony on a crew and on
+    one thread, to the same bytes.
 
 ## Open questions
 

@@ -1,8 +1,10 @@
 //! The browser glue: a canvas, the event loop, and a GPU requested
 //! asynchronously, as browsers require.
 
+use antwika_runtime::distant::Distant;
 use antwika_shell::{Assets, Controls, Input, KeyName, Pointer, View, load_assets};
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -269,6 +271,74 @@ fn log(message: &str) {
     web_sys::console::error_1(&message.into());
 }
 
+/// What came from the worker the engine runs in, or why nothing does any
+/// more.
+type Heard = Rc<RefCell<VecDeque<Result<Vec<u8>, String>>>>;
+
+/// The engine in a worker of the page (D-480): `engine.js`, beside it.
+struct Background {
+    worker: web_sys::Worker,
+    heard: Heard,
+    _told: Closure<dyn FnMut(web_sys::MessageEvent)>,
+    _failed: Closure<dyn FnMut(web_sys::Event)>,
+}
+
+impl Background {
+    /// Starts the worker; it tells when the engine is there.
+    fn start() -> Result<Self, String> {
+        let options = web_sys::WorkerOptions::new();
+        options.set_type(web_sys::WorkerType::Module);
+        let worker = web_sys::Worker::new_with_options("./engine.js", &options)
+            .map_err(|error| format!("engine.js: {error:?}"))?;
+        let heard = Heard::default();
+        let to = Rc::clone(&heard);
+        let told = Closure::new(move |event: web_sys::MessageEvent| {
+            let bytes = js_sys::Uint8Array::new(&event.data()).to_vec();
+            to.borrow_mut().push_back(Ok(bytes));
+        });
+        let to = Rc::clone(&heard);
+        let failed = Closure::new(move |event: web_sys::Event| {
+            // One that did not even load says nothing of why.
+            let message = js_sys::Reflect::get(&event, &"message".into());
+            let message = message.ok().and_then(|message| message.as_string());
+            let reason = message.unwrap_or_else(|| "did not load".into());
+            to.borrow_mut()
+                .push_back(Err(format!("engine.js: {reason}")));
+        });
+        worker.set_onmessage(Some(told.as_ref().unchecked_ref()));
+        worker.set_onerror(Some(failed.as_ref().unchecked_ref()));
+        worker
+            .post_message(&"start".into())
+            .map_err(|error| format!("engine.js: {error:?}"))?;
+        Ok(Self {
+            worker,
+            heard,
+            _told: told,
+            _failed: failed,
+        })
+    }
+}
+
+impl Distant for Background {
+    fn send(&mut self, ask: Vec<u8>) {
+        let bytes = js_sys::Uint8Array::from(ask.as_slice());
+        if let Err(error) = self.worker.post_message(&bytes) {
+            let reason = format!("engine.js: {error:?}");
+            self.heard.borrow_mut().push_back(Err(reason));
+        }
+    }
+
+    fn told(&mut self) -> Result<Option<Vec<u8>>, String> {
+        self.heard.borrow_mut().pop_front().transpose()
+    }
+}
+
+impl Drop for Background {
+    fn drop(&mut self) {
+        self.worker.terminate();
+    }
+}
+
 /// Starts the app when the page loads it.
 #[wasm_bindgen(start)]
 pub fn start() {
@@ -297,7 +367,16 @@ fn run() -> Result<(), String> {
     let search = web_sys::window()
         .and_then(|window| window.location().search().ok())
         .unwrap_or_default();
-    let session = crate::seeded(crate::seed_in(&format!("{search}{hash}")))?;
+    let mut session = crate::seeded(crate::seed_in(&format!("{search}{hash}")))?;
+    // The engine moves to a worker once that is there (D-480); a scene
+    // test played back is small, and watched after every tick.
+    match Background::start() {
+        Ok(there) => session.run_at(
+            Box::new(there),
+            option_env!("ANTWIKA_BUILD").unwrap_or_default(),
+        ),
+        Err(error) => log(&error),
+    }
     let assets = load_assets(session.manifest().appearance.as_deref(), &crate::data())?;
     launch(session, assets, None)
 }

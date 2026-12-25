@@ -3,15 +3,17 @@
 //! engine only through its C table (D-42), and holds no state of its own
 //! besides a decoded copy of the world for drawing.
 
-use antwika_abi::runtime::{Manifest, RawPlugin, RawPluginHost};
+use antwika_abi::runtime::{Delta, Manifest, RawPlugin, RawPluginHost};
 use antwika_domain::entity::Entity;
 use antwika_domain::input::InputEvent;
-use antwika_domain::snapshot::{SnapshotHash, decode, to_texture};
+use antwika_domain::snapshot::{SnapshotHash, decode, encode, to_texture};
 use antwika_domain::world::World;
 use antwika_ports::compute::Compute;
 use antwika_ports::data_source::DataSource;
 use antwika_ports::storage::Storage;
+use antwika_runtime::distant::{Ask, Distant, Told};
 use antwika_runtime::{EngineInstance, Runtime};
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -102,6 +104,9 @@ pub struct Session {
     /// last (D-466): what is drawn moves at that pace when ticks come
     /// later than their interval.
     between: Duration,
+    /// The engine that runs somewhere else in place of `engine`, if one
+    /// is to (D-480); `engine` is then kept for when it is gone.
+    away: Option<Away>,
 }
 
 /// The engine's pace and load over a second of real time (D-427): ticks
@@ -184,6 +189,7 @@ impl Session {
             under_way: false,
             shown: Duration::ZERO,
             between: Duration::ZERO,
+            away: None,
         })
     }
 
@@ -219,12 +225,11 @@ impl Session {
     /// run, and records it for replays.
     pub fn input(&mut self, kind: u32, pressed: bool) {
         let event = InputEvent {
-            tick: self.world.tick(),
+            tick: self.next_tick(),
             kind,
             words: vec![u32::from(pressed)],
         };
-        self.engine.push_input(&event);
-        self.log.push(event);
+        self.push(event);
     }
 
     /// Pauses once the world reaches `tick`, if it is given: playing on
@@ -324,6 +329,190 @@ impl Session {
         self.refresh()
     }
 
+    /// Lets the engine run somewhere else, `there`, from when it says it
+    /// is ready (D-480): until then, and again should it be gone, the one
+    /// here goes on from the same state. `build` names the sources this
+    /// side was built from; one built from others is not used, since the
+    /// two may not have the same rules. Nor is one in a world watched
+    /// ([`Self::watch`]), which is looked at after every tick.
+    pub fn run_at(&mut self, there: Box<dyn Distant>, build: &str) {
+        self.away = Some(Away {
+            there,
+            build: build.to_string(),
+            ready: false,
+            run: 0,
+            asked: VecDeque::new(),
+            cost: Duration::ZERO,
+            timings: BTreeMap::new(),
+            silent: Duration::ZERO,
+        });
+    }
+
+    /// Whether the engine runs somewhere else now.
+    #[must_use]
+    pub fn runs_away(&self) -> bool {
+        self.away.as_ref().is_some_and(|away| away.ready)
+    }
+
+    /// The engine somewhere else, if it runs there.
+    fn working_away(&mut self) -> Option<&mut Away> {
+        self.away.as_mut().filter(|away| away.ready)
+    }
+
+    /// The state shown, as snapshot bytes: the engine's, or, if that is
+    /// somewhere else, the copy that follows it, with the input for ticks
+    /// it has not told of yet.
+    fn snapshot(&self) -> Vec<u8> {
+        if !self.runs_away() {
+            return self.engine.snapshot();
+        }
+        let mut world = self.world.clone();
+        let now = world.tick();
+        let ahead = self.log.iter().filter(|event| event.tick >= now);
+        world.push_inputs(ahead.cloned());
+        encode(&world)
+    }
+
+    /// The time each system took since the last call, wherever they ran.
+    fn timings(&mut self) -> Vec<(String, Duration, u64)> {
+        match self.working_away() {
+            Some(away) => std::mem::take(&mut away.timings)
+                .into_iter()
+                .map(|(name, (took, runs))| (name, took, runs))
+                .collect(),
+            None => self.engine.timings(),
+        }
+    }
+
+    /// The tick after those done and asked for.
+    fn next_tick(&self) -> u64 {
+        let asked = self.away.iter().flat_map(|away| &away.asked);
+        let asked = asked.map(|&ticks| u64::from(ticks)).sum::<u64>();
+        self.world.tick().saturating_add(asked)
+    }
+
+    /// Queues an input event with the engine, wherever it runs, and
+    /// records it.
+    fn push(&mut self, event: InputEvent) {
+        match self.working_away() {
+            Some(away) => away.there.send(Ask::Input(event.clone()).encode()),
+            None => self.engine.push_input(&event),
+        }
+        self.log.push(event);
+    }
+
+    /// Has the engine somewhere else, if it runs there, go on from
+    /// `snapshot`; what it still tells of before is not listened to.
+    fn send_off(&mut self, snapshot: &[u8]) {
+        let plugins = self.manifest.plugins.clone();
+        if let Some(away) = self.working_away() {
+            away.run = away.run.wrapping_add(1);
+            away.asked.clear();
+            away.there.send(
+                Ask::Load {
+                    run: away.run,
+                    plugins,
+                    snapshot: snapshot.to_vec(),
+                }
+                .encode(),
+            );
+        }
+    }
+
+    /// Listens to the engine somewhere else, if there is one, and brings
+    /// the world up to date with what it told: how many ticks came. Gone,
+    /// or failing, it is left, and the engine here goes on (D-480); and
+    /// so it is once it was silent for too long, `elapsed` since it was
+    /// last listened to.
+    fn hear(&mut self, elapsed: Duration) -> Result<u32, String> {
+        let mut came: u32 = 0;
+        if let Some(away) = &mut self.away {
+            away.silent = match away.asked.is_empty() {
+                true => Duration::ZERO,
+                false => away.silent.saturating_add(elapsed.min(SILENT_A_FRAME)),
+            };
+        }
+        while let Some(away) = &mut self.away {
+            let told = match away.there.told() {
+                Ok(None) if away.silent < SILENT => break,
+                Ok(None) => Err("nothing comes from it".into()),
+                Ok(Some(told)) => Told::decode(&told),
+                Err(gone) => Err(gone),
+            };
+            match told.and_then(|told| self.heard(told)) {
+                Ok(ticks) => came = came.saturating_add(ticks),
+                Err(reason) => {
+                    self.come_back()?;
+                    return Err(format!("the engine elsewhere is left: {reason}"));
+                }
+            }
+        }
+        Ok(came)
+    }
+
+    /// Takes in what the engine somewhere else `told`: how many ticks.
+    fn heard(&mut self, told: Told) -> Result<u32, String> {
+        let away = self.away.as_mut().ok_or("it was left")?;
+        match told {
+            Told::Ready { build } => {
+                if build != away.build {
+                    return Err("it was built from other sources".into());
+                }
+                if !self.watcher.is_empty() {
+                    self.away = None;
+                    return Ok(0);
+                }
+                // The state as it is here, a tick under way let go: it is
+                // begun again there.
+                let snapshot = self.engine.snapshot();
+                away.ready = true;
+                self.under_way = false;
+                self.pieces = true;
+                self.send_off(&snapshot);
+                Ok(0)
+            }
+            // Of what it did before a load.
+            Told::Ticked { run, .. } | Told::Failed { run, .. } if run != away.run => Ok(0),
+            Told::Failed { reason, .. } => Err(reason),
+            Told::Ticked {
+                ticks,
+                took,
+                timings,
+                delta,
+                ..
+            } => {
+                away.asked.pop_front();
+                away.cost = took / ticks.max(1);
+                away.silent = Duration::ZERO;
+                for (name, took, runs) in timings {
+                    let sum = away.timings.entry(name).or_default();
+                    sum.0 = sum.0.saturating_add(took);
+                    sum.1 = sum.1.saturating_add(runs);
+                }
+                Delta::follow(&delta, &mut self.world)?;
+                // Drawn moving over the time it took to come, as one
+                // worked out in pieces is; of several at once only the
+                // last shows.
+                self.between = match ticks {
+                    1 => self.shown.min(self.interval().saturating_mul(4)),
+                    _ => Duration::ZERO,
+                };
+                self.shown = Duration::ZERO;
+                Ok(ticks)
+            }
+        }
+    }
+
+    /// Goes on with the engine here, from the state as it is shown.
+    fn come_back(&mut self) -> Result<(), String> {
+        if self.runs_away() {
+            self.engine.load(&self.snapshot())?;
+            self.refresh()?;
+        }
+        self.away = None;
+        Ok(())
+    }
+
     /// The engine's pace and load, a sample a second, the newest last
     /// (D-427).
     #[must_use]
@@ -338,7 +527,7 @@ impl Session {
         let (frames, from, time) = &mut self.counted;
         let Some(from) = *from else {
             self.counted = (0, Some(now), Duration::ZERO);
-            self.engine.timings();
+            self.timings();
             return;
         };
         *frames = frames.saturating_add(1);
@@ -353,7 +542,6 @@ impl Session {
         // The tick's steps, in brackets, hold the systems' runs: the tick
         // is their time, and the systems are named apart.
         let (steps, mut spent): (Vec<_>, Vec<_>) = self
-            .engine
             .timings()
             .into_iter()
             .partition(|(name, ..)| name.starts_with('('));
@@ -479,8 +667,12 @@ impl Session {
             }
         }
         self.said.retain(|said| !said.left.is_zero());
+        if !self.paused && self.hold.is_zero() {
+            self.shown = self.shown.saturating_add(elapsed);
+        }
+        let came = self.hear(elapsed)?;
         if self.paused {
-            return Ok(0);
+            return Ok(came);
         }
         // A watch's hold, the world still while it lasts (D-403).
         if !self.hold.is_zero() {
@@ -490,7 +682,6 @@ impl Session {
         }
         let interval = self.interval();
         self.backlog += elapsed;
-        self.shown = self.shown.saturating_add(elapsed);
         let mut due = 0;
         while self.backlog >= interval && due < MAX_TICKS_PER_FRAME {
             self.backlog -= interval;
@@ -500,8 +691,18 @@ impl Session {
             self.backlog = Duration::ZERO;
         }
         if let Some(halt) = self.halt {
-            let left = halt.saturating_sub(self.world.tick());
+            let left = halt.saturating_sub(self.next_tick());
             due = due.min(u32::try_from(left).unwrap_or(u32::MAX));
+        }
+        if let Some(away) = self.working_away() {
+            // What it has no room for waits, two ticks at the most, as
+            // below.
+            let waits = away.ask_for(due);
+            let waits = interval.saturating_mul(waits);
+            let most = interval.saturating_mul(2);
+            self.backlog = self.backlog.saturating_add(waits).min(most);
+            self.halted();
+            return Ok(came);
         }
         // In pieces: the one under way, whatever else is due by now, or
         // the one due; several due and none under way are run whole, and
@@ -552,10 +753,15 @@ impl Session {
                 self.backlog = Duration::ZERO;
             }
         }
+        self.halted();
+        Ok(due)
+    }
+
+    /// Pauses at the tick it was to, if it is there.
+    fn halted(&mut self) {
         if self.halt.is_some_and(|halt| self.world.tick() >= halt) {
             (self.paused, self.halt, self.backlog) = (true, None, Duration::ZERO);
         }
-        Ok(due)
     }
 
     /// Does what watches that `fired` do (D-403).
@@ -603,6 +809,10 @@ impl Session {
                 if !self.paused {
                     return Err("pause first, then step".into());
                 }
+                if let Some(away) = self.working_away() {
+                    away.ask(1);
+                    return Ok("stepping".into());
+                }
                 self.run(1)?;
                 Ok(format!("stepped to tick {}", self.world.tick()))
             }
@@ -614,7 +824,7 @@ impl Session {
                 Ok(self.status())
             }
             Action::Save => {
-                let snapshot = self.engine.snapshot();
+                let snapshot = self.snapshot();
                 self.storage
                     .write(SNAPSHOT, &snapshot)
                     .map_err(|error| error.0)?;
@@ -623,8 +833,7 @@ impl Session {
                 Ok(format!("saved tick {} to {SNAPSHOT}", self.world.tick()))
             }
             Action::SaveTexture => {
-                let texture =
-                    to_texture(&self.engine.snapshot()).map_err(|error| format!("{error:?}"))?;
+                let texture = to_texture(&self.snapshot()).map_err(|error| format!("{error:?}"))?;
                 let png = antwika_storage_fs::encode_png(&texture)?;
                 self.storage.write(TEXTURE, &png).map_err(|error| error.0)?;
                 Ok(format!("saved tick {} to {TEXTURE}", self.world.tick()))
@@ -634,6 +843,7 @@ impl Session {
                 self.engine
                     .load(&snapshot)
                     .map_err(|error| format!("{SNAPSHOT}: {error}"))?;
+                self.send_off(&snapshot);
                 self.saved = Some(snapshot);
                 self.log.clear();
                 self.under_way = false;
@@ -653,8 +863,11 @@ impl Session {
                 )?;
                 self.log.iter().for_each(|event| replayed.push_input(event));
                 replayed.tick(ticks)?;
-                let same = hash(&replayed.snapshot()) == hash(&self.engine.snapshot());
+                let same = hash(&replayed.snapshot()) == hash(&self.snapshot());
                 Ok(format!("replayed {ticks} ticks: {}", agreement(same)))
+            }
+            Action::Reload | Action::ReloadEngine if self.working_away().is_some() => {
+                Err("the engine runs elsewhere: nothing to load again".into())
             }
             Action::Reload => {
                 self.engine
@@ -707,6 +920,61 @@ fn start(
         engine.set_compute(Arc::clone(compute));
     }
     Ok(engine)
+}
+
+/// An engine somewhere else (D-480).
+struct Away {
+    there: Box<dyn Distant>,
+    build: String,
+    /// Whether it runs in place of the one here.
+    ready: bool,
+    /// Which state it was last sent off from.
+    run: u32,
+    /// The ticks asked of it and not yet told of, message by message.
+    asked: VecDeque<u32>,
+    /// What a tick took it last.
+    cost: Duration,
+    /// What its systems took since last asked, and in how many runs.
+    timings: BTreeMap<String, (Duration, u64)>,
+    /// How long it has had something to tell and told nothing.
+    silent: Duration,
+}
+
+/// How many messages asking for ticks may wait at an engine somewhere
+/// else: one it works on, and one that it need not wait for.
+const ASKED: usize = 2;
+
+/// How long it may work on the ticks of one message, about: as long as a
+/// few frames, so that at a fast speed the picture still moves and a pause
+/// is soon heeded.
+const AT_ONCE: Duration = Duration::from_millis(40);
+
+/// How long it may tell nothing of ticks asked for before it is taken for
+/// gone, and the most a frame counts toward that, since a page not looked
+/// at has no frames for as long as that lasts.
+const SILENT: Duration = Duration::from_secs(10);
+const SILENT_A_FRAME: Duration = Duration::from_millis(250);
+
+impl Away {
+    /// Asks for `ticks` more.
+    fn ask(&mut self, ticks: u32) {
+        self.there.send(Ask::Ticks(ticks).encode());
+        self.asked.push_back(ticks);
+    }
+
+    /// Asks for the `due` ticks, or as many as it has room for: how many
+    /// it has not.
+    fn ask_for(&mut self, due: u32) -> u32 {
+        if due == 0 || self.asked.len() >= ASKED {
+            return due;
+        }
+        // One at a time until it is known what one takes.
+        let most = AT_ONCE.as_nanos().checked_div(self.cost.as_nanos());
+        let most = most.map_or(1, |most| u32::try_from(most).unwrap_or(u32::MAX).max(1));
+        let ticks = due.min(most);
+        self.ask(ticks);
+        due.saturating_sub(ticks)
+    }
 }
 
 /// What a watch has said over an entity (D-403), for how much longer, and
