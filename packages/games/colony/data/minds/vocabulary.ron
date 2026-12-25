@@ -316,6 +316,8 @@
         // What bringing the thing to a supply spares the miners at work
         // there (D-235): how many they are, by how short the supply is of
         // it, in thousandths, by the climb each would make for it otherwise.
+        // Of a load a torch burns, how empty the emptiest torch is, in
+        // thousandths (D-483); of any other, none.
         "want",
         // Whether the water there is clean (D-322): 1 a well's or a cask's,
         // 0 a pool as nature has it.
@@ -461,6 +463,9 @@
         // How much less it wants a bed under the open sky than one below
         // (D-463).
         "sky_shy",
+        // How much more fuel to a torch gone dark weighs than another load,
+        // half that to one half burnt down (D-483).
+        "light_want",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the

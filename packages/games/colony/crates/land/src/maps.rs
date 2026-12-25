@@ -25,6 +25,8 @@ impl CpuKernel for Maps {
             return Err(1);
         };
         let mut commands: Vec<PluginCommand> = Vec::new();
+        let torchlight =
+            colony_core::feel::torchlight((reading.torch, reading.light, reading.tile));
         // What each living dwarf adds where it stands: its step onto it,
         // and a need striking there, as it turns to its relief.
         let mut treads: BTreeMap<Spot, Footfall> = BTreeMap::new();
@@ -41,6 +43,8 @@ impl CpuKernel for Maps {
             let mut tread = Footfall {
                 steps: u32::from(walker.moved),
                 worked: u32::from(task == CRAFT && mind.working),
+                // And a tick in the dark, whatever it is at (D-483).
+                dark: u32::from(colony_core::feel::dark_at(&torchlight, at)),
                 ..Footfall::default()
             };
             match value_mut(doing, slot) {

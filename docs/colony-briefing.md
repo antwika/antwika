@@ -80,9 +80,15 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **A dwarf keeps to its task** (D-482) till it is done, cannot be done
   or something is urgent (`commit`, `pressing`; `urgent`, `alone` and
   `post` in `data/minds/tasks.ron`). Runs before it dropped three tasks of
-  four; set `commit` to 0 to compare. Next: miners' mood sinks in the dark
-  where they dig, mean mood a hundred below what it was. `dropped N` in
-  the viewer counts tasks dropped, and says where the time goes.
+  four; set `commit` to 0 to compare. The mean mood is some hundred below
+  what it was: they loiter less by what is beautiful and talk less.
+  `dropped N` in the viewer counts tasks dropped, and says where the time
+  goes.
+- **Torches stand where dwarves spend time in the dark** (D-483), drawn
+  in with whatever the architect sets down, and are kept fed. `dark N`
+  tells how much of the time is dark, and at what. Next: blood seen costs
+  a mood seven times what the dark does, and lies all over the first
+  level; a piece of the plan's sweep takes up to 100 ms in a grown colony.
 - **On a phone** (D-471) the page has one row of buttons and a menu of
   every board, map and graph (`apps/web/src/touch.rs`,
   `static/index.html`); `antwika_gui::touch()` says a finger presses

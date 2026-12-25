@@ -24,6 +24,22 @@ pub fn dark_at(torchlight: &[(Spot, u32)], (x, y, z): Spot) -> bool {
             .any(|&((tx, ty, tz), radius)| tz == z && tx.abs_diff(x).max(ty.abs_diff(y)) <= radius)
 }
 
+/// The torches burning (D-427, D-428), of the columns of torches, lights
+/// and tiles: where each is, and how far it lights.
+pub fn torchlight(
+    (torches, lights, tiles): (ColumnRef<'_>, ColumnRef<'_>, ColumnRef<'_>),
+) -> Vec<(Spot, u32)> {
+    torches
+        .slots
+        .iter()
+        .filter_map(|&torch| {
+            let tile = Tile::read(tiles.get(torch)?);
+            let light = Light::read(lights.get(torch)?);
+            (light.fuel > 0).then_some(((tile.x, tile.y, tile.z), light.radius))
+        })
+        .collect()
+}
+
 antwika_abi::reads! {
     /// The components `feel` reads.
     pub struct FeelReads {

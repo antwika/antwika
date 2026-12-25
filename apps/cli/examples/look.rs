@@ -2397,6 +2397,83 @@ fn main() {
                 }
                 out
             }
+            // Plays N ticks and tells how much of the dwarves' time went in
+            // the dark, below out of every burning torch's light (D-483): of
+            // all their time, awake or not, and what they were at in it.
+            "dark" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
+                let get = |world: &World, name: &str, slot: u32| -> Option<Vec<u32>> {
+                    let set = world.set(world.component_id(name)?)?;
+                    set.get(slot).map(<[u32]>::to_vec)
+                };
+                let names = Words::load().doing;
+                let (mut all, mut below) = (0_u64, 0_u64);
+                let mut dark: BTreeMap<String, u64> = BTreeMap::new();
+                let mut torches = (0, 0);
+                for _ in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    let slots = |name: &str| -> Vec<u32> {
+                        let id = world.component_id(name).expect("the colony's");
+                        world.set(id).expect("a column").slots().to_vec()
+                    };
+                    let set = slots("Torch");
+                    let lit: Vec<(Vec<u32>, u32)> = set
+                        .iter()
+                        .filter_map(|&torch| {
+                            let light = get(&world, "Light", torch)?;
+                            let at = get(&world, "Tile", torch)?;
+                            (light[1] > 0).then_some((at, light[0]))
+                        })
+                        .collect();
+                    torches = (set.len(), lit.len());
+                    for slot in slots("Mind") {
+                        let (Some(at), Some(rest), Some(mind)) = (
+                            get(&world, "Walker", slot),
+                            get(&world, "Rest", slot),
+                            get(&world, "Mind", slot),
+                        ) else {
+                            continue;
+                        };
+                        all += 1;
+                        // Its level comes after its step.
+                        let level = at[6];
+                        if level == 0 {
+                            continue;
+                        }
+                        below += 1;
+                        let seen = lit.iter().any(|(tile, radius)| {
+                            tile[2] == level
+                                && tile[0].abs_diff(at[0]).max(tile[1].abs_diff(at[1])) <= *radius
+                        });
+                        if !seen {
+                            let at_it = match (rest[2], mind[1]) {
+                                (1, _) => "asleep".to_string(),
+                                (_, 0) => "on its way".to_string(),
+                                _ => names[mind[0] as usize].clone(),
+                            };
+                            *dark.entry(at_it).or_default() += 1;
+                        }
+                    }
+                }
+                tick += ticks;
+                let share = |of: u64| of * 1000 / all.max(1);
+                let mut most: Vec<_> = dark.iter().collect();
+                most.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+                let of: Vec<String> = most
+                    .into_iter()
+                    .take(9)
+                    .map(|(name, &count)| format!("{name} {}", share(count)))
+                    .collect();
+                format!(
+                    "{ticks} ticks, {} torches, {} lit; of the dwarves' time, in thousandths: below {}, in the dark {}: {}\n",
+                    torches.0,
+                    torches.1,
+                    share(below),
+                    share(dark.values().sum()),
+                    of.join(", ")
+                )
+            }
             // Plays N ticks and counts the tasks taken up, and those of
             // them dropped on the way there or half worked at (D-482).
             "dropped" => {
