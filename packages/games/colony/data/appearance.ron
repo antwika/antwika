@@ -860,7 +860,7 @@
                 (label: "Mood", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
                 (label: "Food", component: "Energy", gauge: Some(("amount", "most")), fields: []),
                 (label: "Water", component: "Water", gauge: Some(("amount", "most")), fields: []),
-                (label: "Rest", component: "Rest", gauge: Some(("amount", "most")), fields: [(field: "asleep", values: ["", "asleep"])]),
+                (label: "Rest", component: "Rest", gauge: Some(("amount", "most")), fields: []),
                 (label: "Fun", component: "Leisure", gauge: Some(("amount", "most")), fields: []),
                 (label: "Company", component: "Chatter", gauge: Some(("company", "most")), fields: []),
                 // The fuel left in the lamp it carries (D-428).

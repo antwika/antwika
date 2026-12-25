@@ -11461,6 +11461,15 @@ simulated.
   - Nothing plays otherwise: the last tick's changes were the same with
     each number of threads, and a test plays the colony on a crew and on
     one thread, to the same bytes.
+- **D-481: bars side by side, and short.** The owner found that a dwarf's
+  needs took too much of the screen: a row each, the bar as long as the
+  sheet is wide.
+  - A bar is eight characters long, and bars that follow one another stand
+    in as many columns as there is room for: the six needs take three rows
+    beside the map and two on a phone held upright, for six.
+  - A bar with a note after it, as a workshop's inputs and outputs have,
+    takes as many columns as the note needs. Rest says no more "asleep":
+    the task above it says that it sleeps.
 
 ## Open questions
 
