@@ -696,6 +696,19 @@ fn mind<'a>(
                 .find(|&item| catalogue.is(item, PURSE) && mine(item))
                 .or_else(|| worn.first().copied())
         };
+        // Whether a coin would go in there (D-489): beside coins, or with
+        // a place free. With none, whoever held one out to it stood by it
+        // for good, and paid nobody else.
+        let coin_fits = |body: u32, beside: usize| {
+            wallet_of(body).is_some_and(|wallet| {
+                let inside = links.inside(wallet);
+                inside.iter().any(|&thing| catalogue.is(thing, COIN))
+                    || containers.get(wallet).is_some_and(|words| {
+                        count(&inside).saturating_add(u32::try_from(beside).unwrap_or(u32::MAX))
+                            < Container::read(words).capacity
+                    })
+            })
+        };
         // The coins a dwarf carries, by touch: in its purse and its packs.
         let coins_carried = |body: u32| -> Vec<u32> {
             let mut boxes: Vec<u32> = links
@@ -1464,8 +1477,8 @@ fn mind<'a>(
         let awaited = |kind: u32| lacking().iter().any(|&(.., of, _)| of == kind);
         // The parts the sites lack more of than lie in stores or about
         // (D-414): wanted, as a thing asked for aloud is, so that they are
-        // made.
-        let parts_kept: std::sync::OnceLock<BTreeSet<u32>> = std::sync::OnceLock::new();
+        // made; and how many more of each.
+        let parts_kept: std::sync::OnceLock<BTreeMap<u32, u32>> = std::sync::OnceLock::new();
         let parts_wanted = || {
             parts_kept.get_or_init(|| {
                 let mut short: BTreeMap<u32, u32> = BTreeMap::new();
@@ -1495,13 +1508,17 @@ fn mind<'a>(
                 };
                 short
                     .into_iter()
-                    .filter(|&(kind, missing)| stored(kind).saturating_add(lying(kind)) < missing)
-                    .map(|(kind, _)| kind)
+                    .map(|(kind, missing)| {
+                        let had = stored(kind).saturating_add(lying(kind));
+                        (kind, missing.saturating_sub(had))
+                    })
+                    .filter(|&(_, missing)| missing > 0)
                     .collect()
             })
         };
-        let aloud =
-            |kind: u32| view().wanted_aloud.contains_key(&kind) || parts_wanted().contains(&kind);
+        let aloud = |kind: u32| {
+            view().wanted_aloud.contains_key(&kind) || parts_wanted().contains_key(&kind)
+        };
         // The colony's builders, as they were (D-127): each the site of the
         // plan it holds, and the blocks it has still to fetch for it, which
         // the mason's store keeps for it.
@@ -1805,9 +1822,9 @@ fn mind<'a>(
             })
         };
         // Those felling trees (D-426): logs are wanted only while fewer
-        // than `fell_at_once` others fell, those first by slot, so that of
-        // more who chose it at once the first keep at it; before, with
-        // trees all over the surface, nearly every dwarf went felling.
+        // than so many others fell (D-153, D-488), those first by slot, so
+        // that of more who chose it at once the first keep at it; before,
+        // with trees all over the surface, nearly every dwarf went felling.
         let fellers: Vec<u32> = dwarves
             .slots
             .iter()
@@ -2123,6 +2140,55 @@ fn mind<'a>(
                     *most = (*most).max(count);
                 }
                 let aloud_takes: BTreeSet<u32> = aloud_at.keys().map(|&(_, kind)| kind).collect();
+                // How many of what `recipe` makes the colony has in stock.
+                let stock_of = |recipe: &Recipe| {
+                    // A barrel or a can of lamp oil, every one there is,
+                    // wherever it is (D-454): they leave the workshop for
+                    // the stockpile and the torches.
+                    let vessels_of = |kind: u32| {
+                        reading
+                            .oil
+                            .slots
+                            .iter()
+                            .filter(|&&vessel| catalogue.is(vessel, kind))
+                            .count()
+                    };
+                    let oil_vessel = jar_of(recipe.makes).is_none()
+                        && catalogue
+                            .entity(recipe.makes)
+                            .is_some_and(|entity| reading.oils.get(entity).is_some());
+                    if recipe.makes == COIN {
+                        in_coffer
+                    } else if oil_vessel {
+                        u32::try_from(vessels_of(recipe.makes)).unwrap_or(u32::MAX)
+                    } else if is_decor(recipe.makes) {
+                        // Of chests, only the colony's, still to be bought:
+                        // before, once as many were owned as the most
+                        // there should be lying, no more were made
+                        // (D-259).
+                        let owned = view()
+                            .loose
+                            .iter()
+                            .filter(|&&(item, _, kind)| {
+                                kind == recipe.makes
+                                    && does(reading.holds, kind).is_some()
+                                    && reading.owner.get(item).is_some()
+                            })
+                            .count();
+                        lying_about
+                            .get(&recipe.makes)
+                            .copied()
+                            .unwrap_or(0)
+                            .saturating_sub(u32::try_from(owned).unwrap_or(u32::MAX))
+                    } else {
+                        // In all its workshops' stores (D-296).
+                        all_shops
+                            .iter()
+                            .filter(|&&(number, ..)| number == recipe.at)
+                            .map(|&(_, store, _)| stored_of(store, recipe.makes))
+                            .fold(0, u32::saturating_add)
+                    }
+                };
                 let worth_alone = |at: usize| {
                     let recipe = &recipes[at];
                     // Not of a workshop built, or what the colony cannot come by.
@@ -2173,56 +2239,11 @@ fn mind<'a>(
                             || is_decor(recipe.makes)
                             || all_shops.iter().any(|&(number, ..)| number == recipe.at)
                     };
-                    // A barrel or a can of lamp oil, every one there is,
-                    // wherever it is (D-454): they leave the workshop for
-                    // the stockpile and the torches.
-                    let vessels_of = |kind: u32| {
-                        reading
-                            .oil
-                            .slots
-                            .iter()
-                            .filter(|&&vessel| catalogue.is(vessel, kind))
-                            .count()
-                    };
-                    let oil_vessel = jar_of(recipe.makes).is_none()
-                        && catalogue
-                            .entity(recipe.makes)
-                            .is_some_and(|entity| reading.oils.get(entity).is_some());
                     // A jar of lamp oil, only while a barrel has room for
                     // it, or asked for aloud (D-454).
                     let room_for_oil = aloud(recipe.makes)
                         || jar_of(recipe.makes).is_none_or(|oil| barrel_for(oil).is_some());
-                    let stored = if recipe.makes == COIN {
-                        in_coffer
-                    } else if oil_vessel {
-                        u32::try_from(vessels_of(recipe.makes)).unwrap_or(u32::MAX)
-                    } else if is_decor(recipe.makes) {
-                        // Of chests, only the colony's, still to be bought:
-                        // before, once as many were owned as the most
-                        // there should be lying, no more were made
-                        // (D-259).
-                        let owned = view()
-                            .loose
-                            .iter()
-                            .filter(|&&(item, _, kind)| {
-                                kind == recipe.makes
-                                    && does(reading.holds, kind).is_some()
-                                    && reading.owner.get(item).is_some()
-                            })
-                            .count();
-                        lying_about
-                            .get(&recipe.makes)
-                            .copied()
-                            .unwrap_or(0)
-                            .saturating_sub(u32::try_from(owned).unwrap_or(u32::MAX))
-                    } else {
-                        // In all its workshops' stores (D-296).
-                        all_shops
-                            .iter()
-                            .filter(|&&(number, ..)| number == recipe.at)
-                            .map(|&(_, store, _)| stored_of(store, recipe.makes))
-                            .fold(0, u32::saturating_add)
-                    };
+                    let stored = stock_of(recipe);
                     // A pick only for one who wants one aloud (D-142).
                     room_for_oil
                         && (catalogue.pick(recipe.makes).is_none()
@@ -2315,15 +2336,20 @@ fn mind<'a>(
                 }
                 // What the colony asks of each role's hands (D-152): a miner's,
                 // the rock marked to dig, and one more while a way is to be
-                // opened; a trade's, its recipes worth working with all they take
-                // in the workshop's store or lying about, or being worked, and
+                // opened; a trade's, how many times its recipes worth working,
+                // with all they take in the workshop's store or lying about, or
+                // being worked, are to be made, and
                 // the workshops built where it is done; a mason's besides, the
                 // sites the plan marks to build.
                 let mut calls: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
                 for &(role, at) in suits {
-                    if workshops.contains_key(&at) {
+                    // Every one built, not each kind once (D-488): two
+                    // benches had one carpenter between them.
+                    let built = all_shops.iter().filter(|&&(number, ..)| number == at);
+                    let built = u32::try_from(built.count()).unwrap_or(u32::MAX);
+                    if built > 0 {
                         let call = calls.entry(role).or_insert((0, 0));
-                        call.1 = call.1.saturating_add(1);
+                        call.1 = call.1.saturating_add(built);
                     }
                 }
                 let to_hand_somewhere = |recipe: &Recipe| {
@@ -2344,17 +2370,53 @@ fn mind<'a>(
                             || (built[at] && to_hand_somewhere(recipe))
                     })
                     .map(|&at| &recipes[at]);
+                // By how many times each is to be made (D-488), not each
+                // once, for as many as there are makings for: twenty beds
+                // looked like one job.
+                let mut asked_makes: Vec<(u32, u32, u32)> = Vec::new();
                 for recipe in waiting {
+                    let could = makings(recipe)
+                        .into_iter()
+                        .map(|(kind, count)| {
+                            all_shops
+                                .iter()
+                                .filter(|&&(number, ..)| number == recipe.at)
+                                .map(|&(_, store, _)| stored_of(store, kind))
+                                .fold(
+                                    lying_about.get(&kind).copied().unwrap_or(0),
+                                    u32::saturating_add,
+                                )
+                                .checked_div(count)
+                                .unwrap_or(u32::MAX)
+                        })
+                        .min()
+                        .unwrap_or(1);
+                    let missing = parts_wanted().get(&recipe.makes).copied();
+                    let short = missing.unwrap_or_else(|| {
+                        if recipe.keeps {
+                            1
+                        } else {
+                            recipe.most.saturating_sub(stock_of(recipe))
+                        }
+                    });
+                    let times = short.div_ceil(recipe.yields.max(1)).min(could).max(1);
                     let call = calls.entry(recipe.role).or_insert((0, 0));
-                    call.0 = call.0.saturating_add(1);
+                    call.0 = call.0.saturating_add(times);
+                    if recipe.keeps && could > times {
+                        let more = could.saturating_sub(times);
+                        asked_makes.push((recipe.role, recipe.makes, more));
+                    }
                 }
                 let to_build = marks
                     .iter()
                     .filter(|(_, mark, _)| to_build_at(mark.kind))
                     .count();
                 let mason = calls.entry(roles::MASON).or_insert((0, 0));
+                // What a mason dresses at its bench, one hand to each (D-488),
+                // besides what it builds.
                 mason.0 = mason
                     .0
+                    .min(mason.1)
                     .saturating_add(u32::try_from(to_build).unwrap_or(u32::MAX));
                 let digging = to_dig
                     .len()
@@ -2404,7 +2466,29 @@ fn mind<'a>(
                 // Or a torch wants one (D-483).
                 let logs_used = worth_all.1.contains(&LOG) || !low_torches.is_empty();
                 let logs_short =
-                    (logs_used && logs_had < logs_ahead) || parts_wanted().contains(&LOG);
+                    (logs_used && logs_had < logs_ahead) || parts_wanted().contains_key(&LOG);
+                // As many trees at once as leave the logs the colony is
+                // short of (D-488), what its recipes worth working take and
+                // its sites lack: before, two at the most, however many.
+                let logs_taken = worth_all
+                    .0
+                    .iter()
+                    .flat_map(|&at| makings(&recipes[at]))
+                    .filter(|&(kind, _)| kind == LOG)
+                    .map(|(_, count)| count)
+                    .fold(0, u32::saturating_add);
+                let logs_missing = logs_taken
+                    .max(logs_ahead)
+                    .saturating_sub(logs_had)
+                    .saturating_add(parts_wanted().get(&LOG).copied().unwrap_or(0));
+                let logs_a_tree = entries(reading.timber)
+                    .map(|(_, words)| Timber::read(words))
+                    .filter(|timber| timber.log == LOG)
+                    .map(|timber| timber.logs)
+                    .max()
+                    .unwrap_or(1);
+                let trees = logs_missing.div_ceil(logs_a_tree.max(1));
+                let fell_at_once = usize::try_from(trees).unwrap_or(0).max(fell_at_once);
                 let to_fell = grown_trees.len().min(fell_at_once);
                 calls.entry(roles::WOODCUTTER).or_insert((0, 0)).0 = if logs_short {
                     u32::try_from(to_fell).unwrap_or(u32::MAX)
@@ -2467,7 +2551,9 @@ fn mind<'a>(
                     aloud_at,
                     held_for_work,
                     calls,
+                    asked_makes,
                     logs_had,
+                    fell_at_once,
                 }
             }
         };
@@ -2696,7 +2782,7 @@ fn mind<'a>(
             .map(|barter| barter.want)
             .filter(|&want| want != 0)
             .chain(view.wanted_aloud.keys().copied())
-            .chain(parts_wanted().iter().copied())
+            .chain(parts_wanted().keys().copied())
             .chain(blocks_awaited.then_some(STONE_BLOCK))
             .collect();
         let asked_store = |kind: u32| {
@@ -4845,8 +4931,9 @@ fn mind<'a>(
                     sensors::LOGS_WANTED,
                     so(
                         (((wanted(LOG) || !low_torches.is_empty()) && logs_had < logs_ahead)
-                            || parts_wanted().contains(&LOG))
-                            && fellers.iter().filter(|&&other| other < slot).count() < fell_at_once,
+                            || parts_wanted().contains_key(&LOG))
+                            && fellers.iter().filter(|&&other| other < slot).count()
+                                < work.fell_at_once,
                     ),
                 ),
                 // What the climb back to the first level costs it, its
@@ -5288,7 +5375,7 @@ fn mind<'a>(
                 pay.extend(others.iter().filter_map(|(&payee, &at)| {
                     let owed = balance_of(payee);
                     let here = payee == slot || waits(payee, at) || in_hand_for(payee);
-                    if owed <= 0 || !alive_now.lives(payee) || !here {
+                    if owed <= 0 || !alive_now.lives(payee) || !here || !coin_fits(payee, 0) {
                         return None;
                     }
                     // What it can pay, of what its coffer holds.
@@ -6731,7 +6818,9 @@ fn mind<'a>(
                 // more of the same, not `inertia` more: it is at nothing.
                 let needs = |choice: &Choice| matches!(choice.task, DRINK | EAT);
                 let freely = choose(&may, &doing, (0, work_drive));
-                let keeps_on = if commit && done && needs(&freely) {
+                // Nor past hardship (D-489): one died of thirst at a task it
+                // could not finish.
+                let keeps_on = if commit && (done || pressed) && needs(&freely) {
                     0
                 } else {
                     inertia
@@ -7888,6 +7977,15 @@ fn mind<'a>(
                     )
                     .unwrap_or(i32::MAX),
                 ),
+                // Come for its pay, or paying itself, with no room for it,
+                // what it has in hand to put down counted (D-489).
+                (
+                    sensors::PAY_WONT_FIT,
+                    so(at_coffer
+                        && balance_of(slot) > 0
+                        && (dwarf.task == words::tasks::COLLECT || my_coffer.is_some())
+                        && !coin_fits(slot, ballast_held)),
+                ),
                 (
                     sensors::BALLAST,
                     many(
@@ -8342,6 +8440,15 @@ fn mind<'a>(
             count_of(&|known, treater| known && treater == roles::SUTURER),
             count_of(&|known, treater| known && treater == roles::BONESETTER),
         );
+        // Of what is made for whoever asks for it, one more waits for each
+        // more who does (D-488).
+        let mut calls = calls.clone();
+        for &(role, kind, more) in &work.asked_makes {
+            let asking = barter_of.values().filter(|barter| barter.want == kind);
+            let others = u32::try_from(asking.count()).unwrap_or(u32::MAX);
+            let call = calls.entry(role).or_insert((0, 0));
+            call.0 = call.0.saturating_add(others.saturating_sub(1).min(more));
+        }
         for (_, words) in callings.into_iter().flat_map(WriteColumn::entries) {
             let mut calling = Calling::read(words);
             (calling.work, calling.shops) = calls.get(&calling.role).copied().unwrap_or((0, 0));

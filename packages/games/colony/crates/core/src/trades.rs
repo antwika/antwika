@@ -74,6 +74,12 @@ pub fn count(held: u32) -> u32 {
 pub struct Weights {
     pub keep: u32,
     pub most: u32,
+    pub asks: Asks,
+}
+
+/// How the hands wanted for a role are worked out, from the tuning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asks {
     pub dig_share: u32,
     pub managed_from: u32,
     pub horizon: u32,
@@ -152,11 +158,11 @@ pub type Calls = BTreeMap<u32, (u32, u32, u32)>;
 /// there is to build, which is not built at a bench (D-487): held to the
 /// benches, a colony of fifty had one mason and forty marks waiting; a
 /// manager, in a colony
-/// big enough; a trade, a hand for each recipe waiting, as many as it
-/// has workshops. None for a role that passes only to an heir. Weighed
+/// big enough; a trade, a hand for each piece waiting to be made, as
+/// many as it has workshops, every one built counted (D-488). None for a role that passes only to an heir. Weighed
 /// by the manager, a role whose jobs' time it knows wants as many hands
 /// as would see its work waiting done within the horizon (D-153).
-pub fn wanted(role: u32, calls: &Calls, hands: u32, weights: Weights) -> u32 {
+pub fn wanted(role: u32, calls: &Calls, hands: u32, weights: Asks) -> u32 {
     let (work, shops, time) = calls.get(&role).copied().unwrap_or((0, 0, 0));
     let timed = (weights.measured && time > 0).then(|| {
         let load = u64::from(work).saturating_mul(u64::from(time));
@@ -172,11 +178,11 @@ pub fn wanted(role: u32, calls: &Calls, hands: u32, weights: Weights) -> u32 {
     }
 }
 
-/// How many of `hands` hold each role.
-pub fn holders(hands: &[Hand]) -> BTreeMap<u32, u32> {
+/// How many of those who hold `held` hold each role.
+pub fn holders(held: &[u32]) -> BTreeMap<u32, u32> {
     let mut holding: BTreeMap<u32, u32> = BTreeMap::new();
     for role in 0..u32::BITS {
-        let many = hands.iter().filter(|hand| holds(hand.held, role)).count();
+        let many = held.iter().filter(|&&of| holds(of, role)).count();
         if many > 0 {
             holding.insert(role, u32::try_from(many).unwrap_or(u32::MAX));
         }
@@ -184,20 +190,41 @@ pub fn holders(hands: &[Hand]) -> BTreeMap<u32, u32> {
     holding
 }
 
-/// Of each role the colony asks for, how far its hands fall short of
-/// what it wants, above nothing, or how many more it has, below; the
-/// roles that pass only to an heir left out.
-pub fn balance(hands: &[Hand], calls: &Calls, weights: Weights) -> BTreeMap<u32, i64> {
-    let holding = holders(hands);
-    let grown = u32::try_from(hands.len()).unwrap_or(u32::MAX);
+/// How a role stands (D-488): `by`, how far its hands fall short of what
+/// the colony wants, above nothing, or how many more it has, below; the
+/// `work` waiting for them; and how much of it is `beyond` them, more
+/// than a job for each, though they would see it done in time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stand {
+    pub by: i64,
+    pub work: u32,
+    pub beyond: i64,
+}
+
+/// How each role the colony asks for stands with `held`, the roles each
+/// of its grown dwarves holds; the roles that pass only to an heir left
+/// out.
+pub fn balance(held: &[u32], calls: &Calls, weights: Asks) -> BTreeMap<u32, Stand> {
+    let holding = holders(held);
+    let grown = u32::try_from(held.len()).unwrap_or(u32::MAX);
     let roles_asked = calls.keys().chain(holding.keys());
     roles_asked
         .copied()
         .filter(|&role| !heirs_only(role))
         .map(|role| {
             let want = wanted(role, calls, grown, weights);
-            let have = holding.get(&role).copied().unwrap_or(0);
-            (role, i64::from(want).saturating_sub(i64::from(have)))
+            let have = i64::from(holding.get(&role).copied().unwrap_or(0));
+            let (work, shops, _) = calls.get(&role).copied().unwrap_or((0, 0, 0));
+            let room = match role {
+                roles::MINER | roles::WOODCUTTER | roles::MASON => work,
+                _ => work.min(shops),
+            };
+            let stand = Stand {
+                by: i64::from(want).saturating_sub(have),
+                work,
+                beyond: i64::from(room).saturating_sub(have),
+            };
+            (role, stand)
         })
         .collect()
 }
@@ -211,7 +238,11 @@ pub fn balance(hands: &[Hand], calls: &Calls, weights: Weights) -> BTreeMap<u32,
 /// takes up only if no other is short, and drops first (D-162). Holding
 /// the most, with a role shorter of hands than one it holds would be
 /// were it let go, it lets that one go, held long enough, to take up the
-/// other at its next look (D-294).
+/// other at its next look (D-294). With no role short of hands, one none
+/// of whose roles has any work takes up that with the most waiting beyond
+/// its hands (D-488): eight cooks with no kitchen stood by while eighty
+/// tiles waited to be dug. Of roles to let go, one with no work goes
+/// first.
 pub fn change(
     hand: Hand,
     hands: &[Hand],
@@ -219,7 +250,25 @@ pub fn change(
     now: u32,
     weights: Weights,
 ) -> Option<(u32, bool)> {
-    change_by(hand, &balance(hands, calls, weights), now, weights)
+    change_by(hand, &balance_of(hands, calls, weights), now, weights)
+}
+
+/// How each role stands with `hands`, as `balance`.
+fn balance_of(hands: &[Hand], calls: &Calls, weights: Weights) -> BTreeMap<u32, Stand> {
+    let held: Vec<u32> = hands.iter().map(|hand| hand.held).collect();
+    balance(&held, calls, weights.asks)
+}
+
+/// Whether one who holds `held` stands idle by its trades (D-488): not
+/// one of them has work waiting, nor lacks a hand.
+fn idle(held: u32, balance: &BTreeMap<u32, Stand>) -> bool {
+    (0..u32::BITS)
+        .filter(|&role| holds(held, role))
+        .all(|role| {
+            balance
+                .get(&role)
+                .is_some_and(|stand| stand.by < 0 && stand.work == 0)
+        })
 }
 
 /// What `hand` makes of the colony, as `change`, the colony's `balance`
@@ -227,7 +276,7 @@ pub fn change(
 /// a thousand dwarves counted each role's holders a thousand times.
 pub fn change_by(
     hand: Hand,
-    balance: &BTreeMap<u32, i64>,
+    balance: &BTreeMap<u32, Stand>,
     now: u32,
     weights: Weights,
 ) -> Option<(u32, bool)> {
@@ -241,21 +290,27 @@ pub fn change_by(
     }
     // Its taste and its practice first (D-428): a role it dislikes last,
     // one it likes or is practised at first, then the colony's want.
-    let short = balance
-        .iter()
-        .filter(|&(&role, &by)| by > 0 && !holds(hand.held, role))
-        .max_by_key(|&(&role, &by)| {
-            (
-                !hand.shuns(role),
-                hand.takes_to(role),
-                holds(hand.practised, role),
-                by,
-                std::cmp::Reverse(role),
-            )
-        })
-        .map(|(&role, &by)| (role, by));
+    let first_of = |lack: fn(&Stand) -> i64| {
+        balance
+            .iter()
+            .map(|(&role, stand)| (role, lack(stand)))
+            .filter(|&(role, by)| by > 0 && !holds(hand.held, role))
+            .max_by_key(|&(role, by)| {
+                (
+                    !hand.shuns(role),
+                    hand.takes_to(role),
+                    holds(hand.practised, role),
+                    by,
+                    std::cmp::Reverse(role),
+                )
+            })
+    };
+    let short = first_of(|stand| stand.by);
     let full = count(hand.held) >= weights.most;
-    let take = short.filter(|_| !full).map(|(role, _)| (role, true));
+    let take = short
+        .or_else(|| first_of(|stand| stand.beyond).filter(|_| idle(hand.held, balance)))
+        .filter(|_| !full)
+        .map(|(role, _)| (role, true));
     // Full: the role it holds the colony needs least, if letting it go
     // leaves the colony less short than it is of the one it lacks.
     let swap = || {
@@ -264,29 +319,30 @@ pub fn change_by(
             .iter()
             .filter(|&(&role, _)| holds(hand.held, role))
             .filter(|_| now.wrapping_sub(hand.since) >= weights.keep)
-            .min_by_key(|&(&role, &by)| {
+            .min_by_key(|&(&role, stand)| {
                 (
                     !hand.shuns(role),
                     hand.takes_to(role),
                     holds(hand.practised, role),
-                    by,
+                    stand.by,
                     role,
                 )
             })
-            .filter(|&(_, &by)| by.saturating_add(1) < wanted_by)
+            .filter(|&(_, stand)| stand.by.saturating_add(1) < wanted_by)
             .map(|(&role, _)| (role, false))
     };
     let spare = || {
         balance
             .iter()
-            .filter(|&(&role, &by)| by < 0 && holds(hand.held, role))
+            .filter(|&(&role, stand)| stand.by < 0 && holds(hand.held, role))
             .filter(|_| count(hand.held) > 1 && now.wrapping_sub(hand.since) >= weights.keep)
-            .min_by_key(|&(&role, &by)| {
+            .min_by_key(|&(&role, stand)| {
                 (
+                    stand.work > 0,
                     !hand.shuns(role),
                     hand.takes_to(role),
                     holds(hand.practised, role),
-                    by,
+                    stand.by,
                     role,
                 )
             })
@@ -297,16 +353,17 @@ pub fn change_by(
 
 /// What the manager would have one of `hands` do: of those whose own
 /// look about them would change a role, the one taking up a role
-/// shortest of hands first, then the one dropping a role with most to
-/// spare, fewest roles first to take up, most to drop.
+/// shortest of hands first, one idle by its trades before others
+/// (D-488), then the one dropping a role with most to spare, fewest
+/// roles first to take up, most to drop.
 pub fn order(
     hands: &[Hand],
     calls: &Calls,
     now: u32,
     weights: Weights,
 ) -> Option<(u32, u32, bool)> {
-    let balance = balance(hands, calls, weights);
-    let by = |role: u32| balance.get(&role).copied().unwrap_or(0);
+    let balance = balance_of(hands, calls, weights);
+    let by = |role: u32| balance.get(&role).map_or(0, |stand| stand.by);
     hands
         .iter()
         .filter_map(|&hand| {
@@ -323,6 +380,7 @@ pub fn order(
             (
                 take,
                 pressing,
+                take && idle(hand.held, &balance),
                 if take {
                     roles_held.saturating_neg()
                 } else {

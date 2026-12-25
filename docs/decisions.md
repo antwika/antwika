@@ -11598,6 +11598,48 @@ simulated.
     dwarves for 37, 25 rooms for 21, 8 workshops for 7, 34 kinds of things
     made for 33; none dead. 1,242 tiles dug for 1,550: those who build do
     not dig.
+- **D-488: every trade's hands follow its work.** The owner asked whether
+  other workshops and roles were held back as the masons were (D-487), and
+  had all five of these made.
+  - A trade's hands are held to its workshops, one crafter to each, but
+    each *kind* of workshop counted once: two carpenter's benches had one
+    carpenter. Every one built counts now.
+  - A trade's work is how many times its recipes are to be made, as far as
+    there are makings for: before, each recipe once, twenty beds one job.
+  - As many trees are felled at once as leave the logs the colony is short
+    of, `fell_at_once`, two, the fewest: before, the most.
+  - Those who come together bring each the role wanted with the others
+    there, by the same weighing as the manager's: before, all the one that
+    none had, eight cooks to a colony with no kitchen. `dig_share`,
+    `managed_from` and `horizon` are in the tuning, as both weigh by them.
+  - A dwarf none of whose trades has work takes up that with the most
+    waiting beyond its hands, and lets go first of a trade with no work. It
+    could before, but only for a role short of hands, and next to none was:
+    the time the work takes says few are enough.
+  - What a mason dresses at its bench is held to its benches, one hand to
+    each, besides what it builds: counted by the piece, twenty blocks at
+    one bench asked for five masons.
+  - Seven seeds to 54,000, with D-489: those with no trade that has work
+    are 25 of 283, before 111 of 298; none dead. Mean mood over the run
+    568, before 626, and at the end 815, before 832; 26 rooms for 25, 7
+    workshops for 8, 1,415 tiles dug for 1,242, 36 kinds of things for 34.
+    None of it is past what chance gives: hands are not what holds a
+    colony back.
+  - Played to 36,000 with and without the dwarves changing trades, what
+    moves the moods is the same, and with it mood was 781 for 679 and rooms
+    15 for 13: it is not what costs mood.
+- **D-489: pay goes to who has room for it.** On seed 2 a dwarf died of
+  thirst paying wages.
+  - The one it paid had a full pack and not a coin in it, so the coins had
+    nowhere to go: it stood by with them in hand for 15,000 ticks, the
+    treasurer too, and five others waited for pay that never came, as
+    gloomy as can be.
+  - One come for its pay with no room for it puts down what it can spare,
+    its pick first if its belt has no place, till there is
+    (`pay_wont_fit`). Who can make none is passed over, the coins put back.
+  - Thirst or hunger past hardship outweighs what a dwarf is at with no
+    more counted for keeping on at it (`inertia`): the drink weighed 744,
+    the paying 658 and that hundred.
 
 ## Open questions
 

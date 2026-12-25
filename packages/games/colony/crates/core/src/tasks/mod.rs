@@ -96,6 +96,7 @@ macro_rules! mind_reads {
                 crafting: crate::Crafting,
                 toil: crate::Toil,
                 tree: crate::Tree,
+                timber: crate::Timber,
                 offer: crate::Offer,
                 species: crate::Species,
                 nature: crate::Nature,
@@ -423,7 +424,12 @@ pub struct Work {
     pub aloud_at: BTreeMap<(u32, u32), u32>,
     pub held_for_work: BTreeMap<u32, u32>,
     pub calls: BTreeMap<u32, (u32, u32)>,
+    /// Of the recipes waiting that are made for whoever asks: the role, the
+    /// kind made, and how many more times it could be (D-488).
+    pub asked_makes: Vec<(u32, u32, u32)>,
     pub logs_had: u32,
+    /// How many trees at once are worth felling, for the logs short.
+    pub fell_at_once: usize,
 }
 
 /// What `think` and `tasks` share, a frame at a time, by the settings

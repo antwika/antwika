@@ -1,7 +1,7 @@
 //! The `trades` system.
 
 use colony_core::trades::{
-    Calls, Hand, RolesReads, RolesWrites, Weights, change, changed, heir, holds, order,
+    Asks, Calls, Hand, RolesReads, RolesWrites, Weights, change, changed, heir, holds, order,
     practised_in,
 };
 #[allow(unused_imports)]
@@ -27,10 +27,12 @@ impl CpuKernel for Roles {
         let mut weights = Weights {
             keep: tuned(kernel, "keep")?,
             most: tuned(kernel, "most")?,
-            dig_share: tuned(kernel, "dig_share")?,
-            managed_from: tuned(kernel, "managed_from")?,
-            horizon: tuned(kernel, "horizon")?,
-            measured: false,
+            asks: Asks {
+                dig_share: tuned(kernel, "dig_share")?,
+                managed_from: tuned(kernel, "managed_from")?,
+                horizon: tuned(kernel, "horizon")?,
+                measured: false,
+            },
         };
         let now = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
@@ -110,7 +112,7 @@ impl CpuKernel for Roles {
             .map(|(&slot, &role)| (slot, role));
         if let Some((boss, before)) = manager {
             // The manager knows how long jobs take (D-153).
-            weights.measured = true;
+            weights.asks.measured = true;
             let mut charge = before;
             let telling = reading
                 .dwarf
@@ -346,10 +348,12 @@ mod tests {
     const W: Weights = Weights {
         keep: 100,
         most: 3,
-        dig_share: 6,
-        managed_from: 6,
-        horizon: 600,
-        measured: false,
+        asks: Asks {
+            dig_share: 6,
+            managed_from: 6,
+            horizon: 600,
+            measured: false,
+        },
     };
 
     fn hand(slot: u32, roles_held: &[u32], since: u32) -> Hand {
@@ -546,8 +550,9 @@ mod tests {
             hand(3, &[roles::MINER], 0),
         ];
         let digging = Calls::from([(roles::MINER, (3, 0, 0))]);
+        let writing = Calls::from([(roles::MINER, (3, 0, 0)), (roles::SCRIBE, (1, 1, 0))]);
         assert_eq!(
-            change(miners[0], &miners, &digging, 200, W),
+            change(miners[0], &miners, &writing, 200, W),
             Some((roles::MINER, false))
         );
         assert_eq!(change(miners[1], &miners, &digging, 200, W), None);
@@ -559,21 +564,52 @@ mod tests {
     }
 
     #[test]
+    fn a_dwarf_whose_trades_have_no_work_takes_up_what_waits_beyond_its_hands() {
+        // D-488: three cooks and no kitchen; two miners see the rock
+        // marked dug in time, yet ten tiles wait past them.
+        let calls = Calls::from([(roles::MINER, (12, 0, 0)), (roles::SMITH, (9, 1, 0))]);
+        let mut hands = vec![
+            hand(1, &[roles::COOK], 0),
+            hand(2, &[roles::MINER], 0),
+            hand(3, &[roles::MINER], 0),
+            hand(4, &[roles::SMITH], 0),
+        ];
+        assert_eq!(
+            change(hands[0], &hands, &calls, 200, W),
+            Some((roles::MINER, true))
+        );
+        // One with work keeps to it; nor is a second smith taken on for
+        // the one anvil.
+        assert_eq!(change(hands[3], &hands, &calls, 200, W), None);
+        assert_eq!(order(&hands, &calls, 200, W), Some((1, roles::MINER, true)));
+        // Then it is the cooking, with no work, that it lets go, though
+        // there are more miners to spare.
+        hands[0] = hand(1, &[roles::COOK, roles::MINER], 0);
+        assert_eq!(
+            change(hands[0], &hands, &calls, 200, W),
+            Some((roles::COOK, false))
+        );
+    }
+
+    #[test]
     fn a_colony_big_enough_wants_a_manager_and_never_asks_for_an_architect() {
         let calls = Calls::from([(roles::ARCHITECT, (5, 1, 0))]);
-        assert_eq!(wanted(roles::MANAGER, &calls, 5, W), 0);
-        assert_eq!(wanted(roles::MANAGER, &calls, 6, W), 1);
-        assert_eq!(wanted(roles::ARCHITECT, &calls, 6, W), 0);
+        assert_eq!(wanted(roles::MANAGER, &calls, 5, W.asks), 0);
+        assert_eq!(wanted(roles::MANAGER, &calls, 6, W.asks), 1);
+        assert_eq!(wanted(roles::ARCHITECT, &calls, 6, W.asks), 0);
         // Masons by what waits to be built, a share of it each, however few
         // the benches (D-487); a trade of the bench by those.
         let waiting = |role: u32| Calls::from([(role, (30, 1, 0))]);
-        let share = 30_u32.div_ceil(W.dig_share);
+        let share = 30_u32.div_ceil(W.asks.dig_share);
         assert!(share > 1);
-        assert_eq!(wanted(roles::MASON, &waiting(roles::MASON), 9, W), share);
-        assert_eq!(wanted(roles::SMITH, &waiting(roles::SMITH), 9, W), 1);
-        assert_eq!(wanted(roles::MINER, &calls, 6, W), 1);
         assert_eq!(
-            wanted(roles::MINER, &Calls::from([(0, (13, 0, 0))]), 6, W),
+            wanted(roles::MASON, &waiting(roles::MASON), 9, W.asks),
+            share
+        );
+        assert_eq!(wanted(roles::SMITH, &waiting(roles::SMITH), 9, W.asks), 1);
+        assert_eq!(wanted(roles::MINER, &calls, 6, W.asks), 1);
+        assert_eq!(
+            wanted(roles::MINER, &Calls::from([(0, (13, 0, 0))]), 6, W.asks),
             3
         );
     }
@@ -599,14 +635,14 @@ mod tests {
         // A dwarf looking about it counts the work: two miners, one
         // woodcutter, two smiths, one cook.
         let counted: Vec<u32> = [roles::MINER, roles::WOODCUTTER, roles::SMITH, roles::COOK]
-            .map(|role| wanted(role, &calls, 6, W))
+            .map(|role| wanted(role, &calls, 6, W.asks))
             .to_vec();
         assert_eq!(counted, vec![2, 1, 2, 1]);
         // The manager weighs it by time too: three miners, three
         // woodcutters, one smith; the cook's time it does not know yet.
-        let manager = Weights {
+        let manager = Asks {
             measured: true,
-            ..W
+            ..W.asks
         };
         let timed: Vec<u32> = [roles::MINER, roles::WOODCUTTER, roles::SMITH, roles::COOK]
             .map(|role| wanted(role, &calls, 6, manager))
@@ -624,7 +660,7 @@ mod tests {
         ];
         assert_eq!(order(&hands, &calls, 0, W), Some((2, roles::SMITH, true)));
         // Nothing short: the dwarf with the most roles drops a spare one.
-        let quiet = Calls::from([(roles::MINER, (12, 0, 0))]);
+        let quiet = Calls::from([(roles::MINER, (2, 0, 0))]);
         assert_eq!(
             order(&hands, &quiet, 200, W),
             Some((1, roles::MASON, false))

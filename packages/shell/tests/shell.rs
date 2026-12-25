@@ -1303,22 +1303,34 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         value[task] = 6;
         value[make] = first;
     }
-    // Where the first dwarf stands, to pick it.
-    let dwarf = crafting.set(mind).unwrap().slots()[0];
-    let stands = crafting.set(walker).unwrap().get(dwarf).unwrap().to_vec();
-    let (x, y) = (
-        stands[field(walker, "x")].cast_signed(),
-        stands[field(walker, "y")].cast_signed(),
-    );
-    // With the pointer on the screen, over what it makes or not (D-466).
-    let picking = Framing {
-        size: (320, 200),
-        pick: Some((x, y)),
-        hover: Some((160.0, 100.0)),
-        ..Framing::default()
-    };
-    let image = screenshot(&assets, &crafting, &picking).unwrap();
-    assert_eq!((image.width, image.height), (320, 200));
+    // Not what it shows of the same dwarf at something else.
+    let mut idle = crafting.clone();
+    for value in idle.sets_mut()[mind as usize]
+        .values_mut()
+        .chunks_mut(words)
+    {
+        value[task] = 0;
+    }
+    // Where a dwarf stands, to pick it, on its own level; of them all, as
+    // other things may lie where one does, and be picked before it. With
+    // the pointer on the screen, over what it makes or not (D-466).
+    let dwarves = crafting.set(mind).unwrap().slots().to_vec();
+    let told = dwarves.iter().filter(|&&dwarf| {
+        let stands = crafting.set(walker).unwrap().get(dwarf).unwrap();
+        let at = |axis: &str| stands[field(walker, axis)].cast_signed();
+        let picking = Framing {
+            size: (320, 200),
+            pick: Some((at("x"), at("y"))),
+            level: at("z"),
+            hover: Some((160.0, 100.0)),
+            ..Framing::default()
+        };
+        let image = screenshot(&assets, &crafting, &picking).unwrap();
+        assert_eq!((image.width, image.height), (320, 200));
+        image != screenshot(&assets, &idle, &picking).unwrap()
+    });
+    assert!(told.count() > 0, "what is made is told of");
+    let dwarf = dwarves[0];
     let unopened = Framing {
         size: (320, 200),
         open: Some("nothing".into()),

@@ -2,7 +2,7 @@
 
 use colony_core::arrive::{
     ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, What, body, drawn, fill,
-    group, heard, physique_of, piece, plan_of, stage, standing, wanted_role,
+    group, heard, physique_of, piece, plan_of, role_for, stage, standing,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -41,6 +41,12 @@ impl CpuKernel for Arrive {
         let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
         // The lamp a newcomer carries (D-427).
         let lamp: (u32, u32) = (tuned(kernel, "lamp_light")?, tuned(kernel, "lamp_fuel")?);
+        let asks = colony_core::trades::Asks {
+            dig_share: tuned(kernel, "dig_share")?,
+            managed_from: tuned(kernel, "managed_from")?,
+            horizon: tuned(kernel, "horizon")?,
+            measured: true,
+        };
         let weights = Standing::of(|key| kernel.setting_given(key))?;
         let even = mind::even(|key| kernel.setting_given(key))?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
@@ -351,35 +357,26 @@ impl CpuKernel for Arrive {
                 .iter()
                 .filter_map(|&slot| reading.role.get(slot).map(|words| Role::read(words).held))
                 .collect();
-            let held: BTreeSet<u32> = (0..u32::try_from(roles::NAMES.len()).unwrap_or(u32::MAX))
-                .filter(|&role| {
-                    roles_held
-                        .iter()
-                        .any(|&of| colony_core::trades::holds(of, role))
-                })
+            // What the colony asks of each role, as its roles are weighed
+            // (D-488), by the time each takes, as its manager has it.
+            let calls: colony_core::trades::Calls = entries(reading.calling)
+                .map(|(_, words)| Calling::read(words))
+                .map(|calling| (calling.role, (calling.work, calling.shops, calling.time)))
                 .collect();
-            // While fewer than a third of the colony mine, a newcomer
-            // comes to mine, digging for ore first (D-151).
-            let miners = roles_held
-                .iter()
-                .filter(|&&of| colony_core::trades::holds(of, roles::MINER))
-                .count();
-            let short_of_miners = miners.saturating_mul(3) < roles_held.len();
             let name = entries(reading.name)
                 .map(|(_, words)| Name::read(words).index.saturating_add(1))
                 .max()
                 .unwrap_or(0);
-            let role = if short_of_miners {
-                roles::MINER
-            } else {
-                wanted_role(&held, &recipes, &wants)
+            let role_next = |with_them: &[u32]| {
+                let held = [&roles_held, with_them].concat();
+                role_for(&held, &calls, &recipes, &wants, asks)
             };
             // What a newcomer is (D-162): drawn within its species'
             // bounds; born, taking after its parents; even-tempered and
             // plain where the world says nothing of natures.
             // The `nth` of those who come at once draws its own (D-424):
             // before, a group came as one dwarf thrice, name and all.
-            let fresh = |nth: u32| {
+            let fresh = |nth: u32, role: u32| {
                 let roll = |salt: u32| {
                     random_u32(seed, tick, salt.wrapping_add(nth.wrapping_mul(DRAWS)), 10)
                 };
@@ -390,11 +387,11 @@ impl CpuKernel for Arrive {
                 let temper = Temper::read(reading.temper.get(parent.slot)?);
                 Some((temper, Nature::read(reading.nature.get(parent.slot)?)))
             };
-            let newcomer = |at, (mother, father): (Entity, Entity), grown, nth: u32| {
+            let newcomer = |at, (mother, father): (Entity, Entity), grown, nth: u32, role: u32| {
                 let (temper, nature) = made_of(mother)
                     .zip(made_of(father))
                     .map(|parents| nature::inherit(parents, &choices, &roll))
-                    .or(fresh(nth))
+                    .or(fresh(nth, role))
                     .map_or((even, None), |(temper, nature)| (temper, Some(nature)));
                 // Its sex by a roll of its own, and a name of its own that
                 // fits it, two apart for each who comes at once (D-469).
@@ -454,16 +451,24 @@ impl CpuKernel for Arrive {
                 });
             let child = born.map(|(mother, father, at)| {
                 let grown = Some(now.saturating_add(grow_up));
-                newcomer(at, (thing(mother), thing(father)), grown, 0)
+                newcomer(at, (thing(mother), thing(father)), grown, 0, role_next(&[]))
             });
             // With no child born, a small group if migrants are drawn, the
             // larger the better the colony is spoken of, never past its
             // most (D-424).
             let come = child.is_none() && drawn(renown, random_u32(seed, tick, 3, 9), odds);
             let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
-            let comers = (0..group(renown, group_renown).min(room))
+            // Each comes with the role wanted once those before it are
+            // there (D-488).
+            let mut with_them: Vec<u32> = Vec::new();
+            let comers: Vec<Newcomer> = (0..group(renown, group_renown).min(room))
                 .filter(|_| come)
-                .map(|nth| newcomer(gate, (Entity::NONE, Entity::NONE), None, nth));
+                .map(|nth| {
+                    let role = role_next(&with_them);
+                    with_them.push(colony_core::trades::bit(role));
+                    newcomer(gate, (Entity::NONE, Entity::NONE), None, nth, role)
+                })
+                .collect();
             commands.extend(
                 child
                     .into_iter()
@@ -484,6 +489,7 @@ mod tests {
     }
 
     use super::*;
+    use colony_core::arrive::wanted_role;
 
     #[test]
     fn the_better_word_of_the_colony_goes_the_more_come_at_once() {
@@ -656,23 +662,62 @@ mod tests {
         let none = BTreeSet::new();
         assert_eq!(
             wanted_role(&none, &recipes, &[(70, 5), (71, 9)]),
-            roles::BREWER
+            Some(roles::BREWER)
         );
         let brewing = BTreeSet::from([roles::BREWER]);
         assert_eq!(
             wanted_role(&brewing, &recipes, &[(70, 5), (71, 9)]),
-            roles::SCRIBE
+            Some(roles::SCRIBE)
         );
         assert_eq!(
             wanted_role(&none, &recipes, &[]),
-            roles::MINER,
+            Some(roles::MINER),
             "asked nothing"
         );
         let all: BTreeSet<u32> = (0..20).collect();
+        assert_eq!(wanted_role(&all, &recipes, &[]), None, "every trade held");
+    }
+
+    #[test]
+    fn those_who_come_together_bring_each_the_trade_wanted_with_the_others_there() {
+        // D-488: before, all came with the one.
+        use colony_core::trades::{Asks, Calls, bit};
+        let asks = Asks {
+            dig_share: 6,
+            managed_from: 6,
+            horizon: 600,
+            measured: true,
+        };
+        let come = |calls: &Calls, there: &[u32], many: usize| {
+            let mut held: Vec<u32> = there.iter().map(|&role| bit(role)).collect();
+            (0..many)
+                .map(|_| {
+                    let role = role_for(&held, calls, &[], &[], asks);
+                    held.push(bit(role));
+                    role
+                })
+                .collect::<Vec<u32>>()
+        };
+        let there = [roles::MINER; 4];
+        let managed = (roles::MANAGER, (0, 0, 0));
+        let quiet = Calls::from([managed]);
         assert_eq!(
-            wanted_role(&all, &recipes, &[]),
-            roles::MINER,
-            "every trade held"
+            come(&quiet, &there, 3),
+            [roles::MASON, roles::SMITH, roles::MANAGER]
         );
+        // The trade short of hands first, as many as it is short of.
+        let potting = Calls::from([managed, (roles::POTTER, (9, 2, 0))]);
+        assert_eq!(
+            come(&potting, &there, 3),
+            [roles::POTTER, roles::POTTER, roles::MANAGER]
+        );
+        // A third mine, or the next does.
+        assert_eq!(come(&quiet, &[roles::COOK; 3], 1), [roles::MINER]);
+        // Every trade had, what has the most waiting.
+        let every: Vec<u32> = [roles::MINER; 9].into_iter().chain(0..20).collect();
+        let mut building = Calls::from([(roles::MASON, (40, 0, 1))]);
+        assert_eq!(come(&building, &every, 1), [roles::MASON]);
+        building.clear();
+        assert_eq!(come(&building, &every, 1), [roles::MINER]);
     }
 }
