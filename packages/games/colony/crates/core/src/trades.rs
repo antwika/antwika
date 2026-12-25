@@ -147,8 +147,11 @@ pub fn practised_in(skill: Option<&[u32]>, at: u32) -> u32 {
 pub type Calls = BTreeMap<u32, (u32, u32, u32)>;
 
 /// How many hands the colony wants for `role`, of `hands` grown: a
-/// miner for each share of the rock marked, one at least, and a
-/// woodcutter for each share of the trees to fell; a manager, in a colony
+/// miner for each share of the rock marked, one at least, a woodcutter
+/// for each share of the trees to fell, and a mason for each of what
+/// there is to build, which is not built at a bench (D-487): held to the
+/// benches, a colony of fifty had one mason and forty marks waiting; a
+/// manager, in a colony
 /// big enough; a trade, a hand for each recipe waiting, as many as it
 /// has workshops. None for a role that passes only to an heir. Weighed
 /// by the manager, a role whose jobs' time it knows wants as many hands
@@ -162,7 +165,7 @@ pub fn wanted(role: u32, calls: &Calls, hands: u32, weights: Weights) -> u32 {
     let shared = || timed.unwrap_or_else(|| work.div_ceil(weights.dig_share.max(1)));
     match role {
         roles::MINER => shared().max(1),
-        roles::WOODCUTTER => shared(),
+        roles::WOODCUTTER | roles::MASON => shared(),
         roles::MANAGER => u32::from(hands >= weights.managed_from),
         _ if heirs_only(role) => 0,
         _ => timed.unwrap_or(work).min(shops),

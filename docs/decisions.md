@@ -11585,6 +11585,19 @@ simulated.
   - Left: the plan is still most of a tick where there are threads, as it
     is worked on one. Keeping the ground the colony knows from tick to
     tick made no difference, and was taken out.
+- **D-487: as many masons as there is to build for.** The masons were
+  short of time (D-485), and the owner agreed the colony should train more
+  when there is much to build.
+  - Every colony had one mason, always. The marks to build were counted
+    as a mason's work, and the hands wanted for it then held to the number
+    of mason benches, one, as a trade's are (D-152). What is built is not
+    built at a bench: masons are wanted by the share of the work waiting,
+    as miners are, and by the time it takes when the manager weighs it.
+  - Seven seeds, the same before and after: 4 to 17 masons at the end;
+    mean mood over the run 522, now 626, at its end 796, now 832; 43
+    dwarves for 37, 25 rooms for 21, 8 workshops for 7, 34 kinds of things
+    made for 33; none dead. 1,242 tiles dug for 1,550: those who build do
+    not dig.
 
 ## Open questions
 

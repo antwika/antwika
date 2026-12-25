@@ -89,9 +89,11 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   tells how much of the time is dark, and at what. The dark is seven
   times as bad since D-484, and blood rare: cuts clot (`clots`), picks
   slip less (`accident`). Beauty decides a colony's mood, most of it walls
-  smoothed, a room's drawn in with each step (D-485). Next: masons are
-  short of time for workshops. No tick waits long on the plan since D-486
-  (some 30 ms at the most), but it is most of a tick with threads.
+  smoothed, a room's drawn in with each step (D-485). Masons are wanted
+  by what waits to be built, not by the benches (D-487), and the mean mood
+  over an hour is 626 on seeds 1 to 7 (`ga1` to `ga7`, to 54,000). No tick
+  waits long on the plan since D-486 (some 30 ms at the most), but it is
+  most of a tick with threads.
 - **On a phone** (D-471) the page has one row of buttons and a menu of
   every board, map and graph (`apps/web/src/touch.rs`,
   `static/index.html`); `antwika_gui::touch()` says a finger presses
