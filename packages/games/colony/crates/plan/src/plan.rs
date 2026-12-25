@@ -2549,6 +2549,7 @@ impl CpuKernel for Planner {
             bed_apart: tuned(kernel, "bed_apart")?,
             light_mood: tuned(kernel, "light_mood")?,
             torch_light: tuned(kernel, "torch_light")?,
+            torch_due: tuned(kernel, "torch_due")?,
             fade_every: tuned(kernel, "fade_every")?,
             litter: tuned(kernel, "litter_bay")?,
             zone: tuned(kernel, "zone_bay")?,

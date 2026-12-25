@@ -2,17 +2,17 @@
 //! much, a bruise, a cut, a deep cut or a broken bone, each healing over
 //! its own time. A bruise and a cut heal of themselves; a deep cut and a
 //! broken bone only once a healer has tended them, and the faster with
-//! the body asleep in a bed. A cut or a deep cut not tended bleeds on the
-//! floor the body walks over, now and then: a drop, soon dry, where no
-//! blood lies, and where it does, a pool that grows and lasts, as it does
+//! the body asleep in a bed. A deep cut not tended, and a cut till it
+//! clots, bleeds on the floor the body walks over, now and then: a drop,
+//! soon dry, where no blood lies, and where it does, a pool that grows and lasts, as it does
 //! under a body that stays there bleeding (D-433). Blood a dwarf scrubs up
 //! is gone. Healed, the wound is gone.
 //!
 //! Settings: `cut_at`, `deep_at` and `broken_at`, the harm a tick that
 //! makes each kind, a bruise below; `bruise_heal`, `cut_heal`,
 //! `deep_heal` and `broken_heal`, the ticks each takes to heal;
-//! `bleed_every`, how often a bleeding wound leaves blood; `drop_lasts`,
-//! how long a drop lies; `blood_lasts`, how much longer blood shed again
+//! `clots`, how long a cut bleeds; `bleed_every`, how often a bleeding
+//! wound leaves blood; `drop_lasts`, how long a drop lies; `blood_lasts`, how much longer blood shed again
 //! on it lies, and `pool_lasts`, the longest a pool lies.
 
 use super::*;
@@ -81,9 +81,11 @@ pub fn needs_tending(kind: u32) -> bool {
     kind >= DEEP_CUT
 }
 
-/// Whether a wound of `kind`, `tended` or not, bleeds.
-pub fn bleeds(kind: u32, tended: bool) -> bool {
-    !tended && (kind == CUT || kind == DEEP_CUT)
+/// Whether a wound of `kind`, `tended` or not, bleeds, had for `age`
+/// ticks: a deep cut till it is tended, a cut till it clots, in `clots`
+/// (D-484).
+pub fn bleeds(kind: u32, tended: bool, (age, clots): (u32, u32)) -> bool {
+    !tended && (kind == DEEP_CUT || (kind == CUT && age < clots))
 }
 
 antwika_abi::reads! {

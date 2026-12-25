@@ -11529,6 +11529,30 @@ simulated.
   - What moves a mood, in points for 10,000 ticks of a dwarf's time:
     beauty some 10,000, blood seen 1,800, the dark 470, 260 with torches.
     The viewer's `dark N` tells the time spent in the dark, and at what.
+- **D-484: cuts clot, picks slip less, blood is worth scrubbing, and the
+  dark is seven times as bad.** The owner saw blood over the first level,
+  asked where it came from and why it lay, and asked for a dark seven
+  times scarier, as bad as blood.
+  - Over nineteen cuts of twenty were a miner's pick slipping: one tick of
+    digging in 500, a cut every eleven tiles, and a cut bled till it
+    healed, 3,600 ticks. A miner at work was cut again before that, and
+    never stopped bleeding. One tick in 1,500 now (`accident`), and a cut
+    clots in 900 (`clots`); a deep cut bleeds till it is tended, as before.
+  - Blood weighed below all other work since dwarves crowded about each
+    drop (D-443). One takes up a job for one now (D-482), so it weighs
+    twice that again (`blood_care` 400); still only pools.
+  - The dark sinks a mood 7 points every ten ticks, for one, and the plan
+    values light by as much (`light_mood` 700). A place is due a torch
+    with the architect's next step once 500 ticks of the dwarves' time
+    were dark there (`torch_due`), not a dwarf's whole time: before the
+    first torches the founders fell near the bottom.
+  - Seven seeds, the same before and after: patches of blood 114 and 66 at
+    the 27,000th and the 54,000th tick, now 6 and 5; in the dark 28 % and
+    10 % of the time, now 9 % and 7 %; none dead; mean mood over the run
+    466, now 350.
+  - A mood's points for 10,000 ticks: blood 1,800, now 550; the dark some
+    600, 1,400 with few torches. What tells one colony from another is
+    beauty, from 4,000 to 17,000, most of it walls smoothed by masons.
 
 ## Open questions
 

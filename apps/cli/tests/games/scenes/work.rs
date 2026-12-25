@@ -531,8 +531,9 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // (One before workshops were walked through, D-292, which changed
     // where the dwarf stands and digs; two before needs ran down at a third
     // of the pace, D-401; three before a store's fullness slowed its work,
-    // D-413; one since it eats and drinks its fill, D-482.)
-    assert_eq!(cut(&scene), ((0, 0), 1));
+    // D-413; one since it eats and drinks its fill, D-482;
+    // two again since its pick slips a third as often, D-484.)
+    assert_eq!(cut(&scene), ((0, 0), 2));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401), one since it eats and
     // drinks its fill (D-482).
