@@ -128,6 +128,46 @@ fn the_treasurer_pays_a_dwarf_what_the_colony_owes_it_out_of_the_coffer() {
     assert_ne!(task, word("tasks", "pay"));
 }
 
+#[test]
+fn a_dwarf_with_no_room_for_its_pay_makes_some_and_holds_up_nobody_elses() {
+    // D-489: its pack full of stuff and not a coin in it, the pay had no
+    // place to go: the treasurer stood by it with the coins in hand for
+    // good, and nobody was paid.
+    let packed = |kinds: [&str; 6]| {
+        let scene = Scene::new("treasury")
+            .treasury_owes("dwarf-1", 12)
+            .without("coin-1")
+            .without("waterskin-1");
+        kinds.iter().enumerate().fold(scene, |scene, (at, kind)| {
+            scene.work_stack(&format!("stuff-{at}"), kind, 1, "backpack-1")
+        })
+    };
+    let laden = packed([
+        "stone",
+        "log",
+        "timber-plank",
+        "limestone",
+        "granite",
+        "wooden-peg",
+    ]);
+    let world = laden.play(400);
+    assert_eq!(treasury_coins(&world, &laden, "backpack-1"), 12);
+    assert_eq!(balance(&world, &laden, "dwarf-1"), 0, "settled");
+    // Full of what it never sets down, it is passed over: the coins stay
+    // in the coffer, not in the treasurer's hand.
+    let stuck = packed([
+        "waterskin",
+        "waterskin",
+        "waterskin",
+        "waterskin",
+        "waterskin",
+        "waterskin",
+    ]);
+    let world = stuck.play(400);
+    assert_eq!(treasury_coins(&world, &stuck, "coffer"), 50);
+    assert_eq!(balance(&world, &stuck, "dwarf-1"), 12);
+}
+
 /// The paydays `dwarf`'s pay is in arrears.
 fn arrears(world: &World, scene: &Scene, dwarf: &str) -> u32 {
     value(world, "Account", scene.slot(dwarf)).unwrap()[10]
@@ -738,4 +778,55 @@ fn the_colony_asks_a_keeper_for_each_well_whose_box_holds_coins() {
     let empty = Scene::new("roles-manager").well_at((19, 13));
     let keeper = |world: &World| value(world, "Calling", empty.slot("calling-keeper")).unwrap();
     assert_eq!(keeper(&empty.play_with(1, &["tasks"]))[1..3], [0, 1]);
+}
+
+#[test]
+fn the_colony_asks_a_trade_for_all_there_is_to_make_at_every_workshop_of_it() {
+    // D-488: five mushrooms lie by two stills, whose stores want four of
+    // ale: four to make and two to make them at. Before, however many
+    // mushrooms and stills, one of each. And of four grown trees, as
+    // many to fell at once as leave the logs four torches burnt low want
+    // besides those kept ahead: three, where two were the most.
+    let still = |id: &str, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Workshop": {{"number": Int(4)}}, "Container": {{"capacity": Int(100)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        )
+    };
+    let mushrooms = format!(
+        r#"(id: "crop", at: (20, 13), components: {{"Stack": {{"kind": Int({}), "count": Int(5)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("mushroom")
+    );
+    let one = Scene::new("roles-manager")
+        .work_add(&still("still-a", (18, 14)))
+        .work_add(&mushrooms);
+    let brewing = |scene: &Scene| {
+        value(
+            &scene.play_with(1, &["tasks"]),
+            "Calling",
+            scene.slot("calling-brewer"),
+        )
+        .unwrap()[1..3]
+            .to_vec()
+    };
+    assert_eq!(brewing(&one), [4, 1]);
+    let two = one.work_add(&still("still-b", (21, 14)));
+    assert_eq!(brewing(&two), [4, 2]);
+
+    let mut wood = Scene::new("roles-manager").work_add(&format!(
+        r#"(id: "timber", components: {{"Timber": {{"log": Int({}), "logs": Int(3), "work": Int(300)}}}}),"#,
+        kind_number("log")
+    ));
+    for at in 0..4 {
+        let x = 17 + at;
+        wood = wood.work_add(&format!(
+            r#"(id: "torch-{at}", at: ({x}, 13), components: {{"Torch": {{}}, "Light": {{"radius": Int(5), "fuel": Int(100), "most": Int(9000)}}, "Container": {{"capacity": Int(2)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        ));
+        wood = wood.work_add(&format!(
+            r#"(id: "tree-{at}", at: ({x}, 14), components: {{"Tree": {{"stage": Int(2), "age": Int(0), "kind": Int({})}}, "Solid": {{}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("tree")
+        ));
+    }
+    let world = wood.play_with(1, &["tasks"]);
+    let felling = value(&world, "Calling", wood.slot("calling-woodcutter")).unwrap();
+    assert_eq!(felling[1], 3);
 }

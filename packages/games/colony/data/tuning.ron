@@ -147,7 +147,14 @@
     "hunger_times": 2, "coin_even": 10, "coin_least": 10,
     // How near a site, every way, blocks set down lie by it (D-320).
     "site_reach": 2,
-    // The most trees felled at once while the colony wants logs (D-153).
+    // The hands a role wants: a miner, a mason and a woodcutter for each
+    // `dig_share` tiles marked or trees to fell, till it is known how long
+    // each takes; a manager in a colony of `managed_from` grown dwarves,
+    // who would see the work waiting done within `horizon` ticks (D-152,
+    // D-153, D-488).
+    "dig_share": 6, "managed_from": 6, "horizon": 600,
+    // The fewest trees felled at once while the colony wants logs (D-153):
+    // more, as many as leave the logs it is short of (D-488).
     "fell_at_once": 2,
     // How many things lying about a thief weighs taking, and how many
     // loads a hauler, here and there, each the best (D-170, D-128).

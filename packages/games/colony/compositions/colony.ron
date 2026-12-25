@@ -213,17 +213,14 @@
         // (D-124, D-125): a dwarf looks about it every `observe` ticks, a
         // minute of play, and the manager every `manage`, two seconds; a
         // role taken up is `keep` ticks before it may be dropped, and a
-        // dwarf holds `most`; a miner is wanted for each `dig_share` tiles
-        // marked to dig; a colony of `managed_from` grown dwarves wants a
-        // manager, who would see the work waiting done within `horizon`
-        // ticks, ten seconds (D-152, D-153).
+        // dwarf holds `most`. How many hands a role wants is in the
+        // tuning, as newcomers' roles are weighed by it too (D-488).
         (name: "roles", config: {
             "observe": 3600, "manage": 120, "keep": 3600, "most": 3,
             // A dwarf is practised at a role once it has done so many of
             // its jobs, and takes it up the sooner, drops it the later
             // (D-428).
             "practised_at": 20,
-            "dig_share": 6, "managed_from": 6, "horizon": 600,
         }),
         // A bedroom marked below that every miner at work is farther from
         // than a bed is worth the climb, `comfort` in the walk of

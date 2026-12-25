@@ -90,8 +90,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   times as bad since D-484, and blood rare: cuts clot (`clots`), picks
   slip less (`accident`). Beauty decides a colony's mood, most of it walls
   smoothed, a room's drawn in with each step (D-485). Masons are wanted
-  by what waits to be built, not by the benches (D-487), and the mean mood
-  over an hour is 626 on seeds 1 to 7 (`ga1` to `ga7`, to 54,000). No tick
+  by what waits to be built, not by the benches (D-487), and every trade
+  by its pieces waiting and each workshop built; a dwarf whose trades have
+  no work takes up one that has, and those who come together bring trades
+  apart (D-488). The mean mood over an hour is 568 on seeds 1 to 7, at its
+  end 815 (`ja1` to `ja7`, to 54,000), 626 and 832 before D-488. Pay waits
+  no more on one with a full pack (D-489). No tick
   waits long on the plan since D-486 (some 30 ms at the most), but it is
   most of a tick with threads.
 - **On a phone** (D-471) the page has one row of buttons and a menu of

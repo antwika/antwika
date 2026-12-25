@@ -104,7 +104,7 @@
         // put down (D-108).
         // And shut in from water, all it can put down, to last the
         // longer as it breaks out (D-386).
-        (name: "burdened", is: "(carry_room < unload_room || shut_in) && ballast > 0"),
+        (name: "burdened", is: "(carry_room < unload_room || shut_in || pay_wont_fit) && ballast > 0"),
         // Below three quarters of its water (D-112).
         (name: "low", is: "body_water * low_parts < body_water_most * low_of"),
         // Room in it for a meal's worth, a third of what it holds (D-153).
@@ -475,9 +475,12 @@
         ]),
         // Too weak for what it carries: what it gathered out of its pack
         // and down, a stack at a time; its pick kept, on its belt or in
-        // its pack while its hands are busy (D-386).
+        // its pack while its hands are busy (D-386). So too with no place
+        // in its pack for the pay it has come for (D-489).
         (name: "unloading", when: "burdened && has_worker", branches: [
             (holding: "pick", when: "belt_room", act: "put", object: "belt"),
+            // Its pack full, there is no putting it in there (D-489).
+            (holding: "pick", when: "pay_wont_fit", act: "down"),
             (holding: "pick", act: "put", object: "pack"),
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),

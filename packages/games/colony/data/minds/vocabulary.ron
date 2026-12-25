@@ -258,6 +258,9 @@
         // Whether a bed below the surface is its to sleep in, when the top
         // level lies under the open sky (D-463).
         "bed_below",
+        // Whether the pay it is owed has no room where it keeps its coins,
+        // by the coffer, come for it or paying it out (D-489).
+        "pay_wont_fit",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [

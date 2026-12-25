@@ -245,6 +245,7 @@ antwika_abi::reads! {
         barter: crate::Barter,
         recipe: crate::Recipe,
         role: crate::Role,
+        calling: crate::Calling,
         name: crate::Name,
         bed: crate::Bed,
         workshop: crate::Workshop,
@@ -752,9 +753,8 @@ pub fn piece(
 
 /// Of the roles none of the `held` has, the one whose work the colony
 /// asks for most aloud, by `wants`, each a kind and its bid; asked for
-/// nothing, the first of `wanted` none has; with every one held, a
-/// miner's.
-pub fn wanted_role(held: &BTreeSet<u32>, recipes: &[Recipe], wants: &[(u32, u32)]) -> u32 {
+/// nothing, the first of `wanted` none has; none with every one held.
+pub fn wanted_role(held: &BTreeSet<u32>, recipes: &[Recipe], wants: &[(u32, u32)]) -> Option<u32> {
     let mut asked: BTreeMap<u32, u64> = BTreeMap::new();
     for &(kind, bid) in wants {
         for recipe in recipes.iter().filter(|recipe| recipe.makes == kind) {
@@ -780,5 +780,38 @@ pub fn wanted_role(held: &BTreeSet<u32>, recipes: &[Recipe], wants: &[(u32, u32)
             .into_iter()
             .find(|role| !held.contains(role))
         })
+}
+
+/// The role one more newcomer comes with, to a colony whose dwarves hold
+/// `held`, those come with it counted (D-488): before, a group came all
+/// of one trade, eight cooks to a colony with no kitchen. A miner's while
+/// fewer than a third mine, digging for ore first (D-151); or else that
+/// the colony is shortest of hands for; or one none has, as
+/// `wanted_role`; or that with the most work waiting beyond its hands; or
+/// a miner's.
+pub fn role_for(
+    held: &[u32],
+    calls: &trades::Calls,
+    recipes: &[Recipe],
+    wants: &[(u32, u32)],
+    asks: trades::Asks,
+) -> u32 {
+    let holding = trades::holders(held);
+    let miners = holding.get(&roles::MINER).copied().unwrap_or(0);
+    if usize::try_from(miners).unwrap_or(0).saturating_mul(3) < held.len() {
+        return roles::MINER;
+    }
+    let balance = trades::balance(held, calls, asks);
+    let first_of = |lack: fn(&trades::Stand) -> i64| {
+        balance
+            .iter()
+            .map(|(&role, stand)| (lack(stand), std::cmp::Reverse(role)))
+            .filter(|&(by, _)| by > 0)
+            .max()
+            .map(|(_, std::cmp::Reverse(role))| role)
+    };
+    first_of(|stand| stand.by)
+        .or_else(|| wanted_role(&holding.into_keys().collect(), recipes, wants))
+        .or_else(|| first_of(|stand| stand.beyond))
         .unwrap_or(roles::MINER)
 }
