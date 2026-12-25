@@ -866,6 +866,15 @@ pub fn respond(laid: &Laid, scroll: &mut Scroll, event: Event) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{PoisonError, RwLock, RwLockReadGuard};
+
+    /// Held to change the screen's density and touch, which are the whole
+    /// process's, or, by many at once, for them to stay as they are.
+    static SCREEN: RwLock<()> = RwLock::new(());
+
+    fn still() -> RwLockReadGuard<'static, ()> {
+        SCREEN.read().unwrap_or_else(PoisonError::into_inner)
+    }
 
     fn panel(lines: usize) -> Panel {
         let mut items = vec![Item::Heading("Vitals".into())];
@@ -908,7 +917,8 @@ mod tests {
     #[test]
     fn a_dense_screen_draws_in_points_and_one_touched_larger_and_its_tabs_and_links_three_rows_tall()
      {
-        // One process a test (nextest): the density is the process's.
+        // The screen's own is the process's: no other test meanwhile.
+        let _alone = SCREEN.write().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(unit((1000.0, 2000.0)), 2.0);
         set_density(3.0);
         // A phone 393 points across: a point a pixel of the font, as any
@@ -967,6 +977,7 @@ mod tests {
 
     #[test]
     fn text_grows_with_the_screen_and_wraps_at_spaces_or_within_words() {
+        let _still = still();
         assert_eq!(
             [
                 (320.0, 240.0),
@@ -995,6 +1006,7 @@ mod tests {
 
     #[test]
     fn a_panel_stays_on_every_screen_at_the_side_of_a_wide_one_and_the_foot_of_a_tall_one() {
+        let _still = still();
         for screen in [
             (1920.0, 1080.0),
             (1280.0, 720.0),
@@ -1046,6 +1058,7 @@ mod tests {
 
     #[test]
     fn the_wheel_and_drags_scroll_and_the_close_box_closes() {
+        let _still = still();
         let screen = (1280.0, 720.0);
         let mut scroll = Scroll::default();
         let laid = lay(&panel(200), screen, &mut scroll);
@@ -1129,6 +1142,7 @@ mod tests {
 
     #[test]
     fn a_click_on_a_link_says_where_it_leads_and_on_other_text_only_that_it_was_taken() {
+        let _still = still();
         let screen = (1280.0, 800.0);
         let panel = Panel {
             title: "Torgun".into(),
@@ -1166,6 +1180,7 @@ mod tests {
 
     #[test]
     fn tabs_wrap_and_answer_a_click_and_gauges_fill_as_far_as_they_say() {
+        let _still = still();
         // D-291: tabs on as many rows as they need, the one shown lit; a
         // gauge's bar coloured by how full, its note after it or, with no
         // room, under it.
@@ -1230,6 +1245,7 @@ mod tests {
 
     #[test]
     fn a_panel_on_the_left_keeps_left_or_to_the_top_and_within_its_area() {
+        let _still = still();
         let panel = |side| Panel {
             title: "Dwarves".into(),
             items: vec![Item::Text("Dorna".into())],
@@ -1252,6 +1268,7 @@ mod tests {
 
     #[test]
     fn the_bar_spans_the_top_and_a_tip_stays_on_screen_beside_the_pointer() {
+        let _still = still();
         let screen = (800.0, 600.0);
         let (paints, height) = bar(&["Dwarves 5".into(), "Coins 50".into()], screen);
         assert!(height > 0.0);
