@@ -97,6 +97,34 @@ impl Choice {
     }
 }
 
+impl Choice {
+    /// Whether this is what `doing` took up, wherever that has got to:
+    /// one it does something for, or with, may walk on meanwhile (D-482).
+    fn still(&self, doing: &Self) -> bool {
+        self.same(doing)
+            || (self.task == doing.task
+                && self.aid == doing.aid
+                && matches!(self.task, HEAL | DIAGNOSE | DIRECT | CARRY_HELP))
+    }
+}
+
+/// What of `choices` a dwarf may turn to from what it is `doing`, which
+/// it took up and has not done (D-482): that alone, as long as it can be
+/// done, and what is `urgent`. Once it cannot, all.
+pub fn committed(
+    choices: Vec<Choice>,
+    doing: &Choice,
+    urgent: impl Fn(&Choice) -> bool,
+) -> Vec<Choice> {
+    if !choices.iter().any(|choice| choice.still(doing)) {
+        return choices;
+    }
+    choices
+        .into_iter()
+        .filter(|choice| choice.still(doing) || urgent(choice))
+        .collect()
+}
+
 /// The choice a dwarf makes: the one it wants most, what it is doing
 /// already counting `inertia` more; of equals, the first. With nothing to
 /// choose, it works, at the drive to work of a dwarf with no temper of
@@ -781,6 +809,42 @@ mod tests {
         };
         assert!(craft(7).same(&craft(7)));
         assert!(!craft(8).same(&craft(7)), "another recipe (D-185)");
+    }
+
+    #[test]
+    fn a_task_taken_up_is_kept_to_while_it_can_be_done_but_for_what_is_urgent() {
+        // D-482: hauling from (1, 1), with a rock worth more to mine and a
+        // drink it is not dying for.
+        let at = |task, x, score| Choice {
+            task,
+            at: Some((x, 1)),
+            score,
+            ..Choice::WORK
+        };
+        let (haul, mine, drink) = (at(HAUL, 1, 50), at(MINE, 2, 400), at(DRINK, 3, 300));
+        let of = |choices: &[Choice], doing: &Choice, thirsty: bool| {
+            let urgent = |choice: &Choice| thirsty && choice.task == DRINK;
+            choose(
+                &committed(choices.to_vec(), doing, urgent),
+                doing,
+                (100, 150),
+            )
+            .task
+        };
+        let all = [haul, mine, drink];
+        assert_eq!(of(&all, &haul, false), HAUL);
+        assert_eq!(of(&all, &haul, true), DRINK);
+        // Another load is another haul; the load gone, it weighs all there
+        // is.
+        assert_eq!(of(&all, &at(HAUL, 9, 0), false), MINE);
+        assert_eq!(of(&[mine, drink], &haul, false), MINE);
+        // A patient that walked on is the same patient; another is not.
+        let heal = |aid, x| Choice {
+            aid,
+            ..at(HEAL, x, 50)
+        };
+        assert_eq!(of(&[heal(7, 5), mine], &heal(7, 1), false), HEAL);
+        assert_eq!(of(&[heal(8, 5), mine], &heal(7, 1), false), MINE);
     }
 
     #[test]

@@ -16,6 +16,12 @@
     // What a dwarf is doing already counts this much more (D-131); a tile
     // of walk weighs `distance` in a score.
     "inertia": 100, "distance": 4,
+    // Whether a dwarf keeps to a task it took up till it is done or can
+    // be done no more, or something is urgent: a need of its own past
+    // `pressing`, some way before it is a hardship and sours its mood, or
+    // a task that is `urgent` (D-482). At 0 it drops it for whatever
+    // weighs `inertia` more, any tick.
+    "commit": 1, "pressing": 300,
     // The drive to work of a dwarf with no temper of its own (D-81): what
     // working on as it is scores, with nothing else to choose.
     "work": 150,

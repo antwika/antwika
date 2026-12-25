@@ -174,15 +174,15 @@ fn the_most_pressing_need_comes_first_and_the_next_after_it() {
     };
     // What it does next, and whether it has more water than `water`.
     let next = |scene: &Scene, water: u32| {
-        let world = scene.play(40);
+        let world = scene.play(150);
         (
             task(&world),
             value(&world, "Water", dwarf).unwrap()[0] > water,
         )
     };
     // A: thirst weighs more: on its way, its hand rests, the rule to drink
-    // over the rule to sleep; it drinks until thirst weighs less, then
-    // goes to bed.
+    // over the rule to sleep; it drinks its fill (D-482), then goes to
+    // bed.
     assert_eq!(first(&scene), (1, u32::MAX, 1, 4));
     assert_eq!(next(&scene, 600), (3, true));
     // B: less thirsty: to bed at once, the rule to drink weighed next.
@@ -208,10 +208,36 @@ fn a_tired_dwarf_goes_to_bed_unless_it_is_keen_enough_to_work_on() {
 }
 
 #[test]
+fn a_dwarf_digs_the_rock_it_began_on_out_before_it_goes_to_bed() {
+    // D-482. A dwarf at a rock, by a bed, that grows more tired than it is
+    // keen to dig on as it digs, though in no hardship: it goes to bed once
+    // its rock is dug out. Before, it left it half dug.
+    let scene = Scene::new("needs-bed").with("dwarf-0", "Rest", "amount", "Int(1212)");
+    let dwarf = scene.slot("dwarf-0");
+    // The ticks it has dug at its rock, and the rocks dug out.
+    let digging = std::cell::Cell::new((0, 0));
+    let left = std::cell::Cell::new(0);
+    let (_, slept) = scene.play_until(600, |world| {
+        let mines = value(world, "Mind", dwarf).unwrap()[0] == word("tasks", "mine");
+        let toil = value(world, "Toil", dwarf).unwrap();
+        let (dug, done) = digging.get();
+        if !mines && dug > 2 && toil[5] == done {
+            left.set(left.get() + 1);
+        }
+        let at_it = mines && toil[7] > 0;
+        let same = at_it && toil[5] == done;
+        digging.set((if same { dug + 1 } else { 0 }, toil[5]));
+        value(world, "Mind", dwarf).unwrap()[0] == word("tasks", "sleep")
+    });
+    assert!(slept, "it goes to bed");
+    assert_eq!(left.get(), 0, "rocks left half dug");
+}
+
+#[test]
 fn two_tired_dwarves_by_one_bed_do_not_both_lie_down_in_it() {
     // Two dwarves two thirds tired, a bed between them, each a step from
-    // it (D-467): both set out for it in the same tick, the first by slot
-    // has it, and the other does not lie down in it too. In the colony two
+    // it (D-467): both choose it on the same tick, one has it (D-482), and
+    // the other does not lie down in it too. In the colony two
     // were found in one bed; this scene holds what is wanted, it did not
     // show the fault: here the second thinks again before it arrives.
     let scene = Scene::new("needs-bed-two");
@@ -223,8 +249,8 @@ fn two_tired_dwarves_by_one_bed_do_not_both_lie_down_in_it() {
         (asleep, (walker[0], walker[1]))
     };
     let ((first, bed), (second, at)) = (lies("dwarf-0"), lies("dwarf-1"));
-    assert!(first, "the first by slot asleep in the bed");
-    assert!(!(second && at == bed), "the other not in it too");
+    assert!(first || second, "one asleep in the bed");
+    assert!(!(first && second && at == bed), "the other not in it too");
 }
 
 #[test]
@@ -578,11 +604,12 @@ fn a_hungry_dwarf_with_coins_eats_the_hearths_roast_before_a_mushroom_beside_it(
     // it sets out for the roast, to pay for it (D-321); how much it minds
     // nature's food, and less the hungrier, the mind's own unit test shows
     // (D-327).
-    // Fed half: hungry, not starving, so that it minds what it eats
-    // (D-327).
+    // Fed a little under half: hungry, not starving, so that it minds what
+    // it eats (D-327), and hungrier than it is keen to begin on a rock,
+    // which it would dig out first (D-482).
     let scene = Scene::new("wild")
         .work_food("roast", "roast", 1200, "workshop-3")
-        .with("dwarf-0", "Energy", "amount", "Int(1500)");
+        .with("dwarf-0", "Energy", "amount", "Int(1400)");
     let world = scene.play(10);
     let intent = value(&world, "Intent", scene.slot("dwarf-0")).unwrap();
     let hearth = value(&world, "Tile", scene.slot("workshop-3")).unwrap();

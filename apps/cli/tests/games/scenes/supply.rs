@@ -235,7 +235,9 @@ fn a_mason_that_cares_hollows_a_jar_for_a_supply_that_lacks_one_before_blocks() 
             )
             .work_stack("stones", "stone", 6, "backpack-0")
     };
-    let jars = |scene: &Scene| work::work_count(&scene.play(400), "stone-jar").0;
+    // Before a second is done, that another began as the first was still
+    // on its way down, and sees through (D-482).
+    let jars = |scene: &Scene| work::work_count(&scene.play(300), "stone-jar").0;
     assert_eq!(jars(&mason(Scene::new("supply").supply_below())), 1);
     assert_eq!(jars(&mason(Scene::new("supply"))), 0);
 }

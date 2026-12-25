@@ -63,7 +63,9 @@
 //! moves the dwarves, `place` draws everything and `readout` shows the
 //! numbers. Settings of `tasks`: the cave's `width` and `height`; its
 //! border cannot be mined; and what weighs in a choice (D-103):
-//! `inertia`, what keeping on with a task counts; `distance`, what a
+//! `inertia`, what keeping on with a task counts; `commit`, whether one
+//! taken up is kept to till it is done, but for a need past `pressing`
+//! (D-482); `distance`, what a
 //! tile to walk costs; `wet`, the least water a pool tile is worth
 //! going to; and `thirst`, `hunger` and `social`, how much each need
 //! weighs, as for `feel`. Each defaults to the constant of its name.

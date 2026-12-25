@@ -1,29 +1,34 @@
 // The tasks a mind may take up (D-117, D-156), each a line of its own,
 // numbered by its place here: the word the sheet says a body at it is
 // doing, the tile it is drawn with at it, and whether it is `work`,
-// which wears leisure down (D-143). `build.rs` makes them constants;
-// `scripts/worlds.py` reads them for the minds and the sheet.
+// which wears leisure down (D-143). A mind keeps to a task till it is
+// done (D-482), but for one that is `urgent`: another's life or its own at
+// stake, or the plan, which every miner waits on. A `post` is kept while
+// nothing presses more, being never done. One done `alone`, a load hauled
+// or a bed slept in, is taken up by one of those who choose it on the same
+// tick. `build.rs` makes them constants; `scripts/worlds.py` reads them for
+// the minds and the sheet.
 (
     tasks: [
         (name: "mine", doing: "mining", look: "dwarf-mine", work: true),
         (name: "drink", doing: "drinking", look: "dwarf-drink", work: false),
         (name: "eat", doing: "eating", look: "dwarf-eat", work: false),
-        (name: "sleep", doing: "sleeping", look: "dwarf-sleep", work: false),
-        (name: "feed", doing: "feeding", look: "dwarf-eat", work: true),
+        (name: "sleep", doing: "sleeping", look: "dwarf-sleep", work: false, alone: true),
+        (name: "feed", doing: "feeding", look: "dwarf-eat", work: true, urgent: true),
         (name: "chat", doing: "talking", look: "dwarf-chat", work: false),
-        (name: "craft", doing: "crafting", look: "dwarf-mine", work: true),
+        (name: "craft", doing: "crafting", look: "dwarf-mine", work: true, alone: true),
         (name: "sell", doing: "selling", look: "dwarf-mine", work: true),
         (name: "furnish", doing: "furnishing", look: "dwarf-mine", work: true),
-        (name: "forage", doing: "foraging", look: "dwarf-eat", work: true),
-        (name: "build", doing: "building", look: "dwarf-mine", work: true),
-        (name: "draft", doing: "drafting", look: "dwarf-mine", work: true),
-        (name: "haul", doing: "hauling", look: "dwarf-mine", work: true),
-        (name: "tend", doing: "trading", look: "dwarf-mine", work: true),
+        (name: "forage", doing: "foraging", look: "dwarf-eat", work: true, alone: true),
+        (name: "build", doing: "building", look: "dwarf-mine", work: true, alone: true),
+        (name: "draft", doing: "drafting", look: "dwarf-mine", work: true, urgent: true),
+        (name: "haul", doing: "hauling", look: "dwarf-mine", work: true, alone: true),
+        (name: "tend", doing: "trading", look: "dwarf-mine", work: true, post: true),
         (name: "buy", doing: "buying", look: "dwarf-mine", work: false),
         (name: "deal", doing: "dealing", look: "dwarf-mine", work: false),
         (name: "unwind", doing: "unwinding", look: "dwarf-chat", work: false),
         (name: "direct", doing: "directing", look: "dwarf-chat", work: false),
-        (name: "chop", doing: "felling", look: "dwarf-mine", work: false),
+        (name: "chop", doing: "felling", look: "dwarf-mine", work: false, alone: true),
         // Its dues paid into the colony's coffer, and the treasurer's work,
         // wages paid out of it (D-164).
         (name: "settle", doing: "paying dues", look: "dwarf-mine", work: false),
@@ -40,7 +45,7 @@
         (name: "return", doing: "returning blocks", look: "dwarf-mine", work: true),
         // Water on the floor mopped up, the mop wrung out where it can go,
         // and wet feet wiped (D-218, D-219).
-        (name: "mop", doing: "mopping", look: "dwarf-mine", work: true),
+        (name: "mop", doing: "mopping", look: "dwarf-mine", work: true, alone: true),
         (name: "wring", doing: "wringing a mop", look: "dwarf-mine", work: true),
         (name: "wipe", doing: "wiping its feet", look: "dwarf-chat", work: false),
         // Lying down on the floor where it is, away from a bed (D-230).
@@ -48,7 +53,7 @@
         // Food, drink or a cask of water carried down to a supply by the
         // miners at work below, the cask filled at a pool on the way
         // (D-235).
-        (name: "stock", doing: "stocking a supply", look: "dwarf-mine", work: true),
+        (name: "stock", doing: "stocking a supply", look: "dwarf-mine", work: true, alone: true),
         // A load too heavy for one hand carried by another with it
         // (D-265).
         (name: "help", doing: "helping carry", look: "dwarf-mine", work: true),
@@ -57,18 +62,18 @@
         (name: "keep", doing: "keeping a well", look: "dwarf-mine", work: true),
         // A wound another has that bleeds or is broken, tended where the
         // patient is: then it heals (D-427).
-        (name: "heal", doing: "tending a wound", look: "dwarf-chat", work: true),
+        (name: "heal", doing: "tending a wound", look: "dwarf-chat", work: true, urgent: true, alone: true),
         // Its lamp refilled at a barrel of lamp oil, low on fuel (D-428,
         // D-454, D-457).
         (name: "refill", doing: "refilling its lamp", look: "dwarf-chat", work: false),
         // A wound another has looked at, to say who is to tend it (D-428).
-        (name: "diagnose", doing: "examining a wound", look: "dwarf-chat", work: true),
+        (name: "diagnose", doing: "examining a wound", look: "dwarf-chat", work: true, urgent: true, alone: true),
         // Lying in a hospital bed, badly wounded (D-428).
-        (name: "convalesce", doing: "convalescing", look: "dwarf-sleep", work: false),
+        (name: "convalesce", doing: "convalescing", look: "dwarf-sleep", work: false, urgent: true, alone: true),
         // Blood lying on the floor scrubbed up (D-433).
-        (name: "scrub", doing: "scrubbing up blood", look: "dwarf-mine", work: true),
+        (name: "scrub", doing: "scrubbing up blood", look: "dwarf-mine", work: true, alone: true),
         // A seed on the surface sown where it lies, for a grove (D-454).
-        (name: "sow", doing: "sowing", look: "dwarf-mine", work: true),
+        (name: "sow", doing: "sowing", look: "dwarf-mine", work: true, alone: true),
         // What the colony owes it fetched at the coffer, where the
         // treasurer pays those who come (D-458).
         (name: "collect", doing: "fetching its pay", look: "dwarf-chat", work: false),

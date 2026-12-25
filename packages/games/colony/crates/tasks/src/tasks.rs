@@ -138,6 +138,10 @@ impl CpuKernel for Think {
 /// cores.
 const CROWD_ROWS: usize = 4096;
 
+/// Spreads slots and ticks over all numbers, so that whose turn it is
+/// changes from tick to tick (D-482). Not tuning: Knuth's multiplier.
+const TURNS: u32 = 2_654_435_761;
+
 /// An owned thing lying loose, or in a chest lying loose: the thing, its
 /// owner, the chest, if it is in one, and where it lies (D-452).
 type LyingOwned = (u32, u32, Option<u32>, (i32, i32));
@@ -171,6 +175,10 @@ fn mind<'a>(
         let sky = tuned_i32("sky")? != 0;
         // What weighs in a choice (D-103).
         let (inertia, distance) = (tuned_i32("inertia")?, tuned_i32("distance")?);
+        // Whether a task taken up is kept to till it is done (D-482).
+        // And how strong a need of its own is before it leaves one for it.
+        let commit = tuned_i32("commit")? != 0;
+        let pressing = tuned_i32("pressing")?;
         // How long what is heard is acted on, how far one lying spent is
         // seen, and the logs kept ahead (D-92, D-139, D-153).
         let (deal_heard, called) = (tuned_u32("deal_heard")?, tuned_u32("called")?);
@@ -1852,6 +1860,10 @@ fn mind<'a>(
         };
         // The dwarves, and what those crafting make, as they were.
         let dwarf_slots: &[u32] = dwarves.slots;
+        let at_task: BTreeMap<u32, u32> = dwarves
+            .entries()
+            .map(|(slot, words)| (slot, Mind::read(words).task))
+            .collect();
         let being_made: BTreeSet<u32> = dwarves
             .entries()
             .map(|(_, words)| Mind::read(words))
@@ -3606,6 +3618,7 @@ fn mind<'a>(
                 spent,
                 thirsty,
                 starving,
+                weary,
                 ..
             } = needs(
                 slot,
@@ -6595,7 +6608,81 @@ fn mind<'a>(
                     .get(&slot)
                     .filter(|intent| intent.ready && !busy)
                     .map_or(doing, Intent::choice);
-                let chosen = choose(&choices, &doing, (inertia, work_drive));
+                // It keeps to what it took up till that is done, a rock dug
+                // out or a job of work finished: then it has `muse` ticks
+                // to think of something else, unless it begins on the next
+                // before. A post is never done, nor is mining with no rock
+                // to go to.
+                let job = reading.crafting.get(slot).map(Crafting::read);
+                let dig = reading.toil.get(slot).map(Toil::read);
+                let job = job.map_or((0, 0, 0), |it| (it.needs, it.done, it.progress));
+                let dig = dig.map_or((0, 0), |it| (it.needs, it.done));
+                let lately = |done: u32| {
+                    done > 0 && u64::from(now.wrapping_sub(done)) < every.max(u64::from(muse))
+                };
+                let done = [job.1, dig.1].contains(&now) && now > 0
+                    || (job.0 == 0 && dig.0 == 0 && (lately(job.1) || lately(dig.1)));
+                let open = done
+                    || words::tasks::POST.contains(&doing.task)
+                    || (doing.task == MINE && !target.set && !dwarf.working)
+                    // Nor has company or play an end: it goes there, and
+                    // stays while nothing weighs more. Kept to till it had
+                    // its fill, half the day went to them. And at table, a
+                    // meal eaten (it is busy till then), it need not have
+                    // another; nor at a bench begin a job it no longer
+                    // wants done.
+                    || (dwarf.working
+                        && match doing.task {
+                            CHAT | UNWIND | EAT => true,
+                            CRAFT => job.2 == 0,
+                            _ => false,
+                        });
+                // But for an emergency: another's, or a need of its own
+                // `pressing`, before it is hardship. What it eats or drinks
+                // it finishes, lest two needs drag it to and fro, unless
+                // it is the other of the two that is one; and only those
+                // get it out of bed, as tired.
+                let fed = |task: u32| matches!(task, DRINK | EAT);
+                let abed = matches!(doing.task, SLEEP | ROUGH) && weary > pressing;
+                let nourishing = match doing.task {
+                    DRINK => thirsty > pressing,
+                    EAT => starving > pressing,
+                    _ => false,
+                };
+                let urgent = |choice: &Choice| {
+                    let need = match choice.task {
+                        DRINK => thirsty,
+                        EAT => thirsty.max(starving),
+                        SLEEP | ROUGH if !fed(doing.task) => weary,
+                        _ => 0,
+                    };
+                    let others =
+                        words::tasks::URGENT.contains(&choice.task) && !abed && !fed(doing.task);
+                    (need > pressing && !nourishing) || others
+                };
+                // To eat, drink or lie down it goes only for what is worth
+                // the walk. Before, those with nothing to do, children
+                // most, made for a bed not tired, and turned round as
+                // another took it.
+                let worth = |choice: &Choice| {
+                    choice.score > 0 || !matches!(choice.task, DRINK | EAT | SLEEP | ROUGH)
+                };
+                // All it weighs, its sheet tells of still.
+                let mut may: Vec<Choice> = choices.clone();
+                may.retain(|choice| !commit || worth(choice));
+                if commit && !open {
+                    may = committed(may, &doing, urgent);
+                }
+                // Its work done, it eats or drinks if that weighs more than
+                // more of the same, not `inertia` more: it is at nothing.
+                let needs = |choice: &Choice| matches!(choice.task, DRINK | EAT);
+                let freely = choose(&may, &doing, (0, work_drive));
+                let keeps_on = if commit && done && needs(&freely) {
+                    0
+                } else {
+                    inertia
+                };
+                let chosen = choose(&may, &doing, (keeps_on, work_drive));
                 let thought = thinking(&choices, &chosen);
                 out.intent = Some(Intent::of(&chosen, &thought));
                 return Some(out);
@@ -6608,6 +6695,32 @@ fn mind<'a>(
                     || (doing, Thought::NOTHING),
                     |intent| (intent.choice(), intent.thought()),
                 );
+            // Of those who chose the same this tick, a job for one, one
+            // takes it up and the others go on as they were (D-482):
+            // before, every idle dwarf set out for a load just laid down,
+            // and all but one turned round. One at such a task already
+            // keeps it; else by turns, as the tick has it, since the one
+            // whose turn it is may be busy.
+            let turn = |slot: u32| {
+                slot.wrapping_mul(TURNS)
+                    .wrapping_add(now.wrapping_mul(TURNS))
+            };
+            let at_it = |slot: u32| at_task.get(&slot) == Some(&chosen.task);
+            let outrun = commit
+                && !chosen.same(&doing)
+                && words::tasks::ALONE.contains(&chosen.task)
+                && chosen_intents.is_some_and(|intents| {
+                    entries(intents)
+                        .filter(|&(other, _)| other != slot)
+                        .any(|(other, words)| {
+                            let its = Intent::read(words);
+                            its.ready
+                                && its.choice().same(&chosen)
+                                && its.aid == chosen.aid
+                                && (at_it(other) || turn(other) < turn(slot))
+                        })
+                });
+            let chosen = if outrun { doing } else { chosen };
             if !busy && !chosen.same(&doing) {
                 stop(&mut dwarf, &mut target, chosen.task);
                 if let Some((x, y)) = chosen.at.filter(|_| chosen.task != MINE) {
@@ -8469,7 +8582,9 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 68] = [
+const MIND_SETTINGS: [&str; 70] = [
+    "commit",
+    "pressing",
     "grove_share",
     "width",
     "height",

@@ -267,10 +267,8 @@ pub fn left_behind(
     }
     for &(_, mark, at) in marks.iter().filter(|(slot, ..)| !held.contains(slot)) {
         let z = at.2;
-        if z == 0 {
-            continue;
-        }
-        if mark.kind != DOOR_MARK || below.iter().any(|&miner| miner.abs_diff(z) <= reach) {
+        let near = || below.iter().any(|&miner| miner.abs_diff(z) <= reach);
+        if z == 0 || mark.kind != DOOR_MARK || near() {
             continue;
         }
         let into = INTO

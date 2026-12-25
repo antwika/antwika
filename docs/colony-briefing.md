@@ -77,6 +77,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **A dwarf stands a moment** (D-476) before each new task and with
   each thing picked up (`muse`, `muse_rest`, `take_pause`): runs before it
   are a little brisker. Set `muse` and `take_pause` to 0 to compare.
+- **A dwarf keeps to its task** (D-482) till it is done, cannot be done
+  or something is urgent (`commit`, `pressing`; `urgent`, `alone` and
+  `post` in `data/minds/tasks.ron`). Runs before it dropped three tasks of
+  four; set `commit` to 0 to compare. Next: miners' mood sinks in the dark
+  where they dig, mean mood a hundred below what it was. `dropped N` in
+  the viewer counts tasks dropped, and says where the time goes.
 - **On a phone** (D-471) the page has one row of buttons and a menu of
   every board, map and graph (`apps/web/src/touch.rs`,
   `static/index.html`); `antwika_gui::touch()` says a finger presses

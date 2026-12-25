@@ -112,7 +112,10 @@ fn demonstration(base: &Scene, recipe: &[u32], names: &[String]) -> Scene {
         // stockpile it would be worn, or slept in where it lay.
         let name = &names[kind as usize];
         let line = base.line(&format!("kind-{name}"));
-        if line.contains(r#""Garb": {"#) || line.contains(r#""Bed": {"#) {
+        // So is a bar to mint: nobody is sent to fetch one, and a smith
+        // gathers it only as it comes by it.
+        let minted = names[makes as usize] == "coin";
+        if minted || line.contains(r#""Garb": {"#) || line.contains(r#""Bed": {"#) {
             scene = scene.work_stack(&format!("making-{making}"), name, count, "workshop-0");
             continue;
         }
