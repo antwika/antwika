@@ -705,16 +705,23 @@ impl Survey {
 
     /// Whether a layout fits the colony (D-332): every door's step, and
     /// a side of every bay, reached from outside it, from the floor the
-    /// colony reaches, `reached`, or through rock dug round it that
+    /// colony reaches on its `level`, or through rock dug round it that
     /// joins that floor; no rock dug round it that does not; and the
     /// floor round what it builds on floor stays joined.
-    fn fits(&self, cells: &[Cell], layout: &[u32], reached: &BTreeSet<Spot>) -> bool {
+    fn fits(&self, cells: &[Cell], layout: &[u32], level: &Level) -> bool {
         let rule = |tile: u32| usize::try_from(tile).ok().and_then(|tile| RULES.get(tile));
-        let own: BTreeSet<Spot> = cells
-            .iter()
-            .filter(|&&(_, _, _, own)| own)
-            .map(|&(at, ..)| at)
-            .collect();
+        // The layout's own cells, asked of as they lie, row by row, not of
+        // a set (D-486).
+        let corner = |cell: Option<&Cell>| cell.map_or((0, 0, 0), |&(at, ..)| at);
+        let ((x0, y0, z0), (x1, y1, _)) = (corner(cells.first()), corner(cells.last()));
+        let across = x1.saturating_sub(x0).saturating_add(1);
+        let own = |&(x, y, z): &Spot| {
+            let within = z == z0 && (x0..=x1).contains(&x) && (y0..=y1).contains(&y);
+            let row = y.saturating_sub(y0).saturating_mul(across);
+            let place = usize::try_from(row.saturating_add(x.saturating_sub(x0)));
+            let cell = place.ok().filter(|_| within).and_then(|at| cells.get(at));
+            cell.is_some_and(|&(_, _, _, own)| own)
+        };
         let dug: BTreeSet<Spot> = cells
             .iter()
             .zip(layout)
@@ -723,7 +730,7 @@ impl Survey {
             })
             .map(|(&(at, ..), _)| at)
             .collect();
-        let outside = |at: &Spot| reached.contains(at) && !own.contains(at);
+        let outside = |at: &Spot| level.reaches(*at) && !own(at);
         // What the rock dug round it joins to what the colony reaches.
         let mut joined: BTreeSet<Spot> = BTreeSet::new();
         let mut queue: Vec<Spot> = dug
@@ -755,16 +762,31 @@ impl Survey {
         });
         let walked = bays.is_empty() || bays.iter().any(|&bay| around(bay).iter().any(&reach));
         let open_tiles = [tiles::FLOOR, tiles::DUG, tiles::BAY, tiles::BAY_MIDDLE];
-        let footprint: BTreeSet<Spot> = cells
-            .iter()
-            .zip(layout)
-            .filter(|&(&(_, _, ground, _), tile)| ground == FLOOR && !open_tiles.contains(tile))
-            .map(|(&(at, ..), _)| at)
-            .collect();
-        dug.is_subset(&joined)
-            && stepped
-            && walked
-            && (footprint.is_empty() || self.joined_round(&footprint))
+        // Row by row, as the cells lie: in order.
+        let footprint = || -> Vec<Spot> {
+            cells
+                .iter()
+                .zip(layout)
+                .filter(|&(&(_, _, ground, _), tile)| ground == FLOOR && !open_tiles.contains(tile))
+                .map(|(&(at, ..), _)| at)
+                .collect()
+        };
+        dug.is_subset(&joined) && stepped && walked && self.stays_joined(footprint())
+    }
+
+    /// [`Survey::joined_round`] a layout's `footprint`, asked once a
+    /// survey for each (D-486): the same place is drawn on for one anchor
+    /// after another, and the floods took half the time of it.
+    fn stays_joined(&self, footprint: Vec<Spot>) -> bool {
+        if footprint.is_empty() {
+            return true;
+        }
+        if let Some(&kept) = self.joins.borrow().get(&footprint) {
+            return kept;
+        }
+        let joined = self.joined_round(&footprint.iter().copied().collect());
+        self.joins.borrow_mut().insert(footprint, joined);
+        joined
     }
 
     /// The layouts of `pattern` (D-332) at the nearest places to each of
@@ -887,7 +909,6 @@ impl Survey {
                 if found >= wanted {
                     break;
                 }
-                let reached = &level.reached;
                 let weights = cells
                     .iter()
                     .map(|&(at, ..)| {
@@ -937,7 +958,7 @@ impl Survey {
                     let Some(layout) = layout::solve(&region, draw) else {
                         continue;
                     };
-                    if !self.fits(cells, &layout, reached) {
+                    if !self.fits(cells, &layout, level) {
                         continue;
                     }
                     fitted = true;
@@ -3284,7 +3305,6 @@ mod tests {
         // one opening down onto rock dug that joins nothing, not.
         let plan = hall();
         let level = plan.level(0);
-        let reached = level.reached.clone();
         let cells = plan
             .cells(&layout::BEDROOM, (7, 10, 0), &level)
             .expect("rock there");
@@ -3301,11 +3321,11 @@ mod tests {
         let (mut up, mut down) = (tiles.clone(), tiles.clone());
         (up[10], up[3]) = (tiles::DOOR_DOWN, tiles::DUG);
         (down[38], down[45]) = (tiles::DOOR_UP, tiles::DUG);
-        assert!(plan.fits(&cells, &up, &reached));
-        assert!(!plan.fits(&cells, &down, &reached));
+        assert!(plan.fits(&cells, &up, &level));
+        assert!(!plan.fits(&cells, &down, &level));
         // A tile no rule names is let be.
         up[0] = 99;
-        assert!(plan.fits(&cells, &up, &reached));
+        assert!(plan.fits(&cells, &up, &level));
         assert_eq!(
             Survey::marks_of(&cells, &up).len(),
             9 + 2 + 2,
