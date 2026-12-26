@@ -3121,9 +3121,54 @@ fn mind<'a>(
             .map(|&(item, at, _)| (way(at), heft(item)))
             .collect();
         let hauled: BTreeSet<u32> = haulers.iter().map(|&(_, held)| held).collect();
+        // The rock each miner with none, or who takes up mining now, may
+        // head for (D-490).
+        let rockless: Vec<(u32, Spot, Option<u32>)> = dwarves
+            .slots
+            .iter()
+            .zip(dwarves.values.chunks(Mind::WORDS))
+            .filter(|&(&slot, words)| {
+                let chosen = chosen_intents
+                    .and_then(|intents| intents.get(slot))
+                    .map(Intent::read)
+                    .filter(|intent| intent.ready);
+                // One whose turn it is not to do what it chose mines on.
+                (Mind::read(words).task == MINE
+                    || chosen.is_some_and(|intent| intent.choice().task == MINE))
+                    && living(slot)
+                    && !rests.get(slot).is_some_and(|rest| Rest::read(rest).asleep)
+            })
+            .filter(|&(slot, _)| {
+                let headed = claimed.iter().find(|(of, _)| of == slot);
+                !headed.is_some_and(|&(_, spot)| {
+                    claims.get(&spot) == Some(slot)
+                        && frontiers
+                            .get(&spot.2)
+                            .is_some_and(|rocks| rocks.contains_key(&(spot.0, spot.1)))
+                })
+            })
+            .filter_map(|(&slot, _)| {
+                let Walker { x, y, z, .. } = walkers.get(slot).map(Walker::read)?;
+                let region = ground_regions
+                    .get(&z)
+                    .and_then(|regions| regions.of((x, y)));
+                Some((slot, (x, y, z), region))
+            })
+            .collect();
+        let shares = colony_core::tasks::share_rock(
+            frontiers,
+            |spot| claims.contains_key(&spot),
+            &rockless,
+            joined,
+        );
+        // Whether rock is another's: headed for, or its share.
+        let rock_taken = |spot: Spot, slot: u32| {
+            by_another(claims.get(&spot), slot) || by_another(shares.get(&spot), slot)
+        };
         // The regions with rock nobody is headed for, once a tick (D-455).
-        let free_rocks =
-            colony_core::tasks::free_rock(frontiers, |spot| claims.contains_key(&spot));
+        let free_rocks = colony_core::tasks::free_rock(frontiers, |spot| {
+            claims.contains_key(&spot) || shares.contains_key(&spot)
+        });
         let decor = decor();
         let fallen: Vec<(u32, (i32, i32))> = dwarves
             .slots
@@ -3651,8 +3696,16 @@ fn mind<'a>(
             let (was_at, held_till) = (dwarf.task, target.hold);
             // The tile it is headed for, if it is the first headed there:
             // rock it would find free, though claimed (D-455).
-            let own_claim = Some((target.x, target.y, target.z))
-                .filter(|spot| target.set && claims.get(spot) == Some(&slot));
+            // Its share comes first (D-490): with one, it has no rock, and
+            // the tile it is headed for is the one it has just dug.
+            let own_claim = shares
+                .iter()
+                .find(|&(_, &of)| of == slot)
+                .map(|(&spot, _)| spot)
+                .or_else(|| {
+                    Some((target.x, target.y, target.z))
+                        .filter(|spot| target.set && claims.get(spot) == Some(&slot))
+                });
             let rock_in = |z: i32, region: Option<u32>, ore: bool| {
                 colony_core::tasks::rock_to_find(
                     (frontiers, &free_rocks),
@@ -4675,12 +4728,23 @@ fn mind<'a>(
             let here_region = ground_regions
                 .get(&level)
                 .and_then(|regions| regions.of(here));
+            // Floor by itself: a tile beside it only of what is none
+            // (D-490). Before, what lay by a wall was reached from its far
+            // side, and one set out for it stood where it was.
+            let floors = |regions: &Regions, at: (i32, i32)| -> Vec<u32> {
+                regions.of(at).map_or_else(
+                    || {
+                        let beside = sides(at).into_iter();
+                        beside.filter_map(|tile| regions.of(tile)).collect()
+                    },
+                    |region| vec![region],
+                )
+            };
             let reachable = |at: (i32, i32)| {
-                ground_regions.get(&level).is_some_and(|regions| {
-                    std::iter::once(at)
-                        .chain(sides(at))
-                        .any(|tile| here_region.is_some() && regions.of(tile) == here_region)
-                })
+                ground_regions
+                    .get(&level)
+                    .zip(here_region)
+                    .is_some_and(|(regions, here)| floors(regions, at).contains(&here))
             };
             // Whether it can climb at all: the stairs reached from where it
             // stands. Walled in below, what is on the surface is no climb
@@ -4694,11 +4758,20 @@ fn mind<'a>(
             let by_stairs = |at: (i32, i32), z: i32| {
                 here_joined
                     && ground_regions.get(&z).is_some_and(|regions| {
-                        std::iter::once(at)
-                            .chain(sides(at))
-                            .filter_map(|tile| regions.of(tile))
-                            .any(|region| joined.contains(&(z, region)))
+                        let mut floors = floors(regions, at).into_iter();
+                        floors.any(|region| joined.contains(&(z, region)))
                     })
+            };
+            // Whether it can walk onto the floor at `at` itself (D-490).
+            let stands_joined = |at: (i32, i32), z: i32| {
+                let region = ground_regions.get(&z).and_then(|regions| regions.of(at));
+                region.is_some_and(|region| {
+                    if z == level {
+                        here_region.is_none_or(|here| here == region)
+                    } else {
+                        here_joined && joined.contains(&(z, region))
+                    }
+                })
             };
             // Whether it can walk to `at`, on its level or by the stairs:
             // a workshop below with no stair to it is no place to go
@@ -4711,21 +4784,22 @@ fn mind<'a>(
                 }
             };
             // The nearest rock marked to dig on another level, beside floor
-            // the stairs join to where it is, and a tile of that floor to
-            // dig it from (D-268). A level with marked rock somewhere is not
+            // the stairs join to where it is (D-268), itself, not a tile of
+            // that floor, so that it is claimed (D-490). A level with marked rock somewhere is not
             // enough: rock walled off from the stair's floor drew miners
             // down, and back up, without end.
             let rock_elsewhere = |free: &dyn Fn(Spot) -> bool| {
                 to_dig
                     .iter()
                     .filter(|&&(x, y, z)| z != level && free((x, y, z)))
-                    .filter_map(|&(x, y, z)| {
-                        let floor = ground.get(&z)?;
-                        let stand = sides((x, y))
-                            .into_iter()
-                            .find(|&side| floor.grid.open(side) && by_stairs(side, z))?;
-                        Some((stand, z))
+                    .filter(|&&(x, y, z)| {
+                        ground.get(&z).is_some_and(|floor| {
+                            sides((x, y))
+                                .into_iter()
+                                .any(|side| floor.grid.open(side) && by_stairs(side, z))
+                        })
                     })
+                    .map(|&(x, y, z)| ((x, y), z))
                     .min_by_key(|&((x, y), z)| (z.abs_diff(level), away((x, y)), x, y))
             };
             // The stone blocks nobody owns lying where it can walk, for the
@@ -4885,11 +4959,10 @@ fn mind<'a>(
                     so(!young
                         && ((may_mine(level, here)
                             && (!planning
-                                || to_dig.iter().any(|&spot| {
-                                    spot.2 == level && !by_another(claims.get(&spot), slot)
-                                })))
-                            || rock_elsewhere(&|spot| !by_another(claims.get(&spot), slot))
-                                .is_some()
+                                || to_dig
+                                    .iter()
+                                    .any(|&spot| spot.2 == level && !rock_taken(spot, slot))))
+                            || rock_elsewhere(&|spot| !rock_taken(spot, slot)).is_some()
                             || (Some(slot) == opener && !planning)
                             || opens_way)),
                 ),
@@ -5512,6 +5585,9 @@ fn mind<'a>(
                 .into_iter()
                 .flatten()
                 .copied()
+                // One it can walk to (D-490): a wall smoothed within the
+                // rock, none can.
+                .filter(|&(.., at)| reachable(at))
                 .max_by_key(|&(beauty, item, at)| (beauty, std::cmp::Reverse(away(at)), item));
             weighed.extend(sight.map(|(beauty, item, at)| {
                 let senses = [
@@ -6281,8 +6357,13 @@ fn mind<'a>(
                             })
                             // Not on any site or bed's place of the plan, where
                             // it would stand in another's way.
+                            // And one it can walk to (D-490): it stood before
+                            // the far side of a wall, in a pocket shut off,
+                            // till it gave up, and chose the tile beside.
                             .find(|&at| {
-                                ground_on(z).open(at) && !site_spots.contains(&(at.0, at.1, z))
+                                ground_on(z).open(at)
+                                    && !site_spots.contains(&(at.0, at.1, z))
+                                    && stands_joined(at, z)
                             })?;
                         let turn_sense = (place_sensors::TURN, turn_of(turn(&kind)));
                         let short = short_for(&kind);
@@ -6597,14 +6678,7 @@ fn mind<'a>(
                                 && (other < slot || errand.item.slot != it.item)
                         })
                     })
-                    .filter(|it| {
-                        let (x, y, z) = it.at;
-                        if z == level {
-                            reachable((x, y))
-                        } else {
-                            levels_reached.contains(&z) && levels_reached.contains(&level)
-                        }
-                    })
+                    .filter(|it| reaches(it.at) && reaches(it.to))
                     .map(|it| {
                         let (x, y, z) = it.at;
                         let up = i32::try_from(z.abs_diff(level))
@@ -7279,13 +7353,22 @@ fn mind<'a>(
                             .map(|&(_, at)| at)
                     });
                 let water = water_of(item);
+                // The pool it is on its way to it keeps to while there is any
+                // water in it (D-490): as they fell below `wet` and filled
+                // again, it turned from one to another every few steps.
+                let bound = |at: Spot| {
+                    errand.step == FILL && target.set && (target.x, target.y, target.z) == at
+                };
                 let pool = pools
                     .iter()
-                    .filter(|&&(pool, (_, _, z))| {
-                        water_in(pool) >= wet && levels_reached.contains(&z)
+                    .filter(|&&(pool, at)| {
+                        // And one it can walk to (D-490), not shut in by
+                        // rock on a level reached.
+                        water_in(pool) >= if bound(at) { 1 } else { wet } && reaches(at)
                     })
                     .min_by_key(|&&(pool, (x, y, z))| {
                         (
+                            !bound((x, y, z)),
                             z.abs_diff(level),
                             x.abs_diff(here.0).max(y.abs_diff(here.1)),
                             pool,
@@ -7346,6 +7429,12 @@ fn mind<'a>(
             } else {
                 0
             };
+            // Nor does the load it was sent for burden it, soon set down
+            // where it goes (D-490): one a little weak took it up, felt
+            // laden, set it down, and took it up again, without end.
+            let load_weight = in_hand
+                .filter(|&held| held == errand.item.slot && matches!(dwarf.task, HAUL | STOCK))
+                .map_or(0, |_| put_down);
             let pack = packs.first().copied();
             // A place free in its pack, or a stack there to join: a kind
             // that does not stack, as food, joins none (D-250).
@@ -7478,7 +7567,7 @@ fn mind<'a>(
                 };
             }
             let at = (target.x, target.y);
-            let taken = |tile: (i32, i32)| by_another(claims.get(&(tile.0, tile.1, level)), slot);
+            let taken = |tile: (i32, i32)| rock_taken((tile.0, tile.1, level), slot);
             let mut opening: Option<Opening> = None;
             // Work picks its own place: the nearest free rock, if the
             // one it had is gone or it has none yet; a destination not set
@@ -7487,9 +7576,20 @@ fn mind<'a>(
             // Rock another, first by slot, chose too it leaves to that one
             // (D-133).
             let shared_rock = claims
-                .get(&(at.0, at.1, level))
+                .get(&(at.0, at.1, target.z))
                 .is_some_and(|&first| first < slot);
-            let has_rock = target.set && order.contains(&at) && marked(at, level) && !shared_rock;
+            // On whatever level it is, on its way there by the stairs
+            // (D-490).
+            let there = |z: i32| {
+                z != level
+                    && by_stairs(at, z)
+                    && ground.get(&z).is_some_and(|on| on.order.contains(&at))
+            };
+            let on_its_level = target.z == level && order.contains(&at);
+            let has_rock = target.set
+                && (on_its_level || there(target.z))
+                && marked(at, target.z)
+                && !shared_rock;
             let gone = fetch.is_none() && dwarf.task == MINE && !has_rock;
             if gone {
                 // The nearest free rock it can mine, of those `worth` it.
@@ -7599,7 +7699,7 @@ fn mind<'a>(
                     // Or straight to marked rock on another level that the
                     // stairs lead to, a tile beside it, the walk finding the
                     // way (D-268).
-                    let to_rock = rock_elsewhere(&|spot| !by_another(claims.get(&spot), slot))
+                    let to_rock = rock_elsewhere(&|spot| !rock_taken(spot, slot))
                         .filter(|_| way.is_none() && !opening_first);
                     // The opener, opening the way, goes only toward it.
                     let way = if opening_first { onward } else { way };
@@ -7972,6 +8072,7 @@ fn mind<'a>(
                     sensors::CARRY_ROOM,
                     i32::try_from(
                         carried_room
+                            .saturating_add(load_weight)
                             .saturating_add(pick_weight)
                             .saturating_sub(fetch_weight),
                     )
