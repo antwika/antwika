@@ -11640,6 +11640,39 @@ simulated.
   - Thirst or hunger past hardship outweighs what a dwarf is at with no
     more counted for keeping on at it (`inertia`): the drink weighed 744,
     the paying 658 and that hundred.
+- **D-490: dwarves on their way get there.** The owner saw many dwarves
+  walking to mine block one another and seem to work out their way anew all
+  the time. `walks N` in the viewer counts, by task, the ticks held up, the
+  steps straight back and the turns elsewhere of those on their way.
+  - **One rock, one miner** (`share_rock`). Every miner with none chose the
+    nearest free rock at once; the first by slot had it and all the others
+    turned to the next, together, by turns. Of more miners than rock each
+    rock goes to the miner nearest it, and the rest do something else.
+  - **Rock on another level is claimed.** One bound for it headed for the
+    floor beside it, so that nobody saw it taken; it heads for the rock.
+  - **A way round, not a corner** (`step_round`). One stood on the way was
+    gone round by whichever tile lay nearer as the crow flies, rock behind
+    it or not, and the next step led back, for ever; every fourth tick's
+    squeezing past never came, a step taking four. One standing still now
+    weighs as `past` tiles more, so that the way itself leads round, or
+    past it at half pace; two who meet change places; and one going the
+    same way is stepped round only with a straight way on.
+  - **Nowhere it cannot walk.** What lay by a wall counted as reached from
+    its far side: builders stood 300 ticks before a site behind rock, gave
+    up and chose the tile beside it. So too things to admire, casks and
+    pools.
+  - One carrying a cask keeps to the pool it set out for while there is
+    water in it, and a load it was sent for is not set down as a burden.
+  - Two minutes in seven colonies an hour old (`ja1` to `ja7`): steps
+    straight back on the same way 990, now 47; ticks held up 9,390, now
+    956; turned elsewhere 2,242, now 924, of the miners 328, now 40. In
+    seven others (`ka1` to `ka7`), miners' turns 1,018, now 29, ticks held
+    up 9,553, now 1,781.
+  - Seven seeds to 54,000, played before the last two fixes (pools shut in
+    by rock, and a miner's share before the tile it just dug): none dead,
+    mood over the run 614 for 568, at its end 850 for 815, 46 dwarves for
+    40, 23 rooms for 26, 9 workshops for 7; most of it within what chance
+    gives.
 
 ## Open questions
 

@@ -95,7 +95,12 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   no work takes up one that has, and those who come together bring trades
   apart (D-488). The mean mood over an hour is 568 on seeds 1 to 7, at its
   end 815 (`ja1` to `ja7`, to 54,000), 626 and 832 before D-488. Pay waits
-  no more on one with a full pack (D-489). No tick
+  no more on one with a full pack (D-489). With D-490 it is 614 and 850
+  (`ka1` to `ka7`).
+- **Dwarves on their way** (D-490): each free rock goes to one miner, ways
+  lead round those standing still, two who meet change places, and none
+  sets out for what it cannot walk to. `walks N` in the viewer counts those
+  held up, stepping back and turning elsewhere, by task. No tick
   waits long on the plan since D-486 (some 30 ms at the most), but it is
   most of a tick with threads.
 - **On a phone** (D-471) the page has one row of buttons and a menu of

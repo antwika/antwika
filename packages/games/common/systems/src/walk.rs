@@ -18,11 +18,13 @@
 //! going to (D-220). Each walker notes whether it `moved` this tick, for
 //! the water and the slips a step brings, read the tick after (D-218).
 //!
-//! With `crowd` set, walkers take up room (D-427): a step onto a tile an
-//! awake, living walker stands on goes round it by a free tile that
-//! gains as much ground, or else waits, but every `crowd`th tick, by its
-//! turn, squeezes past, so that two meeting in a passage one wide are
-//! never held for good.
+//! With `crowd` set, walkers take up room (D-427). One standing still, at
+//! its work or with nowhere to go, is weighed as `past` tiles more to walk
+//! (D-490): a walker goes round it if there is a way no longer than that,
+//! and else squeezes past, at half pace. One walking that is in the way it
+//! goes past if they meet, changing places; else it steps to a free tile
+//! with a straight way on, or waits, but every `crowd`th tick, by its turn,
+//! squeezes past, so that none is ever held for good.
 
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel, Memo};
@@ -31,7 +33,7 @@ use antwika_domain::entity::Entity;
 use common_components::atlas::Atlas;
 use common_components::chronicle::{FELL, note};
 use common_components::hold::{Links, Living, works};
-use common_components::nav::{estimate, step};
+use common_components::nav::{estimate, step_round};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
 use common_components::{
@@ -174,6 +176,9 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         let fall = u32::try_from(setting("fall", 1)).unwrap_or(1);
         let bruise = u32::try_from(setting("bruise", 5)).unwrap_or(0);
         let crowd = u64::try_from(setting("crowd", 0)).unwrap_or(0);
+        let past = u32::try_from(setting("past", 0))
+            .unwrap_or(0)
+            .saturating_mul(STRAIGHT);
         let (generations, tick) = (kernel.generations(), kernel.tick());
         let (destinations, energies, rests) = (reading.destination, reading.energy, reading.rest);
         let changed = ways.terrain.refresh(
@@ -385,13 +390,42 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
             going.toward = atlas.plan_near(terrain, going.at(), &ends, &near);
         }
         let slack = if charted { SIDE } else { i32::MAX };
+        // Where each awake, living walker stands, and which way it last
+        // stepped if it is on its way (D-427, D-490).
+        let standing = |slot: u32| {
+            living.lives(slot)
+                && !rests
+                    .get(slot)
+                    .is_some_and(|words| Rest::read(words).asleep)
+        };
+        let bound: BTreeMap<u32, (i32, i32)> = going
+            .iter()
+            .filter(|_| crowd > 0)
+            .filter(|(slot, going)| {
+                destinations
+                    .get(*slot)
+                    .map(Destination::read)
+                    .is_some_and(|to| {
+                        to.set
+                            && tick >= u64::from(to.hold)
+                            && !goals(terrain, (to.x, to.y, to.z), going.gait).contains(&going.at())
+                    })
+            })
+            .map(|(slot, going)| (*slot, (going.walker.step_x, going.walker.step_y)))
+            .collect();
+        let parked: BTreeSet<Spot> = going
+            .iter()
+            .filter(|&&(slot, _)| crowd > 0 && standing(slot) && !bound.contains_key(&slot))
+            .map(|(_, going)| going.at())
+            .collect();
         // Each step, worked out side by side (D-136).
         // A wary walker's step onto a tile wetter than it will cross,
         // not its goal, goes round it by a drier one that gains as much
         // ground, if there is one (D-220).
         let nexts = side_by_side(&going, SIDE_BY_SIDE, |(slot, going)| {
             let (target, toward) = (going.target?, going.toward?);
-            let next = step(terrain, going.at(), toward, slack, going.gait)?;
+            let way = (going.at(), toward);
+            let next = step_round(terrain, way, slack, going.gait, &parked, past)?;
             let Some(limit) = wary.get(*slot).map(|words| Wary::read(words).wet) else {
                 return Some(next);
             };
@@ -404,17 +438,13 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 .into_iter()
                 .map(|(spot, _)| spot)
                 .filter(|&spot| wet_at(spot) <= limit && estimate(spot, toward) < ground)
+                // With a way on from there, not a corner to come back out of
+                // (D-490).
+                .filter(|&spot| terrain.clear(spot, toward, going.gait))
                 .min_by_key(|&spot| (estimate(spot, toward), spot));
             Some(round.unwrap_or(next))
         });
-        // Where each awake, living walker stands, as they step in turn
-        // (D-427).
-        let standing = |slot: u32| {
-            living.lives(slot)
-                && !rests
-                    .get(slot)
-                    .is_some_and(|words| Rest::read(words).asleep)
-        };
+        // Who stands where, as they step in turn (D-427).
         let mut occupied: BTreeMap<Spot, u32> = if crowd > 0 {
             going
                 .iter()
@@ -427,21 +457,37 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
         let mut commands = Vec::new();
         for (((slot, value), (_, going)), next) in walkers.entries().zip(going).zip(nexts) {
             let mut walker = going.walker;
-            // Another standing on the tile it would step to: round it, or
-            // wait, but squeezing past by its turn (D-427).
+            // Another standing on the tile it would step to (D-427): past
+            // one standing still, whom it could not go round, or one it
+            // meets; round one going its way, or wait, but squeezing past by
+            // its turn.
             let blocked_from = next;
+            let mut squeezes = false;
             let next = next.and_then(|next| {
                 let by_another = |at: Spot| occupied.get(&at).is_some_and(|&other| other != slot);
                 if !by_another(next) {
                     return Some(next);
                 }
-                let toward = going.toward?;
-                let ground = estimate(going.at(), toward);
+                let (toward, at) = (going.toward?, going.at());
+                let its = occupied.get(&next).and_then(|other| bound.get(other));
+                let Some(&(dx, dy)) = its else {
+                    squeezes = true;
+                    return Some(next);
+                };
+                let along = |by: i32, mine: i32, its: i32| {
+                    mine.saturating_sub(its).signum().saturating_mul(by)
+                };
+                let meets = along(dx, next.0, at.0).saturating_add(along(dy, next.1, at.1)) < 0;
+                if meets {
+                    return Some(next);
+                }
+                let ground = estimate(at, toward);
                 let round = terrain
                     .steps(going.at(), going.gait)
                     .into_iter()
                     .map(|(spot, _)| spot)
                     .filter(|&spot| !by_another(spot) && estimate(spot, toward) < ground)
+                    .filter(|&spot| terrain.clear(spot, toward, going.gait))
                     .min_by_key(|&spot| (estimate(spot, toward), spot));
                 let squeeze = tick.wrapping_add(u64::from(slot)).checked_rem(crowd) == Some(0);
                 round.or(squeeze.then_some(next))
@@ -469,6 +515,7 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         .period
                         .saturating_mul(if going.weak { 2 } else { 1 })
                         .saturating_mul(if going.limping { 2 } else { 1 })
+                        .saturating_mul(if squeezes { 2 } else { 1 })
                         .saturating_mul(cost)
                         .checked_div(STRAIGHT)
                         .unwrap_or(0);
@@ -700,38 +747,123 @@ mod tests {
         assert_eq!((walker.x, walker.y), (0, 1));
     }
 
+    /// A walker's tile, where it is headed, if anywhere, and its last step.
+    type Placed = ((i32, i32), Option<(i32, i32)>, (i32, i32));
+
+    /// Where the walkers `at` are after a tick `tick` of walk in a cave of
+    /// `rows`, `#` rock, and how long each then waits.
+    fn crowded(rows: &[&str], at: &[Placed], tick: u64) -> Vec<((i32, i32), u32)> {
+        let slot = |index: usize| index as u32;
+        let walkers: Vec<(u32, Vec<u32>)> = at
+            .iter()
+            .enumerate()
+            .map(|(index, &((x, y), _, (step_x, step_y)))| {
+                let walker = Walker {
+                    x,
+                    y,
+                    step_x,
+                    step_y,
+                    period: 3,
+                    ..Walker::default()
+                };
+                (slot(index), walker.to_words())
+            })
+            .collect();
+        let heads: Vec<(u32, Vec<u32>)> = at
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &(_, to, _))| {
+                let (x, y) = to?;
+                Some((slot(index), Destination::to(x, y).to_words()))
+            })
+            .collect();
+        let rocks: Vec<(u32, Vec<u32>)> = rows
+            .iter()
+            .enumerate()
+            .flat_map(|(y, row)| row.chars().enumerate().map(move |(x, c)| (x, y, c)))
+            .filter(|&(.., c)| c == '#')
+            .enumerate()
+            .map(|(n, (x, y, _))| (100 + n as u32, Tile::at(x as i32, y as i32).to_words()))
+            .collect();
+        fn borrowed(rows: &[(u32, Vec<u32>)]) -> Vec<(u32, &[u32])> {
+            rows.iter()
+                .map(|(slot, words)| (*slot, &words[..]))
+                .collect()
+        }
+        let solid: Vec<(u32, &[u32])> = rocks.iter().map(|(slot, _)| (*slot, &[][..])).collect();
+        let reads = [
+            column(Destination::WORDS as u32, &borrowed(&heads)),
+            column(Solid::WORDS as u32, &solid),
+            column(Tile::WORDS as u32, &borrowed(&rocks)),
+        ];
+        let mut writes = writes(&borrowed(&walkers));
+        let config = BTreeMap::from([
+            ("width".to_string(), rows[0].len() as i64),
+            ("height".to_string(), rows.len() as i64),
+            ("crowd".to_string(), 4),
+            ("past".to_string(), 4),
+        ]);
+        run_system_at(
+            tick,
+            system("walk").as_ref(),
+            &reads,
+            &mut writes,
+            5,
+            &config,
+        )
+        .unwrap();
+        (0..at.len())
+            .map(|index| Walker::read(writes[0].get(slot(index)).unwrap()))
+            .map(|walker| ((walker.x, walker.y), walker.wait))
+            .collect()
+    }
+
+    const EAST: (i32, i32) = (1, 0);
+    const WEST: (i32, i32) = (-1, 0);
+    const STILL: (i32, i32) = (0, 0);
+
     #[test]
-    fn with_a_crowd_a_walker_goes_round_one_standing_in_its_way_or_waits_its_turn() {
-        // D-427: walker 0 heads east past walker 1, standing at (1, 1):
-        // in the open it goes round; in a passage one wide it waits, and
-        // squeezes past on its turn, every fourth tick.
-        let system = system("walk");
-        let walker = |x: i32, y: i32| Walker {
-            x,
-            y,
-            period: 1,
-            ..Walker::default()
+    fn a_walker_goes_round_one_standing_still_or_squeezes_past_at_half_pace() {
+        // D-490: in the open round it; in a passage one wide past it, at
+        // once, there being no other way however long it waited (D-427).
+        let past = |rows: &[&str], y: i32| {
+            crowded(
+                rows,
+                &[((0, y), Some((4, y)), EAST), ((1, y), None, STILL)],
+                1,
+            )[0]
         };
-        let step = |height: i64, y: i32, tick: u64| {
-            let reads = [column(
-                Destination::WORDS as u32,
-                &[(0, &Destination::to(4, y).to_words())],
-            )];
-            let mut writes =
-                writes(&[(0, &walker(0, y).to_words()), (1, &walker(1, y).to_words())]);
-            let config = BTreeMap::from([
-                ("width".to_string(), 5),
-                ("height".to_string(), height),
-                ("crowd".to_string(), 4),
-            ]);
-            run_system_at(tick, system.as_ref(), &reads, &mut writes, 2, &config).unwrap();
-            let walker = Walker::read(writes[0].get(0).unwrap());
-            (walker.x, walker.y)
-        };
-        let round = step(3, 1, 1);
+        let (round, _) = past(&[".....", ".....", "....."], 1);
         assert!(round == (1, 0) || round == (1, 2), "{round:?}");
-        assert_eq!(step(1, 0, 1), (0, 0), "waits");
-        assert_eq!(step(1, 0, 4), (1, 0), "squeezes past");
+        assert_eq!(past(&["....."], 0), ((1, 0), 6), "slowly");
+    }
+
+    #[test]
+    fn a_walker_whose_way_is_stood_on_takes_no_corner_it_must_come_back_from() {
+        // D-490: from (3, 0) to (4, 3), the way leads west about the rock,
+        // past one at work on (2, 0). East lies a corner nearer the goal as
+        // the crow flies: before, it stepped there, and back, for ever.
+        let rows = [".....", ".####", ".####", "....."];
+        let first = |other| crowded(&rows, &[((3, 0), Some((4, 3)), WEST), other], 1)[0].0;
+        assert_eq!(first(((2, 0), None, STILL)), (2, 0), "past it");
+        assert_eq!(first(((2, 0), Some((0, 3)), WEST)), (3, 0), "behind it");
+    }
+
+    #[test]
+    fn two_who_meet_change_places_and_one_behind_another_waits_its_turn() {
+        // D-490: in a passage one wide, neither waits for the other.
+        let meet = [((1, 0), Some((4, 0)), EAST), ((2, 0), Some((0, 0)), WEST)];
+        let after = crowded(&["....."], &meet, 1);
+        assert_eq!([after[0].0, after[1].0], [(2, 0), (1, 0)]);
+        // One behind another going the same way waits, but on its turn, every fourth tick, squeezes past (D-427).
+        let held = [((1, 0), Some((4, 0)), EAST), ((2, 0), Some((4, 0)), EAST)];
+        let behind = |tick| crowded(&["....."], &held, tick)[0].0;
+        assert_eq!(behind(1), (1, 0), "waits");
+        assert_eq!(behind(4), (2, 0), "squeezes past");
+        // In the open it steps aside, with a straight way on.
+        let open = [((1, 1), Some((4, 1)), EAST), ((2, 1), Some((4, 1)), EAST)];
+        let (aside, _) = crowded(&[".....", ".....", "....."], &open, 1)[0];
+        assert!(aside == (2, 0) || aside == (2, 2), "{aside:?}");
     }
 
     #[test]

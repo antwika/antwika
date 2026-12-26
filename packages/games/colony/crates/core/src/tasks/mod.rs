@@ -356,6 +356,70 @@ pub fn free_rock(frontiers: &Frontiers, claimed: impl Fn(Spot) -> bool) -> FreeR
         .collect()
 }
 
+/// The free rock each of `miners` with none to dig may head for (D-490):
+/// each its slot, where it stands and the region of its floor, if any. Of
+/// more miners than rock, each rock goes to the miner nearest it, and
+/// the rest are given none; of more rock than miners, each miner has the
+/// nearest to it, ore first, on its own level first. On another level
+/// only rock beside floor the stairs join, `joined`, and only one whose
+/// own floor they do. Before, all chose the nearest at once, one had it,
+/// and all the others turned to the next, by turns.
+pub fn share_rock(
+    frontiers: &Frontiers,
+    claimed: impl Fn(Spot) -> bool,
+    miners: &[(u32, Spot, Option<u32>)],
+    joined: &BTreeSet<(i32, u32)>,
+) -> BTreeMap<Spot, u32> {
+    let mut shares: BTreeMap<Spot, u32> = BTreeMap::new();
+    if miners.is_empty() {
+        return shares;
+    }
+    let free: Vec<(Spot, bool, [Option<u32>; 4])> = frontiers
+        .iter()
+        .flat_map(|(&z, rocks)| rocks.iter().map(move |(&(x, y), rock)| ((x, y, z), rock)))
+        .filter(|&(spot, _)| !claimed(spot))
+        .map(|(spot, &(ore, regions))| (spot, ore, regions))
+        .collect();
+    // How far one is from another, none if it cannot walk there.
+    let apart = |&(slot, (x, y, z), region): &(u32, Spot, Option<u32>),
+                 &(rock, ore, regions): &(Spot, bool, [Option<u32>; 4])| {
+        let region = region?;
+        let walks = if rock.2 == z {
+            regions.contains(&Some(region))
+        } else {
+            joined.contains(&(z, region))
+                && regions
+                    .iter()
+                    .flatten()
+                    .any(|&beside| joined.contains(&(rock.2, beside)))
+        };
+        let tiles = rock.0.abs_diff(x).max(rock.1.abs_diff(y));
+        walks.then_some((z.abs_diff(rock.2), !ore, tiles, slot, rock))
+    };
+    if free.len() < miners.len() {
+        let mut given: BTreeSet<u32> = BTreeSet::new();
+        for rock in &free {
+            let near = miners
+                .iter()
+                .filter(|miner| !given.contains(&miner.0))
+                .filter_map(|miner| apart(miner, rock))
+                .min();
+            given.extend(near.map(|(.., slot, _)| slot));
+            shares.extend(near.map(|(.., slot, spot)| (spot, slot)));
+        }
+    } else {
+        for miner in miners {
+            let near = free
+                .iter()
+                .filter(|rock| !shares.contains_key(&rock.0))
+                .filter_map(|rock| apart(miner, rock))
+                .min();
+            shares.extend(near.map(|(.., slot, spot)| (spot, slot)));
+        }
+    }
+    shares
+}
+
 /// Whether a search of `region` on level `z` could find rock free to dig,
 /// ore if `ore` (D-455): rock nobody is headed for, or the rock `own`, the
 /// searcher's own to head for. A level with no frontier kept, or no
@@ -459,6 +523,45 @@ pub static GROUNDS: antwika_abi::kernel::Memo<Grounds> = antwika_abi::kernel::Me
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn free_rock_goes_each_to_one_miner_the_nearest_it() {
+        // D-490: rock on the first level beside region 1, one of it ore, one
+        // beside region 2, shut off; and one below, beside region 7, which
+        // the stairs join to region 1.
+        let beside = |region| [Some(region), None, None, None];
+        let rocks = |all: &[((i32, i32), bool, u32)]| -> Arc<Frontier> {
+            let rows = all.iter().map(|&(at, ore, of)| (at, (ore, beside(of))));
+            Arc::new(rows.collect())
+        };
+        let first = rocks(&[((9, 0), false, 1), ((20, 0), true, 1), ((5, 5), false, 2)]);
+        let frontiers = Frontiers::from([(0, first), (1, rocks(&[((9, 1), false, 7)]))]);
+        let joined = BTreeSet::from([(0, 1), (1, 7)]);
+        let share = |taken: &[Spot], miners: &[(u32, Spot, Option<u32>)]| {
+            share_rock(&frontiers, |spot| taken.contains(&spot), miners, &joined)
+        };
+        assert_eq!(share(&[], &[]), BTreeMap::new());
+        // More rock than miners: the ore first, then the nearest, then below.
+        let near = [(3, (8, 0, 0), Some(1)), (4, (0, 0, 0), Some(1))];
+        assert_eq!(
+            share(&[], &near),
+            BTreeMap::from([((20, 0, 0), 3), ((9, 0, 0), 4)])
+        );
+        assert_eq!(
+            share(&[(20, 0, 0), (9, 0, 0), (5, 5, 0)], &near[..1]),
+            BTreeMap::from([((9, 1, 1), 3)])
+        );
+        // One rock and three miners: the nearest has it, and the rest none;
+        // nor one who stands on no floor, or shut off from it.
+        let taken = [(20, 0, 0), (5, 5, 0), (9, 1, 1)];
+        let many = [
+            (3, (0, 0, 0), Some(1)),
+            (4, (7, 0, 0), Some(1)),
+            (5, (9, 1, 0), None),
+            (6, (9, 1, 0), Some(2)),
+        ];
+        assert_eq!(share(&taken, &many), BTreeMap::from([((9, 0, 0), 4)]));
+    }
 
     #[test]
     fn the_pieces_are_shared_in_a_frame_by_systems_with_the_same_settings() {

@@ -243,6 +243,66 @@ pub fn step(terrain: &Terrain, from: Spot, to: Spot, slack: i32, gait: Gait) -> 
     None
 }
 
+/// The first step from `from` toward `to` where bodies stand still on the
+/// tiles `parked`, each `past` more to walk past than an open one
+/// (D-490): round them, if that is no longer. With none in the box round
+/// the two, [`step`]. As each step is weighed so, the next does not lead
+/// back: a step round by which tile lay nearest led into a corner, and out
+/// of it again, for ever.
+#[must_use]
+pub fn step_round(
+    terrain: &Terrain,
+    (from, to): (Spot, Spot),
+    slack: i32,
+    gait: Gait,
+    parked: &BTreeSet<Spot>,
+    past: u32,
+) -> Option<Spot> {
+    let within = |a: i32, b: i32, at: i32, by: i32| {
+        (a.min(b).saturating_sub(by)..=a.max(b).saturating_add(by)).contains(&at)
+    };
+    let boxed = |at: Spot, by: i32| {
+        within(from.0, to.0, at.0, by)
+            && within(from.1, to.1, at.1, by)
+            && within(from.2, to.2, at.2, 0)
+    };
+    let stands = |at: Spot| at != to && at != from && parked.contains(&at);
+    if from == to || !parked.iter().any(|&at| stands(at) && boxed(at, 1)) {
+        return step(terrain, from, to, slack, gait);
+    }
+    // Back from `to`, as `step`, each tile's cost with what it is to stand
+    // past the one on it; the step whose whole way is cheapest.
+    let outs: BTreeMap<Spot, u32> = terrain.steps(from, gait).into_iter().collect();
+    let mut best: Option<(u32, Spot)> = None;
+    let mut costs = BTreeMap::from([(to, 0u32)]);
+    let mut open = BinaryHeap::from([Reverse((estimate(to, from), 0u32, to))]);
+    while let Some(Reverse((least, cost, at))) = open.pop() {
+        if best.is_some_and(|(whole, _)| whole <= least) {
+            break;
+        }
+        if costs.get(&at).is_some_and(|&known| known < cost) {
+            continue;
+        }
+        let cost = cost.saturating_add(if stands(at) { past } else { 0 });
+        if let Some(&out) = outs.get(&at) {
+            let whole = (cost.saturating_add(out), at);
+            best = Some(best.map_or(whole, |known| known.min(whole)));
+        }
+        for (next, step) in terrain.steps(at, gait) {
+            let total = cost.saturating_add(step);
+            if boxed(next, slack) && costs.get(&next).is_none_or(|&known| total < known) {
+                costs.insert(next, total);
+                open.push(Reverse((
+                    total.saturating_add(estimate(next, from)),
+                    total,
+                    next,
+                )));
+            }
+        }
+    }
+    best.map(|(_, at)| at)
+}
+
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 pub(crate) mod tests {
@@ -368,6 +428,30 @@ pub(crate) mod tests {
             "into rock"
         );
         assert_eq!(estimate((0, 0, 0), (3, 1, 2)), 2 * 10 + 14 + 20);
+    }
+
+    #[test]
+    fn steps_go_round_those_standing_still_unless_that_is_the_longer_way() {
+        // D-490: a wall with a gap at (2, 1) and one at (2, 5), someone
+        // standing in the nearer.
+        let terrain = ground(&[&[
+            "..#..", ".....", "..#..", "..#..", "..#..", ".....", "..#..",
+        ]]);
+        let parked = BTreeSet::from([(2, 1, 0)]);
+        let first = |past| step_round(&terrain, ((1, 2, 0), (4, 2, 0)), SIDE, WALK, &parked, past);
+        assert_eq!(first(0), Some((1, 1, 0)), "by the nearer");
+        assert_eq!(first(40), Some((1, 1, 0)), "past it, no longer than round");
+        assert_eq!(first(90), Some((1, 3, 0)), "round by the other");
+        // None where it already is, nor to where there is no way.
+        let here = (1, 2, 0);
+        assert_eq!(
+            step_round(&terrain, (here, here), SIDE, WALK, &parked, 40),
+            None
+        );
+        let shut = ground(&[&["..#..", "..#..", "..#.."]]);
+        let stood = BTreeSet::from([(1, 1, 0)]);
+        let way = ((0, 1, 0), (4, 1, 0));
+        assert_eq!(step_round(&shut, way, SIDE, WALK, &stood, 40), None);
     }
 
     #[test]

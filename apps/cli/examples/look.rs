@@ -21,6 +21,9 @@
 //!                 level's needs (D-245)
 //! fields COMP    a component's fields by name, of each that has it
 //! blood           the blood on the floor: how much, pooled, scrubbed (D-433)
+//! walks N         play N ticks and count, by task, those on their way held
+//!                 up, stepping back and turning elsewhere (D-490); with
+//!                 TOLD set, each is told of on stderr
 //! spikes N        play N ticks timing each: how slow the slowest are, and
 //!                 what took the time in them
 //! save FILE       the world as a snapshot, and the session's own counts
@@ -2473,6 +2476,125 @@ fn main() {
                     share(dark.values().sum()),
                     of.join(", ")
                 )
+            }
+            // Plays N ticks and counts, of the ticks dwarves were on their
+            // way, by task, those held up by another, the steps straight
+            // back, and the times one turned elsewhere for the same task
+            // before it got there (D-490).
+            "walks" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
+                let set = |world: &World, name: &str| -> BTreeMap<u32, Vec<u32>> {
+                    let id = world.component_id(name).expect("the colony's");
+                    let view = world.set(id).expect("a column").view();
+                    let wide = view.words as usize;
+                    let rows = view.values.chunks(wide.max(1)).map(<[u32]>::to_vec);
+                    view.slots.iter().copied().zip(rows).collect()
+                };
+                let mut told: BTreeMap<u32, [u64; 7]> = BTreeMap::new();
+                let mut minds = set(&world, "Mind");
+                let mut heads = set(&world, "Destination");
+                let mut walkers = set(&world, "Walker");
+                type Step = ((u32, u32), (u32, u32, u32), u32);
+                let mut last: BTreeMap<u32, Step> = BTreeMap::new();
+                for _ in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    let now = world.tick();
+                    let (after, to, at) = (
+                        set(&world, "Mind"),
+                        set(&world, "Destination"),
+                        set(&world, "Walker"),
+                    );
+                    for (slot, mind) in &after {
+                        let (Some(goal), Some(walker)) = (to.get(slot), at.get(slot)) else {
+                            continue;
+                        };
+                        let (Some(before), Some(was), Some(stood)) =
+                            (minds.get(slot), heads.get(slot), walkers.get(slot))
+                        else {
+                            continue;
+                        };
+                        if goal[2] == 0 || mind[1] != 0 || before[0] != mind[0] {
+                            continue;
+                        }
+                        let counts = told.entry(mind[0]).or_default();
+                        counts[0] += 1;
+                        let moved = walker[7] != 0;
+                        // Due a step, not told to stand, and it took none.
+                        let due = stood[3] <= 1 && u64::from(goal[4]) < now;
+                        // Beside where it goes it may only wait for its turn.
+                        let near = goal[3] == walker[6]
+                            && goal[0].cast_signed().abs_diff(walker[0].cast_signed()) <= 1
+                            && goal[1].cast_signed().abs_diff(walker[1].cast_signed()) <= 1;
+                        counts[1] += u64::from(due && !moved && !near);
+                        if due && !moved && !near && std::env::var("TOLD").is_ok() {
+                            eprintln!(
+                                "HELD {now} #{slot} task {} at {},{},{} goal {:?} route {:?}",
+                                mind[0],
+                                walker[0],
+                                walker[1],
+                                walker[6],
+                                &goal[..4],
+                                set(&world, "Route").get(slot)
+                            );
+                        }
+                        if moved {
+                            counts[2] += 1;
+                            let step = (walker[4], walker[5]);
+                            let back = |(x, y): (u32, u32)| (x.wrapping_neg(), y.wrapping_neg());
+                            // Straight back on the same way, for another
+                            // goal of the same task, or for another task.
+                            let goes = (goal[0], goal[1], goal[3]);
+                            if let Some((_, there, task)) =
+                                last.get(slot).filter(|before| before.0 == back(step))
+                            {
+                                let why = if *task != mind[0] {
+                                    5
+                                } else if *there != goes {
+                                    4
+                                } else {
+                                    3
+                                };
+                                counts[why] += 1;
+                                if std::env::var("TOLD").is_ok() {
+                                    eprintln!(
+                                        "BACK {now} #{slot} task {} why {why} at {},{},{} goal {goes:?} was {there:?} {task}",
+                                        mind[0], walker[0], walker[1], walker[6]
+                                    );
+                                }
+                            }
+                            last.insert(*slot, (step, goes, mind[0]));
+                        }
+                        let elsewhere = (goal[0], goal[1], goal[3]) != (was[0], was[1], was[3]);
+                        let turned = was[2] != 0 && before[1] == 0 && elsewhere;
+                        counts[6] += u64::from(turned);
+                        if turned && std::env::var("TOLD").is_ok() {
+                            eprintln!(
+                                "TURN {now} #{slot} task {} at {},{},{} from {:?} to {:?}",
+                                mind[0],
+                                walker[0],
+                                walker[1],
+                                walker[6],
+                                &was[..4],
+                                &goal[..4]
+                            );
+                        }
+                    }
+                    (minds, heads, walkers) = (after, to, at);
+                }
+                tick += ticks;
+                let mut most: Vec<_> = told.into_iter().collect();
+                most.sort_by_key(|&(task, counts)| (std::cmp::Reverse(counts[0]), task));
+                let mut out = format!("{ticks} ticks, {} dwarves\n", minds.len());
+                for (task, [on, held, steps, back, goal, other, turned]) in
+                    most.into_iter().take(12)
+                {
+                    out.push_str(&format!(
+                        "  {:<22} {on:>7} ticks on the way, {held:>6} held up, {steps:>6} steps, back: {back:>4} same way {goal:>4} new goal {other:>4} new task, {turned:>5} turned elsewhere\n",
+                        Words::load().doing[task as usize]
+                    ));
+                }
+                out
             }
             // Plays N ticks and counts the tasks taken up, and those of
             // them dropped on the way there or half worked at (D-482).
