@@ -1541,12 +1541,17 @@ fn mind<'a>(
         // nothing, or a stack of its kind; and the haulers, each with the load it holds.
         // The stockpiles, the deepest first (D-421): what is stocked goes
         // down where the colony has moved its work.
-        let mut piles: Vec<Spot> = marks
+        // Each with the sort it is kept for (D-493); not one still rock.
+        let mut stocked: Vec<(Spot, u32)> = marks
             .iter()
             .filter(|(_, mark, _)| mark.kind == PILE_MARK)
-            .map(|&(_, _, at)| at)
+            .filter(|&&(_, _, (x, y, z))| {
+                ground().0.0.get(&z).is_none_or(|on| on.grid.open((x, y)))
+            })
+            .map(|&(_, mark, at)| (at, mark.what))
             .collect();
-        piles.sort_by_key(|&(x, y, z)| (std::cmp::Reverse(z), y, x));
+        stocked.sort_by_key(|&((x, y, z), _)| (std::cmp::Reverse(z), y, x));
+        let piles: BTreeSet<Spot> = stocked.iter().map(|&(at, _)| at).collect();
         // What any recipe takes, and the first recipe of a built workshop
         // that takes each kind, of any it takes (D-137).
         let taken = || {
@@ -1740,39 +1745,61 @@ fn mind<'a>(
                 // A jar of lamp oil, else, to a barrel (D-454).
                 .or_else(|| jar_of(kind).and_then(barrel_for))
         };
+        // What is eaten and drunk lying on it, as in a store (D-493): what
+        // it holds and how it cheers; not what grows there.
+        let piled_food: Vec<(u32, Spot, u32, u32)> = view()
+            .loose
+            .iter()
+            .filter(|&&(item, at, _)| {
+                piles.contains(&at)
+                    && catalogue.edible(item)
+                    && reading.grow.get(item).is_none()
+                    && reading.owner.get(item).is_none()
+            })
+            .map(|&(item, at, kind)| {
+                let energy = energies.get(item);
+                let energy = energy.map_or(0, |words| Energy::read(words).amount);
+                (item, at, energy, cheer(kind))
+            })
+            .collect();
         // One stack a tile of it, or one thing of a kind that does not
-        // stack (D-426). What grows there is no matter.
-        // What lies on each tile of it, but what grows, told once (D-479):
-        // nothing, things of one kind, or of more, which take no other.
-        let piled_kept: std::sync::OnceLock<Vec<(Spot, Option<Option<u32>>)>> =
-            std::sync::OnceLock::new();
-        let piled = || {
-            piled_kept.get_or_init(|| {
-                let mut lying: BTreeMap<Spot, Option<u32>> = BTreeMap::new();
-                let tiles: BTreeSet<Spot> = piles.iter().copied().collect();
-                for &(item, there, kind) in &view().loose {
-                    if !tiles.contains(&there) || reading.grow.get(item).is_some() {
-                        continue;
-                    }
+        // stack (D-426), or as many as a bin there has room for (D-493).
+        // What grows there is no matter. Told once (D-479).
+        // And what is on its way to a tile, as if it lay there: two bound
+        // for one, each left its own there.
+        let coming: Vec<(Spot, u32)> = dwarves
+            .slots
+            .iter()
+            .zip(dwarves.values.chunks(Mind::WORDS))
+            .filter(|(_, words)| Mind::read(words).task == HAUL)
+            .filter_map(|(&slot, _)| Some(Errand::read(value_mut(errands, slot)?)))
+            .filter(|errand| errand.into == Entity::NONE)
+            .map(|errand| ((errand.x, errand.y, errand.z), errand.item.slot))
+            .filter(|(at, _)| piles.contains(at))
+            .filter_map(|(at, item)| Some((at, catalogue.kind(item)?)))
+            .collect();
+        let stock_kept: std::sync::OnceLock<colony_core::stock::Stock> = std::sync::OnceLock::new();
+        let stock = || {
+            stock_kept.get_or_init(|| {
+                let lying = view().loose.iter();
+                let lying = lying.filter(|&&(item, ..)| reading.grow.get(item).is_none());
+                colony_core::stock::Stock::new(
+                    &stocked,
                     lying
-                        .entry(there)
-                        .and_modify(|kept| *kept = kept.filter(|&other| other == kind))
-                        .or_insert(Some(kind));
-                }
-                piles
-                    .iter()
-                    .map(|&at| (at, lying.get(&at).copied()))
-                    .collect()
+                        .map(|&(_, at, kind)| (at, kind))
+                        .chain(coming.iter().copied()),
+                    (reading.kind, reading.sort, reading.stows),
+                )
             })
         };
+        let place_kept: std::sync::Mutex<BTreeMap<u32, Option<Spot>>> = std::sync::Mutex::default();
         let pile_for = |kind: u32| {
-            let free = |what: Option<Option<u32>>| {
-                what.is_none_or(|one| one == Some(kind) && catalogue.stacks(kind))
-            };
-            piled()
-                .iter()
-                .find(|&&(_, what)| free(what))
-                .map(|&(at, _)| at)
+            let mut kept = place_kept
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            *kept
+                .entry(kind)
+                .or_insert_with(|| stock().place(kind, catalogue.stacks(kind)))
         };
         // A crop lying wild on the surface, where it sprouted (D-426):
         // nature's, carried to a workshop that takes it, not a load for
@@ -1787,16 +1814,18 @@ fn mind<'a>(
         // Nothing a dwarf owns (D-167).
         let loads = || {
             common.loads.get_or_init(|| {
-                let stocked: BTreeSet<Spot> = piles.iter().copied().collect();
                 view()
                     .loose
                     .iter()
                     .copied()
                     .filter(|&(item, at, kind)| {
                         // Off a stockpile, only what a torch burns, for one
-                        // that wants it (D-483).
-                        material(kind)
-                            && (!stocked.contains(&at) || (burns(kind) && torch_wants.is_some()))
+                        // that wants it (D-483), and what lies on a pile
+                        // for any while its own has room (D-493).
+                        (material(kind) || stock().stows(kind))
+                            && (!piles.contains(&at)
+                                || (burns(kind) && torch_wants.is_some())
+                                || stock().misplaced(at, kind, catalogue.stacks(kind)))
                             && reading.owner.get(item).is_none()
                     })
                     // Wild, only to a workshop's store that takes it.
@@ -2159,6 +2188,23 @@ fn mind<'a>(
                             .is_some_and(|entity| reading.oils.get(entity).is_some());
                     if recipe.makes == COIN {
                         in_coffer
+                    } else if stock().stows(recipe.makes) {
+                        // Those not yet set on a stockpile's tile (D-493),
+                        // and none wanted while each tile in use has one.
+                        let about = lying_about.get(&recipe.makes).copied().unwrap_or(0);
+                        let set = view()
+                            .loose
+                            .iter()
+                            .filter(|&&(_, at, kind)| kind == recipe.makes && piles.contains(&at));
+                        let set = u32::try_from(set.count()).unwrap_or(u32::MAX);
+                        let stored = in_store
+                            .iter()
+                            .filter(|&(&(_, kind), _)| kind == recipe.makes);
+                        let stored = stored.map(|(_, &count)| count).fold(0, u32::saturating_add);
+                        stock().had(
+                            recipe.makes,
+                            about.saturating_sub(set).saturating_add(stored),
+                        )
                     } else if oil_vessel {
                         u32::try_from(vessels_of(recipe.makes)).unwrap_or(u32::MAX)
                     } else if is_decor(recipe.makes) {
@@ -2784,6 +2830,16 @@ fn mind<'a>(
             .chain(view.wanted_aloud.keys().copied())
             .chain(parts_wanted().keys().copied())
             .chain(blocks_awaited.then_some(STONE_BLOCK))
+            // And coins, while the coffer wants more (D-492): the treasury
+            // asks for them. Before, nobody carried the bars out of the
+            // smelter's store to the mint, and it stood idle.
+            .chain(
+                worth_all
+                    .0
+                    .iter()
+                    .any(|&at| recipes[at].makes == COIN)
+                    .then_some(COIN),
+            )
             .collect();
         let asked_store = |kind: u32| {
             worth_all
@@ -3035,6 +3091,15 @@ fn mind<'a>(
             }))
             .filter(|&(_, _, kind)| awaited(kind) && part_drop(kind).is_some())
             .collect();
+        // How much a load is wanted, in thousandths: fuel, by the torch it is
+        // for (D-483); and a part a site waits on, as much as for one gone
+        // dark (D-495). Before, coal and logs lay nearer, always, and a mint
+        // waited an hour for the two bars in the smelter's store.
+        let part_kinds: BTreeSet<u32> = part_loads.iter().map(|&(.., kind)| kind).collect();
+        let load_want = |item: u32, kind: u32| -> i32 {
+            let part = if part_kinds.contains(&kind) { 1000 } else { 0 };
+            light_want(item, kind).max(part)
+        };
         let store_loads: Vec<(u32, Spot, u32)> = store_loads
             .into_iter()
             .chain(part_loads)
@@ -5650,7 +5715,9 @@ fn mind<'a>(
                     colony_core::prices::colony_price(coins_for(kind), eaters, stock)
                 })
             };
-            weighed.extend(stored_food.iter().filter(|&&(_, at, ..)| reaches(at)).map(
+            // And what lies on a stockpile, as in a store (D-493).
+            let meals = stored_food.iter().chain(&piled_food);
+            weighed.extend(meals.filter(|&&(_, at, ..)| reaches(at)).map(
                 |&(item, at, energy, cheer)| {
                     let price = if provided { 0 } else { colony_price(item) };
                     let senses = [
@@ -6463,7 +6530,7 @@ fn mind<'a>(
             // work worth doing takes (D-182, D-266).
             let load_rank = |(item, (x, y, z), kind): (u32, Spot, u32)| {
                 (
-                    !asked_kinds.contains(&kind) && light_want(item, kind) == 0,
+                    !asked_kinds.contains(&kind) && load_want(item, kind) == 0,
                     choice::load_order(
                         worth_all.1.contains(&kind),
                         z.abs_diff(level),
@@ -6495,7 +6562,7 @@ fn mind<'a>(
                     // for all the while, none was carried for half an
                     // hour, and fourteen torches of sixteen went dark.
                     .filter(|&(item, _, kind)| {
-                        !asked_waits || asked(item) || own_load(item) || light_want(item, kind) > 0
+                        !asked_waits || asked(item) || own_load(item) || load_want(item, kind) > 0
                     })
                     .collect()
             };
@@ -6535,7 +6602,7 @@ fn mind<'a>(
             weighed.extend(here_loads.into_iter().map(|(item, (x, y, _), kind)| {
                 let free = [
                     (place_sensors::FREE, so(load_free(item, (x, y)))),
-                    (place_sensors::WANT, light_want(item, kind)),
+                    (place_sensors::WANT, load_want(item, kind)),
                 ];
                 place(places::LOADS, (x, y), false, item, &free)
             }));
@@ -6549,7 +6616,7 @@ fn mind<'a>(
                 let senses = [
                     (place_sensors::FREE, so(true)),
                     (place_sensors::CLIMB, up),
-                    (place_sensors::WANT, light_want(item, kind)),
+                    (place_sensors::WANT, load_want(item, kind)),
                 ];
                 let mut load = place(places::LOADS, (x, y), false, item, &senses);
                 load.level = z;
@@ -8007,6 +8074,17 @@ fn mind<'a>(
                 .filter(|&store| {
                     dwarf.task != EAT || links.inside(store).contains(&dwarf.aid.slot)
                 });
+            // Or the meal it came for on a stockpile's tile (D-493).
+            let meal_there = piled_food
+                .iter()
+                .find(|&&(item, (x, y, z), ..)| {
+                    dwarf.task == EAT
+                        && item == dwarf.aid.slot
+                        && target.set
+                        && target.z == z
+                        && (x, y) == at
+                })
+                .map(|&(item, ..)| item);
             // Into a workshop's store, no more than its inputs have room
             // for (D-413).
             let put = |item: u32, into: Entity| Grip {
@@ -8122,7 +8200,10 @@ fn mind<'a>(
                     sensors::FETCH_COUNT,
                     many(fetching.map_or(0, |(_, count)| count)),
                 ),
-                (sensors::AT_STORE, so(store_at.is_some())),
+                (
+                    sensors::AT_STORE,
+                    so(store_at.is_some() || meal_there.is_some()),
+                ),
                 (sensors::DELIVERING, so(errand.step == DELIVER)),
                 (
                     sensors::FILLING,
@@ -8214,13 +8295,12 @@ fn mind<'a>(
                         .find(|&item| catalogue.is(item, COIN))
                         .filter(|_| dwarf.task == KEEP_WELL),
                     // What it came to the store for.
-                    objects::STORE_FOOD => {
-                        store_at
-                            .map(|store| links.inside(store))
-                            .and_then(|inside| {
-                                inside.contains(&dwarf.aid.slot).then_some(dwarf.aid.slot)
-                            })
-                    }
+                    objects::STORE_FOOD => store_at
+                        .map(|store| links.inside(store))
+                        .and_then(|inside| {
+                            inside.contains(&dwarf.aid.slot).then_some(dwarf.aid.slot)
+                        })
+                        .or(meal_there),
                     objects::WARE => wares.first().copied(),
                     objects::BED => bed_carried,
                     objects::LOAD => Some(errand.item.slot),
@@ -8815,11 +8895,14 @@ fn halfway(a: i32, b: i32) -> i32 {
     a.saturating_add(b).checked_div(2).unwrap_or(a)
 }
 
-/// A place's turn in the plan (D-168, D-177): beds and wells first, then
+/// A place's turn in the plan (D-168, D-177): beds and wells first, and
+/// the mint, sited while there are too few coins (D-492): last of the
+/// workshops by its number, it waited an hour, its parts beside it; then
 /// workshops in order of number, and the walls, doors and floors of
 /// rooms last (D-333).
 fn build_turn(mark: &Mark) -> u32 {
-    if mark.kind == BED_MARK || mark.kind == WELL_MARK {
+    let mint = mark.kind == SITE_MARK && mark.what == colony_core::MINT;
+    if mark.kind == BED_MARK || mark.kind == WELL_MARK || mint {
         0
     } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK || mark.kind == FLOOR_MARK {
         u32::MAX

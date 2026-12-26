@@ -172,6 +172,22 @@ impl CpuKernel for Society {
             let held = stock.entry(kind).or_insert(0);
             *held = held.saturating_add(count);
         }
+        // What is taken off a stockpile to eat is charged as much (D-493): it
+        // is where the one who took it stands beside.
+        let piles: BTreeSet<Spot> = entries(reading.mark)
+            .filter(|(_, words)| Mark::read(words).kind == PILE_MARK)
+            .filter_map(|(slot, _)| reading.tile.get(slot).map(Tile::read))
+            .map(|tile| (tile.x, tile.y, tile.z))
+            .collect();
+        let piled = |item: u32| {
+            let at = reading.walker.get(links.root(item).0).map(Walker::read);
+            at.is_some_and(|at| {
+                let near = |by: i32, to: i32| to.saturating_add(by);
+                (-1..=1).any(|dy| {
+                    (-1..=1).any(|dx| piles.contains(&(near(dx, at.x), near(dy, at.y), at.z)))
+                })
+            })
+        };
         let eaters = u32::try_from(minds.keys().filter(|&&slot| living.lives(slot)).count())
             .unwrap_or(u32::MAX);
         let eaten = entries(reading.deed)
@@ -179,7 +195,7 @@ impl CpuKernel for Society {
             .filter(|(body, deed)| {
                 deed.done
                     && deed.act == TAKE
-                    && stores.contains(&deed.into.slot)
+                    && (stores.contains(&deed.into.slot) || piled(deed.item.slot))
                     && owned(deed.item.slot).is_none()
                     && minds.get(body).is_some_and(|mind| mind.task == EAT)
             })

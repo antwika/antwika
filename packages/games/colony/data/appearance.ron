@@ -150,7 +150,7 @@
             "tin-scrap", "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
-            "bandage", "splint", "smoothed-wall",
+            "bandage", "splint", "smoothed-wall", "bin", "drinks-barrel",
         ], through: Some((field: "about", component: "Stack")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "number", values: [
             "coin", "purse", "mining-pick", "mushroom", "meal", "key",
@@ -272,7 +272,7 @@
             "tin-scrap", "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "stone-floor",
-            "bandage", "splint", "smoothed-wall",
+            "bandage", "splint", "smoothed-wall", "bin", "drinks-barrel",
         ], through: Some((field: "about", component: "Kind")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "task", values: [
             "bubble-help", "bubble-waterskin", "bubble-meal",
@@ -301,7 +301,7 @@
             "bubble-dwarf-chat", "bubble-dwarf-chat", "bubble-dwarf-sleep",
             "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-chat",
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [4])), follow: Some((field: "speaker", up: 23, newest: "said"))),
-        (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-frame", "bubble-help", "bubble-chat", "bubble-gossip", "bubble-frame", "bubble-frame"], follow: Some((field: "speaker", up: 23, newest: "said"))),
+        (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-frame", "bubble-help", "bubble-chat", "bubble-gossip", "bubble-frame", "bubble-frame"], gone: Some((field: "about", tile: "bubble-chat")), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Fond", field: "", on: "fond"),
         // A dwarf's face is not drawn over it (D-419): its mood is on its
         // sheet.
@@ -316,6 +316,9 @@
         // (D-243).
         (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat"], without: ["Species"],
             over: [(tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
+            // Asleep, it lies, whatever it was about (D-491): it is at no
+            // task then, and stood in its bed.
+            while_set: Some((component: "Rest", field: "asleep", tile: "dwarf-sleep")),
             // Told to stand a moment, with something new in mind or a
             // thing picked up, it hops once (D-474, D-476).
             facing: Some((south: "dwarf-walk", pose: "working", hop: Some(("Destination", "hold")))),
@@ -324,6 +327,10 @@
             variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
                 then: Some((component: "Sex", field: "number", suffixes: ["", "-f"]))))),
         (component: "Trader", field: "", on: "trader"),
+        // A bin and a barrel of drinks, over what is packed in them on a
+        // stockpile's tile (D-493), each by its kind's number.
+        (component: "Stack", field: "", on: "bin", only: Some((field: "kind", values: [507]))),
+        (component: "Stack", field: "", on: "drinks-barrel", only: Some((field: "kind", values: [508]))),
         // Every thing by its kind's number in the catalogue (D-109); but a
         // floor laid of stone, drawn under all the rest, last (D-460).
         (component: "Stack", field: "kind", values: [
@@ -446,7 +453,7 @@
             "tin-scrap", "lead-scrap", "pewter-scrap", "electrum-scrap",
             "bright-steel-scrap", "offcuts", "cullet", "sherds", "rags",
             "leather-scraps", "stone-door", "stone-wall", "mop", "empty",
-            "bandage", "splint", "empty",
+            "bandage", "splint", "empty", "bin", "drinks-barrel",
         ], without: ["Wall", "Door"]),
         // A built wall by the walls round it, so that a run of them reads
         // as one, with faces only at its ends and sides (D-346), running
@@ -830,7 +837,8 @@
                 "lead scrap", "pewter scrap", "electrum scrap",
                 "bright steel scrap", "offcuts", "cullet", "sherds", "rags",
                 "leather scraps", "stone door", "stone wall", "mop",
-                "stone floor", "bandage", "splint", "smoothed wall",
+                "stone floor", "bandage", "splint", "smoothed wall", "bin",
+                "drinks barrel",
             ]),
         ],
         sections: [
@@ -849,6 +857,8 @@
                     // Whom, for what is done with another dwarf (D-424):
                     // fed, talked with, dealt with, directed, judged.
                     (field: "aid", when: [("Mind", "task", [4, 5, 15, 17, 23])])]),
+                // What a stockpile is kept for (D-493), by its mark's sort.
+                (label: "Keeps", component: "Mark", fields: [(field: "what", when: [("Mark", "kind", [3])], values: ["anything", "oils", "drinks", "food", "vessels", "furniture", "tools", "jewels", "cloth", "wood", "metal", "stone", "goods"])]),
                 // How far along what it crafts, builds or fells it is
                 // (D-424).
                 (label: "Progress", component: "Crafting", gauge: Some(("progress", "needs")), fields: []),
@@ -1025,7 +1035,7 @@
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop", "stone floor", "bandage", "splint",
-                    "smoothed wall",
+                    "smoothed wall", "bin", "drinks barrel",
                 ])]),
                 (label: "Loathes", component: "Nature", fields: [(field: "loathes", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1167,7 +1177,7 @@
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop", "stone floor", "bandage", "splint",
-                    "smoothed wall",
+                    "smoothed wall", "bin", "drinks barrel",
                 ])]),
                 (label: "Loves", component: "Nature", fields: [(field: "pastime", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1309,7 +1319,7 @@
                     "electrum scrap", "bright steel scrap", "offcuts",
                     "cullet", "sherds", "rags", "leather scraps", "stone door",
                     "stone wall", "mop", "stone floor", "bandage", "splint",
-                    "smoothed wall",
+                    "smoothed wall", "bin", "drinks barrel",
                 ])]),
                 // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "suturer", "bonesetter", "diagnostician"])]),

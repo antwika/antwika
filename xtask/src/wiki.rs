@@ -331,7 +331,7 @@ struct Rule {
 fn values<'a>(rules: &'a [Rule], component: &str) -> &'a [String] {
     rules
         .iter()
-        .find(|rule| rule.component == component)
+        .find(|rule| rule.component == component && !rule.values.is_empty())
         .map_or(&[], |rule| &rule.values)
 }
 
@@ -1881,7 +1881,7 @@ mod tests {
         let site = generate(&sources).expect("the wiki is made");
         assert_eq!(site.atlas, "colony.png");
         let wiki = Wiki::new(&sources).unwrap();
-        assert_eq!(wiki.kinds.len(), 507);
+        assert_eq!(wiki.kinds.len(), 509);
         // Every kind and creature has its tile, and every workshop but
         // felling, which is the trees themselves.
         assert_eq!(wiki.kind_tiles.len(), wiki.kinds.len());

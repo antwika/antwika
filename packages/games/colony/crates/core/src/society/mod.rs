@@ -67,6 +67,7 @@ antwika_abi::reads! {
         container: crate::Container,
         holds: crate::Holds,
         door: crate::Door,
+        mark: crate::Mark,
         tile: crate::Tile,
         chunk: crate::Chunk,
         air: crate::Air,

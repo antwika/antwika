@@ -99,6 +99,36 @@ pub struct TileRule {
     /// dynamic appearance.
     #[serde(default)]
     pub variety: Option<Variety>,
+    /// Drawn with another tile while its entity's `field` of `component`
+    /// is set, whatever its own field and pose say (D-491): a dwarf
+    /// asleep, however it fell asleep. Only in a dynamic appearance.
+    #[serde(default)]
+    pub while_set: Option<WhileSet>,
+    /// Drawn with another tile once what its component's entity field
+    /// `field` names is gone (D-491): a bubble about a thing since eaten
+    /// is one of talk, not an empty frame.
+    #[serde(default)]
+    pub gone: Option<Gone>,
+}
+
+/// What a rule draws while a field of its entity is set (D-491).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct WhileSet {
+    /// The component with the field.
+    pub component: String,
+    /// The field.
+    pub field: String,
+    /// The tile drawn while it is set.
+    pub tile: String,
+}
+
+/// What a rule draws once an entity it names is gone (D-491).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Gone {
+    /// The entity field of the rule's own component.
+    pub field: String,
+    /// The tile drawn once that entity is gone.
+    pub tile: String,
 }
 
 /// Looks a rule's entities differ by (D-419): the suffix of the field

@@ -125,6 +125,8 @@ macro_rules! mind_reads {
                 blood: crate::Blood,
                 oil: crate::Oil,
                 oils: crate::Oils,
+                sort: crate::Sort,
+                stows: crate::Stows,
                 sown: crate::Sown,
                 plants: crate::Plants,
                 $($extra: $component,)*

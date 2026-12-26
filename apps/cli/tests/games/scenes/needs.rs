@@ -376,6 +376,29 @@ fn a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins() {
 }
 
 #[test]
+fn a_hungry_dwarf_eats_what_lies_on_a_stockpile_and_is_charged_for_it() {
+    // D-493: as above, the roast on a stockpile's tile, not in a store: it
+    // is eaten there all the same, at the colony's price.
+    let scene = Scene::new("needs-hearth")
+        .work_add(&format!(
+            r#"(id: "roast", at: (17, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Energy": {{"amount": Int(1200), "most": Int(1200)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("roast")
+        ))
+        .work_add(r#"(id: "pile", at: (17, 12), components: {"Mark": {"kind": Int(3), "what": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#);
+    let world = scene.play(300);
+    let left = values(&world, "Stack")
+        .iter()
+        .any(|(_, stack)| stack[0] == kind_number("roast"));
+    assert_eq!(
+        (left, till(&world, &scene)),
+        (false, 0),
+        "eaten, unpaid at the stall"
+    );
+    let account = value(&world, "Account", scene.slot("dwarf-0")).unwrap();
+    assert!((account[0] as i32) < 0, "charged: {}", account[0] as i32);
+}
+
+#[test]
 fn food_taken_from_a_store_to_eat_is_charged_to_the_eater_or_a_childs_parent() {
     // The mason's hand took a roast out of the carpenter's bench's store
     // to eat it: the colony charges it what it asks, the roast's worth, the

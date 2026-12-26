@@ -1,0 +1,7 @@
+// What a bin or a barrel makes room for on a stockpile (D-493).
+//
+// On a kind's entity in the colony's catalogue: set on a tile of a
+// stockpile, a thing of the kind makes `room` there for so many things or
+// stacks, of drinks if it is `liquid` and else of any other sort; what
+// lies there lies in it. A bare tile holds one.
+(name: "Stows", version: 1, fields: [(name: "room", kind: U32), (name: "liquid", kind: Bool)])

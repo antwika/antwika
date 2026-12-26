@@ -698,5 +698,11 @@
         // stands (D-465): finer to look at than rock as dug, as a wall
         // built is, and no block goes into it.
         (name: "smoothed-wall", weight: 40000, decor: 1, worth: 1, look: ("block", (150, 138, 128), (92, 86, 88)), label: "smoothed wall"),
+        // What a stockpile is packed in (D-493): set on a tile of one, it
+        // holds as many things there as the first of what it `stows`, each
+        // a thing or a stack, where a bare tile holds one; a barrel, of
+        // drinks alone.
+        (name: "bin", hands: 2, weight: 4000, worth: 1, stows: (8, false), look: ("bin", (185, 135, 85), (110, 80, 50))),
+        (name: "drinks-barrel", hands: 2, weight: 5000, worth: 1, stows: (12, true), label: "drinks barrel", look: ("barrel", (185, 135, 85), (150, 50, 70))),
     ],
 )

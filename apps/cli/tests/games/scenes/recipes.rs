@@ -129,6 +129,28 @@ fn demonstration(base: &Scene, recipe: &[u32], names: &[String]) -> Scene {
             r#"(id: "pile-{making}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int({PILE_MARK}), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#
         ));
     }
+    // A bin or a barrel is made for a stockpile's tile in use without one
+    // (D-493): a thing of a sort it is for on one kept for that.
+    let stowed = match names[makes as usize].as_str() {
+        "bin" => Some("sandstone"),
+        "drinks-barrel" => Some("ale"),
+        _ => None,
+    };
+    if let Some(name) = stowed {
+        let line = base.line(&format!("kind-{name}"));
+        let of = line.split(r#""Sort": {"number": Int("#).nth(1).unwrap();
+        let sort: u32 = of.split(')').next().unwrap().parse().unwrap();
+        let kind = kind_number(name);
+        let (x, y) = PILES[2];
+        scene = scene
+            .work_add(&format!(
+                r#"(id: "stocked", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({kind}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+            ))
+            .work_add(&format!(
+                r#"(id: "stockpile", at: ({x}, {y}), components: {{"Mark": {{"kind": Int({PILE_MARK}), "what": Int({})}}, "Tile": {{"x": X(0), "y": Y(0)}}}}),"#,
+                sort + 1
+            ));
+    }
     // The plan active, so that a crafter opens no way down: with none,
     // the one dwarf would, and mine before it fetched (D-378).
     scene = Scene(scene.0.replacen(

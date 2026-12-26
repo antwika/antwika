@@ -45,6 +45,7 @@ antwika_abi::reads! {
     pub struct FeelReads {
         dwarf: crate::Mind,
         species: crate::Species,
+        stows: crate::Stows,
         walker: crate::Walker,
         solid: crate::Solid,
         tile: crate::Tile,

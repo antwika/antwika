@@ -330,6 +330,17 @@ impl CpuKernel for Feel {
         let made: BTreeSet<u32> = entries(reading.recipe)
             .map(|(_, words)| Recipe::read(words).makes)
             .collect();
+        // What is packed in a bin or a barrel on a stockpile is no clutter,
+        // nor is that (D-493).
+        let packed: BTreeSet<Spot> = entries(reading.stack)
+            .filter(|(_, words)| {
+                let kind = catalogue.entity(Stack::read(words).kind);
+                kind.is_some_and(|kind| reading.stows.get(kind).is_some())
+            })
+            .filter_map(|(slot, _)| reading.tile.get(slot).map(Tile::read))
+            .map(|tile| (tile.x, tile.y, tile.z))
+            .filter(|at| piles.contains(at))
+            .collect();
         let clutter_at: Vec<(Spot, bool)> = stacks
             .slots
             .iter()
@@ -352,7 +363,7 @@ impl CpuKernel for Feel {
             .filter_map(|item| {
                 let tile = Tile::read(reading.tile.get(item)?);
                 let at = (tile.x, tile.y, tile.z);
-                Some((at, piles.contains(&at)))
+                (!packed.contains(&at)).then_some((at, piles.contains(&at)))
             })
             .collect();
         // Whether two dwarves' tempers clash (D-425): a trait of theirs, the

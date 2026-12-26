@@ -112,6 +112,7 @@ pub mod slip;
 pub mod society;
 pub mod space;
 pub mod sprout;
+pub mod stock;
 pub mod talk;
 pub mod tasks;
 /// The roles dwarves take up and drop as the colony needs (D-124, D-152).
@@ -213,9 +214,9 @@ pub use components::{
     Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
     Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Oil,
     Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard,
-    Renown, Role, Room, Rule, Sense, Sex, Skill, Soaks, Species, Sprouts, Stored, Stratum, Temper,
-    Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop, Worth, Wound,
-    Youth,
+    Renown, Role, Room, Rule, Sense, Sex, Skill, Soaks, Sort, Species, Sprouts, Stored, Stows,
+    Stratum, Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop,
+    Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -475,7 +476,7 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 93] = [
+pub static SCHEMAS: [SchemaEntry; 95] = [
     Footfall::SCHEMA,
     Doing::SCHEMA,
     Soaks::SCHEMA,
@@ -568,5 +569,7 @@ pub static SCHEMAS: [SchemaEntry; 93] = [
     Grow::SCHEMA,
     Oil::SCHEMA,
     Oils::SCHEMA,
+    Sort::SCHEMA,
+    Stows::SCHEMA,
     Plants::SCHEMA,
 ];

@@ -114,6 +114,12 @@ struct Rule {
     /// The component and field its looks differ by, and each of its tiles
     /// in each look, by the tile, the first the tile itself (D-419).
     variety: Option<Looks>,
+    /// The component and field that, set, have it drawn with the tile,
+    /// whatever its pose (D-491).
+    while_set: Option<(u32, usize, u16)>,
+    /// The word of its component's entity field, and the tile drawn once
+    /// that entity is gone (D-491).
+    gone: Option<(usize, u16)>,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -599,6 +605,23 @@ impl Scene {
                     }
                     None => None,
                 };
+                let while_set = rule
+                    .while_set
+                    .as_ref()
+                    .filter(|_| appearance.dynamic)
+                    .map(|set| {
+                        let (other, at) = field_index(world, &set.component, &set.field)?;
+                        Ok::<_, SceneError>((other, at, tile(tileset, &set.tile)?))
+                    })
+                    .transpose()?;
+                let gone = rule
+                    .gone
+                    .as_ref()
+                    .map(|gone| {
+                        let (_, at) = field_index(world, &rule.component, &gone.field)?;
+                        Ok::<_, SceneError>((at, tile(tileset, &gone.tile)?))
+                    })
+                    .transpose()?;
                 let joins = rule
                     .joins
                     .iter()
@@ -666,6 +689,8 @@ impl Scene {
                     hop,
                     deeper: 0,
                     variety,
+                    while_set,
+                    gone,
                 })
             })
             .collect::<Result<Vec<_>, SceneError>>()?;
@@ -691,6 +716,8 @@ impl Scene {
                     pieces: BTreeMap::new(),
                     deeper: 1,
                     variety: None,
+                    while_set: None,
+                    gone: None,
                     ..own.clone()
                 })
             })
@@ -1483,7 +1510,24 @@ impl Scene {
                 || dx != 0
                 || dy != 0
                 || self.rules[rule].follow.is_some();
-            let tile = self.facing(world, (rule, slot), tile, (from, to), dx != 0 || dy != 0);
+            let set = self.rules[rule]
+                .while_set
+                .and_then(|(component, at, tile)| {
+                    word(component, slot, at)
+                        .filter(|&word| word != 0)
+                        .map(|_| tile)
+                });
+            let gone = self.rules[rule].gone.and_then(|(at, tile)| {
+                let component = self.rules[rule].component;
+                let named = Entity::new(
+                    word(component, slot, at)?,
+                    word(component, slot, at.saturating_add(1))?,
+                );
+                (!world.entities().is_alive(named)).then_some(tile)
+            });
+            let tile = set.or(gone).unwrap_or_else(|| {
+                self.facing(world, (rule, slot), tile, (from, to), dx != 0 || dy != 0)
+            });
             let (w, h) = self.rules[rule].size;
             // A picture in pieces from its corner, up and left of its tile
             // (D-292).
@@ -2039,6 +2083,8 @@ mod tests {
             below: String::new(),
             variety: None,
             facing: None,
+            while_set: None,
+            gone: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2158,6 +2204,8 @@ mod tests {
             below: String::new(),
             variety: None,
             facing: None,
+            while_set: None,
+            gone: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2260,6 +2308,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2388,6 +2438,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2416,6 +2468,23 @@ mod tests {
         assert_eq!(drawn.icon_of(&world, "Item", 0), Some(index("kind-a")));
         assert_eq!(drawn.icon_of(&world, "Item", 9), Some(index("kind-b")));
         assert_eq!(drawn.icon_of(&world, "Nope", 0), None);
+        // By a rule of its own, a frame round what is said of, but another
+        // once that is gone (D-491): an empty frame before.
+        let mut framed = appearance.clone();
+        framed.tiles[0].through = None;
+        framed.tiles[0].field = String::new();
+        framed.tiles[0].values = Vec::new();
+        framed.tiles[0].on = "kind-a".into();
+        framed.tiles[0].gone = Some(crate::appearance::Gone {
+            field: "about".into(),
+            tile: "kind-b".into(),
+        });
+        let mut frames = Scene::new(&world, &framed, &tiles).unwrap();
+        frames.update(&world);
+        let (there, not) = (named("kind-a"), named("kind-b"));
+        assert_eq!(frames.keys(), &[there, there, not]);
+        framed.tiles[0].gone.as_mut().unwrap().field = "nope".into();
+        assert!(Scene::new(&world, &framed, &tiles).is_err());
         // A field the other component has not, refused.
         let mut bad = appearance.clone();
         bad.tiles[0].field = "nope".into();
@@ -2512,6 +2581,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2602,6 +2673,8 @@ mod tests {
             below: String::new(),
             variety: None,
             facing: None,
+            while_set: None,
+            gone: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2715,6 +2788,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2926,6 +3001,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3040,6 +3117,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3153,6 +3232,8 @@ mod tests {
             below: String::new(),
             variety: None,
             facing: None,
+            while_set: None,
+            gone: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -3329,6 +3410,8 @@ mod tests {
             .spawn(vec![(pos, vec![1, 0]), (mind, vec![0, 0])])
             .unwrap();
         let rule = TileRule {
+            while_set: None,
+            gone: None,
             component: "Mind".into(),
             field: String::new(),
             off: String::new(),
@@ -3397,6 +3480,23 @@ mod tests {
         step(&mut world, 1, 0);
         scene.update(&world);
         assert_eq!(scene.sprites()[0][0].tile, named("wire-on"));
+        // Asleep, it lies, though it is at no task (D-491): before, it stood
+        // in its bed, but for a tick now and then.
+        let mut lying = appearance.clone();
+        lying.tiles[0].while_set = Some(crate::appearance::WhileSet {
+            component: "Mind".into(),
+            field: "task".into(),
+            tile: "wire-off".into(),
+        });
+        let mut asleep = Scene::new(&world, &lying, &tiles).unwrap();
+        asleep.update(&world);
+        let still = |scene: &Scene| crate::index(scene.keys()[5]);
+        assert_eq!(still(&asleep), named("wire-on"), "awake");
+        world.sets_mut()[mind as usize].values_mut()[0] = 1;
+        asleep.update(&world);
+        assert_eq!(still(&asleep), named("wire-off"));
+        lying.tiles[0].while_set.as_mut().unwrap().field = "nope".into();
+        assert!(Scene::new(&world, &lying, &tiles).is_err());
         // A pose naming a field the component lacks is an error.
         let mut stray = appearance.clone();
         stray.tiles[0].facing = Some(crate::appearance::Facing {
@@ -3451,6 +3551,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3541,6 +3643,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3592,6 +3696,8 @@ mod tests {
             position: "Position".into(),
             tileset: String::new(),
             tiles: vec![TileRule {
+                while_set: None,
+                gone: None,
                 component: "Name".into(),
                 field: String::new(),
                 off: String::new(),
@@ -3704,6 +3810,8 @@ mod tests {
             position: "Position".into(),
             tileset: String::new(),
             tiles: vec![TileRule {
+                while_set: None,
+                gone: None,
                 component: "Stair".into(),
                 field: String::new(),
                 off: String::new(),
@@ -3829,6 +3937,8 @@ mod tests {
                 below: String::new(),
                 variety: None,
                 facing: None,
+                while_set: None,
+                gone: None,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
             floor: None,
