@@ -1,0 +1,28 @@
+// The sorts of things the colony's stockpiles keep apart (D-493), each a
+// room of its own: a kind is of the first sort here that names it, by a
+// part of its name (`named`, a pattern), or by all it is said to be in
+// `kinds.ron` (`having`) and, if any are listed, how it is drawn
+// (`looks`). A sort that is `liquid` is kept in barrels, any other in bins.
+(
+    sorts: [
+        // Lamp oil, in its jars and barrels, and the nuts it is pressed of.
+        (name: "oils", having: ["oils"], named: ["lamp-oil", "^lampnut"]),
+        // What is drunk.
+        (name: "drinks", liquid: true, having: ["edible"], looks: ["jug", "mug", "bottle", "vial", "goblet", "jar", "cup"], named: ["^ale$", "beer", "wine", "juice", "tonic", "brandy", "spirit$"]),
+        // What is eaten, and what dishes are made of.
+        (name: "food", having: ["edible"], named: ["flour", "sugar", "^salt$", "dough"]),
+        // Casks and jars of water, and what else holds a liquid.
+        (name: "vessels", having: ["soaks"], named: ["bucket", "bottle", "-jar$", "urn$", "vase$"]),
+        (name: "furniture", having: ["decor"], named: ["-bed$", "chest", "cabinet", "door", "coffer"]),
+        (name: "tools", having: ["tool"], named: ["pick$", "axe$", "handle$", "haft$", "whetstone"]),
+        (name: "jewels", having: [], named: ["^rough-", "^cut-", "gem", "^amber", "^jet-", "-ring$", "brooch", "amulet", "necklace", "pendant", "bracelet", "torc$", "earrings", "circlet", "diadem", "crown", "cameo", "polished-"]),
+        (name: "cloth", having: ["garb"], looks: [], named: ["cloth", "thread", "leather", "hide", "moss", "rag", "rope", "felt", "yarn", "wool", "bandage"]),
+        (name: "wood", having: [], named: ["^log$", "plank", "peg$", "stalk", "crate", "splint"]),
+        // Ore and what is smelted of it, and what burns to smelt it.
+        (name: "metal", having: [], named: ["ore$", "^ore", "bar$", "scrap$", "sheet$", "wire$", "nails", "chain", "hinge", "band$", "gear", "^coal$", "charcoal", "gold-leaf", "came$", "-lock$"]),
+        // Rock as dug and as dressed, and the powders ground of it.
+        (name: "stone", having: [], looks: ["lump", "block", "slab", "powder", "brick", "gob"], named: ["stone", "block$", "slab", "sand", "clay", "chalk", "shale", "granite", "slate", "gneiss", "basalt", "marble", "obsidian", "brimstone", "rock-salt", "pigment", "ochre", "ash$"]),
+        // Whatever is of no other sort.
+        (name: "goods", having: [], named: [""]),
+    ],
+)

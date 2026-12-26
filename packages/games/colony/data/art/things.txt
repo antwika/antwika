@@ -381,3 +381,5 @@ look-stool 3 10
   tags: layer
 look-roast 4 10
   tags: layer
+look-bin 5 10
+  tags: layer

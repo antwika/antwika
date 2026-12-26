@@ -607,11 +607,15 @@ impl CpuKernel for Craft {
                         .map(Mind::read)
                         .is_some_and(|mind| mind.working)
                 };
-                let clear = !standing.iter().any(|&(other, (sx, sy, sz))| {
-                    sz == z
-                        && ((sx, sy) == (x, y)
-                            || (other != slot && near((sx, sy), (x, y)) && !busy(other)))
-                });
+                // A workshop is walked through, and shuts nobody in (D-292):
+                // whoever stands there stands in it (D-495). Before, one who
+                // had died on a mint's site kept it from ever being built.
+                let clear = mark.kind == SITE_MARK
+                    || !standing.iter().any(|&(other, (sx, sy, sz))| {
+                        sz == z
+                            && ((sx, sy) == (x, y)
+                                || (other != slot && near((sx, sy), (x, y)) && !busy(other)))
+                    });
                 // Nothing lying loose where a wall, a well, a door or a bed
                 // is to stand: the builder clears it off first (D-348).
                 let bare = ![
@@ -702,6 +706,12 @@ impl CpuKernel for Craft {
                             break;
                         }
                         used_parts.push(PluginCommand::Despawn(entity(generations, thing)));
+                        // What water it held spills where it lay (D-495): a
+                        // cask half full built in, its water was gone, and
+                        // the world stood still at the loss.
+                        let water = reading.water.get(thing).map(Water::read);
+                        let water = water.map_or(0, |water| water.amount);
+                        used_parts.extend((water > 0).then(|| spilt(at, water)));
                         let left = held.saturating_sub(wanted);
                         wanted = wanted.saturating_sub(held);
                         used_parts.extend((left > 0).then(|| set_down(kind, left, at)));
@@ -1150,28 +1160,7 @@ impl CpuKernel for Craft {
                         }
                         // The water it held spills where it works (D-216).
                         let spill = stands(slot).filter(|_| water > 0);
-                        commands.extend(spill.map(|(x, y, z)| {
-                            PluginCommand::Spawn(vec![
-                                (CraftWrites::puddle, Vec::new()),
-                                (
-                                    CraftWrites::water,
-                                    Water {
-                                        amount: water,
-                                        most: 0,
-                                    }
-                                    .to_words(),
-                                ),
-                                (CraftWrites::tile, Tile { x, y, z }.to_words()),
-                                (
-                                    CraftWrites::position,
-                                    Position {
-                                        z,
-                                        ..Position::at(x, y)
-                                    }
-                                    .to_words(),
-                                ),
-                            ])
-                        }));
+                        commands.extend(spill.map(|at| spilt(at, water)));
                     } else {
                         // As worn as the most worn of what it takes, a thing
                         // mended as new (D-163).
@@ -1264,6 +1253,24 @@ pub const CRAFT_SYSTEM: SystemEntry = SystemEntry {
     cpu: run_kernel::<Craft>,
 };
 /// This crate's systems as a plugin, for its tests.
+/// A puddle of `water` spilt at `at` (D-216).
+fn spilt((x, y, z): (i32, i32, i32), water: u32) -> PluginCommand {
+    let held = Water {
+        amount: water,
+        most: 0,
+    };
+    let at = Position {
+        z,
+        ..Position::at(x, y)
+    };
+    PluginCommand::Spawn(vec![
+        (CraftWrites::puddle, Vec::new()),
+        (CraftWrites::water, held.to_words()),
+        (CraftWrites::tile, Tile { x, y, z }.to_words()),
+        (CraftWrites::position, at.to_words()),
+    ])
+}
+
 #[cfg(test)]
 fn descriptor() -> &'static antwika_abi::descriptor::PluginDescriptor {
     use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};

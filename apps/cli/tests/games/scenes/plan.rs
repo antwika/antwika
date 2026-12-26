@@ -141,8 +141,9 @@ fn with_its_ore_dug_the_plan_opens_a_way_to_the_level_below_with_ore() {
         .clone()
         .with("lode-1-0-1", "Lode", "row15", "Int(3072)");
     assert_eq!(stairs(&ore), 1);
-    // B: none below: it digs rooms by the drafting table instead.
-    assert_eq!(stairs(&scene), 0);
+    // B: none known below: it goes to see, all the same (D-492). Before, it
+    // dug rooms by the drafting table, and never went down.
+    assert_eq!(stairs(&scene), 1);
 }
 
 /// How many things the plan has had built of stone blocks in `world`:
@@ -291,6 +292,47 @@ fn a_loose_stone_is_hauled_to_the_workshop_that_takes_it_or_else_the_stockpile()
         .clone()
         .with("workshop-2", "Workshop", "number", "Int(0)");
     assert_eq!(hauled(&forge), (true, true));
+}
+
+#[test]
+fn things_of_a_sort_are_packed_in_a_bin_on_its_stockpile() {
+    // D-493: a bare tile for any thing and one for stone with a bin on it,
+    // of the hall's floor; sandstone and shale lying by: both go into the
+    // bin, not one onto the bare tile.
+    let thing = |id: &str, kind: &str, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number(kind)
+        )
+    };
+    let pile = |id: &str, sort: u32, (x, y): (i32, i32)| {
+        format!(
+            r#"(id: "{id}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int(3), "what": Int({sort})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+        )
+    };
+    // The sort of stone, one more than its number, as marks say it.
+    let sorts = include_str!("../../../../../packages/games/colony/data/content/sorts.ron");
+    let before = sorts.split("(name: \"stone\"").next().unwrap();
+    let stone = u32::try_from(before.matches("(name: \"").count()).unwrap() + 1;
+    let scene = Scene::new("carry-pair")
+        .work_add(&pile("any", 0, (17, 13)))
+        .work_add(&pile("stones", stone, (18, 13)))
+        .work_add(&thing("bin", "bin", (18, 13)))
+        .work_add(&thing("sand", "sandstone", (17, 11)))
+        .work_add(&thing("shale", "shale", (17, 12)));
+    let scene = Scene(
+        scene
+            .0
+            .replacen(r#""Plan": {}"#, r#""Plan": {"active": Bool(true)}"#, 1),
+    );
+    let at = |world: &World, id: &str| {
+        let tile = value(world, "Tile", scene.slot(id)).unwrap();
+        (tile[0], tile[1])
+    };
+    let (_, packed) = scene.play_until(1500, |world| {
+        at(world, "sand") == (18, 13) && at(world, "shale") == (18, 13)
+    });
+    assert!(packed, "both in the bin");
 }
 
 /// The dwarves of `world` that hold the role numbered `role` (D-152).
@@ -501,8 +543,17 @@ fn a_workshop_is_built_once_its_parts_lie_beside_its_site_and_takes_only_as_many
     // D-414: a hearth's site, its blueprint two steel bars besides its
     // blocks, which no workshop there takes, three beside it and two more:
     // built, two of the first three used, the rest left lying.
-    let scene = with_parts(Scene::new("plan-pair").housed(2), "hearth", &[("steel-bar", 2)])
+    // And a cask, its water spilt as it is built in (D-495): before, the
+    // water was gone, and the world stood still at the loss.
+    let parts = [("steel-bar", 2), ("water-cask", 1)];
+    let cask = loose("cask", "water-cask", 1, (22, 15)).replacen(
+        "components: {",
+        r#"components: {"Water": {"amount": Int(500), "most": Int(6000)}, "#,
+        1,
+    );
+    let scene = with_parts(Scene::new("plan-pair").housed(2), "hearth", &parts)
         .work_stack("blocks", "stone-block", 6, "workshop-2")
+        .work_add(&cask)
         .work_add(
             r#"(id: "site", at: (23, 14), components: {"Mark": {"kind": Int(2), "what": Int(3)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#,
         )

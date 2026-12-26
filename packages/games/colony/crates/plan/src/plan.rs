@@ -57,6 +57,9 @@ antwika_abi::reads! {
         blueprint: colony_core::Blueprint,
         market: colony_core::Market,
         recipe: colony_core::Recipe,
+        stratum: colony_core::Stratum,
+        sort: colony_core::Sort,
+        stows: colony_core::Stows,
         barter: colony_core::Barter,
         pool: colony_core::Pool,
         water: colony_core::Water,
@@ -103,6 +106,16 @@ pub enum Step {
     Marks(Vec<(u32, u32, Spot)>),
     /// No ore left on the levels reached: open a way to this one.
     Open(i32),
+}
+
+impl Step {
+    /// The marks it makes, if it makes any.
+    fn marks(self) -> Option<Vec<(u32, u32, Spot)>> {
+        match self {
+            Self::Marks(marks) => Some(marks),
+            Self::Open(_) => None,
+        }
+    }
 }
 
 /// A step that changes nothing.
@@ -183,29 +196,6 @@ fn demand(number: u32, recipes: &[Recipe], asked: &Asked) -> u64 {
             }
         })
         .fold(0_u64, u64::saturating_add)
-}
-
-/// Whether the stockpile is full (D-275): a load lies loose, `loose`
-/// each where and of what kind, whose kind `homeless` says no workshop's
-/// store takes, on no tile of the stockpile, `piles`, and no tile there is
-/// free for it, as each holds one stack only, of a kind that `stacks`, or
-/// one thing (D-128, D-426).
-pub fn piles_full(
-    loose: &[(Spot, u32)],
-    piles: &[Spot],
-    homeless: impl Fn(u32) -> bool,
-    stacks: impl Fn(u32) -> bool,
-) -> bool {
-    let free_for = |kind: u32| {
-        piles.iter().any(|&pile| {
-            loose
-                .iter()
-                .all(|&(there, other)| there != pile || (other == kind && stacks(kind)))
-        })
-    };
-    loose
-        .iter()
-        .any(|&(at, kind)| homeless(kind) && !piles.contains(&at) && !free_for(kind))
 }
 
 /// The workshop to build next while the colony is short of rooms
@@ -444,6 +434,11 @@ pub struct Survey {
     /// down to where it is to live (D-467): till then the way down is
     /// all the architect draws.
     pub settling: bool,
+    /// How deep the colony should have dug by now (D-492).
+    pub due_depth: i32,
+    /// By the level each stratum starts at, how many of the ores its rock
+    /// holds the colony has next to none of (D-492).
+    pub lacked: BTreeMap<i32, usize>,
     /// The workshop to build next, if the mason's store has the blocks.
     pub to_build: Option<u32>,
     /// Every workshop built, by number and place, and the numbers sited
@@ -459,6 +454,9 @@ pub struct Survey {
     pub opening: Option<i32>,
     /// Whether it has a stockpile (D-128).
     pub piled: bool,
+    /// The sort of thing that wants a stockpile, one more than its number,
+    /// as things of it lie about with nowhere to go (D-493).
+    pub pile_wanted: Option<u32>,
     /// The levels its stockpiles are on (D-421).
     pub pile_levels: BTreeSet<i32>,
     /// The floor laid, slabs of stone (D-333, D-421).
@@ -1034,19 +1032,12 @@ impl Survey {
         self.known.as_ref().is_none_or(|known| known.contains(&at))
     }
 
-    /// Whether the colony knows anything of level `z` (D-293).
-    fn knows_level(&self, z: i32) -> bool {
-        self.known
-            .as_ref()
-            .is_none_or(|known| known.iter().any(|&(_, _, at)| at == z))
-    }
-
     /// With no ore it knows to dig toward, a corridor into the rock it
     /// does not know, the nearest, to see what is there (D-293): from the
     /// floor it reaches and knows, through unmarked rock it knows, to the
     /// first tile it has not seen.
     fn prospect(&self) -> Option<Vec<(u32, u32, Spot)>> {
-        self.levels().into_iter().find_map(|z| {
+        self.sought().into_iter().find_map(|z| {
             // From floor dug and known only: from rock marked and not yet
             // dug, corridors were chained ever deeper under fog, which no
             // miner went to dig.
@@ -1867,16 +1858,37 @@ impl Survey {
                 .iter()
                 .any(|&at| at.2 == z && self.unmarked_rock(at))
         };
-        // A level with ore it knows first; else, below, one it has never
-        // seen, to go and see (D-293).
+        // Once it is due deeper, the level below the deepest it reaches
+        // (D-492); else a level with ore it knows first; else any below, to
+        // go and see (D-293): before, only one it had never seen, and one
+        // seen down a stair, with no ore about its foot, was the last.
+        let deepest = floored.iter().copied().max().unwrap_or(0);
         self.levels()
             .into_iter()
-            .find(|&z| next_to(z) && ore_on(z))
-            .or_else(|| {
-                self.levels()
-                    .into_iter()
-                    .find(|&z| z > 0 && next_to(z) && !self.knows_level(z))
-            })
+            .find(|&z| self.due(z) && z > deepest && next_to(z))
+            .or_else(|| self.levels().into_iter().find(|&z| next_to(z) && ore_on(z)))
+            .or_else(|| self.levels().into_iter().find(|&z| z > 0 && next_to(z)))
+    }
+
+    /// Whether the colony is to have dug down to level `z` by now (D-492).
+    fn due(&self, z: i32) -> bool {
+        z > 0 && z <= self.due_depth
+    }
+
+    /// The levels, those whose rock holds the most ores the colony has
+    /// next to none of first (D-492), then as [`Self::levels`].
+    fn sought(&self) -> Vec<i32> {
+        let mut levels = self.levels();
+        levels.sort_by_key(|&z| std::cmp::Reverse(self.lacked_on(z)));
+        levels
+    }
+
+    /// How many of the ores the rock of level `z` holds the colony has next
+    /// to none of (D-492): of its stratum's, which runs from its level down
+    /// to the next one's.
+    fn lacked_on(&self, z: i32) -> usize {
+        let stratum = self.lacked.range(..=z).next_back();
+        stratum.map_or(0, |(_, &lacked)| lacked)
     }
 
     /// The levels there are, the first first, then by how far from it,
@@ -2344,6 +2356,8 @@ fn sweep(
                 // And a room's walls to smooth (D-485).
                 let mut with = survey.torches_with(&marks);
                 with.extend(survey.walls_with(&marks));
+                // And another way through where the dwarves throng (D-494).
+                with.extend(survey.ways_with(&marks));
                 commands.extend(marks_of(with));
                 commands.extend(marks_of(marks));
                 plan.progress = 0;
@@ -2588,6 +2602,7 @@ impl CpuKernel for Planner {
             seen: tuned(kernel, "seen")?,
             clean_mood: tuned(kernel, "clean_mood")?,
             ore: tuned(kernel, "ore")?,
+            ore_lacked: tuned(kernel, "ore_lacked")?,
             stone: tuned(kernel, "stone")?,
             anchors: tuned(kernel, "anchors")?,
             stone_odds: tuned(kernel, "stone_odds")?,
@@ -2614,12 +2629,25 @@ impl CpuKernel for Planner {
             home_far: tuned(kernel, "home_far")?,
             balance: tuned(kernel, "balance")?,
             widen: tuned(kernel, "widen")?,
+            short_most: tuned(kernel, "short_most")?,
+            short_walk: tuned(kernel, "short_walk")?,
+            short_least: tuned(kernel, "short_least")?,
             ..Economy::default()
         };
         let lineage = kernel.lineage();
         let seed = kernel.seed();
         let generations = kernel.generations();
         let tick = kernel.tick();
+        // How often the colony is due a level deeper, the coins it wants for
+        // each dwarf before it can do without a mint, and the lumps of an
+        // ore it is to have by it (D-492).
+        let deeper_every = tuned::<u64>(kernel, "deeper_every")?;
+        let (coins_each, ore_kept): (u32, u32) =
+            (tuned(kernel, "coins_each")?, tuned(kernel, "ore_kept")?);
+        // How many things of a sort with nowhere to go want a stockpile of
+        // their own (D-493).
+        let pile_from: usize = tuned(kernel, "pile_from")?;
+        let store_each: usize = tuned(kernel, "store_each")?;
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let place_of = |slot: u32| {
@@ -3105,14 +3133,49 @@ impl CpuKernel for Planner {
             let spare = spare.saturating_sub(promised(&sites));
             // With an empty coffer, the mint first, that wages may be
             // paid (D-172), and what makes what it mints of.
-            // In none of its coffers (D-459).
+            // In none of its coffers (D-459); or, with no mint, while there
+            // are fewer than `coins_each` coins for each of its dwarves
+            // (D-492): fifty coins were all there ever were, the coffer
+            // seldom quite empty.
+            let coins = reading
+                .stack
+                .slots
+                .iter()
+                .filter_map(|&thing| catalogue.count(thing, COIN))
+                .fold(0, u32::saturating_add);
+            let enough = u32::try_from(living.len())
+                .unwrap_or(u32::MAX)
+                .saturating_mul(coins_each);
             let broke = !reading.coffer.slots.is_empty()
-                && !reading.coffer.slots.iter().any(|&coffer| {
-                    links
-                        .inside(coffer)
-                        .into_iter()
-                        .any(|thing| catalogue.is(thing, COIN))
-                });
+                && (coins < enough
+                    || !reading.coffer.slots.iter().any(|&coffer| {
+                        links
+                            .inside(coffer)
+                            .into_iter()
+                            .any(|thing| catalogue.is(thing, COIN))
+                    }));
+            // Of each ore, how many lumps there are; and of each stratum, how
+            // many of those its rock holds there are fewer of than
+            // `ore_kept` (D-492).
+            let mut lumps: BTreeMap<u32, u32> = BTreeMap::new();
+            for (_, words) in entries(reading.stack) {
+                let stack = Stack::read(words);
+                let had = lumps.entry(stack.kind).or_default();
+                *had = had.saturating_add(stack.count);
+            }
+            let mut strata: BTreeMap<i32, BTreeSet<u32>> = BTreeMap::new();
+            for (_, words) in entries(reading.stratum) {
+                let stratum = Stratum::read(words);
+                let few = [stratum.ore, stratum.ore2, stratum.ore3]
+                    .into_iter()
+                    .filter(|&ore| ore != u32::MAX)
+                    .filter(|ore| lumps.get(ore).copied().unwrap_or(0) < ore_kept);
+                strata.entry(stratum.level).or_default().extend(few);
+            }
+            let lacked: BTreeMap<i32, usize> = strata
+                .into_iter()
+                .map(|(level, ores)| (level, ores.len()))
+                .collect();
             // And then what makes the bars it mints of: the smelter.
             let bars: BTreeSet<u32> = recipes
                 .iter()
@@ -3130,7 +3193,10 @@ impl CpuKernel for Planner {
             let mint = to_mint.iter().find_map(|&at| {
                 missing
                     .iter()
-                    .find(|&&(number, takes)| number == at && spare >= takes)
+                    // Whatever is promised, as it is a must-have (D-492):
+                    // there are seldom blocks to spare, and the ore lay in
+                    // the smelter with nothing wanted of it.
+                    .find(|&&(number, takes)| number == at && blocks >= takes)
                     .map(|&(number, _)| number)
             });
             // Short of rooms, a home for each grown dwarf comes before a
@@ -3340,21 +3406,20 @@ impl CpuKernel for Planner {
                     .collect(),
                 mason: Vec::new(),
             };
-            // What lies loose that is hauled to the stockpile: of a kind a
-            // recipe takes and no built workshop's store does, no food,
-            // owned by nobody (D-128, D-167).
+            // What lies loose that is hauled to the stockpiles: of a kind a
+            // recipe takes, no food, owned by nobody (D-128, D-167); and
+            // what is eaten and drunk in the workshops' stores (D-493).
             let taken: BTreeSet<u32> = recipes
                 .iter()
                 .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
                 .collect();
-            let stored: BTreeSet<u32> = recipes
-                .iter()
-                .filter(|recipe| workshops.contains_key(&recipe.at))
-                .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
+            let meals: Vec<(Spot, u32)> = workshops
+                .values()
+                .flat_map(|&(store, at)| links.inside(store).into_iter().map(move |it| (at, it)))
+                .filter(|&(_, thing)| catalogue.edible(thing))
+                .filter_map(|(at, thing)| Some((at, catalogue.kind(thing)?)))
                 .collect();
-            let homeless =
-                |kind: u32| kind != COIN && taken.contains(&kind) && !stored.contains(&kind);
-            let loose: Vec<(Spot, u32)> = reading
+            let about: Vec<(Spot, u32)> = reading
                 .stack
                 .slots
                 .iter()
@@ -3372,10 +3437,20 @@ impl CpuKernel for Planner {
                             .is_some_and(|entity| reading.sprouts.get(entity).is_some())
                 })
                 .collect();
-            let pile_at: Vec<Spot> = kept
+            let pile_at: Vec<(Spot, u32)> = kept
                 .iter()
                 .filter(|(_, mark, _)| mark.kind == PILE_MARK)
-                .map(|&&(_, _, at)| at)
+                .map(|&&(_, mark, at)| (at, mark.what))
+                .collect();
+            let piles_now = colony_core::stock::Stock::new(
+                &pile_at,
+                about.iter().copied(),
+                (reading.kind, reading.sort, reading.stows),
+            );
+            let to_stock: Vec<(Spot, u32)> = about
+                .into_iter()
+                .filter(|&(_, kind)| kind != COIN && taken.contains(&kind))
+                .chain(meals)
                 .collect();
             // The work a block takes at the mason's bench, as its recipe
             // says; the work a coin of wages paid for at the last payday;
@@ -3605,6 +3680,9 @@ impl CpuKernel for Planner {
                 table: table.unwrap_or((0, 0, 0)),
                 drafted: stands.unwrap_or((0, 0, 0)),
                 settling,
+                due_depth: i32::try_from(tick.checked_div(deeper_every).unwrap_or(0))
+                    .unwrap_or(i32::MAX),
+                lacked: lacked.clone(),
                 to_build,
                 shops: shops.clone(),
                 sited: kept
@@ -3623,9 +3701,21 @@ impl CpuKernel for Planner {
                 // A stockpile while there is none on the level the plan is
                 // drawn on (D-297), and another nine tiles while it is full
                 // (D-275).
-                piled: piled_home
-                    && !piles_full(&loose, &pile_at, homeless, |kind| catalogue.stacks(kind)),
-                pile_levels: pile_at.iter().map(|&(_, _, z)| z).collect(),
+                piled: piled_home,
+                // Above, where its founders stay but a while, only once the
+                // stockpile for any thing is full (D-275).
+                // Below, a storeroom for every `store_each` dwarves at most:
+                // each left more stone to store, and the dwarves had no rooms.
+                pile_wanted: if home > 0 {
+                    let rooms = pile_at.len().div_ceil(square((0, 0, 0), 1).count());
+                    piles_now
+                        .lacking(&to_stock, |kind| catalogue.stacks(kind), pile_from)
+                        .filter(|_| rooms.saturating_mul(store_each) < living.len())
+                } else {
+                    let full = piles_now.full(&to_stock, |kind| catalogue.stacks(kind));
+                    full.then_some(0)
+                },
+                pile_levels: pile_at.iter().map(|&((_, _, z), _)| z).collect(),
                 paved: paved.clone(),
                 smoothed,
                 coffers: kept
@@ -3951,6 +4041,8 @@ pub(super) mod tests {
             table: (1, 1, 0),
             drafted: (1, 1, 0),
             settling: false,
+            due_depth: 0,
+            lacked: BTreeMap::new(),
             to_build: None,
             shops: Vec::new(),
             sited: BTreeSet::new(),
@@ -3959,6 +4051,7 @@ pub(super) mod tests {
             blocks: 10,
             opening: None,
             piled: true,
+            pile_wanted: None,
             pile_levels: BTreeSet::new(),
             paved: BTreeSet::new(),
             smoothed: BTreeSet::new(),
@@ -4697,12 +4790,23 @@ pub(super) mod tests {
         // All of it known: nothing to go and see.
         plan.known = Some(level(0).collect());
         assert_eq!(plan.prospect(), None);
-        // A level below no dwarf has seen: a way down to it; once seen,
-        // with no ore known there, none.
+        // A level below no dwarf has seen: a way down to it; and seen, with
+        // no ore known there, all the same (D-492).
         plan.rock.extend(level(1));
         assert_eq!(plan.next(), Step::Open(1));
         plan.known = Some(level(0).chain(level(1)).collect());
-        assert_ne!(plan.next(), Step::Open(1));
+        assert_eq!(plan.next(), Step::Open(1));
+        // Due two levels down by now, the level below comes before ore
+        // above; of the levels, those with the ores it lacks first.
+        plan.rock.extend(level(-1));
+        plan.ore.insert((3, 3, -1));
+        plan.forget();
+        assert_eq!(plan.unreached(), Some(-1), "ore it knows");
+        plan.due_depth = 2;
+        assert_eq!(plan.unreached(), Some(1), "due");
+        assert_eq!(plan.sought(), vec![0, 1, -1]);
+        plan.lacked = BTreeMap::from([(0, 1), (1, 3)]);
+        assert_eq!(plan.sought(), vec![1, 0, -1]);
         // Floor it does not know is no floor to build on.
         plan.known = Some(BTreeSet::new());
         assert!(!plan.floor((1, 1, 0)));
@@ -4971,50 +5075,6 @@ pub(super) mod tests {
         assert_eq!(plan.dig_low(), plan.economy.dig_low);
         plan.dwarves = 60;
         assert_eq!(plan.dig_low(), 60);
-    }
-
-    #[test]
-    fn a_stockpile_is_full_when_a_load_it_takes_has_no_tile_free() {
-        let (a, b) = ((1, 1, 0), (2, 1, 0));
-        let homeless = |kind: u32| kind != 9;
-        let stacks = |_| true;
-        // Kind 5 lies on tile a, kind 6 on tile b: kind 7 lying off the
-        // stockpile has no tile free, kind 5 has its own, its stack one
-        // with it there (D-426).
-        assert!(piles_full(
-            &[(a, 5), (b, 6), ((9, 9, 0), 7)],
-            &[a, b],
-            homeless,
-            stacks
-        ));
-        assert!(!piles_full(
-            &[(a, 5), (b, 6), ((9, 9, 0), 5)],
-            &[a, b],
-            homeless,
-            stacks
-        ));
-        // Of a kind that does not stack, one a tile.
-        assert!(piles_full(
-            &[(a, 5), (b, 6), ((9, 9, 0), 5)],
-            &[a, b],
-            homeless,
-            |_| false
-        ));
-        // A kind a store takes, or one on the stockpile, is no matter.
-        assert!(!piles_full(
-            &[(a, 5), (b, 6), ((9, 9, 0), 9)],
-            &[a, b],
-            homeless,
-            stacks
-        ));
-        assert!(!piles_full(&[(a, 5), (b, 6)], &[a, b], homeless, stacks));
-        // A tile with nothing on it takes any kind.
-        assert!(!piles_full(
-            &[(a, 5), ((9, 9, 0), 7)],
-            &[a, b],
-            homeless,
-            stacks
-        ));
     }
 
     #[test]

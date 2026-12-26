@@ -109,6 +109,23 @@ with open("packages/games/colony/data/minds/vocabulary.ron") as _file:
 WORN_ON = {name: number for number, name in enumerate(re.findall(r'"([^"]+)"', _worn_on))}
 
 
+# The sorts of things stockpiles keep apart (D-493).
+SORTS = content("sorts")
+
+
+def sort_of(kind):
+    """The number of the first sort that names `kind`, or says what it is."""
+    def is_of(sort):
+        having = sort.get("having", [])
+        looks = sort.get("looks", [])
+        said = having and all(what in kind for what in having)
+        drawn = not looks or (kind.get("look") or [""])[0] in looks
+        plain = not having and looks and drawn
+        return (said and drawn) or plain or any(re.search(part, kind["name"]) for part in sort["named"])
+
+    return next(number for number, sort in enumerate(SORTS) if is_of(sort))
+
+
 def does(kind):
     """The components on a kind's entity that say what it does."""
     parts = []
@@ -158,6 +175,14 @@ def does(kind):
     if "oils" in kind:
         most, full = kind["oils"]
         parts.append(f'"Oils": {{"most": Int({most}), "full": Bool({str(full).lower()})}}')
+    # How many things a stockpile's tile holds in it, and whether of drinks
+    # (D-493).
+    if "stows" in kind:
+        room, liquid = kind["stows"]
+        parts.append(f'"Stows": {{"room": Int({room}), "liquid": Bool({str(liquid).lower()})}}')
+    # The sort of thing it is, for the stockpiles (D-493).
+    sort = sort_of(kind)
+    parts.append(f'"Sort": {{"number": Int({sort}), "liquid": Bool({str(bool(SORTS[sort].get("liquid"))).lower()})}}')
     # What a seed of it grows into, sown (D-454).
     if "plants" in kind:
         parts.append(f'"Plants": {{"tree": Int({NUMBER[kind["plants"]]})}}')
@@ -671,10 +696,12 @@ def depths(width, height, z):
             for x in range(width)] for y in range(height)]
     rows = [["#" if rock[y][x] else "." for x in range(width)] for y in range(height)]
     ways = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
-    for vein in range(4 + min(z, 120) // 20):
+    # Twice as many, and three times as long, since D-492: one tile in a
+    # hundred was ore, in veins of seven, and a colony had none to smelt.
+    for vein in range(8 + min(z, 120) // 10):
         start = _hash(z, vein, 2)
         x, y = start % width, (start >> 8) % height
-        for step in range(5 + (start >> 16) % 5):
+        for step in range(16 + (start >> 16) % 12):
             if rows[y][x] == "#":
                 rows[y][x] = "$"
             dx, dy = ways[_hash(z, vein * 16 + step, 3) % 8]
@@ -1402,6 +1429,15 @@ def appearance():
     smoothed = next(number for number, kind in enumerate(kinds) if kind["name"] == "smoothed-wall")
     text, count = re.subn(r'(on: "smooth", autotile: true, joins: \["Wall", "Door"\], only: Some\(\(field: "kind", values: \[)\d+(\]\)\))', rf"\g<1>{smoothed}\g<2>", text)
     assert count == 1, "the smoothed wall's rule"
+    # What each stockpile is kept for, by its mark's sort (D-493).
+    kept = ", ".join(f'"{name}"' for name in ["anything"] + [sort["name"] for sort in SORTS])
+    text, count = re.subn(r'(field: "what", when: \[\("Mark", "kind", \[3\]\)\], values: \[)[^\]]*(\])', rf"\g<1>{kept}\g<2>", text)
+    assert count == 1, "what a stockpile is kept for"
+    # What a stockpile is packed in, drawn over what lies in it (D-493).
+    for packed in ("bin", "drinks-barrel"):
+        at = next(number for number, kind in enumerate(kinds) if kind["name"] == packed)
+        text, count = re.subn(rf'(on: "{packed}", only: Some\(\(field: "kind", values: \[)\d+(\]\)\))', rf"\g<1>{at}\g<2>", text)
+        assert count == 1, "a rule for what is packed"
     lists = re.split(r'(\(component: "Stack", field: "kind", values: \[\n)(.*?)(\n\s*\](?:, without: \[[^\]]*\])?\))', text, flags=re.S)
     assert len(lists) == 9, "two lists of kinds"
     lists[2] = listed(["empty" if number in (laid, smoothed) else kind.get("tile", kind["name"]) for number, kind in enumerate(kinds)], " " * 12)

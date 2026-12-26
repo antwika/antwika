@@ -216,7 +216,8 @@
     // it weighs `lamp_want` with a dwarf, as a need does (D-428).
     "lamp_want": 400, "lamp_low_parts": 4,
     // Fuel hauled to a torch gone dark weighs `light_want` more with a
-    // dwarf than any other load, to one half burnt down half that (D-483).
+    // dwarf than any other load, to one half burnt down half that (D-483);
+    // and a part a workshop's site waits on, as much (D-495).
     "light_want": 200,
     // Pay owed a payday and not come, fetching it at a coffer weighs
     // `pay_want` more with a dwarf, and paying those who came for theirs

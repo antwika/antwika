@@ -11673,6 +11673,89 @@ simulated.
     mood over the run 614 for 568, at its end 850 for 815, 46 dwarves for
     40, 23 rooms for 26, 9 workshops for 7; most of it within what chance
     gives.
+- **D-491: a sleeper lies in its bed, and no bubble is empty.** What the
+  owner saw in late colonies.
+  - A dwarf asleep is at no task: its `working` is cleared each tick, and
+    one not at its task is drawn walking (D-416). It stood in its bed, and
+    lay there a tick now and then. A drawing rule says now what it draws
+    while a field is set, whatever its pose (`while_set`): asleep, it lies.
+  - Word of a thing since eaten, or put with another of its kind, was a
+    frame with no picture in it. A rule says what it draws once what it is
+    about is gone (`gone`): a bubble of talk.
+- **D-492: down, a level every so often, and a mint of copper.** Colonies
+  lived on some five levels and on the fifty coins they came with: four
+  played to 110,000 ticks had 50 coins still, and 9, 8, 13 and 6 levels.
+  - The way down waited for blocks to spare, which are always promised, and
+    for its worth, the ore the next level likely holds, little where little
+    was found; and a level seen down a stair with no ore about its foot was
+    never gone down to. The colony is due a level more every `deeper_every`
+    ticks: then the way down is a must-have. Veins, halls and prospects are
+    sought first on the levels whose stratum holds the most ores of which
+    there are fewer than `ore_kept` lumps.
+  - The mint took iron bars and an iron hammer, and iron lies eight levels
+    down: none was ever built. It takes copper bars and planks, and it, and
+    the smelter before it, come first while there are fewer than
+    `coins_each` coins a dwarf, not only while every coffer is empty, and
+    whatever the blocks are promised to. A copper bar strikes six coins, not
+    three. Charcoal and copper bars are kept in the store of the workshop
+    that makes them, for whoever works them: kept by their maker, three lumps
+    of charcoal lay in each of fifteen packs, and no smelter was lit. The
+    treasury asks for coins while the coffer wants more, so that bars are
+    carried to the mint, and the mint is built with the beds, not last.
+  - Seven seeds to 54,000: 13 to 16 levels, before some 6; a mint in six of
+    seven, 56 to 104 coins there; 44 dwarves, 22 rooms, 10 workshops and 44
+    kinds of things made, before 46, 23, 9 and 39; mean mood 618 over the
+    run and 825 at its end, before 614 and 850. At 110,000 ticks three of
+    four had 74 to 92 coins, and 12 to 24 levels.
+  - One tile in a hundred of the rock was ore, in veins of seven: of a
+    thousand tiles dug eight were ore. There are twice as many veins a level,
+    three times as long, so that one found is worth the finding, and its
+    ore is worth `ore_lacked` times more for each kind the colony lacks
+    there. One vein is marked at a time, and no way down is drawn before it
+    is due but to ore known: with more ore about, another level promised
+    more than all else each time, and one colony dug to its twenty-fourth
+    and drew no bedroom.
+- **D-493: storerooms, each for a sort, with bins and barrels.** The owner
+  asked for stockpiles in rooms of their own, each for one sort of thing,
+  and for bins and barrels to pack them in.
+  - One colony's 106 tiles held 103 things, twelve of them heaps of rock
+    salt, and 700 loads lay about: a load went to the first tile free, a
+    heap of its like beside it or not. It joins its like first now, then
+    goes into a bin with room, then onto a bare tile (`core/src/stock.rs`,
+    which the haulers and the plan both ask).
+  - Every kind is of a sort (`data/content/sorts.ron`): oils, drinks, food,
+    vessels, furniture, tools, jewels, cloth, wood, metal, stone, goods. Below
+    the surface, `pile_from` things of a sort with nowhere to go have a
+    storeroom dug for it: a square of the frame, all rock, off the hall,
+    with a way in from each side there is floor beyond, two at the most.
+    Another for the same sort waits till each tile of the first has its bin,
+    and there is one storeroom for every `store_each` dwarves at the most:
+    with neither, nine were dug before the bedrooms, each leaving more stone
+    to store, and the colony grew half as fast.
+  - The carpenter makes a bin, or a barrel for drinks, for each tile in use
+    without one. Set on a tile it makes room there for eight things, or
+    twelve; they lie loose on the tile as ever, so all that finds, fetches
+    and eats what lies loose does so still, and are drawn under it. Packed,
+    they are no clutter.
+  - What is eaten off a stockpile is charged as out of a store (D-318).
+- **D-494: another way through.** The owner asked for halls with more than
+  one way, so that dwarves are not crammed through the same doors.
+  - From the floor walked most, a passage two wide is dug straight through
+    the rock, `short_most` tiles long at the most, where it spares those who
+    pass a walk `short_walk` times as long, of `short_least` tiles at least;
+    or else the passage walked most is widened by a row (D-370). Either is
+    drawn in with whatever the architect draws, as torches are: weighed with
+    the rest alone, a room was always worth more. A storeroom has two ways
+    in where it can.
+- **D-495: parts reach their site, and water is never lost.** Found on the
+  way.
+  - A workshop's parts lay in the stores for an hour: few haul at once, and
+    logs for the torches and coal always lay nearer. A part a site waits on
+    is wanted as much as fuel for a torch gone dark (`light_want`).
+  - A water cask built into an apothecary took its water with it, and the
+    world, which counts its water, stood still at the loss. It spills.
+  - A workshop is built with a dwarf standing on its site: one lay dead on a
+    mint's, and it was never built.
 
 ## Open questions
 

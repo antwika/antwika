@@ -100,7 +100,13 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **Dwarves on their way** (D-490): each free rock goes to one miner, ways
   lead round those standing still, two who meet change places, and none
   sets out for what it cannot walk to. `walks N` in the viewer counts those
-  held up, stepping back and turning elsewhere, by task. No tick
+  held up, stepping back and turning elsewhere, by task.
+- **Storerooms** (D-493, `core/src/stock.rs`): each stockpile is for one
+  sort of thing (`data/content/sorts.ron`), a room dug off the hall, its
+  tiles packed in bins and barrels. The colony is due a level deeper every
+  `deeper_every` ticks, and mints copper (D-492). Another way through is dug
+  where the walk round is long (D-494). `ra1` to `ra7`: mood 618 and 825.
+- **Ticks.** No tick
   waits long on the plan since D-486 (some 30 ms at the most), but it is
   most of a tick with threads.
 - **On a phone** (D-471) the page has one row of buttons and a menu of

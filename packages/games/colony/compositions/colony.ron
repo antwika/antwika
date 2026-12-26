@@ -275,6 +275,11 @@
             // D-362); what a step on a passage one wide is worth widening
             // it by (D-370).
             "kin_bay": 2000, "crowd_bay": 2000, "order": 250, "widen": 2,
+            // Another way through is dug where one straight through the rock,
+            // so many tiles long at the most, spares those who pass there a
+            // walk `short_walk` times as long or longer, and of `short_least`
+            // tiles or more (D-494).
+            "short_most": 9, "short_walk": 2, "short_least": 10,
             // The architect's frame (D-460): squared paper laid over the
             // map from its middle, the squares `frame` tiles a side with
             // their lines. A bay stands in a square, the lines the lanes
@@ -304,6 +309,19 @@
             // table is built again there, and its beds, its stockpile and
             // its wells follow; the mines go on below.
             "home_depth": 2,
+            // It is due a level deeper every `deeper_every` ticks, three
+            // minutes and a third of play: the way down is then drawn before
+            // all else but what it cannot do without. Its miners seek the
+            // levels whose rock holds the most ores it has fewer than
+            // `ore_kept` lumps of, ore there worth `ore_lacked` times more
+            // for each; and with no mint, while there are fewer
+            // than `coins_each` coins a dwarf, it builds that first
+            // (D-492).
+            // As many things of a sort lying about with nowhere to go want
+            // a stockpile of their own, a room dug for it, one for every
+            // `store_each` dwarves at the most (D-493).
+            "pile_from": 4, "store_each": 4,
+            "deeper_every": 3000, "ore_kept": 8, "ore_lacked": 1, "coins_each": 4,
             // The architect drafts the faster the more there are to plan
             // for (D-427): one tick's drafting more for each `draft_crowd`
             // dwarves, so that a hundred do not wait on it in a crowd.

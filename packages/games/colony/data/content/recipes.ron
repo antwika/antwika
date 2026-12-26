@@ -27,7 +27,7 @@
         (number: 6, at: "jeweller-bench", takes: "rough-gem", count: 1, makes: "cut-gem", work: 150, keeps: true, role: "jeweller"),
 
         // ---- The smelter: ore and fuel into bars, bars into alloys ----
-        (at: "smelter", takes: [("copper-ore", 2), ("coal", 1)], makes: "copper-bar", work: 100, keeps: true, role: "smith"),
+        (at: "smelter", takes: [("copper-ore", 2), ("coal", 1)], makes: "copper-bar", work: 100, most: 6, role: "smith"),
         (at: "smelter", takes: [("tin-ore", 2), ("coal", 1)], makes: "tin-bar", work: 100, keeps: true, role: "smith"),
         (at: "smelter", takes: [("iron-ore", 2), ("coal", 2)], makes: "iron-bar", work: 140, keeps: true, role: "smith"),
         (at: "smelter", takes: [("lead-ore", 2), ("coal", 1)], makes: "lead-bar", yields: 2, work: 90, keeps: true, role: "smith"),
@@ -36,7 +36,7 @@
         (at: "smelter", takes: [("nickel-ore", 2), ("coal", 2)], makes: "nickel-bar", work: 140, keeps: true, role: "smith"),
         (at: "smelter", takes: [("deepsilver-ore", 3), ("coal", 2)], makes: "deepsilver-bar", work: 300, keeps: true, role: "smith"),
         // Charcoal burns as well as coal, where there is none.
-        (at: "smelter", takes: [("copper-ore", 2), ("charcoal", 2)], makes: "copper-bar", work: 120, keeps: true, role: "smith"),
+        (at: "smelter", takes: [("copper-ore", 2), ("charcoal", 2)], makes: "copper-bar", work: 120, most: 6, role: "smith"),
         (at: "smelter", takes: [("iron-ore", 2), ("charcoal", 3)], makes: "iron-bar", work: 160, keeps: true, role: "smith"),
         // Gold from the gold ore's lumps; coins are never melted, so that
         // the colony's money is all it has dug (D-138).
@@ -259,7 +259,7 @@
         (at: "millstone", takes: [("quicklime", 1), ("sand", 2)], makes: "mortar", yields: 3, work: 60, keeps: true, role: "miller"),
 
         // ---- The kiln: clay fired, lime burnt, charcoal made ----
-        (at: "kiln", takes: [("fungus-stalk", 1)], makes: "charcoal", yields: 3, work: 120, keeps: true, role: "potter"),
+        (at: "kiln", takes: [("fungus-stalk", 1)], makes: "charcoal", yields: 3, work: 120, most: 12, role: "potter"),
         (at: "kiln", takes: [("spinner-moss", 4)], makes: "ash", yields: 2, work: 60, keeps: true, role: "potter"),
         (at: "kiln", takes: [("limestone", 1), ("coal", 1)], makes: "quicklime", yields: 2, work: 100, keeps: true, role: "potter"),
         (at: "kiln", takes: [("chalk", 1), ("charcoal", 1)], makes: "quicklime", yields: 2, work: 100, keeps: true, role: "potter"),
@@ -506,7 +506,7 @@
         (at: "scriptorium", takes: [("paper", 2), ("red-ochre", 1), ("blue-pigment", 1)], makes: "portrait", work: 320, most: 2, role: "scribe"),
 
         // ---- Scrap smelted back into bars (D-142) ----
-        (at: "smelter", takes: [("copper-scrap", 2), ("coal", 1)], makes: "copper-bar", work: 80, keeps: true, role: "smith"),
+        (at: "smelter", takes: [("copper-scrap", 2), ("coal", 1)], makes: "copper-bar", work: 80, most: 6, role: "smith"),
         (at: "smelter", takes: [("bronze-scrap", 2), ("coal", 1)], makes: "bronze-bar", work: 80, keeps: true, role: "smith"),
         (at: "smelter", takes: [("iron-scrap", 2), ("coal", 1)], makes: "iron-bar", work: 100, keeps: true, role: "smith"),
         (at: "smelter", takes: [("steel-scrap", 2), ("coal", 2)], makes: "steel-bar", work: 140, keeps: true, role: "smith"),
@@ -526,6 +526,10 @@
         (at: "carpenters-bench", takes: [("timber-plank", 2), ("wooden-peg", 6)], makes: "timber-chair", work: 110, most: 3, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 4), ("wooden-peg", 10)], makes: "timber-table", work: 170, most: 2, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 3), ("wooden-peg", 8)], makes: "timber-bench", work: 140, most: 2, role: "carpenter"),
+        // What stockpiles are packed in (D-493), as many as they have tiles
+        // in use without.
+        (at: "carpenters-bench", takes: [("timber-plank", 3), ("wooden-peg", 4)], makes: "bin", work: 120, most: 1, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("timber-plank", 4), ("wooden-peg", 4)], makes: "drinks-barrel", work: 140, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 3), ("wooden-peg", 8)], makes: "timber-chest", work: 160, most: 2, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 5), ("wooden-peg", 12)], makes: "timber-bed", work: 220, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 1)], makes: "wooden-bowl", yields: 2, work: 60, keeps: true, role: "carpenter"),
@@ -533,7 +537,7 @@
         (at: "carpenters-bench", takes: [("timber-plank", 2), ("wooden-peg", 4)], makes: "stool", work: 80, keeps: true, role: "carpenter"),
         // Logs burnt slow to charcoal, the smelter's fuel where coal is
         // short.
-        (at: "kiln", takes: [("log", 2)], makes: "charcoal", yields: 3, work: 120, keeps: true, role: "potter"),
+        (at: "kiln", takes: [("log", 2)], makes: "charcoal", yields: 3, work: 120, most: 12, role: "potter"),
         // Plums pressed to juice, which keeps their water (D-153).
         (at: "brewery", takes: [("plum", 3)], makes: "plum-juice", work: 80, most: 4, role: "brewer"),
 
@@ -547,7 +551,7 @@
         (at: "smelter", takes: [("bright-steel-scrap", 2), ("coal", 2)], makes: "bright-steel-bar", work: 160, keeps: true, role: "smith"),
         // Glass of every colour melted together comes out smoky.
         (at: "glass-furnace", takes: [("cullet", 3), ("coal", 1)], makes: "smoky-glass", work: 90, keeps: true, role: "glazier"),
-        (at: "kiln", takes: [("offcuts", 3)], makes: "charcoal", yields: 2, work: 80, keeps: true, role: "potter"),
+        (at: "kiln", takes: [("offcuts", 3)], makes: "charcoal", yields: 2, work: 80, most: 12, role: "potter"),
         // Crushed sherds, grog, take the place of sand in a brick.
         (at: "potters-wheel", takes: [("clay", 2), ("sherds", 2)], makes: "unfired-brick", yields: 4, work: 50, keeps: true, role: "potter"),
         (at: "paper-press", takes: [("rags", 2), ("whiting", 1)], makes: "paper", yields: 6, work: 110, keeps: true, role: "scribe"),
@@ -561,10 +565,10 @@
         // holds fewer than its most: the more of them of a bar the dearer
         // its metal. Copper first, near the surface; gold, rare and deep,
         // the most.
-        (at: "mint", takes: [("copper-bar", 1)], makes: "coin", yields: 3, work: 60, most: 60, role: "smith"),
-        (at: "mint", takes: [("bronze-bar", 1)], makes: "coin", yields: 5, work: 60, most: 60, role: "smith"),
-        (at: "mint", takes: [("brass-bar", 1)], makes: "coin", yields: 5, work: 60, most: 60, role: "smith"),
-        (at: "mint", takes: [("silver-bar", 1)], makes: "coin", yields: 12, work: 80, most: 60, role: "smith"),
+        (at: "mint", takes: [("copper-bar", 1)], makes: "coin", yields: 6, work: 60, most: 60, role: "smith"),
+        (at: "mint", takes: [("bronze-bar", 1)], makes: "coin", yields: 8, work: 60, most: 60, role: "smith"),
+        (at: "mint", takes: [("brass-bar", 1)], makes: "coin", yields: 8, work: 60, most: 60, role: "smith"),
+        (at: "mint", takes: [("silver-bar", 1)], makes: "coin", yields: 16, work: 80, most: 60, role: "smith"),
         (at: "mint", takes: [("gold-bar", 1)], makes: "coin", yields: 30, work: 100, most: 60, role: "smith"),
     ],
 )

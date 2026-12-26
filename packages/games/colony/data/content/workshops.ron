@@ -65,8 +65,10 @@
         (name: "paper-press", role: "scribe", zone: "fine", blocks: 2, parts: [("timber-plank", 4), ("bronze-gear", 2)], look: ("press", (140, 110, 80), (235, 230, 210))),
         // Paper and ink into books, maps and scrolls.
         (name: "scriptorium", role: "scribe", zone: "fine", blocks: 2, parts: [("timber-plank", 4)], look: ("workbench", (100, 80, 60), (40, 40, 70))),
-        // Bars into coins, for the colony's coffer (D-172).
-        (name: "mint", role: "smith", zone: "fire", loud: true, blocks: 2, parts: [("iron-bar", 2), ("iron-hammer", 1)], look: ("press", (120, 110, 100), (220, 160, 80))),
+        // Bars into coins, for the colony's coffer (D-172). Of copper, as
+        // the first coins are, which lies near the surface (D-492): of iron,
+        // which lies eight levels down, none was ever built.
+        (name: "mint", role: "smith", zone: "fire", loud: true, blocks: 2, parts: [("copper-bar", 2), ("timber-plank", 2)], look: ("press", (120, 110, 100), (220, 160, 80))),
         // No workshop but the trees themselves, felled where they stand
         // (D-153): what an axe is the tool for. Nothing builds it.
         (name: "felling", role: "woodcutter", zone: "wood", loud: true),

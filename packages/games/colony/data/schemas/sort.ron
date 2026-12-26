@@ -1,0 +1,6 @@
+// The sort of thing a kind is, for the stockpiles (D-493).
+//
+// On a kind's entity in the colony's catalogue: the `number` of its sort,
+// by its place in `data/content/sorts.ron`, and whether that sort is
+// `liquid`, kept in barrels, not in bins.
+(name: "Sort", version: 1, fields: [(name: "number", kind: U32), (name: "liquid", kind: Bool)])
