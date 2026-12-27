@@ -548,3 +548,105 @@ fn a_dwarf_shut_in_from_water_puts_down_what_weighs_it_and_keeps_its_pick() {
     let pick = value(&world, "Attached", scene.slot("pick-1")).unwrap();
     assert_ne!(pick[2], LOOSE, "its pick put down");
 }
+
+/// A mark of the plan's of `kind` at (`x`, 15), in the hall of `plan-pair`.
+fn marked(id: &str, kind: u32, (x, y): (i32, i32)) -> String {
+    format!(
+        r#"(id: "{id}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int({kind}), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
+    )
+}
+
+/// One of `kind` lying loose there.
+fn left_at(id: &str, kind: &str, (x, y): (i32, i32)) -> String {
+    format!(
+        r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number(kind)
+    )
+}
+
+/// A kind of thing the scene has none of, as heavy as `weight`.
+fn heavy(kind: &str, weight: u32) -> String {
+    format!(
+        r#"(id: "kind-heavy", components: {{"Kind": {{"number": Int({}), "weight": Int({weight}), "stacks": Bool(false), "hands": Int(1)}}}}),"#,
+        kind_number(kind)
+    )
+}
+
+#[test]
+fn rock_dug_out_leaves_no_smooth_face_behind_to_keep_a_door_from_its_place() {
+    // D-496: the smooth face of rock since dug out, lying where a door is
+    // to stand: it goes with the rock. Before, it lay there for good, and
+    // the door's mason stood by it, all but done, without end.
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(&marked("door-a", 5, (19, 15)))
+        .work_add(&left_at("face", "smoothed-wall", (19, 15)));
+    let (world, built) = scene.play_until(3000, |world| !values(world, "Door").is_empty());
+    assert!(built);
+    assert!(!lies_at(&world, kind_number("smoothed-wall"), [19, 15]));
+    // One on rock still there stays.
+    let kept = Scene::new("plan-pair").work_add(&left_at("face", "smoothed-wall", (22, 11)));
+    assert!(lies_at(
+        &kept.play(5),
+        kind_number("smoothed-wall"),
+        [22, 11]
+    ));
+}
+
+#[test]
+fn what_was_to_stand_in_the_bay_of_a_workshop_built_since_is_withdrawn() {
+    // D-496: a torch marked in the bay of the mason's bench, where it may
+    // never stand (D-405): the plan rubs the mark out. Before, a mason
+    // built at it without end.
+    let torch = |at| {
+        Scene::new("plan-pair")
+            .work_stack("blocks", "stone-block", 3, "workshop-2")
+            .work_add(&marked("torch-mark", 12, at))
+    };
+    let marks = |world: &World| values(world, "Mark").iter().any(|(_, mark)| mark[0] == 12);
+    let (world, gone) = torch((18, 14)).play_until(1500, |world| !marks(world));
+    assert!(gone, "withdrawn");
+    assert!(values(&world, "Torch").is_empty(), "and never built");
+}
+
+#[test]
+fn a_mason_too_laden_to_clear_its_site_lightens_its_pack_first() {
+    // D-496: a log lies where a wall is marked, and the mason bears so
+    // much it cannot lift it. Before, it stood at the wall, all but done,
+    // for good.
+    // Nor does what its hands cannot take out of its pack, three stools in
+    // one, keep it from the rest.
+    let built = |ballast: &str, count: u32| {
+        let scene = Scene::new("plan-pair")
+            .work_stack("blocks", "stone-block", 3, "workshop-2")
+            .work_stack("ballast", ballast, count, "backpack-1")
+            .work_add(&marked("wall-mark", 6, (19, 15)))
+            .work_add(&heavy("log", 6000))
+            .work_add(&left_at("litter", "log", (19, 15)));
+        let (world, built) = scene.play_until(3000, |world| !values(world, "Wall").is_empty());
+        (built, world.tick())
+    };
+    let laden = built("ore", 6);
+    assert!(laden.0 && laden.1 < 500, "{laden:?}");
+    let stools = built("stool", 3);
+    assert!(stools.0, "{stools:?}");
+}
+
+#[test]
+fn a_mason_at_a_site_it_cannot_finish_gives_it_up_for_a_while() {
+    // D-496: a thing nobody can lift lies where a wall is marked. The
+    // mason works the wall to its last stroke, waits a while, and sets the
+    // place aside for other work (D-298). Before, standing there was
+    // headway, and it stood for good.
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(&marked("wall-mark", 6, (19, 15)))
+        .work_add(&heavy("stone-wall", 40000))
+        .work_add(&left_at("litter", "stone-wall", (19, 15)));
+    let mason = scene.slot("dwarf-1");
+    let (world, set_aside) = scene.play_until(3000, |world| {
+        value(world, "Mind", mason).is_some_and(|mind| mind[14..17] == [18, 14, 0])
+    });
+    assert!(set_aside);
+    assert!(values(&world, "Wall").is_empty());
+}

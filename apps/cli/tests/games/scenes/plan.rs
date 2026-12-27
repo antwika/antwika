@@ -676,3 +676,40 @@ fn wages_paid_bound_the_work_the_architect_marks() {
     let bound = marks(&paid(scene));
     assert!(bound < free, "{bound} marked of {free}");
 }
+
+#[test]
+fn with_the_drafting_table_below_the_stockpile_is_laid_out_down_there() {
+    // D-297, D-493: the drafting table on the level below, in a hall dug
+    // there, and no stockpile yet: the plan lays one out on that level.
+    let hall = |(x, y): (i32, i32)| (16..=28).contains(&x) && (12..=16).contains(&y);
+    let below = |line: &str| {
+        line.replace(
+            r#""Tile": {"x": X(0), "y": Y(0)}"#,
+            r#""Tile": {"x": X(0), "y": Y(0), "z": Int(1)}"#,
+        )
+    };
+    let scene = Scene::new("plan-below")
+        .work_dig(1, hall)
+        .work_stair((22, 15))
+        .work_on_level("dwarf-0", 1);
+    let table = scene.line("workshop-6").to_string();
+    let scene = Scene(scene.0.replacen(&table, &below(&table), 1));
+    // Things of a sort lie about down there, more than wait for a pile.
+    let scene = (17..29).fold(scene, |scene, x| {
+        scene.work_add(&below(&format!(
+            r#"(id: "stone-{x}", at: ({x}, 16), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("stone")
+        )))
+    });
+    let piles = |world: &World| -> Vec<u32> {
+        values(world, "Mark")
+            .iter()
+            .filter(|(_, mark)| mark[0] == 3)
+            .filter_map(|&(slot, _)| value(world, "Tile", slot))
+            .map(|tile| tile[2])
+            .collect()
+    };
+    let (world, laid) = scene.play_until(1500, |world| !piles(world).is_empty());
+    assert!(laid, "a stockpile");
+    assert!(piles(&world).iter().all(|&z| z == 1), "below");
+}

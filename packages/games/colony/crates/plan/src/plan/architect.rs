@@ -4773,6 +4773,14 @@ mod tests {
         let both = plan.storeroom(4).unwrap();
         let ways = both.iter().filter(|mark| mark.0 == DIG_MARK).count();
         assert_eq!(ways, 11, "{both:?}");
+        // The one square left whole, open to floor all round it: dug all the
+        // same, with no way in to cut.
+        plan.rock = TileSet::new();
+        plan.rock.extend(square((5, 5, 1), 1));
+        plan.forget();
+        let open = plan.storeroom(4).unwrap();
+        let ways = open.iter().filter(|mark| mark.0 == DIG_MARK).count();
+        assert_eq!(ways, 9, "{open:?}");
         // No square of rock left whole: free floor, as before.
         plan.rock = TileSet::new();
         plan.forget();

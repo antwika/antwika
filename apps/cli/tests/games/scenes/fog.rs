@@ -139,3 +139,31 @@ fn a_place_set_aside_is_not_chosen_while_it_is() {
         "set aside"
     );
 }
+
+#[test]
+fn a_load_a_dwarf_can_bring_nowhere_it_lays_down_where_it_stands() {
+    // D-496: a stone in its hand, to be carried to the pocket beyond the
+    // wall, which no way leads to: its patience over, the dwarf lays it
+    // down. Before, it stood with it in its hand for good.
+    let scene = super::treasury::in_hand(Scene::new("fog"), "load", "stone", 1);
+    let line = scene.line("dwarf-0").to_string();
+    let hauling = line
+        .replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": Int({}), "#, word("tasks", "haul")),
+            1,
+        )
+        .replacen(
+            r#""Errand": {}"#,
+            r#""Errand": {"step": Int(2), "item": Signal(Entity("load")), "into": Signal(None), "x": Int(16), "y": Int(14), "z": Int(0)}"#,
+            1,
+        );
+    assert_ne!(line, hauling);
+    let scene = Scene(scene.0.replacen(&line, &hauling, 1));
+    let how = |ticks| {
+        let world = scene.play_with(ticks, &["tasks", "walk", "place", "grasp"]);
+        value(&world, "Attached", scene.slot("load")).unwrap()[2]
+    };
+    assert_ne!(how(200), LOOSE, "patient yet");
+    assert_eq!(how(420), LOOSE, "laid down");
+}

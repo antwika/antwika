@@ -830,3 +830,80 @@ fn the_colony_asks_a_trade_for_all_there_is_to_make_at_every_workshop_of_it() {
     let felling = value(&world, "Calling", wood.slot("calling-woodcutter")).unwrap();
     assert_eq!(felling[1], 3);
 }
+
+#[test]
+fn the_treasurer_paying_coin_after_coin_does_not_hop_at_each() {
+    // D-496: its hand takes the coins for one dwarf's pay after another's
+    // out of the coffer, as it stands by it, and it paused with a hop as
+    // each was picked up (D-476), without end where many waited.
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", 45);
+    let treasurer = scene.slot("dwarf-0");
+    let pauses = std::cell::RefCell::new(std::collections::BTreeSet::new());
+    let paid = |world: &World| {
+        let task = value(world, "Mind", treasurer).unwrap()[0];
+        let hold = value(world, "Destination", treasurer).unwrap()[4];
+        if task == word("tasks", "pay") {
+            pauses.borrow_mut().insert(hold);
+        }
+        balance(world, &scene, "dwarf-1") == 0
+    };
+    let (_, done) = scene.play_until(1000, paid);
+    assert!(done, "both paid");
+    assert_eq!(pauses.into_inner().len(), 1, "no pause at the coffer");
+}
+
+#[test]
+fn a_dwarf_owed_more_since_its_pay_began_is_paid_that_too() {
+    // D-496: the treasurer has paid the four coins it began with, and a
+    // coin more has come due since. Before, it stood by the dwarf with
+    // nothing left to pay it, and neither ever left.
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", 1);
+    let line = scene.line("dwarf-0").to_string();
+    let paid = line.replacen(
+        r#""Mind": {"aid": Signal(None)"#,
+        &format!(
+            r#""Mind": {{"task": Int({}), "working": Bool(true), "paid": Int(4), "price": Int(4), "aid": Signal(Entity("dwarf-1"))"#,
+            word("tasks", "pay")
+        ),
+        1,
+    );
+    assert_ne!(line, paid, "mid-pay");
+    let scene = Scene(scene.0.replacen(&line, &paid, 1));
+    let world = scene.play(300);
+    assert_eq!(balance(&world, &scene, "dwarf-1"), 0, "settled");
+    assert_eq!(treasury_coins(&world, &scene, "coffer"), 49, "once");
+}
+
+/// The scene with `count` of `kind`, `id`, in the working hand of
+/// `dwarf-0`, its pick put in its pack.
+pub(super) fn in_hand(scene: Scene, id: &str, kind: &str, count: u32) -> Scene {
+    let hand = r#""to": Signal(Entity("dwarf-0-hand-1")), "how": Int(2)"#;
+    let pack = r#""to": Signal(Entity("backpack-0")), "how": Int(3)"#;
+    let put_away = Scene(scene.0.replacen(hand, pack, 1));
+    assert_ne!(put_away.0, scene.0, "its pick in hand");
+    put_away.work_add(&format!(
+        r#"(id: "{id}", components: {{"Stack": {{"kind": Int({}), "count": Int({count})}}, "Attached": {{{hand}}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number(kind)
+    ))
+}
+
+#[test]
+fn the_colonys_coins_in_hand_with_nobody_to_pay_go_back_into_the_coffer() {
+    // D-459, D-496: the treasurer by its coffer, two of the colony's coins
+    // in its hand to put back. Before, with no price to pay, it stood with
+    // them for good.
+    let scene = in_hand(Scene::new("treasury"), "pay", "coin", 2);
+    let line = scene.line("dwarf-0").to_string();
+    let back = line.replacen(
+        r#""Mind": {"aid": Signal(None)"#,
+        &format!(
+            r#""Mind": {{"task": Int({}), "aid": Signal(Entity("coffer"))"#,
+            word("tasks", "pay")
+        ),
+        1,
+    );
+    assert_ne!(line, back);
+    let scene = Scene(scene.0.replacen(&line, &back, 1));
+    let world = scene.play(60);
+    assert_eq!(treasury_coins(&world, &scene, "coffer"), 52);
+}

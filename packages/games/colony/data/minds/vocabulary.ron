@@ -261,6 +261,8 @@
         // Whether the pay it is owed has no room where it keeps its coins,
         // by the coffer, come for it or paying it out (D-489).
         "pay_wont_fit",
+        // No place left in its pack for a thing more (D-496).
+        "pack_full",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [

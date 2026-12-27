@@ -1945,10 +1945,34 @@ fn mind<'a>(
         };
         // The dwarves, and what those crafting make, as they were.
         let dwarf_slots: &[u32] = dwarves.slots;
-        let at_task: BTreeMap<u32, u32> = dwarves
+        // What each is at: its task, and which job of it, where its mind
+        // says: the load it is sent for, what it makes, or what it works at.
+        let at_task: BTreeMap<u32, (u32, Option<u32>)> = dwarves
             .entries()
-            .map(|(slot, words)| (slot, Mind::read(words).task))
+            .map(|(slot, words)| {
+                let mind = Mind::read(words);
+                let job = match mind.task {
+                    HAUL | STOCK => {
+                        value_mut(errands, slot).map(|words| Errand::read(words).item.slot)
+                    }
+                    CRAFT => Some(mind.make),
+                    BUILD | CHOP => Some(mind.aid.slot),
+                    _ => None,
+                };
+                (slot, (mind.task, job))
+            })
             .collect();
+        // Who is headed for each bed to sleep in it, or asleep there: the
+        // first by slot (D-496).
+        let to_bed: Vec<(u32, Spot)> = claimed
+            .iter()
+            .copied()
+            .filter(|(slot, _)| {
+                let task = at_task.get(slot).map(|&(task, _)| task);
+                task.is_some_and(|task| matches!(task, SLEEP | ROUGH))
+            })
+            .collect();
+        let bed_claims = choice::claims(&to_bed, &abed).0;
         let being_made: BTreeSet<u32> = dwarves
             .entries()
             .map(|(_, words)| Mind::read(words))
@@ -3820,6 +3844,18 @@ fn mind<'a>(
                 .then(|| wallet_of(dwarf.aid.slot))
                 .flatten()
                 .or(funded);
+            // The treasurer carries to each other coffer what it
+            // lacks of the pay owed the dwarves on its level (D-459):
+            // one walk with the coins of all who would fetch theirs
+            // there, where each would climb to the first coffer.
+            let lacks = |other: u32, z: i32| {
+                let owed: i32 = others
+                    .keys()
+                    .filter(|&&payee| level_of(payee) == z && alive_now.lives(payee))
+                    .map(|&payee| balance_of(payee).max(0))
+                    .fold(0, i32::saturating_add);
+                owed.saturating_sub(many(coins_of(other)))
+            };
             // The coffer it pays out of, the key to it in its keeping
             // (D-459): the treasurer's the first, a paymaster's another.
             let my_coffer: Option<(u32, Spot)> = coffers
@@ -4853,6 +4889,7 @@ fn mind<'a>(
             // that floor, so that it is claimed (D-490). A level with marked rock somewhere is not
             // enough: rock walled off from the stair's floor drew miners
             // down, and back up, without end.
+            let level_marked = to_dig.iter().any(|spot| spot.2 == level);
             let rock_elsewhere = |free: &dyn Fn(Spot) -> bool| {
                 to_dig
                     .iter()
@@ -5018,15 +5055,15 @@ fn mind<'a>(
                 // open (D-128).
                 // Rock nobody else is headed for (D-427): with a few tiles
                 // marked among many miners, all set out for them, and the
-                // most stood about in a crowd, a step now and then.
+                // most stood about in a crowd, a step now and then. And only
+                // rock in its own region (D-496): with some marked where it
+                // could not walk, those by it chose to mine it, and stood.
                 (
                     sensors::CAN_MINE,
                     so(!young
                         && ((may_mine(level, here)
                             && (!planning
-                                || to_dig
-                                    .iter()
-                                    .any(|&spot| spot.2 == level && !rock_taken(spot, slot))))
+                                || (level_marked && rock_in(level, here_region, false))))
                             || rock_elsewhere(&|spot| !rock_taken(spot, slot)).is_some()
                             || (Some(slot) == opener && !planning)
                             || opens_way)),
@@ -5525,18 +5562,6 @@ fn mind<'a>(
                     };
                     Some(place_on(places::PAYEES, to, payee, &worth))
                 }));
-                // And the treasurer carries to each other coffer what it
-                // lacks of the pay owed the dwarves on its level (D-459):
-                // one walk with the coins of all who would fetch theirs
-                // there, where each would climb to the first coffer.
-                let lacks = |other: u32, z: i32| {
-                    let owed: i32 = others
-                        .keys()
-                        .filter(|&&payee| level_of(payee) == z && alive_now.lives(payee))
-                        .map(|&payee| balance_of(payee).max(0))
-                        .fold(0, i32::saturating_add);
-                    owed.saturating_sub(many(coins_of(other)))
-                };
                 let funds = coffers
                     .iter()
                     .filter(|&&(other, _)| !branch(mine) && branch(other))
@@ -6989,7 +7014,14 @@ fn mind<'a>(
                 slot.wrapping_mul(TURNS)
                     .wrapping_add(now.wrapping_mul(TURNS))
             };
-            let at_it = |slot: u32| at_task.get(&slot) == Some(&chosen.task);
+            // At this very job, not another of its kind (D-496): one hauling
+            // something else, with this load in mind next, kept it from all
+            // the others, who stood where they were till it was done.
+            let at_it = |slot: u32| {
+                at_task.get(&slot).is_some_and(|&(task, job)| {
+                    task == chosen.task && job.is_none_or(|job| job == chosen.aid)
+                })
+            };
             let outrun = commit
                 && !chosen.same(&doing)
                 && words::tasks::ALONE.contains(&chosen.task)
@@ -7109,6 +7141,11 @@ fn mind<'a>(
                                         .get(&store)
                                         .and_then(|number| workshops.get(number))
                                         .copied()
+                                        // Not the one it comes out of (D-496):
+                                        // of two mason's benches, stone out of
+                                        // the one was put back in it, and
+                                        // taken out, over and over.
+                                        .filter(|&(nearest, _)| nearest != from)
                                         .unwrap_or((store, at));
                                     (thing(store), at)
                                 },
@@ -7143,6 +7180,32 @@ fn mind<'a>(
                 }
                 if chosen.task == CRAFT {
                     dwarf.make = chosen.aid;
+                }
+            }
+            // Paid in full what it was owed as its pay began, and owed more
+            // since (D-496), or the coffer it carries coins to short of
+            // more: that is paid too, once the books have the coins it put
+            // in last tick. Before, the paymaster stood by with nothing left
+            // to pay, and nobody was paid.
+            if dwarf.task == PAY && dwarf.paid >= dwarf.price && !gold {
+                let owed = coffers
+                    .iter()
+                    .find(|&&(coffer, _)| Some(coffer) == funded)
+                    .map_or_else(
+                        || balance_of(dwarf.aid.slot),
+                        |&(coffer, (_, _, z))| lacks(coffer, z),
+                    );
+                let held = my_coffer.map_or(0, |(mine, _)| coins_of(mine));
+                let owed = u32::try_from(owed).unwrap_or(0).min(held);
+                // Its own coffer: the coins it has in hand, put back in it.
+                let own = my_coffer.is_some_and(|(mine, _)| Some(mine) == funded);
+                let owed = if own {
+                    coin(in_hand).unwrap_or(0)
+                } else {
+                    owed
+                };
+                if owed > 0 {
+                    (dwarf.paid, dwarf.price) = (0, owed);
                 }
             }
             // Food from a store: the thing it goes for, the best there now
@@ -7541,6 +7604,9 @@ fn mind<'a>(
             let near_stuff: Vec<u32> = known(&worth, LOOSE, Entity::NONE)
                 .into_iter()
                 .filter(|&(stuff, at)| near(at, here) && grips(stuff) && can_take(stuff) > 0)
+                // Nor off a stockpile (D-496): what it had just put there
+                // out of its full pack it took up again, without end.
+                .filter(|&(_, (x, y))| !piles.contains(&(x, y, level)))
                 .map(|(stuff, _)| stuff)
                 .collect();
             let is_ballast = |thing: u32| {
@@ -7560,7 +7626,8 @@ fn mind<'a>(
             let ballast: Vec<u32> = packs
                 .iter()
                 .flat_map(|&pack| links.inside(pack))
-                .filter(|&thing| is_ballast(thing))
+                // Nor what its hands cannot take out (D-496).
+                .filter(|&thing| is_ballast(thing) && grips(thing))
                 .collect();
             // And what of it is in hand, taken out to put down: counted,
             // else the dwarf stood holding it (D-386).
@@ -8061,8 +8128,10 @@ fn mind<'a>(
             // Not in a bed that is another's (D-467): one headed for it
             // before it, or asleep in it. Two that set out for a bed in
             // the same tick both reached it before either thought again,
-            // and both lay down in it.
-            let abed = by_another(claims.get(&(target.x, target.y, target.z)), slot);
+            // and both lay down in it. One come there to build is not in
+            // it (D-496): a sleeper stood by the bed of a wall's builders,
+            // who waited for it to be out of their way.
+            let abed = by_another(bed_claims.get(&(target.x, target.y, target.z)), slot);
             let arrived = arrived && !(dwarf.task == SLEEP && abed);
             // The workshop it is headed for, whose store it takes from:
             // not one it only stands on, come to eat what lies loose on its
@@ -8124,6 +8193,19 @@ fn mind<'a>(
                     .map_or(0, |kind| catalogue.each(kind))
                     .saturating_mul(u64::from(count))
             });
+            // And what lies on its site, too heavy for it with all it
+            // carries (D-496): it lightens its pack first. A stone lay by a
+            // bed all but made, and its mason, laden, stood there.
+            let litter_weight = site_litter
+                .filter(|&litter| arrived && !lifts(litter))
+                .map_or(0, heft);
+            // Nor does it gather what lies there as it fetches them, or
+            // has one in hand to stow (D-496): the opener set the block down
+            // for the stone that lay by the store, and took one up again,
+            // hopping there without end.
+            let blocks_first =
+                fetching.is_some() || in_hand.is_some_and(|held| catalogue.is(held, STONE_BLOCK));
+            let hauling = hauling && !blocks_first;
 
             let stool_to_set = match opening.filter(|_| arrived) {
                 Some(Opening::Stool(stool)) => Some(stool),
@@ -8152,7 +8234,8 @@ fn mind<'a>(
                         carried_room
                             .saturating_add(load_weight)
                             .saturating_add(pick_weight)
-                            .saturating_sub(fetch_weight),
+                            .saturating_sub(fetch_weight)
+                            .saturating_sub(litter_weight),
                     )
                     .unwrap_or(i32::MAX),
                 ),
@@ -8165,6 +8248,8 @@ fn mind<'a>(
                         && (dwarf.task == words::tasks::COLLECT || my_coffer.is_some())
                         && !coin_fits(slot, ballast_held)),
                 ),
+                // No place left in its pack (D-496).
+                (sensors::PACK_FULL, so(!pack_room)),
                 (
                     sensors::BALLAST,
                     many(
@@ -8510,9 +8595,25 @@ fn mind<'a>(
             // Patience (D-298): headway is work, or a step toward it; with
             // none for so long, it gives up where it goes, sets it aside
             // for a while, and chooses again, elsewhere.
-            if dwarf.working || walker.moved || !target.set {
+            // Nor is it headway to stand at a site whose work is done, and
+            // that cannot be finished (D-496): something it cannot lift
+            // lies on it, or someone will not move.
+            let stalled = dwarf.task == BUILD
+                && reading
+                    .crafting
+                    .get(slot)
+                    .map(Crafting::read)
+                    .is_some_and(|job| job.needs > 0 && job.progress > job.needs);
+            if (dwarf.working && !stalled) || walker.moved || !target.set {
                 dwarf.since = now;
             } else if now.wrapping_sub(dwarf.since) > patience {
+                // A load in hand it can bring nowhere it lays down where it
+                // is, and leaves there (D-496): it stood with it for good.
+                if dwarf.task == HAUL && errand.step == DELIVER {
+                    (errand.into, errand.x) = (Entity::NONE, walker.x);
+                    (errand.y, errand.z) = (walker.y, walker.z);
+                    (target.x, target.y, target.z) = stands;
+                }
                 (dwarf.shun_x, dwarf.shun_y, dwarf.shun_z) = (target.x, target.y, target.z);
                 dwarf.shun_until = now.saturating_add(set_aside);
                 dwarf.since = now;
@@ -8540,7 +8641,9 @@ fn mind<'a>(
                 held_till
             } else if off && now >= held_till.saturating_add(muse_rest) {
                 now.saturating_add(muse)
-            } else if took() {
+            } else if dwarf.task != PAY && took() {
+                // Not one who pays, coin after coin to those who wait by the
+                // coffer: it hopped on the spot at each (D-496).
                 now.saturating_add(take_pause)
             } else {
                 held_till

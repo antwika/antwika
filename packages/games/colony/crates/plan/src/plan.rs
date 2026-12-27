@@ -2932,6 +2932,25 @@ impl CpuKernel for Planner {
                 STAIR_MARK => stairs.contains(&at),
                 _ => false,
             };
+            // What was to stand where a workshop's bay is now, and never can
+            // (D-496): withdrawn. Before, a torch marked in a bay to come was
+            // built at for ever.
+            let done = |mark: &(u32, Mark, Spot)| {
+                let stands = [
+                    BED_MARK,
+                    WELL_MARK,
+                    DOOR_MARK,
+                    WALL_MARK,
+                    TORCH_MARK,
+                    HOSPITAL_MARK,
+                    COFFER_MARK,
+                ];
+                let bay = |&(_, (x, y, z)): &(u32, Spot)| {
+                    let (_, _, (mx, my, mz)) = *mark;
+                    mz == z && mx.abs_diff(x).max(my.abs_diff(y)) <= 1
+                };
+                done(mark) || (stands.contains(&mark.1.kind) && shops.iter().any(bay))
+            };
             // Where the miners at work below are, and those on their way to
             // their rock, where they head (D-229, D-233).
             let miners: Vec<Spot> = living

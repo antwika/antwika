@@ -466,6 +466,9 @@ antwika_abi::reads! {
         load: crate::Load,
         torch: crate::Torch,
         skill: crate::Skill,
+        health: crate::Health,
+        vital: crate::Vital,
+        rest: crate::Rest,
     }
 }
 
