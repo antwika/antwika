@@ -19,6 +19,7 @@ impl CpuKernel for Craft {
         let reading = CraftReads::of(kernel);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
+        let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let worn = Worn {
             wear: reading.wear,
@@ -224,6 +225,28 @@ impl CpuKernel for Craft {
                 })
                 .collect::<Vec<_>>()
         }));
+        // And carried out of there, it lies there no more (D-496): coal
+        // fetched back in was as long unused as ever, and carried out and
+        // in again without end.
+        commands.extend(
+            entries(reading.kept)
+                .filter(|&(item, words)| {
+                    let kept = Kept::read(words).store;
+                    kept != Entity::NONE
+                        && links
+                            .of(item)
+                            .is_some_and(|link| link.how != INSIDE || link.to != kept)
+                })
+                .map(|(item, _)| PluginCommand::Insert {
+                    entity: entity(generations, item),
+                    write: CraftWrites::kept,
+                    value: Kept {
+                        store: Entity::NONE,
+                        since: now,
+                    }
+                    .to_words(),
+                }),
+        );
         // What a store holds of what its workshop makes, its outputs, and
         // of the rest, its inputs (D-413).
         let held = |store: u32| {
@@ -607,14 +630,26 @@ impl CpuKernel for Craft {
                         .map(Mind::read)
                         .is_some_and(|mind| mind.working)
                 };
-                // A workshop is walked through, and shuts nobody in (D-292):
-                // whoever stands there stands in it (D-495). Before, one who
-                // had died on a mint's site kept it from ever being built.
-                let clear = mark.kind == SITE_MARK
+                // Only for what shuts someone in (D-496): a wall, a well, a
+                // door; a workshop, a bed, a torch and a wall smoothed do
+                // not, and whoever stands there stands there still. Before,
+                // four stood at walls smoothed to the last stroke, waiting
+                // for a fifth beside them to go. Nor does one asleep or dead
+                // step anywhere.
+                let shuts = [WALL_MARK, WELL_MARK, DOOR_MARK].contains(&mark.kind);
+                let stays = |other: u32| {
+                    busy(other)
+                        || !living.lives(other)
+                        || reading
+                            .rest
+                            .get(other)
+                            .is_some_and(|words| Rest::read(words).asleep)
+                };
+                let clear = !shuts
                     || !standing.iter().any(|&(other, (sx, sy, sz))| {
                         sz == z
                             && ((sx, sy) == (x, y)
-                                || (other != slot && near((sx, sy), (x, y)) && !busy(other)))
+                                || (other != slot && near((sx, sy), (x, y)) && !stays(other)))
                     });
                 // Nothing lying loose where a wall, a well, a door or a bed
                 // is to stand: the builder clears it off first (D-348).

@@ -11756,6 +11756,39 @@ simulated.
     world, which counts its water, stood still at the loss. It spills.
   - A workshop is built with a dwarf standing on its site: one lay dead on a
     mint's, and it was never built.
+- **D-496: nobody stands or hops at a job that cannot go on.** The owner
+  asked why some dwarves kept standing or jumping in place, and others were
+  stuck building at the last percent. Each cause was found in a colony at
+  tick 54,000 or later.
+  - Building. The smooth face of rock (D-465) stayed when the rock was dug
+    out, drawn as a wall in the way, and a door there never hung: it goes
+    with the rock. A wall smoothed, a bed or a torch waited for everybody
+    near to leave, who waited for the builder: only a wall, a well and a door
+    wait now, as they alone shut someone in, and not for one who is busy,
+    asleep or dead. A mark in the bay of a workshop built since could never
+    be built: the plan withdraws it. A builder too laden to lift what lay on
+    its site stood there: it lightens its pack first. And work done but not
+    finished is no headway: after its patience (D-298) the builder sets the
+    place aside for a while.
+  - Standing. One hauling any load kept all others from the load it had in
+    mind next: only the one at that very job keeps it. Miners chose to mine
+    marked rock they could not walk to, or that others had. And a paymaster
+    whose dwarf was owed another coin while being paid, or whose other coffer
+    was short of more, stood by it for good, and nobody was paid: it pays
+    that too. And a laden miner whose pack had no place left stood with its
+    pick held to it: it puts the pick down, and unloads.
+    Coins in a paymaster's hand with nobody left to pay go back into its
+    coffer, and a load that can be brought nowhere is laid down once the
+    hauler's patience is over: both were held for good.
+  - Hopping (D-476). The opener set down each block it fetched for a stone
+    lying there, and the stone for a block. The treasurer paused at each
+    coin it took. And of two mason's benches, stone taken out of the one was
+    put back in it, over and over. Nor does a dwarf gather off a stockpile
+    what it has just put there out of its full pack; and a thing long unused
+    in a store, carried back into it, lies there anew, where it was carried
+    out again at once.
+  - A dwarf that wants for nothing, with no work for it, still stands and
+    waits for some.
 
 ## Open questions
 

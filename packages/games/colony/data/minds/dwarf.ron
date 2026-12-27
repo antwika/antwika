@@ -480,7 +480,9 @@
         (name: "unloading", when: "burdened && has_worker", branches: [
             (holding: "pick", when: "belt_room", act: "put", object: "belt"),
             // Its pack full, there is no putting it in there (D-489).
-            (holding: "pick", when: "pay_wont_fit", act: "down"),
+            // Nor for any other load: a miner stood with its pick held to a
+            // full pack for good (D-496).
+            (holding: "pick", when: "pay_wont_fit || pack_full", act: "down"),
             (holding: "pick", act: "put", object: "pack"),
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),

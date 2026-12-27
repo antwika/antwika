@@ -106,6 +106,9 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   tiles packed in bins and barrels. The colony is due a level deeper every
   `deeper_every` ticks, and mints copper (D-492). Another way through is dug
   where the walk round is long (D-494). `ra1` to `ra7`: mood 618 and 825.
+- Dwarves stood, hopped or built at 100% without end for many small causes, all
+  found by watching a snapshot for 300 ticks and listing who neither moves
+  nor works, whose pauses are many, and whose job is past its needs (D-496).
 - **Ticks.** No tick
   waits long on the plan since D-486 (some 30 ms at the most), but it is
   most of a tick with threads.

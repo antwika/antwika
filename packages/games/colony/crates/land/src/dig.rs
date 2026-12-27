@@ -405,6 +405,29 @@ impl CpuKernel for Dig {
             }
             toil.write(value);
         }
+        // The smooth face of rock (D-465) goes with the rock (D-496): left
+        // lying where it was dug out, it was drawn as a wall in the way,
+        // and a door there was built to the last stroke and never hung, as
+        // nothing may lie where one is to stand.
+        let mut rock_at = |tile: Spot| {
+            chunk_at
+                .get(&chunk_of(tile))
+                .and_then(|&chunk| value_mut(chunks, chunk))
+                .is_none_or(|words| has_bit(words, 4, tile))
+        };
+        commands.extend(
+            stacks
+                .slots
+                .iter()
+                .filter(|&&face| catalogue.is(face, content::kinds::SMOOTHED_WALL))
+                .filter(|&&face| {
+                    tiles
+                        .get(face)
+                        .map(Tile::read)
+                        .is_some_and(|at| !rock_at((at.x, at.y, at.z)))
+                })
+                .map(|&face| PluginCommand::Despawn(entity(generations, face))),
+        );
         colony.write(state);
         let shown = [
             u64::from(colony.mined),

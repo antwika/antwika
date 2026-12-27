@@ -328,6 +328,14 @@ fn a_dwarf_carrying_more_than_leaves_it_room_for_its_pick_unloads_its_pack() {
     // has less room left than a pick weighs, so it puts some down: four,
     // the most its hand grips, its other hand lending its grip (D-314).
     assert_eq!(packed(6), (2, 4));
+    // C: as B, no place left in its pack for its pick (D-496): it puts the
+    // pick down first. Before, it stood with it in its hand for good.
+    let full = scene
+        .clone()
+        .work_stack("stones", "stone", 6, "backpack-0")
+        .with("backpack-0", "Container", "capacity", "Int(1)");
+    let (_, loose) = work_count(&full.play(60), "stone");
+    assert_eq!(loose, 4);
 }
 
 #[test]
@@ -2270,15 +2278,21 @@ fn stone_for_the_blocks_a_mark_waits_on_is_hauled_first() {
         scene.slot("stones"),
         scene.slot("plank"),
     );
+    // The first load either sets out for. The other then takes the plank
+    // (D-496): before, it stood idle while the first hauled.
+    let sent = |world: &World| {
+        let errands = values(world, "Errand");
+        let loads = errands.iter().map(|(_, errand)| errand[1]);
+        loads
+            .filter(|&load| [stones, plank].contains(&load))
+            .collect::<Vec<_>>()
+    };
+    let (world, _) = scene.play_until(1500, |world| !sent(world).is_empty());
+    assert_eq!(sent(&world), [stones], "the stones first");
     let (world, stored) = scene.play_until(1500, |world| {
         value(world, "Attached", stones).is_some_and(|link| link[0] == mason)
     });
     assert!(stored, "stones in {:?}", value(&world, "Attached", stones));
-    assert_eq!(
-        value(&world, "Attached", plank).unwrap()[2],
-        LOOSE,
-        "the plank still lying"
-    );
 }
 
 #[test]
