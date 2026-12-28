@@ -137,6 +137,9 @@ def does(kind):
     if "edible" in kind:
         food = kind["edible"]
         parts.append(f'"Edible": {{"energy": Int({food["energy"]}), "grow": Int({food["grow"]})}}')
+    # What is left of it, eaten up or rotted (D-512).
+    if "edible" in kind and "food-scraps" in NUMBER:
+        parts.append(f'"Leaves": {{"kind": Int({NUMBER["food-scraps"]}), "odds": Int(500)}}')
     if "rots" in kind:
         parts.append(f'"Rots": {{"every": Int({kind["rots"]})}}')
     # Every thing is worth a coin at least, so that none is taken for
@@ -902,6 +905,13 @@ def colony(scene=None, crowd=None, size=None):
     # treasurer, with nothing in it, and nothing owed (D-164).
     coffer, treasurer, gold, doors, walls = (20 + ox, 12 + oy), 0, 0, [], []
     balances = [0] * len(dwarves)
+    if wide:
+        # The founders bring no gear (D-516): what they make first they fit
+        # themselves out with. With no pack to keep them in, their coins
+        # are in the coffer, the colony owing each its own.
+        balances = [k["coins"] for k in kit]
+        gold = sum(balances)
+        kit = [dict(coins=0, pick=None, skin=None, pastime=None) for _ in kit]
     if scene:
         # A scene's places are its map's, in reading order, and each of
         # its dwarves is even-tempered, fed, watered and rested, with the
@@ -1082,7 +1092,7 @@ def colony(scene=None, crowd=None, size=None):
     for i, ((x, y), (t, h, r)) in enumerate(zip(dwarves, needs)):
         dwarf = f"dwarf-{i}"
         entities.append(
-            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Mind": {{"aid": Signal(None), "tool": {ref(f"pick-{i}")}}}, "Thought": {{{NO_THOUGHT}}}, '
+            f'(id: "{dwarf}", at: ({x}, {y}), components: {{"Mind": {{"aid": Signal(None), "tool": {ref(f"pick-{i}") if kit[i]["pick"] else none}}}, "Thought": {{{NO_THOUGHT}}}, '
             f'"Water": {{"amount": Int({most_water - t}), "most": Int({most_water})}}, "Sweat": {{"amount": Int(1), "every": Int({body["sweat"]})}}, '
             f'"Rest": {{"amount": Int({most_rest - r}), "most": Int({most_rest})}}, "Drink": {{"from": Signal(None)}}, "Lie": {{}}, '
             f'"Leisure": {{"amount": Int({LEISURE[i % 5]}), "most": Int(6000)}}, '
@@ -1099,7 +1109,7 @@ def colony(scene=None, crowd=None, size=None):
             f'(id: "{dwarf}-fond", at: ({x}, {y}), components: {{"Fond": {{}}, "Hide": {{"hidden": Bool(true)}}, {attached(dwarf, 1)}, {POSITION}}})'
         )
         # What it knows of its own things to start with (D-78).
-        for owned, holder in [(f"pick-{i}", f"{dwarf}-hand-1")]:
+        for owned, holder in [(f"pick-{i}", f"{dwarf}-hand-1")] if kit[i]["pick"] else []:
             entities.append(
                 f'(id: "{dwarf}-knows-{owned}", at: ({x}, {y}), components: {{"Recall": {{"who": {ref(dwarf)}, '
                 f'"what": {ref(owned)}, "by": {ref(holder)}, "x": X(0), "y": Y(0), "how": Int(2), "mine": Bool(true)}}}})'
@@ -1109,6 +1119,8 @@ def colony(scene=None, crowd=None, size=None):
         mine = f', "Owner": {{"by": {ref(dwarf)}}}'
         # The diligent first dwarf has a steel pick, the others plain ones
         # (D-114).
+        if not kit[i]["pick"]:
+            continue
         entities.append(thing(f"pick-{i}", (x, y), kit[i]["pick"], f"{dwarf}-hand-1", 2, mine))
         # A belt to hang its pick from, in the colony (D-151).
         if not scene:
@@ -1165,7 +1177,10 @@ def colony(scene=None, crowd=None, size=None):
             f'"Container": {{"capacity": Int(100000)}}, "Lock": {{"key": {ref("coffer-key")}, "slot": Bool(true)}}, {TILE}, {POSITION}}})'
         )
         if treasurer is not None:
-            entities.append(thing("coffer-key", coffer, "key", f"backpack-{treasurer}", 3, f', "Opens": {{"lock": {ref("coffer")}}}'))
+            # In its pack, or, with none, round its neck (D-516).
+            where = (f"backpack-{treasurer}", 3) if kit[treasurer]["pick"] else (f"dwarf-{treasurer}", 4)
+            spot = coffer if kit[treasurer]["pick"] else dwarves[treasurer]
+            entities.append(thing("coffer-key", spot, "key", *where, f', "Opens": {{"lock": {ref("coffer")}}}'))
         if gold:
             entities.append(thing("treasure", coffer, "coin", "coffer", 3, count=gold))
     # Its doors, of stone (D-168).

@@ -38,7 +38,8 @@ fn a_dwarf_buys_a_better_pick_from_the_trader_who_keeps_the_stall() {
     let till = scene.slot("till");
     let pick = value(&world, "Attached", scene.slot("ware")).unwrap();
     assert_ne!(pick[0], till, "out of the till");
-    assert_eq!(coins_in(&world, till), 62, "paid for");
+    // Two for it, less one for a stone the miner sold.
+    assert_eq!(coins_in(&world, till), 61, "paid for");
 }
 
 #[test]
@@ -65,7 +66,8 @@ fn the_caravan_carries_off_what_the_trader_holds_past_a_glut() {
     let world = scene.play(700);
     let till = scene.slot("till");
     assert_eq!(held_in(&world, till, 15), 5);
-    assert_eq!(coins_in(&world, till), 60);
+    // One paid for a stone the miner dug.
+    assert_eq!(coins_in(&world, till), 59);
 }
 
 #[test]
@@ -97,7 +99,8 @@ fn a_smith_buys_a_hammer_a_miner_offers_and_they_trade_hand_to_hand() {
     let scene = first
         .clone()
         .work_stack("hammer", "bronze-hammer", 1, "backpack-0");
-    let world = scene.play(2400);
+    // Looked at before either spends its coins on something else.
+    let world = scene.play(400);
     let root = |mut at: u32| {
         while let Some(link) = value(&world, "Attached", at).filter(|link| link[2] != 0) {
             at = link[0];

@@ -81,6 +81,9 @@ impl CpuKernel for Sprout {
             pool: reading.pool,
             basin: reading.basin,
             pump: reading.pump,
+            pipe: reading.pipe,
+            valve: reading.valve,
+            soil: reading.soil,
             torch: reading.torch,
             fitted: reading.fitted,
             mark: reading.mark,
@@ -161,14 +164,7 @@ impl CpuKernel for Sprout {
                 ));
             }
         }
-        commands.extend(below(
-            &reading,
-            &ground,
-            &catalogue,
-            (width, height),
-            (seed, tick),
-            crowding,
-        ));
+        commands.extend(below(&reading, &catalogue));
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }

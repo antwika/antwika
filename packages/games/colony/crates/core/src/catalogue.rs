@@ -7,8 +7,6 @@
 use super::*;
 use common_components::kinds::Kinds;
 
-/// A belt to hang a hand tool from (D-151).
-pub use crate::content::kinds::LEATHER_BELT as BELT;
 /// The kinds the colony's code names, by their names in
 /// `data/content/kinds.ron`, numbered as its world's catalogue numbers
 /// them (D-156).
@@ -16,6 +14,11 @@ pub use crate::content::kinds::{
     COIN, KEY, LOG, MASH, MEAL, MUSHROOM, ORE, PURSE, ROUGH_GEM, STONE, STONE_BLOCK, STOOL,
     WATERSKIN,
 };
+
+/// Whether a dwarf carries its water in a thing of `kind` (D-516).
+pub fn is_skin(kind: u32) -> bool {
+    [WATERSKIN, crate::content::kinds::WOODEN_FLASK].contains(&kind)
+}
 
 /// The catalogue as a system reads it, and the things' stacks.
 pub struct Catalogue<'a> {
@@ -50,6 +53,20 @@ impl<'a> Catalogue<'a> {
     /// Whether the thing in `item` is of the kind numbered `kind`.
     pub fn is(&self, item: u32, kind: u32) -> bool {
         self.kind(item) == Some(kind)
+    }
+
+    /// Whether `item` is a belt to hang a hand tool from (D-151), of
+    /// leather or of bark (D-516): it holds things, but is no pack.
+    pub fn is_belt(&self, item: u32) -> bool {
+        use crate::content::kinds::{BARK_BELT, LEATHER_BELT};
+        self.kind(item)
+            .is_some_and(|kind| [LEATHER_BELT, BARK_BELT].contains(&kind))
+    }
+
+    /// Whether `item` is what a dwarf carries its water in (D-112), a
+    /// skin or a wooden flask (D-516).
+    pub fn is_skin(&self, item: u32) -> bool {
+        self.kind(item).is_some_and(is_skin)
     }
 
     /// How many things the stack in `item` holds, if it is of `kind`.

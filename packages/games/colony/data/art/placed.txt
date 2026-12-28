@@ -41,6 +41,24 @@ placed-statue 5 1
   tags: layer
 placed-pillar 6 1
   tags: layer
+# Turned to a table beside it (D-505): north, seen from behind, east and
+# west; as it is, it is turned to the south.
+placed-chair-n 0 2
+  tags: layer
+placed-chair-e 1 2
+  tags: layer
+placed-chair-w 2 2
+  tags: layer
+placed-throne-n 3 2
+  tags: layer
+placed-throne-e 4 2
+  tags: layer
+placed-throne-w 5 2
+  tags: layer
+placed-bench-e 6 2
+  tags: layer
+placed-bench-w 7 2
+  tags: layer
 # What else hangs or stands as those do.
 placed-mosaic
   tags: layer

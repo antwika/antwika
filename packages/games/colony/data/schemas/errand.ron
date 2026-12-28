@@ -6,7 +6,11 @@
 // at `x`, `y` on level `z`; 0, none. Stocking a supply (D-235), the same,
 // `into` none and the supply where it goes; and 3, a cask on its way to
 // a pool, and at it, to be filled.
-(name: "Errand", version: 1, fields: [
+//
+// Hauling, `other` is a load it took up first and has in its other hand
+// (D-514): carried on to where that goes once the `item` is put down.
+(name: "Errand", version: 2, fields: [
     (name: "step", kind: U32), (name: "item", kind: Entity), (name: "into", kind: Entity),
     (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "other", kind: Entity),
 ])

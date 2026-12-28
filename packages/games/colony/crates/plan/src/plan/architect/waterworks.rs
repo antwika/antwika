@@ -1,11 +1,13 @@
-//! The water the colony leads (D-503): a well stands over a shaft sunk into
+//! The water the colony leads (D-503, D-510): a well stands over a shaft sunk into
 //! the rock below it, its sump, which fills only with what the dwarves lead
 //! there; so the architect plans the well and the pipes to it as one, from a
 //! spring of its level, tapped by a valve that shuts itself before the
 //! spring runs dry and once the sumps are full, or, with the springs of its
-//! level spent, from a pump over a spring of the level below.
+//! level spent, down through the rock from one of the level above, or from
+//! a pump over a spring of the level below. Pipes stand in the way, as walls
+//! do, and keep clear of all that is built.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::*;
 use super::{Marks, Offer};
@@ -30,6 +32,16 @@ pub struct Waterworks {
     pub pump_blocks: u32,
 }
 
+/// How many places for a well are tried, the nearest the table first, for
+/// one its pipes come to without shutting any floor off.
+/// Not tuning: what bounds the looking (D-390).
+const SITES_TRIED: usize = 24;
+
+/// The tiles straight above and below `at`.
+fn over_and_under((x, y, z): Spot) -> [Spot; 2] {
+    [(x, y, z.saturating_sub(1)), (x, y, z.saturating_add(1))]
+}
+
 impl Waterworks {
     /// The springs of level `z` over half full, that can be drawn on.
     fn fresh(&self, z: i32) -> impl Iterator<Item = Spot> + '_ {
@@ -39,13 +51,15 @@ impl Waterworks {
             .map(|&(at, ..)| at)
     }
 
-    /// The pipes and valves that join those at `from`, with them.
-    fn joined(&self, from: BTreeSet<Spot>) -> BTreeSet<Spot> {
+    /// The pipes and valves that join those at `from`, with them, on their
+    /// level and straight above and below (D-510), none above level `top`:
+    /// water runs down of itself, and up only from a pump.
+    fn joined(&self, from: BTreeSet<Spot>, top: i32) -> BTreeSet<Spot> {
         let mut seen = from;
         let mut look: Vec<Spot> = seen.iter().copied().collect();
         while let Some(at) = look.pop() {
-            for next in around(at) {
-                if self.pipes.contains(&next) && seen.insert(next) {
+            for next in around(at).into_iter().chain(over_and_under(at)) {
+                if next.2 >= top && self.pipes.contains(&next) && seen.insert(next) {
                     look.push(next);
                 }
             }
@@ -53,23 +67,30 @@ impl Waterworks {
         seen
     }
 
-    /// The pipes of level `z` that water comes to: from a valve by a spring
-    /// not spent, or a pump over one.
+    /// The pipes that water comes to where the colony lives, on level `z`:
+    /// from a valve by a spring not spent, on it or the one above, or from a
+    /// pump over one of the level below.
     fn fed(&self, z: i32) -> BTreeSet<Spot> {
-        let fresh: BTreeSet<Spot> = self.fresh(z).collect();
+        let above = z.saturating_sub(1);
+        let mut fed = BTreeSet::new();
+        for level in [z, above] {
+            let fresh: BTreeSet<Spot> = self.fresh(level).collect();
+            let tapped = self
+                .valves
+                .iter()
+                .copied()
+                .filter(|&at| around(at).iter().any(|side| fresh.contains(side)));
+            fed.extend(self.joined(tapped.collect(), level));
+        }
         let below: BTreeSet<Spot> = self.fresh(z.saturating_add(1)).collect();
-        let tapped = self
-            .valves
-            .iter()
-            .copied()
-            .filter(|&at| around(at).iter().any(|side| fresh.contains(side)));
         let pumped = self
             .pumps
             .iter()
             .filter(|&&(x, y, z)| below.contains(&(x, y, z.saturating_add(1))))
             .flat_map(|&at| around(at))
             .filter(|at| self.pipes.contains(at));
-        self.joined(tapped.chain(pumped).collect())
+        fed.extend(self.joined(pumped.collect(), i32::MIN));
+        fed
     }
 }
 
@@ -95,7 +116,12 @@ impl Survey {
             // Water is on its way.
             return Vec::new();
         }
-        let laid = self.tapped(z, &fed, &dry).or_else(|| self.pumped(z, &dry));
+        // A spring of its own level first, then one of the level above, its
+        // water run down through the rock, then one below, pumped up.
+        let laid = self
+            .tapped(z, (z, &fed), &dry)
+            .or_else(|| self.tapped(z.saturating_sub(1), (z, &fed), &dry))
+            .or_else(|| self.pumped(z, &dry));
         let worth = self.mood_worth(self.economy.clean_mood, self.dwarves);
         // Its first where it lives, and one gone dry, before all that is
         // only worth its work: with its pipes a well is a good deal of it,
@@ -106,9 +132,9 @@ impl Survey {
             .collect()
     }
 
-    /// Water led from the pipes it comes to already, `fed`, or from beside
-    /// a spring of level `z` not spent, through a valve.
-    fn tapped(&self, z: i32, fed: &BTreeSet<Spot>, dry: &[Spot]) -> Option<Marks> {
+    /// Water led to level `home` from the pipes it comes to already, `fed`,
+    /// or from beside a spring of level `z` not spent, through a valve.
+    fn tapped(&self, z: i32, (home, fed): (i32, &BTreeSet<Spot>), dry: &[Spot]) -> Option<Marks> {
         let none = BTreeSet::new();
         let taps: BTreeSet<Spot> = self
             .water
@@ -116,10 +142,16 @@ impl Survey {
             .flat_map(around)
             .filter(|&at| self.pipeable(at, &none))
             .collect();
-        let starts = fed.union(&taps).copied().collect();
-        let (first, mut marks) = self.led(z, &starts, &none, dry)?;
+        // From the pipes there are, or else each place to tap a spring in
+        // turn: from one of them a way may shut nothing off where from
+        // another it would.
+        let from = |starts: &BTreeSet<Spot>| self.led((home, z), starts, (&none, None), dry);
+        let (first, mut marks) = (!fed.is_empty()).then(|| from(fed)).flatten().or_else(|| {
+            let led = taps.iter().filter_map(|&tap| from(&BTreeSet::from([tap])));
+            led.min_by_key(|(_, marks)| marks.len())
+        })?;
         if taps.contains(&first) && !self.water.valves.contains(&first) {
-            marks.retain(|mark| mark.2 != first);
+            marks.retain(|mark| (mark.0, mark.2) != (PIPE_MARK, first));
             marks.push((VALVE_MARK, 0, first));
         }
         Some(marks)
@@ -141,12 +173,25 @@ impl Survey {
             .collect();
         places.sort_by_key(|&at| (far(at), at));
         places.into_iter().find_map(|at| {
-            let way = self.way_to(at)?;
+            let mut way = self.way_to(at)?;
+            // A side of it for the pipe, and one for whoever works it: where
+            // the way comes to it by one alone, another is dug.
+            let floor = |side: &Spot, way: &BTreeSet<Spot>| self.floor(*side) || way.contains(side);
+            let sides = around(at);
+            if sides.iter().filter(|side| floor(side, &way)).count() < 2 {
+                let beside = |side: &&Spot| {
+                    self.unmarked_rock(**side)
+                        && !way.contains(*side)
+                        && around(**side).iter().any(|next| floor(next, &way))
+                };
+                let more = sides.iter().find(beside).copied();
+                way.extend(more);
+            }
             let starts = around(at)
                 .into_iter()
                 .filter(|&side| self.pipeable(side, &way))
                 .collect();
-            let (_, piped) = self.led(z, &starts, &way, dry)?;
+            let (_, piped) = self.led((z, i32::MIN), &starts, (&way, Some(at)), dry)?;
             let dug = way.iter().chain([&at]);
             let dug = dug.filter(|at| self.rock.contains(at));
             Some(
@@ -158,88 +203,161 @@ impl Survey {
         })
     }
 
-    /// Whether a pipe can lie at `at`: in floor known, or that `way` digs,
-    /// nothing else marked there, no stair.
+    /// Whether a pipe can stand at `at` (D-503, D-510): where one does; on
+    /// free floor, or floor `way` digs, that it parts nothing of; or in rock
+    /// beside floor the colony reaches, from which it is dug and set. A pipe
+    /// is in the way, as a wall is, so not on a stair's end, in a
+    /// workshop's bay, by a door, nor on anything built or marked.
     fn pipeable(&self, at: Spot, way: &BTreeSet<Spot>) -> bool {
-        self.water.pipes.contains(&at)
-            || ((self.floor(at) || way.contains(&at))
-                && !self.marked.contains(&at)
-                && !self.stairs.contains(&at))
+        if self.water.pipes.contains(&at) {
+            return true;
+        }
+        let (x, y, z) = at;
+        let foot = (x, y, z.saturating_sub(1));
+        if self.stairs.contains(&at) || self.stairs.contains(&foot) {
+            return false;
+        }
+        let floor = |at: Spot| self.floor(at) || way.contains(&at);
+        if self.unmarked_rock(at) && !way.contains(&at) {
+            let reached = self.reached_kept(z);
+            return around(at).iter().any(|side| reached.contains(side));
+        }
+        let open = |(x, y): (i32, i32)| floor((x, y, z));
+        (self.free(at) || way.contains(&at)) && colony_core::plan::leaves_joined(open, (x, y))
     }
 
-    /// The fewest pipes that lead from one of `starts` to the side of one of
-    /// the wells `dry`, or, with none, to a well to build: on free floor
-    /// nearest the table that cuts no way off, over rock to sink its shaft
-    /// in. With where they start; the pipes there are cost none.
+    /// The least pipes and digging that lead from one of `starts` to the
+    /// side of one of the wells `dry`, or, with none, to a well to build on
+    /// level `home`: on free floor nearest the table that cuts no way off,
+    /// over rock to sink its shaft in. With where they start; the pipes
+    /// there are cost none. Along the walls sooner than across a floor,
+    /// straight down or up through rock from one level to the next, none
+    /// above level `top`; and never so that they, or the `pump` at the end of
+    /// `way`, shut off any floor.
     fn led(
         &self,
-        z: i32,
+        (home, top): (i32, i32),
         starts: &BTreeSet<Spot>,
-        way: &BTreeSet<Spot>,
+        (way, pump): (&BTreeSet<Spot>, Option<Spot>),
         dry: &[Spot],
     ) -> Option<(Spot, Marks)> {
         let laid = |at: Spot| self.water.pipes.contains(&at);
-        let cost = |at: Spot| u32::from(!laid(at));
-        // Each tile come to, by how many pipes, and from where.
+        let by_wall = |at: Spot| {
+            let mut sides = around(at).into_iter();
+            sides.any(|side| self.rock.contains(&side) || self.solid.contains(&side))
+        };
+        let cost = |at: Spot| match () {
+            () if laid(at) => 0,
+            () if self.rock.contains(&at) => 2,
+            () if by_wall(at) => 1,
+            () => 3,
+        };
+        let (deepest, highest) = (home.saturating_add(1), home.saturating_sub(1).max(top));
+        // Each tile come to, at what cost, and from where.
         let mut came: BTreeMap<Spot, (u32, Spot)> = BTreeMap::new();
-        let mut look: VecDeque<(u32, Spot, Spot)> = VecDeque::new();
-        for &start in starts {
-            if laid(start) {
-                look.push_front((0, start, start));
-            } else {
-                look.push_back((1, start, start));
-            }
-        }
-        while let Some((pipes, at, from)) = look.pop_front() {
-            if pipes > self.water.pipe_most || came.contains_key(&at) {
+        let mut look: BTreeSet<(u32, Spot, Spot)> = starts
+            .iter()
+            .map(|&start| (cost(start), start, start))
+            .collect();
+        while let Some((spent, at, from)) = look.pop_first() {
+            if spent > self.water.pipe_most || came.contains_key(&at) {
                 continue;
             }
-            came.insert(at, (pipes, from));
-            for next in around(at) {
-                if came.contains_key(&next) || !self.pipeable(next, way) {
-                    continue;
-                }
-                let then = pipes.saturating_add(cost(next));
-                if laid(next) {
-                    look.push_front((then, next, at));
-                } else {
-                    look.push_back((then, next, at));
+            came.insert(at, (spent, from));
+            for next in around(at).into_iter().chain(over_and_under(at)) {
+                let level = (highest..=deepest).contains(&next.2);
+                if level && !came.contains_key(&next) && self.pipeable(next, way) {
+                    look.insert((spent.saturating_add(cost(next)), next, at));
                 }
             }
         }
+        // The way back from `end`, first to last.
+        let back = |end: Spot| -> Vec<Spot> {
+            let mut path = vec![end];
+            let mut at = end;
+            while let Some(&(_, from)) = came.get(&at).filter(|came| came.1 != at) {
+                path.push(from);
+                at = from;
+            }
+            path
+        };
         let side_of = |well: Spot| {
             around(well)
                 .into_iter()
-                .filter_map(|side| came.get(&side).map(|&(pipes, _)| (pipes, side)))
+                .filter_map(|side| came.get(&side).map(|&(spent, _)| (spent, side)))
                 .min()
         };
-        let (mut at, built) = if dry.is_empty() {
-            let site = self.nearest((self.table.0, self.table.1, z)).find(|&at| {
-                self.free(at)
-                    && !way.contains(&at)
-                    && side_of(at).is_some()
-                    && self.well_apart(at)
-                    && self.shaft(at)
-                    && self.keeps_joined(at)
-            })?;
-            (side_of(site)?.1, Some((WELL_MARK, 0, site)))
-        } else {
-            let sides = dry.iter().filter_map(|&well| side_of(well));
-            (sides.min()?.1, None)
+        // Sound, if no floor is shut off by what is new of it.
+        let sound = |path: &[Spot], well: Option<Spot>| {
+            let new = path.iter().copied().filter(|&at| !laid(at));
+            let new = new.chain(well).chain(pump);
+            self.stays_one(&new.collect(), way)
         };
-        let mut marks: Marks = Vec::new();
-        loop {
-            if !laid(at) {
-                marks.push((PIPE_MARK, 0, at));
+        let (path, built) = if dry.is_empty() {
+            self.nearest((self.table.0, self.table.1, home))
+                .filter(|&at| {
+                    self.free(at)
+                        && !way.contains(&at)
+                        && side_of(at).is_some()
+                        && self.well_apart(at)
+                        && self.shaft(at)
+                        && self.keeps_joined(at)
+                })
+                .take(SITES_TRIED)
+                .find_map(|site| {
+                    let path = back(side_of(site)?.1);
+                    (!path.contains(&site) && sound(&path, Some(site)))
+                        .then_some((path, Some((WELL_MARK, 0, site))))
+                })?
+        } else {
+            let mut sides: Vec<(u32, Spot)> =
+                dry.iter().filter_map(|&well| side_of(well)).collect();
+            sides.sort_unstable();
+            let path = sides.into_iter().map(|(_, side)| back(side));
+            (path.into_iter().find(|path| sound(path, None))?, None)
+        };
+        let first = path.last().copied()?;
+        let new = path.into_iter().filter(|&at| !laid(at));
+        let marks = new
+            .flat_map(|at| {
+                let dug = self.rock.contains(&at) && !way.contains(&at);
+                let dig = dug.then_some((DIG_MARK, 0, at));
+                dig.into_iter().chain([(PIPE_MARK, 0, at)])
+            })
+            .chain(built)
+            .collect();
+        Some((first, marks))
+    }
+
+    /// Whether the floor the colony reaches, on each level one of `solid` is
+    /// on, stays one with all of them in the way (D-510).
+    fn stays_one(&self, solid: &BTreeSet<Spot>, way: &BTreeSet<Spot>) -> bool {
+        let levels: BTreeSet<i32> = solid.iter().map(|at| at.2).collect();
+        levels.into_iter().all(|z| {
+            // With what is dug on the way.
+            let mut reached = (*self.reached_kept(z)).clone();
+            reached.extend(way.iter().filter(|at| at.2 == z));
+            let left = || reached.iter().filter(|at| !solid.contains(at));
+            let Some(&start) = left().next() else {
+                return false;
+            };
+            // Each set in rock from beside, by one who stands on floor left.
+            let stood = |at: &Spot| {
+                around(*at)
+                    .iter()
+                    .any(|side| reached.contains(side) && !solid.contains(side))
+            };
+            let mut seen = BTreeSet::from([start]);
+            let mut look = vec![start];
+            while let Some(at) = look.pop() {
+                for next in around(at) {
+                    if reached.contains(&next) && !solid.contains(&next) && seen.insert(next) {
+                        look.push(next);
+                    }
+                }
             }
-            let (_, from) = came.get(&at).copied()?;
-            if from == at {
-                break;
-            }
-            at = from;
-        }
-        marks.extend(built);
-        Some((at, marks))
+            seen.len() == left().count() && solid.iter().filter(|at| at.2 == z).all(stood)
+        })
     }
 
     /// Whether a shaft can be sunk under `at`: rock below, and all round

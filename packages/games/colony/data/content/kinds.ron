@@ -45,9 +45,9 @@
         (name: "key", weight: 20),
         (name: "stone", weight: 2000, stacks: true, tile: "stone-lump"),
         (name: "ore", weight: 2500, stacks: true, tile: "ore-lump", label: "gold ore"),
-        (name: "waterskin", weight: 200),
+        (name: "waterskin", weight: 200, soaks: (1200, 0, false)),
         (name: "steel-pick", hands: 2, weight: 2000, digs: 150, lasts: 2400, scrap: ("steel-scrap", 2), mend: [("steel-bar", 1)], sharpen: [("stone", 1)], label: "steel pick"),
-        (name: "backpack", weight: 800),
+        (name: "backpack", weight: 800, holds: (6, false), garb: ("back", 0)),
         (name: "steel-bar", weight: 1000, stacks: true, label: "steel bars"),
         (name: "stone-block", weight: 1800, stacks: true, label: "stone blocks"),
         (name: "stool", weight: 3000),
@@ -63,7 +63,7 @@
         (name: "stone-bed", hands: 2, weight: 3000, bed: true, offers: "beds", label: "stone bed"),
         // A belt worn to hang a hand tool from, so that the hand is free
         // without the tool put down (D-151).
-        (name: "leather-belt", weight: 300, worth: 2, look: ("belt", (150, 100, 60), (210, 180, 90))),
+        (name: "leather-belt", weight: 300, worth: 2, look: ("belt", (150, 100, 60), (210, 180, 90)), holds: (2, false), garb: ("belt", 0)),
 
         // ---- The rock of the three levels (D-137) ----
         // Stones a mined tile leaves, by the stratum it lies in: the upper
@@ -710,5 +710,18 @@
         (name: "bark-mat", weight: 1500, decor: 1, worth: 1, look: ("rug", (140, 100, 62), (196, 160, 104))),
         (name: "carved-plaque", weight: 1500, decor: 2, worth: 2, look: ("frame", (185, 135, 85), (120, 80, 48))),
         (name: "stone-urn", weight: 6000, decor: 1, worth: 2, look: ("urn", (150, 145, 140), (90, 90, 95))),
+        // What water is led through (D-508), bored of a block.
+        (name: "stone-pipe", weight: 700, stacks: true, look: ("pipe", (190, 194, 200), (138, 144, 160))),
+        // What is left of a meal, and of what rots (D-512): waste, kept on a
+        // heap of its own, where it turns to soil that crops grow in below
+        // the surface (D-511).
+        (name: "food-scraps", weight: 150, stacks: true, label: "scraps", look: ("tuft", (120, 130, 60), (150, 95, 50))),
+        (name: "fertile-soil", weight: 1200, stacks: true, look: ("powder", (90, 60, 40), (60, 40, 28))),
+        // What a dwarf that came with nothing fits itself out with (D-516),
+        // of a log's wood and bark: a pack for its back, a belt for its
+        // pick, and a flask to carry water in.
+        (name: "bark-pack", weight: 600, worth: 1, holds: (5, false), garb: ("back", 0), label: "bark pack", look: ("bag", (150, 108, 68), (196, 160, 104))),
+        (name: "bark-belt", weight: 250, worth: 1, holds: (2, false), garb: ("belt", 0), label: "bark belt", look: ("belt", (150, 108, 68), (196, 160, 104))),
+        (name: "wooden-flask", weight: 300, worth: 1, soaks: (1200, 0, false), label: "wooden flask", look: ("bottle", (185, 135, 85), (110, 80, 50))),
     ],
 )

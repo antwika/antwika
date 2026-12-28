@@ -1,8 +1,8 @@
 //! The `arrive` system.
 
 use colony_core::arrive::{
-    ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, What, body, drawn, fill,
-    group, heard, physique_of, piece, plan_of, role_for, stage, standing,
+    ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, body, drawn, fill, group,
+    heard, physique_of, piece, plan_of, role_for, stage, standing,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -151,10 +151,8 @@ impl CpuKernel for Arrive {
             }
             for (index, (on, what)) in layer {
                 let on = if on == 0 { Some(root) } else { of(on) };
-                let held = match what {
-                    What::Knows(what, by) => of(what).zip(of(by)),
-                    _ => Some((Entity::NONE, Entity::NONE)),
-                };
+                let none = Some((Entity::NONE, Entity::NONE));
+                let held = what.knows().map_or(none, |(what, by)| of(what).zip(of(by)));
                 let made = on.zip(held).map(|(on, held)| {
                     piece(
                         (&plan, &physique, strength(slot), fills),
@@ -578,14 +576,87 @@ mod tests {
                 .all(|(index, &(on, _))| on < index)
         );
         assert_eq!(stage(&plan, 1), 1, "its chest on its body");
-        assert_eq!(stage(&plan, 30), 5, "its pick in its hand");
-        assert_eq!(stage(&plan, 33), 6, "what it knows of its pick");
+        assert_eq!(stage(&plan, 29), 6, "its feet on its shins");
         let body = dwarf_physique();
         assert_eq!(fill(&plan, &body, 0), (2000, 1800), "its body fills most");
-        assert_eq!(fill(&plan, &body, 12), (0, 40), "its stomach, no energy");
-        assert_eq!(fill(&plan, &body, 10), (0, 1200), "its waterskin, full");
-        assert_eq!(fill(&plan, &body, 4), (0, 0), "its pack, nothing");
-        assert_eq!(fill(&plan, &body, 28), (300, 0), "its fat, energy only");
+        assert_eq!(fill(&plan, &body, 10), (0, 40), "its stomach, no energy");
+        assert_eq!(fill(&plan, &body, 2), (0, 0), "its face, nothing");
+        assert_eq!(fill(&plan, &body, 26), (300, 0), "its fat, energy only");
+    }
+
+    #[test]
+    fn a_creature_whose_plan_has_things_comes_with_them_and_knows_them() {
+        // The dwarves come with nothing (D-516); one with a skin, held, that
+        // is a container too, and knowing it.
+        let none = u32::MAX;
+        let bare = Anatomy {
+            limb: none,
+            ..Anatomy::default()
+        };
+        let skin = Anatomy {
+            index: 1,
+            what: 4,
+            kind: 8,
+            room: 2,
+            how: HELD,
+            water: 1200,
+            ..bare
+        };
+        let knows = Anatomy {
+            index: 2,
+            on: 1,
+            what: 5,
+            thing: 1,
+            by: 1,
+            ..bare
+        };
+        // And a pick, that holds neither.
+        let pick = Anatomy {
+            index: 3,
+            what: 4,
+            kind: 2,
+            how: HELD,
+            ..bare
+        };
+        let rows = [skin.to_words(), knows.to_words(), pick.to_words()];
+        let rows: Vec<(u32, &[u32])> = (1..).zip(rows.iter().map(Vec::as_slice)).collect();
+        let words = u32::try_from(Anatomy::WORDS).unwrap();
+        let plan = plan_of(antwika_test_kit::column(words, &rows).view());
+        let body = dwarf_physique();
+        assert_eq!(fill(&plan, &body, 1), (0, 1200));
+        assert_eq!((plan[1].1.knows(), plan[2].1.knows()), (None, Some((1, 1))));
+        let (root, thing) = (Entity::new(7, 0), Entity::new(8, 0));
+        let made = |index: usize, held| {
+            let to = (&plan[..], &body, 100, (5, 1));
+            piece(to, (index, plan[index].1), root, root, (3, 4, 1), held)
+        };
+        let has =
+            |parts: &[(u32, Vec<u32>)], words: Vec<u32>| parts.iter().any(|(_, had)| *had == words);
+        let skin = made(1, (Entity::NONE, Entity::NONE));
+        assert!(has(&skin, Stack { kind: 8, count: 1 }.to_words()));
+        assert!(has(&skin, Owner { by: root }.to_words()));
+        let (water, room) = (
+            Water {
+                amount: 0,
+                most: 1200,
+            },
+            Container {
+                capacity: 2,
+                items: false,
+            },
+        );
+        assert!(has(&skin, water.to_words()) && has(&skin, room.to_words()));
+        let pick = made(3, (Entity::NONE, Entity::NONE));
+        let holds = |parts: &[(u32, Vec<u32>)]| parts.len();
+        assert_eq!(holds(&skin) - holds(&pick), 4, "room, water and its flow");
+        let memory = made(2, (thing, root));
+        let its = memory
+            .iter()
+            .filter(|(_, words)| words.len() == Recall::WORDS)
+            .map(|(_, words)| Recall::read(words))
+            .find(|recall| recall.what == thing)
+            .unwrap();
+        assert!(its.mine && its.who == root && its.by == root);
     }
 
     #[test]

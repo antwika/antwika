@@ -23,10 +23,14 @@ use crate::flow::{Stores, flow as flow_into};
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::cores;
+use antwika_domain::rng::random_u32;
 use common_components::hold::{HELD, LOOSE, Links, Living, MEND, body_of, mends, works};
 use common_components::kinds::Kinds;
 use common_components::rules::entity;
-use common_components::{Energy, Exertion, Grow, Health, Rots, Stack, Upkeep, Water};
+use common_components::{
+    Attached, Energy, Exertion, Grow, Health, Leaves, Position, Rots, Stack, Tile, Upkeep, Walker,
+    Water,
+};
 use std::collections::BTreeMap;
 
 /// The energy kernel. Settings: `bite`, the most a mouth takes a tick,
@@ -56,6 +60,9 @@ antwika_abi::reads! {
         rots: crate::Rots,
         water: crate::Water,
         sown: crate::Sown,
+        leaves: crate::Leaves,
+        walker: crate::Walker,
+        tile: crate::Tile,
     }
 }
 
@@ -63,6 +70,12 @@ antwika_abi::writes! {
     /// The components `energy` writes.
     pub struct FlowWrites {
         energy: crate::Energy,
+    }
+    spawns {
+        stack: crate::Stack,
+        attached: crate::Attached,
+        tile: crate::Tile,
+        position: crate::Position,
     }
 }
 
@@ -101,7 +114,7 @@ impl CpuKernel for Flow {
             ..
         } = reading;
         let generations = kernel.generations();
-        let tick = kernel.tick();
+        let (tick, kernel_seed) = (kernel.tick(), kernel.seed());
         let links = Links::shared(kernel.frame(), attached, generations);
         // Whether each body lives, worked out once a frame (D-133).
         let living = Living::shared(kernel.frame(), &links, healths, vitals);
@@ -124,6 +137,26 @@ impl CpuKernel for Flow {
             .find(|&slot| things.get(slot).is_some())
             .unwrap_or(u32::MAX);
         let mut commands = Vec::new();
+        // What a thing leaves where it was eaten up or rotted away (D-512),
+        // as its kind says: one time in so many.
+        let left_kinds = Kinds::new(reading.kind);
+        let left_by = |slot: u32| -> Option<PluginCommand> {
+            let kind = Stack::read(reading.stack.get(slot)?).kind;
+            let (entity, _) = left_kinds.get(kind)?;
+            let leaves = Leaves::read(reading.leaves.get(entity)?);
+            let odd = random_u32(kernel_seed, tick, slot, 17).checked_rem(1000)?;
+            let (root, _) = links.root(slot);
+            let at = reading
+                .walker
+                .get(root)
+                .map(Walker::read)
+                .map(|walker| (walker.x, walker.y, walker.z))
+                .or_else(|| {
+                    let tile = Tile::read(reading.tile.get(root)?);
+                    Some((tile.x, tile.y, tile.z))
+                })?;
+            (odd < leaves.odds).then(|| lying_at(leaves.kind, at))
+        };
         // What each thing burns, worked out side by side, and poured in
         // order (D-135); whether its body lives asked only of what would
         // mend.
@@ -170,6 +203,7 @@ impl CpuKernel for Flow {
                 .is_none_or(|words| Water::read(words).amount == 0);
             if dry && things.get(food).is_some_and(|(amount, _)| amount == 0) {
                 commands.push(PluginCommand::Despawn(entity(generations, food)));
+                commands.extend(left_by(food));
             }
         }
         for &stomach in stomachs.slots.iter().filter(|&&stomach| working(stomach)) {
@@ -250,6 +284,7 @@ impl CpuKernel for Flow {
                 things.pour(slot, earth, 1, false);
                 if things.get(slot).is_some_and(|(amount, _)| amount == 0) {
                     commands.push(PluginCommand::Despawn(entity(generations, slot)));
+                    commands.extend(left_by(slot));
                 }
             }
         }
@@ -262,6 +297,20 @@ impl CpuKernel for Flow {
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// One of `kind` lying loose at `(x, y)` on level `z`.
+fn lying_at(kind: u32, (x, y, z): (i32, i32, i32)) -> PluginCommand {
+    let position = Position {
+        z,
+        ..Position::at(x, y)
+    };
+    PluginCommand::Spawn(vec![
+        (FlowWrites::stack, Stack { kind, count: 1 }.to_words()),
+        (FlowWrites::attached, Attached::default().to_words()),
+        (FlowWrites::tile, Tile { x, y, z }.to_words()),
+        (FlowWrites::position, position.to_words()),
+    ])
 }
 
 #[cfg(test)]
@@ -512,7 +561,15 @@ mod tests {
             .to_words()
         };
         let stack = |kind| Stack { kind, count: 1 }.to_words();
-        let mut reads: Vec<_> = (0..14).map(|_| column(0, &[])).collect();
+        let mut reads: Vec<_> = (0..19).map(|_| column(0, &[])).collect();
+        // What rots away leaves something of kind 4 where its holder is.
+        let leaves = Leaves {
+            kind: 4,
+            odds: 1000,
+        };
+        reads[16] = column(Leaves::WORDS as u32, &[(20, &leaves.to_words())]);
+        let there = Tile { x: 3, y: 4, z: 1 };
+        reads[18] = column(Tile::WORDS as u32, &[(6, &there.to_words())]);
         reads[3] = column(0, &[(9, &[])]);
         reads[4] = column(
             Attached::WORDS as u32,
@@ -557,5 +614,11 @@ mod tests {
         let amount = |slot| Energy::read(writes[0].get(slot).unwrap()).amount;
         assert_eq!([5, 7, 8, 9, 10].map(amount), [1, 2, 2, 1002, 0]);
         assert_eq!(antwika_test_kit::despawned(&commands), vec![10]);
+        let left = commands.iter().find_map(|command| match command {
+            antwika_domain::command::Command::Spawn(parts) => Some(parts),
+            _ => None,
+        });
+        let has = |words: Vec<u32>| left.unwrap().iter().any(|(_, had)| *had == words);
+        assert!(has(stack(4)) && has(there.to_words()), "{left:?}");
     }
 }

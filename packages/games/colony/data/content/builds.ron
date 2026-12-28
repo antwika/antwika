@@ -1,7 +1,9 @@
 // What the colony builds where its plan says besides workshops
 // (D-122, D-153, D-157, D-168): each the kind of mark it is built at, the stone
-// blocks it takes, and, holding water, what it holds and how fast the
-// earth seeps into it.
+// blocks it takes, the `parts` laid down beside it (D-508), and, holding
+// water, what it holds and how fast the earth seeps into it. Whatever is
+// built is built of something; only rock dressed where it stands takes
+// nothing but the work.
 (
     builds: [
         (name: "bed", mark: "bed", blocks: 2),
@@ -9,20 +11,20 @@
         // `seep` is what it raises a tick out of the shaft. No earth seeps
         // into it: what the pipes lead there is all it gives.
         (name: "well", mark: "well", blocks: 4, water: 2000, seep: 20),
-        // A pipe, a channel cut in the floor and covered with what was cut
-        // out of it, and no block (D-503).
-        (name: "water-pipe", mark: "pipe", blocks: 0),
+        // A length of pipe of stone (D-503, D-508).
+        (name: "water-pipe", mark: "pipe", blocks: 0, parts: [("stone-pipe", 1)]),
         // A valve beside a spring: it lets at most `seep` a tick into the
         // pipes, and its float shuts it with `water` left in the spring.
-        (name: "water-valve", mark: "valve", blocks: 1, water: 500, seep: 20),
+        (name: "water-valve", mark: "valve", blocks: 1, water: 500, seep: 20,
+            parts: [("stone-pipe", 1), ("timber-plank", 1)]),
         // A pump over a spring of the level below, worked by hand: its
         // barrel holds `water`, and gives `seep` a tick into the pipes. Of
         // planks alone: every tool's handle is somebody's own.
         (name: "water-pump", mark: "pump", blocks: 2, water: 600, seep: 20,
             parts: [("timber-plank", 3)]),
-        // A tile of a plot a dwarf lays out for itself (D-504): the floor
-        // broken up and sown with the crop it likes.
-        (name: "crop-plot", mark: "plot", blocks: 0),
+        // A tile of a plot a dwarf lays out for itself (D-504): or
+        // the architect for all (D-511): fertile soil, sown with a crop.
+        (name: "crop-plot", mark: "plot", blocks: 0, parts: [("fertile-soil", 1)]),
         // A door in a room's doorway, which makes it a room (D-168).
         (name: "door", mark: "door", blocks: 2),
         // A wall of a room built on open ground (D-172).
@@ -45,6 +47,6 @@
         // lined with a block, that the pool's water runs down into; and
         // the drain bored through the pool's bed to it.
         (name: "cistern", mark: "cistern", blocks: 1, water: 2000),
-        (name: "drain", mark: "drain", blocks: 0),
+        (name: "drain", mark: "drain", blocks: 1),
     ],
 )

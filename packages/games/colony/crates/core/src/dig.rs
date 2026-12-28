@@ -37,11 +37,17 @@ antwika_abi::reads! {
         pool: crate::Pool,
         basin: crate::Basin,
         pump: crate::Pump,
+        pipe: crate::Pipe,
+        valve: crate::Valve,
+        soil: crate::Soil,
         torch: crate::Torch,
         fitted: crate::Fitted,
         skill: crate::Skill,
         mark: crate::Mark,
         vein: crate::Vein,
+        strain: crate::Strain,
+        limb: crate::Limb,
+        walker: crate::Walker,
     }
 }
 

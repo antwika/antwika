@@ -683,6 +683,28 @@ impl Wiki {
         format!(r#"<table class="facts">{rows}</table>"#)
     }
 
+    /// What `build` is built of (D-508): its stone blocks and its parts,
+    /// each linked, or that it takes nothing but the work.
+    fn takes(&self, build: &Entry) -> String {
+        let blocks = build.fields.get("blocks").and_then(int).unwrap_or(0);
+        let mut takes: Vec<String> = (blocks > 0)
+            .then(|| format!("{blocks} × {}", self.link(BLOCKS)))
+            .into_iter()
+            .collect();
+        takes.extend(
+            build
+                .fields
+                .get("parts")
+                .map(|parts| self.fact("parts", parts)),
+        );
+        let takes = if takes.is_empty() {
+            "nothing but the work".to_string()
+        } else {
+            takes.join(", ")
+        };
+        format!(r#"<table class="facts"><tr><th>Built of</th><td>{takes}</td></tr></table>"#)
+    }
+
     /// A card for the index: a sprite, a name, a link.
     fn card(&self, href: &str, tile: &str, name: &str, search: &str) -> String {
         let sprite = self.atlas.sprite(tile, 2);
@@ -1390,9 +1412,10 @@ impl Wiki {
                 // build named as the kind it stands as once built that
                 // kind's, as a coffer (D-459).
                 let tile = name;
-                let facts = self.facts(&build.fields, &["name"]);
+                let facts = self.facts(&build.fields, &["name", "mark", "blocks", "parts"]);
+                let takes = self.takes(build);
                 format!(
-                    r#"<div class="card wide" data-search="{0}">{1}<span>{0}</span>{facts}</div>"#,
+                    r#"<div class="card wide" data-search="{0}">{1}<span>{0}</span>{takes}{facts}</div>"#,
                     esc(&human(name)),
                     self.atlas.sprite(tile, 2)
                 )
@@ -1881,7 +1904,7 @@ mod tests {
         let site = generate(&sources).expect("the wiki is made");
         assert_eq!(site.atlas, "colony.png");
         let wiki = Wiki::new(&sources).unwrap();
-        assert_eq!(wiki.kinds.len(), 512);
+        assert_eq!(wiki.kinds.len(), 518);
         // Every kind and creature has its tile, and every workshop but
         // felling, which is the trees themselves.
         assert_eq!(wiki.kind_tiles.len(), wiki.kinds.len());
@@ -1993,8 +2016,8 @@ mod tests {
         // What is built of stone blocks, and the recipes it goes into.
         let blocks = text("stone-block");
         assert!(blocks.contains("It builds the forge (4),"));
-        assert!(blocks.contains("It goes into 1 recipe at the mason bench"));
-        assert!(blocks.contains("it ends up in the stool."));
+        assert!(blocks.contains("It goes into 2 recipes at the mason bench"));
+        assert!(blocks.contains("it ends up in the stone pipe and the stool."));
         // What it ends up in, the dearest named, and what it comes from.
         assert!(text("sand").contains("the dearest are the illuminated codex,"));
         let spectacles = text("spectacles");
@@ -2031,7 +2054,22 @@ mod tests {
         assert!(belt.contains("A belt worn to hang a hand tool from"));
         assert!(!belt.contains("(D-151)"));
         // What carries it, and what names it.
+        // The dwarves come with nothing (D-516): one that wore a belt.
+        let mut worn = colony();
+        for (_, body) in worn
+            .creatures
+            .iter_mut()
+            .filter(|(name, _)| name == "dwarf")
+        {
+            let belt =
+                r#"(name: "belt", on: "body", is: "thing", kind: "leather-belt", how: "worn"),"#;
+            *body = body.replacen("pieces: [", &format!("pieces: [{belt}"), 1);
+        }
+        let worn = generate(&worn).unwrap();
+        let belt = file(&worn, "kind-leather-belt.html");
         assert!(belt.contains(r#"<a href="creature-dwarf.html">dwarf</a>: its belt, worn"#));
+        let dwarf = file(&worn, "creature-dwarf.html");
+        assert!(dwarf.contains(r#"href="kind-leather-belt.html""#));
         assert!(file(&site, "kind-iron-scrap.html").contains("(scrap)"));
         let log = file(&site, "kind-log.html");
         assert!(log.contains("<p class=\"kind\">Timber</p>"));
@@ -2069,7 +2107,6 @@ mod tests {
         let dwarf = file(&site, "creature-dwarf.html");
         assert!(dwarf.contains("<h2>Pieces</h2>"));
         assert!(dwarf.contains("<b>hand-1</b>"));
-        assert!(dwarf.contains(r#"href="kind-pick.html""#));
         assert!(dwarf.contains("<h2>Nature</h2>"));
         // What a role does, from the comment above it in the vocabulary;
         // a role with no workshop has its page too.

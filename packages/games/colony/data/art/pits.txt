@@ -68,3 +68,16 @@ water-valve 4 2
   tags: ground
 well-shaft 4 3
   tags: ground
+# Which way a pipe goes on through the rock (D-510): up, down or both.
+pipe-up 0 4
+  tags: ground
+pipe-down 1 4
+  tags: ground
+pipe-both 2 4
+  tags: ground
+# Fertile soil laid out for a crop (D-511), and the waste heap it is made on
+# (D-512).
+soil 3 4
+  tags: ground
+midden 4 4
+  tags: ground

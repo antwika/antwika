@@ -69,6 +69,9 @@ pub struct Fixtures<'a> {
     pub pool: ColumnRef<'a>,
     pub basin: ColumnRef<'a>,
     pub pump: ColumnRef<'a>,
+    pub pipe: ColumnRef<'a>,
+    pub valve: ColumnRef<'a>,
+    pub soil: ColumnRef<'a>,
     pub torch: ColumnRef<'a>,
     pub fitted: ColumnRef<'a>,
     pub mark: ColumnRef<'a>,
@@ -112,6 +115,9 @@ pub fn holds_space(kind: u32) -> bool {
         crate::FIT_MARK,
         crate::CISTERN_MARK,
         crate::PUMP_MARK,
+        crate::PIPE_MARK,
+        crate::VALVE_MARK,
+        crate::PLOT_MARK,
     ]
     .contains(&kind)
 }
@@ -138,6 +144,11 @@ impl Space {
             // A well's sump and a pump take theirs too (D-503).
             (fixtures.basin, Fixture::Pool),
             (fixtures.pump, Fixture::Pool),
+            // And pipes and valves, which stand in the way (D-510).
+            (fixtures.pipe, Fixture::Pool),
+            (fixtures.valve, Fixture::Pool),
+            // Soil laid out for a crop, and nothing else (D-511).
+            (fixtures.soil, Fixture::Pool),
             (fixtures.torch, Fixture::Torch),
         ] {
             for &slot in column.slots {

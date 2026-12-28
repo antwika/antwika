@@ -532,6 +532,9 @@ impl CpuKernel for Craft {
             pool: reading.pool,
             basin: reading.basin,
             pump: reading.pump,
+            pipe: reading.pipe,
+            valve: reading.valve,
+            soil: reading.soil,
             torch: reading.torch,
             fitted: reading.fitted,
             mark: reading.mark,
@@ -658,8 +661,16 @@ impl CpuKernel for Craft {
                 // four stood at walls smoothed to the last stroke, waiting
                 // for a fifth beside them to go. Nor does one asleep or dead
                 // step anywhere.
-                let shuts =
-                    [WALL_MARK, WELL_MARK, DOOR_MARK, CISTERN_MARK, PUMP_MARK].contains(&mark.kind);
+                let shuts = [
+                    WALL_MARK,
+                    WELL_MARK,
+                    DOOR_MARK,
+                    CISTERN_MARK,
+                    PUMP_MARK,
+                    PIPE_MARK,
+                    VALVE_MARK,
+                ]
+                .contains(&mark.kind);
                 let stays = |other: u32| {
                     busy(other)
                         || !living.lives(other)
@@ -685,6 +696,8 @@ impl CpuKernel for Craft {
                     COFFER_MARK,
                     CISTERN_MARK,
                     PUMP_MARK,
+                    PIPE_MARK,
+                    VALVE_MARK,
                 ]
                 .contains(&mark.kind)
                     || !stacks.slots.iter().any(|&thing| {
@@ -714,7 +727,7 @@ impl CpuKernel for Craft {
                     DRAIN_MARK => reading.drain.slots.iter().any(at_site),
                     PIPE_MARK => reading.pipe.slots.iter().any(at_site),
                     VALVE_MARK => reading.valve.slots.iter().any(at_site),
-                    PLOT_MARK => stacks.slots.iter().any(at_site),
+                    PLOT_MARK => reading.soil.slots.iter().any(at_site),
                     // Rock smoothed is smoothed no smoother (D-465).
                     SMOOTH_MARK => stacks.slots.iter().any(|thing| {
                         at_site(thing) && catalogue.is(*thing, content::kinds::SMOOTHED_WALL)
@@ -733,7 +746,9 @@ impl CpuKernel for Craft {
                     TORCH_MARK => Some(colony_core::space::Fixture::Torch),
                     HOSPITAL_MARK => Some(colony_core::space::Fixture::Bed),
                     COFFER_MARK => Some(colony_core::space::Fixture::Coffer),
-                    CISTERN_MARK | PUMP_MARK => Some(colony_core::space::Fixture::Pool),
+                    CISTERN_MARK | PUMP_MARK | PIPE_MARK | VALVE_MARK => {
+                        Some(colony_core::space::Fixture::Pool)
+                    }
                     FIT_MARK => fitting_of(mark.what)
                         .filter(|&fitting| !fittings::lies_flat(fitting))
                         .map(|_| colony_core::space::Fixture::Fitting),
@@ -917,33 +932,16 @@ impl CpuKernel for Craft {
                         .chain(holds.map(|room| (CraftWrites::container, room.to_words())))
                         .collect()
                     } else if mark.kind == PLOT_MARK {
-                        // Sown with the crop (D-504), which starts empty, as
-                        // one sprouted does, and grows of the earth.
-                        let crop = Stack {
-                            kind: mark.what,
-                            count: 1,
-                        };
-                        let food = catalogue.food(mark.what);
-                        let grows = food.map(|food| {
-                            let energy = Energy {
-                                amount: 0,
-                                most: food.energy,
-                            };
-                            [
-                                (CraftWrites::energy, energy.to_words()),
-                                (CraftWrites::grow, Grow { rate: food.grow }.to_words()),
-                            ]
-                        });
-                        [
-                            (CraftWrites::stack, crop.to_words()),
-                            (CraftWrites::attached, Attached::default().to_words()),
-                        ]
-                        .into_iter()
-                        .chain(grows.into_iter().flatten())
-                        .collect()
+                        // Fertile soil laid out and sown (D-504, D-511): the
+                        // crop comes up of itself, and again once picked.
+                        let soil = Soil { crop: mark.what };
+                        vec![(CraftWrites::soil, soil.to_words())]
                     } else if mark.kind == PIPE_MARK {
-                        // Laid in the floor, and walked over (D-503).
-                        vec![(CraftWrites::pipe, Pipe::default().to_words())]
+                        // Set on the floor, and in the way (D-503, D-510).
+                        vec![
+                            (CraftWrites::pipe, Pipe::default().to_words()),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
                     } else if mark.kind == VALVE_MARK {
                         let print = prints.get(&(mark.kind, 0));
                         let valve = Valve {
@@ -951,7 +949,10 @@ impl CpuKernel for Craft {
                             rate: print.map_or(0, |print| print.seep),
                             open: false,
                         };
-                        vec![(CraftWrites::valve, valve.to_words())]
+                        vec![
+                            (CraftWrites::valve, valve.to_words()),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
                     } else if mark.kind == PUMP_MARK {
                         // Its barrel empty, till somebody works it (D-503).
                         let print = prints.get(&(mark.kind, 0));
@@ -1261,7 +1262,7 @@ impl CpuKernel for Craft {
                 let pack = links
                     .worn(slot)
                     .into_iter()
-                    .find(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT));
+                    .find(|&pack| containers.get(pack).is_some() && !catalogue.is_belt(pack));
                 // Its pack with a place free for what it makes, or a stack
                 // of its kind there to join, of a kind that stacks
                 // (D-279).

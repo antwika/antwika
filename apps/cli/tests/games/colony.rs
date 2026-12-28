@@ -386,8 +386,8 @@ fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
         .filter(|(_, piece)| piece[1] == newcomer)
         .count();
     assert_eq!(
-        pieces, 34,
-        "its body and belongings, its belt too, no purse (D-151, D-174)"
+        pieces, 29,
+        "its body alone: what it carries it makes or is made (D-516)"
     );
     let energy = values(&world, "Energy")
         .into_iter()
@@ -395,17 +395,12 @@ fn a_migrant_comes_to_a_colony_that_does_well_whole_with_an_empty_purse() {
         .unwrap()
         .1;
     assert!(energy[0] > 0, "fed from the earth");
-    // An account with the treasury, and its things its own (D-164).
+    // An account with the treasury (D-164).
     assert!(
         values(&world, "Account")
             .iter()
             .any(|(slot, _)| *slot == newcomer)
     );
-    let owned = values(&world, "Owner")
-        .iter()
-        .filter(|(_, owner)| owner[0] == newcomer)
-        .count();
-    assert!(owned >= 4, "its pick, pack, waterskin and belt: {owned}");
     let dug = values(&world, "Colony")[0].1[1] as usize;
     assert_eq!(coins(&world), start + dug, "no coin made but what is dug");
 }

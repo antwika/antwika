@@ -42,6 +42,11 @@
             // A miner below `weak_below` hundredths of its energy digs
             // only every `weak_pace`th tick.
             "weak_below": 25, "weak_pace": 2,
+            // A roof past what it bears comes down (D-518): each time its
+            // chunk's turn comes, `cave_odds` in a million for each
+            // thousandth past; where something stands or somebody is, it
+            // leaves `cave_stones`, and strikes by `cave_harm`.
+            "cave_odds": 4, "cave_stones": 2, "cave_harm": 20,
         }),
         // How each dwarf's mood moves, by what it saw, heard, was given and
         // did, and what it comes to feel for the others; the miserable lash
@@ -119,6 +124,17 @@
         // dwarf's mood, a chunk of known ground a tick, by turns, a point of
         // it every `appeal_ticks` ticks counted as one.
         (name: "appeal", config: {"appeal_ticks": 20}),
+        // How each place smells (D-512), a chunk a tick by turns.
+        (name: "smell"),
+        // How hard the roof presses on each tile dug (D-518), a chunk a tick
+        // by turns, in thousandths of what it bears: `step` for each tile
+        // to the nearest rock, wall or pillar; `thin`, where the roof is
+        // another level's floor; `works`, a workshop on it; `ton`, each ton
+        // lying on it; and `deep`, each level farther down.
+        (name: "strain", config: {"step": 300, "thin": 60, "works": 100, "ton": 200, "deep": 10}),
+        // The waste on its heap rots to soil: every `compost_every` ticks
+        // `compost_of` of it, or a `compost_share`th of it if that is more.
+        (name: "compost", config: {"compost_every": 600, "compost_of": 2, "compost_share": 4}),
         // How vividly each dwarf holds each memory: food the more the hungrier
         // it is, and what it saw by what it felt seeing it. Its own tool it
         // never loses track of.
@@ -151,7 +167,7 @@
         // feet, and the thousandths more a kilogram carried; boots grip as
         // their kind says. A fall hurts the hips, a hand or the head by
         // `harm`, and `harm_load` thousandths of a point more a kilogram.
-        (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "harm": 3, "harm_load": 200}),
+        (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "pile_odds": 1500, "harm": 3, "harm_load": 200}),
         // Work wears dwarves down, and they unwind (D-143).
         // The pastime a dwarf loves best gives it twice the joy (D-162).
         (name: "unwind", config: {"toil": 1, "toil_every": 3, "talk_joy": 2, "beauty_joy": 2, "favourite": 200}),
@@ -283,6 +299,18 @@
             // A well for every `well_each` dwarves (D-503), and at most
             // `pipe_most` pipes laid to one.
             "well_each": 25, "pipe_most": 24,
+            // At most a hospital bed for every `ward_each` dwarves, and one
+            // (D-506).
+            "ward_each": 20,
+            // A plot of fertile soil below for every `farm_each` dwarves
+            // (D-511), worth `farm_worth` ticks of work each; and the waste
+            // heap `waste_apart` tiles from the drafting table or more
+            // (D-512).
+            "farm_each": 2, "farm_worth": 1500, "waste_apart": 12,
+            // A wall stood where a roof presses by more than `prop_from`
+            // thousandths of what it bears (D-518), worth `prop_worth`
+            // ticks of work for each such tile near it.
+            "prop_from": 850, "prop_worth": 600,
             // And a bed set down loose two tiles or more from every other
             // bed (D-467): none beside another, floor round each.
             "bed_apart": 2,
@@ -383,7 +411,7 @@
         // of company, three times what it gave when friends talked every
         // turn, as they talk a third as often.
         (name: "talk", config: {
-            "remind_every": 600, "lonely_every": 12, "cheer": 240,
+            "remind_every": 600, "lonely_every": 12, "cheer": 500,
             "urge_help": 5000, "urge_bargain": 500, "urge_tell": 300, "urge_chat": 500,
             "urge_silence": 1, "hush_at_work": 300, "speak_at": 600,
         }),

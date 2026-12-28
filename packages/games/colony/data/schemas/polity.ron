@@ -17,11 +17,17 @@
 // door of the room an inmate is chained in (D-331). `build`, in
 // thousandths, the share of its free gold the work its plan marks may
 // come to (D-334).
-(name: "Polity", version: 5, fields: [
+//
+// How fast its economy runs (D-509): the coins `moved` since the last
+// payday, from purse to purse, into and out of the coffer and on the books,
+// for wages, dues, rent, meals and wares; and its `turnover`, those of the
+// whole payday before.
+(name: "Polity", version: 6, fields: [
     (name: "tax", kind: U32), (name: "reserve", kind: U32), (name: "rent", kind: U32),
     (name: "fine", kind: U32), (name: "treasurer", kind: Entity), (name: "judge", kind: Entity),
     (name: "thefts", kind: U32), (name: "convictions", kind: U32),
     (name: "wages", kind: U32), (name: "traded", kind: U32),
     (name: "limit", kind: U32), (name: "interest", kind: U32), (name: "cell", kind: Entity),
     (name: "build", kind: U32),
+    (name: "moved", kind: U32), (name: "turnover", kind: U32),
 ])

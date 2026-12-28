@@ -129,6 +129,18 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **Own ideas** (D-504, `plan/src/plan/architect/whim.rs`): each dwarf now
   and then draws a nook, a thing for its room, a workshop, a plot or a way to
   ore, its own to build (`Owner` on the marks, `Venture` on the dwarf).
+- **Dwarves come with nothing** (D-516): the first pick, pack, belt and flask
+  come off the carpenter's bench, wanted before all else, and a dwarf fits
+  itself out (`outfit`). The first quarter of an hour is glum for it; judge
+  a colony from tick 27,000 on.
+- **Waste, soil, smells** (D-511, D-512): scraps go to a heap of their own,
+  rot to soil, and crops below grow only on plots of it. Key x shows how it
+  smells (`data/content/smells.ron`).
+- **What a dwarf knows** (D-515): loads, puddles, blood and sights only as its
+  memory or its eyes tell it. **Talk takes two** (D-513), called for first.
+- **Roofs** (D-518, `core/src/strain.rs`, key l): past what it bears a roof
+  comes down; the frame's squares never strain, halls four tiles from any
+  support do, and the architect stands a wall there (`architect/props.rs`).
 - Dwarves stood, hopped or built at 100% without end for many small causes, all
   found by watching a snapshot for 300 ticks and listing who neither moves
   nor works, whose pauses are many, and whose job is past its needs (D-496).

@@ -522,6 +522,12 @@
         (at: "carpenters-bench", takes: [("timber-plank", 1)], makes: "wooden-haft", yields: 2, work: 50, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("wooden-haft", 1), ("stone", 1)], makes: "stone-axe", work: 80, keeps: true, role: "woodcutter"),
         (at: "carpenters-bench", takes: [("wooden-haft", 1), ("stone", 2)], makes: "stone-pick", work: 90, keeps: true, role: "miner"),
+        // What a dwarf that came with nothing fits itself out with, kept
+        // ready at the bench for whoever lacks it (D-516).
+        (at: "carpenters-bench", takes: [("log", 1), ("stone", 2)], makes: "stone-pick", work: 100, most: 1, role: "miner"),
+        (at: "carpenters-bench", takes: [("log", 1)], makes: "bark-pack", work: 80, most: 1, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("log", 1)], makes: "bark-belt", work: 40, most: 1, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("log", 1)], makes: "wooden-flask", work: 60, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("wooden-haft", 1), ("timber-plank", 1)], makes: "joiners-mallet", work: 70, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 2), ("wooden-peg", 6)], makes: "timber-chair", work: 110, most: 3, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 4), ("wooden-peg", 10)], makes: "timber-table", work: 170, most: 2, role: "carpenter"),
@@ -567,6 +573,7 @@
         (at: "carpenters-bench", takes: [("log", 1)], makes: "bark-mat", work: 90, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 2)], makes: "carved-plaque", work: 140, keeps: true, role: "carpenter"),
         (at: "mason-bench", takes: [("stone", 2)], makes: "stone-urn", work: 150, keeps: true, role: "mason"),
+        (at: "mason-bench", takes: [("stone-block", 1)], makes: "stone-pipe", yields: 6, work: 90, keeps: true, role: "mason"),
 
         // Coins minted (D-172), straight into the colony's coffer, while it
         // holds fewer than its most: the more of them of a bar the dearer

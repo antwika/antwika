@@ -12,7 +12,7 @@ use crate::tileset::Tileset;
 use crate::{Key, key};
 use antwika_domain::entity::Entity;
 use antwika_domain::world::World;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The tiles a scene covers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,6 +120,21 @@ struct Rule {
     /// The word of its component's entity field, and the tile drawn once
     /// that entity is gone (D-491).
     gone: Option<(usize, u16)>,
+    /// The bits whose set tiles count as its neighbours (D-505).
+    ground: Option<Bits>,
+    /// What it turns towards (D-505): the component, the field and what it
+    /// is one of; and its tiles turned north, east, south and west, by the
+    /// tile.
+    toward: Option<Toward>,
+}
+
+/// What a rule's entities turn towards, resolved (D-505).
+#[derive(Clone, Debug)]
+struct Toward {
+    component: u32,
+    field: usize,
+    values: Vec<u32>,
+    tiles: BTreeMap<u16, [u16; 4]>,
 }
 
 /// Where a component's bits are: the component and the offsets of its
@@ -665,7 +680,36 @@ impl Scene {
                         fit.y as f32 / size,
                     )
                 });
+                let ground = (!rule.ground.is_empty())
+                    .then(|| bits(world, &rule.ground))
+                    .transpose()?;
+                let toward = rule
+                    .toward
+                    .as_ref()
+                    .filter(|_| appearance.dynamic)
+                    .map(|toward| {
+                        let (component, field) =
+                            field_index(world, &toward.component, &toward.field)?;
+                        let names = rule.values.iter().chain([&rule.on]);
+                        let mut tiles = BTreeMap::new();
+                        for name in names.filter(|name| !name.is_empty()) {
+                            let own = tile(tileset, name)?;
+                            let turned = ["n", "e", "s", "w"].map(|side| {
+                                tileset.index(&format!("{name}-{side}")).unwrap_or(own)
+                            });
+                            tiles.insert(own, turned);
+                        }
+                        Ok::<_, SceneError>(Toward {
+                            component,
+                            field,
+                            values: toward.values.clone(),
+                            tiles,
+                        })
+                    })
+                    .transpose()?;
                 Ok(Rule {
+                    ground,
+                    toward,
                     fit,
                     follow,
                     newest,
@@ -718,6 +762,8 @@ impl Scene {
                     variety: None,
                     while_set: None,
                     gone: None,
+                    ground: None,
+                    toward: None,
                     ..own.clone()
                 })
             })
@@ -1450,10 +1496,14 @@ impl Scene {
         let joined: Vec<Option<Vec<bool>>> = (0..self.rules.len())
             .map(|index| {
                 let own = covered[index].clone()?;
+                let ground = self.rules[index]
+                    .ground
+                    .map(|bits| self.set_bits(world, bits));
                 let theirs = self.rules[index]
                     .joins
                     .iter()
-                    .filter_map(|&other| covered[other].as_ref());
+                    .filter_map(|&other| covered[other].as_ref())
+                    .chain(ground.as_ref());
                 Some(theirs.fold(own, |set, theirs| {
                     set.iter()
                         .zip(theirs)
@@ -1462,8 +1512,25 @@ impl Scene {
                 }))
             })
             .collect();
+        // What each rule that turns turns towards, by tile (D-505).
+        let beside: Vec<Option<BTreeSet<(i32, i32)>>> = self
+            .rules
+            .iter()
+            .map(|rule| {
+                let toward = rule.toward.as_ref()?;
+                let set = world.set(toward.component)?;
+                let there = set.slots().iter().filter_map(|&slot| {
+                    let value = word(toward.component, slot, toward.field)?;
+                    let at = positions.get(slot).filter(|at| on_level(at))?;
+                    let place = (at[x_offset].cast_signed(), at[y_offset].cast_signed());
+                    toward.values.contains(&value).then_some(place)
+                });
+                Some(there.collect())
+            })
+            .collect();
         for (rule, slot, at, up) in drawn {
             let tile = self.tile_of(world, slot, rule);
+            let tile = self.turned(rule, tile, at, beside[rule].as_ref());
             let layer = (self.layers.len().saturating_sub(1))
                 .saturating_sub(usize::from(self.fog.is_some()))
                 .saturating_sub(rule);
@@ -1651,6 +1718,33 @@ impl Scene {
             }
         }
         set
+    }
+
+    /// The tile `tile` of the rule `rule` at `at`, turned towards the first
+    /// side of it, north, east, south or west, that is of `beside` (D-505).
+    fn turned(
+        &self,
+        rule: usize,
+        tile: u16,
+        at: &[u32],
+        beside: Option<&BTreeSet<(i32, i32)>>,
+    ) -> u16 {
+        let (_, x, y) = self.position;
+        let (x, y) = (at[x].cast_signed(), at[y].cast_signed());
+        let sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
+        let turned = self.rules[rule]
+            .toward
+            .as_ref()
+            .and_then(|toward| toward.tiles.get(&tile));
+        turned
+            .zip(beside)
+            .and_then(|(turned, beside)| {
+                let side = sides.iter().position(|(dx, dy)| {
+                    beside.contains(&(x.saturating_add(*dx), y.saturating_add(*dy)))
+                })?;
+                Some(turned[side])
+            })
+            .unwrap_or(tile)
     }
 
     /// The tile of `tiles` for the tile at `(x, y)` within the bounds, by
@@ -2085,6 +2179,8 @@ mod tests {
             facing: None,
             while_set: None,
             gone: None,
+            ground: String::new(),
+            toward: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2206,6 +2302,8 @@ mod tests {
             facing: None,
             while_set: None,
             gone: None,
+            ground: String::new(),
+            toward: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2310,6 +2408,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2440,6 +2540,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2583,6 +2685,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2675,6 +2779,8 @@ mod tests {
             facing: None,
             while_set: None,
             gone: None,
+            ground: String::new(),
+            toward: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -2790,6 +2896,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -2865,6 +2973,23 @@ mod tests {
         assert_eq!(
             Scene::new(&world, &bad, &tileset()).err(),
             Some(SceneError::UnknownTile("nope".into()))
+        );
+        let mut bad = appearance();
+        bad.tiles[0].ground = "Nope".into();
+        assert_eq!(
+            Scene::new(&world, &bad, &tileset()).err(),
+            Some(SceneError::UnknownComponent("Nope".into()))
+        );
+        let mut bad = appearance();
+        bad.dynamic = true;
+        bad.tiles[0].toward = Some(crate::appearance::Toward {
+            component: "Nope".into(),
+            field: "x".into(),
+            values: Vec::new(),
+        });
+        assert_eq!(
+            Scene::new(&world, &bad, &tileset()).err(),
+            Some(SceneError::UnknownComponent("Nope".into()))
         );
         let mut no_wires = appearance();
         no_wires.wires = None;
@@ -3003,6 +3128,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3119,6 +3246,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3234,6 +3363,8 @@ mod tests {
             facing: None,
             while_set: None,
             gone: None,
+            ground: String::new(),
+            toward: None,
         };
         let appearance = Appearance {
             position: "Position".into(),
@@ -3410,6 +3541,8 @@ mod tests {
             .spawn(vec![(pos, vec![1, 0]), (mind, vec![0, 0])])
             .unwrap();
         let rule = TileRule {
+            ground: String::new(),
+            toward: None,
             while_set: None,
             gone: None,
             component: "Mind".into(),
@@ -3553,6 +3686,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3645,6 +3780,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: Vec::new(),
             floor: None,
@@ -3696,6 +3833,8 @@ mod tests {
             position: "Position".into(),
             tileset: String::new(),
             tiles: vec![TileRule {
+                ground: String::new(),
+                toward: None,
                 while_set: None,
                 gone: None,
                 component: "Name".into(),
@@ -3810,6 +3949,8 @@ mod tests {
             position: "Position".into(),
             tileset: String::new(),
             tiles: vec![TileRule {
+                ground: String::new(),
+                toward: None,
                 while_set: None,
                 gone: None,
                 component: "Stair".into(),
@@ -3939,6 +4080,8 @@ mod tests {
                 facing: None,
                 while_set: None,
                 gone: None,
+                ground: String::new(),
+                toward: None,
             }],
             terrain: vec![ground("Lode", "nand-off"), ground("Chunk", "wire-off")],
             floor: None,
@@ -4066,5 +4209,124 @@ mod tests {
             ..joined
         };
         assert!(Scene::new(&world, &floorless, &short).is_err());
+    }
+
+    #[test]
+    fn a_seat_is_turned_to_the_table_beside_it() {
+        // D-505: a rule's tile with `-n`, `-e`, `-s` or `-w` after it, by the
+        // side the table is on, where the tileset has it.
+        let mut world = World::new(
+            vec![
+                schema("Position", &[("x", FieldKind::I32), ("y", FieldKind::I32)]),
+                schema("Fitted", &[("fitting", FieldKind::U32)]),
+            ],
+            0,
+        )
+        .unwrap();
+        let (pos, fitted) = (
+            world.component_id("Position").unwrap(),
+            world.component_id("Fitted").unwrap(),
+        );
+        // A table at (1, 1), a seat on each side of it and one off alone.
+        for (x, y, fitting) in [
+            (1, 1, 0),
+            (1, 0, 1),
+            (0, 1, 1),
+            (2, 1, 1),
+            (1, 2, 1),
+            (3, 3, 1),
+        ] {
+            world
+                .spawn(vec![(pos, vec![x, y]), (fitted, vec![fitting])])
+                .unwrap();
+        }
+        let info = |name: &str| crate::tileset::TileInfo {
+            cell: None,
+            name: name.to_string(),
+            color: (0, 0, 0, 0),
+            bounds: None,
+        };
+        let names = ["empty", "table", "seat", "seat-n", "seat-e", "seat-w"];
+        let tiles = Tileset {
+            tiles: names.map(info).to_vec(),
+            ..tileset()
+        };
+        let appearance: Appearance = crate::appearance::parse_appearance(
+            r#"(position: "Position", tileset: "", tiles: [
+                (component: "Fitted", field: "fitting", values: ["table", "seat"],
+                 toward: Some((component: "Fitted", field: "fitting", values: [0]))),
+            ], background: (0, 0, 0), dynamic: true, bounds: Some((0, 0, 4, 4)))"#,
+        )
+        .unwrap();
+        let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+        scene.update(&world);
+        let at = |x: usize, y: usize| scene.top[y * 4 + x];
+        let named = |name: &str| key(tiles.index(name).unwrap());
+        assert_eq!(at(1, 1), named("table"));
+        assert_eq!(at(0, 1), named("seat-e"));
+        assert_eq!(at(1, 2), named("seat-n"));
+        assert_eq!(at(2, 1), named("seat-w"));
+        assert_eq!(at(1, 0), named("seat"), "as it is, to the south");
+        assert_eq!(at(3, 3), named("seat"), "by no table");
+    }
+
+    #[test]
+    fn a_door_in_rock_is_drawn_by_the_rock_beside_it() {
+        // D-505: the bits of a chunk count as its neighbours.
+        let names = ["Position", "Chunk", "Door"];
+        let i32s = |names: &[&'static str]| -> Vec<(&'static str, FieldKind)> {
+            names.iter().map(|&name| (name, FieldKind::I32)).collect()
+        };
+        let mut rows = i32s(&["cx", "cy", "z"]);
+        let named = [
+            "row0", "row1", "row2", "row3", "row4", "row5", "row6", "row7", "row8", "row9",
+            "row10", "row11", "row12", "row13", "row14", "row15",
+        ];
+        rows.extend(named.map(|name| (name, FieldKind::U32)));
+        let mut world = World::new(
+            vec![
+                schema(names[0], &i32s(&["x", "y"])),
+                schema(names[1], &rows),
+                schema(names[2], &[]),
+            ],
+            0,
+        )
+        .unwrap();
+        let [pos, chunk, door] = names.map(|name| world.component_id(name).unwrap());
+        // Rock at (1, 0) and (1, 2), north and south of the door at (1, 1).
+        let mut words = vec![0; 19];
+        (words[3], words[5]) = (0b10, 0b10);
+        world.spawn(vec![(chunk, words)]).unwrap();
+        world
+            .spawn(vec![(pos, vec![1, 1]), (door, vec![])])
+            .unwrap();
+        let info = |name: String| crate::tileset::TileInfo {
+            cell: None,
+            name,
+            color: (0, 0, 0, 0),
+            bounds: None,
+        };
+        let doors = (0..16).map(|mask| format!("door-{mask}-0"));
+        let tiles = Tileset {
+            tiles: std::iter::once("empty".to_string())
+                .chain(["door".to_string()])
+                .chain(doors)
+                .map(info)
+                .collect(),
+            ..tileset()
+        };
+        let drawn = |ground: &str| {
+            let text = format!(
+                r#"(position: "Position", tileset: "", tiles: [
+                    (component: "Door", field: "", on: "door", autotile: true, ground: "{ground}"),
+                ], background: (0, 0, 0), dynamic: true, bounds: Some((0, 0, 3, 3)))"#
+            );
+            let appearance = crate::appearance::parse_appearance(&text).unwrap();
+            let mut scene = Scene::new(&world, &appearance, &tiles).unwrap();
+            scene.update(&world);
+            scene.top[4]
+        };
+        assert_eq!(drawn("Chunk"), key(tiles.index("door-5-0").unwrap()));
+        assert_eq!(drawn(""), key(tiles.index("door-0-0").unwrap()));
     }
 }

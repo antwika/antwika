@@ -222,6 +222,7 @@ antwika_abi::reads! {
         natures: crate::Natures,
         wound: crate::Wound,
         torch: crate::Torch,
+        smell: crate::Smell,
         light: crate::Light,
         crafting: crate::Crafting,
         blood: crate::Blood,

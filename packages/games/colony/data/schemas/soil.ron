@@ -1,0 +1,4 @@
+// Fertile soil laid out on its Tile (D-511), below the surface the only
+// ground anything grows in: sown with the kind `crop`, which comes up again
+// once it is picked.
+(name: "Soil", version: 1, fields: [(name: "crop", kind: U32)])

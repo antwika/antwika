@@ -199,3 +199,24 @@ fn a_dwarf_works_with_a_pick_that_lasts_before_one_worn_out() {
     // a pick.
     assert_eq!(want(&spare), kind_number("pick"));
 }
+
+#[test]
+fn what_hangs_on_a_wall_is_looked_at_from_the_south_of_it() {
+    // D-507: a plaque on the hall's north wall. Whoever unwinds at it stands
+    // before its face.
+    let plaque = format!(
+        r#"(id: "plaque", at: (18, 10), components: {{"Stack": {{"kind": Int({kind}), "count": Int(1)}}, "Fitted": {{"fitting": Int(3), "kind": Int({kind}), "x": Int(18), "y": Int(10), "z": Int(0)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind = kind_number("carved-plaque")
+    );
+    let scene = Scene::new("decor")
+        .work_add(&plaque)
+        .with("dwarf-0", "Leisure", "amount", "Int(10)");
+    let slot = scene.slot("dwarf-0");
+    let unwinds = |world: &World| {
+        let mind = value(world, "Mind", slot).unwrap();
+        mind[0] == word("tasks", "unwind") && mind[1] == 1
+    };
+    let (world, done) = scene.play_until(900, unwinds);
+    assert!(done, "it unwinds");
+    assert_eq!(value(&world, "Walker", slot).unwrap()[..2], [18, 11]);
+}

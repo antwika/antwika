@@ -109,6 +109,28 @@ pub struct TileRule {
     /// is one of talk, not an empty frame.
     #[serde(default)]
     pub gone: Option<Gone>,
+    /// With `autotile`, a component with a chunk's bits whose set tiles
+    /// count as its neighbours too (D-505): a door in a wall of rock turns
+    /// by the rock as by a wall built.
+    #[serde(default)]
+    pub ground: String,
+    /// Turned towards what stands beside it (D-505): drawn with its tile's
+    /// name and `-n`, `-e`, `-s` or `-w`, where the tileset has it, by the
+    /// side the first of these is on. Only in a dynamic appearance.
+    #[serde(default)]
+    pub toward: Option<Toward>,
+}
+
+/// What a rule's entities turn towards (D-505): those with one of `values`
+/// in `field` of `component`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Toward {
+    /// The component of what they turn towards.
+    pub component: String,
+    /// Its field.
+    pub field: String,
+    /// What the field is, one of these.
+    pub values: Vec<u32>,
 }
 
 /// What a rule draws while a field of its entity is set (D-491).

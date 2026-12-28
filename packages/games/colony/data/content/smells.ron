@@ -1,0 +1,33 @@
+// How things smell (D-512): good above nothing, bad below, as strong as the
+// number at the thing itself, less by its share for each tile the air has to
+// go to a nose, and nothing `reach` tiles off, or through rock, walls and
+// doors. The `smell` system tells each tile its smell, all that reaches it
+// together; a dwarf's mood follows what it smells.
+(
+    reach: 6,
+    // Kinds of things lying about or on a stockpile, one of a stack or many.
+    kinds: [
+        (name: "food-scraps", smells: -14),
+        (name: "fertile-soil", smells: -2),
+        (name: "hide-fungus", smells: -4),
+        (name: "brimstone", smells: -8),
+        (name: "soap", smells: 8),
+        (name: "bluecap", smells: 4),
+        (name: "lampnut", smells: 3),
+        (name: "log", smells: 3),
+    ],
+    // Workshops, while somebody works there.
+    workshops: [
+        (name: "kitchen", smells: 24),
+        (name: "hearth", smells: 18),
+        (name: "brewery", smells: 10),
+        (name: "carpenters-bench", smells: 8),
+        (name: "apothecary", smells: 8),
+        (name: "tannery", smells: -30),
+        (name: "dye-vat", smells: -10),
+        (name: "smelter", smells: -10),
+    ],
+    // Blood lying on the floor, and a body dead and not taken away.
+    blood: -8,
+    corpse: -50,
+)

@@ -117,10 +117,13 @@ pub mod prices;
 /// What dwarves own, the treasury, and how the colony governs itself
 /// (D-164 to D-171).
 pub mod slip;
+pub mod smell;
 pub mod society;
 pub mod space;
 pub mod sprout;
 pub mod stock;
+/// What the dug tiles bear (D-518).
+pub mod strain;
 pub mod talk;
 pub mod tasks;
 /// The roles dwarves take up and drop as the colony needs (D-124, D-152).
@@ -212,9 +215,9 @@ pub use common_components::terrain::{SIDE, Spot, Terrain, chunk_of, set_rock};
 pub use common_components::{
     Air, Attached, Basin, Brawn, Chunk, Container, Deed, Destination, Drain, Drink, Ear, Earth,
     Energy, Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart,
-    Hide, Kind, Lame, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe, Position, Pour, Puddle,
-    Pump, Recall, Rest, Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stomach, Sweat,
-    Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
+    Hide, Kind, Lame, Leaves, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe, Position, Pour,
+    Puddle, Pump, Recall, Rest, Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stomach,
+    Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
 };
 pub use components::{
     Account, Anatomy, Appeal, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling,
@@ -222,9 +225,9 @@ pub use components::{
     Draught, Edible, Errand, Face, Fits, Fitted, Fond, Footfall, Garb, Habit, Holds, Hollow,
     Hospital, Intent, Kept, Kin, Known, Lease, Leisure, Light, Load, Lode, Mark, Market, Mind,
     Mood, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece,
-    Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Soaks,
-    Sort, Species, Sprouts, Stored, Stows, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
-    Trader, Tree, Vein, Venture, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell,
+    Soaks, Soil, Sort, Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber,
+    Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -270,6 +273,8 @@ pub const DIAGNOSE: u32 = words::tasks::DIAGNOSE;
 pub const REFILL: u32 = words::tasks::REFILL;
 pub const STORE: u32 = words::tasks::STORE;
 pub const STEAL: u32 = words::tasks::STEAL;
+/// Fitting itself out with what it lacks (D-516).
+pub const OUTFIT: u32 = words::tasks::OUTFIT;
 pub const TRY: u32 = words::tasks::TRY;
 /// What an axe is the tool for: felling, as if a workshop (D-153).
 pub const FELLING: u32 = content::workshops::FELLING;
@@ -321,17 +326,16 @@ pub fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
 
 /// The parts building what `mark` marks takes, each its kind and how
 /// many, as its blueprint says (D-414): a workshop's, laid beside its site
-/// by haulers; a place to furnish, the thing itself (D-498); none for
-/// anything else.
+/// by haulers; a place to furnish, the thing itself (D-498); any other
+/// thing built, what its blueprint names, if anything (D-508).
 pub fn parts_for(mark: &Mark, prints: &Prints) -> Vec<(u32, u32)> {
     if mark.kind == FIT_MARK {
         return vec![(mark.what, 1)];
     }
-    if mark.kind != SITE_MARK && !PARTS_ON.contains(&mark.kind) {
-        return Vec::new();
-    }
+    // Only a workshop's `what` tells its blueprint; a plot's is its crop.
+    let number = if mark.kind == SITE_MARK { mark.what } else { 0 };
     prints
-        .get(&(mark.kind, mark.what))
+        .get(&(mark.kind, number))
         .map(|print| {
             [
                 (print.part, print.part_count),
@@ -524,9 +528,13 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 106] = [
+pub static SCHEMAS: [SchemaEntry; 110] = [
     District::SCHEMA,
     Venture::SCHEMA,
+    Smell::SCHEMA,
+    Strain::SCHEMA,
+    Soil::SCHEMA,
+    Leaves::SCHEMA,
     Appeal::SCHEMA,
     Fits::SCHEMA,
     Fitted::SCHEMA,

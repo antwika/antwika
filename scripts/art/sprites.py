@@ -468,6 +468,12 @@ def load(art=ART):
             large = Sprite("fitted-" + sprite.name, sprite.path, sprite.line)
             large.layers, large.swaps, large.tags = [placed], sprite.swaps, {"look"}
             sprites.setdefault(large.name, large)
+            # And turned each way its shape is drawn turned (D-505).
+            for side in "nesw":
+                if f"{placed}-{side}" in sprites:
+                    turned = Sprite(f"{large.name}-{side}", sprite.path, sprite.line)
+                    turned.layers, turned.swaps, turned.tags = [f"{placed}-{side}"], sprite.swaps, {"look"}
+                    sprites.setdefault(turned.name, turned)
     return palette, sprites
 
 

@@ -43,8 +43,8 @@ use common_components::hold::{Links, WORN, alive, near, works};
 use common_components::rules::entity;
 use common_components::terrain::Terrain;
 use common_components::{
-    Air, Drink, Fill, Film, Lift, Position, Pour, Puddle, Pump, Seep, Sweat, Tile, Valve, Walker,
-    Water,
+    Air, Drink, Fill, Film, Lift, Pipe, Position, Pour, Puddle, Pump, Seep, Sweat, Tile, Valve,
+    Walker, Water,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -129,6 +129,7 @@ antwika_abi::writes! {
         fill: crate::Fill,
         puddle: crate::Puddle,
         valve: crate::Valve,
+        pipe: crate::Pipe,
     }
     spawns {
         film_of: crate::Film,
@@ -426,6 +427,14 @@ impl CpuKernel for Waters {
             .filter(|&slot| things.get(slot).is_some_and(|(amount, _)| amount == 0))
             .map(|slot| PluginCommand::Despawn(entity(generations, slot)))
             .collect();
+        // Which way each pipe goes on, up or down.
+        for (slot, pipe) in risen(&reading) {
+            commands.push(PluginCommand::Insert {
+                entity: entity(generations, slot),
+                write: WatersWrites::pipe,
+                value: pipe.to_words(),
+            });
+        }
         // Which valves water ran through.
         for (slot, valve) in valves {
             commands.push(PluginCommand::Insert {
@@ -491,6 +500,31 @@ impl CpuKernel for Waters {
     }
 }
 
+/// The tiles straight above and below `at`.
+fn over_and_under((x, y, z): Spot) -> [Spot; 2] {
+    [(x, y, z.saturating_sub(1)), (x, y, z.saturating_add(1))]
+}
+
+/// The pipes whose way up or down is not as `rises` says (D-510), each as it
+/// now is: another pipe or a valve straight above it, or below.
+fn risen(reading: &WatersReads<'_>) -> Vec<(u32, Pipe)> {
+    let place = |slot: u32| {
+        let tile = Tile::read(reading.tile.get(slot)?);
+        Some((tile.x, tile.y, tile.z))
+    };
+    let slots = reading.pipe.slots.iter().chain(reading.valve.slots);
+    let stand: BTreeSet<Spot> = slots.filter_map(|&slot| place(slot)).collect();
+    let pipes = reading.pipe.slots.iter();
+    pipes
+        .filter_map(|&slot| {
+            let [above, below] = over_and_under(place(slot)?).map(|at| stand.contains(&at));
+            let rises = u32::from(above).saturating_add(u32::from(below).saturating_mul(2));
+            let was = Pipe::read(reading.pipe.get(slot)?);
+            (was.rises != rises).then_some((slot, Pipe { rises }))
+        })
+        .collect()
+}
+
 /// Leads water through the pipes for a tick (D-503): from each valve's
 /// basins, down to what it keeps in them, and each pump's own, shared among
 /// the sumps the pipes there lead to that have room; then up each well from
@@ -540,14 +574,19 @@ fn run_pipes(reading: &WatersReads<'_>, things: &mut Stores) -> Vec<(u32, Valve)
         } else {
             vec![source]
         };
-        // The sumps its pipes lead to.
+        // The sumps its pipes lead to: water runs along and down of itself,
+        // and up only from a pump (D-510).
+        let top = if pump.is_some() { i32::MIN } else { at.2 };
         let mut seen = BTreeSet::from([at]);
         let mut look = vec![at];
         let mut sumps: BTreeSet<u32> = BTreeSet::new();
         while let Some(at) = look.pop() {
             for next in around(at) {
                 sumps.extend(lifts.get(&next).and_then(|_| sump(next)));
-                if (pipes.contains_key(&next) || valves.contains_key(&next)) && seen.insert(next) {
+            }
+            for next in around(at).into_iter().chain(over_and_under(at)) {
+                let joined = pipes.contains_key(&next) || valves.contains_key(&next);
+                if next.2 >= top && joined && seen.insert(next) {
                     look.push(next);
                 }
             }
@@ -767,6 +806,7 @@ mod tests {
             column(Fill::WORDS as u32, &[]),
             column(Puddle::WORDS as u32, &[]),
             column(Valve::WORDS as u32, &[]),
+            column(Pipe::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
@@ -787,6 +827,7 @@ mod tests {
             column(Fill::WORDS as u32, &[]),
             column(Puddle::WORDS as u32, &[]),
             column(Valve::WORDS as u32, &[]),
+            column(Pipe::WORDS as u32, &[]),
         ];
         run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
         assert_eq!(Water::read(writes[0].get(0).unwrap()).amount, 98);
@@ -858,6 +899,7 @@ mod tests {
             column(Fill::WORDS as u32, &[]),
             column(Puddle::WORDS as u32, &[]),
             column(Valve::WORDS as u32, &[]),
+            column(Pipe::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         run_system(system("water").as_ref(), &reads, &mut writes, 12, &config).unwrap();
@@ -913,6 +955,7 @@ mod tests {
             column(Fill::WORDS as u32, &filling),
             column(Puddle::WORDS as u32, &[]),
             column(Valve::WORDS as u32, &[]),
+            column(Pipe::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
@@ -1021,6 +1064,7 @@ mod tests {
             column(Fill::WORDS as u32, &[]),
             column(Puddle::WORDS as u32, &[]),
             column(Valve::WORDS as u32, &[]),
+            column(Pipe::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         let commands =
@@ -1113,7 +1157,7 @@ mod tests {
                 .with("Tile", Tile::WORDS, &tiles)
                 .with("Basin", 0, &[(0, vec![]), (4, vec![])])
                 .with("Lift", 1, &[(3, vec![4])])
-                .with("Pipe", 0, pipes)
+                .with("Pipe", 1, pipes)
                 .with("Valve", Valve::WORDS, &[(1, valve.to_words().to_vec())])
                 .with(
                     "Water",
@@ -1127,7 +1171,7 @@ mod tests {
                 .run(5, &BTreeMap::new())
                 .unwrap()
         };
-        let pipe = [(2, vec![])];
+        let pipe = [(2, vec![0])];
         let held = |ran: &antwika_test_kit::Ran| {
             [0, 3, 4].map(|slot| ran.value("Water", slot).unwrap()[0])
         };
@@ -1187,5 +1231,55 @@ mod tests {
             .unwrap();
         let held = [0, 1, 3].map(|slot| ran.value("Water", slot).unwrap()[0]);
         assert_eq!(held, [5, 875, 20]);
+    }
+
+    #[test]
+    fn water_runs_down_through_pipes_of_itself_and_up_only_from_a_pump() {
+        // D-510: a pool at (0, 0) on level `from`, a valve beside it, a pipe
+        // under or over the valve, one beside that and the well by it.
+        let water = |amount, most| Water { amount, most }.to_words().to_vec();
+        let led = |from: i32, pump: bool| {
+            let water_system = system("water");
+            let to = 1 - from;
+            let place = |(x, z): (i32, i32)| Tile { x, y: 0, z }.to_words().to_vec();
+            let at = [(0, from), (1, from), (1, to), (2, to), (2, to + 1)];
+            let tiles: Vec<(u32, Vec<u32>)> = (0..).zip(at.map(place)).collect();
+            let valve = Valve {
+                keep: 0,
+                rate: 10,
+                open: false,
+            };
+            let source: &[(u32, Vec<u32>)] = &[(1, valve.to_words().to_vec())];
+            let barrel: &[(u32, Vec<u32>)] = &[(1, vec![10])];
+            Run::of(water_system.as_ref())
+                .with("Tile", Tile::WORDS, &tiles)
+                .with("Basin", 0, &[(0, vec![]), (4, vec![])])
+                .with("Lift", 1, &[(3, vec![0])])
+                .with("Pipe", 1, &[(2, vec![0])])
+                .with("Valve", Valve::WORDS, if pump { &[] } else { source })
+                .with("Pump", 1, if pump { barrel } else { &[] })
+                .with(
+                    "Water",
+                    Water::WORDS,
+                    &[
+                        (0, water(500, 2000)),
+                        (1, water(100, 600)),
+                        (3, water(0, 9)),
+                        (4, water(0, 2000)),
+                    ],
+                )
+                .run(5, &BTreeMap::new())
+                .unwrap()
+        };
+        let sump = |ran: &antwika_test_kit::Ran| ran.value("Water", 4).unwrap()[0];
+        assert_eq!(sump(&led(0, false)), 10, "down of itself");
+        assert_eq!(sump(&led(1, false)), 0, "not up");
+        assert_eq!(sump(&led(1, true)), 10, "up from a pump");
+        // The pipe knows which way it goes on: up, to the valve above it.
+        let ran = led(0, false);
+        let up = Pipe { rises: 1 }.to_words().to_vec();
+        assert!(ran.commands.iter().any(|command| {
+            matches!(command, Command::Insert { value, .. } if value.to_vec() == up)
+        }));
     }
 }
