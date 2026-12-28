@@ -126,10 +126,9 @@ impl Watcher {
             if let Some(before) = &self.matching[at]
                 && (watch.every || !self.fired[at])
             {
-                for &slot in now.difference(before) {
-                    if !watch.every && self.fired[at] {
-                        break;
-                    }
+                // One that fires once, for the first only.
+                let most = if watch.every { usize::MAX } else { 1 };
+                for &slot in now.difference(before).take(most) {
                     self.fired[at] = true;
                     fired.push(Fired {
                         watch: at,

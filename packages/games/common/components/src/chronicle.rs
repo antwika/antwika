@@ -48,6 +48,8 @@ pub const HATED: u32 = 19;
 pub const STOLE: u32 = 20;
 /// Was convicted of stealing from `other`, and fined `amount` (D-424).
 pub const CONVICTED: u32 = 21;
+/// Was struck by a roof coming down (D-518).
+pub const CAVED_IN: u32 = 22;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

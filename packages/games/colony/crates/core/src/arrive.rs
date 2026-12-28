@@ -136,6 +136,17 @@ pub enum What {
     Knows(usize, usize),
 }
 
+impl What {
+    /// The thing it knows of, and the hand that is in; none for a piece
+    /// that is no memory.
+    pub fn knows(self) -> Option<(usize, usize)> {
+        match self {
+            Self::Knows(thing, by) => Some((thing, by)),
+            _ => None,
+        }
+    }
+}
+
 /// What else a part of the body is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Organ {

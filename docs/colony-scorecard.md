@@ -5965,3 +5965,39 @@ lower, as the founders sleep side by side in the camp, and badly.
 
 **Next:** wells for the deep levels, where the miners are; what a dwarf
 builds for itself its own, and paid for; then as iteration 183's.
+
+### Iteration 185: nothing to start with, waste and smells, roofs that fall
+
+The owner's 24 asks (D-505 to D-518). Seven seeds to 54,000 (`ac1` to
+`ac7`) against iteration 184's code (`u1` to `u7`).
+
+| To 54,000 ticks, seven seeds | before | after |
+|---|---|---|
+| mean mood over the run, at its end | 770, 934 | 551, 897 |
+| alive, dead | 353, 0 | 294, 0 |
+| rooms | 212 | 139 |
+
+A colony that starts with bare hands is slower, by a sixth of its dwarves
+and a third of its rooms at tick 54,000, and glum for its first quarter of
+an hour; from then on it is as content. The batches before it (pipes, soil,
+waste, smells: `w1` to `w7`) had 386 alive and 219 rooms, so the cost is the
+bare start's (D-516), not theirs. A tick is 7 to 9 ms at the median.
+
+Two dwarves in one bed are seen no more: `stands N` found none in any
+colony it was run on. The fix was D-502's, already in.
+
+```
+[1 brief]  PASS  focus: the owner's 24 asks of 2026-12-29
+[6 seeds]  FAIL  scraps lay about and no soil was made: no recipe took them, so nobody hauled them
+[6 seeds]  FAIL  talk as two made them lonely, company 60% for 98%: whoever misses company has time now
+[2 cause]  PASS  a call answered drew both for good: they talk till both have their fill
+[6 seeds]  FAIL  the treasurer put down its load by the coffer without end: it had no pack for its pay
+[6 seeds]  FAIL  the treasurer paid itself all 50 coins: its pack was nobody's, so no pay was booked
+[6 seeds]  FAIL  picks made and left lying, their owners digging with bare hands: into the pack with no belt
+[2 cause]  PASS  mood tallied by switching off a source at a time: the dark, and cuts from picks nobody held
+[4 change] FAIL  the strain map took the graphs' key: l now
+[6 seeds]  PASS  seven seeds: none dead, mood 897 at the end, 294 alive
+```
+
+**Next:** the first quarter of an hour, with torches before the miners go
+deep; newcomers who find a pack and a pick waiting; then as iteration 184's.

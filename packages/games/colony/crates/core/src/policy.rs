@@ -462,7 +462,7 @@ mod tests {
         // The room kept at 3000, the colony's other settings none, and
         // the weights its rules are written with as the tuning has them.
         let mut settings = [0; settings::NAMES.len()];
-        for (value, name) in settings.iter_mut().zip(settings::NAMES).skip(11) {
+        for (value, name) in settings.iter_mut().zip(settings::NAMES).skip(12) {
             *value = crate::tuning::given::setting("tasks", name)
                 .and_then(|value| i32::try_from(value).ok())
                 .unwrap();

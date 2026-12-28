@@ -10,6 +10,7 @@ mod discover;
 mod faces;
 mod feel;
 mod heed;
+mod smell;
 mod talk;
 mod unwind;
 
@@ -21,6 +22,7 @@ use discover::Discover;
 use faces::Faces;
 use feel::Feel;
 use heed::Heed;
+use smell::Smelling;
 use talk::Talk;
 use unwind::Unwind;
 
@@ -88,6 +90,17 @@ pub const DISCOVER_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Discover>,
+};
+
+/// The `smell` system.
+pub const SMELL_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("smell"),
+    reads: FfiSlice::new(&colony_core::smell::SmellReads::NAMES),
+    writes: FfiSlice::new(&colony_core::smell::SmellWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::smell::SmellWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Smelling>,
 };
 
 /// The `appeal` system.

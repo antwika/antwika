@@ -205,7 +205,7 @@ impl Survey {
         });
         let by = by.unwrap_or(self.table);
         let dug = (home > 0)
-            .then(|| self.square_room(by, colony_core::district::FOOD))
+            .then(|| self.square_room(by, colony_core::district::FOOD, 0))
             .flatten();
         let open = || {
             self.nearest(by)

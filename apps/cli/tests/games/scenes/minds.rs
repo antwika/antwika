@@ -210,11 +210,13 @@ fn a_lonely_dwarf_talks_with_another() {
     };
     // A: the first wants for nothing, and they only dig.
     assert!(!talked(&scene));
-    // B: the first is lonely, and talks to the second.
+    // B: the first is lonely, but the second is at its work, and misses
+    // nobody: it is let be (D-513).
+    let lonely = scene.with("dwarf-0", "Chatter", "company", "Int(0)");
+    assert!(!talked(&lonely));
+    // C: both are: one calls, the other answers, and they talk.
     assert!(talked(
-        &scene
-            .clone()
-            .with("dwarf-0", "Chatter", "company", "Int(0)")
+        &lonely.with("dwarf-1", "Chatter", "company", "Int(0)")
     ));
 }
 

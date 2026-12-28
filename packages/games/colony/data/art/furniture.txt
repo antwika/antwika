@@ -32,8 +32,8 @@ chest 4 0
 # way (D-427): its flame lit, the post wood.
 torch 5 0
   tags: furniture
-# A hospital bed (D-428): a bed with a red cross on its blanket, where
-# the badly wounded lie.
+# A hospital bed (D-428, D-506): an iron frame with a red cross at its
+# head, white linen and a green blanket, that nobody takes for another bed.
 hospital-bed 6 0
   tags: furniture
 
@@ -49,4 +49,9 @@ water-pump 1 1
 # A plot a dwarf laid out for itself (D-504): the floor broken up in three
 # rows, sown.
 crop-plot 2 1
+  tags: furniture
+# And a dwarf, or a female one, asleep in a hospital bed (D-506).
+hospital-bed-sleeping 3 1
+  tags: furniture
+hospital-bed-sleeping-f 4 1
   tags: furniture

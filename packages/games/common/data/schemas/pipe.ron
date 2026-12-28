@@ -1,4 +1,6 @@
-// A length of pipe laid in the floor of its Tile (D-503). Those beside each
-// other are joined, and lead water from a Valve or a Pump among them to the
-// sump of each Lift beside them.
-(name: "Pipe", version: 1, fields: [])
+// A length of pipe standing on its Tile (D-503), in the way as a wall is
+// (D-510). Those beside each other are joined, and those straight above and
+// below, through the rock between; they lead water from a Valve or a Pump
+// among them to the sump of each Lift beside them. `rises` is which way it
+// goes on through roof or floor: 0 neither, 1 up, 2 down, 3 both.
+(name: "Pipe", version: 1, fields: [(name: "rises", kind: U32)])

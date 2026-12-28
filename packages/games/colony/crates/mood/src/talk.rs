@@ -12,7 +12,7 @@ use colony_core::*;
 use common_components::grouped::Grouped;
 use common_components::hold::{LOOSE, Links, Living, works};
 use common_components::rules::entity;
-use common_components::speech::{CHAT, GOSSIP, HELP, OFFER, TELL, WANT};
+use common_components::speech::{CALL, CHAT, GOSSIP, HELP, OFFER, TELL, WANT};
 use common_components::terrain::Spot;
 use common_components::{Energy, Heard, Position, Recall, Rest, Tile, Utterance, Walker};
 
@@ -35,6 +35,7 @@ impl CpuKernel for Talk {
             tuned(kernel, "cheer")?,
         );
         let remind_every: u32 = tuned(kernel, "remind_every")?;
+        let call_again: u32 = tuned(kernel, "call_patience")?;
         // The urge to say each kind of thing, how it grows with silence,
         // how work hushes it, and what it must come to (D-409).
         let urge = Urges {
@@ -206,8 +207,25 @@ impl CpuKernel for Talk {
             let listener = || listeners().next().is_some();
             let partner = (dwarf.task == TALKING)
                 .then_some(dwarf.aid)
+                .filter(|aid| {
+                    // Only one that talks with it in turn (D-513).
+                    let other = dwarves.get(aid.slot).map(Mind::read);
+                    other.is_some_and(|it| it.task == TALKING && it.aid.slot == slot)
+                })
                 .and_then(|aid| Some((aid, spot(aid.slot)?)))
                 .filter(|&(_, there)| near(there));
+            // One it would talk with, in earshot and not talking with it: it
+            // calls it, and is not heard to call again at once.
+            let called = (dwarf.task == TALKING && partner.is_none())
+                .then_some(dwarf.aid)
+                .filter(|aid| listeners().any(|other| other == aid.slot))
+                .filter(|aid| {
+                    !heard_of(aid.slot).any(|heard| {
+                        heard.speaker.slot == slot
+                            && heard.topic == CALL
+                            && now.wrapping_sub(heard.said) < call_again
+                    })
+                });
             // What it feels most strongly about another, but its partner.
             let strongest = felt_of(slot)
                 .filter(|regard| {
@@ -244,6 +262,8 @@ impl CpuKernel for Talk {
                     )),
                     None => Some((CHAT, aid, there, 0)),
                 }
+            } else if let Some(aid) = called {
+                Some((CALL, aid, at, 0))
             } else {
                 // What it would trade, if it would: the thing it offers,
                 // while it still carries it, or else the kind it wants
@@ -544,11 +564,11 @@ mod tests {
         }
     }
 
-    /// Dwarf 1, talking with dwarf 2 `apart` tiles off.
+    /// Dwarves 1 and 2, talking with each other, `apart` tiles off.
     fn pair(apart: i32) -> Scene {
         Scene::default()
             .dwarf(1, 0, talking(2))
-            .dwarf(2, apart, idle())
+            .dwarf(2, apart, talking(1))
     }
 
     /// Dwarf 1 feels `warmth` for dwarf 3.
@@ -602,8 +622,25 @@ mod tests {
 
     #[test]
     fn a_dwarf_talks_with_a_friend_beside_it() {
-        assert_eq!(pair(2).run().0, vec![]);
-        assert_eq!(pair(1).run().0, vec![(1, CHAT, 2, (1, 0))]);
+        // Apart, each calls the other; beside each other, they talk.
+        let calls = vec![(1, CALL, 2, (0, 0)), (2, CALL, 1, (2, 0))];
+        assert_eq!(pair(2).run().0, calls);
+        let talks = vec![(1, CHAT, 2, (1, 0)), (2, CHAT, 1, (0, 0))];
+        assert_eq!(pair(1).run().0, talks);
+    }
+
+    #[test]
+    fn a_dwarf_calls_one_busy_beside_it_and_not_twice_in_a_row() {
+        // D-513: dwarf 2 is at work of its own.
+        let scene = || Scene::default().dwarf(1, 0, talking(2)).dwarf(2, 1, idle());
+        assert_eq!(scene().run().0, vec![(1, CALL, 2, (0, 0))]);
+        let heard = Heard {
+            who: Entity::new(2, 0),
+            speaker: Entity::new(1, 0),
+            topic: CALL,
+            ..Heard::default()
+        };
+        assert_eq!(scene().with(HEARD, 50, heard.to_words()).run().0, vec![]);
     }
 
     #[test]
@@ -611,8 +648,8 @@ mod tests {
         let fond_at = i32::try_from(talk_setting("fond")).unwrap();
         let (warm, _) = feels(pair(1), fond_at - 1).run();
         let (fond, _) = feels(pair(1), fond_at).run();
-        assert_eq!(warm, vec![(1, CHAT, 2, (1, 0))]);
-        assert_eq!(fond, vec![(1, GOSSIP, 3, (1, 0))]);
+        assert_eq!(warm[0], (1, CHAT, 2, (1, 0)));
+        assert_eq!(fond[0], (1, GOSSIP, 3, (1, 0)));
     }
 
     #[test]

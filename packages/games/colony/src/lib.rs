@@ -5,10 +5,10 @@
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
 use antwika_abi::{ABI_VERSION, export_plugin};
 
-pub use colony_core::{appeal, components, district};
+pub use colony_core::{appeal, chronicle, components, district, strain};
 
 /// Every system of the colony, from the crate that holds it.
-static SYSTEMS: [SystemEntry; 25] = [
+static SYSTEMS: [SystemEntry; 28] = [
     colony_land::MAPS_SYSTEM,
     colony_tasks::TASKS_SYSTEM,
     colony_land::MARKET_SYSTEM,
@@ -33,6 +33,9 @@ static SYSTEMS: [SystemEntry; 25] = [
     colony_land::GROVE_SYSTEM,
     colony_mood::DISCOVER_SYSTEM,
     colony_mood::APPEAL_SYSTEM,
+    colony_mood::SMELL_SYSTEM,
+    colony_land::COMPOST_SYSTEM,
+    colony_land::STRAIN_SYSTEM,
     colony_society::SOCIETY_SYSTEM,
 ];
 
@@ -70,11 +73,13 @@ mod tests {
     }
 
     #[test]
-    fn every_system_but_sprout_fails_without_its_written_columns() {
-        // Sprout writes nothing, so it has nothing to miss. Each given
+    fn every_system_that_writes_fails_without_its_written_columns() {
+        // Sprout and compost write nothing, so they have nothing to miss.
+        // Each given
         // its settings, that it gets as far as its columns (D-390).
         let all = load_alone(descriptor).unwrap().systems;
-        for each in all.iter().filter(|each| each.descriptor().name != "sprout") {
+        let writes = |name: &str| !["sprout", "compost"].contains(&name);
+        for each in all.iter().filter(|each| writes(&each.descriptor().name)) {
             let config = tuning::given::config(&each.descriptor().name);
             assert!(run_system(each.as_ref(), &[], &mut [], 0, &config).is_err());
         }

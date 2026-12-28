@@ -708,10 +708,8 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     assert_eq!(lines[0], "Dorna");
     for line in [
         "Task: mining rock",
-        "  10 coins",
-        "hand: steel pick",
-        "worn: backpack",
-        "  1 waterskin",
+        // The founders come with nothing (D-516), but for the coffer's key.
+        "worn: key",
         "Chose: nothing 0",
         "Habit: resting",
     ] {
@@ -1135,7 +1133,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         .collect();
     assert!(lines.contains(&"Where".to_string()), "{lines:?}");
     assert!(
-        lines.iter().any(|line| line.starts_with("held by")),
+        lines.iter().any(|line| line.starts_with("worn by")),
         "{lines:?}"
     );
     // Back to Dorna, by its link and by the key.

@@ -61,7 +61,7 @@
     // with mining for (D-115, D-120); how much more work that suits its
     // role weighs with it (D-124); and how much more it would haul than
     // idle, less than it keeps on mining for (D-128).
-    "craft_eager": 150, "role_bonus": 100, "pump_want": 200, "own_want": 150, "haul_eager": 50,
+    "craft_eager": 150, "role_bonus": 100, "pump_want": 200, "own_want": 150, "pay_queue": 2, "both_reach": 4, "aware": 10, "haul_eager": 50,
     // The room, in grams, a dwarf keeps for its pick or food, should it
     // weaken: it gathers no more past it, and unloads what it gathered
     // when it has less (D-115).
@@ -71,6 +71,11 @@
     "deal_heard": 600, "called": 300,
     // How far, every way, a body hears another speak (D-92), in tiles.
     "earshot": 5,
+    // Talk takes two (D-513): one that calls waits `call_patience` ticks for
+    // an answer, then lets that one be for `call_rest`; whoever has less than
+    // `call_ready` thousandths of the company it would has time for a talk
+    // between jobs; and `answer_want` is how much a call draws it.
+    "call_patience": 60, "call_rest": 600, "call_ready": 900, "answer_want": 100,
     // How far a dwarf sees another lying spent, in tiles.
     "spent_sight": 6,
     // The logs the colony keeps ahead before it fells another tree
@@ -227,6 +232,9 @@
     // `pay_want` more with a dwarf, and paying those who came for theirs
     // as much more with the one who pays (D-458).
     "pay_want": 300,
+    // How much more than its other work a dwarf would fetch the pack, belt,
+    // flask or pick it lacks, once one is made (D-516).
+    "outfit_want": 300,
     // A bed on the surface weighs `sky_shy` less with a dwarf than one
     // below, while there is one below for it (D-463): it would walk some
     // way, and climb a level or two, to sleep under rock.
@@ -280,6 +288,9 @@
     // what it did, on the owner's word, as much as the blood it
     // saw cost it (D-484).
     "dark": -7, "dark_every": 10,
+    // And what it smells moves it (D-512): every `smell_every` ticks a point
+    // for each `smell_step` of how it smells there, up or down.
+    "smell_step": 10, "smell_every": 30,
     // The side of a square of the architect's frame (D-460), and how deep
     // the colony goes to live (D-426), which its map of districts is laid
     // out by too (D-501).

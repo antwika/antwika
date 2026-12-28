@@ -26,7 +26,9 @@
 use super::*;
 
 /// Furniture put where it serves (D-498).
+pub mod farm;
 pub mod furnish;
+pub mod props;
 pub mod waterworks;
 pub mod whim;
 
@@ -158,6 +160,8 @@ pub struct Economy {
     pub calm_mood: u32,
     /// How far apart the colony's wells are built, in tiles (D-466).
     pub well_apart: i32,
+    /// How many dwarves there are to a hospital bed, at least (D-506).
+    pub ward_each: u32,
     /// How far apart beds set down loose stand, in tiles (D-467).
     pub bed_apart: i32,
 }
@@ -242,6 +246,10 @@ type Cell = (Spot, u64, u8, bool);
 /// The tiles of a path paved at once (D-426). Not tuning: a stockpile's
 /// and a mark's batch, nine.
 const PATH_TILES: usize = 9;
+
+/// How many squares a stockpile is weighed at (D-517). Not tuning: how
+/// much of the ground is looked at.
+const PILES_WEIGHED: usize = 6;
 
 /// The kind of option that is a bedroom, among the architect's kinds
 /// (D-412). Not tuning: its place in the list of kinds.
@@ -1461,15 +1469,57 @@ impl Survey {
     }
 
     /// A hospital bed while the badly wounded are more than the hospital
-    /// beds, a must-have (D-428): free floor nearest `anchor`.
+    /// beds, a must-have (D-428), and no more than one for every
+    /// `ward_each` dwarves and one (D-506): beside those there are, a tile
+    /// between, so that they make one ward; the first in a room dug for it,
+    /// or, with no rock for one, on free floor nearest `anchor`. Before,
+    /// each stood wherever a bed would have, one here and one there.
     fn ward(&self, anchor: Spot) -> Option<Offer> {
-        if self.hurt <= self.wards {
+        let many = u32::try_from(self.wards.len()).unwrap_or(u32::MAX);
+        let most = self
+            .dwarves
+            .checked_div(self.economy.ward_each)
+            .unwrap_or(0)
+            .saturating_add(1);
+        if self.hurt <= many || many >= most {
             return None;
         }
-        let at = self
-            .nearest(anchor)
-            .find(|&at| self.free(at) && self.bed_row(at) && self.bed_apart(at))?;
-        Some(Self::offer(vec![(HOSPITAL_MARK, 0, at)], 0, true))
+        let beside = self.wards.iter().find_map(|&(x, y, z)| {
+            [
+                (2, 0),
+                (0, 2),
+                (-2, 0),
+                (0, -2),
+                (2, 2),
+                (-2, 2),
+                (2, -2),
+                (-2, -2),
+            ]
+            .into_iter()
+            .map(|(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy), z))
+            .find(|&at| {
+                // In the same room: the tile between them is floor.
+                let between = (halfway(x, at.0), halfway(y, at.1), z);
+                self.free(at) && self.floor(between)
+            })
+        });
+        let dug = || {
+            let ((x, y, z), gates) = self.square_room(self.table, LIVING, 0)?;
+            let bed = (x.saturating_sub(1), y.saturating_sub(1), z);
+            let digs = square((x, y, z), 1).chain(gates);
+            let digs = digs.map(|at| (DIG_MARK, 0, at));
+            Some(digs.chain([(HOSPITAL_MARK, 0, bed)]).collect::<Marks>())
+        };
+        let below = self.wards.is_empty() && self.table.2 > 0;
+        let marks = beside
+            .map(|at| vec![(HOSPITAL_MARK, 0, at)])
+            .or_else(|| below.then(dug).flatten())
+            .or_else(|| {
+                self.nearest(anchor)
+                    .find(|&at| self.free(at) && self.bed_row(at) && self.bed_apart(at))
+                    .map(|at| vec![(HOSPITAL_MARK, 0, at)])
+            })?;
+        Some(Self::offer(marks, 0, true))
     }
 
     /// A bed for a dwarf short of one (D-122).
@@ -1663,12 +1713,27 @@ impl Survey {
 
     /// A storeroom for things of `sort` (D-493): the square of the frame
     /// nearest the drafting table that is all rock, dug out, with a way in
-    /// through its wall from each floor beyond it, two at the most, so that
-    /// those who fetch pass those who bring. One walled all round first,
+    /// through its wall from the floor beyond it, one, so that nobody walks
+    /// through it to somewhere else (D-517). One walled all round first,
     /// then one that lies open to a passage beside it. So what is stocked
     /// is out of the halls, each sort in a room of its own.
     fn storeroom(&self, sort: u32) -> Option<Marks> {
-        let (middle, gates) = self.square_room(self.table, STORES)?;
+        // The waste heap off by itself, where its smell reaches nobody
+        // (D-512), if there is rock for one there.
+        let far = if sort == self.farm.waste {
+            self.farm.apart
+        } else {
+            0
+        };
+        let room = self.square_room(self.table, STORES, far);
+        let (middle, gates) = room.or_else(|| self.square_room(self.table, STORES, 0))?;
+        // One way in, and none where it lies open to a passage already: a
+        // way through would be walked, over all that lies there (D-517).
+        let (x, y, z) = middle;
+        let open = [(0_i32, -2_i32), (2, 0), (0, 2), (-2, 0)]
+            .iter()
+            .any(|&(dx, dy)| self.floor((x.saturating_add(dx), y.saturating_add(dy), z)));
+        let gates = gates.into_iter().take(usize::from(!open));
         let digs = square(middle, 1).chain(gates).map(|at| (DIG_MARK, 0, at));
         let piles = square(middle, 1).map(|at| (PILE_MARK, sort, at));
         Some(digs.chain(piles).collect())
@@ -1677,8 +1742,8 @@ impl Survey {
     /// Where a room is dug out of a square of the frame that is all rock,
     /// the nearest `by` of those laid out for `area`, or else of any
     /// (D-501): its middle, and its ways in, as
-    /// [`Self::storeroom`]'s.
-    fn square_room(&self, by: Spot, area: u32) -> Option<(Spot, Vec<Spot>)> {
+    /// [`Self::storeroom`]'s; `far` tiles off or more.
+    fn square_room(&self, by: Spot, area: u32, far: u32) -> Option<(Spot, Vec<Spot>)> {
         let reached = self.reached_kept(self.table.2);
         let floor = |at: Spot| reached.contains(&at) && self.floor(at);
         let rock = |at: Spot| self.unmarked_rock(at);
@@ -1696,6 +1761,7 @@ impl Survey {
         };
         let laid = |walled: bool, own: bool| {
             self.nearest(by)
+                .filter(|&at| at.0.abs_diff(by.0).max(at.1.abs_diff(by.1)) >= far)
                 .filter(|&at| self.square_middle(at) && square(at, 1).all(rock))
                 .filter(|&at| !own || self.misplaced(area, at) == 0)
                 .find_map(|middle| {
@@ -1726,8 +1792,11 @@ impl Survey {
         let reach = halfway(0, self.economy.frame).saturating_sub(1);
         let whole = (self.economy.frame > 1)
             .then(|| {
+                // Of the few nearest, the one walked over least (D-517).
                 self.nearest(anchor)
-                    .find(|&at| self.square_middle(at) && square(at, reach).all(&free))
+                    .filter(|&at| self.square_middle(at) && square(at, reach).all(&free))
+                    .take(PILES_WEIGHED)
+                    .min_by_key(|&at| self.crowding(at))
             })
             .flatten();
         whole.map_or_else(
@@ -2127,11 +2196,7 @@ impl Survey {
         let trips = u64::from(self.weights.trips);
         self.supply_worth()
             .map(|(spared, at)| {
-                Self::offer(
-                    vec![(SUPPLY_MARK, 0, at)],
-                    spared.saturating_mul(trips),
-                    false,
-                )
+                Self::offer(self.supply_marks(at), spared.saturating_mul(trips), false)
             })
             .into_iter()
             .collect()
@@ -2859,7 +2924,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 20] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 22] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -2883,6 +2948,8 @@ impl Survey {
         // Last, that those before keep their numbers (D-412).
         Self::dining,
         Self::cistern,
+        Self::farm,
+        Self::propped,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -4422,9 +4489,37 @@ mod tests {
         assert!(ward.must);
         assert!(matches!(&ward.step, Step::Marks(marks) if marks[0].0 == HOSPITAL_MARK));
         assert_eq!(plan.blocks_of(HOSPITAL_MARK, 0), plan.bed_blocks);
-        plan.wards = 1;
+        plan.wards = vec![(5, 5, 0)];
         assert!(plan.ward(plan.table).is_none());
         assert!(plan.bed(plan.table).is_empty());
+        // D-506: two hurt and dwarves enough for two, the next beside it, a
+        // tile between; with few dwarves, no more.
+        plan.hurt = 2;
+        plan.dwarves = 40;
+        plan.economy.ward_each = 20;
+        assert_eq!(
+            marks(&plan.ward(plan.table).unwrap().step),
+            [(HOSPITAL_MARK, 0, (7, 5, 0))]
+        );
+        plan.dwarves = 4;
+        assert!(plan.ward(plan.table).is_none());
+        // Living below, the first in a room dug for the ward.
+        let mut plan = hall();
+        plan.hurt = 1;
+        plan.solid = plan.solid.iter().map(|&(x, y, _)| (x, y, 1)).collect();
+        plan.table.2 = 1;
+        plan.rock = (0..15)
+            .flat_map(|y| (0..15).map(move |x| (x, y, 1)))
+            .filter(|&(x, y, _)| !((1..=13).contains(&x) && (4..=6).contains(&y)))
+            .collect();
+        plan.economy.frame = 4;
+        plan.forget();
+        let ward = marks(&plan.ward(plan.table).unwrap().step);
+        assert_eq!(ward.last().map(|mark| mark.0), Some(HOSPITAL_MARK));
+        assert!(
+            ward.iter().filter(|mark| mark.0 == DIG_MARK).count() >= 9,
+            "{ward:?}"
+        );
     }
 
     #[test]
@@ -4979,14 +5074,15 @@ mod tests {
         );
         assert!(of(DIG_MARK).is_superset(&room));
         assert!(of(DIG_MARK).contains(&(5, 7, 1)), "its way in");
-        // With floor beyond its other side too, a way in there as well.
+        // With floor beyond its other side too, still one way in, so that
+        // nobody walks through it to somewhere else (D-517).
         for at in level(1..3).into_iter().chain((3..8).map(|y| (1, y, 1))) {
             plan.rock.remove(&at);
         }
         plan.forget();
         let both = plan.storeroom(4).unwrap();
         let ways = both.iter().filter(|mark| mark.0 == DIG_MARK).count();
-        assert_eq!(ways, 11, "{both:?}");
+        assert_eq!(ways, 10, "{both:?}");
         // The one square left whole, open to floor all round it: dug all the
         // same, with no way in to cut.
         plan.rock = TileSet::new();
@@ -4995,6 +5091,29 @@ mod tests {
         let open = plan.storeroom(4).unwrap();
         let ways = open.iter().filter(|mark| mark.0 == DIG_MARK).count();
         assert_eq!(ways, 9, "{open:?}");
+        // The waste heap `apart` tiles off or more, if there is rock for it
+        // there, else as near as any (D-512).
+        plan.rock = TileSet::new();
+        plan.rock.extend(level(1..14));
+        for at in level(8..11) {
+            plan.rock.remove(&at);
+        }
+        plan.forget();
+        let heap = |plan: &Survey| {
+            let marks = plan.storeroom(9).unwrap();
+            let far = marks.iter().filter(|mark| mark.0 == PILE_MARK);
+            far.map(|(_, _, at)| at.0.abs_diff(1).max(at.1.abs_diff(9)))
+                .min()
+        };
+        plan.farm.waste = 9;
+        plan.table = (1, 9, 1);
+        let near = heap(&plan);
+        plan.farm.apart = 7;
+        assert!(heap(&plan) > near, "{near:?}");
+        plan.farm.apart = 40;
+        assert_eq!(heap(&plan), near);
+        plan.farm.waste = 0;
+        plan.table = (5, 9, 1);
         // No square of rock left whole: free floor, as before.
         plan.rock = TileSet::new();
         plan.forget();

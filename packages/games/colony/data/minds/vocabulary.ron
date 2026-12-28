@@ -12,6 +12,7 @@
         "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
         "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
         "puddles", "provisions", "helpees", "wounded", "blood",
+        "outfits",
     ],
     places: [
         "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
@@ -44,6 +45,9 @@
         // A pump to work, its barrel half empty and the spring below it over
         // half full (D-503).
         "pumps",
+        // What it lacks of a pack, a belt, a flask and a pick, in a
+        // workshop's store (D-516).
+        "outfits",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own. Each is told of above it, as the wiki
@@ -328,6 +332,8 @@
         "turn",
         // Whether it drew the site for itself (D-504).
         "own",
+        // Whether it calls this dwarf to talk (D-513).
+        "calls",
         // What bringing the thing to a supply spares the miners at work
         // there (D-235): how many they are, by how short the supply is of
         // it, in thousandths, by the climb each would make for it otherwise.
@@ -384,6 +390,8 @@
         // How much more what it drew for itself draws a dwarf than the
         // colony's work (D-504).
         "own_want",
+        // How much one calling it draws a dwarf to answer (D-513).
+        "answer_want",
         // How much more it would haul than idle (D-128).
         "haul_eager",
         // How much thirst weighs at its most (D-132): the tuning's `thirst`.
@@ -479,6 +487,9 @@
         // How much more it wants pay owed it once a payday has passed, and
         // the one who pays wants to pay it (D-458).
         "pay_want",
+        // How much it would fetch a pack, a belt, a flask or a pick it has
+        // none of, once one is made (D-516).
+        "outfit_want",
         // How much a badly wounded dwarf wants a hospital bed (D-428).
         "convalesce_want",
         // How much its care weighs blood on the floor to scrub up, in
@@ -509,6 +520,8 @@
     worn_on: [
         "head", "ears", "neck", "shoulders", "breast", "torso", "front", "waist", "hands",
         "wrists", "fingers", "feet",
+        // Its pack, and the belt its tool hangs from (D-516).
+        "back", "belt",
     ],
     // The kinds of creature with a mind, each with its own in
     // `data/minds/<species>.ron` (D-157).
@@ -578,6 +591,8 @@
         "bed", "load", "bought", "goods", "tool", "garb", "keepsake", "loot",
         // A thing stolen that a conviction gave back to its owner (D-394).
         "given_back",
+        // What it fits itself out with (D-516).
+        "outfit",
     ],
     // To pour out what it holds (D-219), and, of the body, to step round
     // floor wetter than its `count` (D-220).
@@ -604,6 +619,8 @@
         "site_litter",
         // The spring below the pump it works (D-503).
         "pump_spring",
+        // What it fits itself out with, in a workshop's store (D-516).
+        "outfit",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

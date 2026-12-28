@@ -24,7 +24,7 @@ impl Scene {
 
     /// The scene with the colony owing `dwarf` `balance`, its pay
     /// `arrears` paydays in arrears (D-458).
-    fn treasury_arrears(self, dwarf: &str, balance: i32, arrears: u32) -> Self {
+    pub(super) fn treasury_arrears(self, dwarf: &str, balance: i32, arrears: u32) -> Self {
         let line = self.line(dwarf).to_string();
         let from = line.find(r#""Account": {"#).unwrap();
         let to = from + line[from..].find('}').unwrap() + 1;
@@ -906,4 +906,54 @@ fn the_colonys_coins_in_hand_with_nobody_to_pay_go_back_into_the_coffer() {
     let scene = Scene(scene.0.replacen(&line, &back, 1));
     let world = scene.play(60);
     assert_eq!(treasury_coins(&world, &scene, "coffer"), 52);
+}
+
+#[test]
+fn a_dwarf_that_owes_more_than_it_carries_pays_that_and_goes_on_with_its_day() {
+    // D-505: it owes fourteen and has ten; dropped in through the slot, it
+    // stands by the coffer no longer. And its ledger has it (D-509).
+    let scene = Scene::new("treasury").treasury_owes("dwarf-1", -14);
+    let world = scene.play(600);
+    assert_eq!(treasury_coins(&world, &scene, "coffer"), 60);
+    let slot = scene.slot("dwarf-1");
+    assert_ne!(
+        value(&world, "Mind", slot).unwrap()[0],
+        word("tasks", "settle")
+    );
+    let account = value(&world, "Account", slot).unwrap();
+    assert_eq!((balance(&world, &scene, "dwarf-1"), account[13]), (-4, 10));
+}
+
+#[test]
+fn a_ledger_keeps_what_a_dwarf_made_and_drew_and_the_colony_its_turnover() {
+    // D-509: a payday's wages made, and drawn at the coffer after.
+    let scene = Scene::new("treasury").treasury_at("dwarf-0", "mine");
+    let world = scene.play_with(1801, &["society"]);
+    let account = value(&world, "Account", scene.slot("dwarf-0")).unwrap();
+    assert_eq!((account[11], account[12]), (50, 0));
+    let polity = values(&world, "Polity")[0].1.clone();
+    assert_eq!(polity[polity.len() - 2..], [0, 50], "that day's turnover");
+    let owed = Scene::new("treasury").treasury_owes("dwarf-1", 5);
+    let drawn = owed.play(600);
+    let account = value(&drawn, "Account", owed.slot("dwarf-1")).unwrap();
+    assert_eq!(account[12], 5);
+}
+
+#[test]
+fn a_well_right_by_the_coffer_is_emptied_into_it() {
+    // D-505: the keeper stood by both for good, its hand never told what to
+    // do with either.
+    let scene = Scene::new("treasury")
+        .well_at((16, 11))
+        .with("well", "Pool", "price", "Int(0)")
+        .work_stack("well-coins", "coin", 3, "well")
+        .with(
+            "dwarf-1",
+            "Role",
+            "held",
+            &format!("Int({})", 1 << word("roles", "keeper")),
+        );
+    let world = scene.play(600);
+    let coins = |id| treasury_coins(&world, &scene, id);
+    assert_eq!((coins("well"), coins("coffer")), (0, 53));
 }

@@ -78,8 +78,9 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
     // tile leaves (D-193).
     // 5 tiles since its distaste for nature's food fades as it hungers
     // (D-327); 4 since one asleep by the loud benches rests the less
-    // (D-502).
-    assert_eq!(planned(&scene), (true, (2, 4)));
+    // (D-502); 5 since its pick goes in its pack, not on the floor, while
+    // its hands are busy (D-516).
+    assert_eq!(planned(&scene), (true, (2, 5)));
     // B: a miner: no plan; it digs the rock nearest, and not to the ore.
     let miner = scene.clone().with(
         "dwarf-0",

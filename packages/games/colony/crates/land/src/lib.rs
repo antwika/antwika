@@ -5,20 +5,24 @@
     clippy::arithmetic_side_effects
 )]
 
+mod compost;
 mod dig;
 mod grove;
 mod maps;
 mod market;
 mod sprout;
+mod strain;
 
 use antwika_abi::descriptor::{FfiSlice, FfiStr, SystemEntry};
 use antwika_abi::kernel::run_kernel;
 use colony_core::*;
+use compost::{Compost, CompostReads, CompostWrites};
 use dig::Dig;
 use grove::Grove;
 use maps::Maps;
 use market::Trade;
 use sprout::Sprout;
+use strain::Straining;
 
 /// The `dig` system.
 pub const DIG_SYSTEM: SystemEntry = SystemEntry {
@@ -29,6 +33,28 @@ pub const DIG_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Dig>,
+};
+
+/// The `strain` system.
+pub const STRAIN_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("strain"),
+    reads: FfiSlice::new(&colony_core::strain::StrainReads::NAMES),
+    writes: FfiSlice::new(&colony_core::strain::StrainWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::strain::StrainWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Straining>,
+};
+
+/// The `compost` system.
+pub const COMPOST_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("compost"),
+    reads: FfiSlice::new(&CompostReads::NAMES),
+    writes: FfiSlice::new(&CompostWrites::NAMES),
+    spawns: FfiSlice::new(&CompostWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Compost>,
 };
 
 /// The `grove` system.

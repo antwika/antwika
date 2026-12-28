@@ -101,7 +101,7 @@ impl CpuKernel for Society {
             links
                 .worn(body)
                 .into_iter()
-                .find(|&pack| reading.container.get(pack).is_some() && !catalogue.is(pack, BELT))
+                .find(|&pack| reading.container.get(pack).is_some() && !catalogue.is_belt(pack))
         };
         // The rooms there are (D-168), each its door, its tiles, and what
         // it is worth, when it looks.
@@ -193,15 +193,29 @@ impl CpuKernel for Society {
         let eaten = entries(reading.deed)
             .filter_map(|(hand, words)| Some((links.body(hand)?, Deed::read(words))))
             .filter(|(body, deed)| {
+                // Or a pack or a belt nobody owned put on (D-516), as by
+                // one who carried it for the colony.
+                let dons = deed.act == PUT && deed.into.slot == *body;
                 deed.done
-                    && deed.act == TAKE
-                    && (stores.contains(&deed.into.slot) || piled(deed.item.slot))
                     && owned(deed.item.slot).is_none()
-                    && minds.get(body).is_some_and(|mind| mind.task == EAT)
+                    && (dons
+                        || deed.act == TAKE
+                            && (stores.contains(&deed.into.slot) || piled(deed.item.slot))
+                            && minds
+                                .get(body)
+                                .is_some_and(|mind| matches!(mind.task, EAT | OUTFIT)))
             })
             .filter_map(|(body, deed)| {
                 let kind = catalogue.kind(deed.item.slot)?;
-                catalogue.food(kind)?;
+                // And what it fits itself out with (D-516), its own from
+                // then on.
+                let fits =
+                    deed.act == PUT || minds.get(&body).is_some_and(|mind| mind.task == OUTFIT);
+                if fits {
+                    passes.insert(deed.item.slot, body);
+                } else {
+                    catalogue.food(kind)?;
+                }
                 let worth =
                     of_kind(reading.worth, kind).map_or(0, |words| Worth::read(&words).coins);
                 let held = stock.get(&kind).copied().unwrap_or(0);
@@ -253,11 +267,16 @@ impl CpuKernel for Society {
                 well.write(words);
             }
         }
+        // What each took in and paid out this tick (D-509).
+        let mut ledger: BTreeMap<u32, Ledger> = BTreeMap::new();
         for (body, price) in eaten {
             let payers = payers_of(body);
             let share = price.div_ceil(u32::try_from(payers.len()).unwrap_or(1).max(1));
             for payer in payers {
                 move_by(payer, i64::from(share).saturating_neg());
+                let its = ledger.entry(payer).or_default();
+                its.spent = its.spent.saturating_add(share);
+                polity.moved = polity.moved.saturating_add(share);
             }
         }
         let deeds = entries(reading.deed)
@@ -335,16 +354,28 @@ impl CpuKernel for Society {
             if coffers.contains(&deed.into.slot) {
                 if task == SETTLE {
                     move_by(body, count);
+                    let its = ledger.entry(body).or_default();
+                    its.dues = its.dues.saturating_add(deed.count);
+                    polity.moved = polity.moved.saturating_add(deed.count);
                 }
                 continue;
             }
             // The treasurer pays itself, as any; no other pays itself.
+            // Into what nobody owns, whoever wears it is paid (D-516).
             let payee = owner_of(&links, &owned, deed.into.slot)
+                .or_else(|| links.body(deed.into.slot))
                 .filter(|&payee| minds.contains_key(&payee) && (task == PAY || payee != body));
             if let Some(payee) = payee {
+                polity.moved = polity.moved.saturating_add(deed.count);
                 let owes = if task == PAY {
+                    let its = ledger.entry(payee).or_default();
+                    its.drawn = its.drawn.saturating_add(deed.count);
                     deed.count
                 } else {
+                    let its = ledger.entry(payee).or_default();
+                    its.sold = its.sold.saturating_add(deed.count);
+                    let its = ledger.entry(body).or_default();
+                    its.spent = its.spent.saturating_add(deed.count);
                     let took = takings.entry(payee).or_insert(0);
                     *took = took.saturating_add(u64::from(deed.count));
                     polity.traded = polity.traded.saturating_add(deed.count);
@@ -522,6 +553,12 @@ impl CpuKernel for Society {
                 treasury::moved(account.balance, moves.get(slot).copied().unwrap_or(0));
             let took = u32::try_from(takings.get(slot).copied().unwrap_or(0)).unwrap_or(u32::MAX);
             account.takings = account.takings.saturating_add(took);
+            // Its ledger, for good (D-509).
+            let more = ledger.get(slot).copied().unwrap_or_default();
+            account.drawn = account.drawn.saturating_add(more.drawn);
+            account.dues = account.dues.saturating_add(more.dues);
+            account.spent = account.spent.saturating_add(more.spent);
+            account.sold = account.sold.saturating_add(more.sold);
             // The judge's ruling on its debt; dismissed, it is tried again
             // a term on, if it still owes past the limit (D-330).
             if let Some(&(ruling, until)) = sentenced.get(slot) {
@@ -542,7 +579,12 @@ impl CpuKernel for Society {
         if paying {
             // Still owed pay of a payday before, a payday more in arrears
             // (D-458): what it was owed has not reached its purse.
-            for (_, account) in books.iter_mut().filter(|(_, account)| account.balance > 0) {
+            // But of one with nothing to carry coins in, who leaves them
+            // with the colony (D-516).
+            let owed = books
+                .iter_mut()
+                .filter(|(slot, account)| account.balance > 0 && packs_of(*slot).is_some());
+            for (_, account) in owed {
                 account.arrears = account.arrears.saturating_add(1);
             }
             // Debt beyond the limit grows by the interest (D-329).
@@ -607,6 +649,8 @@ impl CpuKernel for Society {
             for ((_, account), wage) in books.iter_mut().zip(treasury::wages(pool, &worked)) {
                 account.balance = treasury::moved(account.balance, i64::from(wage));
                 account.wages = account.wages.saturating_add(wage);
+                account.made = account.made.saturating_add(wage);
+                polity.moved = polity.moved.saturating_add(wage);
                 polity.wages = polity.wages.saturating_add(wage);
                 (account.earned, account.worked) = (wage, 0);
             }
@@ -657,8 +701,11 @@ impl CpuKernel for Society {
                     account.balance = treasury::moved(account.balance, settled.moves);
                     account.rents = account.rents.saturating_add(settled.rents);
                     account.lets = account.lets.saturating_add(settled.lets);
+                    polity.moved = polity.moved.saturating_add(settled.rents);
                 }
             }
+            // A day's trade told (D-509).
+            (polity.turnover, polity.moved) = (polity.moved, 0);
             for (was, home) in before.iter().zip(&homes) {
                 if let Some(owner) = home.owner.filter(|_| home.owner != was.owner) {
                     passes.insert(home.door, owner);
@@ -1089,6 +1136,16 @@ impl CpuKernel for Society {
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// What a dwarf took in and paid out in a tick (D-509), in coins, as its
+/// account's ledger has it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Ledger {
+    drawn: u32,
+    dues: u32,
+    spent: u32,
+    sold: u32,
 }
 
 #[cfg(test)]

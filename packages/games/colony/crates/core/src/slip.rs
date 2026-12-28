@@ -5,7 +5,8 @@
 //! after, `slip` rolls for it, by the colony's seed, as `dig` rolls for a
 //! cut hand (D-95). The odds, in millionths, grow with the water lying on
 //! the tile, by `wet_odds` a point, and with the water on the feet, the
-//! boots' or the bare feet's, by `feet_odds` a point; with the load the
+//! boots' or the bare feet's, by `feet_odds` a point; by `pile_odds` over
+//! what lies on a stockpile (D-517); with the load the
 //! body carries, by `load_odds` thousandths more a kilogram; and fall
 //! with the grip of the boots worn, in thousandths (D-218). A fall harms
 //! the part it lands on by `harm`, and `harm_load` thousandths of a point
@@ -20,6 +21,7 @@ pub struct Footing {
     pub wet_odds: u64,
     pub feet_odds: u64,
     pub load_odds: u64,
+    pub pile_odds: u64,
     pub harm: u64,
     pub harm_load: u64,
 }
@@ -33,11 +35,13 @@ pub const SURE: u64 = 1_000_000;
 impl Footing {
     /// The odds, in millionths, that a step slips: onto a tile holding
     /// `floor` water, with `feet` water on its feet, carrying `grams`, in
-    /// boots that grip `grip` thousandths better than bare feet.
-    pub fn odds(&self, floor: u32, feet: u32, grams: u64, grip: u32) -> u64 {
+    /// boots that grip `grip` thousandths better than bare feet; and over
+    /// what lies on a stockpile there, if it is `piled` (D-517).
+    pub fn odds(&self, (floor, piled): (u32, bool), feet: u32, grams: u64, grip: u32) -> u64 {
         let wet = u64::from(floor)
             .saturating_mul(self.wet_odds)
-            .saturating_add(u64::from(feet).saturating_mul(self.feet_odds));
+            .saturating_add(u64::from(feet).saturating_mul(self.feet_odds))
+            .saturating_add(u64::from(piled).saturating_mul(self.pile_odds));
         let per = |value: u64| value.checked_div(KILOGRAM).unwrap_or(0);
         let laden = KILOGRAM.saturating_add(per(grams.saturating_mul(self.load_odds)));
         let slipping = KILOGRAM.saturating_sub(u64::from(grip).min(KILOGRAM));
@@ -68,6 +72,7 @@ antwika_abi::reads! {
         digs: crate::Digs,
         sole: crate::Sole,
         film: crate::Film,
+        mark: crate::Mark,
         limb: crate::Limb,
         hand: crate::Hand,
     }

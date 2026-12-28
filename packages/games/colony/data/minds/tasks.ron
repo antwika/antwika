@@ -80,5 +80,8 @@
         // A pump worked by hand, to raise water from the level below into
         // the pipes that lead to the wells (D-503).
         (name: "pump", doing: "working a pump", look: "dwarf-mine", work: true, alone: true),
+        // A pack, a belt, a flask or a pick it lacks fetched from the
+        // workshop that made it, and put on (D-516).
+        (name: "outfit", doing: "fitting itself out", look: "dwarf-mine", work: false, alone: true),
     ],
 )

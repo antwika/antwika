@@ -24,6 +24,10 @@
 //! walks N         play N ticks and count, by task, those on their way held
 //!                 up, stepping back and turning elsewhere (D-490); with
 //!                 TOLD set, each is told of on stderr
+//! stands N        play N ticks and count who stands by the coffers and for
+//!                 how long, any two asleep in one bed, and what share of
+//!                 its time each task has (D-505); with TOLD set, each one
+//!                 stuck is told of on stderr
 //! spikes N        play N ticks timing each: how slow the slowest are, and
 //!                 what took the time in them
 //! save FILE       the world as a snapshot, and the session's own counts
@@ -1702,7 +1706,9 @@ fn score(
     let with_skin: BTreeSet<u32> = look
         .column("Stack")
         .iter()
-        .filter(|(_, s)| Words::of(&look.words.kinds, s[0]) == "waterskin")
+        .filter(|(_, s)| {
+            ["waterskin", "wooden-flask"].contains(&Words::of(&look.words.kinds, s[0]).as_str())
+        })
         .map(|(slot, _)| look.root(*slot))
         .filter(|root| alive.contains(root))
         .collect();
@@ -1737,7 +1743,7 @@ fn score(
     spills
         + &supplies(look, &alive, stocks)
         + &format!(
-            "  population: {} alive, {} dead; {} newcomers, {} children\n  tools: {} of the living carry a pick, {} a waterskin; {} picks sharpened, {} things mended\n  wellbeing: mean mood {}, lowest {}; {} lonely\n  economy: {} coins in the world, {} in the coffer; {} paid in wages, {} traded\n  growth: {} tiles mined, deepest level {}, {} workshops, {} rooms ({} below the surface), {} homes; {} doors, {} walls built\n  flow: {} blocks stored, {} carried; {} plain stone lying; largest carried pile {}; largest kept in a chest {}; {} keys, {} opening nothing, {} of them brass blanks\n  technology: {} kinds made by recipes present\n  beauty: {} decor lying, {} things worn\n  order: {} thefts, {} convictions\n",
+            "  population: {} alive, {} dead; {} newcomers, {} children\n  tools: {} of the living carry a pick, {} a waterskin or flask; {} picks sharpened, {} things mended\n  wellbeing: mean mood {}, lowest {}; {} lonely\n  economy: {} coins in the world, {} in the coffer; {} paid in wages, {} traded\n  growth: {} tiles mined, deepest level {}, {} workshops, {} rooms ({} below the surface), {} homes; {} doors, {} walls built\n  flow: {} blocks stored, {} carried; {} plain stone lying; largest carried pile {}; largest kept in a chest {}; {} keys, {} opening nothing, {} of them brass blanks\n  technology: {} kinds made by recipes present\n  beauty: {} decor lying, {} things worn\n  order: {} thefts, {} convictions\n",
             alive.len(),
             dwarves.len() - alive.len(),
             newcomers,
@@ -2594,6 +2600,97 @@ fn main() {
             // way, by task, those held up by another, the steps straight
             // back, and the times one turned elsewhere for the same task
             // before it got there (D-490).
+            // N ticks played: who stands by a coffer, at what task and for
+            // how long at a time; the beds two sleep in at once; and by
+            // task, how much of the time is spent (D-505).
+            "stands" => {
+                let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
+                let set = |world: &World, name: &str| -> BTreeMap<u32, Vec<u32>> {
+                    let id = world.component_id(name).expect("the colony's");
+                    let view = world.set(id).expect("a column").view();
+                    let wide = view.words as usize;
+                    let rows = view.values.chunks(wide.max(1)).map(<[u32]>::to_vec);
+                    view.slots.iter().copied().zip(rows).collect()
+                };
+                let mut stood: BTreeMap<u32, (u32, u64)> = BTreeMap::new();
+                let mut waits: BTreeMap<u32, Vec<u64>> = BTreeMap::new();
+                let mut spent: BTreeMap<u32, u64> = BTreeMap::new();
+                let mut shared: BTreeMap<(u32, u32, u32), u64> = BTreeMap::new();
+                for _ in 0..ticks {
+                    tick_timed(&mut world, &schedule, None, &mut Timings::default())
+                        .expect("the colony runs");
+                    let tiles = set(&world, "Tile");
+                    let coffers: Vec<Vec<u32>> = set(&world, "Coffer")
+                        .keys()
+                        .filter_map(|slot| tiles.get(slot).cloned())
+                        .collect();
+                    let (minds, rests) = (set(&world, "Mind"), set(&world, "Rest"));
+                    let mut asleep: BTreeMap<(u32, u32, u32), u64> = BTreeMap::new();
+                    for (slot, at) in set(&world, "Walker") {
+                        let Some(mind) = minds.get(&slot) else {
+                            continue;
+                        };
+                        let here = (at[0], at[1], at[6]);
+                        *spent.entry(mind[0]).or_default() += 1;
+                        if rests.get(&slot).is_some_and(|rest| rest[2] == 1) {
+                            *asleep.entry(here).or_default() += 1;
+                        }
+                        let by = coffers.iter().any(|coffer| {
+                            coffer[2] == here.2
+                                && coffer[0].cast_signed().abs_diff(here.0.cast_signed()) <= 1
+                                && coffer[1].cast_signed().abs_diff(here.1.cast_signed()) <= 1
+                        });
+                        let had = stood.get(&slot).copied();
+                        if by && at[7] == 0 {
+                            let more = had.filter(|had| had.0 == mind[0]).map_or(0, |had| had.1);
+                            if more == 100 && std::env::var("TOLD").is_ok() {
+                                let look = Look {
+                                    words: &words,
+                                    world: &world,
+                                };
+                                eprintln!(
+                                    "STUCK {} task {} mind {mind:?} at {here:?}\n{}",
+                                    look.name(slot),
+                                    mind[0],
+                                    dwarf(&look, &look.name(slot), &slips)
+                                );
+                            }
+                            if let Some((task, long)) = had.filter(|had| had.0 != mind[0]) {
+                                waits.entry(task).or_default().push(long);
+                            }
+                            stood.insert(slot, (mind[0], more + 1));
+                        } else if let Some((task, long)) = stood.remove(&slot) {
+                            waits.entry(task).or_default().push(long);
+                        }
+                    }
+                    for (at, _) in asleep.into_iter().filter(|&(_, many)| many > 1) {
+                        *shared.entry(at).or_default() += 1;
+                    }
+                }
+                for (task, long) in stood.into_values() {
+                    waits.entry(task).or_default().push(long);
+                }
+                let mut told = String::from("by a coffer:\n");
+                for (task, mut long) in waits {
+                    long.sort_unstable();
+                    told += &format!(
+                        "  {}: {} stood, {} ticks at the median, {} at the most\n",
+                        Words::of(&words.doing, task),
+                        long.len(),
+                        long[long.len() / 2],
+                        long[long.len() - 1]
+                    );
+                }
+                told += &format!("two asleep on one tile: {shared:?}\n");
+                let all: u64 = spent.values().sum();
+                let mut most: Vec<(u64, u32)> = spent.into_iter().map(|(t, n)| (n, t)).collect();
+                most.sort_unstable_by(|a, b| b.cmp(a));
+                for (many, task) in most {
+                    let share = many * 1000 / all.max(1);
+                    told += &format!("  {share}‰ {}\n", Words::of(&words.doing, task));
+                }
+                told
+            }
             "walks" => {
                 let ticks: u64 = args.first().and_then(|v| v.parse().ok()).unwrap_or(900);
                 let set = |world: &World, name: &str| -> BTreeMap<u32, Vec<u32>> {

@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 
 /// The architect weighing its options (D-332).
 mod architect;
-pub use architect::{Economy, furnish, waterworks, whim};
+pub use architect::{Economy, farm, furnish, props, waterworks, whim};
 
 /// The plan kernel. Settings, all from the composition (D-390): the
 /// cave's `width` and `height`; `comfort` and `distance`, how far a bed is
@@ -91,6 +91,8 @@ antwika_abi::reads! {
         valve: colony_core::Valve,
         pump: colony_core::Pump,
         lift: colony_core::Lift,
+        soil: colony_core::Soil,
+        strain: colony_core::Strain,
         district: colony_core::District,
         decor: colony_core::Decor,
         hospital: colony_core::Hospital,
@@ -353,13 +355,19 @@ pub fn supplies_left(
     miners: &[Spot],
     held: &BTreeSet<u32>,
 ) -> BTreeSet<u32> {
+    // The tiles round one a dwarf is on its way to stay with it (D-505).
+    let kept: BTreeSet<i32> = marks
+        .iter()
+        .filter(|&(slot, mark, _)| mark.kind == SUPPLY_MARK && held.contains(slot))
+        .map(|&(_, _, (_, _, z))| z)
+        .collect();
     marks
         .iter()
-        .filter(|&&(slot, mark, (_, _, z))| {
+        .filter(|&&(_, mark, (_, _, z))| {
             mark.kind == SUPPLY_MARK
                 && z != 0
                 && !needs.is_empty()
-                && !held.contains(&slot)
+                && !kept.contains(&z)
                 && !miners.iter().any(|miner| miner.2 == z)
                 && !remembered(needs, z)
         })
@@ -480,7 +488,7 @@ pub struct Survey {
     /// The torches set, and those marked (D-427).
     pub torches: BTreeSet<Spot>,
     /// The hospital beds built and marked, and the badly wounded (D-428).
-    pub wards: u32,
+    pub wards: Vec<Spot>,
     pub hurt: u32,
     /// The colony's coffers, built and marked, and where the dwarves
     /// whose pay is in arrears stand (D-459).
@@ -494,6 +502,10 @@ pub struct Survey {
     /// few, with none marked yet, nor what leads water to one (D-153,
     /// D-503).
     pub parched: bool,
+    /// What it has to grow crops on, below the surface (D-511).
+    pub farm: farm::Farm,
+    /// The roofs that want holding up (D-518).
+    pub props: props::Props,
     /// What it has to lead water with (D-503).
     pub water: waterworks::Waterworks,
     /// The stone blocks a well takes, as its blueprint says; with none,
@@ -1536,7 +1548,18 @@ impl Survey {
     /// one need is remembered, as a supply is kept ([`supplies_left`]).
     fn supply(&self) -> Option<Vec<(u32, u32, Spot)>> {
         self.supply_worth()
-            .map(|(_, place)| vec![(SUPPLY_MARK, 0, place)])
+            .map(|(_, place)| self.supply_marks(place))
+    }
+
+    /// The marks of a supply at `at` (D-235): its own, and one on each free
+    /// tile round it, where what it holds is set down too (D-426), so that
+    /// it is seen as the group of tiles it is, and nothing else is put
+    /// there (D-505).
+    fn supply_marks(&self, at: Spot) -> Vec<(u32, u32, Spot)> {
+        let beside = square(at, 1).filter(|&tile| tile != at && self.free(tile));
+        std::iter::once((SUPPLY_MARK, 0, at))
+            .chain(beside.map(|tile| (SUPPLY_MARK, 1, tile)))
+            .collect()
     }
 
     /// [`Survey::supply`]'s place, and the walk it spares, less its trip.
@@ -2652,6 +2675,7 @@ impl CpuKernel for Planner {
             throng: tuned(kernel, "throng_bay")?,
             torch_apart: tuned(kernel, "torch_apart")?,
             well_apart: tuned(kernel, "well_apart")?,
+            ward_each: tuned(kernel, "ward_each")?,
             district: tuned(kernel, "district")?,
             din_most: tuned(kernel, "din_most")?,
             calm_mood: tuned(kernel, "calm_mood")?,
@@ -2703,6 +2727,17 @@ impl CpuKernel for Planner {
             ..waterworks::Waterworks::default()
         };
         let well_each = tuned::<usize>(kernel, "well_each")?;
+        let farm = farm::Farm {
+            each: tuned(kernel, "farm_each")?,
+            worth: tuned(kernel, "farm_worth")?,
+            apart: tuned(kernel, "waste_apart")?,
+            ..farm::Farm::default()
+        };
+        let props = props::Props {
+            from: tuned(kernel, "prop_from")?,
+            worth: tuned(kernel, "prop_worth")?,
+            ..props::Props::default()
+        };
         let whims = whim::Whims {
             content: tuned(kernel, "whim_content")?,
             reach: tuned(kernel, "whim_reach")?,
@@ -2718,6 +2753,17 @@ impl CpuKernel for Planner {
             let tile = Tile::read(reading.tile.get(slot)?);
             Some((tile.x, tile.y, tile.z))
         };
+        let crops: BTreeSet<u32> = entries(reading.sprouts)
+            .filter_map(|(kind, _)| reading.kind.get(kind).map(Kind::read))
+            .map(|kind| kind.number)
+            .filter(|&kind| catalogue.food(kind).is_some())
+            .collect();
+        // The sort waste is of, one more than its number, as a stockpile is
+        // kept for it (D-512).
+        let waste_sort = entries(reading.kind)
+            .find(|(_, words)| Kind::read(words).number == content::kinds::FOOD_SCRAPS)
+            .and_then(|(slot, _)| reading.sort.get(slot))
+            .map_or(u32::MAX, |words| Sort::read(words).number.saturating_add(1));
         // The living dwarves, and whether its architect drafts.
         let alive = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let living: Vec<u32> = entries(reading.dwarf)
@@ -2999,14 +3045,7 @@ impl CpuKernel for Planner {
                 placed(reading.valve),
                 placed(reading.pump),
             );
-            let lying: BTreeSet<Spot> = reading
-                .stack
-                .slots
-                .iter()
-                .copied()
-                .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
-                .filter_map(&place_of)
-                .collect();
+            let soils = placed(reading.soil);
             let refit = tick > 0 && tick.is_multiple_of(refit_every);
             let held_marks: BTreeSet<u32> = living
                 .iter()
@@ -3053,7 +3092,7 @@ impl CpuKernel for Planner {
                 VALVE_MARK => valves.contains(&at) || solid.contains(&at),
                 PUMP_MARK => pumps.contains(&at),
                 // Sown, or something lying there (D-504).
-                PLOT_MARK => lying.contains(&at) || solid.contains(&at),
+                PLOT_MARK => soils.contains(&at) || solid.contains(&at),
                 // Furnished, or its thing not to be had any more, or after
                 // `refit_every` ticks with nobody bringing it: another may
                 // do (D-498).
@@ -3530,7 +3569,7 @@ impl CpuKernel for Planner {
             // and both ends of each stair.
             let supply_at: Vec<Spot> = kept
                 .iter()
-                .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK)
+                .filter(|(_, mark, _)| mark.kind == SUPPLY_MARK && mark.what == 0)
                 .map(|&&(_, _, at)| at)
                 .collect();
             let stalls: Vec<Spot> = reading
@@ -3618,7 +3657,10 @@ impl CpuKernel for Planner {
             );
             let to_stock: Vec<(Spot, u32)> = about
                 .into_iter()
-                .filter(|&(_, kind)| kind != COIN && taken.contains(&kind))
+                .filter(|&(_, kind)| {
+                    let waste = [content::kinds::FOOD_SCRAPS, content::kinds::FERTILE_SOIL];
+                    kind != COIN && (taken.contains(&kind) || waste.contains(&kind))
+                })
                 .chain(meals)
                 .collect();
             // The work a block takes at the mason's bench, as its recipe
@@ -3767,6 +3809,16 @@ impl CpuKernel for Planner {
                     *had = had.saturating_add(1);
                 }
             }
+            // The fertile soil there is to lay out (D-511).
+            let soil_had = reading
+                .stack
+                .slots
+                .iter()
+                .filter(|&&thing| reading.owner.get(thing).is_none())
+                .filter_map(|&thing| catalogue.count(thing, content::kinds::FERTILE_SOIL))
+                .fold(0_usize, |all, count| {
+                    all.saturating_add(usize::try_from(count).unwrap_or(usize::MAX))
+                });
             for (_, mark, _) in kept.iter().filter(|(_, mark, _)| mark.kind == FIT_MARK) {
                 unused
                     .entry(mark.what)
@@ -3937,6 +3989,9 @@ impl CpuKernel for Planner {
                     pool: reading.pool,
                     basin: reading.basin,
                     pump: reading.pump,
+                    pipe: reading.pipe,
+                    valve: reading.valve,
+                    soil: reading.soil,
                     torch: reading.torch,
                     fitted: reading.fitted,
                     mark: reading.mark,
@@ -4025,8 +4080,15 @@ impl CpuKernel for Planner {
                 coffer_blocks: prints
                     .get(&(COFFER_MARK, 0))
                     .map_or(u32::MAX, |print| print.blocks),
-                wards: u32::try_from(wards.len().saturating_add(count(HOSPITAL_MARK)))
-                    .unwrap_or(u32::MAX),
+                wards: wards
+                    .iter()
+                    .copied()
+                    .chain(
+                        kept.iter()
+                            .filter(|(_, mark, _)| mark.kind == HOSPITAL_MARK)
+                            .map(|&&(_, _, at)| at),
+                    )
+                    .collect(),
                 hurt: u32::try_from(
                     reading
                         .wound
@@ -4062,6 +4124,25 @@ impl CpuKernel for Planner {
                     && ![WELL_MARK, PIPE_MARK, VALVE_MARK, PUMP_MARK]
                         .iter()
                         .any(|&kind| count(kind) > 0),
+                farm: farm::Farm {
+                    soils: soils
+                        .iter()
+                        .copied()
+                        .chain(
+                            kept.iter()
+                                .filter(|(_, mark, _)| mark.kind == PLOT_MARK)
+                                .map(|&&(_, _, at)| at),
+                        )
+                        .collect(),
+                    had: soil_had.saturating_sub(count(PLOT_MARK)),
+                    crops: crops.iter().copied().collect(),
+                    waste: waste_sort,
+                    ..farm.clone()
+                },
+                props: props::Props {
+                    strained: strained(reading.strain, props.from),
+                    ..props.clone()
+                },
                 water: waterworks::Waterworks {
                     springs: entries(reading.pool)
                         .filter(|&(slot, _)| reading.basin.get(slot).is_some())
@@ -4133,11 +4214,6 @@ impl CpuKernel for Planner {
             }
             (survey, commands)
         };
-        let crops: BTreeSet<u32> = entries(reading.sprouts)
-            .filter_map(|(kind, _)| reading.kind.get(kind).map(Kind::read))
-            .map(|kind| kind.number)
-            .filter(|&kind| catalogue.food(kind).is_some())
-            .collect();
         // The dwarf in `slot` as it would have an idea: none while a child,
         // or where the colony does not live yet.
         let dreamer = |slot: u32, survey: &Survey| -> Option<whim::Dreamer> {
@@ -4359,6 +4435,25 @@ impl CpuKernel for Planner {
     }
 }
 
+/// The tiles a roof presses on by more than `from` thousandths of what it
+/// bears, each with by how much, as the Strain of each chunk has it
+/// (D-518).
+fn strained(strains: ColumnRef<'_>, from: u32) -> BTreeMap<Spot, u32> {
+    entries(strains)
+        .flat_map(|(_, words)| {
+            let [cx, cy, z] = [0, 1, 2].map(|at| words[at].cast_signed());
+            (0..SIDE)
+                .flat_map(|y| (0..SIDE).map(move |x| (x, y)))
+                .map(move |(x, y)| {
+                    let from = |chunk: i32, at: i32| chunk.saturating_mul(SIDE).saturating_add(at);
+                    (from(cx, x), from(cy, y), z)
+                })
+                .filter_map(|at| Some((at, colony_core::strain::on(words, at)?)))
+        })
+        .filter(|&(_, strain)| strain > from)
+        .collect()
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     /// The plan's setting `key`, as the composition gives it (D-390).
@@ -4528,13 +4623,15 @@ pub(super) mod tests {
             smoothed: BTreeSet::new(),
             strewn: BTreeSet::new(),
             torches: BTreeSet::new(),
-            wards: 0,
+            wards: Vec::new(),
             hurt: 0,
             coffers: BTreeSet::new(),
             unpaid: Vec::new(),
             coffer_blocks: 2,
             parched: false,
             water: waterworks::Waterworks::default(),
+            farm: farm::Farm::default(),
+            props: props::Props::default(),
             well_blocks: 4,
             wall_blocks: 1,
             door_blocks: 2,
@@ -5012,7 +5109,7 @@ pub(super) mod tests {
 
     /// Where `plan` marks a thing of `kind` next, if it does.
     fn next_at(plan: &Survey, kind: u32) -> Option<Spot> {
-        let marked = |at: &Spot| matches!(plan.next(), Step::Marks(marks) if marks.iter().any(|&(of, _, on)| of == kind && on == *at));
+        let marked = |at: &Spot| matches!(plan.next(), Step::Marks(marks) if marks.iter().any(|&(of, what, on)| (of, on) == (kind, *at) && (kind != SUPPLY_MARK || what == 0)));
         (0..2).flat_map(|z| plan.nearest((1, 1, z))).find(marked)
     }
 
@@ -5435,7 +5532,9 @@ pub(super) mod tests {
     #[test]
     fn with_its_pools_low_the_plan_marks_a_well_and_its_pipes_once_it_has_the_blocks() {
         // A hall of three rows, a spring at its east end (D-503): the well
-        // on the free tile nearest the table that cuts no way off.
+        // on the free tile nearest the table that, with the pipes to it in
+        // the way (D-510), cuts no way off: any nearer they would part the
+        // hall's north side from its south.
         let hall: Vec<(i32, i32)> = (1..=3).flat_map(|y| (1..=7).map(move |x| (x, y))).collect();
         let mut plan = survey(&hall, &[]);
         waterworks::tests::dry(&mut plan, (7, 2, 0));
@@ -5446,7 +5545,7 @@ pub(super) mod tests {
             let wells = marks.iter().filter(|mark| mark.0 == WELL_MARK);
             wells.map(|mark| mark.2).collect()
         };
-        assert_eq!(well(plan.next()), [(1, 1, 0)]);
+        assert_eq!(well(plan.next()), [(4, 2, 0)]);
         // D-466: a well fed at (1, 1), and wells kept four tiles apart: the
         // next goes at the hall's other end, not beside it; a well on
         // another level is no matter.

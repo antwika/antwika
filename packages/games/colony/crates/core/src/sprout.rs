@@ -39,16 +39,18 @@ antwika_abi::reads! {
         sprouts: crate::Sprouts,
         stair: crate::Stair,
         air: crate::Air,
-        hollow: crate::Hollow,
         workshop: crate::Workshop,
         wall: crate::Wall,
         coffer: crate::Coffer,
         pool: crate::Pool,
         basin: crate::Basin,
         pump: crate::Pump,
+        pipe: crate::Pipe,
+        valve: crate::Valve,
         torch: crate::Torch,
         fitted: crate::Fitted,
         mark: crate::Mark,
+        soil: crate::Soil,
     }
 }
 
@@ -66,96 +68,39 @@ antwika_abi::writes! {
     }
 }
 
-/// A mushroom, now and then, on the natural floor of a cave, a Hollow's,
-/// of each level below the surface that the colony reaches, where it
-/// is not crowded (D-153): food for the dwarves who dig there (D-151).
-pub fn below(
-    reading: &SproutReads<'_>,
-    ground: &Terrain,
-    catalogue: &Catalogue<'_>,
-    (width, height): (u32, u32),
-    (seed, tick): (u64, u64),
-    crowding: Crowding,
-) -> Vec<PluginCommand> {
+/// Below the surface nothing grows but on fertile soil laid out for it
+/// (D-511): what each bare tile of it, with nothing lying there, is sown
+/// with comes up again. Before, mushrooms sprouted on any cave's floor.
+pub fn below(reading: &SproutReads<'_>, catalogue: &Catalogue<'_>) -> Vec<PluginCommand> {
     let place_of = |slot: u32| {
         let tile = Tile::read(reading.tile.get(slot)?);
         Some((tile.x, tile.y, tile.z))
     };
-    let stairs: Vec<Spot> = reading
-        .stair
+    let lying: BTreeSet<Spot> = reading
+        .stack
         .slots
         .iter()
         .filter_map(|&slot| place_of(slot))
         .collect();
-    let food = catalogue.food(MUSHROOM);
-    // The mushrooms lying loose below the surface.
-    let lying: Vec<Spot> = reading
-        .stack
-        .slots
-        .iter()
-        .copied()
-        .filter(|&thing| catalogue.is(thing, MUSHROOM))
-        .filter_map(place_of)
-        .filter(|&(_, _, z)| z > 0)
-        .collect();
-    let pick = |value: u32, size: u32| {
-        i32::try_from(value.checked_rem(size.saturating_sub(2)).unwrap_or(0))
-            .unwrap_or(0)
-            .saturating_add(1)
-    };
-    reached_levels(&stairs, reading.air)
-        .into_iter()
-        .filter(|&z| z > 0)
-        .filter_map(|z| {
-            let level = z.cast_unsigned();
-            let hollows: Vec<&[u32]> = on_levels(reading.hollow, &[z])
-                .map(|(_, words)| words)
-                .collect();
-            let cave = |at: Spot| {
-                hollows.iter().any(|words| {
-                    words.get(..2)
-                        == Some(
-                            &[at.0.div_euclid(SIDE), at.1.div_euclid(SIDE)].map(i32::cast_unsigned)
-                                [..],
-                        )
-                        && has_bit(words, 3, at)
-                })
+    entries(reading.soil)
+        .filter_map(|(slot, words)| Some((place_of(slot)?, Soil::read(words).crop)))
+        .filter(|(at, _)| !lying.contains(at))
+        .filter_map(|((x, y, z), kind)| {
+            let food = catalogue.food(kind)?;
+            let position = Position {
+                z,
+                ..Position::at(x, y)
             };
-            (0..8).find_map(|attempt| {
-                let random = random_u32(seed, tick, level.wrapping_mul(8).wrapping_add(attempt), 8);
-                let at = (pick(random & 0xffff, width), pick(random >> 16, height), z);
-                (cave(at) && ground.open(at) && !crowded(at, &lying, crowding)).then_some(at)
-            })
-        })
-        .filter_map(|(x, y, z)| {
-            let food = food?;
+            let empty = Energy {
+                amount: 0,
+                most: food.energy,
+            };
             Some(PluginCommand::Spawn(vec![
-                (
-                    SproutWrites::stack,
-                    Stack {
-                        kind: MUSHROOM,
-                        count: 1,
-                    }
-                    .to_words(),
-                ),
+                (SproutWrites::stack, Stack { kind, count: 1 }.to_words()),
                 (SproutWrites::attached, Attached::default().to_words()),
                 (SproutWrites::tile, Tile { x, y, z }.to_words()),
-                (
-                    SproutWrites::position,
-                    Position {
-                        z,
-                        ..Position::at(x, y)
-                    }
-                    .to_words(),
-                ),
-                (
-                    SproutWrites::energy,
-                    Energy {
-                        amount: 0,
-                        most: food.energy,
-                    }
-                    .to_words(),
-                ),
+                (SproutWrites::position, position.to_words()),
+                (SproutWrites::energy, empty.to_words()),
                 (SproutWrites::grow, Grow { rate: food.grow }.to_words()),
             ]))
         })

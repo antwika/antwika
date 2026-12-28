@@ -53,6 +53,11 @@ fn main() {
         std::fs::read_to_string(&path).expect("the content is there")
     };
     content.push_str(&laid_out(&read("areas.ron"), &read("workshops.ron")));
+    content.push_str(&smelling(
+        &read("smells.ron"),
+        &read("kinds.ron"),
+        &read("workshops.ron"),
+    ));
     std::fs::write(out.join("content.rs"), content).expect("OUT_DIR is writable");
     let layout = root.join("../../data/content/layout.ron");
     println!("cargo::rerun-if-changed={}", layout.display());
@@ -438,6 +443,48 @@ fn laid_out(areas: &str, workshops: &str) -> String {
     )
     .unwrap();
     code
+}
+
+/// Rust for how things smell (D-512): the `REACH`, how the `BLOOD` and a
+/// `CORPSE` smell, and the `KINDS` and `WORKSHOPS` that smell of anything,
+/// each its number and how.
+fn smelling(smells: &str, kinds: &str, workshops: &str) -> String {
+    let named = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(|line| line.split("//").next().unwrap_or("").trim_start())
+            .filter(|line| line.starts_with("(name: \""))
+            .filter_map(|line| line.split('"').nth(1).map(String::from))
+            .collect()
+    };
+    let one = |key: &str| {
+        smells
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(&format!("{key}: ")))
+            .map(|value| value.trim_end_matches(',').to_string())
+            .expect("the smells say it")
+    };
+    let split = smells.find("workshops: [").expect("the workshops' smells");
+    let list = |text: &str, of: &[String]| -> String {
+        let each = text
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or("").trim_start())
+            .filter(|line| line.starts_with("(name: \""))
+            .map(|line| {
+                let name = line.split('"').nth(1).expect("a name");
+                let at = of.iter().position(|it| it == name);
+                let at = at.unwrap_or_else(|| panic!("{name}, which smells, is there"));
+                format!("({at}, {})", field(line, "smells").expect("how it smells"))
+            });
+        each.collect::<Vec<String>>().join(", ")
+    };
+    format!(
+        "#[allow(dead_code)]\npub mod smells {{\n    pub const REACH: u32 = {};\n    pub const BLOOD: i32 = {};\n    pub const CORPSE: i32 = {};\n    pub const KINDS: &[(u32, i32)] = &[{}];\n    pub const WORKSHOPS: &[(u32, i32)] = &[{}];\n}}\n",
+        one("reach"),
+        one("blood"),
+        one("corpse"),
+        list(&smells[..split], &named(kinds)),
+        list(&smells[split..], &named(workshops)),
+    )
 }
 
 /// Rust for the vocabulary's lists: `key: ["a", "b"]` becomes `pub mod

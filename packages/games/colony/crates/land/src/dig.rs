@@ -43,6 +43,13 @@ impl CpuKernel for Dig {
             tuned(kernel, "stair_blocks")?,
         );
         let patches: (i32, i32) = (tuned(kernel, "stone_patch")?, tuned(kernel, "ore_patch")?);
+        // Of a roof past what it bears, how likely it is to come down, the
+        // stones it leaves and the harm it does (D-518).
+        let (cave_odds, cave_stones, cave_harm): (u32, u32, u32) = (
+            tuned(kernel, "cave_odds")?,
+            tuned(kernel, "cave_stones")?,
+            tuned(kernel, "cave_harm")?,
+        );
         // A weak miner digs only now and then (D-142).
         let (weak_below, weak_pace): (u32, u64) =
             (tuned(kernel, "weak_below")?, tuned(kernel, "weak_pace")?);
@@ -156,6 +163,9 @@ impl CpuKernel for Dig {
             pool: reading.pool,
             basin: reading.basin,
             pump: reading.pump,
+            pipe: reading.pipe,
+            valve: reading.valve,
+            soil: reading.soil,
             torch: reading.torch,
             fitted: reading.fitted,
             mark: reading.mark,
@@ -221,10 +231,12 @@ impl CpuKernel for Dig {
             value_mut(exertions, slot)
                 .into_iter()
                 .for_each(|words| Exertion { amount: dig_work }.write(words));
-            // Now and then the pick slips, and cuts the hand (D-95).
+            // Now and then the pick slips, and cuts the hand (D-95): bare
+            // hands scrape no deeper (D-516).
             let slipped = random_u32(seed, tick, slot, 3).is_multiple_of(accident.max(1));
             let cut = worker(slot)
                 .filter(|_| slipped && dwarf.act != STAIRS)
+                .filter(|&hand| links.held_by(hand).is_some())
                 .and_then(|hand| value_mut(harms, hand));
             if let Some(words) = cut {
                 Harm { amount: cut_harm }.write(words);
@@ -408,6 +420,72 @@ impl CpuKernel for Dig {
             }
             toil.write(value);
         }
+        // A roof past what it bears may come down (D-518): a chunk a tick,
+        // by turns, the likelier the farther past. Where nothing stands and
+        // nobody is, the tile is rock again, all that lay there under it;
+        // elsewhere its stones fall, and strike whoever is there.
+        let turn = tick
+            .checked_rem(u64::try_from(reading.strain.slots.len()).unwrap_or(u64::MAX))
+            .and_then(|turn| usize::try_from(turn).ok());
+        let strained = turn.and_then(|turn| tasks::entries(reading.strain).nth(turn));
+        if let Some((_, strains)) = strained {
+            let [cx, cy, z] = [0, 1, 2].map(|at| strains[at].cast_signed());
+            let tiles_of = (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| (x, y)));
+            let past = tiles_of
+                .map(|(x, y)| {
+                    let from = |chunk: i32, at: i32| chunk.saturating_mul(SIDE).saturating_add(at);
+                    (from(cx, x), from(cy, y), z)
+                })
+                .filter_map(|at| {
+                    let past = strain::on(strains, at)?.checked_sub(strain::BORNE)?;
+                    (past > 0).then_some((at, past))
+                });
+            for (at, past) in past {
+                let luck =
+                    at.1.saturating_mul(width)
+                        .saturating_add(at.0)
+                        .cast_unsigned();
+                let roll = random_u32(seed, tick, luck, 13)
+                    .checked_rem(1_000_000)
+                    .unwrap_or(0);
+                if roll >= past.saturating_mul(cave_odds) {
+                    continue;
+                }
+                let under: Vec<u32> = tasks::entries(reading.walker)
+                    .filter(|(_, words)| {
+                        let walker = Walker::read(words);
+                        (walker.x, walker.y, walker.z) == at
+                    })
+                    .map(|(slot, _)| slot)
+                    .collect();
+                if under.is_empty() && space.taker(at).is_none() {
+                    chunk_at
+                        .get(&chunk_of(at))
+                        .and_then(|&chunk| value_mut(chunks, chunk))
+                        .into_iter()
+                        .for_each(|words| {
+                            set_rock(words, at, true);
+                        });
+                    continue;
+                }
+                let stone = rock_of(&strata, at, patches).stone;
+                commands.push(fallen_things(stone, cave_stones, at));
+                for body in under {
+                    // On its head.
+                    let parts = links.parts_of(body);
+                    let head = |part: &u32| {
+                        let limb = reading.limb.get(*part).map(Limb::read);
+                        limb.is_some_and(|limb| limb.kind == slip::HEAD)
+                    };
+                    let struck = parts.iter().copied().find(head);
+                    struck
+                        .and_then(|part| value_mut(harms, part))
+                        .into_iter()
+                        .for_each(|words| Harm { amount: cave_harm }.write(words));
+                    commands.push(noted(body, chronicle::CAVED_IN, 0));
+                }
+            }
+        }
         // The smooth face of rock (D-465) goes with the rock (D-496): left
         // lying where it was dug out, it was drawn as a wall in the way,
         // and a door there was built to the last stroke and never hung, as
@@ -449,19 +527,33 @@ impl CpuKernel for Dig {
             .filter_map(|(thing, (_, at))| Some((thing, catalogue.kind(thing)?, at)));
         for (thing, kind, (x, y, z)) in fallen {
             commands.push(PluginCommand::Despawn(entity(generations, thing)));
-            commands.push(PluginCommand::Spawn(vec![
-                (DigWrites::stack, Stack { kind, count: 1 }.to_words()),
-                (DigWrites::attached, Attached::default().to_words()),
-                (DigWrites::tile, Tile { x, y, z }.to_words()),
-                (
-                    DigWrites::position,
-                    Position {
-                        z,
-                        ..Position::at(x, y)
-                    }
-                    .to_words(),
-                ),
-            ]));
+            commands.push(fallen_thing(kind, (x, y, z)));
+        }
+        // A door with a wall on no more than one side of it has nothing to
+        // hang between (D-507): it comes loose, and lies there, a thing like
+        // any other. A wall the plan still has to build beside it counts.
+        let planned: BTreeSet<Spot> = reading
+            .mark
+            .slots
+            .iter()
+            .zip(reading.mark.values.chunks(Mark::WORDS))
+            .filter(|(_, words)| Mark::read(words).kind == WALL_MARK)
+            .filter_map(|(&mark, _)| tiles.get(mark).map(Tile::read))
+            .map(|at| (at.x, at.y, at.z))
+            .collect();
+        let doors = reading.door.slots.iter();
+        let doors = doors.filter_map(|&door| Some((door, Tile::read(tiles.get(door)?))));
+        for (door, Tile { x, y, z }) in doors {
+            let held = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+                .map(|(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy), z))
+                .into_iter()
+                .filter(|&side| walled.contains(&side) || planned.contains(&side) || rock_at(side))
+                .count();
+            if held < 2 {
+                commands.push(PluginCommand::Despawn(entity(generations, door)));
+                let kind = catalogue.kind(door).unwrap_or(content::kinds::STONE_DOOR);
+                commands.push(fallen_thing(kind, (x, y, z)));
+            }
         }
         colony.write(state);
         let shown = [
@@ -483,4 +575,24 @@ impl CpuKernel for Dig {
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
+}
+
+/// One of `kind` lying loose at `(x, y)` on level `z`, come down from where
+/// it hung.
+fn fallen_thing(kind: u32, at: Spot) -> PluginCommand {
+    fallen_things(kind, 1, at)
+}
+
+/// `count` of `kind` lying loose there, come down.
+fn fallen_things(kind: u32, count: u32, (x, y, z): Spot) -> PluginCommand {
+    let position = Position {
+        z,
+        ..Position::at(x, y)
+    };
+    PluginCommand::Spawn(vec![
+        (DigWrites::stack, Stack { kind, count }.to_words()),
+        (DigWrites::attached, Attached::default().to_words()),
+        (DigWrites::tile, Tile { x, y, z }.to_words()),
+        (DigWrites::position, position.to_words()),
+    ])
 }

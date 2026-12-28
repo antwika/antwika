@@ -15,3 +15,5 @@ pub const OFFER: u32 = 5;
 /// A kind the speaker would buy, `about` the kind's entity, for so many
 /// coins, its feeling (D-139).
 pub const WANT: u32 = 6;
+/// A call to another, `about`, to come and talk (D-513).
+pub const CALL: u32 = 7;

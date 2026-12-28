@@ -171,9 +171,11 @@
             when: "feeds && same_level && not_me && unaided && noticed",
             score: "care + warmth / warmth_share - away"),
         // A friend on another level is sought a climb away (D-196).
+        // One that calls it, it answers the sooner, the more it likes it,
+        // when it has the time (D-513).
         // Not while it works off a debt (D-330), as no leisure below.
         (name: "seek a friend", task: "chat", places: "friend",
-            when: "has_mouth && !sentenced", score: "loneliness - away - climb"),
+            when: "has_mouth && !sentenced", score: "loneliness + calls * (answer_want + warmth / played_warmth_share) - away - climb"),
         // Crafting is work it would rather do than mine.
         // What it makes to sell, the more it fetches now (D-138); the work
         // it has a knack for sooner, and what it fumbles later (D-162).
@@ -321,6 +323,11 @@
         (name: "store its things", task: "store", places: "chests",
             when: "has_worker && keepsakes > 0",
             score: "work + eager + keepsakes - price * thrift - away - climb"),
+        // A pack, a belt, a flask or a pick it has none of, off the
+        // carpenter's bench (D-516): little else can be done without, so
+        // before its other work.
+        (name: "fit itself out", task: "outfit", places: "outfits", when: "has_worker && free",
+            score: "work + eager + outfit_want - away - climb"),
         // Another's thing it wants, lying loose or in a chest not locked
         // against it, taken (D-170): what it would gain, as likely as it is
         // not to be caught, less the fine on the thing's worth, as likely
@@ -633,14 +640,13 @@
         // Coins in hand that it was paid, or kept back from paying, into
         // its purse: not the colony's it carries (D-164).
         // At a well it keeps, the coins in its box taken out; beside the
-        // coffer, put in (D-328).
-        (name: "emptying a well's box", when: "task == keep && arrived && !at_coffer", branches: [
-            (holding: "coin", act: "idle"),
+        // coffer, put in (D-328): so too at a well by a coffer (D-505).
+        (name: "emptying a well's box", when: "task == keep && arrived && !coin_in_hand", branches: [
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "well_coins"),
         ]),
-        (name: "a well's coins into the coffer", when: "task == keep && at_coffer", branches: [
+        (name: "a well's coins into the coffer", when: "task == keep && coin_in_hand && at_coffer", branches: [
             (holding: "coin", act: "put", object: "coffer"),
         ]),
         (name: "pocketing coins", when: "coin_in_hand && task != pay && task != haul && task != keep", branches: [
@@ -653,6 +659,15 @@
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "tool", act: "put", object: "pack"),
             (holding: "empty", act: "take", object: "garb"),
+        ]),
+        // At the workshop that made it, what it lacks taken (D-516): a
+        // pack or a belt is put on, as any garb is; a flask or a pick goes
+        // into its pack.
+        (name: "fitting itself out", when: "task == outfit && arrived", branches: [
+            (holding: "outfit", act: "put", object: "pack"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "outfit"),
         ]),
         // At its chest, its things out of its pack and into it (D-167);
         // its pick onto its belt or into its pack, not set down, to free

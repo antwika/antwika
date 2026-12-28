@@ -154,6 +154,8 @@ run is 216000 ticks, called two hours from when it was 30 a second),
 `time`, `dropped N` (plays N ticks, counts the tasks taken up and dropped,
 and where the time went, D-482), `walks N` (of those on their way, by
 task, the ticks held up, the steps back and the turns elsewhere, D-490),
+`stands N` (who stands by the coffers and how long, any two in one bed, and
+each task's share of the time, D-505),
 `dark N` (the time spent in the dark, and
 at what, D-483), `furniture` (what is put where as furniture, what waits
 for its thing, the cisterns, drains, wells, shafts, valves and pumps with

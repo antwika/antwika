@@ -7,7 +7,7 @@ use colony_core::*;
 use colony_core::*;
 
 /// The slip kernel. Settings: `wet_odds`, `feet_odds`, `load_odds`,
-/// `harm` and `harm_load`, as the module says; each nothing unless set.
+/// `pile_odds`, `harm` and `harm_load`, as the module says; each nothing unless set.
 pub struct Slip;
 
 impl CpuKernel for Slip {
@@ -19,6 +19,7 @@ impl CpuKernel for Slip {
             wet_odds: tuned(kernel, "wet_odds")?,
             feet_odds: tuned(kernel, "feet_odds")?,
             load_odds: tuned(kernel, "load_odds")?,
+            pile_odds: tuned(kernel, "pile_odds")?,
             harm: tuned(kernel, "harm")?,
             harm_load: tuned(kernel, "harm_load")?,
         };
@@ -42,6 +43,28 @@ impl CpuKernel for Slip {
             let wet = lying.entry(at).or_default();
             *wet = wet.saturating_add(water);
         }
+        // The tiles of the stockpiles, and of those a body steps on this
+        // tick, the ones with something lying there to trip on (D-517).
+        let walked: BTreeSet<Spot> = entries(reading.walker)
+            .map(|(_, words)| Walker::read(words))
+            .filter(|walker| walker.moved)
+            .map(|walker| (walker.x, walker.y, walker.z))
+            .collect();
+        let place = |slot: u32| {
+            let tile = Tile::read(reading.tile.get(slot)?);
+            Some((tile.x, tile.y, tile.z)).filter(|at| walked.contains(at))
+        };
+        let piles: BTreeSet<Spot> = entries(reading.mark)
+            .filter(|(_, words)| Mark::read(words).kind == PILE_MARK)
+            .filter_map(|(mark, _)| place(mark))
+            .collect();
+        let piled: BTreeSet<Spot> = if piles.is_empty() {
+            piles
+        } else {
+            entries(reading.stack)
+                .filter_map(|(thing, _)| place(thing).filter(|at| piles.contains(at)))
+                .collect()
+        };
         let weight = |slot: u32| catalogue.weight(slot);
         let Some(SlipWrites { harm: harms, .. }) = SlipWrites::of(kernel) else {
             return Err(1);
@@ -72,10 +95,8 @@ impl CpuKernel for Slip {
             // All it bears: what its hands hold and what it wears, with
             // all inside them (D-107).
             let grams = links.borne(body, &weight);
-            let floor = lying
-                .get(&(walker.x, walker.y, walker.z))
-                .copied()
-                .unwrap_or(0);
+            let at = (walker.x, walker.y, walker.z);
+            let floor = (lying.get(&at).copied().unwrap_or(0), piled.contains(&at));
             let odds = footing.odds(floor, feet, grams, grip);
             let roll = u64::from(random_u32(seed, tick, body, 11))
                 .checked_rem(SURE)
@@ -140,6 +161,7 @@ mod tests {
         wet_odds: 40,
         feet_odds: 20,
         load_odds: 50,
+        pile_odds: 3000,
         harm: 3,
         harm_load: 200,
     };
@@ -149,27 +171,34 @@ mod tests {
         // A spilled skin's 1,200 against a wet print's 10, bare feet dry,
         // carrying nothing: four in a hundred against four in ten
         // thousand; dry floor, never.
-        assert_eq!(FOOTING.odds(1200, 0, 0, 0), 48_000);
-        assert_eq!(FOOTING.odds(10, 0, 0, 0), 400);
-        assert_eq!(FOOTING.odds(0, 0, 0, 0), 0);
+        assert_eq!(FOOTING.odds((1200, false), 0, 0, 0), 48_000);
+        assert_eq!(FOOTING.odds((10, false), 0, 0, 0), 400);
+        assert_eq!(FOOTING.odds((0, false), 0, 0, 0), 0);
+    }
+
+    #[test]
+    fn a_step_over_what_lies_on_a_stockpile_may_trip() {
+        // Three in a thousand (D-517), and twice as likely laden.
+        assert_eq!(FOOTING.odds((0, true), 0, 0, 0), 3_000);
+        assert_eq!(FOOTING.odds((0, true), 0, 20_000, 0), 6_000);
     }
 
     #[test]
     fn wet_feet_slip_even_on_dry_floor() {
         // A hundred on its feet: two in a thousand.
-        assert_eq!(FOOTING.odds(0, 100, 0, 0), 2_000);
+        assert_eq!(FOOTING.odds((0, false), 100, 0, 0), 2_000);
     }
 
     #[test]
     fn a_step_slips_the_likelier_the_more_it_carries() {
         // Twenty kilograms: twice as likely.
-        assert_eq!(FOOTING.odds(1200, 0, 20_000, 0), 96_000);
+        assert_eq!(FOOTING.odds((1200, false), 0, 20_000, 0), 96_000);
     }
 
     #[test]
     fn boots_grip() {
         // Boots that grip six tenths better: four tenths as likely.
-        assert_eq!(FOOTING.odds(1200, 0, 0, 600), 19_200);
+        assert_eq!(FOOTING.odds((1200, false), 0, 0, 600), 19_200);
     }
 
     #[test]

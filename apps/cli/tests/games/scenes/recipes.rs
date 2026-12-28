@@ -90,8 +90,10 @@ fn cap(text: &str) -> String {
 /// and what it makes asked for.
 fn demonstration(base: &Scene, recipe: &[u32], names: &[String]) -> Scene {
     let (at, makes, role) = (recipe[1], recipe[8], recipe[13]);
+    // With a belt, or its log would be made one first (D-516).
     let mut scene = base
         .clone()
+        .work_belt("belt", "dwarf-0")
         .with("workshop-0", "Workshop", "number", &format!("Int({at})"))
         .with(
             "dwarf-0",
@@ -158,15 +160,11 @@ fn demonstration(base: &Scene, recipe: &[u32], names: &[String]) -> Scene {
         r#"(id: "plan", components: {"Plan": {"active": Bool(true)}}),"#,
         1,
     ));
-    // Its own waterskin set down in the store: one carrying a thing has
-    // enough of it to make another.
+    // Its water in a flask, not a skin: one carrying a thing has enough of it
+    // to make another; and with none it would fetch one first (D-516).
     if names[makes as usize] == "waterskin" {
-        scene = scene.with(
-            "waterskin-0",
-            "Attached",
-            "to",
-            r#"Signal(Entity("workshop-0"))"#,
-        );
+        let flask = format!("Int({})", kind_number("wooden-flask"));
+        scene = scene.with("waterskin-0", "Stack", "kind", &flask);
     }
     scene.work_add(&format!(
         r#"(id: "asked", components: {{"Heard": {{"who": Signal(Entity("dwarf-0")), "speaker": Signal(Entity("dwarf-0")), "topic": Int({WANT_TOPIC}), "about": Signal(Entity("kind-{}")), "x": Int(0), "y": Int(0), "z": Int(0), "feeling": Int(10), "said": Int(0)}}}}),"#,

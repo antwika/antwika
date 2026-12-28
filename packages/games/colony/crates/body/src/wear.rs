@@ -119,7 +119,7 @@ impl CpuKernel for Wearing {
             let pack = links
                 .worn(worker)
                 .into_iter()
-                .find(|&pack| containers.get(pack).is_some() && !catalogue.is(pack, BELT));
+                .find(|&pack| containers.get(pack).is_some() && !catalogue.is_belt(pack));
             let stands = walkers.get(worker).map(Walker::read);
             let (link, tile, position) = match (pack, stands) {
                 (Some(pack), _) => (

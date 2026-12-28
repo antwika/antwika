@@ -846,6 +846,10 @@ def art_tileset(folder, text, groups):
     for listed in re.findall(r'\bsuffixes:\s*\[([^\]]*)\]', rules):
         suffixes = [suffix for suffix in re.findall(r'"([^"]*)"', listed) if suffix]
         named += [name + suffix for name in list(named) for suffix in suffixes if name + suffix in drawn]
+    # A rule's tiles turned towards what is beside them (D-505), where the
+    # art draws them so.
+    if "toward:" in rules:
+        named += [f"{name}-{side}" for name in list(named) for side in "nesw" if f"{name}-{side}" in drawn and name.startswith("fitted-")]
     starts = {re.sub(r"-\d+-\d+$", "", name) for name in families}
     tiles, known = [("empty", [[(0, 0, 0, 0)] * ART_SIZE for _ in range(ART_SIZE)])], {"empty"}
     for name in named:

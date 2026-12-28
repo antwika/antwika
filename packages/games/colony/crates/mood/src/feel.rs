@@ -71,6 +71,10 @@ impl CpuKernel for Feel {
             tuned(kernel, "dark")?,
             tuned::<u64>(kernel, "dark_every")?.max(1),
         );
+        let (smell_step, smell_every): (i32, u64) = (
+            tuned::<i32>(kernel, "smell_step")?.max(1),
+            tuned::<u64>(kernel, "smell_every")?.max(1),
+        );
         // Pay owed and not come, a payday and more (D-458).
         let (outdoors_drain, outdoors_every): (i32, u64) = (
             tuned(kernel, "outdoors")?,
@@ -567,6 +571,22 @@ impl CpuKernel for Feel {
                 feeling = feeling.saturating_add(work_taste.saturating_mul(taste));
             }
             // In the dark below, by no torch (D-427).
+            // And what it smells there (D-512).
+            let nose = walkers.get(slot).map(Walker::read);
+            let smells = nose
+                .filter(|_| !rest.asleep && tick.is_multiple_of(smell_every))
+                .and_then(|walker| {
+                    let at = (walker.x, walker.y, walker.z);
+                    let chunk = chunk_of(at);
+                    let (_, air) = entries(reading.smell).find(|(_, words)| {
+                        let smell = Smell::read(words);
+                        (smell.cx, smell.cy, smell.z) == chunk
+                    })?;
+                    colony_core::appeal::at(air, at)
+                })
+                .and_then(|smells| i32::try_from(smells).ok()?.checked_div(smell_step))
+                .unwrap_or(0);
+            feeling = feeling.saturating_add(smells);
             let in_dark = walkers
                 .get(slot)
                 .map(Walker::read)

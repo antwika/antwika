@@ -3,9 +3,24 @@
 //! process's.
 
 use antwika_host_static::StaticHost;
+use antwika_ports::data_source::{DataError, DataSource};
 use antwika_runtime::Runtime;
 use antwika_shell::{Controls, Input, KeyName, Session, View, load_assets};
 use antwika_storage_fs::{FsData, FsStorage};
+
+/// The colony, its world one of its scenes', whose dwarves carry a pack and
+/// a pick: its founders come with nothing (D-516).
+struct Kitted;
+
+impl DataSource for Kitted {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        FsData.read(&path.replace("data/world.ron", "data/scenes/plan-pair.ron"))
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
 
 const COLONY: &str = "../../packages/games/colony/compositions/colony.ron";
 /// A phone of 390 by 700 points, three pixels to a point.
@@ -22,7 +37,7 @@ fn a_phone_shows_one_panel_at_a_time_and_a_finger_reaches_all_of_it() {
     let session = Session::new(
         Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api())),
         COLONY,
-        &FsData,
+        &Kitted,
         Box::new(host),
         Box::new(FsStorage::new(dir.path())),
     )
@@ -104,6 +119,15 @@ fn a_phone_shows_one_panel_at_a_time_and_a_finger_reaches_all_of_it() {
     assert_eq!(view.picked(), Some(dwarf));
     assert_eq!(view.ui.hover(), Some(carried));
     draw(&mut view, &controls);
+    // And drawn along the row, of each thing it comes to.
+    for along in (1..=8).map(|at| at as f32 * 70.0) {
+        controls.handle(
+            Input::Hover((carried.0 + along, carried.1)),
+            &mut view,
+            SCREEN,
+        );
+        draw(&mut view, &controls);
+    }
     let title = (sheet.x + 9.0, sheet.y + 9.0);
     controls.handle(Input::Click(title), &mut view, SCREEN);
     assert_eq!(view.ui.hover(), None);

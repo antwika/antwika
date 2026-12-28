@@ -459,7 +459,12 @@ fn a_door_a_bed_and_a_floor_marked_to_take_apart_are_taken_apart() {
             r#"(id: "{id}", at: ({x}, 14), components: {{"Mark": {{"kind": Int(11), "what": Int({what})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
         )
     };
+    // Between two walls, that it hangs (D-507).
+    let north = moved(walled.line("wall-0"), "wall-0", "wall-n", "21, 13");
+    let south = moved(walled.line("wall-0"), "wall-0", "wall-s", "21, 15");
     let scene = pair
+        .work_add(&north)
+        .work_add(&south)
         .work_add(&door)
         .work_add(&bed)
         .work_add(&floor)
@@ -649,4 +654,29 @@ fn a_mason_at_a_site_it_cannot_finish_gives_it_up_for_a_while() {
     });
     assert!(set_aside);
     assert!(values(&world, "Wall").is_empty());
+}
+
+#[test]
+fn a_door_with_a_wall_on_one_side_alone_comes_loose() {
+    // D-507: in the hall's west wall it hangs in the rock; out on the floor
+    // with one wall beside it, it falls, a stone door lying there; and with
+    // a wall marked to be built on its other side, it stays.
+    let walled = Scene::new("walled");
+    let put = |from: &str, id: &str, (x, y): (i32, i32)| {
+        let line = walled.line(from);
+        let old = line.split("at: (").nth(1).unwrap();
+        let old = old.split(')').next().unwrap().to_string();
+        line.replacen(&format!("id: \"{from}\""), &format!("id: \"{id}\""), 1)
+            .replacen(&format!("at: ({old})"), &format!("at: ({x}, {y})"), 1)
+    };
+    let hall = Scene::new("plan-pair")
+        .work_add(&put("wall-0", "wall-n", (22, 13)))
+        .work_add(&put("door-0", "door-x", (22, 14)));
+    let doors = |scene: &Scene| values(&scene.play(3), "Door").len();
+    assert_eq!(doors(&hall), 0);
+    assert!(lies_at(&hall.play(3), kind_number("stone-door"), [22, 14]));
+    let to_build = hall.clone().work_add(&marked("wall-mark", 6, (22, 15)));
+    assert_eq!(doors(&to_build), 1);
+    let both = hall.work_add(&put("wall-0", "wall-s", (22, 15)));
+    assert_eq!(doors(&both), 1);
 }

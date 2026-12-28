@@ -95,6 +95,7 @@ fn a_drain_bored_through_a_pools_bed_fills_the_cistern_below_and_no_more() {
     // bored once the cistern is there, and never while there is none.
     let pools = Scene::new("plan-below")
         .housed(1)
+        .work_stack("blocks", "stone-block", 6, "workshop-2")
         .work_dig(1, |(x, y)| (20..=22).contains(&x) && y == 14)
         .work_add(&basin("pool-a", (22, 14), 0, 2000))
         .work_add(&basin("pool-b", (22, 15), 0, 2000))
@@ -153,12 +154,12 @@ fn a_well_is_built_over_a_shaft_and_filled_through_pipes_from_a_springs_valve() 
     let scene = Scene::new("plan-below")
         .housed(2)
         .work_stack("blocks", "stone-block", 8, "workshop-2")
-        .work_add(&basin("pool-a", (18, 14), 0, 2000))
-        .work_add(&planned(VALVE, (19, 14)))
-        .work_add(&planned(PIPE, (20, 14)))
-        .work_add(&planned(PIPE, (21, 14)))
-        .work_add(&planned(PIPE, (22, 14)))
-        .work_add(&planned(WELL, (23, 14)));
+        .work_add(&basin("pool-a", (18, 16), 0, 2000))
+        .work_add(&planned(VALVE, (19, 16)))
+        .work_add(&planned(PIPE, (20, 16)))
+        .work_add(&planned(PIPE, (21, 16)))
+        .work_add(&planned(PIPE, (22, 16)))
+        .work_add(&planned(WELL, (23, 16)));
     let full = |world: &World| {
         let wells = values(world, "Lift");
         let first = wells

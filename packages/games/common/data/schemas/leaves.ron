@@ -1,0 +1,4 @@
+// What is left of a thing of this kind eaten up or rotted away (D-512), on
+// the kind's entity in a game's catalogue: one of kind `kind`, where it was
+// eaten or lay, `odds` times in a thousand.
+(name: "Leaves", version: 1, fields: [(name: "kind", kind: U32), (name: "odds", kind: U32)])

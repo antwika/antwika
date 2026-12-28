@@ -11968,6 +11968,103 @@ simulated.
     sheet tells the idea it has and how many it has seen done (`Venture`).
   - What is built is the colony's like any other. Blocks are the colony's
     too, and it takes them only when there are some to spare.
+- **D-505: what stands by something faces it, and dues go in at the slot.**
+  The owner asked for chairs that point at their table, doors that turn with
+  the walls beside them, and no queue at the coffer to pay dues.
+  - A tile rule may say what it is drawn `toward`: the nearest side with a
+    thing of a component (`Toward` in `render-wgpu/src/appearance.rs`), one
+    drawing for each way. A door's walls may be rock too (`ground`).
+  - Dues drop through the coffer's slot, as they always could; but a dwarf
+    that had paid stood on till its next look. It now looks again at once,
+    and no more than `pay_queue` wait at a coffer for their pay.
+  - A well's keeper takes its coins to the nearest coffer, and empties a well
+    that stands beside one without a walk.
+- **D-506: hospital beds stand in a ward.** The owner saw them all over the
+  place. The architect set one down wherever a wounded dwarf lacked one. Now
+  the first is laid out in a room of its own, those after it beside it, and
+  there is at most one, and one more for every `ward_each` dwarves. They are
+  drawn apart from other beds: an iron frame with a red cross at its head,
+  white linen and a green blanket.
+- **D-507: what hangs needs something to hang from.** A door with a wall on
+  no more than one side comes loose and lies there; a wall the plan has yet
+  to build counts. A plaque on a wall shows its face to the south, and is
+  looked at from there alone.
+- **D-508: everything built is built of something.** Pipes, valves, pumps and
+  drains took nothing, or did not say so. A mason bores `stone-pipe` of a
+  block, and pipes and valves take it. The wiki tells what each building is
+  built of, parts and blocks both.
+- **D-509: each dwarf's ledger, and the colony's trade.** An Account keeps for
+  good the wages a dwarf made and drew, the dues it paid, what it spent and
+  what it sold for; its sheet shows them. A Polity counts every coin's worth
+  that changes hands, and its `turnover` is that of a day: "trade a day" in
+  the bar.
+- **D-510: pipes stand in the way, and rise and fall.** Pipes, valves and
+  pumps are solid, and laid through no workshop, bed, stair or door, nor
+  where they would cut a way off. A pipe may meet one straight above or below
+  it: water falls down it by itself, and only a pump raises it.
+- **D-511: crops grow below only on fertile soil.** Nothing sprouts on bare
+  rock floor below the surface. The architect lays out plots (`farm.rs`), one
+  for every `farm_each` dwarves, and each takes a measure of `fertile-soil`.
+- **D-512: waste, soil and smells.** A meal, and food that rots, may leave
+  `food-scraps`. They are hauled to a heap, a stockpile of a sort of its own
+  dug `waste_apart` tiles off or more, where they turn to fertile soil; under
+  the open sky they are gone in time.
+  - Things, workshops at work, blood and the dead smell, good or bad, as
+    `data/content/smells.ron` says. The air carries it round corners and
+    through no wall or door. A dwarf's mood moves by what it smells where it
+    is, and the smell map (key `x`) shows it.
+- **D-513: talk takes two.** A dwarf that wants company stops within earshot
+  and calls. One with time for it answers, and the two walk up to each other;
+  one at work is not chased. Unanswered for `call_patience` ticks, it lets
+  that one be for `call_rest`. A first try left dwarves lonely, company down
+  from 98% to 60% and mood by a hundred: whoever has less than `call_ready`
+  of the company it wants now has time, and a talk cheers twice as much.
+- **D-514: a load in each hand.** A hauler with one load in hand, and the
+  other hand free, takes up another lying within `both_reach` tiles, if its
+  hands can grip and its back bear both, and carries each where it goes.
+- **D-515: a dwarf knows what it has seen or been told.** Loads lying about,
+  puddles, blood and things to look at are known to a dwarf that has them in
+  its memory, or is within `aware` tiles. Food was so already. What the
+  colony has built, its stores and its stockpiles all know of.
+- **D-516: dwarves come with nothing.** The owner asked that they make and put
+  on their tools, bags and belts. Founders and newcomers bring none; the
+  founders' coins lie in the coffer, each one's its own.
+  - The carpenter's bench keeps ready, of a log each, a crude **stone pick**
+    (with two stones), a **bark pack**, a **bark belt** and a **wooden
+    flask**. Once the bench stands, what somebody lacks is made before
+    anything else, and the logs and stones for it hauled as a building's
+    parts are. Hands dig till then, slowly, and no pick slips in them.
+  - A dwarf that lacks one of them fetches it and puts it on (`outfit`). It
+    is its own from then, at the colony's price, on its account. With no
+    belt, a tool goes in its pack: set down for each load, the first picks
+    lay about while their owners dug on with bare hands.
+  - With nothing to carry coins in, a dwarf leaves its pay with the colony,
+    and is in no arrears for it.
+  - A pack nobody owned, put on by the treasurer that was hauling it, took
+    the whole treasury: pay put into it was nobody's, and never booked. Pay
+    is now that of whoever wears the pack, and whoever puts on what nobody
+    owns, owns it.
+  - A colony starts slower for it: seven seeds had a mood of 394 on average
+    at tick 18,000, where it was 612, and caught up by 36,000.
+- **D-517: stockpiles trip those who walk over them.** A step onto a tile of a
+  stockpile with something lying there may slip, by `pile_odds`. So a
+  storeroom has one way in, and nobody walks through it to elsewhere; and a
+  stockpile on open floor goes, of the few squares nearest, on the one
+  walked over least.
+- **D-518: roofs bear so much and no more.** The owner asked for pressure,
+  load bearing and collapses, and for walls the architect plans where they
+  fit.
+  - The roof of each tile dug presses the harder (`strain`) the farther the
+    nearest rock, wall or pillar is, and the more lies on it: a workshop, the
+    weight of things, another level's floor in place of rock, and depth. A
+    cave the earth made bears itself. The strain map (key `l`) shows it.
+  - Past what it bears, it may come down, the likelier the farther past.
+    Where nothing stands and nobody is, the tile is rock again, whatever lay
+    there under it, and holds up those round it. Elsewhere stones fall, and
+    strike whoever is there on the head.
+  - The architect stands a **wall** by the tile strained most on each level,
+    past `prop_from`, off the avenues, where it cuts no way off. Pillars of
+    fine stone, till now to be looked at, hold a roof up too.
 
 ## Open questions
 

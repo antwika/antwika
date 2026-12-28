@@ -21,7 +21,9 @@
         // Ore and what is smelted of it, and what burns to smelt it.
         (name: "metal", having: [], named: ["ore$", "^ore", "bar$", "scrap$", "sheet$", "wire$", "nails", "chain", "hinge", "band$", "gear", "^coal$", "charcoal", "gold-leaf", "came$", "-lock$"]),
         // Rock as dug and as dressed, and the powders ground of it.
-        (name: "stone", having: [], looks: ["lump", "block", "slab", "powder", "brick", "gob"], named: ["stone", "block$", "slab", "sand", "clay", "chalk", "shale", "granite", "slate", "gneiss", "basalt", "marble", "obsidian", "brimstone", "rock-salt", "pigment", "ochre", "ash$"]),
+        (name: "stone", having: [], looks: ["lump", "block", "slab", "powder", "brick", "gob"], named: ["stone", "block$", "^fertile-soil$", "slab", "sand", "clay", "chalk", "shale", "granite", "slate", "gneiss", "basalt", "marble", "obsidian", "brimstone", "rock-salt", "pigment", "ochre", "ash$"]),
+        // What nobody wants, on a heap by itself (D-512).
+        (name: "waste", having: [], named: ["^food-scraps$"]),
         // Whatever is of no other sort.
         (name: "goods", having: [], named: [""]),
     ],

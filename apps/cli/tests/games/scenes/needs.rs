@@ -324,7 +324,9 @@ fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
         (
             value(&world, "Mind", dwarf).unwrap()[1],
             value(&world, "Energy", dwarf).unwrap()[0] > 300,
-            value(&world, "Stack", scene.slot("mushroom-0")).is_some(),
+            // Scraps may lie where it was (D-512).
+            value(&world, "Stack", scene.slot("mushroom-0"))
+                .is_some_and(|stack| stack[0] == kind_number("mushroom")),
             warmest,
         )
     };
@@ -335,7 +337,10 @@ fn a_dwarf_with_no_energy_left_lies_where_it_fell_until_another_feeds_it() {
     );
     // B: the other puts the mushroom in its mouth: it eats it up, gets up
     // and works, and thinks warmly of the dwarf that fed it.
-    assert_eq!(fed(&scene), (1, true, false, Some(400)));
+    // Warmer still for a word since (D-513).
+    let (works, eaten, left, warmest) = fed(&scene);
+    assert_eq!((works, eaten, left), (1, true, false));
+    assert!(warmest >= Some(400), "{warmest:?}");
 }
 
 #[test]
@@ -837,7 +842,10 @@ fn a_torch_burnt_low_is_fed_a_log_and_no_lamp_is_refilled_at_a_torch() {
         )
     };
     let low = planned(
+        // Each with a belt, or the log would be made one (D-516).
         Scene::new("carry-pair")
+            .work_belt("belt-0", "dwarf-0")
+            .work_belt("belt-1", "dwarf-1")
             .work_add(&torch(100))
             .work_add(&log),
     );
@@ -856,6 +864,8 @@ fn a_torch_burnt_low_is_fed_a_log_and_no_lamp_is_refilled_at_a_torch() {
         .replacen("Int(1000)", "Int(0)", 1);
     let two = planned(
         Scene::new("carry-pair")
+            .work_belt("belt-0", "dwarf-0")
+            .work_belt("belt-1", "dwarf-1")
             .work_add(&torch(4000))
             .work_add(&darker)
             .work_add(pile)

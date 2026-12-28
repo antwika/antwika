@@ -347,12 +347,12 @@ pub fn to_take_apart(
     // And the waterskin it drinks from, the first in what it wears, as
     // `tasks` finds it (D-227): a dwarf without one drinks only at pools.
     let best = best.or_else(|| {
-        (kind == WATERSKIN).then_some(())?;
+        catalogue::is_skin(kind).then_some(())?;
         links
             .worn(body)
             .into_iter()
             .flat_map(|pack| links.inside(pack))
-            .find(|&thing| catalogue.is(thing, WATERSKIN))
+            .find(|&thing| catalogue.is_skin(thing))
     });
     packs
         .iter()
@@ -473,6 +473,7 @@ antwika_abi::reads! {
         drain: crate::Drain,
         pipe: crate::Pipe,
         valve: crate::Valve,
+        soil: crate::Soil,
         skill: crate::Skill,
         health: crate::Health,
         vital: crate::Vital,
@@ -510,6 +511,7 @@ antwika_abi::writes! {
         valve: crate::Valve,
         pump: crate::Pump,
         lift: crate::Lift,
+        soil: crate::Soil,
         light: crate::Light,
         hospital: crate::Hospital,
         water: crate::Water,
