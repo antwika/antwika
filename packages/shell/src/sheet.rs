@@ -1362,7 +1362,8 @@ pub fn heat_tiles(
             let cells = reader.words_from(&heat.component, slot, &heat.field);
             let bytes = cells.iter().flat_map(|cell| cell.to_le_bytes());
             for (tile, byte) in (0..SIDE.saturating_mul(SIDE)).zip(bytes) {
-                let value = i64::from(byte).saturating_sub(EVEN);
+                let even = if heat.kinds.is_empty() { EVEN } else { 0 };
+                let value = i64::from(byte).saturating_sub(even);
                 if byte > 0 && value != 0 {
                     let x = from.0.saturating_add(tile.rem_euclid(SIDE));
                     let y = from.1.saturating_add(tile.div_euclid(SIDE));

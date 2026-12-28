@@ -7,7 +7,9 @@ use common_components::hold::{HELD, INSIDE, LOOSE, WORN};
 
 mod apart;
 mod appeal;
+mod calm;
 mod chest;
+mod districts;
 mod flow;
 mod fog;
 mod furnish;
@@ -30,6 +32,7 @@ mod theft;
 mod trade;
 mod treasury;
 mod wear;
+mod whims;
 mod work;
 
 /// A scene's world, as text, to change before it starts.

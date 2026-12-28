@@ -20,7 +20,7 @@ impl Scene {
     }
 
     /// The scene with the room let to `tenant` at `rent` a payday.
-    fn home_let(self, tenant: &str, rent: u32) -> Self {
+    pub(super) fn home_let(self, tenant: &str, rent: u32) -> Self {
         let line = self.line("door-0").to_string();
         let changed = line.replacen(
             r#""Door": {}"#,
@@ -31,7 +31,7 @@ impl Scene {
     }
 
     /// The scene with the room's door owned by `owner`.
-    fn home_of(self, owner: &str) -> Self {
+    pub(super) fn home_of(self, owner: &str) -> Self {
         let line = self.line("door-0").to_string();
         let changed = line.replacen(
             r#""Door": {}"#,

@@ -2535,3 +2535,23 @@ fn each_tile_a_miner_digs_counts_toward_its_skill_at_mining() {
     let skill = value(&world, "Skill", scene.slot("dwarf-0")).unwrap();
     assert!(skill[0] > 0, "{skill:?}");
 }
+
+#[test]
+fn a_stack_too_heavy_to_lift_whole_is_hauled_a_part_at_a_time() {
+    // Thirty stones in one stack in the hall, for the mason's bench: what a
+    // dwarf's hands take of them is its load, and gets there (D-417).
+    let stack = format!(
+        r#"(id: "stones", at: (22, 15), components: {{"Stack": {{"kind": Int({}), "count": Int(30)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone")
+    );
+    let scene = Scene::new("plan-pair").housed(2).work_add(&stack);
+    let bench = scene.slot("workshop-2");
+    let brought = |world: &World| {
+        let stacks = values(world, "Stack").into_iter();
+        let mut stones = stacks.filter(|(_, stack)| stack[0] == kind_number("stone"));
+        stones.any(|(slot, stack)| {
+            stack[1] < 30 && value(world, "Attached", slot).unwrap()[0] == bench
+        })
+    };
+    assert!(scene.play_until(2500, brought).1, "a part of them");
+}

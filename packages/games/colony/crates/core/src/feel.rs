@@ -180,6 +180,7 @@ antwika_abi::reads! {
         size: crate::Size,
         air: crate::Air,
         fitted: crate::Fitted,
+        lie: crate::Lie,
         walker: crate::Walker,
         solid: crate::Solid,
         tile: crate::Tile,

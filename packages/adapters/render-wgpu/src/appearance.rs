@@ -592,6 +592,10 @@ pub struct Heat {
     /// The tint of what is less than nothing, the least of it the deepest.
     #[serde(default)]
     pub below: Option<(u8, u8, u8)>,
+    /// What each byte of a chunk names, from 1 on, and its tint (D-501): a
+    /// map of kinds, not of more and less.
+    #[serde(default)]
+    pub kinds: Vec<(String, (u8, u8, u8))>,
 }
 
 /// What the ground of a tile is called (D-424): the first of `bits` whose

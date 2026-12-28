@@ -49,3 +49,22 @@ blood-arm-w 3 1
 # script, then the sheet is the source.
 stairs-up 3 0
   tags: furniture
+# What leads water to a well (D-503): a pipe of stone, an arm of it on each
+# side where another is, a peephole in its joint; the valve by a spring,
+# its wheel red; and the shaft under a well, the sump water is led to.
+# Written by a throwaway layout script, then the sheet is the source.
+water-pipe 4 1
+  tags: ground
+  sides: n=pipe-arm-n e=pipe-arm-e s=pipe-arm-s w=pipe-arm-w
+pipe-arm-n 0 3
+  tags: layer
+pipe-arm-e 1 3
+  tags: layer
+pipe-arm-s 2 3
+  tags: layer
+pipe-arm-w 3 3
+  tags: layer
+water-valve 4 2
+  tags: ground
+well-shaft 4 3
+  tags: ground

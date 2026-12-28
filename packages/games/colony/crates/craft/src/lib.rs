@@ -530,6 +530,8 @@ impl CpuKernel for Craft {
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            basin: reading.basin,
+            pump: reading.pump,
             torch: reading.torch,
             fitted: reading.fitted,
             mark: reading.mark,
@@ -546,7 +548,7 @@ impl CpuKernel for Craft {
             });
             if let Some(((x, y, z), mark)) = building {
                 // Setting a thing down or hanging it is soon done (D-498).
-                let build_work = if mark.kind == FIT_MARK {
+                let build_work = if [FIT_MARK, PIPE_MARK, PLOT_MARK].contains(&mark.kind) {
                     fit_work
                 } else {
                     build_work
@@ -656,7 +658,8 @@ impl CpuKernel for Craft {
                 // four stood at walls smoothed to the last stroke, waiting
                 // for a fifth beside them to go. Nor does one asleep or dead
                 // step anywhere.
-                let shuts = [WALL_MARK, WELL_MARK, DOOR_MARK, CISTERN_MARK].contains(&mark.kind);
+                let shuts =
+                    [WALL_MARK, WELL_MARK, DOOR_MARK, CISTERN_MARK, PUMP_MARK].contains(&mark.kind);
                 let stays = |other: u32| {
                     busy(other)
                         || !living.lives(other)
@@ -681,6 +684,7 @@ impl CpuKernel for Craft {
                     HOSPITAL_MARK,
                     COFFER_MARK,
                     CISTERN_MARK,
+                    PUMP_MARK,
                 ]
                 .contains(&mark.kind)
                     || !stacks.slots.iter().any(|&thing| {
@@ -708,6 +712,9 @@ impl CpuKernel for Craft {
                     TORCH_MARK => reading.torch.slots.iter().any(at_site),
                     COFFER_MARK => reading.coffer.slots.iter().any(at_site),
                     DRAIN_MARK => reading.drain.slots.iter().any(at_site),
+                    PIPE_MARK => reading.pipe.slots.iter().any(at_site),
+                    VALVE_MARK => reading.valve.slots.iter().any(at_site),
+                    PLOT_MARK => stacks.slots.iter().any(at_site),
                     // Rock smoothed is smoothed no smoother (D-465).
                     SMOOTH_MARK => stacks.slots.iter().any(|thing| {
                         at_site(thing) && catalogue.is(*thing, content::kinds::SMOOTHED_WALL)
@@ -726,7 +733,7 @@ impl CpuKernel for Craft {
                     TORCH_MARK => Some(colony_core::space::Fixture::Torch),
                     HOSPITAL_MARK => Some(colony_core::space::Fixture::Bed),
                     COFFER_MARK => Some(colony_core::space::Fixture::Coffer),
-                    CISTERN_MARK => Some(colony_core::space::Fixture::Pool),
+                    CISTERN_MARK | PUMP_MARK => Some(colony_core::space::Fixture::Pool),
                     FIT_MARK => fitting_of(mark.what)
                         .filter(|&fitting| !fittings::lies_flat(fitting))
                         .map(|_| colony_core::space::Fixture::Fitting),
@@ -810,8 +817,27 @@ impl CpuKernel for Craft {
                         .get(&(mark.kind, mark.what))
                         .filter(|_| mark.kind == WELL_MARK)
                     {
-                        // Empty, the earth seeping into it as into a
-                        // spring, as its blueprint says (D-153, D-157).
+                        // Empty, over a shaft as empty (D-503), that it
+                        // raises what is led there out of.
+                        let below = Tile {
+                            x,
+                            y,
+                            z: z.saturating_add(1),
+                        };
+                        let position = Position {
+                            z: below.z,
+                            ..Position::at(x, y)
+                        };
+                        let dry = Water {
+                            amount: 0,
+                            most: well.water,
+                        };
+                        commands.push(PluginCommand::Spawn(vec![
+                            (CraftWrites::basin, Basin::default().to_words()),
+                            (CraftWrites::water, dry.to_words()),
+                            (CraftWrites::tile, below.to_words()),
+                            (CraftWrites::position, position.to_words()),
+                        ]));
                         vec![
                             // Its water drawn clean (D-322), a draught's
                             // price tagged on it at first what water is
@@ -841,7 +867,7 @@ impl CpuKernel for Craft {
                                 }
                                 .to_words(),
                             ),
-                            (CraftWrites::seep, Seep { rate: well.seep }.to_words()),
+                            (CraftWrites::lift, Lift { rate: well.seep }.to_words()),
                             (CraftWrites::solid, Solid::default().to_words()),
                         ]
                     } else if mark.kind == CISTERN_MARK {
@@ -890,6 +916,56 @@ impl CpuKernel for Craft {
                         .into_iter()
                         .chain(holds.map(|room| (CraftWrites::container, room.to_words())))
                         .collect()
+                    } else if mark.kind == PLOT_MARK {
+                        // Sown with the crop (D-504), which starts empty, as
+                        // one sprouted does, and grows of the earth.
+                        let crop = Stack {
+                            kind: mark.what,
+                            count: 1,
+                        };
+                        let food = catalogue.food(mark.what);
+                        let grows = food.map(|food| {
+                            let energy = Energy {
+                                amount: 0,
+                                most: food.energy,
+                            };
+                            [
+                                (CraftWrites::energy, energy.to_words()),
+                                (CraftWrites::grow, Grow { rate: food.grow }.to_words()),
+                            ]
+                        });
+                        [
+                            (CraftWrites::stack, crop.to_words()),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                        ]
+                        .into_iter()
+                        .chain(grows.into_iter().flatten())
+                        .collect()
+                    } else if mark.kind == PIPE_MARK {
+                        // Laid in the floor, and walked over (D-503).
+                        vec![(CraftWrites::pipe, Pipe::default().to_words())]
+                    } else if mark.kind == VALVE_MARK {
+                        let print = prints.get(&(mark.kind, 0));
+                        let valve = Valve {
+                            keep: print.map_or(0, |print| print.water),
+                            rate: print.map_or(0, |print| print.seep),
+                            open: false,
+                        };
+                        vec![(CraftWrites::valve, valve.to_words())]
+                    } else if mark.kind == PUMP_MARK {
+                        // Its barrel empty, till somebody works it (D-503).
+                        let print = prints.get(&(mark.kind, 0));
+                        let barrel = Water {
+                            amount: 0,
+                            most: print.map_or(0, |print| print.water),
+                        };
+                        let rate = print.map_or(0, |print| print.seep);
+                        vec![
+                            (CraftWrites::pump, Pump { rate }.to_words()),
+                            (CraftWrites::water, barrel.to_words()),
+                            (CraftWrites::drink, Drink::default().to_words()),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
                     } else if mark.kind == DRAIN_MARK {
                         // Bored through the pool's bed (D-497).
                         vec![(CraftWrites::drain, Drain::default().to_words())]

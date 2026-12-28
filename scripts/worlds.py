@@ -1319,7 +1319,8 @@ def colony(scene=None, crowd=None, size=None):
     # recipes and workshops, and plain rock, as its test expects, unless
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
-    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14, "smooth": 15, "cistern": 17, "drain": 18}
+    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14, "smooth": 15, "cistern": 17, "drain": 18,
+             "pipe": 19, "valve": 20, "pump": 21, "plot": 22}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if first:
             # A scene with the first catalogue keeps the first blueprints,
@@ -1344,9 +1345,15 @@ def colony(scene=None, crowd=None, size=None):
             )
     # Beds and wells, as `content/builds.ron` says (D-157).
     for build in content("builds"):
+        # Of its parts, those a scene with the first catalogue has.
+        parts = [] if first else build.get("parts", [])
+        fields = "".join(
+            f', "{field}": Int({KIND[kind]}), "{field}_count": Int({count})'
+            for field, (kind, count) in zip(("part", "part2", "part3"), parts)
+        )
         entities.append(
             f'(id: "blueprint-{build["name"]}", components: {{"Blueprint": {{"mark": Int({marks[build["mark"]]}), '
-            f'"blocks": Int({build["blocks"]}), "water": Int({build.get("water", 0)}), "seep": Int({build.get("seep", 0)})}}}})'
+            f'"blocks": Int({build["blocks"]}), "water": Int({build.get("water", 0)}), "seep": Int({build.get("seep", 0)}){fields}}}}})'
         )
     # The catalogue as it grew (D-137), last: the rest of its kinds and
     # recipes, and what each level's rock is made of.

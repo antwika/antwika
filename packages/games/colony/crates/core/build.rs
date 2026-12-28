@@ -46,6 +46,13 @@ fn main() {
             content.push_str(&zoned(&text));
         }
     }
+    // The areas (D-501), with the area each workshop's zone goes in.
+    let read = |file: &str| {
+        let path = root.join("../../data/content").join(file);
+        println!("cargo::rerun-if-changed={}", path.display());
+        std::fs::read_to_string(&path).expect("the content is there")
+    };
+    content.push_str(&laid_out(&read("areas.ron"), &read("workshops.ron")));
     std::fs::write(out.join("content.rs"), content).expect("OUT_DIR is writable");
     let layout = root.join("../../data/content/layout.ron");
     println!("cargo::rerun-if-changed={}", layout.display());
@@ -354,6 +361,83 @@ fn zoned(text: &str) -> String {
         loud.join(", "),
         n = zone.len()
     )
+}
+
+/// Rust for the areas (D-501): a constant for each by its place, their
+/// `NAMES`, `SHARES`, whether each is `FAR` or `LOUD`, and `OF_ZONE`, the
+/// area of each zone of the workshops by its place in their `zones`.
+fn laid_out(areas: &str, workshops: &str) -> String {
+    let lines: Vec<&str> = areas
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or("").trim_start())
+        .filter(|line| line.starts_with("(name: \""))
+        .collect();
+    let names: Vec<&str> = lines
+        .iter()
+        .filter_map(|line| line.split('"').nth(1))
+        .collect();
+    let zones = workshops
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("zones:"))
+        .map(|list| strings(list.trim().trim_end_matches(',')))
+        .expect("the workshops say their zones");
+    let of_zone: Vec<String> = zones
+        .iter()
+        .map(|zone| {
+            let area = lines
+                .iter()
+                .position(|line| strings(field(line, "zones").unwrap_or("[]")).contains(zone));
+            area.expect("each zone is some area's").to_string()
+        })
+        .collect();
+    let mut code = String::from("#[allow(dead_code)]\npub mod areas {\n");
+    for (number, name) in names.iter().enumerate() {
+        writeln!(
+            code,
+            "    pub const {}: u32 = {number};",
+            name.to_uppercase()
+        )
+        .unwrap();
+    }
+    let count = names.len();
+    let shares: Vec<&str> = lines
+        .iter()
+        .map(|line| field(line, "shares").expect("an area says its shares"))
+        .collect();
+    let said = |key: &str| {
+        let of: Vec<String> = lines
+            .iter()
+            .map(|line| line.contains(key).to_string())
+            .collect();
+        of.join(", ")
+    };
+    writeln!(code, "    pub const NAMES: [&str; {count}] = {names:?};").unwrap();
+    writeln!(
+        code,
+        "    pub const SHARES: [[u32; 4]; {count}] = [{}];",
+        shares.join(", ")
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "    pub const FAR: [bool; {count}] = [{}];",
+        said("far: true")
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "    pub const LOUD: [bool; {count}] = [{}];",
+        said("loud: true")
+    )
+    .unwrap();
+    writeln!(
+        code,
+        "    pub const OF_ZONE: [u32; {}] = [{}];\n}}",
+        of_zone.len(),
+        of_zone.join(", ")
+    )
+    .unwrap();
+    code
 }
 
 /// Rust for the vocabulary's lists: `key: ["a", "b"]` becomes `pub mod

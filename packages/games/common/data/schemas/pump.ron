@@ -1,0 +1,4 @@
+// A pump worked by hand, over a basin on the level below its Tile (D-503):
+// whoever works it asks it to Drink from there, into its own Water, and it
+// gives that up, at most `rate` a tick, into the pipes beside it.
+(name: "Pump", version: 1, fields: [(name: "rate", kind: U32)])

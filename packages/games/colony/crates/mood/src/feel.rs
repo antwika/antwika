@@ -26,6 +26,7 @@ impl CpuKernel for Feel {
         // Every setting from the composition, none in the code (D-390).
         use colony_core::tuning::tuned;
         let (width, height): (i32, i32) = (tuned(kernel, "width")?, tuned(kernel, "height")?);
+        let broken_most: u32 = tuned(kernel, "broken_most")?;
         let beauty_most: i32 = tuned(kernel, "beauty")?;
         // What each thing lying about out of place sinks a dwarf who sees
         // it, a tick, the most of them it minds, and the share of that a
@@ -811,7 +812,17 @@ impl CpuKernel for Feel {
                 .filter(|_| sick > 0)
                 .map(|part| (part, u32::try_from(sick).unwrap_or(0)));
             if dwarf.task == SLEEP && rest.amount >= rest.most {
-                feeling = feeling.saturating_add(felt.woke_rested);
+                // Rested, but for a night broken for a good while by noise or
+                // by strangers asleep beside it (D-502).
+                let broken = reading
+                    .lie
+                    .get(slot)
+                    .is_some_and(|words| Lie::read(words).broken > broken_most);
+                feeling = feeling.saturating_add(if broken {
+                    felt.slept_badly
+                } else {
+                    felt.woke_rested
+                });
             }
             // Woken on the floor where it chose to lie down, it is stiff
             // and sore (D-230).

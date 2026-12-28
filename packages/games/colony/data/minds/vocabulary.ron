@@ -41,6 +41,9 @@
         "oil",
         // A seed lying on the surface, to sow where it lies (D-454).
         "seeds",
+        // A pump to work, its barrel half empty and the spring below it over
+        // half full (D-503).
+        "pumps",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own. Each is told of above it, as the wiki
@@ -152,6 +155,9 @@
         // for, on its level or where the stairs lead, or a way down for it
         // to open (D-128, D-427).
         "can_mine",
+        // Whether there is rock it drew for itself to dig, that it can come to
+        // (D-504).
+        "own_rock",
         // Whether it has a thing in hand that its buyer has paid for.
         "goods_owed",
         // The leisure left in it, which work wears down (D-143).
@@ -320,6 +326,8 @@
         // (D-228): 0 for the first turn, then `turn` tiles more for each
         // later one.
         "turn",
+        // Whether it drew the site for itself (D-504).
+        "own",
         // What bringing the thing to a supply spares the miners at work
         // there (D-235): how many they are, by how short the supply is of
         // it, in thousandths, by the climb each would make for it otherwise.
@@ -344,6 +352,13 @@
         "pays",
         // Whether the place is on the surface, under the open sky (D-463).
         "open",
+        // How loud it is about it: the steps taken beside it, and the loud
+        // work within hearing (D-502).
+        "din",
+        // How many sleep close by it that are nothing to it (D-502).
+        "strangers",
+        // How many it is fond of sleep close by it (D-502).
+        "dear",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -364,6 +379,11 @@
         "unload_room",
         // How much more work that suits its role weighs with it (D-124).
         "role_bonus",
+        // How much a pump to work draws a dwarf (D-503).
+        "pump_want",
+        // How much more what it drew for itself draws a dwarf than the
+        // colony's work (D-504).
+        "own_want",
         // How much more it would haul than idle (D-128).
         "haul_eager",
         // How much thirst weighs at its most (D-132): the tuning's `thirst`.
@@ -473,6 +493,13 @@
         // How much more fuel to a torch gone dark weighs than another load,
         // half that to one half burnt down (D-483).
         "light_want",
+        // What a bed in the noise weighs less, for a thousand of din (D-502).
+        "din_shy",
+        // What a bed weighs less for each stranger asleep close by (D-502).
+        "stranger_shy",
+        // What a bed weighs more for each it is fond of asleep close by
+        // (D-502).
+        "dear_draw",
     ],
     // What a dwarf does best (D-124), and the trades of the workshops the
     // colony grew (D-137); a dwarf holds any of them at once, and the
@@ -543,8 +570,9 @@
     // (D-174), the mouth, the waterskin, or the whole body; the mop it
     // carries (D-219), and the water on its feet, its boots' or its bare
     // feet's (D-218).
-    // And the cask it carries to a supply, filled at a pool (D-235).
-    parts: ["worker", "mouth", "skin", "body", "mop", "feet", "vessel"],
+    // And the cask it carries to a supply, filled at a pool (D-235); and
+    // the barrel of the pump it works (D-503).
+    parts: ["worker", "mouth", "skin", "body", "mop", "feet", "vessel", "pump"],
     holdings: [
         "always", "empty", "any", "coin", "edible", "pick", "gathered", "block", "ware",
         "bed", "load", "bought", "goods", "tool", "garb", "keepsake", "loot",
@@ -574,6 +602,8 @@
         "well_coins",
         // A thing lying on the site it builds (D-348).
         "site_litter",
+        // The spring below the pump it works (D-503).
+        "pump_spring",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

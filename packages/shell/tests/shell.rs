@@ -949,6 +949,16 @@ fn a_player_plays_the_colony_on_screens_large_and_small() {
                 assert_eq!(view.picked(), None);
             }
         }
+        // What the level is laid out for, each area its colour, with their
+        // key (D-501).
+        assert!(view.toggle("z"));
+        view.draw(
+            controls.session.world(),
+            &target.create_view(&Default::default()),
+            screen,
+            controls.session.blend(),
+            "",
+        );
         // At the colony's fifteen ticks a second (D-155, D-290): 6.4 s of
         // frames, some 96 ticks.
         assert!(controls.session.world().tick() > 80, "time passed");
@@ -983,7 +993,7 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
     let dwarves: Vec<_> = lines.iter().filter_map(|line| line.link).collect();
     assert_eq!(dwarves.len(), 5, "{lines:?}");
     assert!(
-        view.board_lines(session.world(), "z").is_empty(),
+        view.board_lines(session.world(), "q").is_empty(),
         "no board"
     );
     assert!(
@@ -996,7 +1006,7 @@ fn a_played_back_scene_reads_its_dwarves_board_and_frames_them() {
     assert_eq!(view.ui.heat, Some(0));
     assert!(view.toggle("t"));
     assert_eq!(view.ui.heat, None);
-    assert!(!view.toggle("z"));
+    assert!(!view.toggle("q"));
     // The bar's figures over time likewise; the colony's whole boards.
     assert!(view.toggle("g"));
     assert!(view.ui.graphs);

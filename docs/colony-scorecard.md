@@ -5932,3 +5932,36 @@ rooms. A tick is no slower: 8 ms at the median, 35 at the most.
 to its room, and chests made as fast as rooms want them; bodies in deep water, which wade as through a puddle; doors
 that hold water back; beds that still stand in the halls; then as
 iteration 182's.
+
+### Iteration 184: areas, calm beds, piped wells, dwarves' own ideas
+
+The owner's four asks (D-501 to D-504). Seven seeds to 54,000 (`u1` to
+`u7`) against iteration 183's code (`g1` to `g7`).
+
+| To 54,000 ticks, seven seeds | before | after |
+|---|---|---|
+| mean mood over the run, at its end | 758, 945 | 769, 934 |
+| alive, dead | 353, 0 | 353, 0 |
+| rooms | 196 | 212 |
+
+By the end each colony has one to three wells, all but full, on 3 to 38
+pipes, and five of them a pump. Its dwarves have seen 15 to 48 ideas of
+their own done. A tick is 9 ms at the median, 38 at the most.
+
+Colonies played without the dwarves' own ideas had no more rooms (124 for
+132 at tick 36,000): the ideas do not starve the plan. Early on moods are
+lower, as the founders sleep side by side in the camp, and badly.
+
+```
+[1 brief]  PASS  focus: a map of areas, beds in calm places, wells over shafts, own ideas
+[6 seeds]  FAIL  no colony had a well by tick 27,000: with its pipes it lost to bedrooms; the first is a must-have
+[4 change] FAIL  the page would not start: a pipe joined to a rule that is not there
+[6 seeds]  FAIL  seven beds by the stairs at tick 30,000: moving one lost to bedrooms too; drawn in with each step now
+[4 change] FAIL  nobody ever slept badly: sleepers were looked for by a Tile they have not
+[4 change] FAIL  and woke glad all the same: the night is counted now, not its last moment
+[6 seeds]  FAIL  pumps marked and never built in five colonies: every tool's handle is somebody's; of planks now
+[6 seeds]  PASS  seven seeds: none dead, mood 769 for 758, 353 alive, 212 rooms, every well full
+```
+
+**Next:** wells for the deep levels, where the miners are; what a dwarf
+builds for itself its own, and paid for; then as iteration 183's.

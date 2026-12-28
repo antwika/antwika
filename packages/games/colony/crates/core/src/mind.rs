@@ -60,6 +60,8 @@ pub struct Feelings {
     pub loathed: i32,
     pub wet_feet: i32,
     pub slept_rough: i32,
+    /// Waking where it was disturbed, in noise or by strangers (D-502).
+    pub slept_badly: i32,
     /// What an argument sinks the one who starts it, and cools each to
     /// the other (D-423).
     pub argued: i32,
@@ -118,6 +120,7 @@ impl Feelings {
             loathed: get("loathed")?,
             wet_feet: get("wet_feet")?,
             slept_rough: get("slept_rough")?,
+            slept_badly: get("slept_badly")?,
             argued: get("argued")?,
             argue_cold: get("argue_cold")?,
             blow: get("blow")?,

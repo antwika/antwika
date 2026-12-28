@@ -1,3 +1,5 @@
 // What a body's mind asks of it: to lie `down` and sleep (D-80). A body
-// with no rest left sleeps whether asked or not.
-(name: "Lie", version: 1, fields: [(name: "down", kind: Bool)])
+// with no rest left sleeps whether asked or not. Lying where it is
+// disturbed, its sleep is `fitful`, and rests it the less (D-502);
+// `broken` counts the ticks it was, this night.
+(name: "Lie", version: 2, fields: [(name: "down", kind: Bool), (name: "fitful", kind: Bool), (name: "broken", kind: U32)])

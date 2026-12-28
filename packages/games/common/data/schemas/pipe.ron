@@ -1,0 +1,4 @@
+// A length of pipe laid in the floor of its Tile (D-503). Those beside each
+// other are joined, and lead water from a Valve or a Pump among them to the
+// sump of each Lift beside them.
+(name: "Pipe", version: 1, fields: [])

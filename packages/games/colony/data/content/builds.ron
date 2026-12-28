@@ -5,7 +5,24 @@
 (
     builds: [
         (name: "bed", mark: "bed", blocks: 2),
-        (name: "well", mark: "well", blocks: 4, water: 2000, seep: 3),
+        // A well over a shaft sunk below it (D-503): each holds `water`, and
+        // `seep` is what it raises a tick out of the shaft. No earth seeps
+        // into it: what the pipes lead there is all it gives.
+        (name: "well", mark: "well", blocks: 4, water: 2000, seep: 20),
+        // A pipe, a channel cut in the floor and covered with what was cut
+        // out of it, and no block (D-503).
+        (name: "water-pipe", mark: "pipe", blocks: 0),
+        // A valve beside a spring: it lets at most `seep` a tick into the
+        // pipes, and its float shuts it with `water` left in the spring.
+        (name: "water-valve", mark: "valve", blocks: 1, water: 500, seep: 20),
+        // A pump over a spring of the level below, worked by hand: its
+        // barrel holds `water`, and gives `seep` a tick into the pipes. Of
+        // planks alone: every tool's handle is somebody's own.
+        (name: "water-pump", mark: "pump", blocks: 2, water: 600, seep: 20,
+            parts: [("timber-plank", 3)]),
+        // A tile of a plot a dwarf lays out for itself (D-504): the floor
+        // broken up and sown with the crop it likes.
+        (name: "crop-plot", mark: "plot", blocks: 0),
         // A door in a room's doorway, which makes it a room (D-168).
         (name: "door", mark: "door", blocks: 2),
         // A wall of a room built on open ground (D-172).

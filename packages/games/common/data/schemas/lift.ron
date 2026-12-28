@@ -1,0 +1,4 @@
+// A well over a shaft (D-503): it raises water, at most `rate` a tick, from
+// the basin straight under its Tile, its sump, while it has room. With
+// nothing in the sump it is dry.
+(name: "Lift", version: 1, fields: [(name: "rate", kind: U32)])

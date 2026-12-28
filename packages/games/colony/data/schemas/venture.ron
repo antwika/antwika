@@ -1,0 +1,11 @@
+// What a dwarf has taken it into its head to do (D-504), of its own and
+// not of the architect's: its `idea`, 0 none, 1 a nook to sleep in, 2 a
+// thing for its room, 3 a workshop of its trade, 4 a plot of a crop it
+// likes, 5 a way into the rock to ore; what was drawn of it is at `x`, `y`
+// on level `z`, marks whose Owner it is. `since` is the tick it had it, or
+// gave the last one up or saw it done, and `done` how many it has seen done.
+(name: "Venture", version: 1, fields: [
+    (name: "idea", kind: U32),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "since", kind: U32), (name: "done", kind: U32),
+])

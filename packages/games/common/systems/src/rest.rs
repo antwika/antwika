@@ -2,13 +2,13 @@
 //!
 //! An awake body's Rest runs down by `wear` every `wear_every` ticks. It falls asleep when
 //! its mind asks it to Lie down, or when it has no rest left, wherever it
-//! is; asleep, its rest comes back by `regain` a tick, and it wakes when
-//! fully rested.
+//! is; asleep, its rest comes back by `regain` a tick, or `fitful` where it
+//! is disturbed (D-502), and it wakes when fully rested.
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use common_components::{Lie, Rest};
 
-/// The rest kernel. Settings: `wear` and `regain`.
+/// The rest kernel. Settings: `wear`, `regain` and `fitful`.
 pub struct Sleep;
 
 antwika_abi::reads! {
@@ -30,6 +30,7 @@ impl CpuKernel for Sleep {
         let reading = SleepReads::of(kernel);
         let wear = u32::try_from(kernel.setting("wear", 1)).unwrap_or(1);
         let regain = u32::try_from(kernel.setting("regain", 5)).unwrap_or(5);
+        let fitful = u32::try_from(kernel.setting("fitful", i64::from(regain))).unwrap_or(regain);
         // An awake body tires by `wear` only every `wear_every` ticks: the
         // more, the longer it keeps going (D-401).
         let wear_every = u64::try_from(kernel.setting("wear_every", 1))
@@ -42,9 +43,11 @@ impl CpuKernel for Sleep {
         };
         for (slot, words) in rests.entries() {
             let mut rest = Rest::read(words);
-            let lying = lies.get(slot).is_some_and(|words| Lie::read(words).down);
+            let lie = lies.get(slot).map(Lie::read).unwrap_or_default();
+            let lying = lie.down;
             if rest.asleep {
-                rest.amount = rest.amount.saturating_add(regain).min(rest.most);
+                let gained = if lie.fitful { fitful } else { regain };
+                rest.amount = rest.amount.saturating_add(gained).min(rest.most);
                 rest.asleep = rest.amount < rest.most;
             } else {
                 rest.amount = rest.amount.saturating_sub(if wearing { wear } else { 0 });
@@ -75,10 +78,19 @@ mod tests {
             }
             .to_words()
         };
-        // 0 awake, 1 asked to lie down, 2 spent, 3 asleep, 4 nearly rested.
+        // 0 awake, 1 asked to lie down, 2 spent, 3 asleep, 4 nearly rested,
+        // 5 asleep where it is disturbed (D-502).
+        let lie = |down, fitful| {
+            Lie {
+                down,
+                fitful,
+                broken: 0,
+            }
+            .to_words()
+        };
         let reads = [column(
             Lie::WORDS as u32,
-            &[(1, &Lie { down: true }.to_words())],
+            &[(1, &lie(true, false)), (5, &lie(true, true))],
         )];
         let mut writes = [column(
             Rest::WORDS as u32,
@@ -88,14 +100,15 @@ mod tests {
                 (2, &rest(1, false)),
                 (3, &rest(50, true)),
                 (4, &rest(98, true)),
+                (5, &rest(50, true)),
             ],
         )];
         run_system(
             system("rest").as_ref(),
             &reads,
             &mut writes,
-            5,
-            &BTreeMap::new(),
+            6,
+            &BTreeMap::from([("fitful".to_string(), 2)]),
         )
         .unwrap();
         let read = |slot| {
@@ -103,8 +116,15 @@ mod tests {
             (rest.amount, rest.asleep)
         };
         assert_eq!(
-            [0, 1, 2, 3, 4].map(read),
-            [(49, false), (49, true), (0, true), (55, true), (100, false)]
+            [0, 1, 2, 3, 4, 5].map(read),
+            [
+                (49, false),
+                (49, true),
+                (0, true),
+                (55, true),
+                (100, false),
+                (52, true)
+            ]
         );
     }
 }

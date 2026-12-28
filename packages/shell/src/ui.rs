@@ -466,8 +466,16 @@ impl Ui {
             let least = if heat.below.is_some() { 60 } else { 30 };
             for (&(x, y), &value) in &tiles {
                 let below = heat.below.filter(|_| value < 0);
-                let (r, g, b) = below.unwrap_or(heat.color);
-                let share = value.abs().saturating_mul(200) / most;
+                // Of a map of kinds, each its own (D-501).
+                let kind = usize::try_from(value.saturating_sub(1)).ok();
+                let kind = kind.and_then(|at| heat.kinds.get(at));
+                let tint = kind.map(|&(_, tint)| tint).or(below);
+                let (r, g, b) = tint.unwrap_or(heat.color);
+                let share = if kind.is_some() {
+                    KIND_TINT
+                } else {
+                    value.abs().saturating_mul(200) / most
+                };
                 let alpha = u8::try_from(share.saturating_add(least).min(230)).unwrap_or(230);
                 overlay.fill(
                     corner((x as f32, y as f32)),
@@ -475,6 +483,22 @@ impl Ui {
                     [r, g, b, alpha],
                 );
             }
+        }
+        // The key of a map of kinds, down the left side (D-501).
+        let kinds = self
+            .heat
+            .zip(inspect)
+            .and_then(|(at, inspect)| inspect.heats.get(at))
+            .map_or(&[][..], |heat| &heat.kinds[..]);
+        for (at, (name, (r, g, b))) in kinds.iter().enumerate() {
+            let y = KEY_TOP + at as f32 * KEY_LINE;
+            overlay.fill((8.0, y), (KEY_LINE * 6.0, KEY_LINE), [12, 12, 20, 200]);
+            overlay.fill(
+                (10.0, y + 3.0),
+                (KEY_LINE - 6.0, KEY_LINE - 6.0),
+                [*r, *g, *b, 255],
+            );
+            overlay.text((8.0 + KEY_LINE, y + 5.0), 1.0, [230, 230, 235, 255], name);
         }
         // A frame round what is picked, where it is, if on this level.
         let placed = inspect
@@ -704,6 +728,11 @@ impl Ui {
 
 /// The frame where what is picked is headed, and round what a name
 /// under the pointer names (D-291).
+/// How strongly a map of kinds tints its tiles (D-501), and where its key
+/// starts and how tall a line of it is.
+const KIND_TINT: i64 = 60;
+const KEY_TOP: f32 = 40.0;
+const KEY_LINE: f32 = 20.0;
 const AIM: [u8; 4] = [120, 220, 200, 220];
 const NAMED: [u8; 4] = [130, 200, 250, 255];
 /// How many of the font's pixels are as wide as a tile in what is said
