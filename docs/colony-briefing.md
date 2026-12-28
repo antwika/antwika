@@ -119,6 +119,16 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **Desirability** (D-499): the `appeal` system maps what each tile does
   to a dwarf's mood, key v. Since then `feel` sees only what is on the
   dwarf's own level with no rock between: runs before saw through walls.
+- **Districts** (D-501, `data/content/areas.ron`, `core/src/district.rs`):
+  each level laid out for living, works, crafts, food and stores, key z; the
+  architect pays `district` to build outside an area. **Calm beds**
+  (D-502): nooks where few pass; sleep in din or by a stranger is fitful.
+- **Wells** (D-503, `plan/src/plan/architect/waterworks.rs`): a well stands
+  over a shaft, filled only by pipes from a spring's valve or a pump over a
+  spring below, which any dwarf works. The viewer's `furniture` lists them.
+- **Own ideas** (D-504, `plan/src/plan/architect/whim.rs`): each dwarf now
+  and then draws a nook, a thing for its room, a workshop, a plot or a way to
+  ore, its own to build (`Owner` on the marks, `Venture` on the dwarf).
 - Dwarves stood, hopped or built at 100% without end for many small causes, all
   found by watching a snapshot for 300 ticks and listing who neither moves
   nor works, whose pauses are many, and whose job is past its needs (D-496).

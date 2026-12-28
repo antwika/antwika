@@ -5,10 +5,10 @@
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
 use antwika_abi::{ABI_VERSION, export_plugin};
 
-pub use colony_core::{appeal, components};
+pub use colony_core::{appeal, components, district};
 
 /// Every system of the colony, from the crate that holds it.
-static SYSTEMS: [SystemEntry; 24] = [
+static SYSTEMS: [SystemEntry; 25] = [
     colony_land::MAPS_SYSTEM,
     colony_tasks::TASKS_SYSTEM,
     colony_land::MARKET_SYSTEM,
@@ -21,6 +21,7 @@ static SYSTEMS: [SystemEntry; 24] = [
     colony_craft::CRAFT_SYSTEM,
     colony_society::ROLES_SYSTEM,
     colony_plan::PLAN_SYSTEM,
+    colony_plan::DISTRICTS_SYSTEM,
     colony_tasks::THINK_SYSTEM,
     colony_body::BURN_SYSTEM,
     colony_society::PRACTICE_SYSTEM,
@@ -183,6 +184,12 @@ mod tests {
         settings
     }
 
+    /// The setting named `name` of those a mind reads.
+    fn setting(name: &str) -> i32 {
+        let at = words::settings::NAMES.iter().position(|&it| it == name);
+        settings()[at.unwrap()]
+    }
+
     /// What the colony's own rules (D-117) offer a dwarf sensing `given`
     /// at one place.
     fn choices(given: &[(u32, i32)], place: Place) -> Vec<Choice> {
@@ -259,7 +266,7 @@ mod tests {
         assert_eq!((drink(199, 1), drink(200, 1)), (vec![], vec![(DRINK, 2)]));
         // Water as nature has it, uncleaned: less what it would rather not
         // (D-322).
-        assert_eq!(drink(200, 0), vec![(DRINK, 2 - settings()[10])]);
+        assert_eq!(drink(200, 0), vec![(DRINK, 2 - setting("wild"))]);
     }
 
     #[test]
@@ -344,7 +351,7 @@ mod tests {
         // a quarter of its hunger, 4 (D-327).
         assert_eq!(
             (mushroom(0), mushroom(1)),
-            (vec![], vec![(EAT, 3 - settings()[10] + 1)])
+            (vec![], vec![(EAT, 3 - setting("wild") + 1)])
         );
         // Starving, it minds nothing: its hunger is all its score.
         let starving = [

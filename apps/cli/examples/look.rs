@@ -1039,6 +1039,32 @@ fn tile(look: &Look, args: &[&str]) -> String {
     out
 }
 
+/// The ideas the dwarves have of their own (D-504): how many of each are
+/// under way and by whom, and how many have been seen done.
+fn ideas(look: &Look) -> String {
+    const IDEAS: [&str; 6] = [
+        "none",
+        "a nook",
+        "a thing",
+        "a workshop",
+        "a plot",
+        "a way to ore",
+    ];
+    let mut out = String::new();
+    let mut done = 0;
+    for (slot, venture) in look.column("Venture") {
+        done += venture[5];
+        if venture[0] > 0 {
+            let (x, y, z) = (venture[1] as i32, venture[2] as i32, venture[3] as i32);
+            let idea = IDEAS.get(venture[0] as usize).unwrap_or(&"?");
+            let since = venture[4];
+            let who = look.name(slot);
+            out += &format!("  {who}: {idea} at {x},{y} L{z}, since tick {since}\n");
+        }
+    }
+    out + &format!("  {done} seen done\n")
+}
+
 /// The furniture put where the plan wanted it (D-498), each where it is and
 /// as what; what is marked and waits for its thing; and the cisterns, the
 /// drains and the water running over the floor (D-497).
@@ -1069,13 +1095,46 @@ fn furniture(look: &Look) -> String {
             let kind = Words::of(&look.words.kinds, mark[1]);
             lines.push(format!("  waiting for a {kind} at {}\n", place(slot)));
         } else if mark[0] > 16 {
-            let what = if mark[0] == 17 { "cistern" } else { "drain" };
+            let what = ["cistern", "drain", "pipe", "valve", "pump"]
+                .get(mark[0] as usize - 17)
+                .unwrap_or(&"thing");
             lines.push(format!("  a {what} marked at {}\n", place(slot)));
         }
     }
     for (slot, _) in look.column("Drain") {
         lines.push(format!("  a drain at {}\n", place(slot)));
     }
+    // What leads water to the wells (D-503), and how full each is.
+    let water: BTreeMap<u32, String> = look
+        .column("Water")
+        .into_iter()
+        .map(|(slot, words)| (slot, format!("{}/{}", words[0], words[1])))
+        .collect();
+    let held = |slot| water.get(&slot).map_or("?", String::as_str);
+    let pools: Vec<u32> = look.column("Pool").iter().map(|&(slot, _)| slot).collect();
+    for (what, of) in [("pump", "Pump"), ("well", "Lift"), ("basin", "Basin")] {
+        for (slot, _) in look.column(of) {
+            let what = if what == "basin" && !pools.contains(&slot) {
+                "shaft"
+            } else {
+                what
+            };
+            // Springs nobody has drawn on are as they were.
+            if what == "basin"
+                && held(slot)
+                    .split('/')
+                    .all(|part| held(slot).starts_with(part))
+            {
+                continue;
+            }
+            lines.push(format!("  a {what}, {}, at {}\n", held(slot), place(slot)));
+        }
+    }
+    for (slot, valve) in look.column("Valve") {
+        let state = if valve[2] == 1 { "open" } else { "shut" };
+        lines.push(format!("  a valve, {state}, at {}\n", place(slot)));
+    }
+    lines.push(format!("  {} pipes laid\n", look.column("Pipe").len()));
     let deep = look
         .column("Puddle")
         .into_iter()
@@ -2873,6 +2932,7 @@ fn main() {
                     "rooms" => rooms(&look),
                     "workshops" => workshops(&look),
                     "furniture" => furniture(&look),
+                    "ideas" => ideas(&look),
                     "colony" => colony(&look),
                     "crimes" => crimes(&look),
                     "overlaps" => overlaps(&look),

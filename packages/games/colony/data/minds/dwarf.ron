@@ -158,7 +158,9 @@
         // sleeps as soon above: weighing every bed there less had the
         // founders put off their sleep, and wore them out.
         (name: "sleep", task: "sleep", places: "beds", when: "free && rested < rested_most",
-            score: "weariness + weary_reserve - open * bed_below * sky_shy - away - climb"),
+            // And the less the louder it is there, and for each stranger asleep
+            // close by; the more by one it is fond of (D-502).
+            score: "weariness + weary_reserve - open * bed_below * sky_shy - din * din_shy / 1000 - strangers * stranger_shy + dear * dear_draw - away - climb"),
         // Or, tired, below half its rest, on the floor where it is, when
         // the walk and the climb to a bed outweigh what a bed is worth to
         // it (D-230); the climb back weighs on it alike, so that of the
@@ -204,8 +206,9 @@
         // architect alone, while it would change (D-125). Of the sites,
         // the earlier in the plan's turn and the nearer, the walk and climb
         // of fetching its blocks too (D-228).
+        // One it drew for itself draws it the more (D-504).
         (name: "build", task: "build", places: "sites",
-            score: "work + eager + suits * role_bonus - away - climb - turn"),
+            score: "work + eager + suits * role_bonus + own * own_want - away - climb - turn"),
         // The architect's own work, with its role's bonus as any trade's
         // work has: without it, felling and building outweighed drafting,
         // and the plan, which only it drafts, starved the miners (D-444).
@@ -404,6 +407,14 @@
         // the more the more they do (D-433). Last, as the healers'.
         (name: "scrub up blood", task: "scrub", places: "blood", when: "has_worker && free",
             score: "care_drive * blood_care / 1000 - away - climb"),
+        // A pump worked, while the wells its pipes lead to have room
+        // (D-503): by any dwarf, the more by a keeper, whose wells they are.
+        // Last, as those before it.
+        (name: "work a pump", task: "pump", places: "pumps", when: "has_worker && free",
+            score: "work + eager + pump_want + suits * role_bonus - away - climb"),
+        // Rock dug that it drew for itself (D-504), by a miner or not.
+        (name: "dig for itself", task: "mine", places: "nowhere", when: "own_rock",
+            score: "work + eager + own_want"),
     ],
     habits: [
         // A thing it stole, that the judge gave back to its owner, set
@@ -717,6 +728,10 @@
         // At the pool, the cask it carries to a supply fills (D-235).
         (name: "filling a cask", part: "vessel", when: "task == stock && filling && arrived", branches: [
             (holding: "always", act: "drink", object: "pool_target"),
+        ]),
+        // At the pump, its barrel fills from the spring below (D-503).
+        (name: "working a pump", part: "pump", when: "task == pump && arrived", branches: [
+            (holding: "always", act: "drink", object: "pump_spring"),
         ]),
         // In bed it lies down to sleep, until it is rested: lying on, it
         // fell asleep again each tick it woke, by turns (D-424).

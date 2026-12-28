@@ -79,6 +79,9 @@
             "relished": 150, "loathed": -150,
             // Waking on the floor where it chose to sleep rough (D-230).
             "slept_rough": -100,
+            // And in a bed where noise or strangers broke its sleep (D-502),
+            // for more than `broken_most` ticks of the night.
+            "slept_badly": -60, "broken_most": 100,
             // Asleep under the open sky, on the surface, what it sinks a
             // dwarf every `open_sky_every` ticks (D-426): a dwarf would
             // rather live below, in the rock.
@@ -271,12 +274,15 @@
             // its level, its dwarf's walks home; and what a bay is worth
             // for each workshop it mirrors across an avenue, in ticks of
             // work.
-            "frame": 4, "home_far": 300, "balance": 1000,
+            "home_far": 300, "balance": 1000,
             // A well is built `well_apart` tiles or more from every other
             // well on its level (D-466): two squares of the frame, so
             // that they water different parts of the colony and none
             // stands beside another.
             "well_apart": 8,
+            // A well for every `well_each` dwarves (D-503), and at most
+            // `pipe_most` pipes laid to one.
+            "well_each": 25, "pipe_most": 24,
             // And a bed set down loose two tiles or more from every other
             // bed (D-467): none beside another, floor round each.
             "bed_apart": 2,
@@ -284,12 +290,16 @@
             // one from a bed, between their middles, and what the nearest
             // of each costs its bay, less the farther, in ticks of work
             // (D-421).
-            "zone_apart": 6, "loud_apart": 7, "zone_bay": 600, "loud_bed": 600,
+            "zone_apart": 6, "zone_bay": 600, "loud_bed": 600,
             // How deep the colony goes to live (D-426): once it reaches a
             // level so far down, or the deepest above it, its drafting
             // table is built again there, and its beds, its stockpile and
             // its wells follow; the mines go on below.
-            "home_depth": 2,
+            // What it costs, in ticks of work, to place a workshop, a room or
+            // the like outside the area its level is laid out for (D-501);
+            // and what sleeping in calm lifts a dwarf's mood by, on the
+            // average (D-502).
+            "district": 6000, "calm_mood": 200,
             // It is due a level deeper every `deeper_every` ticks, three
             // minutes and a third of play: the way down is then drawn before
             // all else but what it cannot do without. Its miners seek the
@@ -311,6 +321,15 @@
             // yet rubbed out, to be thought of anew.
             "seat_each": 5, "fit_each": 10, "decor_apart": 4,
             "seat_mood": 100, "chest_mood": 150, "refit_every": 9000,
+            // The dwarves' own ideas (D-504): each has a turn every
+            // `whim_every` ticks to have one, or to see to the one it has,
+            // which it gives up after `whim_lasts`; `whim_content` is how
+            // much being content as things are weighs, against the
+            // thousands of its temper; it looks `whim_reach` tiles about its
+            // place; and what a workshop of its own trade, and a tile of a
+            // crop it likes, are worth to it, in ticks of work.
+            "whim_every": 1500, "whim_lasts": 9000, "whim_content": 3000,
+            "whim_reach": 10, "whim_shop": 4000, "whim_crop": 800,
             "deeper_every": 3000, "ore_kept": 8, "ore_lacked": 1, "coins_each": 4,
             // The architect drafts the faster the more there are to plan
             // for (D-427): one tick's drafting more for each `draft_crowd`
@@ -332,6 +351,11 @@
             // the architect draws next (D-483, D-484).
             "torch_due": 500,
         }),
+        // The architect's bigger picture (D-501): each level's squares of the
+        // frame parted among the areas `data/content/areas.ron` names, as
+        // far as `district_reach` tiles from its stairs, and drawn again
+        // every `redraw_every` ticks as what stands there has come to be.
+        (name: "districts", config: {"district_reach": 20, "redraw_every": 9000}),
         // The colony's maps (D-245): where the dwarves step, where their
         // needs strike and where they craft (D-407), each count halved
         // every `fade_every` ticks (in the tuning).
@@ -425,7 +449,8 @@
         // Bodies tire while awake and fall asleep when they lie down or have
         // no rest left; asleep, they rest until they wake.
         // An awake body tires every `wear_every` ticks (D-401).
-        (name: "rest", config: {"wear_every": 3}),
+        // Disturbed in its sleep it regains `fitful` a tick, not 5 (D-502).
+        (name: "rest", config: {"wear_every": 3, "fitful": 3}),
         // What each dwarf feels, shown over it as a face, and a heart beside
         // one it is fond of.
         (name: "faces"),

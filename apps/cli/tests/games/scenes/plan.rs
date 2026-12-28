@@ -77,8 +77,9 @@ fn only_an_architect_draws_the_plan_and_with_one_miners_dig_what_it_marks() {
     // colony's, it crafts to sell between, and it sees to the stone each
     // tile leaves (D-193).
     // 5 tiles since its distaste for nature's food fades as it hungers
-    // (D-327).
-    assert_eq!(planned(&scene), (true, (2, 5)));
+    // (D-327); 4 since one asleep by the loud benches rests the less
+    // (D-502).
+    assert_eq!(planned(&scene), (true, (2, 4)));
     // B: a miner: no plan; it digs the rock nearest, and not to the ore.
     let miner = scene.clone().with(
         "dwarf-0",
@@ -376,33 +377,31 @@ fn the_manager_tells_a_dwarf_to_take_up_a_trade_the_colony_wants_hands_for() {
 }
 
 #[test]
-fn with_its_pool_low_the_plan_has_a_well_dug_of_blocks_from_the_masons_store() {
-    // An architect and a mason, eight blocks in the mason's store (D-153).
+fn with_its_pool_low_the_plan_has_a_well_built_and_water_led_to_it_from_a_spring() {
+    // An architect and a mason, blocks in the mason's store (D-153), and
+    // rock below to sink a shaft in (D-503).
     let scene =
         Scene::new("plan-well")
             .ladder()
-            .work_stack("blocks", "stone-block", 8, "workshop-2");
-    let pools = |scene: &Scene| values(&scene.play(1500), "Pool").len();
-    // A: the pool low: a well is marked and built, a second pool. No
-    // third, though the water is still low and the blocks are there: the
-    // hall has no tile eight or more from the well for another (D-466);
-    // before, a second well went up beside the first.
-    let low = scene.clone().with("pool-0", "Water", "amount", "Int(100)");
-    assert_eq!(pools(&low), 2);
-    // B: the pool full, and deep enough for the two of them, but as
-    // nature has it, its water uncleaned: a well is built for clean
-    // water all the same (D-322).
-    let deep = scene.with("pool-0", "Water", "amount", "Int(6000)").with(
-        "pool-0",
-        "Water",
-        "most",
-        "Int(6000)",
-    );
-    assert!(pools(&deep) > 1);
-    // C: that pool a well's, clean, and full: none. Two thousand drunk
-    // lower in the time since they drink rather than eat what nature
-    // gives for the thirst (D-321), so it is deep.
-    assert_eq!(pools(&deep.clean_pools()), 1);
+            .work_stack("blocks", "stone-block", 10, "workshop-2");
+    let wells = |scene: &Scene| values(&scene.play(1500), "Lift").len();
+    // A: a spring on the level, its water unclean, and no well: one is
+    // marked and built, and a valve and pipes with it. No other, though the
+    // blocks are there: one well does for the two of them.
+    let spring = super::flow::basin("spring", (20, 13), 0, 2000);
+    let low = scene.clone().work_add(&spring);
+    let world = low.play(1500);
+    assert_eq!(values(&world, "Lift").len(), 1);
+    let (led, _) = low.play_until(5000, |world| {
+        let wells = values(world, "Lift");
+        let well = wells
+            .first()
+            .and_then(|&(slot, _)| value(world, "Water", slot));
+        well.is_some_and(|water| water[0] > 0)
+    });
+    assert!(led.tick() < 5000, "water in it: {:?}", values(&led, "Mark"));
+    // B: a well there, clean and full: no other.
+    assert_eq!(wells(&low.clean_pools()), 0);
 }
 
 #[test]

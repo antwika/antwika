@@ -11889,6 +11889,85 @@ simulated.
   (D-421), and the plan rubbed out each stockpile not on the level it is
   drawn on (D-297): marked, rubbed out and marked again, it took every turn
   of drafting. Only those left above that level are rubbed out now.
+- **D-501: every level is laid out for areas.** The owner asked the
+  architect for a bigger picture: a map of each level with blotches saying
+  what each part is for, which should weigh strongly on where things go.
+  - The areas are data (`data/content/areas.ron`): living, works, crafts,
+    food and stores, each with its share of a level by how deep it lies
+    under home, how far from the stairs it likes to be, how loud it is, and
+    the workshop zones that belong in it. The `districts` system draws each
+    level reached (`core/src/district.rs`): the squares of the frame (D-460)
+    round the stairs' foot are dealt to the areas, each grown out from a
+    first square of its own, quiet ones away from loud, till it has its
+    share. What stands already pulls the area it belongs in to it, so that a
+    level built before keeps its sense. It is drawn anew every
+    `redraw_every` ticks.
+  - A workshop, a bedroom, a storeroom, a dining hall or a bed laid out
+    outside its area costs the architect `district` ticks of work, half that
+    in a hall nobody has a plan for: a strong pull, but no ban, or a level
+    whose rock would not do had been left without.
+  - Shown over the map, each area in its colour, with a key.
+- **D-502: beds stand where it is calm.** The owner saw beds in halls and
+  open spaces, and asked that dwarves dislike them there and sleep badly, and
+  that the architect move them.
+  - **Din** at a place is the steps taken beside it, as the maps remember
+    (D-245), and the loud workshops worked within `loud_apart`
+    (`core/src/calm.rs`). Above `din_most`, or with a stranger asleep within
+    `bed_near`, a dwarf's sleep is fitful: it regains 3 a tick for 5, and after
+    more than `broken_most` such ticks of a night it wakes sour
+    (`slept_badly`), not rested. A bed beside one it is fond of
+    draws it instead; so does a quiet one.
+  - A loose bed goes in a **nook**, one tile dug into the rock where few
+    pass, or on floor with rock on two sides, in the living area if it can,
+    anywhere calm if not, and only then in a hall. A bed built where it is
+    loud, or out of its area, is taken apart and another built in a nook,
+    one at a time, while nobody sleeps in it; with more beds than dwarves it
+    is only taken apart. That is drawn in with whatever step the architect
+    sets down, as furniture is: as an option of its own it lost to bedrooms
+    every time, and seven beds stood by the stairs at tick 30,000.
+- **D-503: a well gives what is led to it.** The owner asked for wells over
+  shafts, into which water has to be led, by pipes, valves and pumps the
+  architect plans. Until now the earth seeped into a well as into a spring.
+  - Building a well sinks a **shaft** into the rock under it, a basin on the
+    level below, walled in by rock that the architect then keeps. The well
+    raises water out of it (`Lift`). Neither has any of its own.
+  - **Pipes**, channels cut in the floor and walked over, join those beside
+    them. A **valve** beside a spring lets water into them, and its float
+    shuts it with a quarter of the spring left, so that none is drunk dry,
+    and while the shafts are full, so that nothing floods. Water never
+    leaves the pipes on the way (`run_pipes` in `common/systems/src/water.rs`).
+  - A **pump** stands over a spring of the level below. A dwarf works it by
+    hand: its barrel drinks of the spring, as a cask does (D-235), and gives
+    that to the pipes. Any dwarf may, a well's keeper sooner. It is built of
+    planks and blocks: with a tool's handle in it, five colonies of seven
+    waited for good, every handle being somebody's own.
+  - The architect plans a well with all that leads to it as one step
+    (`plan/src/plan/architect/waterworks.rs`): the site nearest the table
+    over sound rock, and the fewest pipes to it from a spring of its level
+    over half full; those spent, from a pump, with the way dug to it; none
+    below either, a cistern (D-497) first. A well nothing reaches, a pipe
+    lost, is joined again. There is one for every
+    `well_each` dwarves. The first where the colony lives, and one gone dry,
+    are must-haves: with its pipes a well is four times the work it was, and
+    weighed with the rest no colony of seven had built one by tick 27,000.
+- **D-504: dwarves have ideas of their own.** The owner asked that they may
+  depart from the architect's plan, by its methods on a smaller scale.
+  - Each dwarf grown up has a turn every `whim_every` ticks
+    (`plan/src/plan/architect/whim.rs`). Being content weighs
+    `whim_content`; against it, with no room of its own a **nook** to sleep
+    in, with one a **thing** for it; by its drive, a **workshop** of its
+    trade that the colony lacks; by its care, a **plot** of two tiles a side
+    of the crop it relishes; and a miner, by its love of coins, a **way to
+    ore** it knows of. It looks `whim_reach` tiles about its home, or where
+    it stands, weighs what it finds against the work as the architect does,
+    and draws it.
+  - What it draws is marked its own (`Owner`): no other dwarf builds or digs
+    it, it draws its owner more than the colony's work does, and the
+    architect plans round it but does not count its work. One idea at a time;
+    one not done after `whim_lasts` ticks is given up and rubbed out. The
+    sheet tells the idea it has and how many it has seen done (`Venture`).
+  - What is built is the colony's like any other. Blocks are the colony's
+    too, and it takes them only when there are some to spare.
 
 ## Open questions
 

@@ -61,7 +61,7 @@
     // with mining for (D-115, D-120); how much more work that suits its
     // role weighs with it (D-124); and how much more it would haul than
     // idle, less than it keeps on mining for (D-128).
-    "craft_eager": 150, "role_bonus": 100, "haul_eager": 50,
+    "craft_eager": 150, "role_bonus": 100, "pump_want": 200, "own_want": 150, "haul_eager": 50,
     // The room, in grams, a dwarf keeps for its pick or food, should it
     // weaken: it gathers no more past it, and unloads what it gathered
     // when it has less (D-115).
@@ -280,4 +280,19 @@
     // what it did, on the owner's word, as much as the blood it
     // saw cost it (D-484).
     "dark": -7, "dark_every": 10,
+    // The side of a square of the architect's frame (D-460), and how deep
+    // the colony goes to live (D-426), which its map of districts is laid
+    // out by too (D-501).
+    "frame": 4, "home_depth": 2,
+    // How far a loud workshop is heard, in tiles (D-421); and the noise at
+    // which nobody sleeps well (D-502): the steps taken beside a place, as
+    // the maps remember them, and the ticks worked at the loud workshops in
+    // hearing. A bed is built where there is less, and moved from where
+    // there is more.
+    "loud_apart": 7, "din_most": 200,
+    // How near another sleeps close by, in tiles; and what a bed weighs less
+    // with a dwarf where the noise lets nobody sleep, less for each stranger
+    // asleep close by, and more for each it is fond of, in the score of its
+    // tiredness (D-502).
+    "bed_near": 1, "din_shy": 60, "stranger_shy": 40, "dear_draw": 40,
 }

@@ -43,3 +43,10 @@ hospital-bed 6 0
 # throwaway script, then the sheet is the source.
 well 7 0
   tags: furniture
+# A pump over a spring of the level below, worked by its lever (D-503).
+water-pump 1 1
+  tags: furniture
+# A plot a dwarf laid out for itself (D-504): the floor broken up in three
+# rows, sown.
+crop-plot 2 1
+  tags: furniture

@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 
 /// The architect weighing its options (D-332).
 mod architect;
-pub use architect::{Economy, furnish};
+pub use architect::{Economy, furnish, waterworks, whim};
 
 /// The plan kernel. Settings, all from the composition (D-390): the
 /// cave's `width` and `height`; `comfort` and `distance`, how far a bed is
@@ -76,6 +76,8 @@ antwika_abi::reads! {
         account: colony_core::Account,
         polity: colony_core::Polity,
         lease: colony_core::Lease,
+        nature: colony_core::Nature,
+        temper: colony_core::Temper,
         worth: colony_core::Worth,
         colony: colony_core::Colony,
         grow: colony_core::Grow,
@@ -85,6 +87,11 @@ antwika_abi::reads! {
         fits: colony_core::Fits,
         basin: colony_core::Basin,
         drain: colony_core::Drain,
+        pipe: colony_core::Pipe,
+        valve: colony_core::Valve,
+        pump: colony_core::Pump,
+        lift: colony_core::Lift,
+        district: colony_core::District,
         decor: colony_core::Decor,
         hospital: colony_core::Hospital,
         wound: colony_core::Wound,
@@ -96,9 +103,11 @@ antwika_abi::writes! {
     pub struct PlanWrites {
         plan: colony_core::Plan,
         draft: colony_core::Draft,
+        venture: colony_core::Venture,
     }
     spawns {
         mark: colony_core::Mark,
+        owner: colony_core::Owner,
         tile: colony_core::Tile,
         position: colony_core::Position,
     }
@@ -481,9 +490,12 @@ pub struct Survey {
     /// Where anything lies loose (D-426): no tile of a stockpile is
     /// marked there, lest moss grown on it fill the stockpile at once.
     pub strewn: BTreeSet<Spot>,
-    /// Whether its pools on the surface hold less than half what they
-    /// could, with no well marked yet (D-153).
+    /// Whether its wells hold less than half what they could or are too
+    /// few, with none marked yet, nor what leads water to one (D-153,
+    /// D-503).
     pub parched: bool,
+    /// What it has to lead water with (D-503).
+    pub water: waterworks::Waterworks,
     /// The stone blocks a well takes, as its blueprint says; with none,
     /// more than there are (D-157).
     pub well_blocks: u32,
@@ -547,6 +559,12 @@ pub struct Survey {
     /// The colony's furniture, and what more there is to furnish with
     /// (D-498).
     pub furniture: furnish::Furniture,
+    /// What each part of its levels is laid out for (D-501).
+    pub districts: std::sync::Arc<colony_core::district::Districts>,
+    /// How loud it is about each place, and the beds that were built, not
+    /// set down (D-502).
+    pub din: std::sync::Arc<colony_core::calm::Din>,
+    pub built_beds: BTreeSet<Spot>,
     /// Of the workshops neither built nor sited, each number, how much the
     /// colony wants its work, in coins, and the blocks it takes (D-144).
     pub wanted: Vec<(u32, u64, u32)>,
@@ -2103,14 +2121,12 @@ impl Survey {
             .find(|&(_, _, z)| z == self.table.2)
             .unwrap_or(self.table);
         // A well, while the pools run low, once the mason's store has the
-        // blocks for it: the free tile nearest the drafting table that
-        // cuts no way off (D-153).
-        let well = self
-            .nearest(self.table)
-            .find(|&at| self.free(at) && self.keeps_joined(at) && self.well_apart(at))
-            .filter(|_| self.parched && self.blocks >= self.well_blocks);
-        if let Some(at) = well {
-            return Step::Marks(vec![(WELL_MARK, 0, at)]);
+        // blocks for it (D-153), and what leads water to it (D-503).
+        let led = self.well(anchor).pop().map(|offer| offer.step);
+        if let Some(Step::Marks(marks)) = led
+            && self.blocks >= self.price(&marks).blocks
+        {
+            return Step::Marks(marks);
         }
         let bed = || {
             let spot = self
@@ -2288,19 +2304,27 @@ fn drafts_of(set: u32, marks: &[(u32, u32, Spot)]) -> Vec<PluginCommand> {
 
 /// Marks as the plan sets them down.
 fn marks_of(marks: Vec<(u32, u32, Spot)>) -> impl Iterator<Item = PluginCommand> {
-    marks.into_iter().map(|(kind, what, (x, y, z))| {
-        PluginCommand::Spawn(vec![
+    marks_for(marks, None)
+}
+
+/// Marks as the plan sets them down, `owner`'s own if one drew them for
+/// itself (D-504).
+fn marks_for(
+    marks: Vec<(u32, u32, Spot)>,
+    owner: Option<Entity>,
+) -> impl Iterator<Item = PluginCommand> {
+    marks.into_iter().map(move |(kind, what, (x, y, z))| {
+        let position = Position {
+            z,
+            ..Position::at(x, y)
+        };
+        let parts = [
             (PlanWrites::mark, Mark { kind, what }.to_words()),
             (PlanWrites::tile, Tile { x, y, z }.to_words()),
-            (
-                PlanWrites::position,
-                Position {
-                    z,
-                    ..Position::at(x, y)
-                }
-                .to_words(),
-            ),
-        ])
+            (PlanWrites::position, position.to_words()),
+        ];
+        let owned = owner.map(|by| (PlanWrites::owner, Owner { by }.to_words()));
+        PluginCommand::Spawn(parts.into_iter().chain(owned).collect())
     })
 }
 
@@ -2369,6 +2393,8 @@ fn sweep(
                 with.extend(survey.ways_with(&marks));
                 // And what furnishes where they live and pass (D-498).
                 with.extend(survey.furnished_with(&[&marks[..], &with[..]].concat()));
+                // And a bed in the noise moved to where it is calm (D-502).
+                with.extend(survey.beds_with(&[&marks[..], &with[..]].concat()));
                 commands.extend(marks_of(with));
                 commands.extend(marks_of(marks));
                 plan.progress = 0;
@@ -2626,6 +2652,9 @@ impl CpuKernel for Planner {
             throng: tuned(kernel, "throng_bay")?,
             torch_apart: tuned(kernel, "torch_apart")?,
             well_apart: tuned(kernel, "well_apart")?,
+            district: tuned(kernel, "district")?,
+            din_most: tuned(kernel, "din_most")?,
+            calm_mood: tuned(kernel, "calm_mood")?,
             bed_apart: tuned(kernel, "bed_apart")?,
             light_mood: tuned(kernel, "light_mood")?,
             torch_light: tuned(kernel, "torch_light")?,
@@ -2669,6 +2698,19 @@ impl CpuKernel for Planner {
             fit_work: tuned(kernel, "fit_work")?,
             ..furnish::Furniture::default()
         };
+        let water = waterworks::Waterworks {
+            pipe_most: tuned(kernel, "pipe_most")?,
+            ..waterworks::Waterworks::default()
+        };
+        let well_each = tuned::<usize>(kernel, "well_each")?;
+        let whims = whim::Whims {
+            content: tuned(kernel, "whim_content")?,
+            reach: tuned(kernel, "whim_reach")?,
+            shop: tuned(kernel, "whim_shop")?,
+            crop: tuned(kernel, "whim_crop")?,
+        };
+        let whim_every = tuned::<u64>(kernel, "whim_every")?.max(1);
+        let whim_lasts: u32 = tuned(kernel, "whim_lasts")?;
         let refit_every = tuned::<u64>(kernel, "refit_every")?.max(1);
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
@@ -2909,6 +2951,11 @@ impl CpuKernel for Planner {
                         could.saturating_add(u64::from(water.most)),
                     )
                 });
+            let wells_here = entries(reading.pool)
+                .filter(|(_, words)| Pool::read(words).clean)
+                .filter_map(|(slot, _)| place_of(slot))
+                .filter(|at| at.2 == home)
+                .count();
             let low = could == 0 || held.saturating_mul(2) < could;
             let marks: Vec<(u32, Mark, Spot)> = entries(reading.mark)
                 .filter_map(|(slot, words)| Some((slot, Mark::read(words), place_of(slot)?)))
@@ -2938,6 +2985,27 @@ impl CpuKernel for Planner {
                 .slots
                 .iter()
                 .filter_map(|&slot| place_of(slot))
+                .collect();
+            // And what leads water (D-503).
+            let placed = |column: ColumnRef<'_>| -> BTreeSet<Spot> {
+                column
+                    .slots
+                    .iter()
+                    .filter_map(|&slot| place_of(slot))
+                    .collect()
+            };
+            let (pipes, valves, pumps) = (
+                placed(reading.pipe),
+                placed(reading.valve),
+                placed(reading.pump),
+            );
+            let lying: BTreeSet<Spot> = reading
+                .stack
+                .slots
+                .iter()
+                .copied()
+                .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                .filter_map(&place_of)
                 .collect();
             let refit = tick > 0 && tick.is_multiple_of(refit_every);
             let held_marks: BTreeSet<u32> = living
@@ -2979,6 +3047,13 @@ impl CpuKernel for Planner {
                 }
                 // Bored, or with no pool to bore (D-497).
                 DRAIN_MARK => drained.contains(&at) || !pools.contains(&at),
+                // Laid, or no more to be, something solid come there
+                // (D-503).
+                PIPE_MARK => pipes.contains(&at) || solid.contains(&at),
+                VALVE_MARK => valves.contains(&at) || solid.contains(&at),
+                PUMP_MARK => pumps.contains(&at),
+                // Sown, or something lying there (D-504).
+                PLOT_MARK => lying.contains(&at) || solid.contains(&at),
                 // Furnished, or its thing not to be had any more, or after
                 // `refit_every` ticks with nobody bringing it: another may
                 // do (D-498).
@@ -3009,6 +3084,7 @@ impl CpuKernel for Planner {
                     TORCH_MARK,
                     HOSPITAL_MARK,
                     COFFER_MARK,
+                    PUMP_MARK,
                 ];
                 let bay = |&(_, (x, y, z)): &(u32, Spot)| {
                     let (_, _, (mx, my, mz)) = *mark;
@@ -3417,7 +3493,16 @@ impl CpuKernel for Planner {
             });
             // The rock round the rooms there are and round those marked,
             // kept (D-168).
-            let mut kept_rock: BTreeSet<Spot> = BTreeSet::new();
+            // And that round the shafts under the wells, whose water would
+            // run out (D-503).
+            let shafts = reading.basin.slots.iter().copied();
+            let shafts = shafts.filter(|&slot| reading.pool.get(slot).is_none());
+            let sunk = kept.iter().filter(|(_, mark, _)| mark.kind == WELL_MARK);
+            let mut kept_rock: BTreeSet<Spot> = shafts
+                .filter_map(&place_of)
+                .chain(sunk.map(|&&(_, _, (x, y, z))| (x, y, z.saturating_add(1))))
+                .flat_map(|at| square(at, 1))
+                .collect();
             for room in &rooms {
                 for y in room.y0.saturating_sub(1)..=room.y1.saturating_add(1) {
                     for x in room.x0.saturating_sub(1)..=room.x1.saturating_add(1) {
@@ -3658,8 +3743,11 @@ impl CpuKernel for Planner {
                     (number, wanted.max(busy), takes)
                 })
                 .collect();
+            // What a dwarf drew for itself is its own work, not the
+            // colony's (D-504).
             let unfinished_marks: Vec<(u32, u32, Spot)> = kept
                 .iter()
+                .filter(|(slot, ..)| reading.owner.get(*slot).is_none())
                 .map(|&&(_, mark, at)| (mark.kind, mark.what, at))
                 .collect();
             // What there is to furnish with (D-498): by kind, how many lie
@@ -3741,6 +3829,7 @@ impl CpuKernel for Planner {
                     .basin
                     .slots
                     .iter()
+                    .filter(|&&slot| reading.pool.get(slot).is_some())
                     .filter_map(|&slot| place_of(slot))
                     .filter(|at| !drained.contains(at))
                     .collect(),
@@ -3751,6 +3840,22 @@ impl CpuKernel for Planner {
             };
             let mut survey = Survey {
                 furniture,
+                districts: std::sync::Arc::new(colony_core::district::Districts::of(
+                    reading.district,
+                )),
+                din: std::sync::Arc::new(colony_core::calm::Din::new(
+                    footfall.iter().map(|&(_, tile)| tile),
+                    shops.iter().copied(),
+                    economy.loud_apart,
+                )),
+                built_beds: reading
+                    .bed
+                    .slots
+                    .iter()
+                    .filter(|&&slot| reading.hospital.get(slot).is_none())
+                    .filter(|&&slot| reading.stack.get(slot).is_none())
+                    .filter_map(|&slot| place_of(slot))
+                    .collect(),
                 idle_rooms,
                 weigh,
                 economy: Economy {
@@ -3830,11 +3935,18 @@ impl CpuKernel for Planner {
                     door: reading.door,
                     coffer: reading.coffer,
                     pool: reading.pool,
+                    basin: reading.basin,
+                    pump: reading.pump,
                     torch: reading.torch,
                     fitted: reading.fitted,
                     mark: reading.mark,
                 }),
-                to_dig: count(DIG_MARK),
+                to_dig: kept
+                    .iter()
+                    .filter(|(slot, mark, _)| {
+                        mark.kind == DIG_MARK && reading.owner.get(*slot).is_none()
+                    })
+                    .count(),
                 digging: kept
                     .iter()
                     .filter(|(_, mark, _)| mark.kind == DIG_MARK)
@@ -3946,7 +4058,26 @@ impl CpuKernel for Planner {
                     .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
                     .filter_map(place_of)
                     .collect(),
-                parched: low && count(WELL_MARK) == 0,
+                parched: (low || wells_here.saturating_mul(well_each) < living.len())
+                    && ![WELL_MARK, PIPE_MARK, VALVE_MARK, PUMP_MARK]
+                        .iter()
+                        .any(|&kind| count(kind) > 0),
+                water: waterworks::Waterworks {
+                    springs: entries(reading.pool)
+                        .filter(|&(slot, _)| reading.basin.get(slot).is_some())
+                        .filter_map(|(slot, _)| {
+                            let water = Water::read(reading.water.get(slot)?);
+                            Some((place_of(slot)?, water.amount, water.most))
+                        })
+                        .collect(),
+                    pipes: pipes.union(&valves).copied().collect(),
+                    valves,
+                    pumps,
+                    low,
+                    valve_blocks: takes(VALVE_MARK),
+                    pump_blocks: takes(PUMP_MARK),
+                    ..water.clone()
+                },
                 well_blocks: prints
                     .get(&(WELL_MARK, 0))
                     .map_or(u32::MAX, |print| print.blocks),
@@ -3961,7 +4092,17 @@ impl CpuKernel for Planner {
                 known: Some(known),
                 air,
                 solid,
-                beds,
+                // Those marked too, that no two marked before either is built
+                // stand side by side (D-502).
+                beds: beds
+                    .iter()
+                    .copied()
+                    .chain(
+                        kept.iter()
+                            .filter(|(_, mark, _)| mark.kind == BED_MARK)
+                            .map(|&&(_, _, at)| at),
+                    )
+                    .collect(),
                 stairs: stairs.clone(),
                 stalls: reading
                     .market
@@ -3992,15 +4133,160 @@ impl CpuKernel for Planner {
             }
             (survey, commands)
         };
+        let crops: BTreeSet<u32> = entries(reading.sprouts)
+            .filter_map(|(kind, _)| reading.kind.get(kind).map(Kind::read))
+            .map(|kind| kind.number)
+            .filter(|&kind| catalogue.food(kind).is_some())
+            .collect();
+        // The dwarf in `slot` as it would have an idea: none while a child,
+        // or where the colony does not live yet.
+        let dreamer = |slot: u32, survey: &Survey| -> Option<whim::Dreamer> {
+            if reading.youth.get(slot).is_some() || survey.settling {
+                return None;
+            }
+            let walker = Walker::read(reading.walker.get(slot)?);
+            let me = entity(generations, slot);
+            let its = |door: u32| {
+                let owns = reading.owner.get(door).map(Owner::read);
+                let rents = reading.lease.get(door).map(Lease::read);
+                rents.map_or(owns.is_some_and(|owner| owner.by == me), |lease| {
+                    lease.tenant == me
+                })
+            };
+            let home = entries(reading.room)
+                .map(|(_, words)| Room::read(words))
+                .find(|room| its(room.door.slot))
+                .map(|room| (room.x0, room.y0, room.x1, room.y1, room.z));
+            let at = home.map_or((walker.x, walker.y, walker.z), |(x0, y0, x1, y1, z)| {
+                let half = |a: i32, b: i32| a.saturating_add(b).checked_div(2).unwrap_or(a);
+                (half(x0, x1), half(y0, y1), z)
+            });
+            // Where the colony lives, not on the surface once it is below.
+            if at.2 < survey.table.2 {
+                return None;
+            }
+            let held = reading
+                .role
+                .get(slot)
+                .map_or(0, |words| Role::read(words).held);
+            let trades = entries(reading.recipe)
+                .map(|(_, words)| Recipe::read(words))
+                .filter(|recipe| colony_core::trades::holds(held, recipe.role))
+                .map(|recipe| recipe.at)
+                .collect();
+            let nature = reading.nature.get(slot).map(Nature::read);
+            // The crop it relishes, if that grows in a cave, or any but the
+            // one it loathes.
+            let relished = nature.map(|nature| nature.fare);
+            let roll = |of: u32| random_u32(seed, tick, slot, of);
+            let some = usize::try_from(roll(41)).unwrap_or(0);
+            let borne: Vec<u32> = crops
+                .iter()
+                .copied()
+                .filter(|&crop| colony_core::nature::liking(nature, crop) >= 0)
+                .collect();
+            let crop = relished.filter(|kind| crops.contains(kind)).or_else(|| {
+                let at = some.checked_rem(borne.len())?;
+                borne.get(at).copied()
+            });
+            let temper = reading.temper.get(slot).map(Temper::read);
+            let temper = temper.unwrap_or_default();
+            Some(whim::Dreamer {
+                at,
+                home,
+                trades,
+                digs: colony_core::trades::holds(held, colony_core::roles::MINER),
+                crop,
+                work: temper.work,
+                care: temper.care,
+                thrift: temper.thrift,
+                roll: roll(42),
+            })
+        };
+        // The ideas of the dwarves' own (D-504): one of them, in turn, has
+        // one, or sees to the one it has.
+        let ventures_now =
+            |survey: &Survey, ventured: &BTreeMap<u32, Venture>| -> Vec<PluginCommand> {
+                let every = usize::try_from(whim_every).unwrap_or(usize::MAX);
+                let turn = usize::try_from(tick.checked_rem(whim_every).unwrap_or(0));
+                let turn = turn.unwrap_or(usize::MAX);
+                // Spread over the turns alike: none has two dwarves with fewer
+                // of them than ticks between.
+                let mine = living.iter().enumerate().filter(|&(at, _)| {
+                    at.saturating_mul(every)
+                        .checked_div(living.len())
+                        .is_some_and(|its| its == turn)
+                });
+                let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                mine.filter_map(|(_, &slot)| {
+                    let was = ventured.get(&slot).copied().unwrap_or_default();
+                    let me = entity(generations, slot);
+                    let drawn: Vec<u32> = entries(reading.owner)
+                        .filter(|(mark, words)| {
+                            Owner::read(words).by == me && reading.mark.get(*mark).is_some()
+                        })
+                        .map(|(mark, _)| mark)
+                        .collect();
+                    let keep = |venture: Venture| PluginCommand::Insert {
+                        entity: me,
+                        write: PlanWrites::venture,
+                        value: venture.to_words(),
+                    };
+                    if was.idea > 0 {
+                        // Done, given up as too long about, or still at it.
+                        let old = now.wrapping_sub(was.since) > whim_lasts;
+                        if !drawn.is_empty() && !old {
+                            return None;
+                        }
+                        let done = was.done.saturating_add(u32::from(drawn.is_empty()));
+                        let rubbed = drawn.into_iter();
+                        let over = Venture {
+                            idea: 0,
+                            since: now,
+                            done,
+                            ..was
+                        };
+                        return Some(
+                            rubbed
+                                .map(|mark| PluginCommand::Despawn(entity(generations, mark)))
+                                .chain([keep(over)])
+                                .collect::<Vec<_>>(),
+                        );
+                    }
+                    // Nobody has one before it has looked about for a turn.
+                    if tick < whim_every {
+                        return None;
+                    }
+                    let who = dreamer(slot, survey)?;
+                    let (idea, marks) = survey.idea(&who, &whims)?;
+                    let &(_, _, (x, y, z)) = marks.last()?;
+                    let venture = Venture {
+                        idea,
+                        x,
+                        y,
+                        z,
+                        since: now,
+                        done: was.done,
+                    };
+                    Some(marks_for(marks, Some(me)).chain([keep(venture)]).collect())
+                })
+                .flatten()
+                .collect()
+            };
         let mut commands: Vec<PluginCommand> = Vec::new();
         let Some(PlanWrites {
             plan: plans,
             draft: drafts,
+            venture: ventures,
             ..
         }) = PlanWrites::of(kernel)
         else {
             return Err(1);
         };
+        let ventured: BTreeMap<u32, Venture> = ventures
+            .entries()
+            .map(|(slot, words)| (slot, Venture::read(words)))
+            .collect();
         let drafted: Vec<(u32, Draft)> = drafts
             .entries()
             .map(|(slot, words)| (slot, Draft::read(words)))
@@ -4025,6 +4311,7 @@ impl CpuKernel for Planner {
                 survey.opening = plan.open.then_some(plan.toward);
                 survey.scoring = true;
                 commands.extend(sweep(&mut plan, &survey, &drafted, done, generations));
+                commands.extend(ventures_now(&survey, &ventured));
                 plan.wants = active && plan.wants;
                 plan.write(words);
                 continue;
@@ -4247,6 +4534,7 @@ pub(super) mod tests {
             unpaid: Vec::new(),
             coffer_blocks: 2,
             parched: false,
+            water: waterworks::Waterworks::default(),
             well_blocks: 4,
             wall_blocks: 1,
             door_blocks: 2,
@@ -4273,6 +4561,9 @@ pub(super) mod tests {
             weigh: false,
             economy: Economy::given(),
             furniture: furnish::Furniture::default(),
+            districts: std::sync::Arc::default(),
+            din: std::sync::Arc::default(),
+            built_beds: BTreeSet::new(),
             wanted: Vec::new(),
             mint: None,
             tick: 0,
@@ -5142,29 +5433,34 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn with_its_pools_low_the_plan_marks_a_well_by_the_table_once_it_has_the_blocks() {
-        let mut plan = survey(&HALL, &[(3, 3)]);
-        plan.parched = true;
-        // The free tile nearest the table that cuts no way off: here, with
-        // nothing solid at it, the table's own.
-        assert_eq!(plan.next(), Step::Marks(vec![(WELL_MARK, 0, (1, 1, 0))]));
-        // D-466: a well counted at (1, 1), and wells kept two tiles
-        // apart: the next goes at the hall's far end, not beside it; a
-        // well on another level is no matter; and the weighing architect
-        // places its well so too.
-        plan.wells = vec![(1, 1, 0), (3, 1, 1)];
-        plan.economy.well_apart = 2;
-        let far = Step::Marks(vec![(WELL_MARK, 0, (3, 1, 0))]);
-        assert_eq!(plan.next(), far);
-        assert!(plan.well_apart((3, 1, 0)) && !plan.well_apart((1, 1, 0)));
-        let offers = plan.options();
-        let beside = Step::Marks(vec![(WELL_MARK, 0, (1, 1, 0))]);
-        assert!(offers.iter().any(|offer| offer.step == far));
-        assert!(!offers.iter().any(|offer| offer.step == beside));
-        plan.wells.clear();
-        // Short of the blocks: ore first, as ever.
+    fn with_its_pools_low_the_plan_marks_a_well_and_its_pipes_once_it_has_the_blocks() {
+        // A hall of three rows, a spring at its east end (D-503): the well
+        // on the free tile nearest the table that cuts no way off.
+        let hall: Vec<(i32, i32)> = (1..=3).flat_map(|y| (1..=7).map(move |x| (x, y))).collect();
+        let mut plan = survey(&hall, &[]);
+        waterworks::tests::dry(&mut plan, (7, 2, 0));
+        let well = |step: Step| -> Vec<Spot> {
+            let Step::Marks(marks) = step else {
+                return Vec::new();
+            };
+            let wells = marks.iter().filter(|mark| mark.0 == WELL_MARK);
+            wells.map(|mark| mark.2).collect()
+        };
+        assert_eq!(well(plan.next()), [(1, 1, 0)]);
+        // D-466: a well fed at (1, 1), and wells kept four tiles apart: the
+        // next goes at the hall's other end, not beside it; a well on
+        // another level is no matter.
+        plan.wells = vec![(1, 1, 0), (5, 1, 1)];
+        plan.solid.insert((1, 1, 0));
+        plan.water.low = false;
+        plan.water.pipes = (1..=6).map(|x| (x, 2, 0)).collect();
+        plan.water.valves = BTreeSet::from([(6, 2, 0)]);
+        plan.economy.well_apart = 4;
+        assert_eq!(well(plan.next()), [(5, 1, 0)]);
+        assert!(plan.well_apart((5, 1, 0)) && !plan.well_apart((2, 1, 0)));
+        // Short of the blocks, none.
         plan.blocks = plan.well_blocks - 1;
-        assert_eq!(plan.next(), digs(&[(3, 2), (3, 3)]));
+        assert_eq!(well(plan.next()), []);
     }
 
     #[test]

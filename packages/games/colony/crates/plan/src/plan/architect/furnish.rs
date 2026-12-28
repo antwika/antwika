@@ -204,7 +204,9 @@ impl Survey {
             (x.abs_diff(at.0).max(y.abs_diff(at.1)), at)
         });
         let by = by.unwrap_or(self.table);
-        let dug = (home > 0).then(|| self.square_room(by)).flatten();
+        let dug = (home > 0)
+            .then(|| self.square_room(by, colony_core::district::FOOD))
+            .flatten();
         let open = || {
             self.nearest(by)
                 .find(|&at| self.square_middle(at) && square(at, 1).all(|at| self.free(at)))
@@ -290,7 +292,7 @@ impl Survey {
 
     /// What each room somebody lives in lacks: a chest, a hanging on its
     /// wall and a mat, each what it is worth and its mark.
-    fn home_places(&self) -> Vec<(u64, (u32, u32, Spot))> {
+    pub fn home_places(&self) -> Vec<(u64, (u32, u32, Spot))> {
         let its = &self.furniture;
         let mut places = Vec::new();
         for (turn, home) in (0_u64..).zip(&its.homes) {
@@ -420,40 +422,26 @@ impl Survey {
                     walk.saturating_sub(then)
                 })
                 .fold(0, u64::saturating_add);
-            let worth = spared.saturating_mul(u64::from(self.weights.trips));
+            // And the water of a colony with none on its level to lead to
+            // its wells (D-503).
+            let led = if self.parched && below.2 == self.table.2 {
+                self.mood_worth(self.economy.clean_mood, self.dwarves)
+            } else {
+                0
+            };
+            let worth = spared
+                .saturating_mul(u64::from(self.weights.trips))
+                .saturating_add(led);
             if worth == 0 || best.as_ref().is_some_and(|&(had, _)| had >= worth) {
                 continue;
             }
-            let way = if self.unmarked_rock(below) {
-                let reached = self.reached_kept(below.2);
-                let Some(way) = self.straight_way(&reached, &BTreeSet::from([below])) else {
-                    continue;
-                };
-                // One wide will do, and none of it beyond the cistern, where
-                // whoever dug it would be shut in.
-                let mut walked: BTreeSet<Spot> = BTreeSet::new();
-                loop {
-                    let next: Vec<Spot> = way
-                        .iter()
-                        .copied()
-                        .filter(|at| !walked.contains(at))
-                        .filter(|&at| {
-                            let from =
-                                |side: &Spot| reached.contains(side) || walked.contains(side);
-                            around(at).iter().any(from)
-                        })
-                        .collect();
-                    if next.is_empty() {
-                        break;
-                    }
-                    walked.extend(next);
-                }
-                walked.into_iter().chain([below]).collect()
-            } else {
-                Vec::new()
+            let Some(way) = self.way_to(below) else {
+                continue;
             };
-            let marks: Marks = way
+            let dug = way
                 .into_iter()
+                .chain(self.rock.contains(&below).then_some(below));
+            let marks: Marks = dug
                 .map(|at| (DIG_MARK, 0, at))
                 .chain([(CISTERN_MARK, 0, below), (DRAIN_MARK, 0, (x, y, z))])
                 .collect();
@@ -477,7 +465,7 @@ impl Survey {
 
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects)]
-mod tests {
+pub mod tests {
     use super::super::tests::{framed_ground, hall, marks};
     use super::*;
 
@@ -605,7 +593,7 @@ mod tests {
 
     /// [`hall`] with a room of three by two in the rock over it, its door at
     /// (6, 3), a bed in it, and somebody living there.
-    fn lived_in() -> Survey {
+    pub fn lived_in() -> Survey {
         let mut plan = hall();
         let room = (5, 1, 7, 2, 0);
         for at in (1..=2).flat_map(|y| (5..=7).map(move |x| (x, y, 0))) {
@@ -743,6 +731,15 @@ mod tests {
         plan.forget();
         assert_eq!(plan.cistern((0, 0, 0)), vec![]);
         plan.kept.clear();
+        // Where the colony lives and is short of water, for its wells too
+        // (D-503), though nobody thirsts.
+        plan.footfall.clear();
+        plan.forget();
+        assert_eq!(plan.cistern((0, 0, 0)), vec![]);
+        plan.parched = true;
+        plan.table.2 = 1;
+        let offer = plan.cistern((0, 0, 0)).pop().unwrap();
+        assert!(offer.worth > 0);
         // With water there already, none.
         plan.watered.insert(1);
         assert_eq!(plan.cistern((0, 0, 0)), vec![]);

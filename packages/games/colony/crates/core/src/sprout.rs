@@ -44,6 +44,8 @@ antwika_abi::reads! {
         wall: crate::Wall,
         coffer: crate::Coffer,
         pool: crate::Pool,
+        basin: crate::Basin,
+        pump: crate::Pump,
         torch: crate::Torch,
         fitted: crate::Fitted,
         mark: crate::Mark,

@@ -77,5 +77,8 @@
         // What the colony owes it fetched at the coffer, where the
         // treasurer pays those who come (D-458).
         (name: "collect", doing: "fetching its pay", look: "dwarf-chat", work: false),
+        // A pump worked by hand, to raise water from the level below into
+        // the pipes that lead to the wells (D-503).
+        (name: "pump", doing: "working a pump", look: "dwarf-mine", work: true, alone: true),
     ],
 )

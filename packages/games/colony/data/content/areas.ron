@@ -1,0 +1,22 @@
+// The kinds of area each level is laid out in (D-501), before anything is
+// placed on it: blotches of the frame's squares, each of one kind, that the
+// architect and the dwarves place things by. Of each: the `zones` of work
+// (`workshops.ron`) that go there; its `shares`, how many in a hundred of a
+// level's squares, on the surface, on the level the colony lives on, on
+// those next to it, and on those farther down; and whether it lies `far`
+// from the stairs, out of the way, or by them. The loud one and the first,
+// where the dwarves sleep, are laid out as far apart as may be.
+(
+    areas: [
+        // Homes and beds.
+        (name: "living", zones: [], shares: [10, 34, 40, 12], far: true),
+        // Loud work: fires, stone and timber.
+        (name: "works", zones: ["fire", "stone", "wood"], shares: [34, 20, 16, 30], loud: true),
+        // Quiet work: fine things and cloth.
+        (name: "crafts", zones: ["fine", "cloth"], shares: [12, 14, 14, 10]),
+        // Kitchens, and halls to eat in.
+        (name: "food", zones: ["food"], shares: [16, 14, 12, 8]),
+        // Stockpiles.
+        (name: "stores", zones: [], shares: [12, 18, 14, 24]),
+    ],
+)

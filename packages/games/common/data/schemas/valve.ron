@@ -1,0 +1,5 @@
+// Where a pipe draws from the basins beside its Tile (D-503), at most `rate`
+// a tick: a float shuts it while they hold no more than `keep` each, so
+// that none is drawn dry, and while every sump it leads to is full, so that
+// nothing floods. `open` tells whether water ran through it.
+(name: "Valve", version: 1, fields: [(name: "keep", kind: U32), (name: "rate", kind: U32), (name: "open", kind: Bool)])

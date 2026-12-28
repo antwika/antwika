@@ -180,6 +180,8 @@ fn mind<'a>(
         let commit = tuned_i32("commit")? != 0;
         let pressing = tuned_i32("pressing")?;
         let seat_walk = tuned_i32("seat_walk")?;
+        let (loud_apart, din_most) = (tuned_u32("loud_apart")?, tuned_u32("din_most")?);
+        let (bed_near, fond) = (tuned_u32("bed_near")?, tuned_i32("fond")?);
         // How long what is heard is acted on, how far one lying spent is
         // seen, and the logs kept ahead (D-92, D-139, D-153).
         let (deal_heard, called) = (tuned_u32("deal_heard")?, tuned_u32("called")?);
@@ -425,6 +427,8 @@ fn mind<'a>(
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            basin: reading.basin,
+            pump: reading.pump,
             torch: reading.torch,
             fitted: reading.fitted,
             mark: reading.mark,
@@ -776,6 +780,10 @@ fn mind<'a>(
                 Some((slot, (tile.x, tile.y, tile.z)))
             })
             .collect();
+        let water_most = |slot: u32| {
+            let water = reading.water.get(slot).map(Water::read);
+            water.map_or(0, |water| water.most)
+        };
         let water_in = |slot: u32| {
             waters
                 .get(slot)
@@ -1343,7 +1351,12 @@ fn mind<'a>(
             .iter()
             .zip(rests.values.chunks(Rest::WORDS))
             .filter(|(_, words)| Rest::read(words).asleep)
-            .filter_map(|(&slot, _)| Some((slot, place_of(slot)?)))
+            // Where it stands: a body has no Tile. Asked for that, no
+            // sleeper was ever found, nor its bed taken for its own.
+            .filter_map(|(&slot, _)| {
+                let walker = Walker::read(walkers.get(slot)?);
+                Some((slot, (walker.x, walker.y, walker.z)))
+            })
             .collect();
         let (claims, claims_across) = choice::claims(&claimed, &abed);
         // Whether one but `slot` claims a tile: of several, the first's
@@ -1420,10 +1433,24 @@ fn mind<'a>(
             })
             .map(|&(mark, ..)| mark)
             .collect();
+        // Whose a mark is, a dwarf's that lives (D-504): what it drew for
+        // itself, nobody else builds or digs.
+        let drawn_by: BTreeMap<u32, u32> = marks
+            .iter()
+            .filter_map(|&(mark, ..)| {
+                let by = Owner::read(reading.owner.get(mark)?).by;
+                (alive(generations, by) && alive_now.lives(by.slot)).then_some((mark, by.slot))
+            })
+            .collect();
         let to_dig: BTreeSet<Spot> = marks
             .iter()
-            .filter(|(_, mark, _)| mark.kind == DIG_MARK)
+            .filter(|(slot, mark, _)| mark.kind == DIG_MARK && !drawn_by.contains_key(slot))
             .map(|&(_, _, at)| at)
+            .collect();
+        let own_digs: Vec<(u32, Spot)> = marks
+            .iter()
+            .filter(|(_, mark, _)| mark.kind == DIG_MARK)
+            .filter_map(|&(mark, _, at)| Some((*drawn_by.get(&mark)?, at)))
             .collect();
         // What the colony knows of its ground: a dwarf weighs no place
         // under fog, as it knows nothing there (D-293).
@@ -1466,7 +1493,9 @@ fn mind<'a>(
             lacking_kept.get_or_init(|| {
                 let mut sites: Vec<&(u32, Mark, Spot)> = marks
                     .iter()
-                    .filter(|(_, mark, _)| [SITE_MARK, FIT_MARK].contains(&mark.kind))
+                    .filter(|(_, mark, _)| {
+                        mark.kind == SITE_MARK || colony_core::PARTS_ON.contains(&mark.kind)
+                    })
                     .collect();
                 sites.sort_by_key(|&&(slot, mark, _)| (build_turn(&mark), slot));
                 sites
@@ -3067,6 +3096,37 @@ fn mind<'a>(
                 well.clean.then_some((pool, (tile.x, tile.y, tile.z), well))
             })
             .collect();
+        // The pumps over a spring of the level below (D-503): each, where it
+        // stands, and the spring.
+        let pump_list: Vec<(u32, Spot, u32)> = if reading.pump.slots.is_empty() {
+            Vec::new()
+        } else {
+            let springs: BTreeMap<Spot, u32> = reading
+                .basin
+                .slots
+                .iter()
+                .filter_map(|&basin| {
+                    let tile = Tile::read(tiles.get(basin)?);
+                    Some(((tile.x, tile.y, tile.z), basin))
+                })
+                .collect();
+            reading
+                .pump
+                .slots
+                .iter()
+                .filter_map(|&pump| {
+                    let Tile { x, y, z } = Tile::read(tiles.get(pump)?);
+                    let below = *springs.get(&(x, y, z.saturating_add(1)))?;
+                    Some((pump, (x, y, z), below))
+                })
+                .collect()
+        };
+        let pump_worked = |dwarf: &Mind| {
+            pump_list
+                .iter()
+                .find(|&&(pump, ..)| dwarf.task == PUMP && thing(pump) == dwarf.aid)
+                .map(|&(pump, _, below)| (pump, below))
+        };
         let box_coins = |well: u32| {
             links
                 .inside(well)
@@ -3373,6 +3433,33 @@ fn mind<'a>(
             }
         }
         let warmth = |who: u32, whom: u32| bonds.get(who, whom).map_or(0, |(_, warmth)| warmth);
+        // How loud it is about each place (D-502), worked out once if asked;
+        // and of a place to sleep at, for whom, the strangers asleep close
+        // by and those it is fond of.
+        let din_kept: std::sync::OnceLock<colony_core::calm::Din> = std::sync::OnceLock::new();
+        let din = || {
+            din_kept.get_or_init(|| {
+                let from = (reading.footfall, reading.workshop, tiles);
+                colony_core::calm::Din::of(from, loud_apart)
+            })
+        };
+        let beside_bed = |slot: u32, at: Spot| {
+            let sleepers = abed.iter().copied().filter(|&(who, _)| who != slot);
+            colony_core::calm::strangers(at, sleepers, |who| warmth(slot, who), (bed_near, fond))
+        };
+        // Those asleep where they get no peace: their rest comes the slower.
+        let fitful: BTreeSet<u32> = abed
+            .iter()
+            .filter(|&&(slot, at)| din().at(at) > din_most || beside_bed(slot, at).0 > 0)
+            .map(|&(slot, _)| slot)
+            .collect();
+        // Those in bed still: their night goes on till they are up.
+        let in_bed: BTreeSet<u32> = dwarves
+            .entries()
+            .filter(|(_, words)| Mind::read(words).task == SLEEP)
+            .map(|(slot, _)| slot)
+            .chain(abed.iter().map(|&(slot, _)| slot))
+            .collect();
         let aided: Vec<u32> = dwarves
             .values
             .chunks(Mind::WORDS)
@@ -4994,6 +5081,32 @@ fn mind<'a>(
                 .max()
                 .unwrap_or(0);
             let food_near = mushrooms.iter().filter(|&&(food, _)| ripe(food)).count();
+            // Half fed and watered, with room in its pack.
+            let fit_to_dig = !pack_to_empty
+                && energy.amount.saturating_mul(100) >= energy.most.saturating_mul(fit_to_mine)
+                && held
+                    .amount
+                    .saturating_add(in_skin.amount)
+                    .saturating_mul(100)
+                    >= held
+                        .most
+                        .saturating_add(in_skin.most)
+                        .saturating_mul(fit_to_mine);
+            // The rock it drew for itself to dig (D-504), the nearest beside
+            // floor it can walk to.
+            let own_rock: Option<Spot> = own_digs
+                .iter()
+                .filter(|&&(by, _)| by == slot && !young)
+                .map(|&(_, at)| at)
+                .filter(|&at| !rock_taken(at, slot))
+                .filter(|&(x, y, z)| {
+                    let mut beside = sides((x, y)).into_iter();
+                    beside.any(|side| {
+                        ground.get(&z).is_some_and(|on| on.grid.open(side))
+                            && stands_joined(side, z)
+                    })
+                })
+                .min_by_key(|&(x, y, z)| (z.abs_diff(level), away((x, y)), x, y));
             for (sensor, value) in [
                 (sensors::WORK_DRIVE, many(temper.work)),
                 // Its account with the treasury (D-164).
@@ -5107,6 +5220,7 @@ fn mind<'a>(
                 // most stood about in a crowd, a step now and then. And only
                 // rock in its own region (D-496): with some marked where it
                 // could not walk, those by it chose to mine it, and stood.
+                (sensors::OWN_ROCK, so(own_rock.is_some() && fit_to_dig)),
                 (
                     sensors::CAN_MINE,
                     so(!young
@@ -5127,17 +5241,7 @@ fn mind<'a>(
                 (
                     sensors::MINE_SUITS,
                     so(planning
-                        && !pack_to_empty
-                        && energy.amount.saturating_mul(100)
-                            >= energy.most.saturating_mul(fit_to_mine)
-                        && held
-                            .amount
-                            .saturating_add(in_skin.amount)
-                            .saturating_mul(100)
-                            >= held
-                                .most
-                                .saturating_add(in_skin.most)
-                                .saturating_mul(fit_to_mine)
+                        && fit_to_dig
                         && ((trades::holds(role, roles::MINER) && !to_dig.is_empty())
                             || opens_way)),
                 ),
@@ -5390,6 +5494,21 @@ fn mind<'a>(
                                 }
                                 // On the surface, under the open sky (D-463).
                                 place_sensors::OPEN => so(sky && z == 0),
+                                // How loud it is there, in thousandths of
+                                // what lets nobody sleep, twice that at the
+                                // most; and who sleeps by it (D-502).
+                                place_sensors::DIN => many(
+                                    din()
+                                        .at((at.0, at.1, z))
+                                        .saturating_mul(1000)
+                                        .checked_div(din_most.max(1))
+                                        .unwrap_or(0)
+                                        .min(2000),
+                                ),
+                                place_sensors::STRANGERS => {
+                                    many(beside_bed(slot, (at.0, at.1, z)).0)
+                                }
+                                place_sensors::DEAR => many(beside_bed(slot, (at.0, at.1, z)).1),
                                 // A barrel's oil (D-454).
                                 place_sensors::FUEL => many(
                                     reading
@@ -5658,6 +5777,33 @@ fn mind<'a>(
                         let mut well = place(places::WELLS, (x, y), false, pool, &senses);
                         well.level = z;
                         well
+                    }),
+            );
+            // The pumps to work (D-503): the barrel half empty, as its pipes
+            // lead what it gave to wells with room, and the spring below
+            // over half full; one another works is its.
+            weighed.extend(
+                pump_list
+                    .iter()
+                    .filter(|_| worker.is_some())
+                    .filter(|&&(pump, at, below)| {
+                        let wants = water_in(pump).saturating_mul(2) <= water_most(pump)
+                            && water_in(below).saturating_mul(2) > water_most(below);
+                        wants && reaches(at)
+                    })
+                    .map(|&(pump, (x, y, z), _)| {
+                        let climb = i32::try_from(z.abs_diff(level))
+                            .unwrap_or(i32::MAX)
+                            .saturating_mul(level_climb)
+                            .saturating_mul(distance);
+                        let senses = [
+                            suits_keeper,
+                            (place_sensors::CLIMB, climb),
+                            (place_sensors::FREE, so(open_to_me((x, y)))),
+                        ];
+                        let mut place = place(places::PUMPS, (x, y), false, pump, &senses);
+                        place.level = z;
+                        place
                     }),
             );
             // Its pastimes (D-143): each it carries to pass the time with
@@ -6453,6 +6599,7 @@ fn mind<'a>(
                 })
                 .filter(|&&(mark, kind, _)| {
                     to_build_at(kind.kind)
+                        && drawn_by.get(&mark).is_none_or(|&by| by == slot)
                         // Its parts lying beside it (D-414).
                         && !lacking().iter().any(|&(waits, ..)| waits == mark)
                         && !builders.iter().any(|&(other, held, _)| {
@@ -6526,6 +6673,7 @@ fn mind<'a>(
                                     && stands_joined(at, z)
                             })?;
                         let turn_sense = (place_sensors::TURN, turn_of(turn(&kind)));
+                        let own_sense = (place_sensors::OWN, so(drawn_by.contains_key(&mark)));
                         let short = short_for(&kind);
                         if short > 0 {
                             let site_at = (x, y, z);
@@ -6543,6 +6691,7 @@ fn mind<'a>(
                             let senses = [
                                 suits_mason,
                                 turn_sense,
+                                own_sense,
                                 (place_sensors::AWAY, away(at).saturating_add(onward)),
                                 (
                                     place_sensors::CLIMB,
@@ -6556,6 +6705,7 @@ fn mind<'a>(
                         let senses = [
                             suits_mason,
                             turn_sense,
+                            own_sense,
                             (place_sensors::CLIMB, climb_between(level, z)),
                         ];
                         let mut site = place(places::SITES, stand, false, mark, &senses);
@@ -7133,6 +7283,7 @@ fn mind<'a>(
                     || chosen.task == TRY
                     || chosen.task == CARRY_HELP
                     || chosen.task == KEEP_WELL
+                    || chosen.task == PUMP
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
@@ -7398,6 +7549,26 @@ fn mind<'a>(
                     ..Destination::to(x, y)
                 };
                 target.set = !there;
+            }
+            // Working a pump (D-503): at it, till its barrel is full or the
+            // spring below nearly spent.
+            if dwarf.task == PUMP {
+                let pump = pump_list
+                    .iter()
+                    .find(|&&(pump, ..)| thing(pump) == dwarf.aid)
+                    .filter(|&&(pump, _, below)| {
+                        water_in(pump) < water_most(pump)
+                            && water_in(below).saturating_mul(4) > water_most(below)
+                    });
+                match pump {
+                    Some(&(_, (x, y, z), _)) => {
+                        target = Destination {
+                            z,
+                            ..Destination::to(x, y)
+                        };
+                    }
+                    None => stop(&mut dwarf, &mut target, MINE),
+                }
             }
             // Keeping a well (D-328): to it, and with its coins in hand to the
             // coffer; done once the coins are in and the well wants nothing.
@@ -7805,7 +7976,10 @@ fn mind<'a>(
             // Work picks its own place: the nearest free rock, if the
             // one it had is gone or it has none yet; a destination not set
             // is no rock, though it reads as the corner of the cave.
-            let marked = marked_at;
+            // Its own to dig (D-504) as well as the colony's.
+            let marked = |tile: (i32, i32), z: i32| {
+                marked_at(tile, z) || own_digs.contains(&(slot, (tile.0, tile.1, z)))
+            };
             // Rock another, first by slot, chose too it leaves to that one
             // (D-133).
             let shared_rock = claims
@@ -7874,7 +8048,12 @@ fn mind<'a>(
                 target = found.map_or(Destination::default(), on_level);
                 let was = dwarf.act;
                 dwarf.act = ROCK;
-                if found.is_none() {
+                if let Some((x, y, z)) = own_rock {
+                    target = Destination {
+                        z,
+                        ..Destination::to(x, y)
+                    };
+                } else if found.is_none() {
                     // No rock it can reach on its level (D-116): it takes a
                     // stair to a level with rock it can reach from there,
                     // or one nearer the first; or, the colony's opener, it
@@ -8472,6 +8651,7 @@ fn mind<'a>(
                         })
                         .map(|&(pool, _)| pool),
                     objects::SKIN => skin,
+                    objects::PUMP_SPRING => pump_worked(&dwarf).map(|(_, below)| below),
                     // The coins in the box of the well it keeps (D-328).
                     objects::SITE_LITTER => site_litter,
                     objects::WELL_COINS => links
@@ -8574,6 +8754,8 @@ fn mind<'a>(
                         dwarf.task == STOCK && item == errand.item.slot && cask(item)
                     }),
                 ),
+                // The barrel of the pump it works (D-503).
+                (parts::PUMP, pump_worked(&dwarf).map(|(pump, _)| pump)),
             ];
             for (part, actor) in actors
                 .into_iter()
@@ -9017,8 +9199,12 @@ fn mind<'a>(
             }
         }
         for (slot, value) in lies.entries() {
+            let disturbed = fitful.contains(&slot);
+            let before = in_bed.contains(&slot).then(|| Lie::read(value).broken);
             Lie {
                 down: lying_down.contains(&slot),
+                fitful: disturbed,
+                broken: before.unwrap_or(0).saturating_add(u32::from(disturbed)),
             }
             .write(value);
         }
@@ -9105,7 +9291,16 @@ fn halfway(a: i32, b: i32) -> i32 {
 /// rooms last (D-333).
 fn build_turn(mark: &Mark) -> u32 {
     let mint = mark.kind == SITE_MARK && mark.what == colony_core::MINT;
-    if [BED_MARK, WELL_MARK, CISTERN_MARK, DRAIN_MARK].contains(&mark.kind) || mint {
+    let first = [
+        BED_MARK,
+        WELL_MARK,
+        CISTERN_MARK,
+        DRAIN_MARK,
+        PIPE_MARK,
+        VALVE_MARK,
+        PUMP_MARK,
+    ];
+    if first.contains(&mark.kind) || mint {
         0
     } else if [DOOR_MARK, WALL_MARK, FLOOR_MARK, FIT_MARK].contains(&mark.kind) {
         u32::MAX
@@ -9130,7 +9325,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 71] = [
+const MIND_SETTINGS: [&str; 77] = [
     "commit",
     "pressing",
     "grove_share",
@@ -9142,6 +9337,8 @@ const MIND_SETTINGS: [&str; 71] = [
     "craft_eager",
     "unload_room",
     "role_bonus",
+    "pump_want",
+    "own_want",
     "haul_eager",
     "thirst",
     "hunger",
@@ -9190,6 +9387,10 @@ const MIND_SETTINGS: [&str; 71] = [
     "store_out",
     "stale_after",
     "seat_walk",
+    "loud_apart",
+    "din_most",
+    "bed_near",
+    "fond",
     "worn_at",
     "spent_at",
     "ripe_at",

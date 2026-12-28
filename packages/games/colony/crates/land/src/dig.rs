@@ -154,6 +154,8 @@ impl CpuKernel for Dig {
             door: reading.door,
             coffer: reading.coffer,
             pool: reading.pool,
+            basin: reading.basin,
+            pump: reading.pump,
             torch: reading.torch,
             fitted: reading.fitted,
             mark: reading.mark,
