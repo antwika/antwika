@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 
 /// The architect weighing its options (D-332).
 mod architect;
-pub use architect::Economy;
+pub use architect::{Economy, furnish};
 
 /// The plan kernel. Settings, all from the composition (D-390): the
 /// cave's `width` and `height`; `comfort` and `distance`, how far a bed is
@@ -81,6 +81,11 @@ antwika_abi::reads! {
         grow: colony_core::Grow,
         sprouts: colony_core::Sprouts,
         torch: colony_core::Torch,
+        fitted: colony_core::Fitted,
+        fits: colony_core::Fits,
+        basin: colony_core::Basin,
+        drain: colony_core::Drain,
+        decor: colony_core::Decor,
         hospital: colony_core::Hospital,
         wound: colony_core::Wound,
     }
@@ -539,6 +544,9 @@ pub struct Survey {
     pub weigh: bool,
     /// What it prices its options by (D-332).
     pub economy: Economy,
+    /// The colony's furniture, and what more there is to furnish with
+    /// (D-498).
+    pub furniture: furnish::Furniture,
     /// Of the workshops neither built nor sited, each number, how much the
     /// colony wants its work, in coins, and the blocks it takes (D-144).
     pub wanted: Vec<(u32, u64, u32)>,
@@ -2347,7 +2355,8 @@ fn sweep(
                 .collect();
             let still = marks.iter().all(|&(kind, _, at)| {
                 !survey.marked.contains(&at)
-                    && !survey.solid.contains(&at)
+                    // A drain is bored in a pool's bed (D-497).
+                    && (!survey.solid.contains(&at) || kind == DRAIN_MARK)
                     && (kind != DIG_MARK || survey.rock.contains(&at))
             });
             commands.extend(rub_out(1));
@@ -2358,6 +2367,8 @@ fn sweep(
                 with.extend(survey.walls_with(&marks));
                 // And another way through where the dwarves throng (D-494).
                 with.extend(survey.ways_with(&marks));
+                // And what furnishes where they live and pass (D-498).
+                with.extend(survey.furnished_with(&[&marks[..], &with[..]].concat()));
                 commands.extend(marks_of(with));
                 commands.extend(marks_of(marks));
                 plan.progress = 0;
@@ -2648,6 +2659,17 @@ impl CpuKernel for Planner {
         // their own (D-493).
         let pile_from: usize = tuned(kernel, "pile_from")?;
         let store_each: usize = tuned(kernel, "store_each")?;
+        // How the architect furnishes (D-498).
+        let furniture = furnish::Furniture {
+            seat_each: tuned(kernel, "seat_each")?,
+            fit_each: tuned(kernel, "fit_each")?,
+            apart: tuned(kernel, "decor_apart")?,
+            seat_mood: tuned(kernel, "seat_mood")?,
+            chest_mood: tuned(kernel, "chest_mood")?,
+            fit_work: tuned(kernel, "fit_work")?,
+            ..furnish::Furniture::default()
+        };
+        let refit_every = tuned::<u64>(kernel, "refit_every")?.max(1);
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let place_of = |slot: u32| {
@@ -2905,8 +2927,30 @@ impl CpuKernel for Planner {
                 .filter(|&thing| catalogue.kind(thing) == Some(content::kinds::SMOOTHED_WALL))
                 .filter_map(&place_of)
                 .collect();
-            let done = |&(_, mark, at): &(u32, Mark, Spot)| match mark.kind {
-                PILE_MARK => piled_home && at.2 != home,
+            // The furniture put where it is, and the drains bored.
+            let fitted = colony_core::fittings::fitted(reading.fitted, reading.tile, &links);
+            let fitting_of = |kind: u32| {
+                let kind = catalogue.entity(kind)?;
+                Some(Fits::read(reading.fits.get(kind)?).fitting)
+            };
+            let drained: BTreeSet<Spot> = reading
+                .drain
+                .slots
+                .iter()
+                .filter_map(|&slot| place_of(slot))
+                .collect();
+            let refit = tick > 0 && tick.is_multiple_of(refit_every);
+            let held_marks: BTreeSet<u32> = living
+                .iter()
+                .filter_map(|&slot| reading.dwarf.get(slot).map(Mind::read))
+                .filter(|dwarf| dwarf.task == BUILD)
+                .map(|dwarf| dwarf.aid.slot)
+                .collect();
+            let done = |&(slot, mark, at): &(u32, Mark, Spot)| match mark.kind {
+                // Only those left above (D-500): one below, by the workshops
+                // (D-421), was rubbed out as it was marked, and marked again,
+                // and the architect had no turn for a room.
+                PILE_MARK => piled_home && at.2 < home,
                 DIG_MARK => !rock.contains(&at),
                 BED_MARK => beds.contains(&at),
                 SITE_MARK => shops.iter().any(|&(_, built)| built == at),
@@ -2922,6 +2966,27 @@ impl CpuKernel for Planner {
                 TORCH_MARK => torches.contains(&at),
                 HOSPITAL_MARK => wards.contains(&at),
                 COFFER_MARK => vaults.contains(&at),
+                // Cut, or no more to be, as it would part the floor dug
+                // round it since (D-497).
+                CISTERN_MARK => {
+                    let open = |(x, y): (i32, i32)| {
+                        let tile = (x, y, at.2);
+                        !rock.contains(&tile) && !solid.contains(&tile)
+                    };
+                    let floor = !rock.contains(&at);
+                    pools.contains(&at)
+                        || (floor && !colony_core::plan::leaves_joined(open, (at.0, at.1)))
+                }
+                // Bored, or with no pool to bore (D-497).
+                DRAIN_MARK => drained.contains(&at) || !pools.contains(&at),
+                // Furnished, or its thing not to be had any more, or after
+                // `refit_every` ticks with nobody bringing it: another may
+                // do (D-498).
+                FIT_MARK => {
+                    fitted.values().any(|&(fitting, there)| {
+                        there == at && Some(fitting) == fitting_of(mark.what)
+                    }) || (refit && !held_marks.contains(&slot))
+                }
                 // Done once what it was built at is gone (D-335).
                 RAZE_MARK => match mark.what {
                     WALL_MARK => !walls.contains(&at),
@@ -3597,7 +3662,95 @@ impl CpuKernel for Planner {
                 .iter()
                 .map(|&&(_, mark, at)| (mark.kind, mark.what, at))
                 .collect();
+            // What there is to furnish with (D-498): by kind, how many lie
+            // about or in a store unused, nobody's; and what a workshop
+            // built makes of what can be come by.
+            let mut unused: BTreeMap<u32, usize> = BTreeMap::new();
+            for &thing in reading.stack.slots {
+                let lies = !fitted.contains_key(&thing)
+                    && reading.owner.get(thing).is_none()
+                    && reading.coffer.get(thing).is_none()
+                    && links.of(thing).is_some_and(|link| {
+                        link.how == LOOSE
+                            || (link.how == INSIDE && reading.workshop.get(link.to.slot).is_some())
+                    });
+                if let Some(kind) = catalogue.kind(thing).filter(|_| lies) {
+                    let had = unused.entry(kind).or_default();
+                    *had = had.saturating_add(1);
+                }
+            }
+            for (_, mark, _) in kept.iter().filter(|(_, mark, _)| mark.kind == FIT_MARK) {
+                unused
+                    .entry(mark.what)
+                    .and_modify(|had| *had = had.saturating_sub(1));
+            }
+            // Of what there is, or of what is made at once of that: a place
+            // marked for a coffer of limestone none had dug waited for good.
+            let mut making: BTreeMap<u32, u32> = BTreeMap::new();
+            let there =
+                |&(kind, count): &(u32, u32)| stock.get(&kind).is_some_and(|&had| had >= count);
+            let built = |recipe: &&Recipe| !recipe.apart && workshops.contains_key(&recipe.at);
+            let soon: BTreeSet<u32> = recipes
+                .iter()
+                .filter(built)
+                .filter(|recipe| makings(recipe).iter().all(there))
+                .map(|recipe| recipe.makes)
+                .collect();
+            for recipe in recipes.iter().filter(built) {
+                let at_hand = |making: &(u32, u32)| there(making) || soon.contains(&making.0);
+                if makings(recipe).iter().all(at_hand) {
+                    let work = making.entry(recipe.makes).or_insert(recipe.work);
+                    *work = (*work).min(recipe.work);
+                }
+            }
+            let wares = entries(reading.fits).filter_map(|(slot, words)| {
+                let kind = Kind::read(reading.kind.get(slot)?).number;
+                let ware = furnish::Ware {
+                    kind,
+                    beauty: reading
+                        .decor
+                        .get(slot)
+                        .map_or(0, |words| Decor::read(words).beauty),
+                    work: making.get(&kind).copied().unwrap_or(0),
+                    had: unused.get(&kind).copied().unwrap_or(0),
+                };
+                (ware.had > 0 || ware.work > 0).then(|| (Fits::read(words).fitting, ware))
+            });
+            let to_fit = || kept.iter().filter(|(_, mark, _)| mark.kind == FIT_MARK);
+            let furniture = furnish::Furniture {
+                fitted: fitted
+                    .values()
+                    .copied()
+                    .chain(
+                        to_fit().filter_map(|&&(_, mark, at)| Some((fitting_of(mark.what)?, at))),
+                    )
+                    .collect(),
+                waiting: to_fit()
+                    .filter_map(|&&(_, mark, _)| Some((fitting_of(mark.what)?, mark.what)))
+                    .collect(),
+                wares: furnish::Furniture::sorted(wares),
+                homes: rooms
+                    .iter()
+                    .filter(|room| {
+                        reading.owner.get(room.door.slot).is_some()
+                            || reading.lease.get(room.door.slot).is_some()
+                    })
+                    .map(|room| (room.x0, room.y0, room.x1, room.y1, room.z))
+                    .collect(),
+                springs: reading
+                    .basin
+                    .slots
+                    .iter()
+                    .filter_map(|&slot| place_of(slot))
+                    .filter(|at| !drained.contains(at))
+                    .collect(),
+                cistern_blocks: prints
+                    .get(&(CISTERN_MARK, 0))
+                    .map_or(u32::MAX, |print| print.blocks),
+                ..furniture.clone()
+            };
             let mut survey = Survey {
+                furniture,
                 idle_rooms,
                 weigh,
                 economy: Economy {
@@ -3678,6 +3831,7 @@ impl CpuKernel for Planner {
                     coffer: reading.coffer,
                     pool: reading.pool,
                     torch: reading.torch,
+                    fitted: reading.fitted,
                     mark: reading.mark,
                 }),
                 to_dig: count(DIG_MARK),
@@ -3815,15 +3969,26 @@ impl CpuKernel for Planner {
                     .iter()
                     .filter_map(|&slot| place_of(slot))
                     .collect(),
-                watered: pools.iter().map(|&(_, _, z)| z).collect(),
+                // Or about to be, by a cistern marked (D-497).
+                watered: kept
+                    .iter()
+                    .filter(|(_, mark, _)| mark.kind == CISTERN_MARK)
+                    .map(|&&(_, _, at)| at)
+                    .chain(pools.iter().copied())
+                    .map(|(_, _, z)| z)
+                    .collect(),
                 wells: entries(reading.pool)
                     .filter(|(_, words)| Pool::read(words).clean)
                     .filter_map(|(slot, _)| place_of(slot))
                     .collect(),
             };
-            // What the marks not yet done will take (D-332).
+            // What the marks not yet done will take (D-332), but for what
+            // furnishes, which waits on others' making (D-498): it held up
+            // the rooms.
             if weigh {
-                survey.economy.committed = survey.price(&unfinished_marks).work;
+                let mut building = unfinished_marks;
+                building.retain(|&(kind, ..)| kind != FIT_MARK);
+                survey.economy.committed = survey.price(&building).work;
             }
             (survey, commands)
         };
@@ -4107,6 +4272,7 @@ pub(super) mod tests {
             reach: std::cell::RefCell::default(),
             weigh: false,
             economy: Economy::given(),
+            furniture: furnish::Furniture::default(),
             wanted: Vec::new(),
             mint: None,
             tick: 0,

@@ -32,6 +32,8 @@ const MOOD: i32 = 1000;
 pub struct Feelings {
     pub ate_meal: i32,
     pub ate_mushroom: i32,
+    /// What food eaten sitting down lifts it (D-498).
+    pub ate_seated: i32,
     pub drinking: i32,
     pub drinking_wild: i32,
     pub upset_food: i32,
@@ -89,6 +91,7 @@ impl Feelings {
         Ok(Self {
             ate_meal: get("ate_meal")?,
             ate_mushroom: get("ate_mushroom")?,
+            ate_seated: get("ate_seated")?,
             drinking: get("drinking")?,
             drinking_wild: get("drinking_wild")?,
             upset_food: get("upset_food")?,

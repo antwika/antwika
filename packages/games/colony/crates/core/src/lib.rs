@@ -77,6 +77,8 @@
 
 /// Taking things apart (D-163).
 pub mod apart;
+/// How desirable each place is to be at (D-499).
+pub mod appeal;
 /// Newcomers: migrants and children (D-145).
 pub mod arrive;
 pub mod burn;
@@ -88,6 +90,8 @@ pub mod dig;
 pub mod discover;
 pub mod faces;
 pub mod feel;
+/// Furniture put where it serves (D-498).
+pub mod fittings;
 /// Trees on the surface, growing and sowing (D-153).
 pub mod grove;
 pub mod heed;
@@ -202,21 +206,21 @@ pub use common_components::rules::{entity, split, value_mut};
 pub use common_components::speech::{CHAT as CHAT_TALK, GOSSIP, HELP, OFFER, WANT};
 pub use common_components::terrain::{SIDE, Spot, Terrain, chunk_of, set_rock};
 pub use common_components::{
-    Air, Attached, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy, Exertion,
-    Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Hide, Kind, Lame,
-    Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Recall, Rest, Rots, Seep, Shove,
-    Size, Sole, Solid, Sown, Stack, Stair, Stomach, Sweat, Tile, Upkeep, Utterance, Vital, Vivid,
-    Walker, Wall, Wary, Water,
+    Air, Attached, Basin, Brawn, Chunk, Container, Deed, Destination, Drain, Drink, Ear, Earth,
+    Energy, Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart,
+    Hide, Kind, Lame, Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Recall, Rest,
+    Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stomach, Sweat, Tile, Upkeep,
+    Utterance, Vital, Vivid, Walker, Wall, Wary, Water,
 };
 pub use components::{
-    Account, Anatomy, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling, Chatter,
-    Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught, Edible,
-    Errand, Face, Fond, Footfall, Garb, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
-    Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name, Nature, Natures, Offer, Oil,
-    Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard,
-    Renown, Role, Room, Rule, Sense, Sex, Skill, Soaks, Sort, Species, Sprouts, Stored, Stows,
-    Stratum, Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Wear, Wears, Workshop,
-    Worth, Wound, Youth,
+    Account, Anatomy, Appeal, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling,
+    Chatter, Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, Doing, Door, Draft, Draught,
+    Edible, Errand, Face, Fits, Fitted, Fond, Footfall, Garb, Habit, Holds, Hollow, Hospital,
+    Intent, Kept, Kin, Known, Lease, Leisure, Light, Load, Lode, Mark, Market, Mind, Mood, Name,
+    Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants,
+    Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Soaks, Sort,
+    Species, Sprouts, Stored, Stows, Stratum, Temper, Thought, Timber, Toil, Tool, Torch, Trader,
+    Tree, Vein, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -299,7 +303,8 @@ pub fn blueprints(column: ColumnRef<'_>) -> Prints {
 /// as a door's `what` is the way into its room (D-191).
 pub fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
     // Taking apart takes none, and gives its blocks back (D-296).
-    if mark.kind == APART_MARK || mark.kind == RAZE_MARK {
+    // And furnishing takes the thing alone (D-498).
+    if [APART_MARK, RAZE_MARK, FIT_MARK].contains(&mark.kind) {
         return 0;
     }
     let number = if mark.kind == SITE_MARK { mark.what } else { 0 };
@@ -310,8 +315,12 @@ pub fn blocks_for(mark: &Mark, prints: &Prints) -> u32 {
 
 /// The parts building what `mark` marks takes, each its kind and how
 /// many, as its blueprint says (D-414): a workshop's, laid beside its site
-/// by haulers; none for anything else.
+/// by haulers; a place to furnish, the thing itself (D-498); none for
+/// anything else.
 pub fn parts_for(mark: &Mark, prints: &Prints) -> Vec<(u32, u32)> {
+    if mark.kind == FIT_MARK {
+        return vec![(mark.what, 1)];
+    }
     if mark.kind != SITE_MARK {
         return Vec::new();
     }
@@ -334,6 +343,9 @@ pub fn parts_for(mark: &Mark, prints: &Prints) -> Vec<(u32, u32)> {
 /// workshop's site, a well's (D-153), or a door's (D-168).
 pub fn to_build_at(kind: u32) -> bool {
     kind == SITE_MARK
+        || kind == FIT_MARK
+        || kind == CISTERN_MARK
+        || kind == DRAIN_MARK
         || kind == BED_MARK
         || kind == WELL_MARK
         || kind == DOOR_MARK
@@ -403,6 +415,18 @@ pub const COFFER_MARK: u32 = 14;
 /// dressed by a mason where it stands, for the work alone.
 /// Not tuning: a number that names it (D-390).
 pub const SMOOTH_MARK: u32 = 15;
+/// A place to furnish (D-498), `what` the kind of thing to stand, lie or
+/// hang there: made and carried there as a workshop's part is.
+/// Not tuning: a number that names it (D-390).
+pub const FIT_MARK: u32 = 16;
+/// A cistern's place (D-497): a basin cut in the floor, that water runs
+/// into and is drunk from.
+/// Not tuning: a number that names it (D-390).
+pub const CISTERN_MARK: u32 = 17;
+/// A drain's place (D-497): a hole bored through the bed of a pool, for
+/// its water to run down into the cistern below.
+/// Not tuning: a number that names it (D-390).
+pub const DRAIN_MARK: u32 = 18;
 /// What a mining dwarf does (D-116): digs rock, channels a floor or a
 /// roof, or builds a stair.
 /// Not tuning: a number that names it (D-390).
@@ -476,7 +500,12 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 95] = [
+pub static SCHEMAS: [SchemaEntry; 100] = [
+    Appeal::SCHEMA,
+    Fits::SCHEMA,
+    Fitted::SCHEMA,
+    Basin::SCHEMA,
+    Drain::SCHEMA,
     Footfall::SCHEMA,
     Doing::SCHEMA,
     Soaks::SCHEMA,

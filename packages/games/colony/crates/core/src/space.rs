@@ -5,6 +5,8 @@
 //! plan's marks for what is to be built take theirs before it is: a
 //! workshop's site its bay, a stair's place both its ends, a bed's, a
 //! well's, a door's, a wall's, a stockpile's and a supply's place a tile.
+//! Furniture the plan had put there takes its tile while it stands there
+//! (D-498), but for a mat, and what hangs on a wall.
 //!
 //! Every system that puts something in the world asks it first, and
 //! claims what it puts there: a thing goes only where nothing else is.
@@ -18,7 +20,7 @@
 //! and lie through a workshop's bay, as on any floor.
 
 use crate::tasks::entries;
-use crate::{Mark, Spot, Tile};
+use crate::{Fitted, Mark, Spot, Tile};
 use antwika_domain::storage::ColumnRef;
 use std::collections::BTreeMap;
 
@@ -41,6 +43,8 @@ pub enum Fixture {
     Pool,
     /// A torch (D-428).
     Torch,
+    /// Furniture standing where it was put (D-498).
+    Fitting,
     /// A mark of the plan's, of its kind, for what is to be built there.
     Mark(u32),
 }
@@ -64,6 +68,7 @@ pub struct Fixtures<'a> {
     pub coffer: ColumnRef<'a>,
     pub pool: ColumnRef<'a>,
     pub torch: ColumnRef<'a>,
+    pub fitted: ColumnRef<'a>,
     pub mark: ColumnRef<'a>,
 }
 
@@ -102,6 +107,8 @@ pub fn holds_space(kind: u32) -> bool {
         crate::TORCH_MARK,
         crate::HOSPITAL_MARK,
         crate::COFFER_MARK,
+        crate::FIT_MARK,
+        crate::CISTERN_MARK,
     ]
     .contains(&kind)
 }
@@ -134,6 +141,18 @@ impl Space {
                         space.taken.entry(tile).or_insert(taker);
                     }
                 }
+            }
+        }
+        // Furniture where it was put, but what is walked over or hangs
+        // (D-498).
+        for (slot, words) in entries(fixtures.fitted) {
+            let put = Fitted::read(words);
+            let at = (put.x, put.y, put.z);
+            if place(slot) == Some(at) && !crate::fittings::lies_flat(put.fitting) {
+                space.taken.entry(at).or_insert(Taker {
+                    fixture: Fixture::Fitting,
+                    slot,
+                });
             }
         }
         for (slot, words) in entries(fixtures.mark) {

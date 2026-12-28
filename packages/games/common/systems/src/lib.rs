@@ -28,7 +28,8 @@
 //!   drink it from pools, which the earth seeps back into (D-80); it lies
 //!   on the floor in puddles that dry, soaks the feet that step in it,
 //!   and is poured out where things are asked to pour it (D-216 to
-//!   D-219).
+//!   D-219); and it runs from tile to tile and level to level, evens
+//!   out, and is held back by air that cannot get away (D-497).
 //! - `rest` tires bodies awake and rests them asleep (D-80).
 //! - `hear` lets bodies with ears hear what is said near them (D-92).
 //! - `health` hurts parts, starves those with no energy left and mends
@@ -42,6 +43,7 @@
 )]
 
 mod chronicle;
+mod currents;
 mod energy;
 mod flow;
 mod grasp;
@@ -58,14 +60,14 @@ use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SchemaEntry, S
 use antwika_abi::kernel::run_kernel;
 use antwika_abi::{ABI_VERSION, export_plugin};
 use common_components::{
-    Air, Attached, Body, Brawn, Chunk, Container, Deed, Destination, Drink, Ear, Earth, Energy,
-    Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart, Held, Hide,
-    Kind, Lame, Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle, Readout, Recall,
-    Rest, Rots, Route, Scrolls, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stomach, Sweat,
-    Tile, Upkeep, Utterance, View, Vital, Vivid, Walker, Wary, Water, Wing,
+    Air, Attached, Basin, Body, Brawn, Chunk, Container, Deed, Destination, Drain, Drink, Ear,
+    Earth, Energy, Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard,
+    Heart, Held, Hide, Kind, Lame, Lie, Limb, Lock, Mouth, Note, Number, Position, Pour, Puddle,
+    Readout, Recall, Rest, Rots, Route, Scrolls, Seep, Shove, Size, Sole, Solid, Sown, Stack,
+    Stair, Stomach, Sweat, Tile, Upkeep, Utterance, View, Vital, Vivid, Walker, Wary, Water, Wing,
 };
 
-static SCHEMAS: [SchemaEntry; 64] = [
+static SCHEMAS: [SchemaEntry; 66] = [
     Note::SCHEMA,
     Shove::SCHEMA,
     Vital::SCHEMA,
@@ -130,6 +132,8 @@ static SCHEMAS: [SchemaEntry; 64] = [
     Lie::SCHEMA,
     Lame::SCHEMA,
     Sown::SCHEMA,
+    Basin::SCHEMA,
+    Drain::SCHEMA,
 ];
 static SYSTEMS: [SystemEntry; 11] = [
     SystemEntry {

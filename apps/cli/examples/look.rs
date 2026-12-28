@@ -1039,6 +1039,60 @@ fn tile(look: &Look, args: &[&str]) -> String {
     out
 }
 
+/// The furniture put where the plan wanted it (D-498), each where it is and
+/// as what; what is marked and waits for its thing; and the cisterns, the
+/// drains and the water running over the floor (D-497).
+fn furniture(look: &Look) -> String {
+    const USES: [&str; 6] = ["table", "seat", "chest", "hanging", "mat", "ornament"];
+    let mut lines: Vec<String> = Vec::new();
+    let mut uses = [0; USES.len()];
+    for (slot, put) in look.column("Fitted") {
+        let there = look.tile(slot);
+        let at = (put[2] as i32, put[3] as i32, put[4] as i32);
+        if there == Some(at) {
+            uses[put[0] as usize] += 1;
+            let (x, y, z) = at;
+            lines.push(format!(
+                "  {} as a {} at {x},{y} L{z}\n",
+                look.thing(slot),
+                USES[put[0] as usize]
+            ));
+        }
+    }
+    lines.sort();
+    let place = |slot| {
+        look.tile(slot)
+            .map_or("nowhere".into(), |(x, y, z)| format!("{x},{y} L{z}"))
+    };
+    for (slot, mark) in look.column("Mark") {
+        if mark[0] == 16 {
+            let kind = Words::of(&look.words.kinds, mark[1]);
+            lines.push(format!("  waiting for a {kind} at {}\n", place(slot)));
+        } else if mark[0] > 16 {
+            let what = if mark[0] == 17 { "cistern" } else { "drain" };
+            lines.push(format!("  a {what} marked at {}\n", place(slot)));
+        }
+    }
+    for (slot, _) in look.column("Drain") {
+        lines.push(format!("  a drain at {}\n", place(slot)));
+    }
+    let deep = look
+        .column("Puddle")
+        .into_iter()
+        .filter(|(_, puddle)| puddle[0] > 0)
+        .count();
+    let counts: Vec<String> = USES
+        .iter()
+        .zip(uses)
+        .map(|(what, count)| format!("{count} {what}"))
+        .collect();
+    format!(
+        "{}furniture: {}; {deep} tiles under shallow or deep water\n",
+        lines.concat(),
+        counts.join(", ")
+    )
+}
+
 /// Each workshop: what it is and where it stands, by level, deepest
 /// first.
 fn workshops(look: &Look) -> String {
@@ -2818,6 +2872,7 @@ fn main() {
                     "tile" => tile(&look, args),
                     "rooms" => rooms(&look),
                     "workshops" => workshops(&look),
+                    "furniture" => furniture(&look),
                     "colony" => colony(&look),
                     "crimes" => crimes(&look),
                     "overlaps" => overlaps(&look),

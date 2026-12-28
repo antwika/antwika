@@ -179,6 +179,7 @@ fn mind<'a>(
         // And how strong a need of its own is before it leaves one for it.
         let commit = tuned_i32("commit")? != 0;
         let pressing = tuned_i32("pressing")?;
+        let seat_walk = tuned_i32("seat_walk")?;
         // How long what is heard is acted on, how far one lying spent is
         // seen, and the logs kept ahead (D-92, D-139, D-153).
         let (deal_heard, called) = (tuned_u32("deal_heard")?, tuned_u32("called")?);
@@ -425,6 +426,7 @@ fn mind<'a>(
             coffer: reading.coffer,
             pool: reading.pool,
             torch: reading.torch,
+            fitted: reading.fitted,
             mark: reading.mark,
         });
         // Whether something built takes `at`, a workshop's bay, a stair, a
@@ -437,6 +439,14 @@ fn mind<'a>(
             .collect();
         let thing = |slot| entity(generations, slot);
         let links = Links::shared(frame, attached, generations);
+        // The furniture put where the plan wanted it (D-498), and the seats
+        // among it.
+        let fitted = colony_core::fittings::fitted(reading.fitted, tiles, &links);
+        let seats: Vec<Spot> = fitted
+            .values()
+            .filter(|&&(fitting, _)| fitting == colony_core::fittings::SEAT)
+            .map(|&(_, at)| at)
+            .collect();
         // A workshop's store (D-413): what it makes, even what it works
         // too, its outputs, and the rest, its inputs, each thing counted
         // as many as its stack, each in a space of its own. Its outputs
@@ -771,6 +781,14 @@ fn mind<'a>(
                 .get(slot)
                 .map_or(0, |words| Water::read(words).amount)
         };
+        // Where a pool, a well or a cistern lies.
+        let pool_tiles: BTreeSet<Spot> = reading
+            .pool
+            .slots
+            .iter()
+            .filter_map(|&slot| tiles.get(slot).map(Tile::read))
+            .map(|tile| (tile.x, tile.y, tile.z))
+            .collect();
         // The water lying on the floor, each puddle where it lies (D-219).
         let puddles: Vec<(u32, Spot)> = reading
             .puddle
@@ -920,7 +938,8 @@ fn mind<'a>(
                         .collect();
                     Piece::Bonds(colony_core::feel::Bonds::of(&held))
                 };
-                // Every thing lying loose, where, and its kind.
+                // Every thing lying loose, where, and its kind; not what is
+                // fitted, which is no stock nor load (D-498).
                 let loose = || {
                     Piece::Loose(
                         stacks
@@ -930,6 +949,7 @@ fn mind<'a>(
                             .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
                             // Nor a seed sown, taking root (D-454).
                             .filter(|&item| reading.sown.get(item).is_none())
+                            .filter(|item| !fitted.contains_key(item))
                             .filter_map(|item| {
                                 let tile = Tile::read(tiles.get(item)?);
                                 Some((item, (tile.x, tile.y, tile.z), catalogue.kind(item)?))
@@ -1446,7 +1466,7 @@ fn mind<'a>(
             lacking_kept.get_or_init(|| {
                 let mut sites: Vec<&(u32, Mark, Spot)> = marks
                     .iter()
-                    .filter(|(_, mark, _)| mark.kind == SITE_MARK)
+                    .filter(|(_, mark, _)| [SITE_MARK, FIT_MARK].contains(&mark.kind))
                     .collect();
                 sites.sort_by_key(|&&(slot, mark, _)| (build_turn(&mark), slot));
                 sites
@@ -1458,8 +1478,9 @@ fn mind<'a>(
                                 let lying = view()
                                     .loose
                                     .iter()
-                                    .filter(|&&(_, (lx, ly, lz), of)| {
+                                    .filter(|&&(item, (lx, ly, lz), of)| {
                                         of == kind
+                                            && reading.coffer.get(item).is_none()
                                             && lz == z
                                             && lx.abs_diff(x).max(ly.abs_diff(y)) <= site_reach
                                     })
@@ -1502,7 +1523,11 @@ fn mind<'a>(
                     view()
                         .loose
                         .iter()
-                        .filter(|&&(_, at, of)| of == kind && !for_a_site(at, kind))
+                        .filter(|&&(item, at, of)| {
+                            of == kind
+                                && !for_a_site(at, kind)
+                                && reading.coffer.get(item).is_none()
+                        })
                         .map(|&(item, ..)| count(item))
                         .fold(0, u32::saturating_add)
                 };
@@ -1931,6 +1956,11 @@ fn mind<'a>(
         let where_lies = |slot: u32| {
             let walker = Walker::read(walkers.get(slot)?);
             Some((slot, (walker.x, walker.y)))
+        };
+        // Whether a kind is hung on a wall to furnish with (D-498).
+        let hangs = |kind: u32| {
+            does(reading.fits, kind)
+                .is_some_and(|words| Fits::read(words).fitting == colony_core::fittings::HANGING)
         };
         let is_decor = |kind: u32| does(reading.decor, kind).is_some();
         let in_reach = |recipe: &Recipe, obtainable: &BTreeSet<u32>| {
@@ -2650,7 +2680,10 @@ fn mind<'a>(
         let decor = || {
             common.decor.get_or_init(|| {
                 let mut decor = DecorOn::new();
-                for &(item, (x, y, z), kind) in &view().loose {
+                let fitted = fitted
+                    .iter()
+                    .filter_map(|(&item, &(_, at))| Some((item, at, catalogue.kind(item)?)));
+                for (item, (x, y, z), kind) in view().loose.iter().copied().chain(fitted) {
                     if let Some(words) = does(reading.decor, kind) {
                         let beauty = Decor::read(words).beauty;
                         decor.entry(z).or_default().push((beauty, item, (x, y)));
@@ -3088,7 +3121,7 @@ fn mind<'a>(
         // below are; and the things of the kinds the sites lack, in stores,
         // lying about or on a stockpile, loads to carry there.
         let part_drop = |kind: u32| -> Option<Spot> {
-            let &(_, (x, y, z), ..) = lacking().iter().find(|&&(.., of, _)| of == kind)?;
+            let &(mark, (x, y, z), ..) = lacking().iter().find(|&&(.., of, _)| of == kind)?;
             let joined = &reach().2;
             let open = |at: (i32, i32)| {
                 ground.get(&z).is_some_and(|on| on.grid.open(at))
@@ -3097,6 +3130,18 @@ fn mind<'a>(
                         .and_then(|regions| regions.of(at))
                         .is_some_and(|region| joined.contains(&(z, region)))
             };
+            // What furnishes a place, on it, or before the wall it hangs on
+            // (D-498).
+            let furnishes =
+                |&&(slot, of, _): &&(u32, Mark, Spot)| slot == mark && of.kind == FIT_MARK;
+            if marks.iter().find(furnishes).is_some() {
+                let sides = [(0, 0), (0, 1), (1, 0), (-1, 0), (0, -1)];
+                return sides
+                    .into_iter()
+                    .map(|(dx, dy)| (x.saturating_add(dx), y.saturating_add(dy)))
+                    .find(|&at| open(at))
+                    .map(|(ax, ay)| (ax, ay, z));
+            }
             (-2..=2)
                 .flat_map(|dy| (-2..=2).map(move |dx| (x.saturating_add(dx), y.saturating_add(dy))))
                 .filter(|&(ax, ay)| ax.abs_diff(x).max(ay.abs_diff(y)) == 2)
@@ -3111,7 +3156,11 @@ fn mind<'a>(
             .flat_map(|&(_, store, at)| links.inside(store).into_iter().map(move |item| (item, at)))
             .filter_map(|(item, at)| Some((item, at, catalogue.kind(item)?)))
             .chain(loose.iter().copied().filter(|&(item, at, kind)| {
-                !for_a_site(at, kind) && reading.owner.get(item).is_none()
+                // Nor the colony's coffer, a stone one like any (D-498): it
+                // was carried off to furnish a room.
+                !for_a_site(at, kind)
+                    && reading.owner.get(item).is_none()
+                    && reading.coffer.get(item).is_none()
             }))
             .filter(|&(_, _, kind)| awaited(kind) && part_drop(kind).is_some())
             .collect();
@@ -5477,26 +5526,33 @@ fn mind<'a>(
                 .iter()
                 .filter(|&&(_, _, owner, room)| owner == Some(slot) && room)
                 .collect();
-            // Of the colony's, those in its home, if any are (D-169).
+            // Of the colony's, those in its home, if any are (D-169); and
+            // none on its way to where the plan wants one (D-498): bought
+            // where it was made, a chest stayed at the bench, seven in a
+            // heap, and the rooms had none.
+            let promised = |chest: u32| {
+                !fitted.contains_key(&chest) && catalogue.kind(chest).is_some_and(awaited)
+            };
             let for_sale: Vec<&(u32, Spot, Option<u32>, bool)> = chests
                 .iter()
-                .filter(|&&(_, _, owner, room)| owner.is_none() && room)
+                .filter(|&&(chest, _, owner, room)| owner.is_none() && room && !promised(chest))
                 .collect();
             let at_home: Vec<&(u32, Spot, Option<u32>, bool)> = for_sale
                 .iter()
                 .copied()
                 .filter(|&&(_, at, ..)| occupant_at(at) == Some(slot))
                 .collect();
-            let for_sale = if at_home.is_empty() {
-                for_sale
-            } else {
-                at_home
-            };
-            let to_store = if mine_room.is_empty() {
-                for_sale
-            } else {
-                mine_room
-            };
+            // Its own at home first, then the one set out for it there, then
+            // its own elsewhere, then any for sale.
+            let mine_home: Vec<&(u32, Spot, Option<u32>, bool)> = mine_room
+                .iter()
+                .copied()
+                .filter(|&&(_, at, ..)| occupant_at(at) == Some(slot))
+                .collect();
+            let to_store = [mine_home, at_home, mine_room, for_sale]
+                .into_iter()
+                .find(|chests| !chests.is_empty())
+                .unwrap_or_default();
             weighed.extend(
                 to_store
                     .into_iter()
@@ -6379,7 +6435,19 @@ fn mind<'a>(
                 // a wall to take apart is worked at from beside it (D-335),
                 // and rock to smooth is rock (D-465).
                 .filter(|&&(_, kind, (x, y, z))| {
-                    (ground_on(z).open((x, y)) || [RAZE_MARK, SMOOTH_MARK].contains(&kind.kind))
+                    // What hangs, hangs on a wall (D-498); and a pool's bed is
+                    // bored from beside it, once the cistern below is there
+                    // to run into (D-497).
+                    let worked_beside = [RAZE_MARK, SMOOTH_MARK].contains(&kind.kind)
+                        || (kind.kind == FIT_MARK && hangs(kind.what))
+                        || (kind.kind == DRAIN_MARK
+                            && pool_tiles.contains(&(x, y, z.saturating_add(1))));
+                    // Nor is a cistern cut where it would shut anybody in
+                    // (D-497).
+                    let shuts = kind.kind == CISTERN_MARK
+                        && !colony_core::plan::leaves_joined(|at| ground_on(z).open(at), (x, y));
+                    (ground_on(z).open((x, y)) || worked_beside)
+                        && !shuts
                         && (z == level
                             || (levels_reached.contains(&z) && levels_reached.contains(&level)))
                 })
@@ -7219,6 +7287,37 @@ fn mind<'a>(
             {
                 dwarf.aid = thing(chosen.aid);
             }
+            // With its food in hand it goes to sit down to it (D-498), at the
+            // nearest seat free within `seat_walk`, unless it is pressed by
+            // hunger or thirst. There, or with none, it eats.
+            let sits = dwarf.task == EAT
+                && food_in_hand.is_some()
+                && eating.is_none()
+                && thirsty.max(starving) <= pressing;
+            let seat = sits
+                .then(|| {
+                    let free = |&&(x, y, z): &&Spot| {
+                        z == level
+                            && away((x, y)) <= seat_walk.saturating_mul(distance)
+                            && !by_another(claims.get(&(x, y, z)), slot)
+                            && !others.iter().any(|(&other, &at)| {
+                                other != slot && at == (x, y) && level_of(other) == z
+                            })
+                            && reachable((x, y))
+                    };
+                    seats
+                        .iter()
+                        .filter(free)
+                        .min_by_key(|&&(x, y, _)| (away((x, y)), y, x))
+                })
+                .flatten();
+            if let Some(&(x, y, z)) = seat {
+                target = Destination {
+                    z,
+                    ..Destination::to(x, y)
+                };
+            }
+            let to_seat = seat.is_some_and(|&(x, y, _)| (x, y) != here);
             // Talking: it follows its friend, wherever it is, and stops
             // beside it (D-196).
             let friend_at = (dwarf.task == CHAT)
@@ -8214,6 +8313,7 @@ fn mind<'a>(
             for (sensor, value) in [
                 (sensors::TASK, many(dwarf.task)),
                 (sensors::ARRIVED, so(arrived)),
+                (sensors::TO_SEAT, so(to_seat)),
                 (sensors::BUYING, so(buying)),
                 (sensors::PAID, many(dwarf.paid)),
                 (sensors::AGREED, many(dwarf.price)),
@@ -9005,9 +9105,9 @@ fn halfway(a: i32, b: i32) -> i32 {
 /// rooms last (D-333).
 fn build_turn(mark: &Mark) -> u32 {
     let mint = mark.kind == SITE_MARK && mark.what == colony_core::MINT;
-    if mark.kind == BED_MARK || mark.kind == WELL_MARK || mint {
+    if [BED_MARK, WELL_MARK, CISTERN_MARK, DRAIN_MARK].contains(&mark.kind) || mint {
         0
-    } else if mark.kind == DOOR_MARK || mark.kind == WALL_MARK || mark.kind == FLOOR_MARK {
+    } else if [DOOR_MARK, WALL_MARK, FLOOR_MARK, FIT_MARK].contains(&mark.kind) {
         u32::MAX
     } else {
         mark.what.saturating_add(1)
@@ -9030,7 +9130,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 70] = [
+const MIND_SETTINGS: [&str; 71] = [
     "commit",
     "pressing",
     "grove_share",
@@ -9089,6 +9189,7 @@ const MIND_SETTINGS: [&str; 70] = [
     "store_in",
     "store_out",
     "stale_after",
+    "seat_walk",
     "worn_at",
     "spent_at",
     "ripe_at",

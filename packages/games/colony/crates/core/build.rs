@@ -33,7 +33,11 @@ fn main() {
     );
     std::fs::write(out.join("words.rs"), code).expect("OUT_DIR is writable");
     let mut content = String::new();
-    for (module, file) in [("kinds", "kinds.ron"), ("workshops", "workshops.ron")] {
+    for (module, file) in [
+        ("kinds", "kinds.ron"),
+        ("workshops", "workshops.ron"),
+        ("fittings", "fittings.ron"),
+    ] {
         let path = root.join("../../data/content").join(file);
         println!("cargo::rerun-if-changed={}", path.display());
         let text = std::fs::read_to_string(&path).expect("the content is there");

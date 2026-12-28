@@ -3,4 +3,7 @@
 // lies there, its Tile where. The water system lets it dry into the
 // earth, joins two on one tile, and takes it away once dry; a dwarf
 // mops it up, and steps in it, soaking its feet, and may slip (D-217).
-(name: "Puddle", version: 1, fields: [])
+// More than clings to the floor runs on to lower floor, down stairs and
+// holes, and evens out (D-497); `depth` says how it looks: 0 a puddle, 1
+// shallows, 2 deep water.
+(name: "Puddle", version: 2, fields: [(name: "depth", kind: U32)])

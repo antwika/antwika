@@ -109,21 +109,24 @@ with open("packages/games/colony/data/minds/vocabulary.ron") as _file:
 WORN_ON = {name: number for number, name in enumerate(re.findall(r'"([^"]+)"', _worn_on))}
 
 
-# The sorts of things stockpiles keep apart (D-493).
+# The sorts of things stockpiles keep apart (D-493), and what made things
+# furnish a place as (D-498).
 SORTS = content("sorts")
+FITTINGS = content("fittings")
 
 
-def sort_of(kind):
-    """The number of the first sort that names `kind`, or says what it is."""
+def first_of(sorts, kind):
+    """The number of the first of `sorts` that names `kind`, or says what it
+    is; none if none does."""
     def is_of(sort):
         having = sort.get("having", [])
         looks = sort.get("looks", [])
         said = having and all(what in kind for what in having)
         drawn = not looks or (kind.get("look") or [""])[0] in looks
         plain = not having and looks and drawn
-        return (said and drawn) or plain or any(re.search(part, kind["name"]) for part in sort["named"])
+        return (said and drawn) or plain or any(re.search(part, kind["name"]) for part in sort.get("named", []))
 
-    return next(number for number, sort in enumerate(SORTS) if is_of(sort))
+    return next((number for number, sort in enumerate(sorts) if is_of(sort)), None)
 
 
 def does(kind):
@@ -181,8 +184,12 @@ def does(kind):
         room, liquid = kind["stows"]
         parts.append(f'"Stows": {{"room": Int({room}), "liquid": Bool({str(liquid).lower()})}}')
     # The sort of thing it is, for the stockpiles (D-493).
-    sort = sort_of(kind)
+    sort = first_of(SORTS, kind)
     parts.append(f'"Sort": {{"number": Int({sort}), "liquid": Bool({str(bool(SORTS[sort].get("liquid"))).lower()})}}')
+    # What it furnishes a place as (D-498).
+    fitting = first_of(FITTINGS, kind)
+    if fitting is not None:
+        parts.append(f'"Fits": {{"fitting": Int({fitting})}}')
     # What a seed of it grows into, sown (D-454).
     if "plants" in kind:
         parts.append(f'"Plants": {{"tree": Int({NUMBER[kind["plants"]]})}}')
@@ -1119,7 +1126,7 @@ def colony(scene=None, crowd=None, size=None):
         if kit[i]["pastime"]:
             entities.append(thing(f"pastime-{i}", (x, y), kit[i]["pastime"], f"backpack-{i}", 3, mine))
     entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Pool": {{}}, {offer("pools")}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, '
-                 f'"Seep": {{"rate": Int(3)}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
+                 f'"Seep": {{"rate": Int(3)}}, "Basin": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
     entities += [f'(id: "bed-{i}", at: ({x}, {y}), components: {{"Bed": {{}}, {offer("beds")}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(beds)]
     grown = lambda energy, rate: f', "Energy": {{"amount": Int({energy}), "most": Int({energy})}}, "Grow": {{"rate": Int({rate})}}'
     entities += [thing(f"mushroom-{i}", (x, y), "mushroom", None, 0, grown(800, 4)) for i, (x, y) in enumerate(mushrooms)]
@@ -1210,7 +1217,7 @@ def colony(scene=None, crowd=None, size=None):
         )
         entities += [
             f'(id: "spring-{z + 1}-{i}", at: ({sx}, {sy}), components: {{"Pool": {{}}, {offer("pools")}, '
-            f'"Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Solid": {{}}, '
+            f'"Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Basin": {{}}, "Solid": {{}}, '
             f'"Tile": {{"x": X(0), "y": Y(0), "z": Int({z + 1})}}, '
             f'"Position": {{"x": X(0), "y": Y(0), "z": Int({z + 1})}}}})'
             for i, (sx, sy) in enumerate(springs)
@@ -1312,7 +1319,7 @@ def colony(scene=None, crowd=None, size=None):
     # recipes and workshops, and plain rock, as its test expects, unless
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
-    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14, "smooth": 15}
+    marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14, "smooth": 15, "cistern": 17, "drain": 18}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if first:
             # A scene with the first catalogue keeps the first blueprints,
@@ -1433,6 +1440,16 @@ def appearance():
     kept = ", ".join(f'"{name}"' for name in ["anything"] + [sort["name"] for sort in SORTS])
     text, count = re.subn(r'(field: "what", when: \[\("Mark", "kind", \[3\]\)\], values: \[)[^\]]*(\])', rf"\g<1>{kept}\g<2>", text)
     assert count == 1, "what a stockpile is kept for"
+    # What furnishes a place, a tile large where the art draws its shape so
+    # (D-498).
+    with open("packages/games/colony/data/art/placed.txt") as file:
+        shapes = set(re.findall(r"^placed-(\S+)", file.read(), flags=re.M))
+    def placed(kind):
+        shape = (kind.get("look") or [kind["name"]])[0]
+        return "fitted-" + kind["name"] if shape in shapes else kind.get("tile", kind["name"])
+    furnishing = listed([placed(kind) if first_of(FITTINGS, kind) is not None else "empty" for kind in kinds], " " * 12)
+    text, count = re.subn(r'(component: "Fitted", field: "kind", values: \[\n)[^\]]*(\n\s*\])', lambda found: found.group(1) + furnishing + found.group(2), text)
+    assert count == 2, "the rules for furniture"
     # What a stockpile is packed in, drawn over what lies in it (D-493).
     for packed in ("bin", "drinks-barrel"):
         at = next(number for number, kind in enumerate(kinds) if kind["name"] == packed)

@@ -22,21 +22,28 @@
 //! with wet feet leaves a little of their water on a dry tile, a wet
 //! print (D-218). Every so often each puddle, each film and each pair of
 //! boots worn dries a little into the earth, as sweat goes (D-217); a
-//! puddle or a film dried away is taken away. A seed sown gives its
+//! puddle or a film dried away is taken away. More than clings to the
+//! floor runs on, as [`crate::currents`] says (D-497): to lower floor, over
+//! the brim of a Basin, down holes, stairs and drains, and up again
+//! under pressure where its air lets it. A seed sown gives its
 //! water back to the earth, `sow_rot` a tick (D-454).
 //!
 //! Only this system writes Water, and the engine checks its total never
 //! changes: what it puts in a puddle or a film it makes, it took from
 //! what it came out of.
 
+use crate::currents::{Bed, Rules, run as run_on};
 use crate::flow::Stores;
 use antwika_abi::command_words::PluginCommand;
 use antwika_abi::kernel::{CpuKernel, Kernel};
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{Links, WORN, alive, near, works};
 use common_components::rules::entity;
-use common_components::{Drink, Fill, Film, Position, Pour, Seep, Sweat, Tile, Walker, Water};
-use std::collections::BTreeMap;
+use common_components::terrain::Terrain;
+use common_components::{
+    Air, Drink, Fill, Film, Position, Pour, Puddle, Seep, Sweat, Tile, Walker, Water,
+};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A tile and its level.
 type Spot = (i32, i32, i32);
@@ -46,7 +53,13 @@ type Spot = (i32, i32, i32);
 /// `soak`, the most a step soaks up of the water it steps in, and
 /// `track`, the most wet feet leave on a dry tile stepped on; `film`,
 /// the most bare feet hold; and `dry`, the water a puddle, a film or a
-/// pair of boots worn dries into the earth each `dry_every` ticks.
+/// pair of boots worn dries into the earth each `dry_every` ticks. And
+/// how water on the floor runs on (D-497): `full`, the most a tile holds
+/// up to its roof, none for water that lies where it is poured; `cling`,
+/// what stays where it lies; `least`, the least that runs onto dry floor;
+/// `fall` and `bore`, the most that falls a tick down an open way and
+/// down a drain; and `shallows` and `deep`, the water from which a puddle
+/// is seen as each.
 pub struct Waters;
 
 /// The puddles lying on the floor, the first on each tile, and the water
@@ -91,6 +104,13 @@ antwika_abi::reads! {
         sole: crate::Sole,
         pour: crate::Pour,
         sown: crate::Sown,
+        basin: crate::Basin,
+        drain: crate::Drain,
+        stair: crate::Stair,
+        solid: crate::Solid,
+        size: crate::Size,
+        chunk: crate::Chunk,
+        air: crate::Air,
     }
 }
 
@@ -100,9 +120,9 @@ antwika_abi::writes! {
     pub struct WatersWrites {
         water: crate::Water,
         fill: crate::Fill,
+        puddle: crate::Puddle,
     }
     spawns {
-        puddle: crate::Puddle,
         film_of: crate::Film,
         water_of: crate::Water,
         tile: crate::Tile,
@@ -125,6 +145,16 @@ impl CpuKernel for Waters {
         // A body's sweat falls `sweat_slow` times as seldom as its Sweat
         // says (D-401).
         let sweat_slow = u64::from(setting("sweat_slow", 1).max(1));
+        let rules = Rules {
+            full: setting("full", 0),
+            cling: setting("cling", 0),
+            least: setting("least", 1),
+            fall: setting("fall", 0),
+            bore: setting("bore", 0),
+        };
+        let (shallows, deep) = (setting("shallows", u32::MAX), setting("deep", u32::MAX));
+        let looks =
+            |amount: u32| u32::from(amount >= shallows).saturating_add(u32::from(amount >= deep));
         let hearts = reading.heart;
         let (puddles, films, soles, pours) =
             (reading.puddle, reading.film, reading.sole, reading.pour);
@@ -141,8 +171,8 @@ impl CpuKernel for Waters {
             ..
         } = reading;
         let generations = kernel.generations();
-        let tick = kernel.tick();
-        let links = Links::shared(kernel.frame(), attached, generations);
+        let (tick, frame) = (kernel.tick(), kernel.frame());
+        let links = Links::shared(frame, attached, generations);
         let Some(WatersWrites {
             water: waters,
             fill: fills,
@@ -349,6 +379,8 @@ impl CpuKernel for Waters {
                 }
             }
         }
+        // What more than clings to the floor runs on (D-497).
+        run_floor(&reading, frame, rules, &mut things, &mut floor);
         // Drying, into the earth, as sweat goes (D-217): boots only while
         // worn.
         if dry > 0 && tick.is_multiple_of(u64::from(dry_every.max(1))) {
@@ -384,9 +416,30 @@ impl CpuKernel for Waters {
             .filter(|&slot| things.get(slot).is_some_and(|(amount, _)| amount == 0))
             .map(|slot| PluginCommand::Despawn(entity(generations, slot)))
             .collect();
+        // How deep each looks (D-497).
+        for (&slot, words) in puddles
+            .slots
+            .iter()
+            .zip(puddles.values.chunks(Puddle::WORDS))
+        {
+            let depth = things.get(slot).map_or(0, |(amount, _)| looks(amount));
+            if depth != Puddle::read(words).depth {
+                commands.push(PluginCommand::Insert {
+                    entity: entity(generations, slot),
+                    write: WatersWrites::puddle,
+                    value: Puddle { depth }.to_words(),
+                });
+            }
+        }
         for ((x, y, z), amount) in floor.new.into_iter().filter(|&(_, amount)| amount > 0) {
             commands.push(PluginCommand::Spawn(vec![
-                (WatersWrites::puddle, Vec::new()),
+                (
+                    WatersWrites::puddle,
+                    Puddle {
+                        depth: looks(amount),
+                    }
+                    .to_words(),
+                ),
                 (WatersWrites::water_of, Water { amount, most: 0 }.to_words()),
                 (WatersWrites::tile, Tile { x, y, z }.to_words()),
                 (
@@ -420,6 +473,94 @@ impl CpuKernel for Waters {
     }
 }
 
+/// Runs the water on the floor and in the basins on for a tick (D-497).
+/// The ground is looked at only while some of it may run: more than
+/// clings lying on a tile, or a basin drained or lower than one beside it.
+fn run_floor(
+    reading: &WatersReads<'_>,
+    frame: u64,
+    rules: Rules,
+    things: &mut Stores,
+    floor: &mut Floor,
+) {
+    if rules.full == 0 {
+        return;
+    }
+    let tile_of = |slot: u32| {
+        let tile = Tile::read(reading.tile.get(slot)?);
+        Some((tile.x, tile.y, tile.z))
+    };
+    let spots = |slots: &[u32]| -> BTreeSet<Spot> {
+        slots.iter().filter_map(|&slot| tile_of(slot)).collect()
+    };
+    let holds = |things: &Stores, slot: u32| things.get(slot).unwrap_or_default();
+    let sunk: BTreeMap<Spot, u32> = reading
+        .basin
+        .slots
+        .iter()
+        .filter_map(|&slot| Some((tile_of(slot)?, slot)))
+        .collect();
+    let drains = spots(reading.drain.slots);
+    let level = |things: &Stores, (&(x, y, z), &slot): (&Spot, &u32)| {
+        let (held, _) = holds(things, slot);
+        let beside = [(x.saturating_add(1), y, z), (x, y.saturating_add(1), z)];
+        !(held > 0 && drains.contains(&(x, y, z)))
+            && beside
+                .iter()
+                .filter_map(|to| sunk.get(to))
+                .all(|&to| holds(things, to).0 == held)
+    };
+    // A hole is looked at wherever water lies, any of it falling in.
+    let lies = |things: &Stores, slot: u32| holds(things, slot).0 > 0;
+    let holed = reading
+        .air
+        .values
+        .chunks(Air::WORDS)
+        .any(|layer| layer.iter().skip(3).any(|&row| row != 0));
+    let runs = floor
+        .at
+        .values()
+        .any(|&puddle| holds(things, puddle).0 > rules.cling)
+        || (holed && floor.at.values().any(|&puddle| lies(things, puddle)))
+        || !sunk.iter().all(|basin| level(things, basin));
+    if !runs {
+        return;
+    }
+    let terrain = Terrain::sensed(
+        frame,
+        reading.chunk,
+        reading.solid.slots,
+        reading.tile,
+        reading.size,
+        reading.air,
+    );
+    let depths: BTreeMap<Spot, u32> = sunk
+        .iter()
+        .map(|(&at, &slot)| (at, holds(things, slot).1))
+        .collect();
+    let bed = Bed {
+        terrain: &terrain,
+        basins: &depths,
+        stairs: &spots(reading.stair.slots),
+        drains: &drains,
+    };
+    let lying: BTreeMap<Spot, u32> = floor
+        .at
+        .iter()
+        .chain(&sunk)
+        .map(|(&at, &slot)| (at, holds(things, slot).0))
+        .filter(|&(_, amount)| amount > 0)
+        .collect();
+    for (from, to, amount) in run_on(&bed, &lying, rules) {
+        let of = |at: Spot, floor: &Floor| sunk.get(&at).or_else(|| floor.at.get(&at)).copied();
+        let source = of(from, floor).unwrap_or(u32::MAX);
+        match sunk.get(&to) {
+            Some(&basin) => things.pour(source, basin, amount, true),
+            None => floor.pour(things, source, to, amount),
+        };
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::arithmetic_side_effects, clippy::as_conversions)]
 mod tests {
@@ -428,7 +569,7 @@ mod tests {
     use antwika_domain::command::Command;
     use antwika_domain::entity::Entity;
     use antwika_test_kit::despawned;
-    use antwika_test_kit::{column, run_system};
+    use antwika_test_kit::{Run, column, run_system};
     use common_components::hold::{HELD, PART};
     use common_components::{Attached, Health, Sole};
     use std::collections::BTreeMap;
@@ -515,6 +656,7 @@ mod tests {
         let mut writes = [
             column(Water::WORDS as u32, &pairs),
             column(Fill::WORDS as u32, &[]),
+            column(Puddle::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
@@ -533,6 +675,7 @@ mod tests {
         let mut writes = [
             column(Water::WORDS as u32, &pairs),
             column(Fill::WORDS as u32, &[]),
+            column(Puddle::WORDS as u32, &[]),
         ];
         run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
         assert_eq!(Water::read(writes[0].get(0).unwrap()).amount, 98);
@@ -602,6 +745,7 @@ mod tests {
         let mut writes = [
             column(Water::WORDS as u32, &pairs),
             column(Fill::WORDS as u32, &[]),
+            column(Puddle::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         run_system(system("water").as_ref(), &reads, &mut writes, 12, &config).unwrap();
@@ -655,6 +799,7 @@ mod tests {
         let mut writes = [
             column(Water::WORDS as u32, &pairs),
             column(Fill::WORDS as u32, &filling),
+            column(Puddle::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         run_system(system("water").as_ref(), &reads, &mut writes, 9, &config).unwrap();
@@ -718,7 +863,7 @@ mod tests {
             ),
             column(Health::WORDS as u32, &[]),
             column(0, &[]),
-            column(0, &[(12, &[]), (15, &[]), (16, &[])]),
+            column(Puddle::WORDS as u32, &[(12, &[0]), (15, &[0]), (16, &[0])]),
             column(
                 Film::WORDS as u32,
                 &[(
@@ -761,6 +906,7 @@ mod tests {
         let mut writes = [
             column(Water::WORDS as u32, &pairs),
             column(Fill::WORDS as u32, &[]),
+            column(Puddle::WORDS as u32, &[]),
         ];
         let config = BTreeMap::from([("sip".to_string(), 25)]);
         let commands =
@@ -782,5 +928,54 @@ mod tests {
             .collect();
         assert_eq!(made.len(), 1);
         assert!(made[0].contains(&(0, water(20, 0).to_vec())), "{made:?}");
+    }
+    #[test]
+    fn a_little_water_over_a_hole_falls_in_and_clings_to_the_floor_beside_it() {
+        // Two puddles of fifty, less than clings (D-497): one on floor, one
+        // over a hole at (1, 0), a puddle made of it on the level below.
+        // Both levels are open ground. With no hole the ground is not even
+        // looked at, and both lie.
+        let level = |z: u32, first: u32| {
+            let mut words = vec![0, 0, z];
+            words.push(first);
+            words.extend([0; 15]);
+            words
+        };
+        let ground = |z: u32| {
+            let mut words = vec![0, 0, z, 0];
+            words.extend([0; 16]);
+            words
+        };
+        let water = |amount| Water { amount, most: 0 }.to_words().to_vec();
+        let tile = |x| Tile::at(x, 0).to_words().to_vec();
+        let run = |hole: u32| {
+            let water_system = system("water");
+            Run::of(water_system.as_ref())
+                .with("Chunk", 20, &[(0, ground(0)), (1, ground(1))])
+                .with("Air", 19, &[(0, level(0, hole)), (1, level(1, 0))])
+                .with("Puddle", Puddle::WORDS, &[(2, vec![0]), (3, vec![0])])
+                .with("Water", Water::WORDS, &[(2, water(50)), (3, water(50))])
+                .with("Tile", Tile::WORDS, &[(2, tile(0)), (3, tile(1))])
+                .run(
+                    4,
+                    &BTreeMap::from(
+                        [("full", 2000), ("cling", 300), ("least", 10), ("fall", 200)]
+                            .map(|(key, value)| (key.to_string(), value)),
+                    ),
+                )
+                .unwrap()
+        };
+        let held = |ran: &antwika_test_kit::Ran, slot| ran.value("Water", slot).unwrap()[0];
+        let still = run(0);
+        assert_eq!((held(&still, 2), held(&still, 3)), (50, 50));
+        let fell = run(1 << 1);
+        assert_eq!((held(&fell, 2), held(&fell, 3)), (50, 0));
+        assert_eq!(despawned(&fell.commands), vec![3], "dry");
+        let below = Tile { x: 1, y: 0, z: 1 }.to_words().to_vec();
+        let made = |command: &Command| match command {
+            Command::Spawn(parts) => parts.iter().any(|(_, words)| *words == below),
+            _ => false,
+        };
+        assert!(fell.commands.iter().any(made), "{:?}", fell.commands);
     }
 }

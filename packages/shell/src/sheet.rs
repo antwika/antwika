@@ -155,6 +155,16 @@ impl<'a> Reader<'a> {
         Some((words.get(start..start.checked_add(length)?)?.to_vec(), kind))
     }
 
+    /// The words of `component` on `slot` from the field `field` on.
+    fn words_from(&self, component: &str, slot: u32, field: &str) -> Vec<u32> {
+        let from = || {
+            let (words, id) = self.value(component, slot)?;
+            let (offset, _) = self.world.schemas().get(id)?.field(field)?;
+            Some(words.get(usize::try_from(offset).ok()?..)?.to_vec())
+        };
+        from().unwrap_or_default()
+    }
+
     /// The first word of a field, if there is one.
     fn word(&self, component: &str, slot: u32, field: &str) -> Option<u32> {
         self.raw(component, slot, field)?.0.first().copied()
@@ -1317,16 +1327,17 @@ pub fn ground(world: &World, inspect: &Inspect, (x, y): (i32, i32), level: i32) 
 
 /// What the map `heat` tints on level `level` (D-420): each tile with
 /// anything, and its value there, summed over what is there; an entity
-/// counts one if the map tints by being there.
+/// counts one if the map tints by being there; or each tile of a chunk of
+/// them with more or less than nothing (D-499).
 #[must_use]
 pub fn heat_tiles(
     world: &World,
     inspect: &Inspect,
     heat: &antwika_render_wgpu::appearance::Heat,
     level: i32,
-) -> BTreeMap<(i32, i32), u32> {
+) -> BTreeMap<(i32, i32), i64> {
     let reader = Reader::new(world, inspect);
-    let mut tiles: BTreeMap<(i32, i32), u32> = BTreeMap::new();
+    let mut tiles: BTreeMap<(i32, i32), i64> = BTreeMap::new();
     let Some(set) = world
         .component_id(&heat.component)
         .and_then(|id| world.set(id))
@@ -1338,6 +1349,29 @@ pub fn heat_tiles(
     } else {
         &heat.place
     };
+    if heat.chunk {
+        const SIDE: i32 = 16;
+        const EVEN: i64 = 128;
+        for &slot in set.slots() {
+            let word = |field: &str| reader.word(&heat.component, slot, field);
+            let at = |field: &str| word(field).unwrap_or(0).cast_signed();
+            if at("z") != level {
+                continue;
+            }
+            let from = (at("cx").saturating_mul(SIDE), at("cy").saturating_mul(SIDE));
+            let cells = reader.words_from(&heat.component, slot, &heat.field);
+            let bytes = cells.iter().flat_map(|cell| cell.to_le_bytes());
+            for (tile, byte) in (0..SIDE.saturating_mul(SIDE)).zip(bytes) {
+                let value = i64::from(byte).saturating_sub(EVEN);
+                if byte > 0 && value != 0 {
+                    let x = from.0.saturating_add(tile.rem_euclid(SIDE));
+                    let y = from.1.saturating_add(tile.div_euclid(SIDE));
+                    tiles.insert((x, y), value);
+                }
+            }
+        }
+        return tiles;
+    }
     for &slot in set.slots() {
         let at = |field: &str| reader.word(place, slot, field).map(u32::cast_signed);
         let (Some(x), Some(y)) = (at("x"), at("y")) else {
@@ -1353,7 +1387,7 @@ pub fn heat_tiles(
         };
         if value > 0 {
             let had = tiles.entry((x, y)).or_insert(0);
-            *had = had.saturating_add(value);
+            *had = had.saturating_add(i64::from(value));
         }
     }
     tiles
@@ -2485,6 +2519,7 @@ mod tests {
             field: "amount".into(),
             place: "Position".into(),
             color: (0, 0, 0),
+            ..Heat::default()
         };
         let level = |heat: &Heat, z| heat_tiles(&world, &inspect, heat, z);
         assert_eq!(level(&by_amount, 0), BTreeMap::from([((1, 2), 7)]));
@@ -2505,6 +2540,36 @@ mod tests {
             ..by_amount
         };
         assert!(level(&missing, 0).is_empty());
+    }
+
+    #[test]
+    fn a_map_of_chunks_tells_each_tile_more_or_less_than_nothing() {
+        // D-499: a chunk one across and one up of the first, two of its
+        // cells: 138, 128, none and 100 along its top, 129 next.
+        use FieldKind::{I32, U32};
+        use antwika_render_wgpu::appearance::Heat;
+        let fields = [("cx", I32), ("cy", I32), ("z", I32), ("a", U32), ("b", U32)];
+        let mut world = World::new(vec![schema("Tint", &fields)], 0).unwrap();
+        let cells = [u32::from_le_bytes([138, 128, 0, 100]), 129];
+        let words = vec![1, u32::MAX, 2, cells[0], cells[1]];
+        world.spawn(vec![(0, words)]).unwrap();
+        let heat = Heat {
+            component: "Tint".into(),
+            field: "a".into(),
+            chunk: true,
+            ..Heat::default()
+        };
+        let inspect = Inspect::default();
+        assert_eq!(
+            heat_tiles(&world, &inspect, &heat, 2),
+            BTreeMap::from([((16, -16), 10), ((19, -16), -28), ((20, -16), 1)])
+        );
+        assert!(heat_tiles(&world, &inspect, &heat, 0).is_empty());
+        let nowhere = Heat {
+            field: "c".into(),
+            ..heat
+        };
+        assert!(heat_tiles(&world, &inspect, &nowhere, 2).is_empty());
     }
 
     #[test]
@@ -2822,6 +2887,7 @@ mod tests {
                 field: "amount".into(),
                 place: "Position".into(),
                 color: (1, 2, 3),
+                ..Default::default()
             }],
             ..listing
         };

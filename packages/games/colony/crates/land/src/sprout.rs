@@ -80,6 +80,7 @@ impl CpuKernel for Sprout {
             coffer: reading.coffer,
             pool: reading.pool,
             torch: reading.torch,
+            fitted: reading.fitted,
             mark: reading.mark,
         });
         let mut commands: Vec<PluginCommand> = Vec::new();

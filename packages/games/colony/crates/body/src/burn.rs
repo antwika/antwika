@@ -132,7 +132,7 @@ impl CpuKernel for Burn {
                     let at = reading.tile.get(into).map(Tile::read).filter(|_| water > 0);
                     commands.extend(at.map(|tile| {
                         PluginCommand::Spawn(vec![
-                            (BurnWrites::puddle, Vec::new()),
+                            (BurnWrites::puddle, Puddle::default().to_words()),
                             (
                                 BurnWrites::water,
                                 Water {

@@ -11789,6 +11789,106 @@ simulated.
     out again at once.
   - A dwarf that wants for nothing, with no work for it, still stands and
     waits for some.
+- **D-497: water runs.** The owner asked for water that flows from tile to
+  tile and evens out, over several levels, so that dwarves can drain a pool
+  into a lower level, and for air pressure, so that a closed space cannot
+  fill from below.
+  - What lies on the floor is still puddles, each on its tile (D-216), and
+    only the `water` system moves it, making and losing none. More than
+    `cling` runs on (`common/systems/src/currents.rs`): it falls through
+    holes and down stairs while there is room below, and a fifth of the
+    difference runs to each lower side a tick. A tile holds `full`, as much
+    as a pool; past that, water standing over a body of it presses it out
+    at the lowest tile with room, down a passage or up another shaft, till
+    both stand level.
+  - **Air** is not squeezed. Water pushes in from below, or out of a body of
+    it full to the roof, only where the air can get away to the top level:
+    along the roof, up holes and stairs, bubbling through water, and down only
+    through tiles not full. So a chamber whose only way in is from a flooded
+    passage below it stays dry. What falls in from above changes places
+    with the air. Nothing is kept for it: where air can go is asked of the
+    ground and the water each time.
+  - **Pools** of nature's are `Basin`s, sunk under the floor: those side by
+    side stand level, water on the floor runs in, none runs out. A well
+    has a wall round it.
+  - **Draining.** On a level the colony reaches with no water, where thirst
+    strikes, the architect weighs a **cistern** cut under a pool of the
+    level above, with the way dug to it, and a **drain** bored through the
+    pool's bed, by the walk to water it spares, as a supply's (D-235). A
+    float shuts the drain while the cistern is full: without it the spring
+    above, which never stops, would have flooded the level for good.
+  - A cistern is solid. Four were cut on one level, their marks not counted
+    as water there, and one walled in the dwarf who had dug beyond it: with
+    water beside it none came to dig it out, and it starved. There is one a
+    level now, nothing is dug past it, and none is cut where it would part
+    the floor round it (`leaves_joined`).
+  - `cling` is 300, half what a mop takes up. At 100 a waterskin's spill
+    broke into a dozen films, none worth a mopper's walk.
+  - Not modelled: air that gives under pressure, bodies that swim or drown,
+    and doors, which hold no water back.
+- **D-498: the architect furnishes.** The owner asked for furniture put
+  where it is of use: a place to sit and eat, chests and cabinets in the
+  rooms for what dwarves own, and decoration on walls and floors.
+  - What a kind furnishes a place as is data (`data/content/fittings.ron`):
+    a table, a seat, a chest, a hanging, a mat or an ornament. The plan marks
+    a place for a kind: one lying about unused, the most beautiful first,
+    or one a workshop there can make. It is made and hauled there as a
+    workshop's part is (D-414), and set down or hung for good: no load,
+    no stock, and nothing else built on its tile.
+  - **A dining hall**, a table with seats round it, is an option of its own,
+    a seat for every `seat_each` dwarves, below in a square of rock dug for
+    it by where they eat. A dwarf not pressed by hunger or thirst carries
+    its food to a free seat within `seat_walk` tiles, and is the gladder for
+    eating there (`ate_seated`).
+  - **A chest** goes in the corner of each room somebody lives in, who buys
+    it of the colony there, as before (D-169); **a hanging** on its north
+    wall, whose face is seen, and **a mat** on its floor. **Along the halls**,
+    where the dwarves pass most, hangings and ornaments `decor_apart` tiles
+    apart. These are drawn in with whatever step the architect sets down, as
+    torches are (D-483), of each use one waiting for every `fit_each`
+    dwarves and one more: weighed with the rest, each so cheap for its
+    worth, they would have taken the rooms' turns. Only what is there, or
+    can be made at once of what is, is marked for, and not another of a kind
+    still waited for: three places waiting for a coffer of limestone that
+    nobody had dug left a colony with nothing on its walls. Places nobody
+    has furnished are thought of anew every `refit_every` ticks.
+  - A thing put to use is drawn a tile large by the shape of its look
+    (`data/art/placed.png`), twice what it is lying about, a mat under all
+    that stands on it. At the size of a thing a table did not tell from the
+    stones round it.
+  - A chest on its way to a room is not for sale (`promised`): bought where
+    it was made, it stayed there, and seven stood in a heap by the
+    carpenter's bench. A dwarf puts its things in its own chest at home
+    first, then in the one set out for it there.
+  - What hung on rock dug out, or on a wall taken apart, falls, a thing like
+    any other.
+  - The colony's own coffer is a stone one like any, and was carried off to
+    furnish a room: no coffer of the colony's is a part, a load or a ware.
+  - Three kinds furnish a young colony, made when a place wants one: a mat
+    of a log's bark, a plaque carved of planks and an urn hollowed of stone.
+    Before, the first thing to hang wanted a sculptor or a tailor.
+- **D-499: a map of desirability.** The owner asked to see which places are
+  thought the most and the least desirable.
+  - The map (key v, or the menu) tints each known tile of floor green for
+    the better and red for the worse, by what being there does to a dwarf's
+    mood a tick: the beauty it sees, blood, things strewn, the dark, the open
+    sky and wet feet. The `appeal` system works a chunk a tick, by turns, from
+    the very settings `feel` works by, which moved to the tuning, so that
+    the map says what the dwarves feel and no more. Better and worse are
+    tinted by one scale: each by its own most, a trifle bad looked as much
+    as the best was good.
+  - **Sight below was wrong.** `feel` had only the first level's rock and
+    every level's solid things between a dwarf and what it saw, so that one
+    in a room below saw what was beautiful, bloody or strewn through its
+    walls, and grieved for the dead of another level. It sees its own level
+    now, as `discover` does.
+
+- **D-500: a stockpile by the workshops stays.** Two colonies of seven
+  stopped building rooms for good at the 27,000th tick, as one had before
+  D-497. The architect marks a stockpile down where most workshops are
+  (D-421), and the plan rubbed out each stockpile not on the level it is
+  drawn on (D-297): marked, rubbed out and marked again, it took every turn
+  of drafting. Only those left above that level are rubbed out now.
 
 ## Open questions
 

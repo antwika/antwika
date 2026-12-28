@@ -169,14 +169,14 @@ impl CpuKernel for Feel {
                 .filter_map(|part| energies.get(part).map(|words| Energy::read(words).amount))
                 .fold(0, u32::saturating_add)
         };
-        // What it can see across: the cave round solid things and rock.
-        let mut grid = Grid::new(width, height);
-        for (_, tile) in tiles_of(solids.slots, tiles) {
-            grid.set_blocked(tile, true);
-        }
-        for (_, tile) in bits_of(entries(chunks), 4) {
-            grid.set_blocked(tile, true);
-        }
+        // What it can see across, on its own level (D-499): before, the
+        // rock of the first level stood between it and all it saw on any.
+        let sight = colony_core::feel::Sight::new(
+            kernel.frame(),
+            (chunks, solids, tiles, reading.size, reading.air),
+            (width, height),
+            spent_sight,
+        );
         // What each heard said last tick, by who heard it (D-92).
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let lately = Grouped::by(heards.values, Heard::WORDS, |row| Heard::read(row).who.slot);
@@ -190,19 +190,19 @@ impl CpuKernel for Feel {
         let living = |slot: u32| alive.lives(slot);
         let where_lies = |slot: u32| {
             let walker = Walker::read(walkers.get(slot)?);
-            Some((slot, (walker.x, walker.y)))
+            Some((slot, (walker.x, walker.y, walker.z)))
         };
         // Dwarves only: a goat is grieved, warmed to and fed by nobody
         // (D-157).
         let species = reading.species;
         let dwarf = |slot: u32| species.get(slot).is_none();
-        let dead: Vec<(u32, (i32, i32))> = dwarves
+        let dead: Vec<(u32, Spot)> = dwarves
             .slots
             .iter()
             .filter(|&&slot| dwarf(slot) && !living(slot))
             .filter_map(|&slot| where_lies(slot))
             .collect();
-        let fallen: Vec<(u32, (i32, i32))> = dwarves
+        let fallen: Vec<(u32, Spot)> = dwarves
             .slots
             .iter()
             .filter(|&&slot| {
@@ -294,17 +294,23 @@ impl CpuKernel for Feel {
         // Each dwarf felt out side by side, from the world as it was, and
         // what it comes to applied after in order of slot (D-135).
         // Decor lying about: where, and how beautiful (D-137).
-        let decor: Vec<(Spot, i32)> = stacks
-            .slots
-            .iter()
-            .copied()
-            .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
-            .filter_map(|item| {
-                let kind = catalogue.entity(catalogue.kind(item)?)?;
-                let beauty = Decor::read(reading.decor.get(kind)?).beauty;
-                let tile = Tile::read(reading.tile.get(item)?);
-                Some(((tile.x, tile.y, tile.z), i32::try_from(beauty).unwrap_or(0)))
-            })
+        let lying = colony_core::feel::Lying {
+            stack: stacks,
+            tile: tiles,
+            decor: reading.decor,
+            mark: reading.mark,
+            recipe: reading.recipe,
+            stows: reading.stows,
+            bed: reading.bed,
+            door: reading.door,
+            wall: reading.wall,
+        };
+        let decor = lying.beauty(&links, &catalogue);
+        // The seats set out to sit on (D-498).
+        let seats: BTreeSet<Spot> = fittings::fitted(reading.fitted, tiles, &links)
+            .into_values()
+            .filter(|&(fitting, _)| fitting == fittings::SEAT)
+            .map(|(_, at)| at)
             .collect();
         // Blood lying on the floor (D-433).
         let blood: Vec<Spot> = reading
@@ -314,58 +320,8 @@ impl CpuKernel for Feel {
             .filter_map(|&slot| reading.tile.get(slot).map(Tile::read))
             .map(|tile| (tile.x, tile.y, tile.z))
             .collect();
-        // Things made lying about (D-422): where, and whether on a
-        // stockpile; not decor, a floor's slab, nor a bed, a door or a
-        // wall, which lie where they stand, nor food, which grows where it
-        // lies.
-        let piles: BTreeSet<Spot> = entries(reading.mark)
-            .filter(|(_, words)| Mark::read(words).kind == PILE_MARK)
-            .filter_map(|(slot, _)| {
-                let tile = Tile::read(reading.tile.get(slot)?);
-                Some((tile.x, tile.y, tile.z))
-            })
-            .collect();
-        // Only what is made: stone, ore, logs and the like lie where they
-        // are dug and felled, as rubble does in a mine.
-        let made: BTreeSet<u32> = entries(reading.recipe)
-            .map(|(_, words)| Recipe::read(words).makes)
-            .collect();
-        // What is packed in a bin or a barrel on a stockpile is no clutter,
-        // nor is that (D-493).
-        let packed: BTreeSet<Spot> = entries(reading.stack)
-            .filter(|(_, words)| {
-                let kind = catalogue.entity(Stack::read(words).kind);
-                kind.is_some_and(|kind| reading.stows.get(kind).is_some())
-            })
-            .filter_map(|(slot, _)| reading.tile.get(slot).map(Tile::read))
-            .map(|tile| (tile.x, tile.y, tile.z))
-            .filter(|at| piles.contains(at))
-            .collect();
-        let clutter_at: Vec<(Spot, bool)> = stacks
-            .slots
-            .iter()
-            .copied()
-            .filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
-            .filter(|&item| {
-                reading.bed.get(item).is_none()
-                    && reading.door.get(item).is_none()
-                    && reading.wall.get(item).is_none()
-                    && !catalogue.is(item, content::kinds::SMOOTHED_WALL)
-                    && !catalogue.is(item, content::kinds::STONE_FLOOR)
-                    // Food grows where it lies, and is eaten there.
-                    && !catalogue.edible(item)
-                    && catalogue.kind(item).is_some_and(|kind| made.contains(&kind))
-                    && catalogue
-                        .kind(item)
-                        .and_then(|kind| catalogue.entity(kind))
-                        .is_none_or(|kind| reading.decor.get(kind).is_none())
-            })
-            .filter_map(|item| {
-                let tile = Tile::read(reading.tile.get(item)?);
-                let at = (tile.x, tile.y, tile.z);
-                (!packed.contains(&at)).then_some((at, piles.contains(&at)))
-            })
-            .collect();
+        let clutter_at = lying.clutter(&links, &catalogue);
+        let made = lying.made();
         // Whether two dwarves' tempers clash (D-425): a trait of theirs, the
         // will to work, care, thrift, sloth or talk, farther apart than
         // `clash_apart` thousandths of how far that trait runs among
@@ -473,9 +429,10 @@ impl CpuKernel for Feel {
             }
             // What it sees of the colony's decor, the most beautiful few.
             let level = walkers.get(slot).map_or(0, |words| Walker::read(words).z);
+            let stands = (here.0, here.1, level);
             let mut seen: Vec<i32> = decor
                 .iter()
-                .filter(|&&((x, y, z), _)| z == level && in_sight(&grid, here, (x, y), spent_sight))
+                .filter(|&&(at, _)| sight.sees(stands, at))
                 .map(|&(_, beauty)| beauty)
                 .collect();
             seen.sort_unstable_by(|a, b| b.cmp(a));
@@ -489,7 +446,7 @@ impl CpuKernel for Feel {
             let bloody = blood
                 .iter()
                 .filter(|_| tick.is_multiple_of(blood_every))
-                .filter(|&&(x, y, z)| z == level && in_sight(&grid, here, (x, y), spent_sight))
+                .filter(|&&at| sight.sees(stands, at))
                 .take(blood_seen)
                 .count();
             feeling = feeling
@@ -503,7 +460,7 @@ impl CpuKernel for Feel {
             let (loose, piled) = clutter_at
                 .iter()
                 .filter(|_| tick.is_multiple_of(clutter_every))
-                .filter(|&&((x, y, z), _)| z == level && in_sight(&grid, here, (x, y), spent_sight))
+                .filter(|&&(at, _)| sight.sees(stands, at))
                 .fold((0_usize, 0_usize), |(loose, piled), &(_, on_pile)| {
                     if on_pile {
                         (loose, piled.saturating_add(1))
@@ -551,7 +508,7 @@ impl CpuKernel for Feel {
             if thirsty.max(starving).max(weary).max(lonely) > felt.hard {
                 feeling = feeling.saturating_add(felt.hardship);
             }
-            let sees = |at: (i32, i32)| in_sight(&grid, here, at, spent_sight);
+            let sees = |at: Spot| sight.sees(stands, at);
             if fallen.iter().any(|&(other, at)| other != slot && sees(at)) {
                 feeling = feeling.saturating_add(felt.distress);
             }
@@ -799,6 +756,12 @@ impl CpuKernel for Feel {
                 // The food it relishes, or loathes.
                 (deed.count > 0 && liking > 0, own_mouth, felt.relished),
                 (deed.count > 0 && liking < 0, own_mouth, felt.loathed),
+                // Food eaten sitting down to it (D-498).
+                (
+                    deed.count > 0 && seats.contains(&stands),
+                    own_mouth,
+                    felt.ate_seated,
+                ),
             ] {
                 let pleased = deed.done && deed.act == PUT && deed.into == into && kind;
                 if pleased {

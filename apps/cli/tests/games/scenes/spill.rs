@@ -90,8 +90,8 @@ fn a_tanner_taking_apart_a_full_waterskin_spills_its_water_where_it_works() {
     // A tanner at its tannery, set to take apart a waterskin, a full one
     // in its pack besides the empty one it drinks from, which it keeps
     // (D-227); only crafting and water run. The full skin is taken apart
-    // and its 1,200 water lies where the tanner stands, less the little
-    // that dried since. Before (D-214), the skin was never taken apart;
+    // and its 1,200 water lies where the tanner stands and, more than
+    // clings to a tile, round it (D-497), less the little that dried since. Before (D-214), the skin was never taken apart;
     // taken apart without the spill, its water left the world, and the
     // tick stopped on the broken count of water.
     let scene = Scene::new("spill").spill_spare_skin();
@@ -104,10 +104,10 @@ fn a_tanner_taking_apart_a_full_waterskin_spills_its_water_where_it_works() {
     );
     let here = spill_at(&world, scene.slot("dwarf-0"));
     let lying = spill_puddles(&world);
-    assert!(
-        matches!(lying[..], [(at, water)] if at == here && (1170..=1200).contains(&water)),
-        "{lying:?}"
-    );
+    let all: u32 = lying.iter().map(|&(_, water)| water).sum();
+    assert!((1050..=1200).contains(&all), "{lying:?}");
+    let by = |&((x, y), _): &((i32, i32), u32)| x.abs_diff(here.0) + y.abs_diff(here.1) <= 2;
+    assert!(lying.iter().all(by), "{lying:?}");
 }
 
 #[test]
@@ -258,12 +258,18 @@ fn a_slip_lands_on_the_hips_a_hand_or_the_head_and_hurts_it_the_more_it_carries(
     // water, slipping and health run. It falls once on the flood, on its
     // hips, a hand or its head, three points of harm with what it
     // carries; with twenty kilograms of stone in its pack besides, seven
-    // (D-217).
+    // (D-217). The flood lies where it is: so much would run on over the
+    // whole floor (D-497).
     let scene = Scene::new("wet")
         .spill_puddle("puddle", (18, 13), 30_000)
         .spill_heading("dwarf-0", (7, 0));
-    let systems = ["walk", "water", "slip", "health"];
-    let world = scene.play_with(60, &systems);
+    let play = |scene: &Scene| {
+        scene.play_composed(60, |text| {
+            let still = text.replace("\"full\": 2000", "\"full\": 0");
+            crate::only_systems(&still, &["walk", "water", "slip", "health"])
+        })
+    };
+    let world = play(&scene);
     let slips = spill_slips(&world);
     assert_eq!(slips.len(), 1, "{slips:?}");
     let (part, harm) = slips[0];
@@ -273,7 +279,7 @@ fn a_slip_lands_on_the_hips_a_hand_or_the_head_and_hurts_it_the_more_it_carries(
     assert!(landed, "on the hips, a hand or the head");
     assert!(value(&world, "Health", part).unwrap()[0] < 50, "hurt");
     let laden = scene.work_stack("stones", "stone", 10, "backpack-0");
-    assert_eq!(spill_slips(&laden.play_with(60, &systems))[0].1, 7);
+    assert_eq!(spill_slips(&play(&laden))[0].1, 7);
 }
 
 #[test]

@@ -40,6 +40,8 @@ macro_rules! mind_reads {
                 tile: crate::Tile,
                 pool: crate::Pool,
                 torch: crate::Torch,
+                fitted: crate::Fitted,
+                fits: crate::Fits,
                 light: crate::Light,
                 hospital: crate::Hospital,
                 bed: crate::Bed,

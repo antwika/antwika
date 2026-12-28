@@ -27,6 +27,7 @@ packages/games/colony/data/art/
   pits.png/.txt      a hole, stairs down, a puddle (32 px)
   dwarf.png/.txt     the dwarf's parts and its poses (32 px)
   furniture.png/.txt bed, table, barrel, chest (32 px)
+  placed.png/.txt    furniture put to use, by shape, a tile large (32 px)
   workshops.png/.txt the workshops' shapes, and the forge, the anvil, the
                      mason's bench, the hearth, the still, the jeweller's
                      bench and the drafting table (3 by 3 cells of 32 px)

@@ -84,9 +84,13 @@
     // dwarves step, where their needs strike, and where they craft, which
     // the plan weighs a workshop's busyness by (D-407).
     "fade_every": 5400,
+    // How far a dwarf carries its food to a seat, to eat it there, in
+    // tiles (D-498).
+    "seat_walk": 12,
     // The ticks of work building takes (D-125), a stair (D-116) and a
     // drafted plan (D-157); the stone blocks a stair takes.
-    "build_work": 200, "stair_work": 90, "draft_work": 60, "stair_blocks": 2,
+    // And setting furniture down or hanging it, once it is there (D-498).
+    "fit_work": 40, "build_work": 200, "stair_work": 90, "draft_work": 60, "stair_blocks": 2,
     // The rock left marked below which the plan marks more (D-127).
     "dig_low": 12,
     // How fast a drink or a fruit fills from the earth, a tick (D-153).
@@ -250,4 +254,30 @@
     // Practice (D-428): a job of a role done quickens its work by
     // `skill_step` hundredths, `skill_most` at the most.
     "skill_step": 1, "skill_most": 60,
+    // How the place it is at moves a dwarf's mood, a tick (D-499), which
+    // `feel` works by and `appeal` maps: how many of the decor it sees it
+    // takes in, the most beautiful first, and the most that lifts it
+    // (D-137); wet feet, in boots or bare (D-218); and more, below.
+    "decor_seen": 3, "beauty": 6, "wet_feet": -1,
+    // Each thing lying about out of place a dwarf sees, a tick, of
+    // as many as it minds, by its care; a thing on a stockpile
+    // weighs one in `piled_share` (D-422), seen
+    // every `clutter_every` ticks (D-437).
+    "clutter": -1, "clutter_seen": 3, "piled_share": 3, "clutter_every": 8,
+    // Each blood on the floor a dwarf sees, a tick, of as many as
+    // `blood_seen`, every `blood_every` ticks (D-433, D-435).
+    "saw_blood": -1, "blood_seen": 2, "blood_every": 8,
+    // Awake on the surface, at work or idle, what it sinks a dwarf every
+    // `outdoors_every` (D-463), a little faster than a mood ebbs back, a point
+    // every eight ticks: a dwarf dislikes the surface, and is the
+    // gladder the more of its day is spent in the rock. A drain
+    // slower than the ebb sinks nobody; one much faster soured the
+    // founders, who have nowhere else to be yet, and no migrant
+    // came.
+    "outdoors": -1, "outdoors_every": 7,
+    // Below the surface, out of any torch's light, what the dark
+    // sinks a dwarf every `dark_every` ticks (D-427): seven times
+    // what it did, on the owner's word, as much as the blood it
+    // saw cost it (D-484).
+    "dark": -7, "dark_every": 10,
 }

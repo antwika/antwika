@@ -31,6 +31,7 @@ antwika_abi::reads! {
         stair: crate::Stair,
         pool: crate::Pool,
         torch: crate::Torch,
+        fitted: crate::Fitted,
         bed: crate::Bed,
         workshop: crate::Workshop,
         mark: crate::Mark,

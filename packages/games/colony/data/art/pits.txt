@@ -17,6 +17,18 @@ stairs-down 1 0
 # Water lying on the floor (D-216): thin, the floor showing through.
 puddle 2 0
   tags: ground
+# Water that runs over the floor (D-497), the whole tile wide: shallows,
+# the floor showing through, and deep water; and the grate of a drain
+# bored in the bed of a pool. Written by a throwaway layout script.
+shallows 0 2
+  tags: ground
+deep-water 1 2
+  tags: ground
+drain 2 2
+  tags: ground
+# A cistern (D-497): a basin lined with stone, water in its bottom.
+cistern 3 2
+  tags: ground
 # Blood left on the floor by a bleeding wound (D-427): a pool and its
 # drops, darker at the edge, lit from the top left. Blood beside it joins
 # it: an arm of the pool reaches across to the edge on that side, as wide

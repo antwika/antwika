@@ -40,12 +40,146 @@ pub fn torchlight(
         .collect()
 }
 
+/// What a body sees of the level it is on: no farther than `range` tiles,
+/// corners too, with neither rock nor anything solid between.
+pub struct Sight {
+    terrain: std::sync::Arc<Terrain>,
+    range: u32,
+}
+
+impl Sight {
+    /// Sight over the ground of `ground`: its chunks, solid things, tiles,
+    /// sizes and air; with no chunks, over open ground as wide and high as
+    /// `bounds`.
+    pub fn new(
+        frame: u64,
+        (chunks, solids, tiles, sizes, air): (
+            ColumnRef<'_>,
+            ColumnRef<'_>,
+            ColumnRef<'_>,
+            ColumnRef<'_>,
+            ColumnRef<'_>,
+        ),
+        bounds: (i32, i32),
+        range: u32,
+    ) -> Self {
+        let terrain = if chunks.slots.is_empty() {
+            let open = Terrain::new(chunks, solids.slots, tiles, sizes, &[], Some(bounds));
+            std::sync::Arc::new(open)
+        } else {
+            Terrain::sensed(frame, chunks, solids.slots, tiles, sizes, air)
+        };
+        Self { terrain, range }
+    }
+
+    /// Whether one at `from` sees `to`.
+    pub fn sees(&self, from: Spot, to: Spot) -> bool {
+        from.2 == to.2
+            && from.0.abs_diff(to.0).max(from.1.abs_diff(to.1)) <= self.range
+            && self.terrain.sees(from, to)
+    }
+
+    /// Whether a body can be at `at`.
+    pub fn open(&self, at: Spot) -> bool {
+        self.terrain.open(at)
+    }
+}
+
+/// What lies about that a dwarf minds or delights in: the columns it is
+/// told from.
+pub struct Lying<'a> {
+    pub stack: ColumnRef<'a>,
+    pub tile: ColumnRef<'a>,
+    pub decor: ColumnRef<'a>,
+    pub mark: ColumnRef<'a>,
+    pub recipe: ColumnRef<'a>,
+    pub stows: ColumnRef<'a>,
+    pub bed: ColumnRef<'a>,
+    pub door: ColumnRef<'a>,
+    pub wall: ColumnRef<'a>,
+}
+
+impl Lying<'_> {
+    fn at(&self, slot: u32) -> Option<Spot> {
+        let tile = Tile::read(self.tile.get(slot)?);
+        Some((tile.x, tile.y, tile.z))
+    }
+
+    fn loose<'l>(&'l self, links: &'l Links) -> impl Iterator<Item = u32> + 'l {
+        let slots = self.stack.slots.iter().copied();
+        slots.filter(|&item| links.of(item).is_some_and(|link| link.how == LOOSE))
+    }
+
+    /// The decor lying, standing and hanging about: where, and how
+    /// beautiful (D-137).
+    pub fn beauty(&self, links: &Links, catalogue: &Catalogue<'_>) -> Vec<(Spot, i32)> {
+        self.loose(links)
+            .filter_map(|item| {
+                let kind = catalogue.entity(catalogue.kind(item)?)?;
+                let beauty = Decor::read(self.decor.get(kind)?).beauty;
+                Some((self.at(item)?, i32::try_from(beauty).unwrap_or(0)))
+            })
+            .collect()
+    }
+
+    /// The kinds that are made: stone, ore, logs and the like lie where
+    /// they are dug and felled, as rubble does in a mine.
+    pub fn made(&self) -> BTreeSet<u32> {
+        tasks::entries(self.recipe)
+            .map(|(_, words)| Recipe::read(words).makes)
+            .collect()
+    }
+
+    /// Things made lying about (D-422): where, and whether on a stockpile;
+    /// not decor, a floor's slab, nor a bed, a door or a wall, which lie
+    /// where they stand, nor food, which grows where it lies.
+    pub fn clutter(&self, links: &Links, catalogue: &Catalogue<'_>) -> Vec<(Spot, bool)> {
+        let piles: BTreeSet<Spot> = tasks::entries(self.mark)
+            .filter(|(_, words)| Mark::read(words).kind == PILE_MARK)
+            .filter_map(|(slot, _)| self.at(slot))
+            .collect();
+        let made = self.made();
+        // What is packed in a bin or a barrel on a stockpile is no clutter,
+        // nor is that (D-493).
+        let packed: BTreeSet<Spot> = tasks::entries(self.stack)
+            .filter(|(_, words)| {
+                let kind = catalogue.entity(Stack::read(words).kind);
+                kind.is_some_and(|kind| self.stows.get(kind).is_some())
+            })
+            .filter_map(|(slot, _)| self.at(slot))
+            .filter(|at| piles.contains(at))
+            .collect();
+        self.loose(links)
+            .filter(|&item| {
+                self.bed.get(item).is_none()
+                    && self.door.get(item).is_none()
+                    && self.wall.get(item).is_none()
+                    && !catalogue.is(item, content::kinds::SMOOTHED_WALL)
+                    && !catalogue.is(item, content::kinds::STONE_FLOOR)
+                    // Food grows where it lies, and is eaten there.
+                    && !catalogue.edible(item)
+                    && catalogue.kind(item).is_some_and(|kind| made.contains(&kind))
+                    && catalogue
+                        .kind(item)
+                        .and_then(|kind| catalogue.entity(kind))
+                        .is_none_or(|kind| self.decor.get(kind).is_none())
+            })
+            .filter_map(|item| self.at(item))
+            .filter(|at| !packed.contains(at))
+            .map(|at| (at, piles.contains(&at)))
+            .collect()
+    }
+}
+
 antwika_abi::reads! {
     /// The components `feel` reads.
     pub struct FeelReads {
         dwarf: crate::Mind,
         species: crate::Species,
         stows: crate::Stows,
+        size: crate::Size,
+        air: crate::Air,
+        fitted: crate::Fitted,
         walker: crate::Walker,
         solid: crate::Solid,
         tile: crate::Tile,
