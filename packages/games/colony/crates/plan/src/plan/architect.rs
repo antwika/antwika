@@ -24,6 +24,10 @@
 //!   are worth, while the blocks last.
 
 use super::*;
+
+/// Furniture put where it serves (D-498).
+pub mod furnish;
+
 use antwika_domain::rng::random_u32;
 use colony_core::layout::{self, FLOOR, NO_MARK, Pattern, ROCK, RULES, Region, TAKEN, tiles};
 
@@ -338,6 +342,7 @@ impl Survey {
             HOSPITAL_MARK => self.bed_blocks,
             COFFER_MARK => self.coffer_blocks,
             WELL_MARK => self.well_blocks,
+            CISTERN_MARK => self.furniture.cistern_blocks,
             STAIR_MARK => self.economy.stair_blocks,
             SITE_MARK => self.site_blocks.get(&what).copied().unwrap_or(0),
             _ => 0,
@@ -361,7 +366,10 @@ impl Survey {
                     DIG_MARK => u64::from(self.economy.dig),
                     // Taking apart, and smoothing rock where it stands
                     // (D-465): the work, and no block.
-                    APART_MARK | RAZE_MARK | SMOOTH_MARK => u64::from(self.economy.build),
+                    APART_MARK | RAZE_MARK | SMOOTH_MARK | DRAIN_MARK => {
+                        u64::from(self.economy.build)
+                    }
+                    FIT_MARK => self.furniture.work(what),
                     _ if blocks > 0 => {
                         let walk = fetch(at).unwrap_or(0);
                         u64::from(blocks)
@@ -1527,6 +1535,16 @@ impl Survey {
     /// then one that lies open to a passage beside it. So what is stocked
     /// is out of the halls, each sort in a room of its own.
     fn storeroom(&self, sort: u32) -> Option<Marks> {
+        let (middle, gates) = self.square_room(self.table)?;
+        let digs = square(middle, 1).chain(gates).map(|at| (DIG_MARK, 0, at));
+        let piles = square(middle, 1).map(|at| (PILE_MARK, sort, at));
+        Some(digs.chain(piles).collect())
+    }
+
+    /// Where a room is dug out of a square of the frame that is all rock,
+    /// the nearest `by`: its middle, and its ways in, as
+    /// [`Self::storeroom`]'s.
+    fn square_room(&self, by: Spot) -> Option<(Spot, Vec<Spot>)> {
         let reached = self.reached_kept(self.table.2);
         let floor = |at: Spot| reached.contains(&at) && self.floor(at);
         let rock = |at: Spot| self.unmarked_rock(at);
@@ -1543,7 +1561,7 @@ impl Survey {
             })
         };
         let laid = |walled: bool| {
-            self.nearest(self.table)
+            self.nearest(by)
                 .filter(|&at| self.square_middle(at) && square(at, 1).all(rock))
                 .find_map(|middle| {
                     let open = square(middle, 2).filter(|&at| floor(at)).count();
@@ -1560,10 +1578,7 @@ impl Survey {
                     (!gates.is_empty() || beside).then_some((middle, gates))
                 })
         };
-        let (middle, gates) = laid(true).or_else(|| laid(false))?;
-        let digs = square(middle, 1).chain(gates).map(|at| (DIG_MARK, 0, at));
-        let piles = square(middle, 1).map(|at| (PILE_MARK, sort, at));
-        Some(digs.chain(piles).collect())
+        laid(true).or_else(|| laid(false))
     }
 
     /// The tiles of a stockpile by `anchor`, each of them `free`: a
@@ -2720,7 +2735,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 18] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 20] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -2741,6 +2756,9 @@ impl Survey {
         Self::paved_paths_and_torches,
         Self::coffer,
         Self::smoothed_walls,
+        // Last, that those before keep their numbers (D-412).
+        Self::dining,
+        Self::cistern,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting
@@ -2985,7 +3003,7 @@ mod tests {
     /// A cave 15 by 15, rock but for a hall three rows high along its
     /// middle, the drafting table at its west end; priced as the settings
     /// would, with work to spare.
-    fn hall() -> Survey {
+    pub(super) fn hall() -> Survey {
         let open: Vec<(i32, i32)> = (4..=6)
             .flat_map(|y| (1..=13).map(move |x| (x, y)))
             .collect();
@@ -3023,7 +3041,7 @@ mod tests {
         plan
     }
 
-    fn marks(step: &Step) -> Vec<(u32, u32, Spot)> {
+    pub(super) fn marks(step: &Step) -> Vec<(u32, u32, Spot)> {
         match step {
             Step::Marks(marks) => marks.clone(),
             Step::Open(_) => Vec::new(),
@@ -4610,7 +4628,7 @@ mod tests {
     /// [`hall`], all open ground and no rock, on the architect's frame
     /// (D-460): fifteen by fifteen, its heart (7, 7), its lines the
     /// columns and rows 3, 7 and 11, its squares' middles 5 and 9.
-    fn framed_ground() -> Survey {
+    pub(super) fn framed_ground() -> Survey {
         let mut plan = hall();
         plan.rock = TileSet::new();
         plan.economy.frame = 4;

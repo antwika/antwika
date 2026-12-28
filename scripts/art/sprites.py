@@ -461,6 +461,13 @@ def load(art=ART):
             sprites[sprite.name] = sprite
     for sprite in load_looks(art):
         sprites.setdefault(sprite.name, sprite)
+        # Put to use as furniture, a tile large (D-498), by the shape of
+        # its look drawn so.
+        placed = sprite.layers[0].replace("look-", "placed-", 1)
+        if placed != sprite.layers[0] and placed in sprites:
+            large = Sprite("fitted-" + sprite.name, sprite.path, sprite.line)
+            large.layers, large.swaps, large.tags = [placed], sprite.swaps, {"look"}
+            sprites.setdefault(large.name, large)
     return palette, sprites
 
 

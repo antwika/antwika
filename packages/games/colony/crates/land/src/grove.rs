@@ -70,6 +70,7 @@ impl CpuKernel for Grove {
             coffer: reading.coffer,
             pool: reading.pool,
             torch: reading.torch,
+            fitted: reading.fitted,
             mark: reading.mark,
         });
         let open = |at: (i32, i32)| {

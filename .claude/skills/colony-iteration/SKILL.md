@@ -155,7 +155,9 @@ run is 216000 ticks, called two hours from when it was 30 a second),
 and where the time went, D-482), `walks N` (of those on their way, by
 task, the ticks held up, the steps back and the turns elsewhere, D-490),
 `dark N` (the time spent in the dark, and
-at what, D-483), `dwarves`, `dwarf NAME`, `map [Z [X Y W H]]`, `tile X Y [Z]`,
+at what, D-483), `furniture` (what is put where as furniture, what waits
+for its thing, the cisterns and drains, and the tiles under water, D-497,
+D-498), `dwarves`, `dwarf NAME`, `map [Z [X Y W H]]`, `tile X Y [Z]`,
 `rooms`, `colony`, `crimes`, `find KIND` (each thing's slot, where it
 is, and its water), `made` (the kinds recipes make that there are now),
 `marks [Z]`, `score`, `profile N` (plays N ticks and lists the time

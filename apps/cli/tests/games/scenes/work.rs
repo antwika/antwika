@@ -648,10 +648,9 @@ fn clutter_a_dwarf_sees_sinks_its_mood_less_on_a_stockpile() {
     let strewn_scene = stones(false);
     let paced = |every: &str| {
         let world = strewn_scene.play_composed(600, |text| {
-            text.replace(
-                "\"clutter_every\": 8",
-                &format!("\"clutter_every\": {every}"),
-            )
+            // Over the tuning's, in `feel`'s own settings.
+            let own = format!("\"noted_again\": 3600, \"clutter_every\": {every}");
+            text.replace("\"noted_again\": 3600", &own)
         });
         value(&world, "Mood", strewn_scene.slot("dwarf-0")).unwrap()[0].cast_signed()
     };

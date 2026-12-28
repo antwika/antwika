@@ -24,5 +24,10 @@
         // The rock of a room's wall smoothed (D-465): a mason's work and
         // no block; named as the kind it stands as.
         (name: "smoothed-wall", mark: "smooth", blocks: 0),
+        // A cistern (D-497): a basin cut in the floor under a pool and
+        // lined with a block, that the pool's water runs down into; and
+        // the drain bored through the pool's bed to it.
+        (name: "cistern", mark: "cistern", blocks: 1, water: 2000),
+        (name: "drain", mark: "drain", blocks: 0),
     ],
 )

@@ -1141,7 +1141,9 @@ fn blood_where_a_bleeder_stays_pools_seen_it_sinks_a_dwarf_and_one_scrubs_it_up(
     let paced = |every: &str| {
         let dwarf = bloody.slot("dwarf-1");
         let world = bloody.play_composed(600, |text| {
-            text.replace("\"blood_every\": 8", &format!("\"blood_every\": {every}"))
+            // Over the tuning's, in `feel`'s own settings.
+            let own = format!("\"noted_again\": 3600, \"blood_every\": {every}");
+            text.replace("\"noted_again\": 3600", &own)
         });
         value(&world, "Mood", dwarf).unwrap()[0] as i32
     };

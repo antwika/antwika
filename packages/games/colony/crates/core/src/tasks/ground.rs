@@ -143,22 +143,6 @@ pub fn entries(column: ColumnRef<'_>) -> impl Iterator<Item = (u32, &[u32])> {
         .zip(column.values.chunks(words))
 }
 
-/// The tiles [`bits`] finds, in a read column's entries, on the cave's
-/// own level.
-pub fn bits_of<'w>(
-    entries: impl IntoIterator<Item = (u32, &'w [u32])>,
-    rows: usize,
-) -> Vec<(u32, (i32, i32))> {
-    // Only the first level's chunks are read (D-150).
-    let first = entries
-        .into_iter()
-        .filter(|(_, words)| words.get(2).is_some_and(|&z| z == 0));
-    bits_in(first, rows)
-        .into_iter()
-        .map(|(slot, (x, y, _))| (slot, (x, y)))
-        .collect()
-}
-
 /// The tiles set in chunk-shaped bits whose rows start at `rows`, on
 /// every level (D-116): each with the slot it is in.
 pub fn bits_in<'w>(

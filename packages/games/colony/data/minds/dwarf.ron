@@ -452,6 +452,8 @@
             (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "mouthful"),
         ]),
+        // Its food carried to a seat, to eat it there (D-498).
+        (name: "going to sit down", when: "food_in_hand && to_seat", branches: []),
         // Into the mouth, once it is empty; at other work only with room to
         // eat. Full, food in its hand or mouth keeps no hand from that
         // work: it is stowed or put down as anything else in hand (D-250).

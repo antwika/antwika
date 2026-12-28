@@ -550,14 +550,14 @@ fn a_dwarf_shut_in_from_water_puts_down_what_weighs_it_and_keeps_its_pick() {
 }
 
 /// A mark of the plan's of `kind` at (`x`, 15), in the hall of `plan-pair`.
-fn marked(id: &str, kind: u32, (x, y): (i32, i32)) -> String {
+pub(super) fn marked(id: &str, kind: u32, (x, y): (i32, i32)) -> String {
     format!(
         r#"(id: "{id}", at: ({x}, {y}), components: {{"Mark": {{"kind": Int({kind}), "what": Int(0)}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#
     )
 }
 
 /// One of `kind` lying loose there.
-fn left_at(id: &str, kind: &str, (x, y): (i32, i32)) -> String {
+pub(super) fn left_at(id: &str, kind: &str, (x, y): (i32, i32)) -> String {
     format!(
         r#"(id: "{id}", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
         kind_number(kind)

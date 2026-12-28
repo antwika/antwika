@@ -1,0 +1,7 @@
+// A thing set down or hung to stay where the plan furnishes (D-498): the
+// `fitting` it stands as, its `kind`, by which it is drawn a tile large,
+// and the tile it was put on. It is fitted while
+// it lies there: taken up, it is a thing like any other. Fitted, it is no
+// load to haul, nor counted in the colony's stock, and nothing else is
+// built on its tile.
+(name: "Fitted", version: 1, fields: [(name: "fitting", kind: U32), (name: "kind", kind: U32), (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32)])

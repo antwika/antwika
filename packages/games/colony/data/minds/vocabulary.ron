@@ -263,6 +263,8 @@
         "pay_wont_fit",
         // No place left in its pack for a thing more (D-496).
         "pack_full",
+        // Whether it carries its food to a seat, to eat it there (D-498).
+        "to_seat",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [

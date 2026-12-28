@@ -37,6 +37,7 @@ impl CpuKernel for Craft {
             colony_core::tuning::tuned(kernel, "fill_rate")?,
             colony_core::tuning::tuned(kernel, "build_work")?,
         );
+        let fit_work: u32 = colony_core::tuning::tuned(kernel, "fit_work")?;
         let water_worth: u32 = colony_core::tuning::tuned(kernel, "water_worth")?;
         // How far a torch built lights (D-427).
         let torch_light: u32 = colony_core::tuning::tuned(kernel, "torch_light")?;
@@ -143,11 +144,21 @@ impl CpuKernel for Craft {
         // The parts workshops' sites lack, lying beside them (D-414): one
         // made goes into its workshop's store, for the haulers to carry
         // there, not into its maker's pack.
+        // Not what is fitted already, which stays where it is (D-498).
+        let fitted = fittings::fitted(reading.fitted, reading.tile, &links);
+        // Nor the colony's coffers, stone ones like any.
+        let to_use =
+            |thing: u32| !fitted.contains_key(&thing) && reading.coffer.get(thing).is_none();
+        let fitting_of = |kind: u32| {
+            let kind = catalogue.entity(kind)?;
+            Some(Fits::read(reading.fits.get(kind)?).fitting)
+        };
         let lying: Vec<(u32, u32, Spot)> = stacks
             .slots
             .iter()
             .copied()
             .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+            .filter(|&thing| to_use(thing))
             .filter_map(|thing| {
                 let tile = Tile::read(reading.tile.get(thing)?);
                 let stack = Stack::read(stacks.get(thing)?);
@@ -159,7 +170,9 @@ impl CpuKernel for Craft {
             .filter_map(|(slot, words)| {
                 let mark = Mark::read(words);
                 let tile = Tile::read(reading.tile.get(slot)?);
-                (mark.kind == SITE_MARK).then_some((mark, (tile.x, tile.y, tile.z)))
+                [SITE_MARK, FIT_MARK]
+                    .contains(&mark.kind)
+                    .then_some((mark, (tile.x, tile.y, tile.z)))
             })
             .flat_map(|(mark, (x, y, z))| {
                 let lying = &lying;
@@ -518,6 +531,7 @@ impl CpuKernel for Craft {
             coffer: reading.coffer,
             pool: reading.pool,
             torch: reading.torch,
+            fitted: reading.fitted,
             mark: reading.mark,
         });
         for (slot, value) in crafts.entries() {
@@ -531,6 +545,12 @@ impl CpuKernel for Craft {
                     && stands(slot).is_some_and(|(sx, sy, sz)| sz == z && near((sx, sy), (x, y)))
             });
             if let Some(((x, y, z), mark)) = building {
+                // Setting a thing down or hanging it is soon done (D-498).
+                let build_work = if mark.kind == FIT_MARK {
+                    fit_work
+                } else {
+                    build_work
+                };
                 // Work on another site, or on something else, is not this
                 // site's (D-288).
                 if craft.on != dwarf.aid {
@@ -636,7 +656,7 @@ impl CpuKernel for Craft {
                 // four stood at walls smoothed to the last stroke, waiting
                 // for a fifth beside them to go. Nor does one asleep or dead
                 // step anywhere.
-                let shuts = [WALL_MARK, WELL_MARK, DOOR_MARK].contains(&mark.kind);
+                let shuts = [WALL_MARK, WELL_MARK, DOOR_MARK, CISTERN_MARK].contains(&mark.kind);
                 let stays = |other: u32| {
                     busy(other)
                         || !living.lives(other)
@@ -660,6 +680,7 @@ impl CpuKernel for Craft {
                     BED_MARK,
                     HOSPITAL_MARK,
                     COFFER_MARK,
+                    CISTERN_MARK,
                 ]
                 .contains(&mark.kind)
                     || !stacks.slots.iter().any(|&thing| {
@@ -686,6 +707,7 @@ impl CpuKernel for Craft {
                     BED_MARK | HOSPITAL_MARK => reading.bed.slots.iter().any(at_site),
                     TORCH_MARK => reading.torch.slots.iter().any(at_site),
                     COFFER_MARK => reading.coffer.slots.iter().any(at_site),
+                    DRAIN_MARK => reading.drain.slots.iter().any(at_site),
                     // Rock smoothed is smoothed no smoother (D-465).
                     SMOOTH_MARK => stacks.slots.iter().any(|thing| {
                         at_site(thing) && catalogue.is(*thing, content::kinds::SMOOTHED_WALL)
@@ -704,6 +726,10 @@ impl CpuKernel for Craft {
                     TORCH_MARK => Some(colony_core::space::Fixture::Torch),
                     HOSPITAL_MARK => Some(colony_core::space::Fixture::Bed),
                     COFFER_MARK => Some(colony_core::space::Fixture::Coffer),
+                    CISTERN_MARK => Some(colony_core::space::Fixture::Pool),
+                    FIT_MARK => fitting_of(mark.what)
+                        .filter(|&fitting| !fittings::lies_flat(fitting))
+                        .map(|_| colony_core::space::Fixture::Fitting),
                     _ => None,
                 };
                 let fits = fixture
@@ -726,6 +752,14 @@ impl CpuKernel for Craft {
                     .iter()
                     .copied()
                     .filter(|&thing| links.of(thing).is_some_and(|link| link.how == LOOSE))
+                    .filter(|&thing| to_use(thing))
+                    // A dwarf's own chair is not the colony's to set out, nor
+                    // a chest with something in it.
+                    .filter(|&thing| {
+                        mark.kind != FIT_MARK
+                            || (reading.owner.get(thing).is_none()
+                                && links.inside(thing).is_empty())
+                    })
                     .filter_map(|thing| {
                         let tile = Tile::read(reading.tile.get(thing)?);
                         let stack = Stack::read(stacks.get(thing)?);
@@ -810,6 +844,55 @@ impl CpuKernel for Craft {
                             (CraftWrites::seep, Seep { rate: well.seep }.to_words()),
                             (CraftWrites::solid, Solid::default().to_words()),
                         ]
+                    } else if mark.kind == CISTERN_MARK {
+                        // Dry, a basin that water runs into (D-497), drunk
+                        // from as a pool of nature's is.
+                        vec![
+                            (CraftWrites::pool, Pool::default().to_words()),
+                            (CraftWrites::basin, Basin::default().to_words()),
+                            (CraftWrites::offer, offer(places::POOLS)),
+                            (
+                                CraftWrites::water,
+                                Water {
+                                    amount: 0,
+                                    most: prints.get(&(mark.kind, 0)).map_or(0, |cut| cut.water),
+                                }
+                                .to_words(),
+                            ),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
+                    } else if mark.kind == FIT_MARK {
+                        // The thing brought, put there to stay (D-498); a
+                        // chest with room in it, as made.
+                        let put = Fitted {
+                            fitting: fitting_of(mark.what).unwrap_or(u32::MAX),
+                            kind: mark.what,
+                            x,
+                            y,
+                            z,
+                        };
+                        let stack = Stack {
+                            kind: mark.what,
+                            count: 1,
+                        };
+                        let holds = catalogue
+                            .entity(mark.what)
+                            .and_then(|kind| reading.holds.get(kind))
+                            .map(|words| Container {
+                                capacity: Holds::read(words).capacity,
+                                items: false,
+                            });
+                        [
+                            (CraftWrites::fitted, put.to_words()),
+                            (CraftWrites::stack, stack.to_words()),
+                            (CraftWrites::attached, Attached::default().to_words()),
+                        ]
+                        .into_iter()
+                        .chain(holds.map(|room| (CraftWrites::container, room.to_words())))
+                        .collect()
+                    } else if mark.kind == DRAIN_MARK {
+                        // Bored through the pool's bed (D-497).
+                        vec![(CraftWrites::drain, Drain::default().to_words())]
                     } else if mark.kind == WALL_MARK {
                         // Solid, a room's wall (D-172).
                         vec![
@@ -967,16 +1050,7 @@ impl CpuKernel for Craft {
                     ];
                     commands.push(PluginCommand::Spawn(what.into_iter().chain(at).collect()));
                     // A workshop built is noted (D-146).
-                    if !bed
-                        && mark.kind != WELL_MARK
-                        && mark.kind != DOOR_MARK
-                        && mark.kind != WALL_MARK
-                        && mark.kind != FLOOR_MARK
-                        && mark.kind != TORCH_MARK
-                        && mark.kind != HOSPITAL_MARK
-                        && mark.kind != COFFER_MARK
-                        && mark.kind != SMOOTH_MARK
-                    {
+                    if mark.kind == SITE_MARK {
                         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
                         let amount = i32::try_from(mark.what).unwrap_or(i32::MAX);
                         let built = note(
@@ -1299,7 +1373,7 @@ fn spilt((x, y, z): (i32, i32, i32), water: u32) -> PluginCommand {
         ..Position::at(x, y)
     };
     PluginCommand::Spawn(vec![
-        (CraftWrites::puddle, Vec::new()),
+        (CraftWrites::puddle, Puddle::default().to_words()),
         (CraftWrites::water, held.to_words()),
         (CraftWrites::tile, Tile { x, y, z }.to_words()),
         (CraftWrites::position, at.to_words()),

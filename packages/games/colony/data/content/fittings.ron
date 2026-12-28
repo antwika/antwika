@@ -1,0 +1,22 @@
+// What the architect furnishes the colony with (D-498): the uses a made
+// thing may be put to where it is set down or hung to stay, each a kind's
+// by how it is drawn (`looks`), or by its name (`named`, a pattern), or by
+// what `kinds.ron` says it is (`having`). A kind has the first use here
+// that names it, all of what is said holding. Which place each goes to is
+// the plan's (`plan/furnish.rs`), by the use's name.
+(
+    fittings: [
+        // Eaten at, with seats round it.
+        (name: "table", having: ["decor"], looks: ["table"]),
+        // Sat on.
+        (name: "seat", looks: ["chair", "bench", "throne"], named: ["^stool$"]),
+        // Where one who lives in a room keeps what it owns.
+        (name: "chest", having: ["holds", "decor"], looks: ["chest", "cabinet"]),
+        // Hung on a wall.
+        (name: "hanging", having: ["decor"], looks: ["frame", "banner", "tapestry", "mosaic", "window", "mirror", "relief", "shield"]),
+        // Laid on the floor, and walked on.
+        (name: "mat", having: ["decor"], looks: ["rug"]),
+        // Stood on the floor to be looked at.
+        (name: "ornament", having: ["decor"], looks: ["statue", "bust", "gargoyle", "pillar", "obelisk", "vase", "urn", "candlestick", "lantern", "brazier", "fountain", "gong", "hourglass"]),
+    ],
+)

@@ -5,6 +5,7 @@
     clippy::arithmetic_side_effects
 )]
 
+mod appeal;
 mod discover;
 mod faces;
 mod feel;
@@ -14,6 +15,7 @@ mod unwind;
 
 use antwika_abi::descriptor::{FfiSlice, FfiStr, SystemEntry};
 use antwika_abi::kernel::run_kernel;
+use appeal::Desire;
 use colony_core::*;
 use discover::Discover;
 use faces::Faces;
@@ -88,17 +90,29 @@ pub const DISCOVER_SYSTEM: SystemEntry = SystemEntry {
     cpu: run_kernel::<Discover>,
 };
 
+/// The `appeal` system.
+pub const APPEAL_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("appeal"),
+    reads: FfiSlice::new(&colony_core::appeal::AppealReads::NAMES),
+    writes: FfiSlice::new(&colony_core::appeal::AppealWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::appeal::AppealWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<Desire>,
+};
+
 /// This crate's systems as a plugin, for its tests.
 #[cfg(test)]
 fn descriptor() -> &'static antwika_abi::descriptor::PluginDescriptor {
     use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
-    static SYSTEMS: [SystemEntry; 6] = [
+    static SYSTEMS: [SystemEntry; 7] = [
         FEEL_SYSTEM,
         TALK_SYSTEM,
         FACES_SYSTEM,
         HEED_SYSTEM,
         UNWIND_SYSTEM,
         DISCOVER_SYSTEM,
+        APPEAL_SYSTEM,
     ];
     static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
         abi_version: antwika_abi::ABI_VERSION,

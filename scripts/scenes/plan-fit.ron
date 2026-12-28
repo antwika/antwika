@@ -1,0 +1,18 @@
+// An architect and a mason, with their beds, in a hall by the mason's
+// bench and the drafting table, with the colony's whole catalogue, over a level of rock (D-498).
+(
+    about: "An architect and a mason, with their beds, in a hall by the mason's bench and the drafting table, with the colony's whole catalogue, over a level of rock.",
+    map: [
+        "###############",
+        "#.........d.db#",
+        "#.W..W.......b#",
+        "#.............#",
+        "#.............#",
+        "#.............#",
+        "###############",
+    ],
+    dwarves: [(role: "architect"), (role: "mason")],
+    workshops: [2, 6],
+    catalogue: "all",
+    below: 1,
+)

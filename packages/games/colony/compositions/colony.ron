@@ -49,12 +49,10 @@
         (name: "feel", config: {
             "fade": 600, "regards": 12,
             // The ticks within which what goes on, grief, a loss, being
-            // fed, is noted only once (D-102); how many of the decor a
-            // dwarf sees it takes in, the most beautiful first (D-137).
-            "noted_again": 3600, "decor_seen": 3,
-            // The most the decor a dwarf sees lifts its mood a tick
-            // (D-137).
-            "beauty": 6,
+            // fed, is noted only once (D-102). How the places it is at move
+            // its mood is in the tuning, as `appeal` tells of it too
+            // (D-499).
+            "noted_again": 3600,
             // A mushroom eaten raw, as nature gives it, lowers it (D-321).
             // Water drunk at a pool as nature has it, uncleaned, lowers it
             // each tick (D-322).
@@ -65,6 +63,8 @@
             // Below `injury`'s `cut_at`: an upset stomach is no cut, and
             // does not bleed on the floor (D-448).
             "upset_food": 7, "upset_water": 3, "upset_every": 60,
+            // And eaten sitting down to it on a seat set out (D-498).
+            "ate_seated": 60,
             "ate_meal": 150, "ate_mushroom": -80, "drinking": 1, "woke_rested": 100,
             "found_gold": 10, "fed_by_another": 200, "hardship": -1, "loss": -1,
             // A word from a friend, or gossip: what it lifts the hearer,
@@ -77,38 +77,15 @@
             "lash_every": 120, "unwinding": 2, "music": 1, "played_with": 2,
             // The food a dwarf relishes, and the food it loathes (D-162).
             "relished": 150, "loathed": -150,
-            // Wet feet, in boots or bare, a tick (D-218).
-            "wet_feet": -1,
             // Waking on the floor where it chose to sleep rough (D-230).
             "slept_rough": -100,
-            // Each thing lying about out of place a dwarf sees, a tick, of
-            // as many as it minds, by its care; a thing on a stockpile
-            // weighs one in `piled_share` (D-422), seen
-            // every `clutter_every` ticks (D-437).
-            "clutter": -1, "clutter_seen": 3, "piled_share": 3, "clutter_every": 8,
-            // Each blood on the floor a dwarf sees, a tick, of as many as
-            // `blood_seen`, every `blood_every` ticks (D-433, D-435).
-            "saw_blood": -1, "blood_seen": 2, "blood_every": 8,
             // Asleep under the open sky, on the surface, what it sinks a
             // dwarf every `open_sky_every` ticks (D-426): a dwarf would
             // rather live below, in the rock.
             "open_sky": -1, "open_sky_every": 6,
-            // And awake there, at work or idle, every `outdoors_every`
-            // (D-463), a little faster than a mood ebbs back, a point
-            // every eight ticks: a dwarf dislikes the surface, and is the
-            // gladder the more of its day is spent in the rock. A drain
-            // slower than the ebb sinks nobody; one much faster soured the
-            // founders, who have nowhere else to be yet, and no migrant
-            // came.
-            "outdoors": -1, "outdoors_every": 7,
             // An open wound, a cut or worse not tended, what it sinks a
             // dwarf every `pain_every` ticks (D-427).
             "pain": -1, "pain_every": 4,
-            // Below the surface, out of any torch's light, what the dark
-            // sinks a dwarf every `dark_every` ticks (D-427): seven times
-            // what it did, on the owner's word, as much as the blood it
-            // saw cost it (D-484).
-            "dark": -7, "dark_every": 10,
             // In arrears, its pay owed a payday and not come, what a dwarf
             // sinks every `unpaid_every` ticks for each payday it has
             // waited (D-458): over half the dark's drain at the first,
@@ -135,6 +112,10 @@
             // crossed, as a friendship is at `fond` (D-424).
             "hated": -400,
         }),
+        // How desirable each place is (D-499): what being there does to a
+        // dwarf's mood, a chunk of known ground a tick, by turns, a point of
+        // it every `appeal_ticks` ticks counted as one.
+        (name: "appeal", config: {"appeal_ticks": 20}),
         // How vividly each dwarf holds each memory: food the more the hungrier
         // it is, and what it saw by what it felt seeing it. Its own tool it
         // never loses track of.
@@ -321,6 +302,15 @@
             // a stockpile of their own, a room dug for it, one for every
             // `store_each` dwarves at the most (D-493).
             "pile_from": 4, "store_each": 4,
+            // How it furnishes (D-498): a seat at table for every
+            // `seat_each` dwarves; a place of each use marked and waiting
+            // for its thing for every `fit_each`, and one more; what is looked at in the
+            // halls `decor_apart` tiles apart; what a seat at table and a
+            // chest of its own lift a dwarf's mood by, on the average; and
+            // every `refit_every` ticks the places nobody has furnished
+            // yet rubbed out, to be thought of anew.
+            "seat_each": 5, "fit_each": 10, "decor_apart": 4,
+            "seat_mood": 100, "chest_mood": 150, "refit_every": 9000,
             "deeper_every": 3000, "ore_kept": 8, "ore_lacked": 1, "coins_each": 4,
             // The architect drafts the faster the more there are to plan
             // for (D-427): one tick's drafting more for each `draft_crowd`
@@ -422,7 +412,16 @@
         // earth.
         // A body sweats `sweat_slow` times as seldom as its kind says
         // (D-401).
-        (name: "water", config: {"soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10, "sweat_slow": 3, "sow_rot": 1}),
+        // And how it runs (D-497): a tile of floor holds `full` of it to the
+        // roof, as much as a pool; `cling`, what half fills a mop, stays
+        // where it lies, and more runs on to lower floor, `least` at least onto dry; `fall` drops
+        // through a hole or down a stair a tick, and `bore` down a drain.
+        // From `shallows` on it is seen as such, and from `deep` as deep
+        // water.
+        (name: "water", config: {
+            "soak": 40, "track": 5, "film": 100, "dry": 1, "dry_every": 10, "sweat_slow": 3, "sow_rot": 1,
+            "full": 2000, "cling": 300, "least": 10, "fall": 200, "bore": 20, "shallows": 400, "deep": 1200,
+        }),
         // Bodies tire while awake and fall asleep when they lie down or have
         // no rest left; asleep, they rest until they wake.
         // An awake body tires every `wear_every` ticks (D-401).

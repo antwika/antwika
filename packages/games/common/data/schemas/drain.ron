@@ -1,0 +1,5 @@
+// A hole bored in the floor of its Tile, or in the bed of the basin
+// there, too narrow for a body: water runs down it to the level below,
+// and air up it. A float shuts it while what it runs into is full, so
+// that nothing below it floods.
+(name: "Drain", version: 1, fields: [])

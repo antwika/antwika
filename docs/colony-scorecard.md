@@ -5899,3 +5899,36 @@ stone a waiting site lacks, and more than one thing drawn at a time;
 seed 1's rooms (one at the hour, thirty-five on seed 2); the
 architect's walk up to eat, its table two levels down; a whole scored
 run on three seeds; then as iteration 180's.
+
+### Iteration 183: furniture, desirability, water that runs
+
+The owner's three asks (D-497 to D-499), and a stall found on the way
+(D-500). Seven seeds to 54,000 (`g1` to `g7`) against the code before
+(`va1` to `va7`).
+
+| To 54,000 ticks, seven seeds | before | after |
+|---|---|---|
+| mean mood over the run, at its end | 654, 892 | 758, 945 |
+| alive, dead | 329, 0 | 353, 0 |
+| rooms | 187 | 196 |
+
+By the end each colony has two to four tables with four to fourteen
+seats, a picture and a mat in most rooms lived in, and hangings and urns
+along its halls. Chests lag: 2 to 24 of them, two in one colony of 38
+rooms. A tick is no slower: 8 ms at the median, 35 at the most.
+
+```
+[1 brief]  PASS  focus: furniture with a purpose, a map of desirability, water that runs
+[2 cause]  PASS  below the surface `feel` had the first level's rock between a dwarf and what it saw
+[4 change] FAIL  an air rule that let a passage fill only half; air slides along a flat roof now
+[4 change] FAIL  cling 100: a waterskin's spill in a dozen films, none mopped; 300 now
+[6 seeds]  FAIL  149 rooms for 187: two colonies built none after the 27,000th tick (D-500)
+[4 change] FAIL  chests bought at the bench, none in the rooms; no hall hung; both mended
+[6 seeds]  FAIL  one dead: walled in by the fourth cistern on a level; one a level now, none that shuts floor off
+[6 seeds]  PASS  seven seeds: none dead, mood 758 for 654, 353 alive, 196 rooms
+```
+
+**Next:** a thing a dwarf owns already, a chest bought long ago, brought
+to its room, and chests made as fast as rooms want them; bodies in deep water, which wade as through a puddle; doors
+that hold water back; beds that still stand in the halls; then as
+iteration 182's.

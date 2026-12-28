@@ -106,6 +106,19 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   tiles packed in bins and barrels. The colony is due a level deeper every
   `deeper_every` ticks, and mints copper (D-492). Another way through is dug
   where the walk round is long (D-494). `ra1` to `ra7`: mood 618 and 825.
+- **Water runs** (D-497, `common/systems/src/currents.rs`): more than
+  `cling` on a tile runs on, down holes and stairs, evens out, and rises
+  under pressure where its air can get away. Pools are `Basin`s. Under a
+  pool a cistern is cut on a level where thirst strikes with no water, and a
+  drain bored to it.
+- **Furniture** (D-498, `plan/src/plan/architect/furnish.rs`,
+  `data/content/fittings.ron`): dining halls, chests, hangings, mats and
+  ornaments, marked by the plan (mark 16, `what` the kind), hauled as a
+  workshop's part, then `Fitted`: no stock and no load. The viewer's
+  `furniture` lists them.
+- **Desirability** (D-499): the `appeal` system maps what each tile does
+  to a dwarf's mood, key v. Since then `feel` sees only what is on the
+  dwarf's own level with no rock between: runs before saw through walls.
 - Dwarves stood, hopped or built at 100% without end for many small causes, all
   found by watching a snapshot for 300 ticks and listing who neither moves
   nor works, whose pauses are many, and whose job is past its needs (D-496).

@@ -34,7 +34,7 @@ table drops that prefix.
 | `common-*` | `packages/games/common/*` | Plugins games share: `common-systems`: place, walk, readout, grasp, perceive, energy, water, rest, hear, health and chronicle (D-70, D-73, D-87) |
 | `game-colony` | `packages/games/colony` | The colony's plugin: its schemas and every system, from the crates below (D-431) |
 | `colony-core` | `packages/games/colony/crates/core` | The colony's component types, generated from its `data/schemas`, its words, catalogue, tuning and every helper its systems share (D-68, D-431) |
-| `colony-*` | `packages/games/colony/crates/<group>` | The colony's systems by group, each crate only their kernels: `tasks` (think, tasks), `plan`, `craft`, `society` (society, roles, practice), `mood` (feel, talk, faces, heed, unwind, discover), `body` (arrive, injury, slip, wear, burn) and `land` (dig, grove, sprout, maps, market) (D-431) |
+| `colony-*` | `packages/games/colony/crates/<group>` | The colony's systems by group, each crate only their kernels: `tasks` (think, tasks), `plan`, `craft`, `society` (society, roles, practice), `mood` (feel, appeal, talk, faces, heed, unwind, discover), `body` (arrive, injury, slip, wear, burn) and `land` (dig, grove, sprout, maps, market) (D-431) |
 | `xtask` | `xtask` | Build and check tasks |
 
 The apps `cli`, `desktop`, `inspector` and `web` are in `apps/`, and so

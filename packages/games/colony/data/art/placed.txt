@@ -1,0 +1,69 @@
+# Furniture where it was put to use (D-498), a tile large, in the oblique
+# perspective of furniture.png: a thing lying about is drawn at half the
+# size by its look (things.png), and set out, hung or laid down by the shape
+# here of the same name, `placed-{shape}`, in the ramps of its two colours.
+# What hangs keeps to the lower half, where a wall shows its face. A kind
+# whose shape is not here is drawn placed as it is lying.
+# Written by a throwaway layout script, then the sheet is the source.
+#
+# The index of placed.png, cells of 32 pixels (scripts/art/README.md):
+# a sprite is its name and its cell's column and row, if it has
+# pixels of its own, then its fields, indented.
+size: 32
+
+placed-table 0 0
+  tags: layer
+placed-chair 1 0
+  tags: layer
+placed-bench 2 0
+  tags: layer
+placed-throne 3 0
+  tags: layer
+placed-stool 4 0
+  tags: layer
+placed-chest 5 0
+  tags: layer
+placed-cabinet 6 0
+  tags: layer
+placed-frame 7 0
+  tags: layer
+placed-banner 0 1
+  tags: layer
+placed-tapestry 1 1
+  tags: layer
+placed-rug 2 1
+  tags: layer
+placed-urn 3 1
+  tags: layer
+placed-vase 4 1
+  tags: layer
+placed-statue 5 1
+  tags: layer
+placed-pillar 6 1
+  tags: layer
+# What else hangs or stands as those do.
+placed-mosaic
+  tags: layer
+  from: placed-frame
+placed-window
+  tags: layer
+  from: placed-frame
+placed-relief
+  tags: layer
+  from: placed-frame
+placed-mirror
+  tags: layer
+  from: placed-frame
+placed-bust
+  tags: layer
+  from: placed-statue
+placed-gargoyle
+  tags: layer
+  from: placed-statue
+placed-obelisk
+  tags: layer
+  from: placed-pillar
+# A stool of stone, drawn by its name, not by a look.
+fitted-stool
+  tags: furniture
+  from: placed-stool

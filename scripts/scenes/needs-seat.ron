@@ -1,0 +1,11 @@
+// A dwarf a little hungry by the hearth, in a small hall (D-498).
+(
+    about: "A dwarf a little hungry by the hearth, in a small hall.",
+    map: [
+        ".......",
+        "Wd.....",
+        ".......",
+    ],
+    dwarves: [(needs: (0, 1200, 0))],
+    workshops: [3],
+)

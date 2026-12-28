@@ -5,10 +5,10 @@
 use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
 use antwika_abi::{ABI_VERSION, export_plugin};
 
-pub use colony_core::components;
+pub use colony_core::{appeal, components};
 
 /// Every system of the colony, from the crate that holds it.
-static SYSTEMS: [SystemEntry; 23] = [
+static SYSTEMS: [SystemEntry; 24] = [
     colony_land::MAPS_SYSTEM,
     colony_tasks::TASKS_SYSTEM,
     colony_land::MARKET_SYSTEM,
@@ -31,6 +31,7 @@ static SYSTEMS: [SystemEntry; 23] = [
     colony_body::ARRIVE_SYSTEM,
     colony_land::GROVE_SYSTEM,
     colony_mood::DISCOVER_SYSTEM,
+    colony_mood::APPEAL_SYSTEM,
     colony_society::SOCIETY_SYSTEM,
 ];
 

@@ -1,0 +1,4 @@
+// What a kind of thing furnishes a place as, on the kind's entity in the
+// colony's catalogue (D-498): the `fitting` numbered by its place in
+// `data/content/fittings.ron`.
+(name: "Fits", version: 1, fields: [(name: "fitting", kind: U32)])

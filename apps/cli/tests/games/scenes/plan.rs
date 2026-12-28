@@ -713,3 +713,42 @@ fn with_the_drafting_table_below_the_stockpile_is_laid_out_down_there() {
     assert!(laid, "a stockpile");
     assert!(piles(&world).iter().all(|&z| z == 1), "below");
 }
+
+#[test]
+fn a_stockpile_marked_below_by_the_workshops_stays_as_one_left_above_goes() {
+    // D-500: the drafting table on the first level, with a stockpile's
+    // tile beside it and one on the level below, where most workshops may
+    // be (D-421): both stay. With the table below, the one above goes
+    // (D-297). Before, the one below was rubbed out as it was marked, and
+    // marked again, for ever.
+    let on = |z: i32| format!(r#""Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}"#);
+    let pile = |id: &str, z: i32| {
+        format!(
+            r#"(id: "{id}", at: (20, 14), components: {{"Mark": {{"kind": Int(3), "what": Int(0)}}, {}}}),"#,
+            on(z)
+        )
+    };
+    let scene = Scene::new("plan-below")
+        .work_dig(1, |(x, y)| (16..=28).contains(&x) && (12..=16).contains(&y))
+        .work_stair((22, 15))
+        .work_add(&pile("above", 0))
+        .work_add(&pile("below", 1));
+    let left = |scene: &Scene| {
+        let mut piles: Vec<u32> = values(&scene.play(3), "Mark")
+            .iter()
+            .filter(|(_, mark)| mark[0] == 3)
+            .filter_map(|&(slot, _)| {
+                let at = if slot == scene.slot("above") { 0 } else { 1 };
+                [scene.slot("above"), scene.slot("below")]
+                    .contains(&slot)
+                    .then_some(at)
+            })
+            .collect();
+        piles.sort_unstable();
+        piles
+    };
+    assert_eq!(left(&scene), [0, 1]);
+    let table = scene.line("workshop-6").to_string();
+    let moved = table.replace(r#""Tile": {"x": X(0), "y": Y(0)}"#, &on(1));
+    assert_eq!(left(&Scene(scene.0.replacen(&table, &moved, 1))), [1]);
+}

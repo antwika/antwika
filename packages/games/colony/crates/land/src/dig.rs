@@ -155,6 +155,7 @@ impl CpuKernel for Dig {
             coffer: reading.coffer,
             pool: reading.pool,
             torch: reading.torch,
+            fitted: reading.fitted,
             mark: reading.mark,
         });
         for (slot, value) in toils.entries() {
@@ -428,6 +429,38 @@ impl CpuKernel for Dig {
                 })
                 .map(|&face| PluginCommand::Despawn(entity(generations, face))),
         );
+        // And what hung on a wall dug out or taken apart falls: it lies
+        // there, a thing like any other (D-498).
+        let walled: BTreeSet<Spot> = reading
+            .wall
+            .slots
+            .iter()
+            .filter_map(|&wall| tiles.get(wall).map(Tile::read))
+            .map(|at| (at.x, at.y, at.z))
+            .collect();
+        let hung = fittings::fitted(reading.fitted, tiles, &links);
+        let fallen = hung
+            .into_iter()
+            .filter(|&(_, (fitting, at))| {
+                fitting == fittings::HANGING && !walled.contains(&at) && !rock_at(at)
+            })
+            .filter_map(|(thing, (_, at))| Some((thing, catalogue.kind(thing)?, at)));
+        for (thing, kind, (x, y, z)) in fallen {
+            commands.push(PluginCommand::Despawn(entity(generations, thing)));
+            commands.push(PluginCommand::Spawn(vec![
+                (DigWrites::stack, Stack { kind, count: 1 }.to_words()),
+                (DigWrites::attached, Attached::default().to_words()),
+                (DigWrites::tile, Tile { x, y, z }.to_words()),
+                (
+                    DigWrites::position,
+                    Position {
+                        z,
+                        ..Position::at(x, y)
+                    }
+                    .to_words(),
+                ),
+            ]));
+        }
         colony.write(state);
         let shown = [
             u64::from(colony.mined),

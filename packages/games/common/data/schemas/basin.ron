@@ -1,0 +1,6 @@
+// Water lying sunk below the floor: a pool, or a cistern cut to be one.
+// What it holds, its Water, lies under the brim, `most` of it deep: it
+// evens out with the basins beside it, water on the floor round it runs
+// in while it has room, and none runs out over its brim. One without a
+// Basin, a well with a wall round it, takes no water from the floor.
+(name: "Basin", version: 1, fields: [])

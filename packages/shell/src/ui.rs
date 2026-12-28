@@ -457,11 +457,18 @@ impl Ui {
         {
             let (heat, inspect) = shown;
             let tiles = crate::sheet::heat_tiles(world, inspect, heat, level);
-            let most = tiles.values().copied().max().unwrap_or(1).max(1);
-            let (r, g, b) = heat.color;
+            // With a tint for what is less than nothing (D-499), both by
+            // their share of what is farthest from it either way, so that a
+            // little bad does not look as much as the best is good; the
+            // least of either still seen.
+            let farthest = tiles.values().map(|value| value.abs()).max();
+            let most = farthest.unwrap_or(1).max(1);
+            let least = if heat.below.is_some() { 60 } else { 30 };
             for (&(x, y), &value) in &tiles {
-                let share = u64::from(value).saturating_mul(200) / u64::from(most);
-                let alpha = u8::try_from(share.saturating_add(30).min(230)).unwrap_or(230);
+                let below = heat.below.filter(|_| value < 0);
+                let (r, g, b) = below.unwrap_or(heat.color);
+                let share = value.abs().saturating_mul(200) / most;
+                let alpha = u8::try_from(share.saturating_add(least).min(230)).unwrap_or(230);
                 overlay.fill(
                     corner((x as f32, y as f32)),
                     (camera.zoom, camera.zoom),

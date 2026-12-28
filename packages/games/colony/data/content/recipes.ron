@@ -561,6 +561,13 @@
         (at: "tannery", takes: [("leather", 1)], makes: "purse", work: 60, keeps: true, role: "tanner"),
         (at: "tailors-table", takes: [("cloth", 1)], makes: "purse", work: 60, keeps: true, role: "tailor"),
 
+        // What furnishes a young colony (D-498), made only when the
+        // architect wants it somewhere: made to lie about, as other decor
+        // is, it took the planks a dwarf with no pick wanted for a haft.
+        (at: "carpenters-bench", takes: [("log", 1)], makes: "bark-mat", work: 90, keeps: true, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("timber-plank", 2)], makes: "carved-plaque", work: 140, keeps: true, role: "carpenter"),
+        (at: "mason-bench", takes: [("stone", 2)], makes: "stone-urn", work: 150, keeps: true, role: "mason"),
+
         // Coins minted (D-172), straight into the colony's coffer, while it
         // holds fewer than its most: the more of them of a bar the dearer
         // its metal. Copper first, near the surface; gold, rare and deep,

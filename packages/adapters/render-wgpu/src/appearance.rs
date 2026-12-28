@@ -583,6 +583,15 @@ pub struct Heat {
     pub place: String,
     /// The tint, red, green and blue.
     pub color: (u8, u8, u8),
+    /// Whether a value is a chunk of tiles (D-499): the tiles 16 `cx` to 16
+    /// `cx` + 15 across and as many down from 16 `cy`, on level `z`, a byte
+    /// each, four to a word, the first the lowest, across and then down,
+    /// from `field` on; 128 for nothing either way, 0 for no tile.
+    #[serde(default)]
+    pub chunk: bool,
+    /// The tint of what is less than nothing, the least of it the deepest.
+    #[serde(default)]
+    pub below: Option<(u8, u8, u8)>,
 }
 
 /// What the ground of a tile is called (D-424): the first of `bits` whose
