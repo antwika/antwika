@@ -478,6 +478,13 @@ pub struct Job {
     pub task: u32,
     pub title: String,
     pub progress: (String, String, String),
+    /// Only while a component's field is this, a step of the work.
+    #[serde(default)]
+    pub when: Option<(String, String, u32)>,
+    /// Read of what a component's field names, not of the worker: the
+    /// thing it works on, as a cask it fills.
+    #[serde(default)]
+    pub through: Option<(String, String)>,
 }
 
 /// What an inventory reads (D-427): the component its parts that hold a
@@ -760,6 +767,10 @@ pub struct Naming {
     /// The name, when no values are listed.
     #[serde(default)]
     pub name: String,
+    /// Names as the naming of this component lists them, not its own: a
+    /// kind of thing is called what the things of it are.
+    #[serde(default)]
+    pub like: String,
 }
 
 /// A field shown: its value, a word for it from `values` if listed, or

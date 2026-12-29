@@ -135,7 +135,9 @@ impl CpuKernel for Craft {
                 .map(|(slot, _)| slot)
         };
         let Some(CraftWrites {
-            crafting: crafts, ..
+            crafting: crafts,
+            begun: begun_column,
+            ..
         }) = CraftWrites::of(kernel)
         else {
             return Err(1);
@@ -518,6 +520,18 @@ impl CpuKernel for Craft {
             to_build_at(mark.kind).then_some(((tile.x, tile.y, tile.z), mark))
         };
         let mut felled: BTreeSet<u32> = BTreeSet::new();
+        // Work left half done (D-520), what of it is gone on with this tick,
+        // and what is left now.
+        let begun: Vec<(u32, Begun)> = begun_column
+            .entries()
+            .map(|(slot, words)| (slot, Begun::read(words)))
+            .collect();
+        let mut gone_on: BTreeSet<u32> = begun
+            .iter()
+            .filter(|(_, begun)| !alive(generations, begun.at))
+            .map(|&(slot, _)| slot)
+            .collect();
+        let mut lefts: Vec<Begun> = Vec::new();
         // What stands where (D-405): a thing built claims its tiles, and
         // is built only where nothing else stands, nor anything built
         // this tick.
@@ -544,6 +558,16 @@ impl CpuKernel for Craft {
             let mut craft = Crafting::read(value);
             // What the job worked at this tick takes, if any (D-424).
             craft.needs = 0;
+            // Gone on to something else, what it did stays with what it did
+            // it on (D-520), for whoever goes on with it.
+            let at_it = match dwarf.task {
+                BUILD | CHOP => craft.on == dwarf.aid,
+                CRAFT => craft.what == dwarf.make && reading.workshop.get(craft.on.slot).is_some(),
+                _ => false,
+            };
+            if craft.progress > 0 && !at_it {
+                lefts.extend(leave(&mut craft));
+            }
             let building = site(&dwarf).filter(|&((x, y, z), _)| {
                 dwarf.task == BUILD
                     && dwarf.working
@@ -556,12 +580,10 @@ impl CpuKernel for Craft {
                 } else {
                     build_work
                 };
-                // Work on another site, or on something else, is not this
-                // site's (D-288).
-                if craft.on != dwarf.aid {
-                    craft.progress = 0;
-                    craft.on = dwarf.aid;
-                }
+                // What was done of it before, by whoever (D-288, D-520).
+                let (left, taken) = take_up(&mut craft, (dwarf.aid, 0), &begun, now);
+                lefts.extend(left);
+                gone_on.extend(taken);
                 begin(&mut craft, now);
                 craft.progress = craft
                     .progress
@@ -669,8 +691,17 @@ impl CpuKernel for Craft {
                     PUMP_MARK,
                     PIPE_MARK,
                     VALVE_MARK,
+                    GRAVE_MARK,
                 ]
                 .contains(&mark.kind);
+                // Whoever of the dead is to lie there (D-524), brought first.
+                let laid = standing.iter().copied().find(|&(other, at)| {
+                    mark.kind == GRAVE_MARK
+                        && at == (x, y, z)
+                        && dwarves.get(other).is_some()
+                        && !living.lives(other)
+                });
+                let laid = laid.map(|(other, _)| other);
                 let stays = |other: u32| {
                     busy(other)
                         || !living.lives(other)
@@ -682,7 +713,7 @@ impl CpuKernel for Craft {
                 let clear = !shuts
                     || !standing.iter().any(|&(other, (sx, sy, sz))| {
                         sz == z
-                            && ((sx, sy) == (x, y)
+                            && (((sx, sy) == (x, y) && Some(other) != laid)
                                 || (other != slot && near((sx, sy), (x, y)) && !stays(other)))
                     });
                 // Nothing lying loose where a wall, a well, a door or a bed
@@ -757,6 +788,7 @@ impl CpuKernel for Craft {
                 let fits = fixture
                     .is_none_or(|fixture| space.fits(fixture, (x, y, z), Some(dwarf.aid.slot)));
                 let clear = clear && bare && !standing && fits;
+                let clear = clear && (mark.kind != GRAVE_MARK || laid.is_some());
                 let bed = mark.kind == BED_MARK;
                 let takes = blocks_for(&mark, &prints);
                 // None at all, for a bench built rough of what the cave
@@ -820,7 +852,14 @@ impl CpuKernel for Craft {
                     if let Some((pack, thing, held)) = found {
                         commands.push(PluginCommand::Despawn(entity(generations, thing)));
                         let left = held.saturating_sub(takes);
-                        commands.extend((left > 0).then(|| made(STONE_BLOCK, left, pack, 0, 0)));
+                        // What is over back in its pack, or, held, laid down
+                        // where it stands.
+                        let over = if containers.get(pack).is_some() {
+                            Some(made(STONE_BLOCK, left, pack, 0, 0))
+                        } else {
+                            stands(slot).map(|at| set_down(STONE_BLOCK, left, at))
+                        };
+                        commands.extend(over.filter(|_| left > 0));
                     }
                     // A bed, a well, a door, or a workshop with its store.
                     let what = if bed {
@@ -967,6 +1006,18 @@ impl CpuKernel for Craft {
                             (CraftWrites::drink, Drink::default().to_words()),
                             (CraftWrites::solid, Solid::default().to_words()),
                         ]
+                    } else if mark.kind == GRAVE_MARK {
+                        // A cairn over it (D-524), and it at rest.
+                        let of = laid.map_or(Entity::NONE, |body| entity(generations, body));
+                        commands.push(PluginCommand::Insert {
+                            entity: of,
+                            write: CraftWrites::buried,
+                            value: Buried::default().to_words(),
+                        });
+                        vec![
+                            (CraftWrites::grave, Grave { of }.to_words()),
+                            (CraftWrites::solid, Solid::default().to_words()),
+                        ]
                     } else if mark.kind == DRAIN_MARK {
                         // Bored through the pool's bed (D-497).
                         vec![(CraftWrites::drain, Drain::default().to_words())]
@@ -1035,7 +1086,14 @@ impl CpuKernel for Craft {
                         // its paymaster, with the key the colony cuts for
                         // it, pays out of it.
                         vec![
-                            (CraftWrites::coffer, Coffer { branch: true }.to_words()),
+                            // The colony's own, if it is the first (D-521).
+                            (
+                                CraftWrites::coffer,
+                                Coffer {
+                                    branch: !reading.coffer.slots.is_empty(),
+                                }
+                                .to_words(),
+                            ),
                             (
                                 CraftWrites::stack,
                                 Stack {
@@ -1165,14 +1223,10 @@ impl CpuKernel for Craft {
                     && stands(slot).is_some_and(|(sx, sy, sz)| sz == z && near((sx, sy), (x, y)))
             });
             let recipe = recipe_of(dwarf.make).filter(|_| dwarf.working && dwarf.task == CRAFT);
-            // Other work than building, felling or at a recipe, leaves the
-            // site's work, and starts over (D-288).
-            let on_site = |craft: &Crafting| reading.mark.get(craft.on.slot).is_some();
-            if (felling.is_some() || recipe.is_some()) && on_site(&craft) {
-                craft.progress = 0;
-                craft.on = Entity::NONE;
-            }
             if let Some((at, timber)) = felling {
+                let (left, taken) = take_up(&mut craft, (dwarf.aid, 0), &begun, now);
+                lefts.extend(left);
+                gone_on.extend(taken);
                 begin(&mut craft, now);
                 let pace = tool_pace(&links, &catalogue, reading.tool, slot, FELLING);
                 craft.progress =
@@ -1190,12 +1244,6 @@ impl CpuKernel for Craft {
                 continue;
             }
             let Some(recipe) = recipe else {
-                // Away from its site, the work on it is kept while the
-                // site is there to build (D-288); other work starts over.
-                if !on_site(&craft) {
-                    craft.progress = 0;
-                    craft.on = Entity::NONE;
-                }
                 craft.write(value);
                 continue;
             };
@@ -1214,6 +1262,10 @@ impl CpuKernel for Craft {
             // full, it was worked at no more.
             let (inputs, outputs) = store.map_or((0, 0), held);
             let pace = paced_by_store(pace, (inputs, outputs), (store_in, store_out, full_pace));
+            let bench = store.map_or(Entity::NONE, |store| entity(generations, store));
+            let (left, taken) = take_up(&mut craft, (bench, recipe.number), &begun, now);
+            lefts.extend(left);
+            gone_on.extend(taken);
             begin(&mut craft, now);
             craft.progress = craft.progress.saturating_add(pace);
             craft.needs = recipe.work.saturating_mul(PACE);
@@ -1262,7 +1314,7 @@ impl CpuKernel for Craft {
                 let pack = links
                     .worn(slot)
                     .into_iter()
-                    .find(|&pack| containers.get(pack).is_some() && !catalogue.is_belt(pack));
+                    .find(|&pack| containers.get(pack).is_some() && catalogue.is_pack(pack));
                 // Its pack with a place free for what it makes, or a stack
                 // of its kind there to join, of a kind that stacks
                 // (D-279).
@@ -1423,6 +1475,17 @@ impl CpuKernel for Craft {
             }
             craft.write(value);
         }
+        commands.extend(
+            gone_on
+                .into_iter()
+                .map(|slot| PluginCommand::Despawn(entity(generations, slot))),
+        );
+        commands.extend(
+            lefts
+                .into_iter()
+                .filter(|left| alive(generations, left.at))
+                .map(|left| PluginCommand::Spawn(vec![(CraftWrites::begun, left.to_words())])),
+        );
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }
@@ -1815,11 +1878,15 @@ mod tests {
                     0,
                     &Crafting {
                         progress,
+                        on: Entity::new(9, 0),
+                        what: recipe.number,
                         ..Crafting::default()
                     }
                     .to_words(),
                 )],
             ),
+            column(Begun::WORDS as u32, &[]),
+            column(Buried::WORDS as u32, &[]),
             column(Container::WORDS as u32, &[]),
             column(Kept::WORDS as u32, &[]),
             column(Stored::WORDS as u32, &[]),
@@ -1871,9 +1938,28 @@ mod tests {
     }
 
     #[test]
-    fn a_dwarf_that_stops_crafting_starts_over() {
-        let (progress, taken, _) = craft(false, recipe(true), PACE, 2);
-        assert_eq!((progress, taken), (0, vec![]));
+    fn work_left_half_done_is_gone_on_with_by_whoever_takes_it_up() {
+        // D-520: at a bench, 9, gone on to a site, 12, and back.
+        let (bench, site) = (Entity::new(9, 0), Entity::new(12, 0));
+        let mut craft = Crafting {
+            progress: 300,
+            on: bench,
+            what: 7,
+            ..Crafting::default()
+        };
+        assert_eq!(take_up(&mut craft, (bench, 7), &[], 50), (None, None));
+        assert_eq!(craft.progress, 300, "at it still");
+        let (left, taken) = take_up(&mut craft, (site, 0), &[], 50);
+        let left = left.unwrap();
+        assert_eq!((left.at, left.what, left.progress), (bench, 7, 300));
+        assert_eq!((taken, craft.progress, craft.began), (None, 0, 50));
+        // Another recipe at the bench is another job.
+        let begun = [(40, left)];
+        assert_eq!(take_up(&mut craft, (bench, 8), &begun, 60), (None, None));
+        let (_, taken) = take_up(&mut craft, (bench, 7), &begun, 60);
+        assert_eq!((taken, craft.progress), (Some(40), 300));
+        // With nothing done, or on nothing, nothing is left.
+        assert_eq!(leave(&mut Crafting::default()), None);
     }
 
     #[test]

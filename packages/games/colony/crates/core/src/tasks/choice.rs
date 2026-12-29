@@ -86,7 +86,7 @@ impl Choice {
         self.task == doing.task
             && match self.task {
                 MINE => true,
-                FEED | CHAT | DEAL | PAY | STEAL | TRY | OUTFIT => self.aid == doing.aid,
+                FEED | CHAT | DEAL | PAY | STEAL | TRY | OUTFIT | BURY => self.aid == doing.aid,
                 // Building, the same site: fetching for two, the store is
                 // the same place (D-228).
                 CRAFT | BUILD => {

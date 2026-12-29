@@ -61,6 +61,40 @@ pub fn finish(craft: &mut Crafting, role: u32, now: u32) {
     craft.progress = 0;
 }
 
+/// Work at `what` on `on` taken up (D-520): what it did elsewhere is left
+/// there, returned, if there is any; what was done here is its own, of
+/// `begun`, each left work's entity, on what and how far, that entity
+/// returned to be forgotten.
+pub fn take_up(
+    craft: &mut Crafting,
+    (on, what): (Entity, u32),
+    begun: &[(u32, Begun)],
+    now: u32,
+) -> (Option<Begun>, Option<u32>) {
+    if (craft.on, craft.what) == (on, what) {
+        return (None, None);
+    }
+    let left = leave(craft);
+    (craft.on, craft.what) = (on, what);
+    let found = begun
+        .iter()
+        .find(|(_, begun)| (begun.at, begun.what) == (on, what));
+    craft.began = now;
+    craft.progress = found.map_or(0, |(_, begun)| begun.progress);
+    (left, found.map(|&(slot, _)| slot))
+}
+
+/// What it was at left as it is (D-520): what it did there, if anything.
+pub fn leave(craft: &mut Crafting) -> Option<Begun> {
+    let left = Begun {
+        at: craft.on,
+        what: craft.what,
+        progress: craft.progress,
+    };
+    (craft.progress, craft.on, craft.what) = (0, Entity::NONE, 0);
+    (left.progress > 0 && left.at != Entity::NONE).then_some(left)
+}
+
 /// The loads of fuel a torch holds (D-428). Not tuning: as many as the
 /// haulers bring at once, one each, two.
 pub const TORCH_FUEL_ROOM: u32 = 2;
@@ -126,6 +160,15 @@ pub fn supply(
         .into_iter()
         .filter(|&pack| containers.get(pack).is_some())
         .find_map(|pack| stock(links, stacks, pack, kind, count))
+        // Or what it holds, with no room in its pack for it (D-525).
+        .or_else(|| {
+            let parts = links.parts_of(body);
+            parts.iter().find_map(|&part| {
+                let thing = links.held_by(part)?;
+                let stack = Stack::read(stacks.get(thing)?);
+                (stack.kind == kind && stack.count >= count).then_some((part, thing, stack.count))
+            })
+        })
 }
 
 /// Stacks of the kind `kind` in `containers`, in turn, as many as hold
@@ -485,6 +528,8 @@ antwika_abi::writes! {
     /// The components `craft` writes, and those it spawns with.
     pub struct CraftWrites {
         crafting: crate::Crafting,
+        begun: crate::Begun,
+        buried: crate::Buried,
         container: crate::Container,
         kept: crate::Kept,
         stored: crate::Stored,
@@ -507,6 +552,7 @@ antwika_abi::writes! {
         torch: crate::Torch,
         basin: crate::Basin,
         drain: crate::Drain,
+        grave: crate::Grave,
         pipe: crate::Pipe,
         valve: crate::Valve,
         pump: crate::Pump,

@@ -6001,3 +6001,34 @@ colony it was run on. The fix was D-502's, already in.
 
 **Next:** the first quarter of an hour, with torches before the miners go
 deep; newcomers who find a pack and a pick waiting; then as iteration 184's.
+
+### Iteration 186: no money at first, lives that end, thoughts
+
+The owner's 11 asks (D-519 to D-529). Seven seeds to 135,000 (`br1` to
+`br7`); iteration 185's colonies (`ac1` to `ac7`) went to 54,000.
+
+| Seven seeds | 185, at 54,000 | at 54,000 | at 135,000 |
+|---|---|---|---|
+| alive, dead | 294, 0 | 55, 0 | 82, 7 |
+| mean mood at that tick | 897 | 761 | 754 |
+| rooms | 139 | 40 | 71 |
+
+With migrants rare a colony is its founders and their children: a fifth of
+the dwarves there were, by design. All seven dead are the one founder whose
+years were up at tick 126,000. Runs to 216,000 before the courting (`bl`)
+lost all their founders and had no more children.
+
+```
+[1 brief]  PASS  focus: the owner's 11 asks of 2026-12-29
+[6 seeds]  FAIL  founders hated each other for good after a hard first day: no talk, no children (D-522)
+[6 seeds]  FAIL  248 pegs in one pack: what lay about was not counted as held for the work
+[6 seeds]  FAIL  a pack of one place, full: 27 paydays in arrears, standing by the coffer
+[6 seeds]  FAIL  one couple alone had children, all kin: the colonies died out (D-528)
+[6 seeds]  FAIL  courting before all other work halved the colony's growth: only the content, with beds
+[2 cause]  PASS  gossip fell in with one clock: fond at 1000 one way, 85 the other (D-529)
+[2 cause]  PASS  one died of thirst holding its pick to a full pack, giving back what it stole
+[6 seeds]  PASS  seven seeds: none dead but of age
+```
+
+**Next:** money comes late, at tick 54,000 to 90,000; children are few in two
+of seven colonies; what a full small pack does to each habit.

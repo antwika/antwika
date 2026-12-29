@@ -53,6 +53,10 @@ fn main() {
         std::fs::read_to_string(&path).expect("the content is there")
     };
     content.push_str(&laid_out(&read("areas.ron"), &read("workshops.ron")));
+    let thoughts = read("thoughts.ron");
+    content.push_str(&named("thoughts", &thoughts));
+    content.push_str(&weighing(&thoughts));
+    content.push_str(&worn_to_carry(&read("kinds.ron")));
     content.push_str(&smelling(
         &read("smells.ron"),
         &read("kinds.ron"),
@@ -448,6 +452,43 @@ fn laid_out(areas: &str, workshops: &str) -> String {
 /// Rust for how things smell (D-512): the `REACH`, how the `BLOOD` and a
 /// `CORPSE` smell, and the `KINDS` and `WORKSHOPS` that smell of anything,
 /// each its number and how.
+/// How much each thought weighs (D-527), in the order of their numbers.
+fn weighing(thoughts: &str) -> String {
+    let each = thoughts
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| line.starts_with("(name: \""))
+        .map(|line| field(line, "weight").expect("what it weighs"));
+    format!(
+        "/// How much each thought weighs (D-527).\npub const THOUGHTS_WEIGH: &[u32] = &[{}];\n",
+        each.collect::<Vec<_>>().join(", ")
+    )
+}
+
+fn worn_to_carry(kinds: &str) -> String {
+    let lines = kinds
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or("").trim_start())
+        .filter(|line| line.starts_with("(name: \""));
+    let of = |on: &str| -> String {
+        let worn = format!("garb: (\"{on}\"");
+        lines
+            .clone()
+            .enumerate()
+            .filter(|(_, line)| line.contains(&worn) && line.contains("holds: ("))
+            .map(|(number, _)| number.to_string())
+            .collect::<Vec<String>>()
+            .join(", ")
+    };
+    format!(
+        "/// The kinds worn to carry things in (D-525), by where: packs, belts\n/// and what has pockets.\n#[allow(dead_code)]\npub mod carriers {{\n    pub const PACKS: &[u32] = &[{}];\n    pub const BELTS: &[u32] = &[{}];\n    pub const POCKETS: &[u32] = &[{}];\n}}\n",
+        of("back"),
+        of("belt"),
+        of("legs")
+    )
+}
+
+/// How things smell, as `data/content/smells.ron` has it (D-512).
 fn smelling(smells: &str, kinds: &str, workshops: &str) -> String {
     let named = |text: &str| -> Vec<String> {
         text.lines()

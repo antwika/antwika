@@ -101,7 +101,20 @@ impl CpuKernel for Society {
             links
                 .worn(body)
                 .into_iter()
-                .find(|&pack| reading.container.get(pack).is_some() && !catalogue.is_belt(pack))
+                .find(|&pack| reading.container.get(pack).is_some() && catalogue.is_pack(pack))
+        };
+        // Whether it has anywhere to put a coin: with others, or in a free
+        // place of its pack or its pockets (D-525).
+        let fits_coins = |body: u32| {
+            links.worn(body).into_iter().any(|worn| {
+                let inside = links.inside(worn);
+                let room = reading.container.get(worn).map(Container::read);
+                room.is_some_and(|room| {
+                    let full = u32::try_from(inside.len()).unwrap_or(u32::MAX) >= room.capacity;
+                    !catalogue.is_belt(worn)
+                        && (!full || inside.iter().any(|&thing| catalogue.is(thing, COIN)))
+                })
+            })
         };
         // The rooms there are (D-168), each its door, its tiles, and what
         // it is worth, when it looks.
@@ -144,7 +157,12 @@ impl CpuKernel for Society {
             .unwrap_or_default();
         // What each dwarf's account moves by this tick.
         let mut moves: BTreeMap<u32, i64> = BTreeMap::new();
+        // Nothing is owed before there is any money (D-521), a coffer or a
+        // coin: what the first dwarves eat and wear is everybody's.
+        let money = !coffers.is_empty()
+            || (reading.stack.slots.iter()).any(|&thing| catalogue.is(thing, COIN));
         let mut move_by = |slot: u32, by: i64| {
+            let by = if money { by } else { 0 };
             let total = moves.entry(slot).or_insert(0);
             *total = total.saturating_add(by);
         };
@@ -219,7 +237,8 @@ impl CpuKernel for Society {
                 let worth =
                     of_kind(reading.worth, kind).map_or(0, |words| Worth::read(&words).coins);
                 let held = stock.get(&kind).copied().unwrap_or(0);
-                Some((body, colony_core::prices::colony_price(worth, eaters, held)))
+                let price = colony_core::prices::colony_price(worth, eaters, held);
+                Some((body, if money { price } else { 0 }))
             });
         // Who pays for what a dwarf eats or drinks: a child's living
         // parents, shared; else itself.
@@ -339,6 +358,20 @@ impl CpuKernel for Society {
                         .to_words(),
                     )]));
                 }
+            }
+            // A pack or a belt laid down is cast off, for whoever has none as
+            // good (D-525).
+            let mine = owned(deed.item.slot) == Some(body);
+            if deed.done
+                && deed.act == PUT
+                && deed.into == Entity::NONE
+                && mine
+                && catalogue.carries(deed.item.slot)
+            {
+                commands.push(PluginCommand::Remove {
+                    entity: deed.item,
+                    write: SocietyWrites::owner,
+                });
             }
             if deed.done && deed.act == PUT && owned(deed.item.slot) == Some(body) {
                 let to = owner_of(&links, &owned, deed.into.slot)
@@ -580,12 +613,15 @@ impl CpuKernel for Society {
             // Still owed pay of a payday before, a payday more in arrears
             // (D-458): what it was owed has not reached its purse.
             // But of one with nothing to carry coins in, who leaves them
-            // with the colony (D-516).
-            let owed = books
-                .iter_mut()
-                .filter(|(slot, account)| account.balance > 0 && packs_of(*slot).is_some());
-            for (_, account) in owed {
-                account.arrears = account.arrears.saturating_add(1);
+            // with the colony (D-516), or no room there (D-525): it stood
+            // at the coffer for good, more miserable every payday.
+            let owed = books.iter_mut().filter(|(_, account)| account.balance > 0);
+            for (slot, account) in owed {
+                account.arrears = if fits_coins(*slot) {
+                    account.arrears.saturating_add(1)
+                } else {
+                    0
+                };
             }
             // Debt beyond the limit grows by the interest (D-329).
             for (_, account) in &mut books {
@@ -758,7 +794,15 @@ impl CpuKernel for Society {
         if impeach {
             polity.judge = Entity::NONE;
         }
-        if (voting || !holds(polity.treasurer) || !holds(polity.judge)) && !grown.is_empty() {
+        let unkeyed = coffer.is_some_and(|coffer| {
+            !opens
+                .entries()
+                .any(|(_, words)| Opens::read(words).lock.slot == coffer)
+        });
+        let unkeyed = unkeyed && packs_of(polity.treasurer.slot).is_some();
+        if (voting || unkeyed || !holds(polity.treasurer) || !holds(polity.judge))
+            && !grown.is_empty()
+        {
             let book_of: BTreeMap<u32, Account> = books.iter().copied().collect();
             let bounds = nature::natures_of(reading.natures)
                 .map(|natures| (natures.thrift_least, natures.thrift_most));
@@ -921,9 +965,15 @@ impl CpuKernel for Society {
             // handed in and cut again for it, into the new treasurer's
             // pack (D-194).
             let pack = treasurer.and_then(packs_of);
+            // Or a first coffer built since it was chosen (D-521).
+            let keyless = coffer.is_some_and(|coffer| {
+                !opens
+                    .entries()
+                    .any(|(_, words)| Opens::read(words).lock.slot == coffer)
+            });
             let rekey = coffer
                 .zip(pack)
-                .filter(|_| chosen(treasurer) != polity.treasurer);
+                .filter(|_| chosen(treasurer) != polity.treasurer || keyless);
             if let Some((coffer, pack)) = rekey {
                 let old = opens
                     .entries()

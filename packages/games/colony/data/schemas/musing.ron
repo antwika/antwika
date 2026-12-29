@@ -1,0 +1,6 @@
+// Something a dwarf thought (D-527), on tick `when`: `who`, and `what`, the
+// thought's number in `data/content/thoughts.ron` times three, and which of
+// its three ways of putting it; and whom or what it was `about`, if any.
+(name: "Musing", version: 1, fields: [
+    (name: "who", kind: Entity), (name: "what", kind: U32), (name: "about", kind: Entity), (name: "when", kind: U32),
+])

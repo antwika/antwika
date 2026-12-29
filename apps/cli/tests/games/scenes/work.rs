@@ -318,8 +318,9 @@ fn a_dwarf_dresses_stone_into_blocks_the_masons_store_holding_any_number() {
     // (D-417). None in hand since it stands a moment with each thing
     // picked up (D-476). Fifteen and one in hand since it digs the rock it
     // began on out before it dresses the stones it has (D-482). Sixteen since
-    // its pick goes in its pack while its hands are busy (D-516).
-    assert_eq!(dressed(&scene, 2400), (16, 0));
+    // its pick goes in its pack while its hands are busy (D-516). Fifteen
+    // and one in hand since it makes itself trousers to work in (D-526).
+    assert_eq!(dressed(&scene, 2400), (15, 1));
     // B: twenty blocks stored, past the ten that crowd it (D-413). The
     // bench works them too, into stone beds, so they are not carried out
     // but kept for that and for builders, who fetch them from its store;
@@ -508,7 +509,7 @@ fn a_dwarf_roasts_a_mushroom_it_carries_at_the_hearth_while_its_store_has_room()
     // A dwarf by the hearth with a ripe mushroom in its pack.
     let scene = Scene::new("work-hearth").work_food("picked", "mushroom", 800, "backpack-0");
     let roasted = |scene: &Scene| {
-        let world = scene.play(600);
+        let world = scene.play(540);
         let store = scene.slot("workshop-3");
         (
             work_in(&world, "roast", store),
@@ -565,8 +566,9 @@ fn a_dwarf_with_a_rough_gem_cuts_it_at_the_jewellers_bench() {
     // where the dwarf stands and digs; two before needs ran down at a third
     // of the pace, D-401; three before a store's fullness slowed its work,
     // D-413; one since it eats and drinks its fill, D-482;
-    // two again since its pick slips a third as often, D-484.)
-    assert_eq!(cut(&scene), ((0, 0), 2));
+    // two again since its pick slips a third as often, D-484; four since
+    // what it left half dug it digs on at, D-520.)
+    assert_eq!(cut(&scene), ((0, 0), 4));
     // B: the bench a forge: the gems lie where they turned up, two of them
     // since it digs more between its needs (D-401), one since it eats and
     // drinks its fill (D-482).
@@ -2365,12 +2367,18 @@ fn a_builder_away_from_its_site_keeps_the_work_done_on_it() {
         1,
     );
     let scene = Scene(scene.0.replacen(&line, &away, 1));
-    let progress = |scene: &Scene| {
+    // Whoever takes it up next goes on with it (D-520): it stays with the
+    // site, not with the builder.
+    let mark = scene.slot("bed-mark");
+    let kept = |scene: &Scene| {
         let world = scene.play_with(1, &["craft"]);
-        value(&world, "Crafting", scene.slot("dwarf-0")).unwrap()[0]
+        let left = values(&world, "Begun").into_iter();
+        left.filter(|(_, begun)| begun[0] == mark)
+            .map(|(_, begun)| begun[3])
+            .collect::<Vec<_>>()
     };
-    assert_eq!(progress(&scene), 19000);
-    // At other work, a recipe, the site's work is left: it starts over.
+    assert_eq!(kept(&scene), [19000]);
+    // At other work, a recipe, the site's work is kept all the same.
     let line = scene.line("dwarf-0").to_string();
     let crafting = line.replacen(
         r#""Mind": {"#,
@@ -2380,7 +2388,8 @@ fn a_builder_away_from_its_site_keeps_the_work_done_on_it() {
         ),
         1,
     );
-    assert!(progress(&Scene(scene.0.replacen(&line, &crafting, 1))) < 19000);
+    let turned = Scene(scene.0.replacen(&line, &crafting, 1));
+    assert_eq!(kept(&turned), [19000]);
 }
 
 #[test]
@@ -2521,8 +2530,7 @@ fn a_stair_is_not_built_where_a_workshops_bay_lies() {
     // D-405: a dwarf with the blocks for a stair in its pack, its stair's
     // work all but done: at a tile of the workshops' bays, which cover
     // this whole cave, `dig` builds none; at one beyond them, it does.
-    let stair_at = |(x, y): (i32, i32)| {
-        let scene = Scene::new("work-levels").work_stack("blocks", "stone-block", 2, "backpack-0");
+    let stair_of = |scene: Scene, (x, y): (i32, i32)| {
         let line = scene.line("dwarf-0").to_string();
         let building = line
             .replacen(
@@ -2532,15 +2540,29 @@ fn a_stair_is_not_built_where_a_workshops_bay_lies() {
             )
             .replacen(
                 r#""Toil": {}"#,
-                &format!(r#""Toil": {{"progress": Int(100000000), "x": Int({x}), "y": Int({y})}}"#),
+                &format!(r#""Toil": {{"act": Int(3), "progress": Int(100000000), "x": Int({x}), "y": Int({y})}}"#),
                 1,
             )
             .replacen(r#""Destination": {}"#, r#""Destination": {"set": Bool(true)}"#, 1);
         let scene = Scene(scene.0.replacen(&line, &building, 1));
-        values(&scene.play_with(1, &["dig"]), "Stair").len()
+        let world = scene.play_with(1, &["dig"]);
+        let stairs = values(&world, "Stair").len();
+        (stairs, work_count(&world, "stone-block").1)
     };
+    let levels = Scene::new("work-levels");
+    let packed = levels
+        .clone()
+        .work_stack("blocks", "stone-block", 2, "backpack-0");
+    let stair_at = |at| stair_of(packed.clone(), at).0;
     assert_eq!(stair_at((16, 12)), 0, "in a bay");
     assert_eq!(stair_at((17, 10)), 1, "beyond the bays");
+    // Of three held in its hand, with no room in its pack for them, one is
+    // over, and is laid down (D-525).
+    let held = levels.work_add(&format!(
+        r#"(id: "blocks", components: {{"Stack": {{"kind": Int({}), "count": Int(3)}}, "Attached": {{"to": Signal(Entity("dwarf-0-hand-0")), "how": Int({HELD})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+        kind_number("stone-block")
+    ));
+    assert_eq!(stair_of(held, (17, 10)), (1, 1));
 }
 
 #[test]

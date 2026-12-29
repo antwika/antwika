@@ -50,6 +50,8 @@ pub const STOLE: u32 = 20;
 pub const CONVICTED: u32 = 21;
 /// Was struck by a roof coming down (D-518).
 pub const CAVED_IN: u32 = 22;
+/// Died of old age (D-523), `amount` years old.
+pub const OLD_AGE: u32 = 23;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

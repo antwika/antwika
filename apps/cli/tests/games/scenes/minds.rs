@@ -68,7 +68,7 @@ fn warmth(world: &World, who: u32, whom: u32) -> Option<i32> {
 }
 
 /// Whether `who` has a note of the kind `what` with `other`.
-fn noted(world: &World, who: u32, what: u32, other: u32) -> bool {
+pub(super) fn noted(world: &World, who: u32, what: u32, other: u32) -> bool {
     values(world, "Note")
         .iter()
         .any(|(_, note)| note[0] == who && note[2] == what && note[3] == other)
@@ -149,10 +149,12 @@ fn dwarves_whose_tempers_clash_cool_to_each_other_working_side_by_side() {
         .with("dwarf-1", "Temper", "work", "Int(220)");
     assert!(warmth_after(&alike) > 0, "alike");
     assert!(warmth_after(&clashing) < 0, "clashing");
-    // In time, friends, or one hating the other: each noted (D-424).
+    // In time, friends, and it is noted (D-424).
     let noted_after = |scene: &Scene, what| noted(&scene.play(600), first, what, second);
     assert!(noted_after(&alike, 18), "made friends");
-    assert!(noted_after(&clashing, 19), "came to hate");
+    // That is slower to come since a clash is a small thing (D-522).
+    let still = |scene: &Scene| warmth(&scene.play(600), first, second).unwrap_or(0);
+    assert!(still(&clashing) < 0, "cooler and cooler");
 }
 
 #[test]
@@ -353,16 +355,15 @@ fn a_glum_dwarf_argues_with_one_it_dislikes_and_they_cool_to_each_other() {
         let world = scene.play(150);
         (
             noted(&world, second, 17, first),
-            warmth(&world, first, second).is_some_and(|warmth| warmth < 0),
+            warmth(&world, first, second).unwrap_or(0),
         )
     };
     // A: even, no argument.
-    assert_eq!(argued(&scene), (false, false));
-    // B: glum, it argues, and the first comes to think ill of it too.
-    assert_eq!(
-        argued(&scene.clone().minds_mood("dwarf-1", -300)),
-        (true, true)
-    );
+    let (quiet, warm) = argued(&scene);
+    assert!(!quiet);
+    // B: glum, it argues, and the first thinks the less of it.
+    let (argues, cooler) = argued(&scene.clone().minds_mood("dwarf-1", -300));
+    assert!(argues && cooler < warm, "{cooler} of {warm}");
 }
 
 #[test]
@@ -560,4 +561,23 @@ fn a_dwarf_mourns_its_lost_pick_only_while_it_carries_no_other() {
     let (lost, spared) = (mood(&scene), mood(&spare));
     assert!(lost < -100, "{lost}");
     assert!(spared > -100, "{spared}");
+}
+
+#[test]
+fn a_lonely_dwarf_puts_up_with_one_it_dislikes_but_not_with_one_it_hates() {
+    // D-522: two dwarves side by side, both missing company, the first
+    // thinking so ill of the second.
+    let talks = |warmth: i32| {
+        let scene = Scene::new("minds-pair")
+            .minds_regard("dwarf-0", "dwarf-1", warmth)
+            .with("dwarf-0", "Chatter", "company", "Int(0)")
+            .with("dwarf-1", "Chatter", "company", "Int(0)")
+            .with("dwarf-1", "Water", "amount", "Int(2000)");
+        let first = scene.slot("dwarf-0");
+        let seeks =
+            |world: &World| value(world, "Mind", first).unwrap()[0] == word("tasks", "chat");
+        scene.play_until(20, seeks).1
+    };
+    assert!(talks(-100));
+    assert!(!talks(-700));
 }

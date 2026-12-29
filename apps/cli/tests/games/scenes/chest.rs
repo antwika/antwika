@@ -170,7 +170,7 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
     let chest = recipe_number("timber-chest");
     let sets_out = |owner: Option<&str>| {
         let scene = chest_as("carpenter")
-            .work_stack("logs", "log", 20, "workshop-12")
+            .work_stack("logs", "log", 40, "workshop-12")
             .work_stack("pegs", "wooden-peg", 24, "backpack-1")
             .chest_lying("chest-a", "timber-chest", (17, 13), owner)
             .chest_lying("chest-b", "timber-chest", (18, 13), owner);
@@ -179,7 +179,8 @@ fn chests_are_made_while_the_colony_has_few_to_sell_however_many_are_owned() {
         // Whether it sets out to make one while both lie for sale as they
         // did: a dwarf may buy one meanwhile, and then one is wanted.
         scene
-            .play_until(3000, |world| {
+            // Its packs, chairs and tables first (D-525).
+            .play_until(7000, |world| {
                 let as_they_were = lying
                     .iter()
                     .all(|&chest| value(world, "Owner", chest).is_some() == owner.is_some());
@@ -348,8 +349,8 @@ fn a_miner_with_no_pick_asks_for_a_pick_before_its_other_trades_tools() {
 
 #[test]
 fn a_full_pack_does_not_keep_a_dwarf_from_making_its_pick() {
-    // The carpenter, its pick worn through, two planks and a haft in its
-    // pack, the pack filled with other things: it makes its stone pick of
+    // The carpenter, its pick worn through, two planks and two hafts in
+    // its pack, one for a mallet, the pack filled with other things: it makes its stone pick of
     // the haft all the same, what it makes set down or taken up as its
     // pack has no room for it (D-279).
     let scene = ["stone", "shale", "bluecap", "lampnut", "bitterleaf"]
@@ -358,9 +359,9 @@ fn a_full_pack_does_not_keep_a_dwarf_from_making_its_pick() {
             chest_as("carpenter")
                 .wear_worn("pick-1", 1199)
                 .work_stack("planks", "timber-plank", 2, "backpack-1")
-                .work_stack("haft", "wooden-haft", 1, "backpack-1"),
+                .work_stack("haft", "wooden-haft", 2, "backpack-1"),
             |scene, kind| scene.work_stack(&format!("filler-{kind}"), kind, 1, "backpack-1"),
         );
-    let world = scene.play(600);
+    let world = scene.play(900);
     assert_eq!(chest_count(&world, "stone-pick"), 1);
 }

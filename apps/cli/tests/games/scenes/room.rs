@@ -106,6 +106,32 @@ fn a_mason_smooths_the_rock_the_plan_marks_for_the_work_alone() {
     assert_eq!(smoothed(&later), [(22, 11)]);
 }
 
+/// The colony's coffer.
+const COFFER: &str = r#"(id: "coffer", at: (27, 15), components: {"Coffer": {}, "Offer": {"set": Int(23)}, "Stack": {"kind": Int(430), "count": Int(1)}, "Attached": {"to": Signal(None), "how": Int(0)}, "Container": {"capacity": Int(100000)}, "Lock": {"key": Signal(None), "slot": Bool(true)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+
+#[test]
+fn the_first_coffer_a_mason_builds_is_the_colonys_and_its_treasurer_gets_the_key() {
+    // D-521: a colony starts with none; the first is no branch, and the
+    // key to it is cut for the treasurer.
+    let mark = r#"(id: "coffer-mark", at: (19, 15), components: {"Mark": {"kind": Int(14), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+    let scene = Scene::new("plan-pair")
+        .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(mark);
+    assert!(values(&scene.play(0), "Coffer").is_empty());
+    let bearer = |world: &World| {
+        let (coffer, words) = values(world, "Coffer").into_iter().next()?;
+        assert_eq!(words[0], 0, "no branch");
+        let opens = values(world, "Opens");
+        let key = opens.iter().find(|(_, opens)| opens[0] == coffer)?.0;
+        let pack = value(world, "Attached", key)?[0];
+        Some(value(world, "Attached", pack)?[0])
+    };
+    let (world, keyed) = scene.play_until(6000, |world| bearer(world).is_some());
+    assert!(keyed, "built, and a key cut for it");
+    let polity = values(&world, "Polity")[0].1.clone();
+    assert_eq!(polity[4], bearer(&world).unwrap(), "{polity:?}");
+}
+
 #[test]
 fn a_mason_builds_another_coffer_where_the_plan_marks_one_and_it_gets_a_paymaster() {
     // D-459: of two blocks, a coffer of the colony's, a branch, with a
@@ -114,6 +140,7 @@ fn a_mason_builds_another_coffer_where_the_plan_marks_one_and_it_gets_a_paymaste
     let mark = r#"(id: "coffer-mark", at: (19, 15), components: {"Mark": {"kind": Int(14), "what": Int(0)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
     let scene = Scene::new("plan-pair")
         .work_stack("blocks", "stone-block", 3, "workshop-2")
+        .work_add(COFFER)
         .work_add(mark);
     let keyed = |world: &World| {
         let built = values(world, "Coffer")

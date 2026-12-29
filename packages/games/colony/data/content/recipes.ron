@@ -527,6 +527,18 @@
         (at: "carpenters-bench", takes: [("log", 1), ("stone", 2)], makes: "stone-pick", work: 100, most: 1, role: "miner"),
         (at: "carpenters-bench", takes: [("log", 1)], makes: "bark-pack", work: 80, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("log", 1)], makes: "bark-belt", work: 40, most: 1, role: "carpenter"),
+        // And better ones, as what they take is to be had (D-525): one of
+        // each kept ready, for whoever wears a lesser.
+        (at: "carpenters-bench", takes: [("log", 2)], makes: "wicker-pack", work: 120, most: 1, role: "carpenter"),
+        (at: "carpenters-bench", takes: [("log", 1), ("timber-plank", 2), ("wooden-peg", 4)], makes: "frame-pack", work: 160, most: 1, role: "carpenter"),
+        (at: "tailors-table", takes: [("cloth", 2), ("moss-thread", 2)], makes: "cloth-pack", work: 140, most: 1, role: "tailor"),
+        (at: "tannery", takes: [("leather", 2), ("leather-strap", 1), ("moss-thread", 1)], makes: "leather-satchel", work: 160, most: 1, role: "tanner"),
+        (at: "tannery", takes: [("backpack", 1), ("leather-strap", 1), ("brass-wire", 1)], makes: "buckled-pack", work: 120, most: 1, role: "tanner"),
+        (at: "tannery", takes: [("backpack", 1), ("leather", 2), ("brass-wire", 2)], makes: "expedition-pack", work: 220, most: 1, role: "tanner"),
+        (at: "spinning-wheel", takes: [("rope", 1)], makes: "rope-belt", work: 50, most: 1, role: "weaver"),
+        (at: "tannery", takes: [("leather", 1), ("leather-strap", 2), ("brass-wire", 2)], makes: "tool-belt", work: 130, most: 1, role: "tanner"),
+        (at: "tailors-table", takes: [("rags", 3), ("moss-thread", 1)], makes: "patched-trousers", work: 90, most: 1, role: "tailor"),
+        (at: "tailors-table", takes: [("cloth", 2), ("moss-thread", 1)], makes: "work-trousers", work: 120, most: 1, role: "tailor"),
         (at: "carpenters-bench", takes: [("log", 1)], makes: "wooden-flask", work: 60, most: 1, role: "carpenter"),
         (at: "carpenters-bench", takes: [("wooden-haft", 1), ("timber-plank", 1)], makes: "joiners-mallet", work: 70, keeps: true, role: "carpenter"),
         (at: "carpenters-bench", takes: [("timber-plank", 2), ("wooden-peg", 6)], makes: "timber-chair", work: 110, most: 3, role: "carpenter"),

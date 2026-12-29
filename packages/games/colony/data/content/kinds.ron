@@ -47,7 +47,7 @@
         (name: "ore", weight: 2500, stacks: true, tile: "ore-lump", label: "gold ore"),
         (name: "waterskin", weight: 200, soaks: (1200, 0, false)),
         (name: "steel-pick", hands: 2, weight: 2000, digs: 150, lasts: 2400, scrap: ("steel-scrap", 2), mend: [("steel-bar", 1)], sharpen: [("stone", 1)], label: "steel pick"),
-        (name: "backpack", weight: 800, holds: (6, false), garb: ("back", 0)),
+        (name: "backpack", weight: 800, holds: (6, false), garb: ("back", 0), lasts: 24000),
         (name: "steel-bar", weight: 1000, stacks: true, label: "steel bars"),
         (name: "stone-block", weight: 1800, stacks: true, label: "stone blocks"),
         (name: "stool", weight: 3000),
@@ -63,7 +63,7 @@
         (name: "stone-bed", hands: 2, weight: 3000, bed: true, offers: "beds", label: "stone bed"),
         // A belt worn to hang a hand tool from, so that the hand is free
         // without the tool put down (D-151).
-        (name: "leather-belt", weight: 300, worth: 2, look: ("belt", (150, 100, 60), (210, 180, 90)), holds: (2, false), garb: ("belt", 0)),
+        (name: "leather-belt", weight: 300, worth: 2, look: ("belt", (150, 100, 60), (210, 180, 90)), holds: (3, false), garb: ("belt", 0), lasts: 20000),
 
         // ---- The rock of the three levels (D-137) ----
         // Stones a mined tile leaves, by the stratum it lies in: the upper
@@ -720,8 +720,22 @@
         // What a dwarf that came with nothing fits itself out with (D-516),
         // of a log's wood and bark: a pack for its back, a belt for its
         // pick, and a flask to carry water in.
-        (name: "bark-pack", weight: 600, worth: 1, holds: (5, false), garb: ("back", 0), label: "bark pack", look: ("bag", (150, 108, 68), (196, 160, 104))),
-        (name: "bark-belt", weight: 250, worth: 1, holds: (2, false), garb: ("belt", 0), label: "bark belt", look: ("belt", (150, 108, 68), (196, 160, 104))),
+        (name: "bark-pack", weight: 400, worth: 1, holds: (1, false), garb: ("back", 0), lasts: 5000, label: "bark pack", look: ("bag", (150, 108, 68), (196, 160, 104))),
+        (name: "bark-belt", weight: 200, worth: 1, holds: (1, false), garb: ("belt", 0), lasts: 5000, label: "bark belt", look: ("belt", (150, 108, 68), (196, 160, 104))),
+        // Better packs and belts, by how many things they hold (D-525): up to
+        // eight on the back, and four at the belt. Each wears through with
+        // use, the dearer the later.
+        (name: "wicker-pack", weight: 600, worth: 2, holds: (2, false), garb: ("back", 0), lasts: 8000, label: "wicker pack", look: ("bag", (196, 160, 104), (150, 108, 68))),
+        (name: "frame-pack", weight: 900, worth: 3, holds: (3, false), garb: ("back", 0), lasts: 12000, label: "frame pack", look: ("bag", (185, 135, 85), (110, 80, 50))),
+        (name: "cloth-pack", weight: 600, worth: 4, holds: (4, false), garb: ("back", 0), lasts: 12000, label: "cloth pack", look: ("bag", (215, 210, 185), (150, 140, 110))),
+        (name: "leather-satchel", weight: 800, worth: 5, holds: (5, false), garb: ("back", 0), lasts: 20000, label: "leather satchel", look: ("bag", (150, 100, 60), (115, 75, 40))),
+        (name: "buckled-pack", weight: 1100, worth: 8, holds: (7, false), garb: ("back", 0), lasts: 26000, label: "buckled pack", look: ("bag", (115, 75, 40), (210, 180, 90))),
+        (name: "expedition-pack", weight: 1400, worth: 12, holds: (8, false), garb: ("back", 0), lasts: 32000, label: "expedition pack", look: ("bag", (80, 90, 60), (210, 180, 90))),
+        (name: "rope-belt", weight: 250, worth: 2, holds: (2, false), garb: ("belt", 0), lasts: 9000, label: "rope belt", look: ("belt", (210, 200, 160), (150, 140, 110))),
+        (name: "tool-belt", weight: 500, worth: 6, holds: (4, false), garb: ("belt", 0), lasts: 26000, label: "tool belt", look: ("belt", (115, 75, 40), (210, 180, 90))),
+        // Trousers, with pockets for small things alone (D-526).
+        (name: "patched-trousers", weight: 500, worth: 2, holds: (1, false), garb: ("legs", 0), lasts: 9000, label: "patched trousers", look: ("trousers", (150, 140, 110), (120, 90, 60))),
+        (name: "work-trousers", weight: 700, worth: 4, holds: (2, false), garb: ("legs", 1), lasts: 16000, label: "work trousers", look: ("trousers", (70, 90, 130), (150, 140, 110))),
         (name: "wooden-flask", weight: 300, worth: 1, soaks: (1200, 0, false), label: "wooden flask", look: ("bottle", (185, 135, 85), (110, 80, 50))),
     ],
 )

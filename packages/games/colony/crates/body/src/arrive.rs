@@ -37,6 +37,18 @@ impl CpuKernel for Arrive {
         // How much better word of the colony brings one more migrant with
         // the first (D-424).
         let group_renown: i32 = tuned::<i32>(kernel, "group_renown")?.max(1);
+        // Migrants are rare (D-523), one look in so many may bring one, by
+        // how the colony is spoken of; a mother has no other child for so
+        // long; and how old those are who come grown.
+        let widow_odds: u32 = tuned(kernel, "widow_odds")?;
+        let (migrant_odds, nursing): (u32, u32) =
+            (tuned(kernel, "migrant_odds")?, tuned(kernel, "nursing")?);
+        let (young, old): (u32, u32) = (tuned(kernel, "comes_from")?, tuned(kernel, "comes_to")?);
+        let years = colony_core::aging::Years {
+            year: tuned::<u32>(kernel, "year")?.max(1),
+            least: tuned(kernel, "life_least")?,
+            most: tuned(kernel, "life_most")?,
+        };
         let gate: (i32, i32, i32) = (tuned(kernel, "gate_x")?, tuned(kernel, "gate_y")?, 0);
         let fills: Fills = (tuned(kernel, "body_fill")?, tuned(kernel, "part_fill")?);
         // The lamp a newcomer carries (D-427).
@@ -340,7 +352,19 @@ impl CpuKernel for Arrive {
                 }
                 .write(words);
             }
-            let youth_growing = !youths.slots.is_empty();
+            // Who is whose child, and how lately each bore one (D-523).
+            let kin: Vec<(u32, u32)> = entries(reading.kin)
+                .map(|(_, words)| Kin::read(words))
+                .map(|kin| (kin.parent.slot, kin.child.slot))
+                .collect();
+            let nurses = |slot: u32| {
+                kin.iter()
+                    .filter(|&&(parent, _)| parent == slot)
+                    .filter_map(|&(_, child)| reading.age.get(child).map(Age::read))
+                    .any(|age| {
+                        i64::from(now).saturating_sub(i64::from(age.born)) < i64::from(nursing)
+                    })
+            };
             let lucky = |salt| random_u32(seed, tick, salt, 9).checked_rem(odds.max(1)) == Some(0);
             let recipes: Vec<Recipe> = entries(reading.recipe)
                 .map(|(_, words)| Recipe::read(words))
@@ -385,7 +409,11 @@ impl CpuKernel for Arrive {
                 let temper = Temper::read(reading.temper.get(parent.slot)?);
                 Some((temper, Nature::read(reading.nature.get(parent.slot)?)))
             };
-            let newcomer = |at, (mother, father): (Entity, Entity), grown, nth: u32, role: u32| {
+            let newcomer = |at,
+                            (mother, father): (Entity, Entity),
+                            grown: Option<u32>,
+                            nth: u32,
+                            role: u32| {
                 let (temper, nature) = made_of(mother)
                     .zip(made_of(father))
                     .map(|parents| nature::inherit(parents, &choices, &roll))
@@ -395,6 +423,9 @@ impl CpuKernel for Arrive {
                 // fits it, two apart for each who comes at once (D-469).
                 let of_its_own = |salt: u32| roll(salt.wrapping_add(nth.wrapping_mul(DRAWS)));
                 let sex = nature::sex(&of_its_own);
+                let span = old.saturating_sub(young).saturating_add(1);
+                let come_at = young.saturating_add(of_its_own(31).checked_rem(span).unwrap_or(0));
+                let aged = if grown.is_some() { 0 } else { come_at };
                 Newcomer {
                     at,
                     role,
@@ -405,6 +436,7 @@ impl CpuKernel for Arrive {
                     parents: (mother, father),
                     grown,
                     lamp,
+                    age: years.aged(aged, now, of_its_own(32)),
                 }
             };
             // Two content dwarves, grown, a female and a male (D-469),
@@ -437,16 +469,19 @@ impl CpuKernel for Arrive {
                 .filter_map(|(a, b)| {
                     let each = warmth.get(&(a, b))?.min(warmth.get(&(b, a))?);
                     nature::mother_first((sex(a), sex(b)))?;
+                    // Nor with a child at the breast, nor of near kin
+                    // (D-523): a colony that lives on its own children has
+                    // them of more than one pair at a time.
+                    let apart = !nurses(a) && !nurses(b);
+                    (apart && !colony_core::arrive::near_kin(&kin, a, b)).then_some(())?;
                     (*each >= bond).then_some((*each, a, b))
                 })
                 .max_by_key(|&(each, a, b)| (each, std::cmp::Reverse((a, b))));
-            let born = pair
-                .filter(|_| thriving && !youth_growing && lucky(2))
-                .and_then(|(_, a, b)| {
-                    let first = nature::mother_first((sex(a), sex(b)))?;
-                    let (mother, father) = if first { (a, b) } else { (b, a) };
-                    Some((mother, father, spot(mother)?))
-                });
+            let born = pair.filter(|_| thriving && lucky(2)).and_then(|(_, a, b)| {
+                let first = nature::mother_first((sex(a), sex(b)))?;
+                let (mother, father) = if first { (a, b) } else { (b, a) };
+                Some((mother, father, spot(mother)?))
+            });
             let child = born.map(|(mother, father, at)| {
                 let grown = Some(now.saturating_add(grow_up));
                 newcomer(at, (thing(mother), thing(father)), grown, 0, role_next(&[]))
@@ -454,7 +489,17 @@ impl CpuKernel for Arrive {
             // With no child born, a small group if migrants are drawn, the
             // larger the better the colony is spoken of, never past its
             // most (D-424).
-            let come = child.is_none() && drawn(renown, random_u32(seed, tick, 3, 9), odds);
+            // Sooner while no two of them could have one (D-528).
+            let sexes: BTreeMap<u32, Sex> = living
+                .iter()
+                .copied()
+                .filter(grown)
+                .filter_map(|slot| Some((slot, sex(slot)?)))
+                .collect();
+            let couple = colony_core::arrive::matches(&kin, &sexes);
+            let couple = couple.values().any(|might| !might.is_empty());
+            let migrant_odds = if couple { migrant_odds } else { widow_odds };
+            let come = child.is_none() && drawn(renown, random_u32(seed, tick, 3, 9), migrant_odds);
             let room = most.saturating_sub(u32::try_from(living.len()).unwrap_or(u32::MAX));
             // Each comes with the role wanted once those before it are
             // there (D-488).
@@ -694,6 +739,11 @@ mod tests {
             parents: (Entity::NONE, Entity::NONE),
             grown: None,
             lamp: (2, 6000),
+            age: Age {
+                born: 0,
+                years: 30,
+                dies: 80,
+            },
         };
         let its_nature = |nature| {
             body(&comer(nature), &dwarf_physique(), (60, 2))

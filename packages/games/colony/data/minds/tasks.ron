@@ -83,5 +83,8 @@
         // A pack, a belt, a flask or a pick it lacks fetched from the
         // workshop that made it, and put on (D-516).
         (name: "outfit", doing: "fitting itself out", look: "dwarf-mine", work: false, alone: true),
+        // One of the dead drawn to its grave (D-524), where a mason raises a
+        // cairn over it.
+        (name: "bury", doing: "laying the dead to rest", look: "dwarf-mine", work: true, alone: true),
     ],
 )

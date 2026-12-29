@@ -1,0 +1,5 @@
+// How old a dwarf is (D-523): the tick it was `born`, before the first for
+// one that came grown, the `years` it has lived, a year being as many ticks
+// as `aging` says, and the tick its years are up, `dies`: past it, its heart
+// gives out.
+(name: "Age", version: 1, fields: [(name: "born", kind: I32), (name: "years", kind: U32), (name: "dies", kind: U32)])

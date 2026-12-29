@@ -302,3 +302,26 @@ fn the_judge_tries_a_debtor_and_rules_it_work_the_debt_off() {
     assert_eq!(account[8], 1, "sentenced to work it off");
     assert_eq!(justice(&world).1, 1);
 }
+
+#[test]
+fn a_thief_with_its_pack_full_and_its_pick_in_hand_gives_the_thing_back_all_the_same() {
+    // Tried already, the second's goblet in its pack, which has no place
+    // more. Before, it held its pick to the full pack for good, its hand
+    // never free, and died of thirst (D-525).
+    let crime = r#"(id: "crime", components: {"Crime": {"thief": Signal(Entity("dwarf-0")), "victim": Signal(Entity("dwarf-1")), "thing": Signal(Entity("goblet")), "worth": Int(30), "seen": Int(0)}}),"#;
+    let scene = Scene::new("theft")
+        .theft_goblet((16, 12))
+        .with(
+            "goblet",
+            "Attached",
+            "to",
+            r#"Signal(Entity("backpack-0"))"#,
+        )
+        .with("goblet", "Attached", "how", &format!("Int({INSIDE})"))
+        .with("backpack-0", "Container", "capacity", "Int(3)")
+        .work_add(crime);
+    let goblet = scene.slot("goblet");
+    let down = |world: &World| value(world, "Attached", goblet).unwrap()[2] == LOOSE;
+    assert!(!down(&scene.play(0)));
+    assert!(scene.play_until(120, down).1, "given back");
+}

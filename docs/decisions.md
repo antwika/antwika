@@ -12065,6 +12065,92 @@ simulated.
   - The architect stands a **wall** by the tile strained most on each level,
     past `prop_from`, off the avenues, where it cuts no way off. Pillars of
     fine stone, till now to be looked at, hold a roof up too.
+- **D-519: small things put right.** Five of the owner's asks.
+  - The sheet said a dwarf was building a hospital bed whatever it built of
+    the later kinds: the names of the plan's marks were too few, and one past
+    the last read as the last. Every kind has its name.
+  - A sapling takes root only where nothing lies: a crop grew on in the crown
+    of the tree that rooted on it.
+  - A thing that lies where there is no floor falls to the first there is, as
+    a body does. A stone hung over a pit cut under it.
+  - A dwarf that would deal with another calls it first, as one that would
+    talk (D-513), and deals once it has turned to it; unheeded it gives up.
+  - A cask being filled shows how far along it is, the cask's water of what
+    it holds: a job's bar may be read of the thing worked on (`through`), and
+    only at a step of the work (`when`).
+- **D-520: work begun is kept.** The owner asked that a task left half done
+  go on from where it was. What a dwarf made of a recipe at a bench, of a site
+  or of a tree stays there as **Begun** when it turns to something else, and
+  of rock half dug as a **Dent**; whoever takes it up next goes on with it. A
+  dwarf choosing its work is drawn to what is begun (`begun_want`), lest half
+  made things pile up. It is gone with what it was done on.
+- **D-521: a colony starts with no coins, no coffer and no beds.** The owner
+  asked for it.
+  - The architect marks the **first coffer** once dwarves live below with a
+    bed each. It is the colony's, no branch, and its key is cut for the
+    treasurer. The mint is built as before (D-492).
+  - Till there is money, a coffer or a coin, nothing is charged to anybody's
+    account: there were debts and convictions with nothing to pay in.
+- **D-522: grudges are let go.** Without beds or coins the first days are
+  hard, and founders who argued and shoved in them hated each other for good:
+  none talked, and none had children. An ill regard fades ten times as fast as
+  a warm one (`forgive`), quarrels and clashes cool less, and a dwarf that
+  misses company puts up with one it merely dislikes (`put_up_with`).
+- **D-523: a colony lives on in its children, and dwarves grow old.** The owner
+  asked for very rare migrants, and that old dwarves may die of old age.
+  - Every dwarf has an **Age**. A `year` is 3,000 ticks, some three minutes; a
+    child is grown at twelve, and a dwarf lives from `life_least` to
+    `life_most` years, 65 to 95, its own drawn at its birth. Its years up, its
+    heart gives out, and it is told of as death of old age.
+  - One look in `migrant_odds` may bring a migrant, one at a time, an hour and
+    more of play apart. A mother bears another child once her last is
+    `nursing` ticks old, one pair at a time each look, never of near kin.
+- **D-524: the dead are laid to rest.** Now that dwarves die in the ordinary
+  course, they lay where they fell. The architect marks a **grave** on the
+  level, apart from beds and workshops if it can. A dwarf draws the dead to it,
+  a tile every `drag_every` ticks, and a **cairn** of two blocks is raised
+  over it. Buried, it is neither grieved at nor smelt.
+- **D-525: packs of one to eight places, belts of one to four.** The owner
+  asked for kinds with different room, that wear with use.
+  - Bark pack 1, wicker 2, frame 3, cloth 4, leather satchel 5, backpack 6,
+    buckled 7, expedition 8; bark belt 1, rope 2, leather 3, tool belt 4. Each
+    better one takes a further trade, and one of each is kept ready.
+  - A dwarf puts on one with more room than its own (`room_want` a place),
+    off a bench or a stockpile, or lying about if nobody's; moves over what the
+    old one held, and lays the old one down, nobody's.
+  - They wear a step at a time as it walks with something in them. Past
+    `spent_at` nothing new goes in, and emptied, it is gone.
+  - With less room, makers lay down what they make: what lies about counts as
+    held for the work, or it was made without end. A dwarf with no room for a
+    coin is not in arrears, and does not stand waiting for its pay.
+  - A thief giving a thing back lays down what it holds if its pack is full.
+    One held its pick to a full pack till it died of thirst.
+- **D-526: trousers with pockets.** Patched trousers have one pocket and work
+  trousers two, for things of `pocket_most` grams at the most, coins first.
+  They wear as packs do.
+- **D-527: dwarves have thoughts.** The owner asked for thoughts of their own
+  and a panel in the sheet to follow them.
+  - Each has a **thought** every `muse_every` ticks, of what weighs on it most:
+    a need, a wound, the dark, a smell, the place it is in, what it wants, who
+    is near or far, its children, its age, its work and whether it likes it,
+    and what just befell it. What it thought of lately weighs less, so that it
+    does not dwell on one thing.
+  - The thoughts, how much each weighs and three ways to put each are data
+    (`data/content/thoughts.ron`), told in the first person. The last forty
+    are kept, and the sheet's **Thoughts** tab shows them, the latest first.
+    Nothing decides from them.
+- **D-528: dwarves court.** Over long runs one pair alone had children, all kin
+  to one another, and the colony died with them. A grown dwarf seeks out one
+  of the other sex it might have a child with, of no near kin and neither with
+  a child by another who lives, before its friends and sooner than most work
+  (`court_want`), until each is as fond of the other as it takes (`bond`).
+  Only the content court, and only while there is a bed for everyone. While no
+  two in the colony could have a child, a migrant is likelier: one look in
+  `widow_odds`.
+- **D-529: talk warms both who talk.** A dwarf gossiped every other turn of one
+  clock, so one whose words fell in with it only ever gossiped, and the other,
+  told nothing of its own, never warmed to it: fond at a thousand one way and
+  at eighty the other after hours of talk. It is by lot now.
 
 ## Open questions
 

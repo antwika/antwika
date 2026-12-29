@@ -55,6 +55,7 @@ antwika_abi::writes! {
     /// The components `dig` writes, and those it spawns with.
     pub struct DigWrites {
         toil: crate::Toil,
+        dent: crate::Dent,
         chunk: crate::Chunk,
         lode: crate::Lode,
         colony: crate::Colony,

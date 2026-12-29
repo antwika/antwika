@@ -8,8 +8,11 @@
 // built, and starts over only when it takes up other work (D-288). And
 // the work the job it worked at this tick takes in all, `needs`, none while
 // it works at none, for its sheet to show how far along it is (D-424).
-(name: "Crafting", version: 4, fields: [
+// What it works on is `on`, a site, a tree or a workshop, and `what` the
+// recipe it makes there; gone on to something else, what it did is left
+// there, Begun (D-520).
+(name: "Crafting", version: 5, fields: [
     (name: "progress", kind: U32), (name: "began", kind: U32), (name: "done", kind: U32),
     (name: "took", kind: U32), (name: "job", kind: U32), (name: "on", kind: Entity),
-    (name: "needs", kind: U32),
+    (name: "needs", kind: U32), (name: "what", kind: U32),
 ])

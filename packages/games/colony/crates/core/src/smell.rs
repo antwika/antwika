@@ -22,6 +22,7 @@ antwika_abi::reads! {
         health: crate::Health,
         vital: crate::Vital,
         blood: crate::Blood,
+        buried: crate::Buried,
     }
 }
 

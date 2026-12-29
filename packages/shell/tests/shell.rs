@@ -3,6 +3,7 @@
 
 use antwika_abi::runtime::{RawPlugin, RawPluginHost};
 use antwika_host_static::StaticHost;
+use antwika_ports::data_source::{DataError, DataSource};
 use antwika_ports::plugin_host::PluginError;
 use antwika_runtime::Runtime;
 use antwika_shell::{
@@ -36,14 +37,59 @@ fn loader() -> RuntimeLoader {
 }
 
 fn session_at(path: &str, saves: &Path, host: impl RawPluginHost + 'static) -> Session {
+    session_of(&FsData, path, saves, host)
+}
+
+fn session_of(
+    data: &dyn DataSource,
+    path: &str,
+    saves: &Path,
+    host: impl RawPluginHost + 'static,
+) -> Session {
     Session::new(
         loader(),
         path,
-        &FsData,
+        data,
         Box::new(host),
         Box::new(FsStorage::new(saves)),
     )
     .unwrap()
+}
+
+/// The colony, its first founder with a pack on its back: they come with
+/// nothing (D-516), not a key among them (D-521).
+struct Packed;
+
+impl DataSource for Packed {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        let read = FsData.read(path)?;
+        if !path.ends_with("data/world.ron") {
+            return Ok(read);
+        }
+        let first = "        (id: \"dwarf-0\",";
+        let pack = r#"        (id: "pack-0", at: (28, 22), components: {"Stack": {"kind": Int(10), "count": Int(1)}, "Container": {"capacity": Int(6)}, "Owner": {"by": Signal(Entity("dwarf-0"))}, "Attached": {"to": Signal(Entity("dwarf-0")), "how": Int(4)}, "Tile": {"x": X(0), "y": Y(0)}, "Position": {"x": X(0), "y": Y(0)}}),"#;
+        let world = String::from_utf8(read).unwrap();
+        Ok(world
+            .replacen(first, &format!("{pack}\n{first}"), 1)
+            .into_bytes())
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
+
+/// The colony with fifty dwarves, each with its pack and pick.
+struct Fifty;
+
+impl DataSource for Fifty {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        FsData.read(&path.replace("data/world.ron", "data/scenes/scale-50.ron"))
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
 }
 
 fn session(saves: &Path) -> Session {
@@ -708,8 +754,7 @@ fn a_click_on_a_dwarf_shows_its_sheet_and_escape_puts_it_away() {
     assert_eq!(lines[0], "Dorna");
     for line in [
         "Task: mining rock",
-        // The founders come with nothing (D-516), but for the coffer's key.
-        "worn: key",
+        "Age: 27 years",
         "Chose: nothing 0",
         "Habit: resting",
     ] {
@@ -1065,7 +1110,7 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
         .with("common_systems", common_systems::descriptor)
         .with("game_colony", game_colony::descriptor);
     let colony = "../../packages/games/colony/compositions/colony.ron";
-    let session = session_at(colony, dir.path(), host);
+    let session = session_of(&Packed, colony, dir.path(), host);
     let assets = load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap();
     let screen = (1200, 800);
     let (device, queue) = antwika_render_wgpu::headless().unwrap();
@@ -1121,6 +1166,9 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     let world = |controls: &Controls| controls.session.world().clone();
     // Dorna, and on its tile, the things it carries, one click after another.
     let dorna_at = pixel(&view, (28.0, 22.0));
+    // A glance first tells there is more there than Dorna.
+    controls.handle(Input::Hover(dorna_at), &mut view, screen);
+    draw(&mut view, &controls);
     controls.handle(Input::Click(dorna_at), &mut view, screen);
     let dorna = view.picked().unwrap();
     controls.handle(Input::Click(dorna_at), &mut view, screen);
@@ -1209,6 +1257,18 @@ fn a_player_explores_the_colony_from_thing_to_thing() {
     // A minute on, the boards: the dwarves, which lead to each, the
     // events, the relations and help; each closes again.
     controls.session.run(3600).unwrap();
+    // What it has thought by then, in its own words, the latest first
+    // (D-527).
+    let thoughts = sheet(&world(&controls), &inspect, dorna, Some("Thoughts")).unwrap();
+    let thoughts: Vec<&str> = thoughts.iter().map(|line| line.text.as_str()).collect();
+    assert!(thoughts.contains(&"Thoughts"), "{thoughts:?}");
+    // What it thinks of having, by its name.
+    assert!(!thoughts.concat().contains('#'), "{thoughts:?}");
+    let said = |line: &&str| line.contains("  ") && line.trim().len() > 6;
+    assert!(
+        thoughts.iter().filter(|line| said(line)).count() >= 4,
+        "{thoughts:?}"
+    );
     assert!(key(&mut controls, &mut view, "r"));
     draw(&mut view, &controls);
     let roster = view.board().unwrap().clone();
@@ -1561,7 +1621,9 @@ fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
         .with("common_systems", common_systems::descriptor)
         .with("game_colony", game_colony::descriptor);
     let colony = "../../packages/games/colony/compositions/colony.ron";
-    let mut session = session_at(colony, dir.path(), host);
+    // Fifty, for two to aim at a thing before long: five that come with
+    // nothing (D-516) seldom do.
+    let mut session = session_of(&Fifty, colony, dir.path(), host);
     let watches: Vec<antwika_shell::Watch> = ron::from_str(
         r#"[
             (when: Appears(component: "Mind", also: [("Mood", [])], via: [("Mind", "aid", [("Stack", []), ("Attached", [])])]), then: [Say(text: "Aiming at a thing", seconds: 0.1, lasting: true)], every: true),
@@ -1586,20 +1648,21 @@ fn a_watch_follows_a_field_to_the_entity_it_names_and_fires_at_each() {
     // Said for a tenth of a second, but lasting while the dwarf aims at
     // it: some still said two tenths on.
     let mut lasted = false;
-    while aiming(&session).len() < 2 || !lasted {
+    // Said once, for half a minute, at the first aim of all.
+    let mut anything = false;
+    let mut each = std::collections::BTreeSet::new();
+    while each.len() < 2 || !lasted {
         let before = aiming(&session);
         assert!(!session.paused(), "held by a watch that cannot fire");
         session.advance(Duration::from_millis(200)).unwrap();
         lasted |= before.intersection(&aiming(&session)).next().is_some();
+        each.extend(aiming(&session));
+        let mut said = session.sayings().into_iter();
+        anything |= said.any(|(_, text)| text == "Aiming at anything");
         frames += 1;
         assert!(frames < 2000, "{:?}", session.sayings());
     }
-    assert!(
-        session
-            .sayings()
-            .iter()
-            .any(|(_, text)| text == "Aiming at anything")
-    );
+    assert!(anything);
     while !session.sayings().iter().any(|(_, text)| text == "At work") {
         session.advance(Duration::from_millis(200)).unwrap();
         frames += 1;

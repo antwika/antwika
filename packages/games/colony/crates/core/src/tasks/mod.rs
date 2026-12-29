@@ -73,6 +73,7 @@ macro_rules! mind_reads {
                 vital: crate::Vital,
                 mood: crate::Mood,
                 regard: crate::Regard,
+                sex: crate::Sex,
                 chunk: crate::Chunk,
                 lode: crate::Lode,
                 recipe: crate::Recipe,
@@ -102,6 +103,8 @@ macro_rules! mind_reads {
                 youth: crate::Youth,
                 kin: crate::Kin,
                 crafting: crate::Crafting,
+                begun: crate::Begun,
+                buried: crate::Buried,
                 toil: crate::Toil,
                 tree: crate::Tree,
                 timber: crate::Timber,
@@ -191,6 +194,7 @@ antwika_abi::writes! {
         pour: crate::Pour,
         wary: crate::Wary,
         sown: crate::Sown,
+        shove: crate::Shove,
     }
 }
 

@@ -93,6 +93,7 @@ antwika_abi::reads! {
         lift: colony_core::Lift,
         soil: colony_core::Soil,
         strain: colony_core::Strain,
+        buried: colony_core::Buried,
         district: colony_core::District,
         decor: colony_core::Decor,
         hospital: colony_core::Hospital,
@@ -506,6 +507,8 @@ pub struct Survey {
     pub farm: farm::Farm,
     /// The roofs that want holding up (D-518).
     pub props: props::Props,
+    /// Where the dead lie that have no grave marked for them (D-524).
+    pub dead: Vec<Spot>,
     /// What it has to lead water with (D-503).
     pub water: waterworks::Waterworks,
     /// The stone blocks a well takes, as its blueprint says; with none,
@@ -3053,6 +3056,14 @@ impl CpuKernel for Planner {
                 .filter(|dwarf| dwarf.task == BUILD)
                 .map(|dwarf| dwarf.aid.slot)
                 .collect();
+            // The colony's dead, not laid to rest yet (D-524).
+            let unburied: Vec<Spot> = entries(reading.dwarf)
+                .map(|(slot, _)| slot)
+                .filter(|&slot| reading.species.get(slot).is_none())
+                .filter(|&slot| reading.buried.get(slot).is_none() && !living.contains(&slot))
+                .filter_map(|slot| reading.walker.get(slot).map(Walker::read))
+                .map(|walker| (walker.x, walker.y, walker.z))
+                .collect();
             let done = |&(slot, mark, at): &(u32, Mark, Spot)| match mark.kind {
                 // Only those left above (D-500): one below, by the workshops
                 // (D-421), was rubbed out as it was marked, and marked again,
@@ -3093,6 +3104,8 @@ impl CpuKernel for Planner {
                 PUMP_MARK => pumps.contains(&at),
                 // Sown, or something lying there (D-504).
                 PLOT_MARK => soils.contains(&at) || solid.contains(&at),
+                // Its cairn raised, or nobody left to lie there (D-524).
+                GRAVE_MARK => solid.contains(&at) || !unburied.iter().any(|lies| lies.2 == at.2),
                 // Furnished, or its thing not to be had any more, or after
                 // `refit_every` ticks with nobody bringing it: another may
                 // do (D-498).
@@ -4139,6 +4152,19 @@ impl CpuKernel for Planner {
                     waste: waste_sort,
                     ..farm.clone()
                 },
+                dead: {
+                    let mut graves: Vec<i32> = kept
+                        .iter()
+                        .filter(|(_, mark, _)| mark.kind == GRAVE_MARK)
+                        .map(|(_, _, at)| at.2)
+                        .collect();
+                    // Each grave marked is for one of those on its level.
+                    let lacks = |at: &Spot| {
+                        let had = graves.iter().position(|&z| z == at.2);
+                        had.map(|index| graves.swap_remove(index)).is_none()
+                    };
+                    unburied.iter().copied().filter(lacks).collect()
+                },
                 props: props::Props {
                     strained: strained(reading.strain, props.from),
                     ..props.clone()
@@ -4632,6 +4658,7 @@ pub(super) mod tests {
             water: waterworks::Waterworks::default(),
             farm: farm::Farm::default(),
             props: props::Props::default(),
+            dead: Vec::new(),
             well_blocks: 4,
             wall_blocks: 1,
             door_blocks: 2,

@@ -101,6 +101,7 @@ impl CpuKernel for Feel {
         let faces: (i32, i32) = (tuned(kernel, "face_even")?, tuned(kernel, "face_strong")?);
         let keeping = Keeping {
             fade: tuned(kernel, "fade")?,
+            forgive: tuned(kernel, "forgive")?,
             most: tuned(kernel, "regards")?,
             tick: kernel.tick(),
             friend: fond,
@@ -205,6 +206,8 @@ impl CpuKernel for Feel {
             .slots
             .iter()
             .filter(|&&slot| dwarf(slot) && !living(slot))
+            // Not one laid to rest (D-524).
+            .filter(|&&slot| reading.buried.get(slot).is_none())
             .filter_map(|&slot| where_lies(slot))
             .collect();
         let fallen: Vec<(u32, Spot)> = dwarves
@@ -998,6 +1001,7 @@ mod tests {
         };
         let keeping = Keeping {
             fade,
+            forgive: fade,
             most,
             tick,
             friend: 100,
@@ -1077,6 +1081,7 @@ mod tests {
         );
         let keeping = Keeping {
             fade: 0,
+            forgive: 0,
             most: 2,
             tick: 1,
             friend: 100,
