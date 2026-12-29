@@ -463,7 +463,10 @@ impl Wiki {
         let species_tiles = values(&appearance.tiles, "Species");
         let mut creatures = Vec::new();
         for (name, text) in &sources.creatures {
-            let place = species.iter().position(|s| s == name);
+            // By the last word of what it is called: a stalker is a gloom
+            // stalker (D-538).
+            let named = |called: &String| called.rsplit(' ').next() == Some(name.as_str());
+            let place = species.iter().position(named);
             let tile = place.and_then(|place| species_tiles.get(place));
             creatures.push(Creature {
                 name: name.clone(),
@@ -1904,7 +1907,7 @@ mod tests {
         let site = generate(&sources).expect("the wiki is made");
         assert_eq!(site.atlas, "colony.png");
         let wiki = Wiki::new(&sources).unwrap();
-        assert_eq!(wiki.kinds.len(), 529);
+        assert_eq!(wiki.kinds.len(), 530);
         // Every kind and creature has its tile, and every workshop but
         // felling, which is the trees themselves.
         assert_eq!(wiki.kind_tiles.len(), wiki.kinds.len());
@@ -1923,7 +1926,7 @@ mod tests {
         // Besides, each mind, the style, the index, the rock and the
         // settings.
         assert_eq!(wiki.roles.len(), 24, "every role of the vocabulary");
-        assert_eq!(wiki.minds.len(), 2);
+        assert_eq!(wiki.minds.len(), 5);
         // Besides, the home page and the catalogue.
         // And the scene tests, and their notes for the web app (D-402).
         let all = pages + wiki.creatures.len() + wiki.minds.len() + wiki.topics.len() + 7;

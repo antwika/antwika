@@ -1,0 +1,11 @@
+// A kind of creature that may live in a cavern (D-538), as its file in
+// `data/creatures` says: of what `species`; in caverns from level `low` to
+// `deep`, in `odds` of a thousand, from `least` to `most` of them; how slowly
+// it walks, `period`, how much its tiredness weighs, `sloth`; and what each is
+// as a Beast.
+(name: "Breed", version: 1, fields: [
+    (name: "species", kind: U32), (name: "low", kind: I32), (name: "deep", kind: I32), (name: "odds", kind: U32),
+    (name: "least", kind: U32), (name: "most", kind: U32), (name: "period", kind: U32), (name: "sloth", kind: U32),
+    (name: "harm", kind: U32), (name: "every", kind: U32), (name: "sees", kind: U32), (name: "fierce", kind: Bool),
+    (name: "charm", kind: U32), (name: "hides", kind: U32),
+])

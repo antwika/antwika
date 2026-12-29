@@ -34,6 +34,11 @@ pub struct Options {
     pub hover: Option<(f32, f32)>,
     /// The screen's pixels a point, as a phone's (D-432, D-440).
     pub density: f32,
+    /// The folder whose save to go on from, if not from the start.
+    pub load: Option<String>,
+    /// How many seconds of the channel to play instead of one screenshot,
+    /// and the seconds between its pictures (D-541).
+    pub show: Option<(f32, f32)>,
 }
 
 impl Options {
@@ -59,6 +64,8 @@ impl Options {
             open: None,
             hover: None,
             density: 1.0,
+            load: None,
+            show: None,
         };
         let mut args = args.iter();
         while let Some(flag) = args.next() {
@@ -85,6 +92,8 @@ impl Options {
                 }
                 "--open" => options.open = Some(value.clone()),
                 "--hover" => options.hover = Some(pair(',')?),
+                "--load" => options.load = Some(value.clone()),
+                "--show" => options.show = Some(pair(',')?),
                 "--density" => options.density = value.parse().map_err(|_| bad())?,
                 "--size" => {
                     let (width, height) = value.split_once('x').ok_or_else(bad)?;

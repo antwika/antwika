@@ -1,0 +1,20 @@
+// Two dwarves in a hall that is a cavern nobody has found (D-538, D-539).
+(
+    about: "Two dwarves in a hall that is a cavern nobody has found.",
+    tight: true,
+    below: true,
+    lair: true,
+    map: [
+        "################",
+        "#..............#",
+        "#..............#",
+        "#..............#",
+        "#d.............#",
+        "#d.............#",
+        "#..............#",
+        "#..............#",
+        "#..............#",
+        "################",
+    ],
+    dwarves: [(role: "miner"), (role: "miner")],
+)

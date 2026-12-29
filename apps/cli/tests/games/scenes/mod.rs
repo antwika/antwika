@@ -7,6 +7,7 @@ use common_components::hold::{HELD, INSIDE, LOOSE, WORN};
 
 mod apart;
 mod appeal;
+mod beasts;
 mod calm;
 mod chest;
 mod districts;

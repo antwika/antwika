@@ -660,6 +660,9 @@ impl App {
         let share = if fast { SHARE_MOST } else { self.share };
         self.last_frame = time;
         let mut spare = || now() - time < share;
+        if let Some(view) = self.view.as_mut() {
+            view.passed(elapsed);
+        }
         match self.controls.session.advance_within(elapsed, &mut spare) {
             Ok(done) => {
                 self.cost += now() - time;

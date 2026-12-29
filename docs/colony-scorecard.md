@@ -6069,3 +6069,41 @@ What a change to a late event cost to see: an hour before, a minute now.
 
 **Next:** two of three old colonies are down to eight, with few couples;
 seed 2 digs nothing for thousands of ticks around tick 131,000; money late.
+
+### Iteration 188: caverns, what lives in them, and live television
+
+The owner's 5 asks on the world and on watching it (D-537 to D-542). Fresh
+seeds 1 to 7 to 108,000 (`cz`); 1, 3, 5, 7 at 81,000 against iteration 187's
+(`bu`).
+
+| Seeds 1, 3, 5, 7 at tick 81,000 | 187 | 188 |
+|---|---|---|
+| alive, dead | 42, 0 | 38, 0 |
+| mean mood | 902 | 644 |
+| rooms | 30 | 21 |
+
+| Seeds 1 to 7 at tick 108,000 | 188 |
+|---|---|
+| alive, dead | 81, 0 |
+| mean mood | 768 |
+| slowest tick of 900, seed 1 | 11 ms |
+
+The first cavern was found by tick 17,000 in six seeds of seven of an earlier
+run of the same earth (`cw`), and by 52,000 in all.
+
+```
+[2 cause]  FAIL  the stalker never hunted: the probe had put its prey in a cavern no stair joins
+[2 cause]  FAIL  no dwarf ever fought: `brave` was sensed after the rules were weighed
+[2 cause]  FAIL  a carcass cleared away took its energy out of the world: the engine said so
+[6 seeds]  FAIL  no cavern found in an hour, seven of seven: the first now lies by the way down
+[6 seeds]  FAIL  seeds 5, 6 froze from their first death on: the dead on a level nobody was on
+[6 seeds]  FAIL  seed 3 starved, one by one, over a cavern: a stair with its foot in the air
+[6 seeds]  PASS  nobody dead in 7 seeds
+```
+
+Seeds 5 and 6 stay five for good, with stalkers or with none bred: no couple
+among the founders. Mood and rooms are lower than 187's: the way down meets a
+cavern where rooms were dug.
+
+**Next:** colonies whose founders never pair off; rooms on the levels a cavern
+takes up; money late.

@@ -6,13 +6,17 @@
 //! window, so all of it is tested headless.
 #![forbid(unsafe_code)]
 
+mod broadcast;
 mod controls;
+mod screen;
 mod session;
 mod sheet;
 mod ui;
 mod view;
 mod watch;
 
+pub use antwika_render_wgpu::Image;
+pub use broadcast::{Alert, Alerts, Director, Event, Eyes, Of, Shot};
 pub use controls::{Controls, Input, KeyName, Pointer};
 pub use session::{Action, PACES, Pace, RuntimeLoader, SPEEDS, Session};
 pub use sheet::{
@@ -20,7 +24,7 @@ pub use sheet::{
     pick_drawn, place, sheet, status,
 };
 pub use ui::{HELP, Open, TOUCH_HELP, Ui};
-pub use view::{Assets, View, load_assets, opening, screenshot};
+pub use view::{Assets, View, load_assets, opening, screenshot, televised};
 pub use watch::{Effect, Fired, Trigger, Watch, Watcher};
 
 /// The size and framing of a screenshot, and what it shows over the
@@ -41,4 +45,20 @@ pub struct Framing {
     pub open: Option<String>,
     /// Where the pointer is, a glance at what is under it shown.
     pub hover: Option<(f32, f32)>,
+}
+
+/// What the world is told of with, if `inspect` says how (D-541).
+#[must_use]
+pub fn eyes<'a>(
+    world: &'a antwika_domain::world::World,
+    inspect: Option<&'a antwika_render_wgpu::appearance::Inspect>,
+    position: &'a str,
+) -> Option<Eyes<'a>> {
+    let inspect = inspect?;
+    Some(Eyes {
+        world,
+        cast: inspect.broadcast.as_ref()?,
+        inspect,
+        position,
+    })
 }

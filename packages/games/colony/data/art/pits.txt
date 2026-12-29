@@ -84,3 +84,18 @@ midden 4 4
 # A cairn over one of the dead (D-524).
 cairn 0 5
   tags: furniture
+# The air over a cavern's floor levels below (D-537): dark, a rim of the
+# floor on each side where there is floor, and under the far one the wall it
+# falls away by. Written by a throwaway layout script, then the sheet is the
+# source.
+gulf 1 5
+  tags: ground
+  sides: n=gulf-rim-n e=gulf-rim-e s=gulf-rim-s w=gulf-rim-w
+gulf-rim-n 2 5
+  tags: layer
+gulf-rim-e 3 5
+  tags: layer
+gulf-rim-s 4 5
+  tags: layer
+gulf-rim-w 0 6
+  tags: layer

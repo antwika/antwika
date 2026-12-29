@@ -118,13 +118,12 @@ pub struct Button {
 }
 
 /// The app's own keys, each where its button is and what it says.
-const APP_KEYS: [(&str, &str, &str); 18] = [
+const APP_KEYS: [(&str, &str, &str); 17] = [
     ("row", "Space", "\u{2759}\u{2759}|pause"),
     ("row", "<", "\u{25b2}|up"),
     ("row", ">", "\u{25bc}|down"),
     ("idle", "[", "\u{ab}|slower"),
     ("idle", "]", "\u{bb}|faster"),
-    ("idle", "Home", "\u{2922}|fit"),
     ("looking", "b", "\u{2190}|back"),
     ("looking", "f", "\u{25ce}|follow"),
     ("looking", "Escape", "\u{2715}|close"),
@@ -185,6 +184,12 @@ pub fn buttons(inputs: &[(String, u32)], inspect: Option<&Inspect>) -> Vec<Butto
         own.extend(boards.map(|board| button("Boards", &board.key, &board.title)));
         let heats = inspect.heats.iter();
         own.extend(heats.map(|heat| button("Maps", &heat.key, &heat.title)));
+        // The channel, always at hand while nothing is looked at, and the way to the latest alert
+        // (D-540, D-541).
+        if let Some(cast) = &inspect.broadcast {
+            own.push(button("idle", &cast.key, "\u{25b6}|watch"));
+            own.push(button("View", &cast.alerts, "the latest alert"));
+        }
         let graphs = Some(&inspect.graphs).filter(|key| !key.is_empty());
         own.extend(graphs.map(|key| button("Graphs", key, "the colony")));
     }

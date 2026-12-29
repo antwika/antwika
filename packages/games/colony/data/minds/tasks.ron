@@ -92,6 +92,13 @@
         (name: "news", doing: "bearing news of a death to", look: "dwarf-chat", work: false),
         // Where one it misses was last seen (D-532).
         (name: "search", doing: "looking for", look: "dwarf-mine", work: false),
+        // A fierce creature after a dwarf, and a dwarf that fights one off or
+        // runs from it (D-539).
+        (name: "hunt", doing: "hunting", look: "dwarf-mine", work: false, urgent: true),
+        (name: "fight", doing: "fighting", look: "dwarf-mine", work: false, urgent: true),
+        (name: "flee", doing: "running from", look: "dwarf-walk", work: false, urgent: true),
+        // A creature of the caverns going about its home (D-538).
+        (name: "prowl", doing: "prowling", look: "dwarf-walk", work: false),
         // Dead (D-531): no rule leads here, and nothing out of it.
         (name: "dead", doing: "dead", look: "dwarf-dead", work: false),
     ],

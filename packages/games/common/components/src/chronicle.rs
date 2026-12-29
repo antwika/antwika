@@ -58,6 +58,16 @@ pub const SET_IN_ITS_WAYS: u32 = 24;
 pub const EMBITTERED: u32 = 25;
 /// Came down with an ailment of old age (D-536).
 pub const AILED: u32 = 26;
+/// First saw into a grand cavern, `other`, `amount` levels high (D-538).
+pub const FOUND_CAVERN: u32 = 27;
+/// Was set upon by a creature, `other` (D-539).
+pub const ATTACKED: u32 = 28;
+/// Slew a creature, `other` (D-539).
+pub const SLEW: u32 = 29;
+/// Was killed by a creature, `other` (D-539).
+pub const SLAIN: u32 = 30;
+/// Was laid to rest under a cairn (D-541).
+pub const LAID_TO_REST: u32 = 31;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

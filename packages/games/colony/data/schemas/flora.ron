@@ -1,0 +1,6 @@
+// What grows in the caverns (D-538): a `kind` of the catalogue's, on so many
+// of a thousand tiles of a cavern's floor, `odds`; a crop, or, `tall`, a tree
+// that glows, lighting so many tiles round it, `glow`.
+(name: "Flora", version: 1, fields: [
+    (name: "kind", kind: U32), (name: "odds", kind: U32), (name: "tall", kind: Bool), (name: "glow", kind: U32),
+])

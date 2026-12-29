@@ -10,7 +10,7 @@ use antwika_abi::runtime::RawPluginHost;
 use antwika_host_native::NativeHost;
 use antwika_host_static::StaticHost;
 use antwika_runtime::Runtime;
-use antwika_shell::{Framing, RuntimeLoader, Session, load_assets, screenshot};
+use antwika_shell::{Action, Framing, RuntimeLoader, Session, load_assets, screenshot, televised};
 use antwika_storage_fs::{FsData, FsStorage};
 
 /// How to use the app.
@@ -22,6 +22,7 @@ pub const USAGE: &str = "usage:
                   [--center <x>,<y>] [--level <z>] [--pick <x>,<y>]
                   [--open <board key>] [--hover <px>,<py>]
                   [--density <pixels a point>]
+                  [--load <dir with a save>] [--show <seconds>,<every>]
 
 Without --plugins the app uses the system plugins built into it, and
 without --engine its built-in engine and composition; with them, it
@@ -31,7 +32,9 @@ state. --screenshot draws the state after --ticks ticks to a PNG
 without opening a window: with --pick, the sheet of what is on that
 tile; with --open, a board, or help with h; with --hover, a glance at
 what is under that pixel; with --density, as a screen of that many
-pixels a point draws its panels, a phone's 3.
+pixels a point draws its panels, a phone's 3. --load goes on from a
+save. --show plays the channel for so many seconds instead, a picture
+every so many, and prints what it said.
 
 keys: click to look at a thing, again for the next there; names in a
       sheet or board lead to what they name; b back, f follow,
@@ -75,14 +78,33 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let Some(path) = options.composition.clone() else {
         return Err(format!("--composition is required\n\n{USAGE}"));
     };
-    let storage = Box::new(FsStorage::new(&options.saves));
+    let saves = options.load.as_ref().unwrap_or(&options.saves);
+    let storage = Box::new(FsStorage::new(saves));
     let mut session = Session::new(loader(&options), &path, &FsData, host(&options), storage)?;
     let assets = load_assets(session.manifest().appearance.as_deref(), &FsData)?;
+    if options.load.is_some() {
+        session.act(Action::Load)?;
+    }
     if let Some(out) = &options.screenshot {
         // Without a window, a GPU of its own for systems placed on it.
         let compute = antwika_compute_wgpu::WgpuCompute::new().map_err(|error| error.0)?;
         session.set_compute(std::sync::Arc::new(compute));
         session.run(options.ticks)?;
+        antwika_gui::set_density(options.density);
+        // The channel, a picture every so often, numbered, and what it said
+        // (D-541).
+        if let Some(show) = options.show {
+            let stem = out.trim_end_matches(".png");
+            let told = televised(
+                &assets,
+                &mut session,
+                options.size,
+                show,
+                |number, image| written(&format!("{stem}-{number:02}.png"), image),
+            )?;
+            println!("{}", told.join("\n"));
+            return Ok(());
+        }
         let framing = Framing {
             size: options.size,
             zoom: options.zoom,
@@ -92,15 +114,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
             open: options.open.clone(),
             hover: options.hover,
         };
-        antwika_gui::set_density(options.density);
-        let image = screenshot(&assets, session.world(), &framing)?;
-        let texture = antwika_domain::snapshot::StateTexture {
-            width: image.width,
-            height: image.height,
-            rgba: image.rgba,
-        };
-        let png = antwika_storage_fs::encode_png(&texture)?;
-        return std::fs::write(out, png).map_err(|error| format!("{out}: {error}"));
+        return written(out, &screenshot(&assets, session.world(), &framing)?);
     }
     window::run(session, assets, options.frames)
+}
+
+/// `image` written to `out`, as a PNG.
+fn written(out: &str, image: &antwika_shell::Image) -> Result<(), String> {
+    let texture = antwika_domain::snapshot::StateTexture {
+        width: image.width,
+        height: image.height,
+        rgba: image.rgba.clone(),
+    };
+    let png = antwika_storage_fs::encode_png(&texture)?;
+    std::fs::write(out, png).map_err(|error| format!("{out}: {error}"))
 }

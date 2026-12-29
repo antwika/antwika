@@ -116,7 +116,8 @@ pub struct Ui {
     /// phone held upright (D-471): one panel at a time, the sheet at the
     /// foot, a board in its place while it is open.
     tall: bool,
-    /// The part of the screen no panel covered when last drawn.
+    /// The part of the screen no panel covered when last drawn, and how high
+    /// the bar was.
     clear: Rect,
     /// Whether what was picked last has still to be brought out from
     /// under the panels, on a tall screen.
@@ -216,6 +217,12 @@ impl Ui {
             self.clear.x + self.clear.w / 2.0 - screen.0 / 2.0,
             self.clear.y + self.clear.h / 2.0 - screen.1 / 2.0,
         )
+    }
+
+    /// How high the bar along the top was when last drawn (D-540).
+    #[must_use]
+    pub fn bar_height(&self) -> f32 {
+        self.clear.y
     }
 
     /// Whether what was just picked, drawn at the pixel `at`, is under a
@@ -1393,6 +1400,18 @@ fn help(inspect: Option<&Inspect>) -> Vec<Line> {
                 .iter()
                 .map(|board| Line::text(format!("{}: {}", board.key, board.title))),
         );
+    }
+    // The channel and the alerts (D-540, D-541).
+    if let Some(cast) = inspect.and_then(|inspect| inspect.broadcast.as_ref()) {
+        lines.push(Line::heading("As it happens"));
+        lines.push(Line::text(format!(
+            "{}: watch it as live television; again, or a drag: look yourself",
+            cast.key
+        )));
+        lines.push(Line::text(format!(
+            "{}: go to the latest alert; again: the one before",
+            cast.alerts
+        )));
     }
     // The figures over time, and the maps over the ground, a key each
     // (D-420).

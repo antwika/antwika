@@ -415,6 +415,10 @@ pub struct Inspect {
     /// The ties drawn between two entities on the map (D-467).
     #[serde(default)]
     pub ties: Vec<Tie>,
+    /// What is worth an alert, and how the world is told of as live
+    /// television (D-540, D-541), if it is.
+    #[serde(default)]
+    pub broadcast: Option<Broadcast>,
 }
 
 /// A tie between two entities (D-467): a dotted line in `color` from
@@ -907,6 +911,147 @@ pub struct Section {
     pub without: Vec<String>,
     /// What it lists.
     pub rows: Rows,
+}
+
+/// What happens in the world told as it happens (D-540, D-541): alerts of
+/// what is out of the ordinary, and a channel that shows it all as live
+/// television, a camera going from one thing to the next with a word on
+/// each. In every text, `{who}`, `{other}`, `{level}`, `{where}`, `{amount}`
+/// and `{ago}` stand for what they say, and `{the}` for `{who}` with a `the`
+/// if it has no name of its own; a text that names an `{other}` there is
+/// none of is not used.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Broadcast {
+    /// What the channel is called.
+    pub channel: String,
+    /// The key that turns it on and off.
+    pub key: String,
+    /// The key that goes to the latest alert, and again to the one before.
+    pub alerts: String,
+    /// The ticks a second, for how long ago a thing was.
+    pub clock: u32,
+    /// Where what happened is written.
+    pub notes: Notes,
+    /// What is told of it, each by its number.
+    pub stories: Vec<Story>,
+    /// What goes on, told of between whiles.
+    #[serde(default)]
+    pub scenes: Vec<Happening>,
+    /// What those shown think, said in their own words.
+    #[serde(default)]
+    pub quotes: Option<Quotes>,
+    /// The component of the places that have a name: its fields `x`, `y`,
+    /// `z`, `rx`, `ry` and `high` say which tiles.
+    #[serde(default)]
+    pub places: String,
+    /// How the show opens, one or another.
+    #[serde(default)]
+    pub opening: Vec<String>,
+    /// How it goes from one thing to the next.
+    pub links: ShowLinks,
+}
+
+/// What the channel says as it goes on to a thing: about the one it just
+/// showed, one it has shown before, something on another level, or anything
+/// else; and when something cuts in.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct ShowLinks {
+    pub still: Vec<String>,
+    pub back: Vec<String>,
+    pub level: Vec<String>,
+    pub else_: Vec<String>,
+    pub breaking: Vec<String>,
+    /// Before what it recalls of the one it shows.
+    pub recall: Vec<String>,
+    /// Before the story so far.
+    pub recap: Vec<String>,
+}
+
+/// The component what happened is written in, and its fields: to whom, what,
+/// with whom, when and how much.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Notes {
+    pub component: String,
+    pub who: String,
+    pub what: String,
+    pub other: String,
+    pub when: String,
+    pub amount: String,
+}
+
+/// The component of thoughts, and its fields: whose, and when; told in the
+/// words a sheet's section has for it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Quotes {
+    pub component: String,
+    pub who: String,
+    pub when: String,
+}
+
+/// How a thing is told, which colours it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Tense,
+    Sad,
+    Funny,
+    Warm,
+    Grand,
+}
+
+/// What is told of a note: of `what`, how much it weighs against all else,
+/// and what is said of it, one line or another in turn.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Story {
+    pub what: u32,
+    /// Not of those that have one of these.
+    #[serde(default)]
+    pub without: Vec<String>,
+    /// Over the words, in capitals.
+    pub title: String,
+    pub weight: i32,
+    #[serde(default)]
+    pub tone: Tone,
+    pub say: Vec<String>,
+    /// What it was, told later.
+    #[serde(default)]
+    pub recap: String,
+    /// What an alert of it says; none, no alert.
+    #[serde(default)]
+    pub alert: String,
+    /// How many tiles high the view of it is.
+    #[serde(default = "near")]
+    pub tiles: u32,
+    /// How hard it shakes the view, in hundredths.
+    #[serde(default)]
+    pub shake: u32,
+}
+
+/// What goes on: those whose component `when.0` has in `when.1` one of the
+/// numbers `when.2`, and so each of `also`; with the one `other` names.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Happening {
+    pub when: (String, String, Vec<u32>),
+    #[serde(default)]
+    pub also: Vec<(String, String, Vec<u32>)>,
+    /// Those with one of these are not it.
+    #[serde(default)]
+    pub without: Vec<String>,
+    #[serde(default)]
+    pub other: Option<(String, String)>,
+    pub title: String,
+    pub weight: i32,
+    #[serde(default)]
+    pub tone: Tone,
+    pub say: Vec<String>,
+    #[serde(default = "near")]
+    pub tiles: u32,
+}
+
+/// How many tiles high a view is, unless it says.
+fn near() -> u32 {
+    11
 }
 
 /// The appearance file.

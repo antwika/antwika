@@ -327,6 +327,11 @@
         // it cares, and the fonder it was of it.
         (name: "lay to rest", task: "bury", places: "dead", when: "has_worker && free",
             score: "work + eager + bury_want + care_drive / care_share + warmth / played_warmth_share - away - climb"),
+        // A fierce creature after a dwarf: fought, or run from (D-539).
+        (name: "fight it off", task: "fight", places: "foes", when: "has_worker && brave",
+            score: "fight_want - away"),
+        (name: "run for it", task: "flee", places: "havens", when: "!brave",
+            score: "flee_want - away"),
         // To the funeral of one it cared for, the sooner the more it grieves
         // (D-533); not those the dead was nothing to.
         (name: "say farewell", task: "mourn", places: "funerals",

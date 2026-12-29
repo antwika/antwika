@@ -12211,6 +12211,69 @@ simulated.
     minutes. An organ failing wants a hospital bed, and a **remedy** from the
     apothecary, kept ready, dresses either.
 
+- **D-537: caverns many levels high, and water where the earth has it.** The
+  owner asked for no pool where a level is first breached, and for caves that
+  span levels.
+  - A natural passage opens into a small hollow, dry. Water below lies in the
+    caverns' **lakes**, and here and there on a level of caves in five.
+  - A **grand cavern** is one hollow three to six levels high, wide low down
+    and narrow at its roof (`caverns` in `scripts/worlds.py`): ledges round an
+    open middle, a stair from each ledge to the next, a lake on the floor of
+    two in three. One lies every few levels, wider the deeper; the first
+    beside the way down from the camp, so that a colony that digs down comes
+    to it, the rest anywhere.
+- **D-538: what lives in a cavern.** The owner asked for creatures, trees and
+  plants in them. A cavern costs nothing till a dwarf sees into it: `delve`
+  then finds it, by name, and what grows there blooms: `Flora`, in
+  `content/caverns.ron`, crops and **glowcap trees** that light it. A tick
+  after, what lives there comes out of the dark, away from who found it, of
+  each `Breed` whose levels it is on, by its odds: a creature with an anatomy,
+  a physique and a mind of its own, as a goat has. It prowls its cavern, drinks,
+  grazes and sleeps. **Moss tortoises** are gentle, and gladden who sees them;
+  **gloom stalkers** and, deep down, **cave trolls** are fierce.
+- **D-539: hunted, a dwarf fights or runs.** A fierce creature goes for a dwarf
+  in its cavern that it sees, or, in some spells, by its scent, up and down the
+  stairs; never out of its cavern. `fray` lands the blows, on this part or that,
+  now and then where it tells. A dwarf with a pick, whole enough, and either
+  bold or not alone, fights, its pick's hardness in its blow; another runs for
+  the nearest stair. Before anything else, either way. What it kills lies two
+  minutes, gives what it held back to the earth, as a sown seed does, and
+  leaves its hides.
+- **D-540: alerts.** What is out of the ordinary, a death, a birth, a stranger, a
+  cave-in, a cavern found, a creature's attack, is told in a box under the bar
+  for fourteen seconds, with a ring on the map where it is or an arrowhead at
+  the edge it is past. `a`, or a press on the box, goes there; `a` again, to
+  the one before. More of a kind at once count up on the one box.
+- **D-541: the colony as live television.** `c`, or the phone's `watch`, gives
+  the camera to a director (`shell/src/broadcast.rs`); a drag, a click or an
+  arrow takes it back, from where it is.
+  - It tells of what happened (**stories**, one for each kind of note) and,
+    between, of what goes on (**scenes**). Each weighs so much; what was shown
+    lately weighs less, and what has to do with those shown weighs more. What
+    weighs much more than what is on cuts in, though not on a sentence.
+  - The **red thread**: it says how it comes to a thing (still with one, back
+    to one, meanwhile on another level); recalls, once, what the one it shows
+    has been through; gives its own last thought; names those on screen; tells
+    the story so far when it is quiet; and runs what has been along the foot.
+  - The camera glides from one thing to the next, drawn back a little on a long
+    way, through the dark to another level; creeps closer while it looks; holds
+    two in view who have to do with each other; and shakes at a cave-in.
+  - All it says, each kind of note and scene, its weight, its tone and its
+    lines, is data: `broadcast` in the game's appearance. The shell knows no
+    game.
+  - `antwika-desktop --load DIR --screenshot out.png --show 120,10` plays two
+    minutes of it from a save with no window, a picture each ten seconds, and
+    prints the script: to read what it says of a colony.
+
+- **D-542: no hanging in the air, no freezing over the dead.** Two old faults the
+  caverns brought out.
+  - A stair was built with its foot in a cavern's air, a tree under that: who
+    came down it could neither fall nor walk, and starved, one after another.
+    A stair is built only where its foot stands on a floor, and one who falls
+    lands beside what is in the way.
+  - One dead on a level nobody was on: each who would lay it to rest set out and
+    stopped, every tick, and the colony stood still for good. They go down to it.
+
 ## Open questions
 
 - **The license** (D-33).

@@ -1,8 +1,8 @@
 //! The `arrive` system.
 
 use colony_core::arrive::{
-    ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, body, drawn, fill, group,
-    heard, physique_of, piece, plan_of, role_for, stage, standing,
+    ArriveReads, ArriveWrites, DRAWS, Fills, Newcomer, Planned, Standing, beast, body, drawn, fill,
+    group, heard, physique_of, piece, plan_of, role_for, stage, standing,
 };
 #[allow(unused_imports)]
 use colony_core::*;
@@ -64,14 +64,33 @@ impl CpuKernel for Arrive {
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
+        let frame = kernel.frame();
+        // How far from every dwarf a creature is when its cavern is found.
+        let lurks: u32 = tuned(kernel, "lurks")?;
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         let catalogue = Catalogue::new(reading.kind, reading.stack, reading.edible, reading.digs);
         let alive = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let thing = |slot: u32| entity(generations, slot);
         // A newcomer's body and belongings, as the world's anatomy says
         // (D-157).
-        let plan = plan_of(reading.anatomy);
-        let physique = physique_of(reading.physique);
+        // Each creature's (D-538), a dwarf's the first.
+        let bodies: Vec<(Vec<Planned>, Physique)> = (0..u32::try_from(words::species::NAMES.len())
+            .unwrap_or(1))
+            .map(|species| {
+                (
+                    plan_of(reading.anatomy, species),
+                    physique_of(reading.physique, species),
+                )
+            })
+            .collect();
+        let species_of = |slot: u32| {
+            let species = reading.species.get(slot);
+            let number = species.map_or(0, |words| Species::read(words).number);
+            usize::try_from(number).unwrap_or(0)
+        };
+        let physique = bodies
+            .first()
+            .map_or(Physique::default(), |(_, physique)| *physique);
         // What natures are drawn within and from (D-162): the roles, the
         // kinds of food and of pastime of the catalogue's.
         let bounds = nature::natures_of(reading.natures);
@@ -142,6 +161,9 @@ impl CpuKernel for Arrive {
             let next = arrival.stage.saturating_add(1);
             let at = spot(slot).unwrap_or(gate);
             let root = thing(slot);
+            let Some((plan, physique)) = bodies.get(species_of(slot)) else {
+                continue;
+            };
             let of = |index: usize| {
                 pieces
                     .get(&(slot, u32::try_from(index).unwrap_or(u32::MAX)))
@@ -152,7 +174,7 @@ impl CpuKernel for Arrive {
                 .copied()
                 .enumerate()
                 .skip(1)
-                .filter(|&(index, _)| stage(&plan, index) == next)
+                .filter(|&(index, _)| stage(plan, index) == next)
                 .collect();
             if layer.is_empty() {
                 commands.push(PluginCommand::Remove {
@@ -167,7 +189,7 @@ impl CpuKernel for Arrive {
                 let held = what.knows().map_or(none, |(what, by)| of(what).zip(of(by)));
                 let made = on.zip(held).map(|(on, held)| {
                     piece(
-                        (&plan, &physique, strength(slot), fills),
+                        (plan, physique, strength(slot), fills),
                         (index, what),
                         root,
                         on,
@@ -178,7 +200,7 @@ impl CpuKernel for Arrive {
                 commands.extend(made.map(PluginCommand::Spawn));
             }
             // Come, it is noted, and born, each parent is its kin (D-146).
-            if next == 1 {
+            if next == 1 && reading.species.get(slot).is_none() {
                 let (what, other) = if arrival.mother == Entity::NONE {
                     (chronicle::ARRIVED, Entity::NONE)
                 } else {
@@ -226,9 +248,11 @@ impl CpuKernel for Arrive {
             arrival.write(words);
         }
         // Each piece filled from the earth stops drawing on it.
-        for (&(_, index), &slot) in &pieces {
+        for (&(of, index), &slot) in &pieces {
             let index = usize::try_from(index).unwrap_or(usize::MAX);
-            let (energy, water) = fill(&plan, &physique, index);
+            let (energy, water) = bodies
+                .get(species_of(of))
+                .map_or((0, 0), |(plan, physique)| fill(plan, physique, index));
             let has = |column: ColumnRef<'_>| {
                 column
                     .get(slot)
@@ -255,6 +279,63 @@ impl CpuKernel for Arrive {
                     entity: thing(slot),
                     write: ArriveWrites::youth,
                 });
+            }
+        }
+        // What lives in a cavern found this moment comes out of the dark
+        // (D-538): of each breed that lives so deep, by its odds, so many, on
+        // its floors, apart from who found it.
+        let breeds: Vec<Breed> = entries(reading.breed)
+            .map(|(_, words)| Breed::read(words))
+            .collect();
+        let just_found = entries(reading.cavern)
+            .map(|(slot, words)| (slot, Cavern::read(words)))
+            .filter(|(_, cavern)| cavern.found > 0 && now.wrapping_sub(cavern.found) == 1);
+        for (slot, cavern) in just_found {
+            let terrain = Terrain::sensed(
+                frame,
+                reading.chunk,
+                reading.solid.slots,
+                reading.tile,
+                reading.size,
+                reading.air,
+            );
+            let apart = |at: &Spot| {
+                living.iter().all(|&dwarf| {
+                    spot(dwarf).is_none_or(|(x, y, z)| {
+                        z != at.2 || x.abs_diff(at.0).max(y.abs_diff(at.1)) >= lurks
+                    })
+                })
+            };
+            let floor: Vec<Spot> = colony_core::delve::tiles(&cavern)
+                .filter(|at| colony_core::delve::within(&cavern, *at))
+                .filter(|at| terrain.open(*at) && !terrain.air(*at) && apart(at))
+                .collect();
+            for (nth, breed) in (0_u32..).zip(&breeds) {
+                let roll = |salt: u32| {
+                    random_u32(
+                        seed,
+                        u64::from(slot),
+                        nth.wrapping_mul(64).wrapping_add(salt),
+                        51,
+                    )
+                };
+                let lives = (breed.low..=breed.deep).contains(&cavern.z)
+                    && roll(0).checked_rem(1000) < Some(breed.odds);
+                let more = breed.most.saturating_sub(breed.least).saturating_add(1);
+                let many = roll(1)
+                    .checked_rem(more)
+                    .unwrap_or(0)
+                    .saturating_add(breed.least);
+                let physique = usize::try_from(breed.species)
+                    .ok()
+                    .and_then(|at| bodies.get(at));
+                for one in (0..many).filter(|_| lives) {
+                    let which = usize::try_from(roll(one.saturating_add(2))).unwrap_or(0);
+                    let at = which.checked_rem(floor.len()).and_then(|at| floor.get(at));
+                    commands.extend(at.zip(physique).map(|(&at, (_, physique))| {
+                        PluginCommand::Spawn(beast(breed, thing(slot), at, physique, fills))
+                    }));
+                }
             }
         }
         // Now and then, a newcomer, if the colony does well: a bed for
@@ -608,7 +689,7 @@ mod tests {
         let pieces = in_world("Anatomy");
         let rows: Vec<(u32, &[u32])> = (1..).zip(pieces.iter().map(Vec::as_slice)).collect();
         let words = u32::try_from(Anatomy::WORDS).unwrap();
-        plan_of(antwika_test_kit::column(words, &rows).view())
+        plan_of(antwika_test_kit::column(words, &rows).view(), 0)
     }
 
     #[test]
@@ -666,7 +747,7 @@ mod tests {
         let rows = [skin.to_words(), knows.to_words(), pick.to_words()];
         let rows: Vec<(u32, &[u32])> = (1..).zip(rows.iter().map(Vec::as_slice)).collect();
         let words = u32::try_from(Anatomy::WORDS).unwrap();
-        let plan = plan_of(antwika_test_kit::column(words, &rows).view());
+        let plan = plan_of(antwika_test_kit::column(words, &rows).view(), 0);
         let body = dwarf_physique();
         assert_eq!(fill(&plan, &body, 1), (0, 1200));
         assert_eq!((plan[1].1.knows(), plan[2].1.knows()), (None, Some((1, 1))));

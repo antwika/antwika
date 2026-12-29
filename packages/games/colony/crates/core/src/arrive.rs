@@ -182,9 +182,10 @@ pub fn stage(plan: &[Planned], index: usize) -> u32 {
 /// The plan of a creature's body and belongings, as its world's Anatomy
 /// entities say (D-157), by their index: the first place the body
 /// itself.
-pub fn plan_of(anatomy: ColumnRef<'_>) -> Vec<Planned> {
+pub fn plan_of(anatomy: ColumnRef<'_>, species: u32) -> Vec<Planned> {
     let mut pieces: Vec<Anatomy> = entries(anatomy)
         .map(|(_, words)| Anatomy::read(words))
+        .filter(|piece| piece.species == species)
         .collect();
     pieces.sort_by_key(|piece| piece.index);
     let at = |index: u32| usize::try_from(index).unwrap_or(usize::MAX);
@@ -223,11 +224,140 @@ pub fn plan_of(anatomy: ColumnRef<'_>) -> Vec<Planned> {
 pub type Fills = (u32, u32);
 
 /// What a creature's body holds, as the world's Physique says (D-158).
-pub fn physique_of(physique: ColumnRef<'_>) -> Physique {
+pub fn physique_of(physique: ColumnRef<'_>, species: u32) -> Physique {
     entries(physique)
-        .next()
         .map(|(_, words)| Physique::read(words))
+        .find(|physique| physique.species == species)
         .unwrap_or_default()
+}
+
+/// The body of a creature of `breed` as it comes to live in the cavern
+/// `home`, at `at` (D-538): empty and filling from the earth, as a newcomer.
+pub fn beast(
+    breed: &Breed,
+    home: Entity,
+    (x, y, z): Spot,
+    physique: &Physique,
+    (body_fill, _): Fills,
+) -> Parts {
+    let mind = Mind {
+        aid: Entity::NONE,
+        tool: Entity::NONE,
+        ..Mind::default()
+    };
+    let thought = Thought {
+        habit: u32::MAX,
+        first: u32::MAX,
+        second: u32::MAX,
+        third: u32::MAX,
+        ..Thought::default()
+    };
+    let is = Beast {
+        home,
+        harm: breed.harm,
+        every: breed.every,
+        sees: breed.sees,
+        fierce: breed.fierce,
+        charm: breed.charm,
+        hides: breed.hides,
+        died: 0,
+    };
+    let position = Position {
+        z,
+        ..Position::at(x, y)
+    };
+    vec![
+        (ArriveWrites::dwarf, mind.to_words()),
+        (ArriveWrites::thought, thought.to_words()),
+        (ArriveWrites::beast, is.to_words()),
+        (
+            ArriveWrites::species,
+            Species {
+                number: breed.species,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::water,
+            Water {
+                amount: 0,
+                most: physique.most_water,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::seep, Seep { rate: body_fill }.to_words()),
+        (
+            ArriveWrites::sweat,
+            Sweat {
+                amount: 1,
+                every: physique.sweat,
+            }
+            .to_words(),
+        ),
+        (
+            ArriveWrites::rest,
+            Rest {
+                amount: physique.rest,
+                most: physique.most_rest,
+                asleep: false,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::drink, Drink { from: Entity::NONE }.to_words()),
+        (ArriveWrites::lie, Lie::default().to_words()),
+        (
+            ArriveWrites::temper,
+            Temper {
+                sloth: breed.sloth,
+                ..Temper::default()
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::mood, Mood::default().to_words()),
+        (
+            ArriveWrites::energy,
+            Energy {
+                amount: 0,
+                most: physique.most_energy,
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::grow, Grow { rate: body_fill }.to_words()),
+        (ArriveWrites::exertion, Exertion::default().to_words()),
+        (ArriveWrites::intent, Intent::default().to_words()),
+        (ArriveWrites::shove, Shove::default().to_words()),
+        (
+            ArriveWrites::walker,
+            Walker {
+                x,
+                y,
+                z,
+                period: breed.period,
+                ..Walker::default()
+            }
+            .to_words(),
+        ),
+        (ArriveWrites::destination, Destination::default().to_words()),
+        (ArriveWrites::position, position.to_words()),
+        (
+            ArriveWrites::arrival,
+            Arrival {
+                mother: Entity::NONE,
+                father: Entity::NONE,
+                stage: 0,
+            }
+            .to_words(),
+        ),
+        // Its root a piece too: filled, it stops drawing on the earth.
+        (
+            ArriveWrites::piece,
+            Piece {
+                index: 0,
+                of: Entity::NONE,
+            }
+            .to_words(),
+        ),
+    ]
 }
 
 /// The energy and water a piece at `index` fills to from the earth,
@@ -279,6 +409,13 @@ antwika_abi::reads! {
         pastime: crate::Pastime,
         age: crate::Age,
         kin: crate::Kin,
+        cavern: crate::Cavern,
+        breed: crate::Breed,
+        chunk: crate::Chunk,
+        air: crate::Air,
+        solid: crate::Solid,
+        size: crate::Size,
+        tile: crate::Tile,
     }
 }
 
@@ -351,6 +488,8 @@ antwika_abi::writes! {
         owner: crate::Owner,
         account: crate::Account,
         age: crate::Age,
+        beast: crate::Beast,
+        species: crate::Species,
     }
 }
 

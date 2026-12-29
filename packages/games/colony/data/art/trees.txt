@@ -14,3 +14,5 @@ size: 32
 tree-sapling 0 0
 tree-young 1 0
 tree 2 0
+# A tree of the caverns (D-538): a mushroom as tall as a house, that glows.
+glowcap-tree 3 0

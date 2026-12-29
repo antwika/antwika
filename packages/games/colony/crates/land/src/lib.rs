@@ -6,6 +6,7 @@
 )]
 
 mod compost;
+mod delve;
 mod dig;
 mod grove;
 mod maps;
@@ -99,6 +100,17 @@ pub const MARKET_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Trade>,
+};
+
+/// The `delve` system.
+pub const DELVE_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("delve"),
+    reads: FfiSlice::new(&colony_core::delve::DelveReads::NAMES),
+    writes: FfiSlice::new(&colony_core::delve::DelveWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::delve::DelveWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<delve::Delving>,
 };
 
 /// This crate's systems as a plugin, for its tests.

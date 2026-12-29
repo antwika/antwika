@@ -1,0 +1,9 @@
+// A creature of the caverns (D-538): whether it is `fierce`, going for any
+// dwarf it `sees` within so many tiles of its lair, `home`; what a bite of it
+// does, `harm`, one every so many ticks, `every`; how it gladdens a dwarf that
+// sees it, `charm`; what hides it leaves, `hides`; and the tick it `died`,
+// none while it lives (D-539).
+(name: "Beast", version: 1, fields: [
+    (name: "home", kind: Entity), (name: "harm", kind: U32), (name: "every", kind: U32), (name: "sees", kind: U32),
+    (name: "fierce", kind: Bool), (name: "charm", kind: U32), (name: "hides", kind: U32), (name: "died", kind: U32),
+])

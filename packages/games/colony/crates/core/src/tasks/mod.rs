@@ -106,6 +106,8 @@ macro_rules! mind_reads {
                 begun: crate::Begun,
                 buried: crate::Buried,
                 loss: crate::Loss,
+                beast: crate::Beast,
+                cavern: crate::Cavern,
                 dead: crate::Dead,
                 toil: crate::Toil,
                 tree: crate::Tree,

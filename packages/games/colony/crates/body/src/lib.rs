@@ -8,6 +8,7 @@
 mod aging;
 mod arrive;
 mod burn;
+mod fray;
 mod injury;
 mod slip;
 mod wear;
@@ -85,6 +86,17 @@ pub const BURN_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Burn>,
+};
+
+/// The `fray` system.
+pub const FRAY_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("fray"),
+    reads: FfiSlice::new(&colony_core::fray::FrayReads::NAMES),
+    writes: FfiSlice::new(&colony_core::fray::FrayWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::fray::FrayWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<fray::Fighting>,
 };
 
 /// This crate's systems as a plugin, for its tests.

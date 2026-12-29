@@ -21,6 +21,7 @@
         (name: "trade", tile: "coin", title: "Trade and money", systems: ["market"], schemas: ["market", "trader", "barter", "worth", "renown"], tasks: ["sell", "buy", "deal", "tend"], roles: ["trader"]),
         (name: "growing", tile: "tree", title: "Growing things", systems: ["sprout", "grove", "compost"], schemas: ["sprouts", "soil", "tree", "bears", "timber", "plants"], tasks: ["forage", "chop", "sow"], roles: ["woodcutter"]),
         (name: "water", tile: "mop", title: "Water and spills", systems: ["water", "slip"], schemas: ["pool", "soaks"], tasks: ["drink", "mop", "wring", "wipe", "pump"], roles: []),
+        (name: "caverns", tile: "glowmoss", title: "Caverns and what lives in them", systems: ["delve", "fray"], schemas: ["cavern", "beast", "breed", "flora"], tasks: ["hunt", "fight", "flee", "prowl"], roles: []),
         (name: "moving", tile: "backpack", title: "Moving, handling and showing", systems: ["walk", "place", "grasp", "maps", "chronicle", "readout"], schemas: ["footfall", "doing"], tasks: [], roles: []),
     ],
     settings: "hourglass",

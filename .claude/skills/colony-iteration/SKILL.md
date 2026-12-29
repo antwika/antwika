@@ -98,6 +98,13 @@ seldom happens; `follow NAME N` tells what a dwarf does, change by change, in
 place of a throwaway test. To watch a scene test's world, run the test with
 `DUMP=FILE`, then `WORLD=FILE try.sh - ...`.
 
+**What a colony looks like, told** (D-541): copy a snapshot to
+`DIR/snapshot.bin`, then `target/release/antwika-desktop --composition
+packages/games/colony/compositions/colony.ron --load DIR --screenshot
+DIR/tv.png --show 120,10` prints two minutes of the channel's script and
+draws a picture each ten seconds. Read it: what goes wrong in a colony is
+heard there too.
+
 `scripts/t.sh [FILTER]` runs the scene tests told in short, `t.sh again` only
 what failed. `scripts/cover.sh [FILTER]` lists the lines this branch changes
 that no test runs, before the full check does. Run neither beside seeds:

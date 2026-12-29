@@ -853,6 +853,69 @@ pub fn tabs(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> {
     tabs
 }
 
+/// The slots of what has `component`, and the first word of its field
+/// `field` for each, in the order of the slots (D-541).
+pub(crate) fn column(world: &World, component: &str, field: &str) -> Vec<(u32, u32)> {
+    let slots = world
+        .component_id(component)
+        .and_then(|id| world.set(id))
+        .map_or(&[][..], |set| set.slots());
+    let words = field_words(world, component, field);
+    slots.iter().copied().zip(words).collect()
+}
+
+/// The entity the field `field` of `component` on `slot` names, if it names
+/// one that is there (D-541).
+pub(crate) fn named(world: &World, component: &str, slot: u32, field: &str) -> Option<Entity> {
+    let id = world.component_id(component)?;
+    let (offset, _) = world
+        .schemas()
+        .get(usize::try_from(id).ok()?)?
+        .field(field)?;
+    let start = usize::try_from(offset).ok()?;
+    let words = world
+        .set(id)?
+        .get(slot)?
+        .get(start..start.checked_add(2)?)?;
+    let named = Entity::from_words([*words.first()?, *words.get(1)?]);
+    world.entities().is_alive(named).then_some(named)
+}
+
+/// What `entity` is called (D-541).
+pub(crate) fn name(world: &World, inspect: &Inspect, entity: Entity) -> String {
+    Reader::new(world, inspect).name(entity)
+}
+
+/// What `slot`'s `component` says in the words of the section that lists
+/// such, its field `without` left out (D-541): a thought, without when.
+pub(crate) fn told(
+    world: &World,
+    inspect: &Inspect,
+    component: &str,
+    slot: u32,
+    without: &str,
+) -> Option<String> {
+    let sections = inspect.sections.iter();
+    let sheets = inspect.sheets.iter().flat_map(|sheet| &sheet.sections);
+    let fields = sections
+        .chain(sheets)
+        .find_map(|section| match &section.rows {
+            Rows::Refers {
+                component: of,
+                fields,
+                ..
+            } if of == component => Some(fields),
+            _ => None,
+        })?;
+    let fields: Vec<Field> = fields
+        .iter()
+        .filter(|field| field.field != without)
+        .cloned()
+        .collect();
+    let (text, _) = Reader::new(world, inspect).fields(component, slot, &fields)?;
+    Some(text.trim().to_string()).filter(|text| !text.is_empty())
+}
+
 /// What a glance at `entity` shows: its name, then each row of its
 /// sheet's brief that it has (D-146).
 #[must_use]

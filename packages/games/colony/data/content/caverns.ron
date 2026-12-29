@@ -1,0 +1,21 @@
+// The grand caverns (D-537, D-538): what each is called, by its number, and
+// what grows there, on so many of a thousand tiles of floor; one with a
+// `glow` is a tall tree that lights so many tiles round it.
+(
+    names: [
+        "the Whispering Hollow", "Grandmother's Larder", "the Drowned Choir", "the Long Yawn", "Mudbeard's Folly",
+        "the Upside-Down Garden", "the Cold Kitchen", "the Bone Orchard", "the Echo That Answered", "the Lost Boot",
+        "the Velvet Dark", "the Hungry Stair", "the Last Lantern", "the Sleeping Giant's Ear", "the Quiet One",
+        "the Place Below the Place", "the Root of It All", "the End of the Song",
+    ],
+    flora: [
+        (kind: "glowcap-tree", odds: 22, glow: 5),
+        (kind: "glowmoss", odds: 40),
+        (kind: "mushroom", odds: 26),
+        (kind: "puffball", odds: 14),
+        (kind: "sweetcap", odds: 12),
+        (kind: "bluecap", odds: 12),
+        (kind: "bitterleaf", odds: 10),
+        (kind: "hide-fungus", odds: 8),
+    ],
+)

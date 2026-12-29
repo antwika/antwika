@@ -1034,6 +1034,13 @@ impl CpuKernel for Craft {
                             write: CraftWrites::buried,
                             value: Buried::default().to_words(),
                         });
+                        // And told of (D-541).
+                        let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+                        let told = note(of, chronicle::LAID_TO_REST, Entity::NONE, when, 0);
+                        commands.push(PluginCommand::Spawn(vec![(
+                            CraftWrites::note,
+                            told.to_words(),
+                        )]));
                         vec![
                             (CraftWrites::grave, Grave { of }.to_words()),
                             (CraftWrites::solid, Solid::default().to_words()),

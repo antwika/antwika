@@ -101,6 +101,8 @@
             // A death learned of sinks a dwarf at once by half of what the
             // loss weighs, and then every `mourn_every` ticks by a hundredth
             // of it, for as long as it grieves (D-532).
+            // A fierce creature in sight, a tick (D-539).
+            "fright": -2,
             "blow_share": 2, "mourn_every": 10, "mourn_share": 125,
             // In arrears, its pay owed a payday and not come, what a dwarf
             // sinks every `unpaid_every` ticks for each payday it has
@@ -132,6 +134,14 @@
         // dwarf's mood, a chunk of known ground a tick, by turns, a point of
         // it every `appeal_ticks` ticks counted as one.
         (name: "appeal", config: {"appeal_ticks": 20}),
+        // A grand cavern found by the first dwarf that sees into it, and what
+        // grows there (D-538); looked for twice a second or so.
+        (name: "delve", config: {"every": 7}),
+        // Fights (D-539): a dwarf strikes every three seconds, a pick's blow
+        // a sixth of its speed harder than its fists; three blows in ten land
+        // on nothing, and one in three of a dwarf's, one in fourteen of a
+        // creature's, where it tells. A dead one lies two minutes.
+        (name: "fray", config: {"strike_every": 45, "fists": 6, "pick_share": 6, "misses": 30, "dwarf_aim": 3, "beast_aim": 14, "carcass_lasts": 1800}),
         // Who knows of the dead, who misses them, and how grief wears off
         // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
         // kin `kin_grief` more. One that never came back is missed after
@@ -213,6 +223,9 @@
             // of play apart; the colony lives on in its children, whose
             // mothers bear another once the last is `nursing` ticks old.
             "migrant_odds": 20, "nursing": 13500,
+            // How far, in tiles, from any dwarf what lives in a cavern is as it
+            // is found (D-538).
+            "lurks": 5,
             // But one in four while no two of those there could have a
             // child, kin all of them or of one sex (D-528).
             "widow_odds": 4,
