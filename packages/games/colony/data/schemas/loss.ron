@@ -1,0 +1,11 @@
+// What a death is to a dwarf (D-532): `who` lost whom, `of`; where it knows
+// it to lie, or, `missing`, where it was last seen; the tick it learned of it,
+// `since`, and who `told` it, none if it found it itself; how much it grieves,
+// `weight`, from 0 to 1000, which wears off only once the dead is buried; and
+// whether it said `farewell` at the funeral (D-533).
+(name: "Loss", version: 1, fields: [
+    (name: "who", kind: Entity), (name: "of", kind: Entity),
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "since", kind: U32), (name: "told", kind: Entity),
+    (name: "weight", kind: U32), (name: "missing", kind: Bool), (name: "farewell", kind: Bool),
+])

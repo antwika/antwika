@@ -1,10 +1,12 @@
 //! The `aging` system.
 
-use colony_core::aging::{AgingReads, AgingWrites, Years};
+use colony_core::aging::{AgingReads, AgingWrites, Frailty, Years, shifted};
 #[allow(unused_imports)]
 use colony_core::*;
 
-/// The aging kernel (D-523). Settings: those of [`Years`].
+/// The aging kernel (D-523, D-536). Settings: those of [`Years`] and
+/// [`Frailty`]; and `shift_light`, `shift_heavy` and `shift_odds`, as
+/// [`shifted`] has them.
 pub struct Aging;
 
 impl CpuKernel for Aging {
@@ -16,6 +18,13 @@ impl CpuKernel for Aging {
             least: tuned(kernel, "life_least")?,
             most: tuned(kernel, "life_most")?,
         };
+        let frailty = Frailty::of(|key| tuned(kernel, key))?;
+        let shifts: (u32, u32, u32) = (
+            tuned(kernel, "shift_light")?,
+            tuned(kernel, "shift_heavy")?,
+            tuned(kernel, "shift_odds")?,
+        );
+        let (tick, seed) = (kernel.tick(), kernel.seed());
         let now = u32::try_from(kernel.tick() & u64::from(u32::MAX)).unwrap_or(0);
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -23,6 +32,9 @@ impl CpuKernel for Aging {
         let Some(AgingWrites {
             age: ages,
             harm: harms,
+            temper: tempers,
+            brawn: brawns,
+            stiff: stiffs,
             ..
         }) = AgingWrites::of(kernel)
         else {
@@ -34,7 +46,47 @@ impl CpuKernel for Aging {
                 continue;
             }
             let mut age = Age::read(words);
+            let had = age.years;
             age.years = years.at(age.born, now);
+            // A birthday past its prime (D-536): stiffer, weaker, and now and
+            // then of another temper.
+            if age.years > had && frailty.past(age.years) > 0 {
+                let more = frailty.stiffness(age.years);
+                match value_mut(stiffs, slot) {
+                    Some(words) => Stiff { more }.write(words),
+                    None => commands.push(PluginCommand::Insert {
+                        entity: entity(generations, slot),
+                        write: AgingWrites::stiff,
+                        value: Stiff { more }.to_words(),
+                    }),
+                }
+                let (was, is) = (frailty.vigour(had), frailty.vigour(age.years));
+                for &part in links.parts_of(slot).iter() {
+                    value_mut(brawns, part).into_iter().for_each(|words| {
+                        let had = Brawn::read(words).amount;
+                        let amount = had.saturating_mul(is).checked_div(was.max(1));
+                        Brawn {
+                            amount: amount.unwrap_or(had),
+                        }
+                        .write(words);
+                    });
+                }
+                let roll = random_u32(seed, tick, slot, 13);
+                let temper = value_mut(tempers, slot).and_then(|words| {
+                    let (temper, how) = shifted(Temper::read(words), roll, shifts);
+                    temper.write(words);
+                    how
+                });
+                commands.extend(temper.map(|heavily| {
+                    let what = if heavily {
+                        chronicle::EMBITTERED
+                    } else {
+                        chronicle::SET_IN_ITS_WAYS
+                    };
+                    let told = note(entity(generations, slot), what, Entity::NONE, now, 0);
+                    PluginCommand::Spawn(vec![(AgingWrites::note, told.to_words())])
+                }));
+            }
             let up = now >= age.dies;
             if up {
                 // Once: it dies the tick after.

@@ -53,6 +53,17 @@ impl CpuKernel for Craft {
             colony_core::tuning::tuned(kernel, "store_out")?,
             colony_core::tuning::tuned(kernel, "full_pace")?,
         );
+        // How long a funeral goes on (D-533).
+        let wake_lasts: u32 = colony_core::tuning::tuned(kernel, "wake_lasts")?;
+        let frailty =
+            colony_core::aging::Frailty::of(|key| colony_core::tuning::tuned(kernel, key))?;
+        let vigour = |slot: u32| {
+            let years = reading
+                .age
+                .get(slot)
+                .map_or(0, |words| Age::read(words).years);
+            frailty.vigour(years)
+        };
         // A dwarf's pace at the trade of `role`, as its nature has it, at
         // `plain` (D-162).
         // And by its practice at it (D-428).
@@ -62,6 +73,8 @@ impl CpuKernel for Craft {
         );
         let gifted = |slot: u32, role: u32, plain: u32| {
             let nature = reading.nature.get(slot).map(Nature::read);
+            // And by its years (D-536).
+            let plain = nature::paced(plain, vigour(slot));
             let jobs = colony_core::practice::jobs(reading.skill.get(slot), role);
             colony_core::practice::skilled(
                 nature::paced(plain, nature::pace(nature, role, paces)),
@@ -788,7 +801,14 @@ impl CpuKernel for Craft {
                 let fits = fixture
                     .is_none_or(|fixture| space.fits(fixture, (x, y, z), Some(dwarf.aid.slot)));
                 let clear = clear && bare && !standing && fits;
-                let clear = clear && (mark.kind != GRAVE_MARK || laid.is_some());
+                // The cairn is raised once the funeral is over (D-533).
+                let over = |body: u32| {
+                    let dead = reading.dead.get(body).map(Dead::read);
+                    dead.is_some_and(|dead| {
+                        dead.wake > 0 && !colony_core::mourn::funeral(&dead, now, wake_lasts)
+                    })
+                };
+                let clear = clear && (mark.kind != GRAVE_MARK || laid.is_some_and(over));
                 let bed = mark.kind == BED_MARK;
                 let takes = blocks_for(&mark, &prints);
                 // None at all, for a bench built rough of what the cave

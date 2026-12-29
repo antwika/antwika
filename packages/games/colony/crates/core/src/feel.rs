@@ -193,6 +193,7 @@ antwika_abi::reads! {
         stomach: crate::Stomach,
         attached: crate::Attached,
         buried: crate::Buried,
+        loss: crate::Loss,
         mouth: crate::Mouth,
         hand: crate::Hand,
         health: crate::Health,

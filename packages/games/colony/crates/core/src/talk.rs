@@ -13,7 +13,7 @@
 //! company runs down while it is alone and awake, not asleep (D-196), and
 //! fills as it talks and is talked to. Asleep, it says nothing (D-424).
 
-use common_components::speech::{CALL, HELP, OFFER, TELL, WANT};
+use common_components::speech::{CALL, DEATH, FAREWELL, HELP, OFFER, TELL, WANT};
 
 /// How talkative a dwarf is is counted in thousandths of an even one's.
 /// Not tuning: a unit numbers are counted in (D-390).
@@ -40,7 +40,8 @@ impl Urges {
     /// of `topic`.
     pub fn speaks(&self, topic: u32, silent: u32, talkative: u32, busy: bool) -> bool {
         let of_it = match topic {
-            HELP | CALL => self.help,
+            // News of a death waits for nothing (D-532).
+            HELP | CALL | DEATH | FAREWELL => self.help,
             OFFER | WANT => self.bargain,
             TELL => self.tell,
             _ => self.chat,
@@ -77,6 +78,8 @@ antwika_abi::reads! {
         barter: crate::Barter,
         rest: crate::Rest,
         temper: crate::Temper,
+        loss: crate::Loss,
+        buried: crate::Buried,
     }
 }
 

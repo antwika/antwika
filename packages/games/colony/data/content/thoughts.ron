@@ -92,6 +92,14 @@
         (name: "content", weight: 20, says: ["Life is good, down here.", "I would not be anywhere else.", "A good day. I have had worse."]),
         // All is ill with it.
         (name: "miserable", weight: 48, says: ["Nobody would notice if I sat down and never got up.", "I cannot go on like this.", "Why did I ever come here?"]),
+        // Somebody it cared for is dead, and it grieves (D-532).
+        (name: "mourns", weight: 90, says: ["I keep turning round to talk to", "It should not have been", "The cave is so quiet without"]),
+        // Somebody it cared for lies unburied.
+        (name: "unburied", weight: 95, says: ["We cannot just leave", "There will be no rest for me before there is for", "Somebody must dig a grave for"]),
+        // Somebody it cared for never came back.
+        (name: "missing", weight: 95, says: ["Something has happened. I know it. Where is", "I will not sleep before we find", "Has nobody seen"]),
+        // An ailment of age is on it (D-536).
+        (name: "ailing", weight: 55, says: ["This old body is failing me.", "Getting up takes longer every morning.", "I need the herbalist, and something strong."]),
         // Nothing much is on its mind.
         (name: "idle", weight: 5, says: ["Hm.", "Now, what was I doing?", "I wonder what is for supper."]),
     ],

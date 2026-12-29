@@ -44,6 +44,8 @@ antwika_abi::reads! {
         garb: crate::Garb,
         wear: crate::Wear,
         wears: crate::Wears,
+        loss: crate::Loss,
+        buried: crate::Buried,
     }
 }
 

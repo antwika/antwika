@@ -737,5 +737,7 @@
         (name: "patched-trousers", weight: 500, worth: 2, holds: (1, false), garb: ("legs", 0), lasts: 9000, label: "patched trousers", look: ("trousers", (150, 140, 110), (120, 90, 60))),
         (name: "work-trousers", weight: 700, worth: 4, holds: (2, false), garb: ("legs", 1), lasts: 16000, label: "work trousers", look: ("trousers", (70, 90, 130), (150, 140, 110))),
         (name: "wooden-flask", weight: 300, worth: 1, soaks: (1200, 0, false), label: "wooden flask", look: ("bottle", (185, 135, 85), (110, 80, 50))),
+        // What eases an ailment of old age (D-536).
+        (name: "remedy", weight: 100, stacks: true, worth: 2, look: ("vial", (200, 230, 240), (120, 160, 70))),
     ],
 )

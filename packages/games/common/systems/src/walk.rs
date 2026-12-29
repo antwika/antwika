@@ -37,7 +37,7 @@ use common_components::nav::{estimate, step_round};
 use common_components::rules::{entity, value_mut};
 use common_components::terrain::{DIAGONAL, FLY, Gait, SIDE, STRAIGHT, Spot, Terrain, WALK};
 use common_components::{
-    Destination, Energy, Exertion, Harm, Rest, Route, Shove, Tile, Walker, Wary, Water,
+    Destination, Energy, Exertion, Harm, Rest, Route, Shove, Stiff, Tile, Walker, Wary, Water,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,6 +47,8 @@ const SIDE_BY_SIDE: usize = 64;
 
 /// How many wings a body needs to fly (D-88).
 const WINGS: usize = 2;
+/// The pace of a body in its prime, in hundredths. Not tuning: a whole.
+const PRIME: u32 = 100;
 
 /// What walk keeps of a world from one tick to the next (D-86): the
 /// ground as it last read it, and an atlas charted from it for each
@@ -140,6 +142,7 @@ antwika_abi::reads! {
         water: crate::Water,
         wary: crate::Wary,
         lame: crate::Lame,
+        stiff: crate::Stiff,
     }
 }
 
@@ -519,6 +522,12 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                         .saturating_mul(cost)
                         .checked_div(STRAIGHT)
                         .unwrap_or(0);
+                    // Stiff with age, the longer (D-536).
+                    let stiff = reading
+                        .stiff
+                        .get(slot)
+                        .map_or(0, |words| Stiff::read(words).more);
+                    let pace = pace.saturating_mul(PRIME.saturating_add(stiff)) / PRIME;
                     (walker.x, walker.y, walker.z, walker.wait) = (x, y, z, pace);
                     walker.moved = true;
                     value_mut(exertions, slot).into_iter().for_each(|words| {

@@ -521,6 +521,8 @@ antwika_abi::reads! {
         health: crate::Health,
         vital: crate::Vital,
         rest: crate::Rest,
+        dead: crate::Dead,
+        age: crate::Age,
     }
 }
 

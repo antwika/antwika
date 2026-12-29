@@ -50,6 +50,12 @@
         "outfits",
         // One of the dead with a grave marked for it on its level (D-524).
         "dead",
+        // The grave of one it cared for, while its funeral goes on (D-533).
+        "funerals",
+        // The nearest that has not heard of a death it knows of (D-532).
+        "unaware",
+        // Where one it misses was last seen (D-532).
+        "missing",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own. Each is told of above it, as the wiki
@@ -280,6 +286,9 @@
         // Whether it wears an old pack, belt or trousers with a better on
         // (D-525).
         "repacking",
+        // Whether it is stripping one of the dead of what it had, to lay it
+        // to rest (D-534).
+        "stripping",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [
@@ -339,6 +348,8 @@
         "own",
         // Whether it calls this dwarf to talk (D-513).
         "calls",
+        // How much the loss weighs on it, from 0 to 1,000 (D-532).
+        "grief",
         // Whether it might have a child with this dwarf and is not yet
         // fond enough of it (D-528).
         "courts",
@@ -404,6 +415,17 @@
         "answer_want",
         // How much one that courts another would seek it out (D-528).
         "court_want",
+        // How much more than its other work a dwarf would lay the dead to
+        // rest (D-524).
+        "bury_want",
+        // How much it would be at the funeral of one it cared for (D-533).
+        "mourn_want",
+        // How much it would tell of a death one that has not heard (D-532).
+        "news_want",
+        // How much it would look for one that never came back (D-532).
+        "search_want",
+        // How much of a grief weighs in a choice: one part in so many.
+        "grief_share",
         // How much more it would haul than idle (D-128).
         "haul_eager",
         // How much thirst weighs at its most (D-132): the tuning's `thirst`.
@@ -615,6 +637,8 @@
         // A pack, a belt or trousers with something better put on, empty
         // and to be taken off (D-525).
         "old_gear",
+        // What one of the dead had, taken off it (D-534).
+        "of_the_dead",
     ],
     // To pour out what it holds (D-219), and, of the body, to step round
     // floor wetter than its `count` (D-220).
@@ -646,6 +670,8 @@
         // What is left in an old pack or belt, or that itself, empty
         // (D-525).
         "old_gear",
+        // The next thing one of the dead has on it (D-534).
+        "dead_thing",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

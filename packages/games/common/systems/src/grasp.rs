@@ -42,7 +42,8 @@ use antwika_abi::kernel::{CpuKernel, Kernel, WriteColumn};
 use antwika_domain::entity::Entity;
 use antwika_domain::storage::ColumnRef;
 use common_components::hold::{
-    BEAR, HELD, INSIDE, LOOSE, Links, PART, PUT, Strength, TAKE, WORN, alive, carry, near, works,
+    BEAR, HELD, INSIDE, LOOSE, Links, Living, PART, PUT, Strength, TAKE, WORN, alive, carry, near,
+    works,
 };
 use common_components::kinds::Kinds;
 use common_components::rules::{entity, value_mut};
@@ -99,6 +100,7 @@ struct Scene<'a> {
     locks: ColumnRef<'a>,
     walkers: ColumnRef<'a>,
     healths: ColumnRef<'a>,
+    living: std::sync::Arc<Living>,
     generations: &'a [u32],
 }
 
@@ -273,11 +275,18 @@ impl Scene<'_> {
                 let can = match link.how {
                     LOOSE => self.reaches(body, item, tiles),
                     INSIDE => self.opens(hand, body, link.to.slot, true, tiles),
-                    WORN => link.to.slot == body,
+                    // Off its own body, or one dead in reach (D-534).
+                    WORN => {
+                        link.to.slot == body
+                            || !self.living.lives(link.to.slot)
+                                && self.reaches(body, link.to.slot, tiles)
+                    }
                     // Held: out of its own body's mouth (D-247).
                     _ => {
-                        self.mouths.get(link.to.slot).is_some()
-                            && self.links.body(link.to.slot) == Some(body)
+                        let whose = self.links.body(link.to.slot);
+                        let dead = whose.filter(|&whose| !self.living.lives(whose));
+                        self.mouths.get(link.to.slot).is_some() && whose == Some(body)
+                            || dead.is_some_and(|whose| self.reaches(body, whose, tiles))
                     }
                 };
                 can.then_some((item, attach(entity(self.generations, hand), HELD), None))
@@ -363,6 +372,7 @@ antwika_abi::reads! {
         energy: crate::Energy,
         rest: crate::Rest,
         air: crate::Air,
+        vital: crate::Vital,
     }
 }
 
@@ -392,7 +402,7 @@ impl CpuKernel for Grasp {
             health: healths,
             ..
         } = reading;
-        let generations = kernel.generations();
+        let (generations, frame) = (kernel.generations(), kernel.frame());
         let Some(GraspWrites {
             attached,
             tile: tiles,
@@ -407,8 +417,10 @@ impl CpuKernel for Grasp {
             .entries()
             .map(|(slot, words)| (slot, Tile::read(words)))
             .collect();
+        let links = Links::new(attached.slots, attached.values, generations);
+        let living = Living::shared(frame, &links, healths, reading.vital);
         let mut scene = Scene {
-            links: Links::new(attached.slots, attached.values, generations),
+            links,
             stacks: stacks
                 .entries()
                 .map(|(slot, words)| (slot, Stack::read(words)))
@@ -431,6 +443,7 @@ impl CpuKernel for Grasp {
             locks,
             walkers,
             healths,
+            living,
             generations,
         };
         let mut lying: Vec<(u32, Spot)> = tiles

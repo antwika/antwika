@@ -10,6 +10,7 @@ mod discover;
 mod faces;
 mod feel;
 mod heed;
+mod mourn;
 mod muse;
 mod smell;
 mod talk;
@@ -91,6 +92,17 @@ pub const DISCOVER_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Discover>,
+};
+
+/// The `mourn` system.
+pub const MOURN_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("mourn"),
+    reads: FfiSlice::new(&colony_core::mourn::MournReads::NAMES),
+    writes: FfiSlice::new(&colony_core::mourn::MournWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::mourn::MournWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<mourn::Mourning>,
 };
 
 /// The `muse` system.

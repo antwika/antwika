@@ -5,8 +5,8 @@
 //! owed dies with it.
 
 /// The heirs of `dead`, by `kin`, each a parent and a child: its living
-/// children, or else its living parents, each in slot order, the
-/// eldest first.
+/// children; or else whoever it had one with, its living parents, or its
+/// brothers and sisters (D-534), each in slot order, the eldest first.
 pub fn heirs(dead: u32, kin: &[(u32, u32)], lives: &dyn Fn(u32) -> bool) -> Vec<u32> {
     let living = |of: &mut dyn Iterator<Item = u32>| -> Vec<u32> {
         let mut found: Vec<u32> = of.filter(|&slot| lives(slot)).collect();
@@ -14,21 +14,36 @@ pub fn heirs(dead: u32, kin: &[(u32, u32)], lives: &dyn Fn(u32) -> bool) -> Vec<
         found.dedup();
         found
     };
-    let children = living(
-        &mut kin
-            .iter()
-            .filter(|&&(parent, _)| parent == dead)
-            .map(|&(_, child)| child),
-    );
-    if !children.is_empty() {
-        return children;
-    }
-    living(
-        &mut kin
-            .iter()
-            .filter(|&&(_, child)| child == dead)
-            .map(|&(parent, _)| parent),
-    )
+    let children = |parent: u32| {
+        kin.iter()
+            .filter(move |&&(of, _)| of == parent)
+            .map(|&(_, child)| child)
+    };
+    let parents = |child: u32| {
+        kin.iter()
+            .filter(move |&&(_, of)| of == child)
+            .map(|&(parent, _)| parent)
+    };
+    let mates = || {
+        children(dead)
+            .flat_map(parents)
+            .filter(|&mate| mate != dead)
+    };
+    let siblings = || {
+        parents(dead)
+            .flat_map(children)
+            .filter(|&sibling| sibling != dead)
+    };
+    // The first of these there is any of.
+    [
+        living(&mut children(dead)),
+        living(&mut mates()),
+        living(&mut parents(dead)),
+        living(&mut siblings()),
+    ]
+    .into_iter()
+    .find(|heirs| !heirs.is_empty())
+    .unwrap_or_default()
 }
 
 /// Who of `heirs` takes each of `things`, in turn; none, with no heirs.
@@ -71,13 +86,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_living_children_inherit_or_else_the_living_parents() {
+    fn the_nearest_of_the_living_family_inherits() {
         // 1 and 2 are 5's parents; 5 is 8's and 9's; 9 is dead.
         let kin = [(1, 5), (2, 5), (5, 8), (5, 9)];
         let lives = |slot: u32| slot != 9;
         assert_eq!(heirs(5, &kin, &lives), vec![8]);
         assert_eq!(heirs(8, &kin, &lives), vec![5]);
-        assert_eq!(heirs(1, &kin, &|slot| slot != 5), Vec::<u32>::new());
+        // Its child dead, whoever it had it with (D-534).
+        assert_eq!(heirs(1, &kin, &|slot| slot != 5), vec![2]);
+        // Its parents dead, its brothers and sisters.
+        assert_eq!(heirs(8, &kin, &|slot| slot != 5), vec![9]);
+        assert_eq!(heirs(4, &kin, &lives), Vec::<u32>::new(), "nobody's kin");
     }
 
     #[test]

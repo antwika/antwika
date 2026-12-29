@@ -4,7 +4,7 @@ use super::*;
 
 impl Scene {
     /// The scene with the dwarf `id` in the mood `level`.
-    fn minds_mood(self, id: &str, level: i32) -> Self {
+    pub(super) fn minds_mood(self, id: &str, level: i32) -> Self {
         let line = self.line(id).to_string();
         let mood = format!(r#""Mood": {{"level": Int({level})}}"#);
         Self(

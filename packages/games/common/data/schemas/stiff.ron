@@ -1,0 +1,3 @@
+// How much longer a step takes a body than one in its prime (D-536), in
+// hundredths of its pace: an old one's limbs are stiff.
+(name: "Stiff", version: 1, fields: [(name: "more", kind: U32)])

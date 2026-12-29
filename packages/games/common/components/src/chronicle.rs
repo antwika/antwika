@@ -52,6 +52,12 @@ pub const CONVICTED: u32 = 21;
 pub const CAVED_IN: u32 = 22;
 /// Died of old age (D-523), `amount` years old.
 pub const OLD_AGE: u32 = 23;
+/// Its temper shifted a little with age (D-536).
+pub const SET_IN_ITS_WAYS: u32 = 24;
+/// Its temper shifted much with age (D-536).
+pub const EMBITTERED: u32 = 25;
+/// Came down with an ailment of old age (D-536).
+pub const AILED: u32 = 26;
 
 /// A note of `what` happening to `who` with `other`, on tick `when`.
 #[must_use]

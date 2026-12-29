@@ -55,6 +55,11 @@ impl CpuKernel for Feel {
         );
         // What an open wound sinks a dwarf, and how often (D-427): a cut
         // or worse, not tended.
+        // What a loss does (D-532): one part in `blow_share` of its weight as
+        // it is learned of, and every `mourn_every` ticks one in `mourn_share`.
+        let (blow_share, mourn_share): (u32, u32) =
+            (tuned(kernel, "blow_share")?, tuned(kernel, "mourn_share")?);
+        let mourn_every = tuned::<u64>(kernel, "mourn_every")?.max(1);
         let (pain, pain_every): (i32, u64) = (
             tuned(kernel, "pain")?,
             tuned::<u64>(kernel, "pain_every")?.max(1),
@@ -191,6 +196,11 @@ impl CpuKernel for Feel {
         let minds = Grouped::by(memories.values, Recall::WORDS, |row| {
             Recall::read(row).who.slot
         });
+        // What each has lost (D-532).
+        let mut losses: BTreeMap<u32, Vec<Loss>> = BTreeMap::new();
+        for loss in entries(reading.loss).map(|(_, words)| Loss::read(words)) {
+            losses.entry(loss.who.slot).or_default().push(loss);
+        }
         // The dead, the fallen, and every dwarf as it is.
         let alive = Living::shared(kernel.frame(), &links, healths, vitals);
         let living = |slot: u32| alive.lives(slot);
@@ -530,6 +540,23 @@ impl CpuKernel for Feel {
                 feeling =
                     feeling.saturating_add(felt.grief.saturating_mul(friend.saturating_add(1)));
             }
+            // The deaths it knows of, and those it misses (D-532): a blow on
+            // the day it learns of one, and a weight for as long as it grieves.
+            let grieves = losses.get(&slot);
+            for loss in grieves.into_iter().flatten() {
+                if now.wrapping_sub(loss.since) == 1 {
+                    let blow = loss.weight.checked_div(blow_share).unwrap_or(0);
+                    feeling = feeling.saturating_sub(i32::try_from(blow).unwrap_or(i32::MAX));
+                }
+            }
+            if tick.is_multiple_of(mourn_every) {
+                let all = grieves.into_iter().flatten().map(|loss| loss.weight);
+                let all = all
+                    .fold(0, u32::saturating_add)
+                    .min(colony_core::mourn::HEAVIEST);
+                let sinks = all.checked_div(mourn_share).unwrap_or(0);
+                feeling = feeling.saturating_sub(i32::try_from(sinks).unwrap_or(i32::MAX));
+            }
             let fed = links
                 .parts_of(slot)
                 .iter()
@@ -549,7 +576,7 @@ impl CpuKernel for Feel {
                     shown: mind::shown(shown, level, steady),
                 }
             };
-            // The spent, the sleeping and the dead feel only that.
+            // The spent and the sleeping feel only that.
             // At work it likes, or dislikes (D-428): the role of the work
             // it is at.
             let at_role = match dwarf.task {
@@ -637,7 +664,12 @@ impl CpuKernel for Feel {
             }
             if spent || rest.asleep || !living(slot) {
                 return Felt {
-                    mood: moved(feeling),
+                    // The dead feel nothing (D-531).
+                    mood: if living(slot) {
+                        moved(feeling)
+                    } else {
+                        Mood { level: mood, shown }
+                    },
                     warms,
                     noted,
                     shove: None,

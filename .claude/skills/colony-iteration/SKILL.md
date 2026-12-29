@@ -81,6 +81,28 @@ the snapshot before it.
 **Without a rebuild.** The viewer's `set KEY VALUE` changes a setting
 of the composition on the running colony, everywhere it is named, and
 recomposes the systems; at tick 0 `set seed N` plays another colony.
+**A change to code or minds is seen in a minute with `try.sh`** (D-530):
+
+```sh
+cargo build --release -p antwika-cli --example look
+.claude/skills/colony-iteration/scripts/try.sh target/colony-runs/OLD/t108000.snap \
+  'go 900' 'follow Dorna 300' 'fields Loss' 'dwarves'
+```
+
+It plays an old snapshot on under the schemas, minds and content of today
+(`graft`; a plain `load` keeps the minds the snapshot was saved with, so a
+changed `dwarf.ron` never shows), answers each question, and quits. Keep the
+last round's snapshots of late ticks for it: an event at tick 126,000 is a
+minute away, not an hour. `poke WHO COMPONENT FIELD VALUE` brings about what
+seldom happens; `follow NAME N` tells what a dwarf does, change by change, in
+place of a throwaway test. To watch a scene test's world, run the test with
+`DUMP=FILE`, then `WORLD=FILE try.sh - ...`.
+
+`scripts/t.sh [FILTER]` runs the scene tests told in short, `t.sh again` only
+what failed. `scripts/cover.sh [FILTER]` lists the lines this branch changes
+that no test runs, before the full check does. Run neither beside seeds:
+they share the cores, and each takes three times as long.
+
 `scripts/sweep.sh SNAP TICKS STEP VARIANT... [-- PROBE...]` plays
 variants (`label:KEY=V,KEY=W`) side by side from a snapshot, one viewer
 each, and prints a table per step (tick, alive, dead, mean mood, lowest,

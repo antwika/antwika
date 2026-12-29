@@ -12151,6 +12151,65 @@ simulated.
   clock, so one whose words fell in with it only ever gossiped, and the other,
   told nothing of its own, never warmed to it: fond at a thousand one way and
   at eighty the other after hours of talk. It is by lot now.
+- **D-530: tools to see a change in a minute.** The owner asked for good ways
+  to iterate fast. The last round's time went to four things.
+  - Regenerating the worlds after a change of data took 100 seconds, nearly
+    all of it the same 255 levels of caves carved again for each of 76 worlds.
+    Each is carved once: six seconds.
+  - A snapshot holds the minds it was saved with, and could not be played on
+    once a system or a schema was added, so that a change to the late game
+    was seen only by playing from the start, an hour. The viewer's `graft`
+    plays an old snapshot on under the schemas, minds and content of today.
+  - What one dwarf did was found by throwaway tests. `follow` tells it change
+    by change, `poke` sets any field by hand, and `DUMP=FILE` writes a scene
+    test's world to be watched.
+  - A line no test runs was told of at the end of the full check. `cover.sh`
+    lists the changed lines nothing ran, and `t.sh` runs the scene tests told
+    in short, `t.sh again` only what failed.
+- **D-531: the dead look dead and do nothing.** The owner saw one dead stand,
+  doze and show hearts.
+  - Nothing said a body was dead but its broken heart: its task, its sleep and
+    its heart over a friend went on as they were. It is **Dead** now, from the
+    tick it dies: at nothing, neither tiring nor feeling, and lies on its back,
+    grey, drawn before any task. Its sheet shows no needs, and it is not
+    counted among the dwarves.
+- **D-532: a death is known, told and grieved.** Dwarves walked past one dead of
+  old age on a deep level.
+  - Whoever sees a body knows, and bears a **Loss**: where it lies, who told
+    of it, and how much it weighs, by how fond it was, `kin_grief` more for
+    family, `stranger` at the least, and nothing for one it could not stand.
+    It tells whoever is in earshot, before all else but its own cry, and goes
+    to the nearest who has not heard (`news_want`). The architect marks a grave
+    only for a death known of, and only those who know lay the dead to rest.
+  - A death learned of is a blow of half its weight on the mood, and goes on
+    sinking it every `mourn_every` ticks. That does not wear off before the
+    burial; after it, slowly.
+  - One that never came back is **missed** after `missed_after` ticks by those
+    it weighs on, as much as if they knew. They look for it where it was last
+    seen.
+- **D-533: a funeral.** Once the dead lies in its grave its funeral goes on for
+  `wake_lasts` ticks, and only then is the cairn raised. Those it weighs
+  `attend_from` on come, stand by the grave and say farewell, before most
+  else (`mourn_want`): strangers and those who disliked it stay away. The
+  grief of one who said farewell wears off four times as fast.
+- **D-534: what the dead had goes to the family.** The heirs of D-171 are its
+  children, or else whoever it had one with, its parents, or its brothers
+  and sisters. Whoever lays it to rest takes off it all it wore and held,
+  thing by thing, and lays it down; the heirs come for what they have room
+  for, and what lies there once the cairn stands is the colony's.
+- **D-535: nobody lifts what it cannot.** A dwarf fitting itself out stood by a
+  cast off pack with four stones in it for good.
+- **D-536: old age wears a dwarf down.** The owner asked for its ill effects.
+  Past `frail_from`, fifty years:
+  - each year takes 1.2 hundredths of its strength and of its pace at work,
+    and makes each step two hundredths longer; and it may stumble over
+    nothing at all;
+  - each birthday may shift its temper a little, and now and then much;
+  - it may come down with **ailments**: a joint that aches, which lames a foot,
+    or an organ that fails and wastes away till it dies of it. They hurt till a
+    diagnostician has looked and a herbalist eased them, and come back in ten
+    minutes. An organ failing wants a hospital bed, and a **remedy** from the
+    apothecary, kept ready, dresses either.
 
 ## Open questions
 

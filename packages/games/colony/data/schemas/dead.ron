@@ -1,0 +1,4 @@
+// One of the colony's dead (D-531), from the tick it died, `since`; once it
+// lies in its grave, the tick its funeral began, `wake` (D-533), none before.
+// It is drawn lying dead, and does nothing.
+(name: "Dead", version: 1, fields: [(name: "since", kind: U32), (name: "wake", kind: U32)])

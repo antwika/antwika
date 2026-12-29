@@ -371,6 +371,12 @@ impl<'a> Reader<'a> {
     }
 
     /// What an entity is called.
+    /// Whether `section` is for `entity`: it has none of what it is without.
+    fn shows(&self, section: &Section, entity: Entity) -> bool {
+        let has = |component: &String| self.value(component, entity.slot).is_some();
+        !section.without.iter().any(has)
+    }
+
     fn name(&self, entity: Entity) -> String {
         if entity == Entity::NONE {
             return "nobody".into();
@@ -710,7 +716,7 @@ pub fn sheet(
         .filter(|section| tab.is_none_or(|tab| section.tab.is_empty() || section.tab == tab))
     {
         let found = reader.section(&section.rows, entity);
-        if found.is_empty() {
+        if found.is_empty() || !reader.shows(section, entity) {
             continue;
         }
         lines.push(Line::heading(section.title.clone()));
@@ -840,7 +846,7 @@ pub fn tabs(world: &World, inspect: &Inspect, entity: Entity) -> Vec<String> {
         if section.tab.is_empty() || tabs.contains(&section.tab) {
             continue;
         }
-        if !reader.section(&section.rows, entity).is_empty() {
+        if reader.shows(section, entity) && !reader.section(&section.rows, entity).is_empty() {
             tabs.push(section.tab.clone());
         }
     }
@@ -1834,6 +1840,7 @@ mod tests {
             ],
             sections: vec![
                 Section {
+                    without: Vec::new(),
                     tab: String::new(),
                     title: "Vitals".into(),
                     rows: Rows::Fields(vec![
@@ -1890,6 +1897,7 @@ mod tests {
                     ]),
                 },
                 Section {
+                    without: Vec::new(),
                     tab: String::new(),
                     title: "Injuries".into(),
                     rows: Rows::Parts {
@@ -1899,6 +1907,7 @@ mod tests {
                     },
                 },
                 Section {
+                    without: Vec::new(),
                     tab: String::new(),
                     title: "Body".into(),
                     rows: Rows::Parts {
@@ -1908,11 +1917,13 @@ mod tests {
                     },
                 },
                 Section {
+                    without: Vec::new(),
                     tab: String::new(),
                     title: "Carrying".into(),
                     rows: Rows::Held,
                 },
                 Section {
+                    without: Vec::new(),
                     tab: String::new(),
                     title: "Said".into(),
                     rows: Rows::Refers {
@@ -1925,6 +1936,7 @@ mod tests {
                     },
                 },
                 Section {
+                    without: Vec::new(),
                     tab: "Talk".into(),
                     title: "All said".into(),
                     rows: Rows::Refers {
@@ -1937,6 +1949,7 @@ mod tests {
                     },
                 },
                 Section {
+                    without: Vec::new(),
                     tab: "Empty".into(),
                     title: "Nothing".into(),
                     rows: Rows::Refers {
@@ -2015,6 +2028,7 @@ mod tests {
                 named("Workshop", "number", &["anvil", "forge"]),
             ],
             sections: vec![Section {
+                without: Vec::new(),
                 tab: String::new(),
                 title: "Doing".into(),
                 rows: Rows::Fields(vec![Row {
@@ -2623,6 +2637,7 @@ mod tests {
             .spawn(vec![(attached, named_first), (coin, vec![])])
             .unwrap();
         let section = |rows: Rows| Section {
+            without: Vec::new(),
             tab: String::new(),
             title: "S".into(),
             rows,

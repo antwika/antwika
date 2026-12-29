@@ -195,6 +195,8 @@ fn mind<'a>(
         let put_up_with = i32::try_from(tuned("put_up_with")?).unwrap_or(0);
         let bond = i32::try_from(tuned("bond")?).unwrap_or(0);
         let drag_every = tuned_u32("drag_every")?;
+        let (attend_from, wake_lasts) = (tuned_u32("attend_from")?, tuned_u32("wake_lasts")?);
+        let stand_by = tuned_u32("stand_by")?;
         // How long what is heard is acted on, how far one lying spent is
         // seen, and the logs kept ahead (D-92, D-139, D-153).
         let (deal_heard, called) = (tuned_u32("deal_heard")?, tuned_u32("called")?);
@@ -1772,6 +1774,10 @@ fn mind<'a>(
         // trousers wherever they lie, nobody's (D-525): cast off or laid
         // down on the way, five good packs lay about while their finders
         // went on with a bark one.
+        let bodies: Vec<Spot> = entries(reading.dead)
+            .filter_map(|(body, _)| reading.walker.get(body).map(Walker::read))
+            .map(|walker| (walker.x, walker.y, walker.z))
+            .collect();
         let on_piles = view()
             .loose
             .iter()
@@ -1781,7 +1787,23 @@ fn mind<'a>(
                     && reading.owner.get(item).is_none()
             })
             .map(|&(item, at, kind)| (item, kind, at));
-        let outfits: Vec<(u32, u32, Spot)> = outfits.into_iter().chain(on_piles).collect();
+        // And what was taken off one of the dead, lying by it, whose heir's
+        // it is (D-534).
+        let inherited = entries(reading.owner)
+            .filter(|&(item, _)| {
+                !bodies.is_empty() && links.of(item).is_some_and(|link| link.how == LOOSE)
+            })
+            .filter_map(|(item, _)| Some((item, catalogue.kind(item)?, place_of(item)?)))
+            .filter(|&(_, _, (x, y, z))| {
+                bodies
+                    .iter()
+                    .any(|&(bx, by, bz)| bz == z && bx.abs_diff(x).max(by.abs_diff(y)) <= stand_by)
+            });
+        let outfits: Vec<(u32, u32, Spot)> = outfits
+            .into_iter()
+            .chain(on_piles)
+            .chain(inherited)
+            .collect();
         // What any recipe takes, and the first recipe of a built workshop
         // that takes each kind, of any it takes (D-137).
         let taken = || {
@@ -1815,7 +1837,11 @@ fn mind<'a>(
         // lay where they grew, food no hauler carries.
         let pressed: BTreeSet<u32> = recipes
             .iter()
-            .filter(|recipe| jar_of(recipe.makes).is_some())
+            .filter(|recipe| {
+                jar_of(recipe.makes).is_some()
+                    // And what remedies are made of (D-536).
+                    || colony_core::injury::is_dressing(recipe.makes)
+            })
             .flat_map(|recipe| makings(recipe).into_iter().map(|(kind, _)| kind))
             .collect();
         // Coins struck from ore, too, to the coffer (D-164).
@@ -1825,8 +1851,7 @@ fn mind<'a>(
             (taken().0.contains(&kind)
                 && (catalogue.food(kind).is_none() || pressed.contains(&kind)))
                 || (kind == COIN && coffer.is_some())
-                || kind == colony_core::content::kinds::BANDAGE
-                || kind == colony_core::content::kinds::SPLINT
+                || colony_core::injury::is_dressing(kind)
                 // A pack or a belt cast off, for whoever has a lesser (D-525).
                 || colony_core::catalogue::carries(kind)
                 // Waste, to its heap, and what that turns to (D-512).
@@ -1968,9 +1993,7 @@ fn mind<'a>(
                 return Some(torch);
             }
             // Bandages and splints to the hospital beds' stock (D-428).
-            if kind == colony_core::content::kinds::BANDAGE
-                || kind == colony_core::content::kinds::SPLINT
-            {
+            if colony_core::injury::is_dressing(kind) {
                 return hospital_wants(kind);
             }
             taken()
@@ -3755,6 +3778,23 @@ fn mind<'a>(
         for (&slot, it) in talkers.iter().filter(|(_, it)| it.task == BURY) {
             buriers.entry(it.aid.slot).or_insert(slot);
         }
+        // What each knows of the dead (D-532): each loss by who bears it, and
+        // who knows of each where it lies.
+        let mut losses: BTreeMap<u32, Vec<Loss>> = BTreeMap::new();
+        let mut knows_dead: BTreeSet<(u32, u32)> = BTreeSet::new();
+        for loss in entries(reading.loss).map(|(_, words)| Loss::read(words)) {
+            losses.entry(loss.who.slot).or_default().push(loss);
+            knows_dead.extend((!loss.missing).then_some((loss.who.slot, loss.of.slot)));
+        }
+        // What each of the dead has on it still, that a hand may take off it
+        // (D-534).
+        let has_on = |body: u32| -> Vec<u32> {
+            let hands = hands_of(body).into_iter();
+            hands
+                .filter_map(|hand| links.held_by(hand))
+                .chain(links.worn(body))
+                .collect()
+        };
         // Those come for their pay, and where they are (D-505).
         let collecting: Vec<(u32, Spot)> = dwarves
             .entries()
@@ -3876,7 +3916,7 @@ fn mind<'a>(
             .slots
             .iter()
             .zip(reading.wound.values.chunks(Wound::WORDS))
-            .filter(|&(_, words)| colony_core::injury::needs_tending(Wound::read(words).kind))
+            .filter(|&(_, words)| colony_core::injury::wants_bed(&Wound::read(words)))
             .filter_map(|(&part, _)| links.body(part))
             .collect();
         let wounded: Vec<(u32, (i32, i32), bool, u32)> = worst
@@ -4471,6 +4511,13 @@ fn mind<'a>(
             // Its mood, as `feel` left it (D-82).
             let mood = moods.get(slot).map_or(0, |words| Mood::read(words).level);
             // The dead do nothing at all.
+            // Nor are they at anything, on their way anywhere nor asleep
+            // (D-531): one that died talking stood there talking on.
+            if !living(slot) {
+                (dwarf.task, dwarf.aid) = (DEAD, Entity::NONE);
+                target.set = false;
+                out.target = target.to_words();
+            }
             if spent || rest.asleep || !living(slot) {
                 out.asked.extend(its_hands.iter().map(|&hand| (hand, IDLE)));
                 dwarf.working = false;
@@ -6588,8 +6635,12 @@ fn mind<'a>(
             weighed.extend(
                 unburied
                     .iter()
-                    .filter(|(_, (lies, grave))| {
-                        weighed_open && grave.is_some_and(|grave| grave != *lies) && reaches(*lies)
+                    .filter(|(body, (lies, grave))| {
+                        // By one that knows of it (D-532).
+                        weighed_open
+                            && knows_dead.contains(&(slot, **body))
+                            && grave.is_some_and(|grave| grave != *lies)
+                            && reaches(*lies)
                     })
                     .map(|(&body, &(lies, _))| {
                         let taken = buriers.get(&body).is_some_and(|&by| by != slot);
@@ -6600,6 +6651,48 @@ fn mind<'a>(
                         place_on(places::DEAD, lies, body, &senses)
                     }),
             );
+            // What the deaths it knows of ask of it (D-532): to be at the
+            // funeral of one it cared for, while that goes on (D-533); to
+            // tell the nearest that has not heard; and to look for one that
+            // never came back, where it was last seen.
+            let its_losses = losses.get(&slot).map_or(&[][..], Vec::as_slice);
+            for loss in its_losses.iter().filter(|_| weighed_open) {
+                let of = loss.of.slot;
+                let grief = (place_sensors::GRIEF, many(loss.weight));
+                let lies = (loss.x, loss.y, loss.z);
+                if loss.missing {
+                    let there =
+                        reaches(lies).then(|| place_on(places::MISSING, lies, of, &[grief]));
+                    weighed.extend(there);
+                    continue;
+                }
+                let wake = reading.dead.get(of).map(Dead::read);
+                if wake.is_some_and(|dead| colony_core::mourn::funeral(&dead, now, wake_lasts))
+                    && let Some(&(lies, _)) = unburied.get(&of)
+                {
+                    let goes = loss.weight >= attend_from && reaches(lies);
+                    weighed.extend(goes.then(|| place_on(places::FUNERALS, lies, of, &[grief])));
+                }
+                // The nearest, awake, on its own level first.
+                let hearer = unburied.contains_key(&of).then(|| {
+                    talkers
+                        .iter()
+                        .filter(|&(&other, it)| {
+                            fellow(other) && it.awake && !knows_dead.contains(&(other, of))
+                        })
+                        .filter_map(|(&other, _)| {
+                            let &(x, y) = others.get(&other)?;
+                            Some((other, (x, y, level_of(other))))
+                        })
+                        .filter(|&(_, at)| reaches(at))
+                        .min_by_key(|&(other, (x, y, z))| (z.abs_diff(level), away((x, y)), other))
+                });
+                weighed.extend(
+                    hearer
+                        .flatten()
+                        .map(|(other, at)| place_on(places::UNAWARE, at, other, &[grief])),
+                );
+            }
             // What it has none of, a pack, a belt, a flask and a pick, in
             // a workshop's store (D-516); and what of it it has just taken
             // and has yet to put away. A flask and a pick go into a pack,
@@ -6627,7 +6720,18 @@ fn mind<'a>(
             weighed.extend(
                 outfits
                     .iter()
-                    .filter(|&&(_, kind, at)| looking && has_no(kind) && reaches(at))
+                    .filter(|&&(item, kind, at)| {
+                        // Its own, inherited, into its pack while there is
+                        // room; another's, never (D-534).
+                        let owner = reading.owner.get(item).map(Owner::read);
+                        let wants = match owner {
+                            Some(owner) => owner.by.slot == slot && (pack_room || has_no(kind)),
+                            None => has_no(kind),
+                        };
+                        // Nor what it cannot lift with all in it: one stood
+                        // by a pack of stones for good (D-535).
+                        looking && wants && reaches(at) && grips(item)
+                    })
                     .map(|&(item, _, at)| {
                         let free = fetched_by.get(&item).is_none_or(|&other| other == slot);
                         // The more it holds, the sooner (D-525).
@@ -7270,7 +7374,14 @@ fn mind<'a>(
                         && drawn_by.get(&mark).is_none_or(|&by| by == slot)
                         // Nor a cairn before there is one to lie there (D-524).
                         && (kind.kind != GRAVE_MARK
-                            || unburied.values().any(|&(lies, grave)| Some(lies) == grave && lies == at))
+                            || unburied.iter().any(|(&body, &(lies, grave))| {
+                                    // Once its funeral is over (D-533).
+                                    let dead = reading.dead.get(body).map(Dead::read);
+                                    let over = dead.is_some_and(|dead| {
+                                        !colony_core::mourn::funeral(&dead, now, wake_lasts)
+                                    });
+                                    over && Some(lies) == grave && lies == at
+                                }))
                         // Its parts lying beside it (D-414).
                         && !lacking().iter().any(|&(waits, ..)| waits == mark)
                         && !builders.iter().any(|&(other, held, _)| {
@@ -8051,6 +8162,9 @@ fn mind<'a>(
                     || chosen.task == PUMP
                     || chosen.task == OUTFIT
                     || chosen.task == BURY
+                    || chosen.task == MOURN
+                    || chosen.task == NEWS
+                    || chosen.task == SEARCH
                 {
                     dwarf.aid = thing(chosen.aid);
                 }
@@ -8233,7 +8347,72 @@ fn mind<'a>(
             if dwarf.task == BURY && to_rest.is_none() {
                 stop(&mut dwarf, &mut target, MINE);
             }
-            if let Some((lies, grave)) = to_rest {
+            // First what it has on it taken off, beside it (D-534).
+            let dead_things: Vec<u32> = to_rest
+                .filter(|&(lies, _)| near((lies.0, lies.1), here))
+                .map(|_| has_on(dwarf.aid.slot))
+                .unwrap_or_default();
+            let of_the_dead = |held: u32| {
+                to_rest.is_some()
+                    && reading
+                        .owner
+                        .get(held)
+                        .map(Owner::read)
+                        .is_none_or(|owner| owner.by.slot != slot)
+                    && my_pick.is_none_or(|memory| memory.what.slot != held)
+            };
+            let stripping = !dead_things.is_empty()
+                || (to_rest.is_some()
+                    && its_hands
+                        .iter()
+                        .filter_map(|&hand| links.held_by(hand))
+                        .any(of_the_dead));
+            if stripping {
+                target.set = false;
+            }
+            // At a funeral it stands by the grave; with news, it stops
+            // where it is heard; and where one it looks for was, it looks
+            // about (D-532, D-533).
+            let of = dwarf.aid.slot;
+            let (goal, within) = match dwarf.task {
+                MOURN => {
+                    let grave = unburied.get(&of).map(|&(lies, _)| lies);
+                    let wake = reading.dead.get(of).map(Dead::read);
+                    let goes_on = wake
+                        .is_some_and(|dead| colony_core::mourn::funeral(&dead, now, wake_lasts));
+                    (grave.filter(|_| goes_on), stand_by)
+                }
+                NEWS => {
+                    let news = its_losses.iter().any(|loss| {
+                        !loss.missing
+                            && unburied.contains_key(&loss.of.slot)
+                            && !knows_dead.contains(&(of, loss.of.slot))
+                    });
+                    let hearer = others.get(&of).filter(|_| news && living(of));
+                    (hearer.map(|&(x, y)| (x, y, level_of(of))), earshot)
+                }
+                SEARCH => {
+                    let lost = its_losses
+                        .iter()
+                        .find(|loss| loss.of.slot == of && loss.missing);
+                    (lost.map(|loss| (loss.x, loss.y, loss.z)), 0)
+                }
+                _ => (None, 0),
+            };
+            let by_goal = goal.is_some_and(|(x, y, z)| {
+                z == level && x.abs_diff(here.0).max(y.abs_diff(here.1)) <= within
+            });
+            if let Some((x, y, z)) = goal {
+                target = Destination {
+                    z,
+                    ..Destination::to(x, y)
+                };
+                target.set = !by_goal;
+            } else if [MOURN, NEWS, SEARCH].contains(&dwarf.task) {
+                stop(&mut dwarf, &mut target, MINE);
+            }
+            let beside_grave = dwarf.task == MOURN && by_goal;
+            if let Some((lies, grave)) = to_rest.filter(|_| !stripping) {
                 let (gx, gy, _) = grave;
                 let apart = lies.0.abs_diff(here.0).max(lies.1.abs_diff(here.1));
                 // By the grave with the dead behind it: before, one that
@@ -9405,6 +9584,7 @@ fn mind<'a>(
                 (sensors::GOODS_OWED, so(goods_owed)),
                 (sensors::BELT_ROOM, so(belt_room)),
                 (sensors::REPACKING, so(!old_gear.is_empty())),
+                (sensors::STRIPPING, so(stripping)),
                 // With a hand free, a tool in its full pack to hang from its
                 // belt; or a tool in hand, not its pick, taken out of it
                 // to hang there (D-277).
@@ -9455,6 +9635,7 @@ fn mind<'a>(
                         })
                         .or(pack),
                     objects::OLD_GEAR => old_thing,
+                    objects::DEAD_THING => dead_things.first().copied(),
                     objects::MUSHROOM_HERE => lying_at(here),
                     objects::MUSHROOM_TARGET => lying_at(at),
                     objects::BALLAST => ballast.first().copied(),
@@ -9558,6 +9739,7 @@ fn mind<'a>(
                     // One of those it wore, a better on it.
                     catalogue.carries(held) && !betters(held) && dwarf.task != OUTFIT
                 }),
+                holdings::OF_THE_DEAD => held.is_some_and(of_the_dead),
                 holdings::OUTFIT => dwarf.task == OUTFIT && held == Some(dwarf.aid.slot),
                 holdings::LOOT => dwarf.task == STEAL && held == Some(dwarf.aid.slot),
                 holdings::GIVEN_BACK => held.is_some_and(|held| given_back.contains(&held)),
@@ -9686,6 +9868,7 @@ fn mind<'a>(
                 EAT => eating.is_some(),
                 CHAT => answered && friend_at.is_some_and(|(at, z)| z == level && near(at, here)),
                 CARRY_HELP => helping,
+                MOURN => beside_grave,
                 DIRECT | TRY => beside_charge,
                 // With no pick at all, it digs with its bare hands (D-142).
                 MINE => {
@@ -10162,7 +10345,9 @@ fn halfway(a: i32, b: i32) -> i32 {
 /// rooms last (D-333).
 fn build_turn(mark: &Mark) -> u32 {
     let mint = mark.kind == SITE_MARK && mark.what == colony_core::MINT;
+    // A cairn before all: the dead do not wait (D-533).
     let first = [
+        GRAVE_MARK,
         BED_MARK,
         WELL_MARK,
         CISTERN_MARK,
@@ -10196,7 +10381,7 @@ pub struct Info<'a> {
 
 /// The settings `tasks` and `think` read, all from the composition
 /// (D-390).
-const MIND_SETTINGS: [&str; 93] = [
+const MIND_SETTINGS: [&str; 101] = [
     "commit",
     "pressing",
     "grove_share",
@@ -10213,6 +10398,14 @@ const MIND_SETTINGS: [&str; 93] = [
     "pay_queue",
     "put_up_with",
     "drag_every",
+    "attend_from",
+    "wake_lasts",
+    "stand_by",
+    "bury_want",
+    "mourn_want",
+    "news_want",
+    "search_want",
+    "grief_share",
     "bond",
     "court_want",
     "pocket_most",

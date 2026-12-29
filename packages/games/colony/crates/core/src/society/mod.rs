@@ -77,6 +77,7 @@ antwika_abi::reads! {
         wall: crate::Wall,
         workshop: crate::Workshop,
         water: crate::Water,
+        buried: crate::Buried,
     }
 }
 

@@ -12,7 +12,7 @@ use colony_core::*;
 use common_components::grouped::Grouped;
 use common_components::hold::{LOOSE, Links, Living, works};
 use common_components::rules::entity;
-use common_components::speech::{CALL, CHAT, GOSSIP, HELP, OFFER, TELL, WANT};
+use common_components::speech::{CALL, CHAT, DEATH, FAREWELL, GOSSIP, HELP, OFFER, TELL, WANT};
 use common_components::terrain::Spot;
 use common_components::{Energy, Heard, Position, Recall, Rest, Tile, Utterance, Walker};
 
@@ -112,6 +112,12 @@ impl CpuKernel for Talk {
             .filter_map(|&other| spot(other).map(|(x, y, z)| (z, x, y, other)))
             .collect();
         placed.sort_unstable();
+        // Who knows of which of the dead (D-532).
+        let knows_dead: BTreeSet<(u32, u32)> = entries(reading.loss)
+            .map(|(_, words)| Loss::read(words))
+            .filter(|loss| !loss.missing)
+            .map(|loss| (loss.who.slot, loss.of.slot))
+            .collect();
         let mut commands = Vec::new();
         for (slot, words) in chatters.entries() {
             let mut chatter = Chatter::read(words);
@@ -255,11 +261,32 @@ impl CpuKernel for Talk {
             // warmed to it, however long they talked.
             let gossip = random_u32(seed, tick, slot, 5).is_multiple_of(2);
             let me = entity(generations, slot);
+            // One dead that somebody in earshot has not heard of, and where
+            // it lies (D-532), before all but its own cry.
+            let death = || {
+                let its = entries(reading.loss).map(|(_, words)| Loss::read(words));
+                its.filter(|loss| loss.who.slot == slot && !loss.missing)
+                    .filter(|loss| reading.buried.get(loss.of.slot).is_none())
+                    .find(|loss| {
+                        listeners().any(|other| {
+                            living.lives(other)
+                                && !knows_dead.contains(&(other, loss.of.slot))
+                                && !rests
+                                    .get(other)
+                                    .is_some_and(|words| Rest::read(words).asleep)
+                        })
+                    })
+                    .map(|loss| (loss.of, (loss.x, loss.y, loss.z)))
+            };
             // (topic, about, where, feeling)
             let said = if spent {
                 // Its cry, but not to those near who have all heard it
                 // (D-408): with none near, one farther off may hear it.
                 (listeners().next().is_none() || tells(HELP, me)).then_some((HELP, me, at, 0))
+            } else if let Some((of, there)) = death() {
+                Some((DEATH, of, there, 0))
+            } else if dwarf.task == MOURN && dwarf.working {
+                Some((FAREWELL, dwarf.aid, at, 0))
             } else if let Some((aid, there)) = partner {
                 match strongest.filter(|_| gossip) {
                     Some(regard) => Some((

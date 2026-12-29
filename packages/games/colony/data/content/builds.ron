@@ -26,7 +26,7 @@
         // the architect for all (D-511): fertile soil, sown with a crop.
         (name: "crop-plot", mark: "plot", blocks: 0, parts: [("fertile-soil", 1)]),
         // A cairn over one of the dead (D-524), brought there first.
-        (name: "cairn", mark: "grave", blocks: 2),
+        (name: "cairn", mark: "grave", blocks: 0),
         // A door in a room's doorway, which makes it a room (D-168).
         (name: "door", mark: "door", blocks: 2),
         // A wall of a room built on open ground (D-172).

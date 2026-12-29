@@ -6032,3 +6032,40 @@ lost all their founders and had no more children.
 
 **Next:** money comes late, at tick 54,000 to 90,000; children are few in two
 of seven colonies; what a full small pack does to each habit.
+
+### Iteration 187: death that matters, old age that shows
+
+The owner's 6 asks on age and death (D-531 to D-536), and tools to iterate
+fast (D-530). Fresh seeds 1, 3, 5, 7 to 81,000 (`bu`) against iteration
+186's (`br`); and `br2`, `br4`, `br6` played on from tick 108,000 to 189,000
+under the new code (`graft`).
+
+| Seeds 1, 3, 5, 7 at tick 81,000 | 186 | 187 |
+|---|---|---|
+| alive, dead | 39, 0 | 42, 0 |
+| mean mood | 757 | 902 |
+| rooms | 31 | 30 |
+
+| From 108,000 to 189,000 | br2 | br4 | br6 |
+|---|---|---|---|
+| alive at the end | 16 | 8 | 8 |
+| dead, buried | 3, 3 | 4, 4 | 3, 3 |
+| mean mood at the end | 966 | 442 | 954 |
+
+In seed 1 one died on level 11 at tick 126,002: found a tick later, in its
+grave at 126,362, known of by all 22 by 126,770.
+
+What a change to a late event cost to see: an hour before, a minute now.
+
+```
+[2 cause]  PASS  hearts over the dead: the fond heart asked only who stood near, not whether it lived
+[2 cause]  PASS  graft: iteration 186's death by thirst, played on from its snapshot, does not happen
+[6 seeds]  FAIL  mourners never came: the funeral was over before word reached them; longer, and wanted more
+[6 seeds]  FAIL  in seed 2 no cairn was ever raised, for want of dressed blocks: of rough stones, and first
+[5 tests]  FAIL  cover.sh: no heir ever came for its things: the list of loose things leaves out the owned
+[6 seeds]  FAIL  no remedy was made: haulers carry no food, and moss goes to the spinning wheel
+[6 seeds]  PASS  every one of the dead buried; remedies in the hospital beds' stock
+```
+
+**Next:** two of three old colonies are down to eight, with few couples;
+seed 2 digs nothing for thousands of ticks around tick 131,000; money late.

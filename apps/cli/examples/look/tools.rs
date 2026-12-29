@@ -1,0 +1,224 @@
+//! Tools to develop with (D-530): a snapshot played on under changed
+//! schemas, minds and content; a field changed by hand; one dwarf followed.
+
+use super::{Look, Words};
+use antwika_domain::command::Command;
+use antwika_domain::schema::FieldKind;
+use antwika_domain::storage::SparseSet;
+use antwika_domain::world::World;
+
+/// The components each entity of a mind has one of: all of them replaced.
+const MINDS: [&str; 5] = ["Rule", "Habit", "Branch", "Op", "Sense"];
+/// Those each entity of the content has one of, each matched by its number.
+const CONTENT: [&str; 3] = ["Kind", "Recipe", "Blueprint"];
+
+/// `old` with the schemas, the systems, the minds and the content of
+/// `fresh`, a world just composed: columns move over by name, field by
+/// field, a new one empty; and what was done, told.
+pub fn graft(old: &World, fresh: &World) -> Result<(World, String), String> {
+    let mut changed = Vec::new();
+    let mut sets = Vec::new();
+    for schema in fresh.schemas() {
+        let had = old
+            .component_id(&schema.name)
+            .and_then(|id| Some((&old.schemas()[id as usize], old.set(id)?)));
+        let Some((was, set)) = had else {
+            changed.push(format!("+{}", schema.name));
+            sets.push(SparseSet::new(schema.words()));
+            continue;
+        };
+        if was == schema {
+            sets.push(set.clone());
+            continue;
+        }
+        changed.push(format!("~{}", schema.name));
+        let mut values = Vec::new();
+        for words in set.values().chunks(was.words().max(1) as usize) {
+            for field in &schema.fields {
+                let width = field.kind.words() as usize;
+                let from = was
+                    .field(&field.name)
+                    .filter(|(_, had)| had.words() as usize == width)
+                    .map(|(at, _)| at as usize);
+                match from {
+                    Some(at) => values.extend_from_slice(&words[at..at + width]),
+                    None if field.kind == FieldKind::Entity => values.extend([u32::MAX, 0]),
+                    None => values.extend(std::iter::repeat_n(0, width)),
+                }
+            }
+        }
+        let set = SparseSet::from_parts(schema.words(), set.slots().to_vec(), values);
+        sets.push(set.map_err(|error| format!("{}: {error:?}", schema.name))?);
+    }
+    let mut world = World::from_parts(
+        old.tick(),
+        old.seed(),
+        fresh.schemas().to_vec(),
+        old.entities().clone(),
+        sets,
+        fresh.systems().to_vec(),
+        Vec::new(),
+    )
+    .map_err(|error| format!("{error:?}"))?;
+    let of = |world: &World, name: &str| -> Vec<(u32, Vec<u32>)> {
+        let set = world.component_id(name).and_then(|id| world.set(id));
+        set.map_or(Vec::new(), |set| {
+            let slots = set.slots().iter().copied();
+            slots
+                .map(|slot| (slot, set.get(slot).unwrap_or_default().to_vec()))
+                .collect()
+        })
+    };
+    let parts = |slot: u32| -> Vec<(u32, Vec<u32>)> {
+        (0..)
+            .zip(fresh.sets())
+            .filter_map(|(id, set)| Some((id, set.get(slot)?.to_vec())))
+            .collect()
+    };
+    let mut commands = Vec::new();
+    for name in MINDS {
+        let gone = of(&world, name).into_iter();
+        commands.extend(
+            gone.filter_map(|(slot, _)| world.entities().entity_at(slot))
+                .map(Command::Despawn),
+        );
+        let new = of(fresh, name).into_iter();
+        commands.extend(new.map(|(slot, _)| Command::Spawn(parts(slot))));
+    }
+    let mut added = 0;
+    for name in CONTENT {
+        let there = of(&world, name);
+        for (slot, words) in of(fresh, name) {
+            let same = there.iter().find(|(_, had)| had[0] == words[0]);
+            match same.and_then(|&(at, _)| world.entities().entity_at(at)) {
+                Some(entity) => {
+                    commands.extend(parts(slot).into_iter().map(|(component, value)| {
+                        Command::Insert {
+                            entity,
+                            component,
+                            value,
+                        }
+                    }))
+                }
+                None => {
+                    added += 1;
+                    commands.push(Command::Spawn(parts(slot)));
+                }
+            }
+        }
+    }
+    world.apply(commands);
+    let changed = if changed.is_empty() {
+        "no schema changed".to_string()
+    } else {
+        changed.join(" ")
+    };
+    Ok((world, format!("{changed}; minds anew; {added} new content")))
+}
+
+/// The slot `who` names: a dwarf by its name, or any entity by its slot.
+fn slot_of(look: &Look, who: &str) -> Option<u32> {
+    who.trim_start_matches('#').parse().ok().or_else(|| {
+        let mut dwarves = look.dwarves().into_iter();
+        dwarves.find(|&d| look.name(d).eq_ignore_ascii_case(who))
+    })
+}
+
+/// `poke WHO COMPONENT FIELD VALUE`: a field set by hand, the component
+/// given to it, all else none, if it has none; `poke WHO COMPONENT -` takes
+/// the component from it.
+pub fn poke(world: &mut World, words: &Words, args: &[&str]) -> String {
+    let [who, component, rest @ ..] = args else {
+        return "poke WHO COMPONENT FIELD VALUE | poke WHO COMPONENT -\n".to_string();
+    };
+    let look = Look { world, words };
+    let entity = slot_of(&look, who).and_then(|slot| world.entities().entity_at(slot));
+    let (Some(entity), Some(id)) = (entity, world.component_id(component)) else {
+        return format!("no {who}, or no component {component}\n");
+    };
+    let schema = &world.schemas()[id as usize];
+    let command = match rest {
+        ["-"] => Command::Remove {
+            entity,
+            component: id,
+        },
+        [] => Command::Insert {
+            entity,
+            component: id,
+            value: vec![0; schema.words() as usize],
+        },
+        [field, value, ..] => {
+            let Some((at, _)) = schema.field(field) else {
+                return format!("{component} has no field {field}\n");
+            };
+            let value = match *value {
+                "true" => 1,
+                "false" => 0,
+                value => match value.parse::<i64>() {
+                    Ok(value) => value as u32,
+                    Err(_) => return format!("{value} is no number\n"),
+                },
+            };
+            let had = world.set(id).and_then(|set| set.get(entity.slot));
+            let mut words = had.map_or(vec![0; schema.words() as usize], <[u32]>::to_vec);
+            words[at as usize] = value;
+            Command::Insert {
+                entity,
+                component: id,
+                value: words,
+            }
+        }
+        [_] => return "a field needs a value\n".to_string(),
+    };
+    world.apply(vec![command]);
+    let look = Look { world, words };
+    match look.get(component, entity.slot) {
+        Some(now) => format!("  {component} #{}: {now:?}\n", entity.slot),
+        None => format!("  #{} has no {component}\n", entity.slot),
+    }
+}
+
+/// What the dwarf `who` is at this tick, in a line, but where it is: told
+/// by `follow` each time it changes.
+pub fn at_what(look: &Look, who: &str) -> Option<(String, String)> {
+    let slot = slot_of(look, who)?;
+    let mind = look.get("Mind", slot)?;
+    let (x, y, z) = look.walker(slot);
+    let thought = look.get("Thought", slot).unwrap_or_default();
+    let hands: Vec<String> = look
+        .parts(slot)
+        .into_iter()
+        .filter(|&part| look.get("Hand", part).is_some())
+        .map(|hand| {
+            let parts = look.column("Attached").into_iter();
+            let held: Vec<String> = parts
+                .filter(|(_, link)| link[0] == hand && link[2] == 2)
+                .map(|(thing, _)| look.thing(thing))
+                .collect();
+            let grip = look.get("Grip", hand).unwrap_or_default();
+            format!(
+                "{}{}",
+                held.first().map_or("nothing", String::as_str),
+                match grip.as_slice() {
+                    [0, ..] | [] => String::new(),
+                    [act, item, _, into, ..] => format!(" (act {act} on #{item} into #{into})"),
+                    _ => String::new(),
+                }
+            )
+        })
+        .collect();
+    let doing = format!(
+        "{}{} | habit {} rule {} | aid #{} | {}",
+        if look.alive(slot) {
+            Words::of(&look.words.doing, mind[0])
+        } else {
+            "dead".to_string()
+        },
+        if mind[1] == 1 { ", at it" } else { "" },
+        thought.first().copied().unwrap_or(0).cast_signed(),
+        thought.get(1).copied().unwrap_or(0).cast_signed(),
+        mind[4].cast_signed(),
+        hands.join(" / ")
+    );
+    Some((doing, format!("{x},{y} L{z}")))
+}
