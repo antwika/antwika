@@ -364,31 +364,14 @@ pub fn televised(
         let eyes = crate::eyes(world, inspect, position).ok_or(none)?;
         director.hear(&eyes, &eyes.events(from, world.tick()));
         let place = |_| None;
-        let Some((camera, level)) = director.step(&eyes, frame, screen, &place) else {
-            continue;
-        };
+        let seen = director.step(&eyes, frame, screen, &place);
+        let (camera, level) = seen.unwrap_or((Camera::fit(scene.start(), screen), 0));
         let time = at as f32 * frame;
-        if let Some(shot) = director.shot() {
-            let line = shot.line().0.to_string();
-            let same = on.as_ref().is_some_and(|(event, said)| {
-                (event.of, event.who, event.when)
-                    == (shot.event.of, shot.event.who, shot.event.when)
-                    && *said == line
-            });
-            if !same {
-                let shown = |event: &crate::Event| (event.of, event.who, event.when);
-                let new = on
-                    .as_ref()
-                    .is_none_or(|(event, _)| shown(event) != shown(&shot.event));
-                let head = format!(
-                    "{:>5.1}s L{} [{}] {}",
-                    time, shot.event.level, shot.title, shot.link
-                );
-                said.extend(new.then_some(head));
-                said.push(format!("           {line}"));
-                on = Some((shot.event, line));
-            }
-        }
+        let shot = director.shot();
+        said.extend(
+            shot.into_iter()
+                .flat_map(|shot| said_of(shot, &mut on, time)),
+        );
         if time < pictures as f32 * every {
             continue;
         }
@@ -423,6 +406,24 @@ pub fn televised(
         pictures += 1;
     }
     Ok(said)
+}
+
+/// What a script has of `shot`, `time` seconds in, if it says something else
+/// than what was `on`: a line of what it is, if that is new, and what it says.
+fn said_of(shot: &crate::Shot, on: &mut Option<(crate::Event, String)>, time: f32) -> Vec<String> {
+    let of = |event: &crate::Event| (event.of, event.who, event.when);
+    let line = shot.line().0.to_string();
+    let before = on.replace((shot.event, line.clone()));
+    let before = before.filter(|(event, _)| of(event) == of(&shot.event));
+    if before.as_ref().is_some_and(|(_, said)| *said == line) {
+        return Vec::new();
+    }
+    let level = shot.event.level;
+    let head = format!("{time:>5.1}s L{level} [{}] {}", shot.title, shot.link);
+    let head = before.is_none().then_some(head);
+    head.into_iter()
+        .chain([format!("           {line}")])
+        .collect()
 }
 
 /// What the key `key` opens: help, or the board it names.
@@ -464,7 +465,7 @@ pub struct View {
     /// heard of it, and where their boxes were last drawn.
     alerts: Alerts,
     heard: Option<(u64, u64)>,
-    alert_boxes: Vec<(antwika_gui::Rect, Entity)>,
+    alert_boxes: Vec<(antwika_gui::Rect, crate::Event)>,
     /// The channel, while it is on (D-541).
     director: Option<Director>,
     /// The seconds since the last frame, as [`Self::passed`] was told.
@@ -803,10 +804,10 @@ impl View {
         true
     }
 
-    /// The boxes of the alerts as last drawn, the newest first, each with whom
+    /// The boxes of the alerts as last drawn, the newest first, each with what
     /// it is of (D-540).
     #[must_use]
-    pub fn alert_boxes(&self) -> &[(antwika_gui::Rect, Entity)] {
+    pub fn alert_boxes(&self) -> &[(antwika_gui::Rect, crate::Event)] {
         &self.alert_boxes
     }
 
@@ -842,14 +843,10 @@ impl View {
     /// Goes to the alert whose box is under the pixel `at`, if one is.
     pub fn visit_alert(&mut self, at: (f32, f32)) -> bool {
         let boxed = self.alert_boxes.iter().find(|(rect, _)| rect.contains(at));
-        let Some(&(_, who)) = boxed else {
+        let Some(&(_, event)) = boxed else {
             return false;
         };
-        let event = self.alerts.shown().map(|alert| alert.event);
-        let event = event.into_iter().find(|event| event.who == who);
-        if let Some(event) = event {
-            self.visit(who, event.at, event.level);
-        }
+        self.visit(event.who, event.at, event.level);
         true
     }
 
@@ -1078,7 +1075,7 @@ impl View {
 
 /// `alerts` over the world as a camera shows it on a screen of so many
 /// pixels at a level (D-540): each in its box from `top` down, and a mark
-/// where it is; the boxes, each with whom it is of.
+/// where it is; the boxes, each with what it is of.
 fn alerted(
     overlay: &mut Overlay,
     eyes: &crate::Eyes<'_>,
@@ -1086,7 +1083,7 @@ fn alerted(
     (camera, size, shown_level): (&Camera, (f32, f32), i32),
     top: f32,
     drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
-) -> Vec<(antwika_gui::Rect, Entity)> {
+) -> Vec<(antwika_gui::Rect, crate::Event)> {
     let shown: Vec<&crate::broadcast::Alert> = alerts.shown().collect();
     for alert in &shown {
         let event = alert.event;
@@ -1099,7 +1096,7 @@ fn alerted(
         }
     }
     let boxes = crate::screen::alerts(overlay, &shown, size, top, &eyes.cast.alerts);
-    let whom = shown.iter().map(|alert| alert.event.who);
+    let whom = shown.iter().map(|alert| alert.event);
     boxes.into_iter().zip(whom).collect()
 }
 

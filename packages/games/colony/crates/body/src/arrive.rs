@@ -88,6 +88,7 @@ impl CpuKernel for Arrive {
             let number = species.map_or(0, |words| Species::read(words).number);
             usize::try_from(number).unwrap_or(0)
         };
+        let nobody = (Vec::new(), Physique::default());
         let physique = bodies
             .first()
             .map_or(Physique::default(), |(_, physique)| *physique);
@@ -161,9 +162,7 @@ impl CpuKernel for Arrive {
             let next = arrival.stage.saturating_add(1);
             let at = spot(slot).unwrap_or(gate);
             let root = thing(slot);
-            let Some((plan, physique)) = bodies.get(species_of(slot)) else {
-                continue;
-            };
+            let (plan, physique) = bodies.get(species_of(slot)).unwrap_or(&nobody);
             let of = |index: usize| {
                 pieces
                     .get(&(slot, u32::try_from(index).unwrap_or(u32::MAX)))
@@ -660,8 +659,10 @@ mod tests {
     }
 
     /// The values of each of the colony's world's `component`s, in its
-    /// order, as `data/creatures/dwarf.ron` made them (D-157).
-    fn in_world(component: &str) -> Vec<Vec<u32>> {
+    /// order, as `data/creatures` made them (D-157), the dwarf's first: each
+    /// of `words` words, those the world leaves out at the end nothing, as a
+    /// dwarf's species is (D-538).
+    fn in_world(component: &str, words: usize) -> Vec<Vec<u32>> {
         let world = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/world.ron"),
         )
@@ -670,23 +671,28 @@ mod tests {
             .lines()
             .filter(|line| line.contains(&format!("\"{component}\": {{")))
             .map(|line| {
-                line.split("Int(")
+                let (_, fields) = line.split_once(&format!("\"{component}\": {{")).unwrap();
+                let fields = fields.split('}').next().unwrap();
+                let mut values: Vec<u32> = fields
+                    .split("Int(")
                     .skip(1)
                     .map(|value| value.split(')').next().unwrap().parse().unwrap())
-                    .collect()
+                    .collect();
+                values.resize(words, 0);
+                values
             })
             .collect()
     }
 
     /// What the dwarf's body holds, as the colony's world has it (D-158).
     fn dwarf_physique() -> Physique {
-        Physique::read(&in_world("Physique")[0])
+        Physique::read(&in_world("Physique", Physique::WORDS)[0])
     }
 
     /// The dwarf's plan, as the colony's world has it from
     /// `data/creatures/dwarf.ron` (D-157).
     fn dwarf_plan() -> Vec<Planned> {
-        let pieces = in_world("Anatomy");
+        let pieces = in_world("Anatomy", Anatomy::WORDS);
         let rows: Vec<(u32, &[u32])> = (1..).zip(pieces.iter().map(Vec::as_slice)).collect();
         let words = u32::try_from(Anatomy::WORDS).unwrap();
         plan_of(antwika_test_kit::column(words, &rows).view(), 0)
@@ -839,9 +845,8 @@ mod tests {
         };
         assert_eq!(its_nature(Some(nature)), Some(nature));
         assert_eq!(its_nature(None), None, "plain, it has none");
-        // The bounds, after its Physique on the same entity, as its file
-        // says.
-        let bounds = Natures::read(&in_world("Natures")[0][Physique::WORDS..]);
+        // The bounds, as its file says.
+        let bounds = Natures::read(&in_world("Natures", Natures::WORDS)[0]);
         assert_eq!(
             (
                 bounds.work_least,

@@ -151,15 +151,11 @@ impl Eyes<'_> {
                 {
                     continue;
                 }
-                let Some(who) = self.world.entities().entity_at(slot) else {
-                    continue;
-                };
+                let who = self.world.entities().entity_at(slot);
+                let found = who.and_then(|who| Some((who, self.find(who)?.1)));
                 let other = scene.other.as_ref();
                 let other = other.and_then(|(of, field)| named(self.world, of, slot, field));
-                let Some((_, (place, level))) = self.find(who) else {
-                    continue;
-                };
-                events.push(Event {
+                events.extend(found.map(|(who, (place, level))| Event {
                     of: Of::Scene(at),
                     who,
                     other: other.filter(|&other| other != who).unwrap_or(Entity::NONE),
@@ -167,7 +163,7 @@ impl Eyes<'_> {
                     amount: 0,
                     at: place,
                     level,
-                });
+                }));
             }
         }
         events
@@ -699,20 +695,16 @@ impl Director {
     }
 
     /// Puts `event` on, with what there is to say of it.
-    fn show(&mut self, eyes: &Eyes<'_>, event: Event, cut: bool) {
+    fn show(&mut self, eyes: &Eyes<'_>, event: Event, cut: bool) -> Option<()> {
         let (kind, at, title, tone, say, tiles, weight, shake) = match event.of {
             Of::Story(at) => {
-                let Some(it) = eyes.cast.stories.get(at) else {
-                    return;
-                };
+                let it = eyes.cast.stories.get(at)?;
                 (
                     0, at, &it.title, it.tone, &it.say, it.tiles, it.weight, it.shake,
                 )
             }
             Of::Scene(at) => {
-                let Some(it) = eyes.cast.scenes.get(at) else {
-                    return;
-                };
+                let it = eyes.cast.scenes.get(at)?;
                 (1, at, &it.title, it.tone, &it.say, it.tiles, it.weight, 0)
             }
         };
@@ -807,24 +799,25 @@ impl Director {
             age: 0.0,
             lasts,
         });
+        Some(())
     }
 
     /// Goes over to `shot`.
     fn air(&mut self, shot: Shot) {
-        if let Some((from, level)) = self.camera {
+        self.glide = self.camera.map(|(from, level)| {
             let (dx, dy) = (
                 shot.event.at.0 - from.center.0,
                 shot.event.at.1 - from.center.1,
             );
             let far = dx.hypot(dy);
-            self.glide = Some(Glide {
+            Glide {
                 from,
                 level,
                 age: 0.0,
                 lasts: (0.9 + far / 22.0).min(2.6),
                 pull: (far / 60.0).min(0.45),
-            });
-        }
+            }
+        });
         self.shot = Some(shot);
     }
 
@@ -834,14 +827,10 @@ impl Director {
         let over = on.is_none_or(|shot| shot.age >= shot.lasts);
         let weight = on.map_or(0, |shot| shot.weight);
         // What it began to say it says out, but for the gravest.
-        let grave = self.waiting.iter().any(|(event, _)| match event.of {
-            Of::Story(at) => eyes
-                .cast
-                .stories
-                .get(at)
-                .is_some_and(|it| it.weight >= GRAVE),
-            Of::Scene(_) => false,
-        });
+        let weighs = |at: usize| eyes.cast.stories.get(at).map_or(0, |it| it.weight);
+        let mut waiting = self.waiting.iter();
+        let grave =
+            waiting.any(|(event, _)| matches!(event.of, Of::Story(at) if weighs(at) >= GRAVE));
         let held = on.is_none_or(|shot| {
             let said = shot.lines.first().map_or(0.0, |line| reading(line));
             shot.age >= if grave { HOLD } else { HOLD.max(said) }
@@ -899,15 +888,11 @@ impl Director {
         self.age += passed;
         self.waiting.iter_mut().for_each(|(_, age)| *age += passed);
         self.waiting.retain(|(_, age)| *age < WAITS);
-        if let Some(shot) = self.shot.as_mut() {
-            shot.age += passed;
-        }
+        self.shot.iter_mut().for_each(|shot| shot.age += passed);
         self.direct(eyes, passed);
         let (now, level) = self.camera?;
         let close = self.close;
-        let Some(shot) = self.shot.as_mut() else {
-            return Some((now, level));
-        };
+        let shot = self.shot.as_mut()?;
         // Where those it is about are, or were last seen.
         let place = |entity: Entity| {
             let (holder, (at, level)) = eyes.find(entity)?;
@@ -925,13 +910,15 @@ impl Director {
         } else {
             vec![(called(shot.event.who), at)]
         };
-        if let Some((other, _)) = other.and_then(place).filter(|&(_, level)| level == on) {
-            shot.names.push((called(shot.event.other), other));
-            let apart = (other.0 - at.0).abs().max((other.1 - at.1).abs());
-            if apart < 14.0 {
-                middle = (f32::midpoint(at.0, other.0), f32::midpoint(at.1, other.1));
-                tiles = tiles.max(apart + 6.0);
-            }
+        let other = other.and_then(place).filter(|&(_, level)| level == on);
+        let other = other.map(|(other, _)| other);
+        shot.names
+            .extend(other.map(|other| (called(shot.event.other), other)));
+        // Both in view, if they are not too far apart for it.
+        let apart = |other: &(f32, f32)| (other.0 - at.0).abs().max((other.1 - at.1).abs());
+        if let Some(other) = other.filter(|other| apart(other) < 14.0) {
+            middle = (f32::midpoint(at.0, other.0), f32::midpoint(at.1, other.1));
+            tiles = tiles.max(apart(&other) + 6.0);
         }
         // It creeps closer while it looks.
         let creep = 1.0 - 0.08 * (shot.age / shot.lasts.max(1.0)).min(1.5);
@@ -995,9 +982,13 @@ impl Director {
     /// one.
     #[must_use]
     pub fn where_(&self, eyes: &Eyes<'_>) -> String {
-        let Some((camera, level)) = self.camera else {
-            return String::new();
-        };
+        self.camera.map_or_else(String::new, |(camera, level)| {
+            Self::named(eyes, camera, level)
+        })
+    }
+
+    /// See [`Self::where_`]: what `camera` looks at on `level`.
+    fn named(eyes: &Eyes<'_>, camera: Camera, level: i32) -> String {
         let place = eyes.place(camera.center, level);
         let under = if level == 0 {
             "the surface".to_string()
@@ -1051,5 +1042,79 @@ fn shaken(camera: Camera, hard: f32, age: f32) -> Camera {
             camera.center.1 + swing * (since * 61.0).cos(),
         ),
         ..camera
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    impl Shot {
+        /// A shot that says `lines`, on for `age` seconds.
+        pub(crate) fn of(tone: Tone, lines: &[&str], age: f32) -> Self {
+            Self {
+                event: Event {
+                    of: Of::Scene(0),
+                    who: Entity::NONE,
+                    other: Entity::NONE,
+                    when: 0,
+                    amount: 0,
+                    at: (0.0, 0.0),
+                    level: 0,
+                },
+                title: "A TITLE".into(),
+                link: "Meanwhile".into(),
+                lines: lines.iter().map(ToString::to_string).collect(),
+                tone,
+                names: vec![("Dorna".into(), (0.0, 0.0))],
+                tiles: 9.0,
+                weight: 0,
+                shake: 0.0,
+                age,
+                lasts: 20.0,
+            }
+        }
+    }
+
+    impl Director {
+        /// A director with `shot` on, looking at its middle.
+        pub(crate) fn airing(shot: Shot) -> Self {
+            Self {
+                camera: Some((
+                    Camera {
+                        center: (0.5, 0.5),
+                        zoom: 30.0,
+                    },
+                    0,
+                )),
+                shot: Some(shot),
+                age: 5.0,
+                ..Self::default()
+            }
+        }
+    }
+
+    #[test]
+    fn how_long_ago_a_thing_was_is_said_in_words() {
+        let said = |seconds: u64| ago(1_000_000 + seconds * 15, 1_000_000, 15);
+        assert_eq!(said(0), "just now");
+        assert_eq!(said(60), "a minute ago");
+        assert_eq!(said(300), "5 minutes ago");
+        assert_eq!(said(7200), "long ago");
+    }
+
+    #[test]
+    fn a_shot_says_its_lines_one_after_another() {
+        assert_eq!(Shot::of(Tone::Plain, &[], 3.0).line().0, "");
+        let at = |age| {
+            Shot::of(Tone::Plain, &["one", "two"], age)
+                .line()
+                .0
+                .to_string()
+        };
+        assert_eq!(
+            (at(0.0), at(3.0), at(30.0)),
+            ("one".into(), "two".into(), "two".into())
+        );
     }
 }

@@ -10,10 +10,40 @@ use antwika_shell::{
     eyes, load_assets, televised,
 };
 use antwika_storage_fs::{FsData, FsStorage};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// The colony, its world the lair's, a stalker in it for sure if it says so.
 struct Lair(bool);
+
+/// The same with both dwarves a level down.
+struct Below;
+
+impl DataSource for Below {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        let bytes = Lair(false).read(path)?;
+        if !path.ends_with("data/world.ron") {
+            return Ok(bytes);
+        }
+        let text = String::from_utf8(bytes).unwrap();
+        let lines = text.lines().map(|line| {
+            if !line.contains("(id: \"dwarf-") || !line.contains("\"Walker\": {") {
+                return line.to_string();
+            }
+            line.replacen(r#""Walker": {"#, r#""Walker": {"z": Int(1), "#, 1)
+                .replacen(r#""Position": {"#, r#""Position": {"z": Int(1), "#, 1)
+        });
+        let text = lines.collect::<Vec<_>>().join("\n");
+        // And a light there, in the dark, after the dwarves.
+        let light = r#"(id: "lit", at: (4, 4), components: {"Light": {"radius": Int(3), "fuel": Int(900), "most": Int(900)}, "Torch": {}, "Solid": {}, "Tile": {"x": X(0), "y": Y(0), "z": Int(1)}, "Position": {"x": X(0), "y": Y(0), "z": Int(1)}}),
+        (id: "renown""#;
+        Ok(text.replacen(r#"(id: "renown""#, light, 1).into_bytes())
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
 
 impl DataSource for Lair {
     fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
@@ -42,14 +72,25 @@ const COLONY: &str = "../../packages/games/colony/compositions/colony.ron";
 const SCREEN: (u32, u32) = (640, 360);
 const SIZE: (f32, f32) = (640.0, 360.0);
 
+/// One test on the GPU at a time: a software driver used from several
+/// threads at once crashes now and then.
+fn gpu() -> MutexGuard<'static, ()> {
+    static GPU: Mutex<()> = Mutex::new(());
+    GPU.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn session(saves: &std::path::Path, stalked: bool) -> Session {
+    session_of(saves, &Lair(stalked))
+}
+
+fn session_of(saves: &std::path::Path, data: &dyn DataSource) -> Session {
     let host = StaticHost::new()
         .with("common_systems", common_systems::descriptor)
         .with("game_colony", game_colony::descriptor);
     Session::new(
         Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api())),
         COLONY,
-        &Lair(stalked),
+        data,
         Box::new(host),
         Box::new(FsStorage::new(saves)),
     )
@@ -98,6 +139,7 @@ fn on(director: &mut Director, eyes: &Eyes<'_>, seconds: f32) -> (Vec<[String; 3
 
 #[test]
 fn a_player_is_alerted_goes_there_and_watches_the_channel() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let session = session(dir.path(), true);
     let assets = assets(&session);
@@ -145,7 +187,7 @@ fn a_player_is_alerted_goes_there_and_watches_the_channel() {
     assert!(view.picked().is_none() && view.alert_boxes().is_empty());
     // Found, the cavern is told of; its box goes to who found it.
     play(&mut view, &mut controls, 20);
-    let &(rect, who) = view.alert_boxes().first().unwrap();
+    let &(rect, Event { who, .. }) = view.alert_boxes().first().unwrap();
     let middle = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
     controls.handle(Input::Click(middle), &mut view, SCREEN);
     assert_eq!(view.picked(), Some(who));
@@ -365,6 +407,7 @@ fn an_alert_counts_those_like_it_and_the_latest_is_gone_to_first() {
 
 #[test]
 fn the_channel_plays_without_a_window_and_says_what_it_said() {
+    let _gpu = gpu();
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), true);
     let assets = assets(&session);
@@ -434,4 +477,162 @@ fn every_word_of_the_channel_is_one_it_can_fill() {
             assert!(known.contains(&word), "{word} in {line}");
         }
     }
+}
+
+#[test]
+fn one_that_takes_the_stairs_is_followed_through_the_dark() {
+    let dir = tempfile::tempdir().unwrap();
+    let above = session(dir.path(), false);
+    let below = session_of(dir.path(), &Below);
+    let assets = assets(&above);
+    let (up, down) = (looking(&above, &assets), looking(&below, &assets));
+    let named = up.world.component_id("Name").unwrap();
+    let slot = up.world.set(named).unwrap().slots()[0];
+    let who = up.world.entities().entity_at(slot).unwrap();
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let mut director = Director::new(&up, camera, 0);
+    let slips = Event {
+        of: story(&up, 15),
+        who,
+        other: Entity::NONE,
+        when: 0,
+        amount: 0,
+        at: (1.0, 4.0),
+        level: 0,
+    };
+    director.hear(&up, &[slips]);
+    on(&mut director, &up, 7.0);
+    assert_eq!(director.shot().unwrap().event.who, who);
+    assert_eq!(director.camera().unwrap().1, 0);
+    on(&mut director, &down, 1.0);
+    assert_eq!(director.camera().unwrap().1, 1);
+    // Another, on another level than the view, is told of as that; one shown
+    // a while ago, as gone back to.
+    let far = Entity::new(1_000_000, 0);
+    let other = Event {
+        of: story(&up, 22),
+        who: far,
+        level: 3,
+        ..slips
+    };
+    on(&mut director, &up, 30.0);
+    director.hear(&up, &[other]);
+    let (said, _) = on(&mut director, &up, 1.0);
+    let link = |said: &[[String; 3]], of: &str| {
+        let found = said.iter().find(|[title, ..]| title == of);
+        found.unwrap_or_else(|| panic!("{of} in {said:?}"))[1].clone()
+    };
+    assert!(link(&said, "CAVE-IN").contains("down on level 3"));
+    let ails = Event {
+        of: story(&up, 26),
+        ..slips
+    };
+    director.hear(&up, &[ails]);
+    let (said, _) = on(&mut director, &up, 30.0);
+    let name = "Dorna";
+    let back = link(&said, "THE YEARS");
+    let backs = up.cast.links.back.iter();
+    assert!(
+        backs
+            .map(|line| line.replace("{the}", name))
+            .any(|line| line == back),
+        "{back}"
+    );
+}
+
+#[test]
+fn an_appearance_with_no_channel_has_none_to_turn_on() {
+    let _gpu = gpu();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), false);
+    let mut assets = assets(&session);
+    session.run(30).unwrap();
+    // A screenshot has the alerts of late; on another level, not where.
+    for level in [0, 1] {
+        let framing = antwika_shell::Framing {
+            size: (320, 180),
+            level,
+            ..Default::default()
+        };
+        let image = antwika_shell::screenshot(&assets, session.world(), &framing).unwrap();
+        assert_eq!(image.width, 320);
+    }
+    // Below, in the dark, the channel shows it as dark as it is.
+    let mut below = session_of(dir.path(), &Below);
+    televised(&assets, &mut below, (64, 36), (9.0, 1.0), |_, _| Ok(())).unwrap();
+    // An appearance that does not fit the world is told of.
+    let mut torn = assets.clone();
+    torn.appearance.position = "Nowhere".into();
+    assert!(televised(&torn, &mut below, (64, 36), (1.0, 1.0), |_, _| Ok(())).is_err());
+    assets.appearance.inspect.as_mut().unwrap().broadcast = None;
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let world = session.world();
+    let mut view = View::new(device.clone(), queue, format, &assets, world, SCREEN).unwrap();
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: SCREEN.0,
+            height: SCREEN.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    for _ in 0..2 {
+        let seen = target.create_view(&Default::default());
+        view.draw(session.world(), &seen, SCREEN, 1.0, "lair");
+        session.run(1).unwrap();
+    }
+    view.toggle_channel(session.world());
+    assert!(!view.on_air() && !view.broadcast_key(session.world(), "c"));
+}
+
+#[test]
+fn when_nothing_happens_for_long_the_story_so_far_is_told_if_there_is_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path(), false);
+    let mut assets = assets(&session);
+    // Whatever a dwarf is at is something to show here.
+    let cast = assets.appearance.inspect.as_mut().unwrap();
+    let cast = cast.broadcast.as_mut().unwrap();
+    cast.scenes.truncate(1);
+    let scene = &mut cast.scenes[0];
+    scene.when = ("Mind".into(), "task".into(), (0..60).collect());
+    scene.weight = 10;
+    scene.say = vec!["{who} is about.".into()];
+    let eyes = looking(&session, &assets);
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let mut director = Director::new(&eyes, camera, 0);
+    let recaps = |said: &[[String; 3]]| {
+        let told = said.iter().map(|[.., line]| line);
+        told.filter(|line| eyes.cast.links.recap.contains(line))
+            .count()
+    };
+    let (said, _) = on(&mut director, &eyes, 80.0);
+    assert_eq!(recaps(&said), 0, "nothing yet to tell: {said:?}");
+    assert!(said.len() > 8);
+    let who = eyes.scenes()[0].who;
+    let event = |what: u32| Event {
+        of: story(&eyes, what),
+        who,
+        other: Entity::NONE,
+        when: 0,
+        amount: 0,
+        at: (1.0, 4.0),
+        level: 0,
+    };
+    director.hear(&eyes, &[event(15), event(26)]);
+    let (said, _) = on(&mut director, &eyes, 120.0);
+    assert!(recaps(&said) >= 1, "{said:?}");
 }
