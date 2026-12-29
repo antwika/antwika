@@ -11,9 +11,10 @@
 // stomach, 4 a mouth, 5 an eye, 6 an ear, 7 a hand, 8 a foot); a thing
 // of the catalogue's `kind`, with `room` to hold things, attached `how`,
 // with `water` room; what it knows, of the piece `thing`, held `by`.
-(name: "Anatomy", version: 1, fields: [
+// Of the creature numbered `species`, 0 a dwarf (D-538).
+(name: "Anatomy", version: 2, fields: [
     (name: "index", kind: U32), (name: "on", kind: U32), (name: "what", kind: U32),
     (name: "limb", kind: U32), (name: "brawn", kind: U32), (name: "organ", kind: U32),
     (name: "kind", kind: U32), (name: "room", kind: U32), (name: "how", kind: U32),
-    (name: "water", kind: U32), (name: "thing", kind: U32), (name: "by", kind: U32),
+    (name: "water", kind: U32), (name: "thing", kind: U32), (name: "by", kind: U32), (name: "species", kind: U32),
 ])

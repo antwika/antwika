@@ -299,12 +299,24 @@ fn walk(kernel: &mut Kernel<'_>, ways: &mut Ways) -> Result<(), u32> {
                 }
                 // Over air and with no wings, it falls, whatever else it
                 // was doing, until there is a floor or something below.
-                let below = (walker.x, walker.y, walker.z.saturating_add(1));
-                let fell = gait == WALK
+                // What is in the way there, a tree say, it lands beside
+                // (D-537): before, it hung over it for good.
+                let below = walker.z.saturating_add(1);
+                let aired = gait == WALK
                     && terrain.air((walker.x, walker.y, walker.z))
-                    && terrain.open(below);
-                if fell {
-                    (walker.z, walker.wait) = (below.2, fall);
+                    && !terrain.rock((walker.x, walker.y, below));
+                let lands = [0_i32, 1, -1]
+                    .into_iter()
+                    .flat_map(|dy| [0_i32, 1, -1].map(|dx| (dx, dy)))
+                    .map(|(dx, dy)| {
+                        let (x, y) = (walker.x.saturating_add(dx), walker.y.saturating_add(dy));
+                        (x, y, below)
+                    })
+                    .find(|&at| aired && terrain.open(at));
+                let fell = lands.is_some();
+                if let Some((x, y, z)) = lands {
+                    (walker.x, walker.y, walker.z) = (x, y, z);
+                    walker.wait = fall;
                     (walker.step_x, walker.step_y) = (0, 0);
                 }
                 let at = (walker.x, walker.y, walker.z);
@@ -1357,6 +1369,13 @@ mod tests {
         assert_eq!(ends[..2], [(9, 1, 1), (9, 1, 0)]);
         let (ends, _) = walk(winged(chasm(), &[2], 1), &trips, 4, 10);
         assert_eq!(ends[2..], [(10, 1, 1), (3, 1, 0)]);
+        // Something solid under it, it lands beside that (D-537).
+        let mut reads = winged(chasm(), &[1], 2);
+        reads[1] = column(Solid::WORDS as u32, &[(90, &[])]);
+        let under = Tile { x: 9, y: 1, z: 1 }.to_words();
+        reads[2] = column(Tile::WORDS as u32, &[(90, &under)]);
+        let (ends, _) = walk(reads, &trips[..1], 4, 10);
+        assert_eq!((ends[0].2, ends[0].0.abs_diff(9)), (1, 1));
         // Across the chasm: on foot there is no way; on wings, straight.
         let across = [((1, 1, 0), (18, 1, 0)); 2];
         let (ends, _) = walk(winged(chasm(), &[1], 2), &across, 4, 100);

@@ -156,6 +156,7 @@
             "wicker-pack", "frame-pack", "cloth-pack", "leather-satchel",
             "buckled-pack", "expedition-pack", "rope-belt", "tool-belt",
             "patched-trousers", "work-trousers", "wooden-flask", "remedy",
+            "glowcap-tree",
         ], through: Some((field: "about", component: "Stack")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "number", values: [
             "coin", "purse", "mining-pick", "mushroom", "meal", "key",
@@ -283,10 +284,12 @@
             "wicker-pack", "frame-pack", "cloth-pack", "leather-satchel",
             "buckled-pack", "expedition-pack", "rope-belt", "tool-belt",
             "patched-trousers", "work-trousers", "wooden-flask", "remedy",
+            "glowcap-tree",
         ], through: Some((field: "about", component: "Kind")), fit: Some((size: 15, x: 16, y: 9)), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "task", values: [
             "bubble-help", "bubble-waterskin", "bubble-meal",
             "bubble-timber-bed", "bubble-help", "bubble-help", "bubble-help",
+            "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
             "bubble-help", "bubble-help", "bubble-help", "bubble-help",
@@ -314,7 +317,8 @@
             "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-chat",
             "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-mine",
             "bubble-dwarf-chat", "bubble-dwarf-chat", "bubble-dwarf-mine",
-            "bubble-dwarf-dead",
+            "bubble-dwarf-mine", "bubble-dwarf-mine", "bubble-dwarf-walk",
+            "bubble-dwarf-walk", "bubble-dwarf-dead",
         ], through: Some((field: "about", component: "Mind")), only: Some((field: "topic", values: [4])), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Utterance", field: "topic", values: ["bubble-chat", "bubble-frame", "bubble-help", "bubble-chat", "bubble-gossip", "bubble-frame", "bubble-frame", "bubble-help", "bubble-gossip", "bubble-gossip"], gone: Some((field: "about", tile: "bubble-chat")), follow: Some((field: "speaker", up: 23, newest: "said"))),
         (component: "Fond", field: "", on: "fond"),
@@ -331,12 +335,12 @@
         (component: "Dead", field: "", on: "dwarf-dead", without: ["Species", "Buried"],
             variety: Some((component: "Name", field: "index", suffixes: ["", "-v1", "-v2", "-v3", "-v4"],
                 then: Some((component: "Sex", field: "number", suffixes: ["", "-f"]))))),
-        (component: "Species", field: "number", values: ["dwarf-mine", "goat"], facing: Some((east: "goat-e"))),
+        (component: "Species", field: "number", values: ["dwarf-mine", "goat", "stalker", "tortoise", "troll"], facing: Some((east: "goat-e"))),
         // A dwarf by its task once it is where it does it, walking before
         // that, always facing the viewer (D-416); asleep on a bed, in it;
         // not a goat, which has a mind too but is drawn by its species
         // (D-243).
-        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-dead"], without: ["Species", "Dead"],
+        (component: "Mind", field: "task", values: ["dwarf-mine", "dwarf-drink", "dwarf-eat", "dwarf-sleep", "dwarf-eat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-eat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-chat", "dwarf-sleep", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-chat", "dwarf-chat", "dwarf-mine", "dwarf-mine", "dwarf-mine", "dwarf-walk", "dwarf-walk", "dwarf-dead"], without: ["Species", "Dead"],
             over: [(tile: "dwarf-sleep", rule: "Hospital", draws: "hospital-bed-sleeping"), (tile: "dwarf-sleep", rule: "Bed", draws: "bed-sleeping")],
             // Asleep, it lies, whatever it was about (D-491): it is at no
             // task then, and stood in its bed.
@@ -480,7 +484,7 @@
             "fertile-soil", "bark-pack", "bark-belt", "wicker-pack",
             "frame-pack", "cloth-pack", "leather-satchel", "buckled-pack",
             "expedition-pack", "rope-belt", "tool-belt", "patched-trousers",
-            "work-trousers", "wooden-flask", "remedy",
+            "work-trousers", "wooden-flask", "remedy", "glowcap-tree",
         ], without: ["Wall", "Door", "Fitted"]),
         // What the architect had stood, set out or hung (D-498), by its
         // kind, a tile large; written by `scripts/worlds.py`.
@@ -574,7 +578,7 @@
             "empty", "fitted-bark-mat", "fitted-carved-plaque",
             "fitted-stone-urn", "empty", "empty", "empty", "empty", "empty",
             "empty", "empty", "empty", "empty", "empty", "empty", "empty",
-            "empty", "empty", "empty", "empty", "empty",
+            "empty", "empty", "empty", "empty", "empty", "empty",
         ], only: Some((field: "fitting", values: [0, 1, 2, 3, 5])),
         // A seat turned to the table beside it (D-505).
         toward: Some((component: "Fitted", field: "fitting", values: [0]))),
@@ -592,6 +596,8 @@
         // built or the rock (D-505).
         (component: "Door", field: "", on: "door", autotile: true, joins: ["Wall"], ground: "Chunk"),
         // Trees on the surface, by how grown (D-153).
+        // A tree of the caverns, a mushroom that glows (D-538).
+        (component: "Tree", field: "", on: "glowcap-tree", only: Some((field: "kind", values: [529]))),
         (component: "Tree", field: "stage", values: ["tree-sapling", "tree-young", "tree"]),
         // Stairs down to the level below (D-116), and up from it, drawn
         // there under the stair down (D-419).
@@ -731,7 +737,7 @@
             "empty", "fitted-bark-mat", "fitted-carved-plaque",
             "fitted-stone-urn", "empty", "empty", "empty", "empty", "empty",
             "empty", "empty", "empty", "empty", "empty", "empty", "empty",
-            "empty", "empty", "empty", "empty", "empty",
+            "empty", "empty", "empty", "empty", "empty", "empty",
         ], only: Some((field: "fitting", values: [4]))),
         // A floor laid of stone (D-333), the whole tile wide and under
         // everything that lies or stands on it, by the floors laid round
@@ -744,7 +750,8 @@
     ],
     terrain: [
         // A tile with no floor, open to the level below (D-116).
-        (component: "Air", tile: "hole"),
+        // The air beside it as one gulf with it (D-537).
+        (component: "Air", tile: "gulf", autotile: true, period: 1),
         // Rock and ore drawn by the rock round them, as one mass with
         // faces where they meet the floor (D-147).
         (component: "Lode", tile: "ore", autotile: true, joins: "Chunk", period: 4),
@@ -769,7 +776,7 @@
         kinds: Some((component: "Stack", field: "kind", kind: "Kind", number: "number")),
         // A glance at a dwarf (D-146).
         brief: [
-            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "dead"]), (field: "working", values: [" (on the way)", ""])]),
+            (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead"]), (field: "working", values: [" (on the way)", ""])]),
             (label: "mood", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
             (label: "", component: "Youth", fields: [(field: "until", values: ["a child"])]),
         ],
@@ -830,16 +837,105 @@
             ]),
             (select: ["Bed", "Stair", "Mark"]),
         ],
+        // What is out of the ordinary, told in an alert (D-540), and the
+        // whole of it as live television (D-541): `c` watches, `a` goes to
+        // the latest alert. Each story is of a note by its number, as
+        // `chronicle` has them; each scene of what a dwarf or a creature is
+        // at. Its lines take turns.
+        broadcast: Some((
+            channel: "Deep TV",
+            key: "c",
+            alerts: "a",
+            clock: 15,
+            notes: (component: "Note", who: "who", what: "what", other: "other", when: "when", amount: "amount"),
+            places: "Cavern",
+            quotes: Some((component: "Musing", who: "who", when: "when")),
+            opening: [
+                "Good evening, and welcome to the only channel under the mountain.",
+                "You are watching Deep TV. No script. No daylight. No refunds.",
+                "Live from below: work, love, theft, and a great deal of stone.",
+                "They dig. They drink. They hold grudges. And we film all of it.",
+            ],
+            links: (
+                still: ["Still with {the}", "And it goes on", "A moment later", "We stay right here"],
+                back: ["Back to {the}", "You remember {the}", "And what of {the}?", "Let us look in on {the}"],
+                level: ["Meanwhile, {where}", "Far from there, {where}", "At the same time, {where}"],
+                else_: ["Elsewhere", "Not far from there", "At the same time", "Meanwhile"],
+                breaking: ["Just in", "We interrupt this", "Happening now", "Wait. Look at this"],
+                recall: ["Remember, {ago}: {recap}.", "This is the same dwarf of whom we said, {ago}: {recap}.", "It has been a day. {recap}, {ago}."],
+                recap: ["If you have just joined us, here is the story so far.", "Let us catch our breath. What have we seen?", "A quiet moment. Time to count the bruises."],
+            ),
+            stories: [
+                (what: 1, without: ["Species"], title: "Ouch", weight: 14, tone: Funny, say: ["{who} is hurt. The rock is fine.", "That left a mark on {who}.", "{who} says a word we cannot repeat."]),
+                (what: 2, title: "The long way down", weight: 58, tone: Tense, shake: 60, alert: "{who} fell to level {level}.", recap: "{who} fell down a level", say: ["{who} has found level {level}. Not by the stairs.", "One step too far, and down goes {who}.", "Gravity one, {who} nil."]),
+                (what: 3, without: ["Species"], title: "A light goes out", weight: 96, tone: Sad, alert: "{who} is dead.", recap: "{who} died", say: ["{who} is dead. The picks fall silent.", "It is over for {who}. Somebody will have to tell the others.", "{who} will not get up again. We leave the camera here a moment."], tiles: 9),
+                (what: 4, title: "Slip of the pick", weight: 16, tone: Funny, say: ["{who} has cut a hand on their own pick.", "The sharp end, {who}. Mind the sharp end."]),
+                (what: 6, title: "Gold", weight: 50, tone: Grand, recap: "{who} struck gold", say: ["Gold! {who} has struck gold!", "Look at that glint. {who} has just made somebody rich.", "{who} stops, stares, and tries very hard to look calm."], tiles: 9),
+                (what: 7, without: ["Species"], title: "Out of the way", weight: 9, tone: Funny, say: ["{who} is shoved aside by {other}. Manners!", "The corridor is wide enough for one, thinks {other}. {who} disagrees."]),
+                (what: 8, without: ["Species"], title: "Grief", weight: 46, tone: Sad, recap: "{who} lost {other}", say: ["{who} has heard about {other}.", "{who} grieves for {other}. No work today.", "There was somebody who made {who} laugh. It was {other}."], tiles: 8),
+                (what: 9, title: "Lost property", weight: 22, tone: Funny, say: ["{who} has lost something and is looking at everybody.", "Something of {who}'s is gone. Suspicion falls on all of us."]),
+                (what: 10, title: "A kindness", weight: 52, tone: Warm, recap: "{other} fed {who}, who could not get up", say: ["{who} could not get up. {other} brought food.", "No coins changed hands. {other} simply fed {who}."], tiles: 8),
+                (what: 12, title: "It is a dwarf!", weight: 84, tone: Warm, alert: "A child is born: {who}, to {other}.", recap: "{who} was born to {other}", say: ["Meet {who}, born to {other}. Already complaining about the light.", "The colony is one louder. Welcome, {who}.", "{other} has a child! It is called {who}, and it has the chin."], tiles: 8),
+                (what: 13, title: "A stranger at the gate", weight: 70, tone: Warm, alert: "{who} has come to join the colony.", recap: "{who} came to the colony", say: ["Somebody new. {who} has heard good things, or has not asked.", "{who} arrives with a pack, a pick and no idea.", "Look sharp, there is a new face at the camp: {who}."]),
+                (what: 14, title: "Open for business", weight: 56, tone: Grand, recap: "{who} finished a workshop", say: ["{who} lays the last piece. A workshop stands where there was only rock.", "And it is finished. {who} takes one step back to admire it.", "A new workshop, built by {who}. The neighbours will hear it all night."], tiles: 10),
+                (what: 15, title: "Wet floor", weight: 42, tone: Funny, shake: 30, recap: "{who} slipped on a wet floor", say: ["Down goes {who}! There was no sign.", "{who} meets the floor. The floor wins.", "Somebody spilled the water. {who} found it."], tiles: 8),
+                (what: 16, title: "Tantrum", weight: 66, tone: Tense, shake: 40, alert: "{who} is smashing things.", recap: "{who} smashed something in a rage", say: ["{who} has had enough, and is taking it out on the furniture.", "That was not an accident. {who} meant it.", "Everybody has a limit. {who} has just found theirs."], tiles: 8),
+                (what: 17, title: "Words are had", weight: 40, tone: Funny, recap: "{who} had a row with {other}", say: ["{who} and {other} are having words. Loud ones.", "It began with nothing. {who} and {other} will remember it for years.", "{other} said something. {who} said something back. Here we are."], tiles: 8),
+                (what: 18, title: "Friends", weight: 44, tone: Warm, recap: "{who} made friends with {other}", say: ["{who} and {other} are friends now. It took only the end of the world.", "Something has changed between {who} and {other}. They stand closer.", "{who} has found somebody to complain with: {other}."], tiles: 8),
+                (what: 19, title: "Bad blood", weight: 54, tone: Tense, recap: "{who} came to hate {other}", say: ["{who} cannot stand the sight of {other}. Remember this moment.", "From this day, {who} hates {other}. It will matter later.", "If looks could dig, {who} would have buried {other}."], tiles: 8),
+                (what: 20, title: "Thief!", weight: 78, tone: Tense, alert: "{who} was seen stealing from {other}.", recap: "{who} stole from {other}", say: ["{who} has taken what belongs to {other}. And somebody saw.", "Caught in the act. {who}, with {other}'s things.", "It was not lost, {other}. It was {who}."], tiles: 8),
+                (what: 21, title: "Judgement", weight: 72, tone: Grand, alert: "{who} was found guilty of stealing.", recap: "{who} was found guilty of stealing", say: ["Guilty. {who} will pay a fine, and give it back.", "The judge has spoken, and {who} has nothing to add.", "{who} stole from {other}, and now it costs."], tiles: 9),
+                (what: 22, title: "Cave-in", weight: 94, tone: Tense, shake: 100, alert: "The roof came down on {who}, on level {level}!", recap: "a roof came down on {who}", say: ["The roof is down! {who} was under it.", "A crack. A rumble. And then the ceiling met {who}.", "Nobody held up that roof. {who} has the stones to prove it."], tiles: 10),
+                (what: 23, title: "A long life", weight: 90, tone: Sad, alert: "{who} has died of old age.", recap: "{who} died of old age", say: ["{who} has laid down the pick for the last time, at {amount}.", "{amount} years, most of them in the dark, and all of them full. Farewell, {who}."], tiles: 9),
+                (what: 25, title: "Another dwarf", weight: 26, tone: Sad, recap: "age changed {who}", say: ["The years have changed {who}. Ask anybody.", "{who} was not always like this."]),
+                (what: 26, title: "The years", weight: 34, tone: Sad, recap: "{who} came down with an ailment of age", say: ["{who} gets up more slowly than yesterday.", "Something in {who} creaks, and it is not the door."]),
+                (what: 27, title: "Discovery", weight: 92, tone: Grand, shake: 20, alert: "{who} has found {other}!", recap: "{who} found {other}", say: ["The pick goes through, and there is nothing behind it. {who} has found {other}.", "Nobody has ever stood here. {who} looks out over {other}, {amount} levels high.", "Hold the lantern up, {who}. Higher. That is {other}."], tiles: 20),
+                (what: 28, title: "Under attack", weight: 95, tone: Tense, shake: 70, alert: "A {other} is attacking {who}!", recap: "a {other} went for {who}", say: ["Something moves in the dark. It is a {other}, and it is on {who}!", "Run, {who}! Or do not run, but do something!", "A {other}. Teeth, claws, and {who} right in front of it."], tiles: 9),
+                (what: 29, title: "Slain", weight: 93, tone: Grand, alert: "{who} has slain a {other}!", recap: "{who} slew a {other}", say: ["It is down! {who} has slain the {other}!", "{who} stands over the {other}, breathing hard. There will be songs.", "One {other} fewer, and one legend more: {who}."], tiles: 9),
+                (what: 30, title: "Taken", weight: 97, tone: Sad, shake: 40, alert: "{who} was killed by a {other}.", recap: "a {other} killed {who}", say: ["The {other} has killed {who}. The cavern is quiet again.", "{who} did not come back up. The {other} saw to that."], tiles: 9),
+                (what: 31, title: "Laid to rest", weight: 74, tone: Sad, recap: "{who} was laid to rest", say: ["One stone, and then another. {who} is laid to rest.", "The cairn is closed over {who}. Those who came stand a little longer."], tiles: 9),
+            ],
+            scenes: [
+                (when: ("Mind", "task", [46]), without: ["Dead"], other: Some(("Mind", "aid")), title: "To arms", weight: 82, tone: Tense, say: ["{who} goes for the {other} with everything there is!", "No stepping back now. {who} against the {other}.", "Swing, {who}! Swing!"], tiles: 8),
+                (when: ("Mind", "task", [47]), without: ["Dead"], other: Some(("Mind", "aid")), title: "Run!", weight: 80, tone: Tense, say: ["{who} runs. The {other} runs faster.", "Down the stairs, {who}! Do not look back!"], tiles: 10),
+                (when: ("Mind", "task", [45]), also: [("Mind", "working", [0])], without: ["Dead"], other: Some(("Mind", "aid")), title: "The hunt", weight: 76, tone: Tense, say: ["The {who} has caught a scent. It leads to {other}.", "{other} does not know it yet, but there is something behind them.", "Quiet feet. Pale eyes. The {who} wants {other}."], tiles: 11),
+                (when: ("Mind", "task", [22]), also: [("Mind", "working", [0, 1])], without: ["Dead"], title: "Hands where we can see them", weight: 60, tone: Tense, say: ["{who} looks left. {who} looks right. Oh, {who}, no.", "Everybody is at work, and {who} is where {who} should not be.", "Watch those hands. Watch them closely."], tiles: 8),
+                (when: ("Mind", "task", [42]), also: [("Mind", "working", [1])], without: ["Dead"], other: Some(("Mind", "aid")), title: "Farewell", weight: 56, tone: Sad, say: ["They have come to say goodbye to {other}. {who} says nothing at all.", "{who} stands by the grave of {other}."], tiles: 9),
+                (when: ("Mind", "task", [41]), without: ["Dead"], other: Some(("Mind", "aid")), title: "The last journey", weight: 54, tone: Sad, say: ["{who} brings {other} to the grave. It is not a load one hurries with.", "Somebody has to do it. Today it is {who}, for {other}."], tiles: 9),
+                (when: ("Mind", "task", [43]), without: ["Dead"], other: Some(("Mind", "aid")), title: "Bad news", weight: 50, tone: Sad, say: ["{who} is looking for {other}, and does not want to find them.", "How do you say it? {who} practises on the way to {other}."], tiles: 9),
+                (when: ("Mind", "task", [44]), without: ["Dead"], other: Some(("Mind", "aid")), title: "Missing", weight: 52, tone: Tense, say: ["{other} has not come home. {who} goes out to look.", "{who} calls for {other}. Only the echo answers."], tiles: 11),
+                (when: ("Mind", "task", [32]), also: [("Mind", "working", [1])], without: ["Dead"], other: Some(("Mind", "aid")), title: "Hold still", weight: 44, tone: Warm, say: ["This will sting, says {who}. {other} finds that it does.", "{who} has steady hands. {other} is glad of it."], tiles: 8),
+                (when: ("Mind", "task", [4]), without: ["Dead"], other: Some(("Mind", "aid")), title: "Open wide", weight: 40, tone: Warm, say: ["{other} cannot get up. {who} has brought something to eat."], tiles: 8),
+                (when: ("Mind", "task", [23]), without: ["Dead"], other: Some(("Mind", "aid")), title: "The law", weight: 48, tone: Grand, say: ["{who} has come to have a word with {other}. An official word.", "Order! {who} is about to judge {other}."], tiles: 9),
+                (when: ("Mind", "task", [5]), also: [("Mind", "working", [1])], without: ["Dead"], other: Some(("Mind", "aid")), title: "Gossip", weight: 24, tone: Warm, say: ["{who} has news, and {other} is not allowed to leave.", "{who} and {other}, solving everything that is wrong with the colony.", "A short talk, said {who}. That was some time ago, says the face of {other}.", "Whatever {who} is telling {other}, it involves large gestures."], tiles: 8),
+                (when: ("Mind", "task", [6]), also: [("Mind", "working", [1])], without: ["Dead"], title: "At the bench", weight: 22, say: ["{who} is making something. Please do not talk to {who} now.", "Measure, strike, swear, strike again. {who} at work.", "There is dust in {who}'s hair, and the start of something good on the bench.", "This will hold for a hundred years, says {who}. Or until Thursday."], tiles: 8),
+                (when: ("Mind", "task", [10]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Under construction", weight: 23, say: ["{who} puts one stone on another. That is how it always begins.", "It is not straight yet. {who} knows. Do not tell {who}.", "Every great hall started with somebody like {who}, and a sore back."], tiles: 10),
+                (when: ("Mind", "task", [0]), also: [("Mind", "working", [1])], without: ["Dead", "Species"], title: "Digging deeper", weight: 17, say: ["{who} against the mountain. The mountain has not noticed yet.", "Rock, rock, rock. {who} would not trade it for the sky.", "What is behind this one? {who} has to know.", "The sound you hear is {who}, making room."], tiles: 9),
+                (when: ("Mind", "task", [16]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Off duty", weight: 26, tone: Funny, say: ["{who} is doing nothing, and doing it well.", "No pick, no plans. {who} has the afternoon off.", "The colony can wait. {who} is having fun."], tiles: 8),
+                (when: ("Mind", "task", [3]), also: [("Mind", "working", [1])], without: ["Dead", "Species"], title: "Shhh", weight: 15, tone: Warm, say: ["{who} is asleep. We will keep our voices down.", "Out like a lamp. What does {who} dream of? Stone, mostly.", "Even {who} has to stop some time."], tiles: 7),
+                (when: ("Mind", "task", [28]), without: ["Dead"], title: "No bed for this one", weight: 28, tone: Funny, say: ["No bed, no blanket, no complaints yet. {who} sleeps on the floor.", "{who} has made a pillow of a rock. It did not take much making."], tiles: 7),
+                (when: ("Mind", "task", [2]), also: [("Mind", "working", [1])], without: ["Dead", "Species"], title: "Supper", weight: 16, tone: Funny, say: ["{who} eats. It is a mushroom. It is always a mushroom.", "Nobody speak to {who} before the bowl is empty."], tiles: 7),
+                (when: ("Mind", "task", [15]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Let us make a deal", weight: 27, tone: Funny, say: ["{who} names a price. The other one laughs. {who} does not.", "A bargain is being struck. Somebody will regret it by supper."], tiles: 8),
+                (when: ("Mind", "task", [11]), also: [("Mind", "working", [1])], without: ["Dead"], title: "The grand plan", weight: 30, tone: Grand, say: ["{who} draws a line, and somewhere below a wall will stand.", "On this table lies the colony of tomorrow. {who} is still rubbing parts of it out."], tiles: 8),
+                (when: ("Mind", "task", [25]), also: [("Mind", "working", [1])], without: ["Dead"], title: "The hero nobody sings of", weight: 21, tone: Funny, say: ["Somebody made a mess. {who} is making it go away.", "No songs are sung of {who}, who mops."], tiles: 8),
+                (when: ("Mind", "task", [36]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Do not ask", weight: 32, tone: Tense, say: ["{who} is scrubbing the floor. It is not water. We will not ask."], tiles: 8),
+                (when: ("Mind", "task", [12]), also: [("Mind", "working", [1])], without: ["Dead", "Species"], title: "Heavy lifting", weight: 13, say: ["{who} carries. Somebody has to, and it is never the architect.", "There and back again, with stones. {who} is on the move."], tiles: 11),
+                (when: ("Mind", "task", [18]), also: [("Mind", "working", [1])], without: ["Dead"], title: "Timber", weight: 20, say: ["{who} against a tree. The tree has been here longer.", "Fresh air, sawdust, and {who} missing the rock."], tiles: 9),
+                (when: ("Mind", "task", [35]), without: ["Dead"], title: "On the mend", weight: 30, tone: Sad, say: ["{who} is in the hospital bed, counting the stones in the ceiling."], tiles: 8),
+                (when: ("Mind", "task", [48]), without: ["Dead"], title: "The wild below", weight: 31, tone: Grand, say: ["This one was here before the colony. A {who}, in no hurry at all.", "Down here, the {who} knows every stone. It has no use for yours.", "A {who} goes about its evening. Keep still."], tiles: 12),
+                (when: ("Species", "number", [1]), without: ["Dead"], title: "And now, a goat", weight: 14, tone: Funny, say: ["A goat. It has no part in this. It is simply a goat.", "The goat looks at us. We look at the goat. Nobody wins."], tiles: 9),
+            ],
+        )),
         // Lists of the colony, each opened by its key (D-146).
         boards: [
             (title: "Dwarves", key: "r", select: "Mind", own: true, columns: [
-                (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "dead"])]),
+                (label: "", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead"])]),
                 (label: "", component: "Mood", fields: [(field: "shown", bands: [(500, "glad"), (100, "content"), (-99, "so-so"), (-499, "unhappy"), (-100000, "miserable")])]),
                 (label: "", component: "Youth", fields: [(field: "until", values: ["child"])]),
-            // The colony's dwarves only, not its goats (D-157).
-            ], skip: [(component: "Species", field: "number", values: [1])]),
+            // The colony's dwarves only, not its goats (D-157) nor what lives in the caverns.
+            ], skip: [(component: "Species", field: "number", values: [1, 2, 3, 4])]),
             (title: "Events", key: "e", select: "Note", columns: [
-                (label: "", component: "Note", fields: [(field: "when", clock: 15, then: "  "), (field: "who", then: " "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age"], then: " "), (field: "other")]),
+                (label: "", component: "Note", fields: [(field: "when", clock: 15, then: "  "), (field: "who", then: " "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age", "found", "was set upon by", "slew", "was killed by", "was laid to rest"], then: " "), (field: "other")]),
             ], order: Some(Newest("Note", "when")), skip: [(component: "Note", field: "what", values: [5])], last: 80),
             (title: "Relations", key: "w", select: "Regard", columns: [
                 (label: "", component: "Regard", fields: [(field: "who", then: " -> "), (field: "whom", then: ": "), (field: "warmth", bands: [(400, "dear friend"), (100, "friend"), (1, "likes"), (0, "indifferent"), (-399, "dislikes"), (-100000, "hates")])]),
@@ -847,7 +943,7 @@
             // The colony as a whole (D-420): all it has, by kind; what its
             // dwarves are at; the work its plan marks.
             (title: "Inventory", key: "n", select: "Stack", columns: [], group: Some((field: "kind", count: "count"))),
-            (title: "Tasks", key: "j", select: "Mind", columns: [], skip: [(component: "Species", field: "number", values: [1])], group: Some((field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"]))),
+            (title: "Tasks", key: "j", select: "Mind", columns: [], skip: [(component: "Species", field: "number", values: [1, 2, 3, 4])], group: Some((field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well"]))),
             (title: "Work", key: "k", select: "Mark", columns: [], group: Some((field: "kind"))),
         ],
         // The bar's figures over time (D-420).
@@ -939,7 +1035,8 @@
         ],
         names: [
             (component: "Name", field: "index", values: ["Dorna", "Brakk", "Helvi", "Torgun", "Masa", "Odrik", "Ragna", "Bjarki", "Sigrun", "Thrain", "Ylva", "Kili", "Astrid", "Durin", "Inga", "Gromm", "Freyja", "Balin", "Hild", "Orri", "Edda", "Varin", "Solveig", "Nain", "Gudrun", "Fili", "Runa", "Dvalin", "Ase", "Bruni", "Tova", "Hrolf", "Saga", "Knurr", "Embla", "Ulfar", "Disa", "Torvi", "Vigdis", "Ketil", "Alva", "Borin", "Ylfa", "Grimr", "Liv", "Hakon", "Brynja", "Snorri"]),
-            (component: "Species", field: "number", values: ["dwarf", "goat"]),
+            (component: "Cavern", field: "number", values: ["the Whispering Hollow", "Grandmother's Larder", "the Drowned Choir", "the Long Yawn", "Mudbeard's Folly", "the Upside-Down Garden", "the Cold Kitchen", "the Bone Orchard", "the Echo That Answered", "the Lost Boot", "the Velvet Dark", "the Hungry Stair", "the Last Lantern", "the Sleeping Giant's Ear", "the Quiet One", "the Place Below the Place", "the Root of It All", "the End of the Song"]),
+            (component: "Species", field: "number", values: ["dwarf", "goat", "gloom stalker", "moss tortoise", "cave troll"]),
             // A kind of thing, as what a dwarf thinks of having (D-527).
             (component: "Kind", field: "number", like: "Stack"),
             (component: "Limb", field: "kind", values: ["head", "neck", "chest", "belly", "hips", "upper arm", "forearm", "thigh", "shin"]),
@@ -1100,14 +1197,14 @@
                 "bark belt", "wicker pack", "frame pack", "cloth pack",
                 "leather satchel", "buckled pack", "expedition pack",
                 "rope belt", "tool belt", "patched trousers", "work trousers",
-                "wooden flask", "remedy",
+                "wooden flask", "remedy", "glowcap tree",
             ]),
         ],
         sections: [
             // At a glance (D-291): what it does and with whom, its needs
             // as bars, its mood, and any hurt.
             (title: "Doing", tab: "Now", rows: Fields([
-                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "dead"], then: " "),
+                (label: "Task", component: "Mind", fields: [(field: "task", values: ["mining", "drinking", "eating", "sleeping", "feeding", "talking", "crafting", "selling", "furnishing", "foraging", "building", "drafting", "hauling", "trading", "buying", "dealing", "unwinding", "directing", "felling", "paying dues", "paying wages", "storing", "stealing", "judging", "returning blocks", "mopping", "wringing a mop", "wiping its feet", "sleeping rough", "stocking a supply", "helping carry", "keeping a well", "tending a wound", "refilling its lamp", "examining a wound", "convalescing", "scrubbing up blood", "sowing", "fetching its pay", "working a pump", "fitting itself out", "laying to rest", "mourning", "bearing news of a death to", "looking for", "hunting", "fighting", "running from", "prowling", "dead"], then: " "),
                     // And what (D-410): the rock it mines, what it
                     // crafts, the thing it hauls, what it builds.
                     (field: "act", when: [("Mind", "task", [0])], values: ["rock", "out a floor", "through a roof", "a stair"], then: " "),
@@ -1120,7 +1217,7 @@
                     (component: "Mark", through: Some(("Mind", "aid")), field: "kind", when: [("Mark", "kind", [9])], values: ["(taking it apart)"], then: " "),
                     // Whom, for what is done with another dwarf (D-424):
                     // fed, talked with, dealt with, directed, judged.
-                    (field: "aid", when: [("Mind", "task", [4, 5, 15, 17, 23, 41, 42, 43, 44])])]),
+                    (field: "aid", when: [("Mind", "task", [4, 5, 15, 17, 23, 41, 42, 43, 44, 45, 46, 47])])]),
                 // What a stockpile is kept for (D-493), by its mark's sort.
                 (label: "Keeps", component: "Mark", fields: [(field: "what", when: [("Mark", "kind", [3])], values: ["anything", "oils", "drinks", "food", "vessels", "furniture", "tools", "jewels", "cloth", "wood", "metal", "stone", "waste", "goods"])]),
                 // How far along what it crafts, builds or fells it is
@@ -1309,7 +1406,7 @@
                     "frame pack", "cloth pack", "leather satchel",
                     "buckled pack", "expedition pack", "rope belt",
                     "tool belt", "patched trousers", "work trousers",
-                    "wooden flask", "remedy",
+                    "wooden flask", "remedy", "glowcap tree",
                 ])]),
                 (label: "Loathes", component: "Nature", fields: [(field: "loathes", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1457,7 +1554,7 @@
                     "frame pack", "cloth pack", "leather satchel",
                     "buckled pack", "expedition pack", "rope belt",
                     "tool belt", "patched trousers", "work trousers",
-                    "wooden flask", "remedy",
+                    "wooden flask", "remedy", "glowcap tree",
                 ])]),
                 (label: "Loves", component: "Nature", fields: [(field: "pastime", values: [
                     "coins", "purse", "pick", "mushroom", "meal", "key",
@@ -1605,7 +1702,7 @@
                     "frame pack", "cloth pack", "leather satchel",
                     "buckled pack", "expedition pack", "rope belt",
                     "tool belt", "patched trousers", "work trousers",
-                    "wooden flask", "remedy",
+                    "wooden flask", "remedy", "glowcap tree",
                 ])]),
                 // Every role it holds (D-152).
                 (label: "Roles", component: "Role", fields: [(field: "held", flags: true, values: ["miner", "architect", "mason", "smith", "cook", "brewer", "jeweller", "potter", "glazier", "sculptor", "carpenter", "weaver", "tailor", "miller", "herbalist", "tanner", "scribe", "trader", "manager", "woodcutter", "keeper", "suturer", "bonesetter", "diagnostician"])]),
@@ -1663,7 +1760,7 @@
             // What it thinks (D-527), the latest first; its words written by
             // `scripts/worlds.py`.
             (title: "Thoughts", tab: "Thoughts", rows: Refers(component: "Musing", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["I could drink a whole pool dry.", "My tongue is like old leather.", "Water. Just a cup of water.", "My belly is growling louder than the anvil.", "I would eat a raw mushroom, if it came to that.", "When did I last eat a proper meal?", "My eyes keep falling shut.", "A bed. Any bed would do.", "I have been on my feet too long.", "I have not had a good talk in ages.", "It is quiet. Too quiet.", "Does anybody even know I am down here?", "All work and no play. I need a rest.", "I wish somebody would play a tune.", "There must be more to life than hauling stone.", "I cannot see my own hand in here.", "Who forgot to light the torches?", "Something moved in the dark. I am sure of it.", "What is that smell?", "Somebody should see to the waste heap.", "I will breathe through my mouth, then.", "Something smells lovely here.", "I could stand here and sniff all day.", "That smell takes me back.", "This is a fine spot. Somebody took care here.", "We are building something worth having.", "I could look at this all day.", "What a dreary hole this is.", "Would it hurt anybody to tidy up?", "I do not want to stay here a moment longer.", "All that sky. It is not natural.", "I would rather have rock over my head.", "The wind gets everywhere up here.", "It hurts. It really hurts.", "I should have somebody look at this.", "I must stop bleeding on everything.", "Digging with my bare hands, like a mole.", "My fingers were not made for this rock.", "First thing I need is a pick.", "This is held together by hope alone.", "One more step and everything falls out.", "I need something new to carry my things in.", "I do look rather good today.", "They must be envying what I am wearing.", "Clothes make the dwarf, they say.", "What I would not give for a", "One day I will have my own", "I keep thinking about that", "It does me good to be near", "I would share my last ale with", "This place would be nothing without", "Must I really share a cave with", "I will not say a word to", "The very sight of", "I wonder what has become of", "I should go and look for", "It has been a while since I saw", "I still expect to hear the voice of", "Rest well,", "We will not see the like again of", "I hope I am a good parent to", "Look how fast they grow. My own", "Everything I do is for", "A child of my own! Welcome,", "Such small hands. Sleep well,", "The cave is brighter for", "When I am big I will dig the deepest hole of all.", "Why do they never let me hold the pick?", "I found a stone that looks like a goat.", "My knees tell me when the pools will rise.", "I remember when all this was solid rock.", "Not many years left in these bones. Let me use them well.", "I should not have said that to", "I was right, and so I will tell", "The nerve of", "I think I have found a friend in", "Who would have thought? I like", "I must talk more with", "Who leaves things lying where people walk?", "I hope nobody saw that.", "My poor backside.", "The roof came down. The roof!", "I will never trust that ceiling again.", "We need more walls down here.", "That was a good tool. It served me well.", "Broken again. They do not make them as they did.", "Now what am I to work with?", "I built that. With these two hands.", "That will still stand when I am gone.", "Solid work, if I may say so.", "Was it worth it, I wonder.", "Somebody saw me. I am sure somebody saw.", "It is not as if anybody needed it.", "This is what I was made for.", "I hardly notice the time when I am at this.", "They could not pay me to stop.", "I hate this job. I hate it, I hate it.", "Anybody else would do this better.", "Just a little more, and then never again.", "Let us see what is behind this one.", "Rock, rock and more rock. Good.", "There is ore in here. I can feel it.", "A little to the left. There.", "Measure twice, lay once.", "This will make somebody a fine home.", "Slowly now. No rushing good work.", "It is starting to look like something.", "My best one yet, I should think.", "Why is it always at the other end of the cave?", "Lift with the legs. Lift with the legs.", "Somebody has to carry it.", "Timber! Oh, not yet.", "Sorry, tree.", "Give me a mushroom stalk any day.", "A hall here, and a room there. Yes.", "If they would only follow the drawings.", "One day this will be a city.", "I have an idea, and I will not ask first.", "The architect did not think of this one.", "Wait till they see what I am building.", "Where are my coins?", "I do not work for thanks alone.", "The treasurer had better have a good reason.", "Life is good, down here.", "I would not be anywhere else.", "A good day. I have had worse.", "Nobody would notice if I sat down and never got up.", "I cannot go on like this.", "Why did I ever come here?", "I keep turning round to talk to", "It should not have been", "The cave is so quiet without", "We cannot just leave", "There will be no rest for me before there is for", "Somebody must dig a grave for", "Something has happened. I know it. Where is", "I will not sleep before we find", "Has nobody seen", "This old body is failing me.", "Getting up takes longer every morning.", "I need the herbalist, and something strong.", "Hm.", "Now, what was I doing?", "I wonder what is for supper."], then: " "), (field: "about")], newest: "when", last: 30)),
-            (title: "Story", tab: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age"], then: " "), (field: "other")], newest: "when", last: 20)),
+            (title: "Story", tab: "Story", rows: Refers(component: "Note", by: "who", fields: [(field: "when", clock: 15, then: "  "), (field: "what", values: ["", "hurt", "fell", "died", "cut a hand", "mined", "struck gold", "shoved by", "grieved for", "lost", "fed by", "wore out a tool", "was born to", "arrived", "built a workshop", "slipped", "broke", "argued with", "made friends with", "came to hate", "stole from", "was fined for stealing from", "was struck in a cave-in", "came to the end of its years", "grew set in its ways", "was changed by old age", "came down with an ailment of age", "found", "was set upon by", "slew", "was killed by", "was laid to rest"], then: " "), (field: "other")], newest: "when", last: 20)),
             // Every part of the body, as a tree (D-146).
             (title: "Body", tab: "Body", rows: Body([
                 (label: "", component: "Health", fields: [(field: "amount", then: "/"), (field: "most", then: " hp")]),
@@ -1675,8 +1772,8 @@
             // Why (D-117, D-291): the rule it chose, by what it scored, the
             // two after it, and the habit its working hand follows.
             (title: "Why", tab: "Mind", rows: Fields([
-                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "nothing"], then: " "), (field: "first_score")]),
-                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "nothing"], then: " "), (field: "third_score")]),
+                (label: "Chose", component: "Thought", fields: [(field: "first", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "nothing"], then: " "), (field: "first_score")]),
+                (label: "Over", component: "Thought", fields: [(field: "second", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "nothing"], then: " "), (field: "second_score", then: ", "), (field: "third", values: ["work", "drink", "buy a meal", "eat a mushroom", "sleep", "sleep rough", "feed the fallen", "seek a friend", "craft", "eat from a store", "have an ale", "sell", "set a bed", "forage", "build", "draft", "haul", "help carry", "stock a supply", "tend the stall", "buy a ware", "strike a deal", "pass the time", "play a game", "admire", "eat what it carries", "direct", "fell a tree", "sow a seed", "drink what it carries", "eat for the thirst", "a drink from a store", "fetch its pay", "pay its dues", "store its things", "lay to rest", "fight it off", "run for it", "say farewell", "bear the news", "look for the missing", "fit itself out", "steal", "try a thief", "return blocks", "pay wages", "empty its pack", "sharpen its pick", "mop up", "wring the mop at a pool", "wring the mop outside", "wipe its feet", "keep a well", "lie in a hospital bed", "refill its lamp", "tend a wound", "examine a wound", "scrub up blood", "work a pump", "dig for itself", "nothing"], then: " "), (field: "third_score")]),
                 (label: "Habit", component: "Thought", fields: [(field: "habit", values: ["giving back", "feeding", "foraging", "stocking", "emptying its mouth", "going to sit down", "eating", "chewing", "taking out a drink", "taking out its food", "unloading", "paying in goods", "paying at a well", "paying a seller", "waiting for the goods", "stowing a purchase", "tending", "paying", "waiting to be served", "taking from a store", "carrying a load", "helping carry", "picking a mushroom", "selling", "setting a bed", "hauling", "paying dues", "waiting for its pay", "paying wages", "emptying a well's box", "a well's coins into the coffer", "pocketing coins", "dressing", "stripping the dead", "repacking", "fitting itself out", "storing", "stealing", "returning blocks", "fetching blocks", "stowing blocks", "setting a stool", "hanging a tool on its belt", "mining", "drinking", "sipping", "filling the skin", "filling a cask", "working a pump", "sleeping", "convalescing", "sleeping rough", "minding its step", "mopping", "wringing the mop", "wiping its feet", "clearing a site", "resting"])]),
             ])),
         ],

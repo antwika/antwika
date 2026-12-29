@@ -1,0 +1,8 @@
+// A grand cavern in the earth (D-537): one hollow from level `z` through
+// `high` levels, its middle at `x`, `y`, `rx` by `ry` tiles round; its
+// `number` among them, which its name and what lives in it go by; and the
+// tick a dwarf first saw into it, `found`, none before (D-538).
+(name: "Cavern", version: 1, fields: [
+    (name: "number", kind: U32), (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "rx", kind: I32), (name: "ry", kind: I32), (name: "high", kind: I32), (name: "found", kind: U32),
+])

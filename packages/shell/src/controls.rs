@@ -204,6 +204,46 @@ impl Controls {
             self.session.input(kind, true);
             return true;
         }
+        // The channel (D-541): the wheel brings it closer, the world's own
+        // keys and a way to a saved moment are as ever, and what else a
+        // player does turns it off, the view theirs from where it is.
+        if view.on_air() {
+            match &input {
+                Input::Wheel { lines, .. } => {
+                    view.closer(1.2f32.powf(*lines));
+                    return true;
+                }
+                Input::Key(KeyName::Char(c)) if matches!(c.as_str(), "+" | "=" | "-") => {
+                    view.closer(if c == "-" { 0.8 } else { 1.25 });
+                    return true;
+                }
+                Input::Key(KeyName::Escape) => {
+                    view.off_air();
+                    return true;
+                }
+                Input::Key(KeyName::Char(c)) if matches!(c.as_str(), "." | "[" | "]") => {}
+                Input::Key(KeyName::Char(c)) => {
+                    if view.broadcast_key(self.session.world(), c) {
+                        return true;
+                    }
+                    view.off_air();
+                }
+                Input::Key(
+                    KeyName::Home | KeyName::Left | KeyName::Right | KeyName::Up | KeyName::Down,
+                )
+                | Input::Click(_)
+                | Input::Drag { .. } => {
+                    view.off_air();
+                }
+                _ => {}
+            }
+        }
+        // An alert goes where it is of (D-540).
+        if let Input::Click(at) = input
+            && view.visit_alert(at)
+        {
+            return true;
+        }
         // A panel takes what is over it (D-94).
         if view.offer(&input) {
             return true;
@@ -261,7 +301,9 @@ impl Controls {
                     }
                     // Help, or a board (D-146).
                     key => {
-                        view.toggle(key);
+                        if !view.broadcast_key(self.session.world(), key) {
+                            view.toggle(key);
+                        }
                     }
                 },
             },

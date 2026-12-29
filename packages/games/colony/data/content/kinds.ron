@@ -739,5 +739,8 @@
         (name: "wooden-flask", weight: 300, worth: 1, soaks: (1200, 0, false), label: "wooden flask", look: ("bottle", (185, 135, 85), (110, 80, 50))),
         // What eases an ailment of old age (D-536).
         (name: "remedy", weight: 100, stacks: true, worth: 2, look: ("vial", (200, 230, 240), (120, 160, 70))),
+        // A tree of the caverns, a mushroom as tall as a house, that glows
+        // (D-538).
+        (name: "glowcap-tree", weight: 400000, timber: ("log", 2, 260), tile: "glowcap-tree"),
     ],
 )

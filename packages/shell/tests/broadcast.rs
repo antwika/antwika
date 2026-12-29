@@ -1,0 +1,437 @@
+//! The alerts and the channel (D-540, D-541), over a colony whose hall is a
+//! cavern nobody has found, with something fierce in it.
+
+use antwika_domain::entity::Entity;
+use antwika_host_static::StaticHost;
+use antwika_ports::data_source::{DataError, DataSource};
+use antwika_runtime::Runtime;
+use antwika_shell::{
+    Action, Alerts, Assets, Controls, Director, Event, Eyes, Input, KeyName, Of, Session, View,
+    eyes, load_assets, televised,
+};
+use antwika_storage_fs::{FsData, FsStorage};
+use std::time::Duration;
+
+/// The colony, its world the lair's, a stalker in it for sure if it says so.
+struct Lair(bool);
+
+impl DataSource for Lair {
+    fn read(&self, path: &str) -> Result<Vec<u8>, DataError> {
+        let bytes = FsData.read(&path.replace("data/world.ron", "data/scenes/lair.ron"))?;
+        if !path.ends_with("data/world.ron") {
+            return Ok(bytes);
+        }
+        let text = String::from_utf8(bytes).unwrap();
+        let was = r#"{"Breed": {"low": Int(1), "deep": Int(90), "least": Int(1), "most": Int(3), "species": Int(2), "odds": Int(550)"#;
+        assert!(text.contains(was));
+        if !self.0 {
+            return Ok(text.into_bytes());
+        }
+        let sure = was
+            .replace(r#""low": Int(1)"#, r#""low": Int(0)"#)
+            .replace("550", "1000");
+        Ok(text.replace(was, &sure).into_bytes())
+    }
+
+    fn list(&self, dir: &str) -> Result<Vec<String>, DataError> {
+        FsData.list(dir)
+    }
+}
+
+const COLONY: &str = "../../packages/games/colony/compositions/colony.ron";
+const SCREEN: (u32, u32) = (640, 360);
+const SIZE: (f32, f32) = (640.0, 360.0);
+
+fn session(saves: &std::path::Path, stalked: bool) -> Session {
+    let host = StaticHost::new()
+        .with("common_systems", common_systems::descriptor)
+        .with("game_colony", game_colony::descriptor);
+    Session::new(
+        Box::new(|| Runtime::linked(antwika_engine::api(), antwika_composition::api())),
+        COLONY,
+        &Lair(stalked),
+        Box::new(host),
+        Box::new(FsStorage::new(saves)),
+    )
+    .unwrap()
+}
+
+fn assets(session: &Session) -> Assets {
+    load_assets(session.manifest().appearance.as_deref(), &FsData).unwrap()
+}
+
+/// What the colony's stories are told with.
+fn looking<'a>(session: &'a Session, assets: &'a Assets) -> Eyes<'a> {
+    let inspect = assets.appearance.inspect.as_ref();
+    eyes(session.world(), inspect, &assets.appearance.position).unwrap()
+}
+
+/// The place in the list of the story of the note `what`.
+fn story(eyes: &Eyes<'_>, what: u32) -> Of {
+    let stories = &eyes.cast.stories;
+    Of::Story(stories.iter().position(|it| it.what == what).unwrap())
+}
+
+/// Lets `director` go on for `seconds`, a frame at a time: what it said in
+/// that time, each with its title and how it came to it; and the farthest
+/// the view went in a frame, of its own height.
+fn on(director: &mut Director, eyes: &Eyes<'_>, seconds: f32) -> (Vec<[String; 3]>, f32) {
+    let (mut said, mut farthest): (Vec<[String; 3]>, f32) = (Vec::new(), 0.0);
+    let mut before = director.camera();
+    for _ in 0..(seconds * 60.0) as u32 {
+        director.step(eyes, 1.0 / 60.0, SIZE, &|_| None);
+        let (camera, level) = director.camera().unwrap();
+        if let Some((was, _)) = before.filter(|&(_, on)| on == level) {
+            let gone = (camera.center.0 - was.center.0).hypot(camera.center.1 - was.center.1);
+            farthest = farthest.max(gone * was.zoom / SIZE.1);
+        }
+        before = Some((camera, level));
+        if let Some(shot) = director.shot() {
+            let line = [shot.title.clone(), shot.link.clone(), shot.line().0.into()];
+            if said.last() != Some(&line) {
+                said.push(line);
+            }
+        }
+    }
+    (said, farthest)
+}
+
+#[test]
+fn a_player_is_alerted_goes_there_and_watches_the_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path(), true);
+    let assets = assets(&session);
+    let (device, queue) = antwika_render_wgpu::headless().unwrap();
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut view = View::new(
+        device.clone(),
+        queue,
+        format,
+        &assets,
+        session.world(),
+        SCREEN,
+    )
+    .unwrap();
+    let mut controls = Controls::new(session);
+    let target = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d {
+            width: SCREEN.0,
+            height: SCREEN.1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let play = |view: &mut View, controls: &mut Controls, ticks: u64| {
+        for _ in 0..ticks {
+            controls.session.run(1).unwrap();
+            view.passed(Duration::from_millis(66));
+            let seen = target.create_view(&Default::default());
+            view.draw(controls.session.world(), &seen, SCREEN, 1.0, "lair");
+        }
+    };
+    let press = |view: &mut View, controls: &mut Controls, key: &str| {
+        assert!(controls.handle(Input::Key(KeyName::Char(key.into())), view, SCREEN));
+    };
+    // Nothing yet to go to.
+    let seen = target.create_view(&Default::default());
+    view.draw(controls.session.world(), &seen, SCREEN, 1.0, "lair");
+    press(&mut view, &mut controls, "a");
+    assert!(view.picked().is_none() && view.alert_boxes().is_empty());
+    // Found, the cavern is told of; its box goes to who found it.
+    play(&mut view, &mut controls, 20);
+    let &(rect, who) = view.alert_boxes().first().unwrap();
+    let middle = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
+    controls.handle(Input::Click(middle), &mut view, SCREEN);
+    assert_eq!(view.picked(), Some(who));
+    controls.handle(Input::Key(KeyName::Escape), &mut view, SCREEN);
+    assert!(view.picked().is_none());
+    press(&mut view, &mut controls, "a");
+    assert_eq!(view.picked(), Some(who));
+    // Off the screen, it is pointed at from its edge.
+    controls.handle(Input::Key(KeyName::Escape), &mut view, SCREEN);
+    view.camera.center = (300.0, 300.0);
+    play(&mut view, &mut controls, 40);
+    controls.session.act(Action::Save).unwrap();
+    // The channel comes on, all else put away, and is told of as on.
+    press(&mut view, &mut controls, "h");
+    press(&mut view, &mut controls, "c");
+    assert!(view.on_air() && view.ui.open().is_none());
+    assert!(view.active().contains(&"c".to_string()));
+    play(&mut view, &mut controls, 200);
+    assert!(view.director().unwrap().shot().is_some());
+    // The wheel and the zoom's keys bring it closer, or not so close; the
+    // pace is still the player's.
+    let height = |view: &View| view.shown().zoom;
+    controls.handle(
+        Input::Wheel {
+            lines: 6.0,
+            at: (0.0, 0.0),
+        },
+        &mut view,
+        SCREEN,
+    );
+    let before = height(&view);
+    play(&mut view, &mut controls, 40);
+    assert!(height(&view) > before);
+    press(&mut view, &mut controls, "-");
+    press(&mut view, &mut controls, "+");
+    press(&mut view, &mut controls, "]");
+    controls.handle(Input::Key(KeyName::F3), &mut view, SCREEN);
+    controls.handle(Input::Hover((3.0, 3.0)), &mut view, SCREEN);
+    assert!(view.on_air());
+    // Whatever else a player does, the view is theirs again, where it was.
+    let ends: [Input; 5] = [
+        Input::Key(KeyName::Escape),
+        Input::Key(KeyName::Left),
+        Input::Key(KeyName::Char("c".into())),
+        Input::Click((320.0, 180.0)),
+        Input::Key(KeyName::Char("e".into())),
+    ];
+    for end in ends {
+        assert!(view.on_air());
+        let was = view.shown().center;
+        assert!(controls.handle(end.clone(), &mut view, SCREEN));
+        assert!(!view.on_air(), "{end:?}");
+        assert!((view.camera.center.0 - was.0).abs() < 8.0);
+        press(&mut view, &mut controls, "c");
+    }
+    // Off, nothing brings it closer; an earlier moment loaded, what was
+    // told is of another time.
+    assert!(view.off_air() && !view.off_air() && !view.closer(2.0));
+    play(&mut view, &mut controls, 40);
+    press(&mut view, &mut controls, "c");
+    controls.session.act(Action::Load).unwrap();
+    play(&mut view, &mut controls, 1);
+    assert!(!view.on_air() && view.alert_boxes().is_empty());
+}
+
+#[test]
+fn the_channel_stays_with_those_it_shows_and_what_weighs_more_cuts_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), false);
+    let assets = assets(&session);
+    session.run(1200).unwrap();
+    let eyes = looking(&session, &assets);
+    let tick = eyes.world.tick();
+    // What it finds in the world: the cavern found, and what goes on.
+    let past = eyes.events(0, tick);
+    assert!(past.iter().any(|event| event.of == story(&eyes, 27)));
+    assert!(eyes.events(tick, tick + 1).is_empty());
+    let who = past[0].who;
+    let named = eyes.world.component_id("Name").unwrap();
+    let slots = eyes.world.set(named).unwrap().slots().iter();
+    let other = slots.copied().find(|&slot| slot != who.slot).unwrap();
+    let other = eyes.world.entities().entity_at(other).unwrap();
+    let event = |what: u32, who: Entity, other: Entity, when: u64| Event {
+        of: story(&eyes, what),
+        who,
+        other,
+        when,
+        amount: 3,
+        at: (8.0, 5.0),
+        level: 0,
+    };
+    let camera = antwika_render_wgpu::camera::Camera {
+        center: (2.0, 2.0),
+        zoom: 30.0,
+    };
+    let mut director = Director::new(&eyes, camera, 0);
+    // It opens with a word of its own, and says what there was before.
+    let (said, _) = on(&mut director, &eyes, 2.0);
+    assert_eq!(said[0][0], "DEEP TV");
+    assert!(eyes.cast.opening.contains(&said[0][2]));
+    assert!(director.headlines()[0].contains("found"));
+    // A slip is told of in its turn; then a cave-in cuts in.
+    director.hear(&eyes, &[event(15, who, Entity::NONE, tick - 1000)]);
+    let (said, slow) = on(&mut director, &eyes, 6.0);
+    assert!(
+        said.iter().any(|[title, ..]| title == "WET FLOOR"),
+        "{said:?}"
+    );
+    director.hear(
+        &eyes,
+        &[
+            event(22, who, Entity::NONE, tick),
+            // One of many at once stands for them.
+            event(22, other, Entity::NONE, tick + 1),
+        ],
+    );
+    let (said, quick) = on(&mut director, &eyes, 3.2);
+    let cave = said.iter().find(|[title, ..]| title == "CAVE-IN").unwrap();
+    assert!(eyes.cast.links.breaking.contains(&cave[1]), "{cave:?}");
+    // However it goes, the view never leaps.
+    assert!(slow < 0.1 && quick < 0.1, "{slow} {quick}");
+    // Of one shown before, it says what that was, once.
+    director.hear(&eyes, &[event(18, who, other, tick)]);
+    let (said, _) = on(&mut director, &eyes, 40.0);
+    let recalled = |said: &[[String; 3]]| {
+        let lines = said.iter().map(|[.., line]| line);
+        lines
+            .filter(|line| line.contains("Dorna slipped on"))
+            .count()
+    };
+    assert!(said.iter().any(|[title, ..]| title == "FRIENDS"));
+    assert!(recalled(&said) >= 1, "{said:?}");
+    // Quiet for long, it tells the story so far.
+    let (said, _) = on(&mut director, &eyes, 120.0);
+    assert!(
+        said.iter()
+            .any(|[_, _, line]| eyes.cast.links.recap.contains(line)),
+        "{said:?}"
+    );
+    // One that is gone is shown where it was, on its level: through the dark.
+    let gone = Entity::new(1_000_000, 0);
+    let below = Event {
+        level: 4,
+        ..event(3, gone, Entity::NONE, tick)
+    };
+    director.hear(&eyes, &[below]);
+    let mut darkest = 0.0_f32;
+    for _ in 0..600 {
+        director.step(&eyes, 1.0 / 60.0, SIZE, &|_| None);
+        darkest = darkest.max(director.dark());
+    }
+    assert!(darkest > 0.9);
+    assert_eq!(
+        director.where_(&eyes).contains("level 4"),
+        director.camera().unwrap().1 == 4
+    );
+}
+
+#[test]
+fn an_alert_counts_those_like_it_and_the_latest_is_gone_to_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let assets = assets(&session);
+    session.run(60).unwrap();
+    let eyes = looking(&session, &assets);
+    let found = eyes.events(0, eyes.world.tick())[0];
+    let like = |what: u32| Event {
+        of: story(&eyes, what),
+        ..found
+    };
+    let mut alerts = Alerts::default();
+    assert!(alerts.visit().is_none());
+    // A row is no news; two cave-ins are one alert; a goat is no story.
+    let goat = Event {
+        of: Of::Scene(0),
+        ..found
+    };
+    let lost = Event {
+        of: Of::Story(999),
+        ..found
+    };
+    // Whom a thief stole from is not known: there is nothing to say of it.
+    let theft = Event {
+        other: Entity::NONE,
+        ..like(20)
+    };
+    alerts.hear(
+        &eyes,
+        &[like(17), like(22), like(22), like(3), goat, lost, theft],
+    );
+    let shown: Vec<_> = alerts
+        .shown()
+        .map(|alert| (alert.event.of, alert.more))
+        .collect();
+    assert_eq!(shown, [(like(3).of, 0), (like(22).of, 1)]);
+    let mut next = || alerts.visit().unwrap().event.of;
+    assert_eq!(
+        [next(), next(), next()],
+        [like(3).of, like(22).of, like(3).of]
+    );
+    alerts.wait(60.0);
+    assert_eq!(alerts.shown().count(), 0);
+    // As many are kept as one would go back to.
+    for _ in 0..30 {
+        alerts.hear(&eyes, &[like(3)]);
+        alerts.wait(60.0);
+    }
+    let mut last = 0;
+    while last < 40 && alerts.visit().is_some() {
+        last += 1;
+    }
+    assert_eq!(last, 40, "round and round");
+    alerts.clear();
+    assert!(alerts.visit().is_none());
+    assert!(Alerts::of_late(&eyes).shown().count() >= 1);
+}
+
+#[test]
+fn the_channel_plays_without_a_window_and_says_what_it_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = session(dir.path(), true);
+    let assets = assets(&session);
+    let mut pictures = Vec::new();
+    // Tall, as a phone: the words as wide as it.
+    let said = televised(
+        &assets,
+        &mut session,
+        (180, 320),
+        (60.0, 20.0),
+        |at, image| {
+            pictures.push((at, image.width, image.height));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(pictures, [(0, 180, 320), (1, 180, 320), (2, 180, 320)]);
+    let all = said.join("\n");
+    assert!(
+        all.contains("[DEEP TV]") && all.contains("[DISCOVERY]"),
+        "{all}"
+    );
+    // No braces left unfilled, and nothing said of nobody.
+    assert!(!all.contains('{') && !all.contains("nobody"), "{all}");
+    // With no channel, it says so.
+    let mut none = assets.clone();
+    none.appearance.inspect.as_mut().unwrap().broadcast = None;
+    let failed = televised(&none, &mut session, (180, 320), (1.0, 1.0), |_, _| Ok(()));
+    assert!(failed.unwrap_err().contains("no channel"));
+}
+
+#[test]
+fn every_word_of_the_channel_is_one_it_can_fill() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = session(dir.path(), false);
+    let assets = assets(&session);
+    let cast = looking(&session, &assets).cast;
+    let known = [
+        "who", "other", "the", "level", "where", "amount", "ago", "recap",
+    ];
+    let stories = cast.stories.iter().flat_map(|it| {
+        assert!(!it.title.is_empty() && !it.say.is_empty() && it.tiles > 3);
+        it.say.iter().chain([&it.recap, &it.alert])
+    });
+    let scenes = cast.scenes.iter().flat_map(|it| {
+        assert!(!it.title.is_empty() && !it.say.is_empty() && it.tiles > 3);
+        // What names another says who that is.
+        let other = it.say.iter().any(|line| line.contains("{other}"));
+        assert!(!other || it.other.is_some(), "{}", it.title);
+        it.say.iter()
+    });
+    let links = &cast.links;
+    let links = [
+        &links.still,
+        &links.back,
+        &links.level,
+        &links.else_,
+        &links.breaking,
+        &links.recall,
+        &links.recap,
+        &cast.opening,
+    ];
+    for line in stories.chain(scenes).chain(links.into_iter().flatten()) {
+        assert!(line.is_ascii(), "the font has no more: {line}");
+        for part in line.split('{').skip(1) {
+            let word = part.split('}').next().unwrap();
+            assert!(known.contains(&word), "{word} in {line}");
+        }
+    }
+}

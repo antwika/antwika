@@ -19,3 +19,8 @@ market 1 0
   tags: furniture
 goat 2 0
 goat-e 3 0
+# What lives in the caverns (D-538): a gloom stalker, lean and pale of eye; a
+# moss tortoise, a garden on its back; and a cave troll.
+stalker 4 0
+tortoise 5 0
+troll 6 0

@@ -90,6 +90,8 @@ pub mod calm;
 pub mod catalogue;
 /// Crafting at workshops (D-115).
 pub mod craft;
+/// The grand caverns, found and lived in (D-538).
+pub mod delve;
 pub mod dig;
 pub mod discover;
 /// What each part of a level is laid out for (D-501).
@@ -98,6 +100,8 @@ pub mod faces;
 pub mod feel;
 /// Furniture put where it serves (D-498).
 pub mod fittings;
+/// Fights between bodies (D-539).
+pub mod fray;
 /// Trees on the surface, growing and sowing (D-153).
 pub mod grove;
 pub mod heed;
@@ -226,15 +230,15 @@ pub use common_components::{
     Stomach, Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
 };
 pub use components::{
-    Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Bed, Begun, Blood, Blueprint, Branch,
-    Buried, Calling, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead, Decor, Dent, Digs,
-    District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fits, Fitted, Fond, Footfall,
-    Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known, Lease, Leisure, Light,
-    Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature, Natures, Offer, Oil, Oils,
-    Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard, Renown,
-    Role, Room, Rule, Sense, Sex, Skill, Smell, Soaks, Soil, Sort, Species, Sprouts, Stored, Stows,
-    Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear,
-    Wears, Workshop, Worth, Wound, Youth,
+    Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Beast, Bed, Begun, Blood, Blueprint,
+    Branch, Breed, Buried, Calling, Cavern, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead,
+    Decor, Dent, Digs, District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fits, Fitted,
+    Flora, Fond, Footfall, Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known,
+    Lease, Leisure, Light, Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature,
+    Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity,
+    Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell, Soaks, Soil, Sort,
+    Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch,
+    Trader, Tree, Vein, Venture, Wear, Wears, Workshop, Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -290,6 +294,14 @@ pub const MOURN: u32 = words::tasks::MOURN;
 pub const NEWS: u32 = words::tasks::NEWS;
 /// Looking for one that never came back (D-532).
 pub const SEARCH: u32 = words::tasks::SEARCH;
+/// A fierce creature after a dwarf (D-539).
+pub const HUNT: u32 = words::tasks::HUNT;
+/// Fighting one off (D-539).
+pub const FIGHT: u32 = words::tasks::FIGHT;
+/// Running from one (D-539).
+pub const FLEE: u32 = words::tasks::FLEE;
+/// Going about its cavern (D-538).
+pub const PROWL: u32 = words::tasks::PROWL;
 /// What the dead are at: nothing (D-531).
 pub const DEAD: u32 = words::tasks::DEAD;
 pub const TRY: u32 = words::tasks::TRY;
@@ -549,7 +561,7 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 119] = [
+pub static SCHEMAS: [SchemaEntry; 123] = [
     District::SCHEMA,
     Venture::SCHEMA,
     Age::SCHEMA,
@@ -557,6 +569,10 @@ pub static SCHEMAS: [SchemaEntry; 119] = [
     Buried::SCHEMA,
     Begun::SCHEMA,
     Musing::SCHEMA,
+    Cavern::SCHEMA,
+    Beast::SCHEMA,
+    Breed::SCHEMA,
+    Flora::SCHEMA,
     Dead::SCHEMA,
     Loss::SCHEMA,
     Dent::SCHEMA,

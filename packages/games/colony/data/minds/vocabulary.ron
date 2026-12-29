@@ -56,6 +56,14 @@
         "unaware",
         // Where one it misses was last seen (D-532).
         "missing",
+        // The nearest dwarf a fierce creature sees by its lair (D-539).
+        "prey",
+        // The nearest fierce creature that is after a dwarf (D-539).
+        "foes",
+        // The nearest way off the level, away from it (D-539).
+        "havens",
+        // Somewhere in a creature's cavern, by lot, for a spell (D-538).
+        "haunts",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own. Each is told of above it, as the wiki
@@ -286,6 +294,9 @@
         // Whether it wears an old pack, belt or trousers with a better on
         // (D-525).
         "repacking",
+        // Whether it would stand and fight (D-539): a pick to hand, whole
+        // enough, and either driven or not alone.
+        "brave",
         // Whether it is stripping one of the dead of what it had, to lay it
         // to rest (D-534).
         "stripping",
@@ -424,6 +435,15 @@
         "news_want",
         // How much it would look for one that never came back (D-532).
         "search_want",
+        // How much a fierce creature wants a dwarf it sees (D-539).
+        "hunt_want",
+        // How much a dwarf would fight one off, if it is brave (D-539).
+        "fight_want",
+        // How much it would run from it, if it is not (D-539).
+        "flee_want",
+        // How much a creature of the caverns would go about its home, over
+        // lying still (D-538).
+        "prowl_want",
         // How much of a grief weighs in a choice: one part in so many.
         "grief_share",
         // How much more it would haul than idle (D-128).
@@ -566,7 +586,7 @@
     ],
     // The kinds of creature with a mind, each with its own in
     // `data/minds/<species>.ron` (D-157).
-    species: ["dwarf", "goat"],
+    species: ["dwarf", "goat", "stalker", "tortoise", "troll"],
     // The roles that pass only to an heir, when their holder dies, and
     // are never taken up nor dropped as the colony's calls ask (D-152).
     heirs: ["architect", "trader"],

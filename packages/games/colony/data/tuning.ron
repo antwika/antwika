@@ -265,6 +265,19 @@
     // How a death weighs with a dwarf choosing what to do (D-532, D-533),
     // as `outfit_want` does.
     "bury_want": 400, "mourn_want": 900, "news_want": 600, "search_want": 500, "grief_share": 5,
+    // A fierce creature's want of a dwarf, and a dwarf's to fight it or to
+    // run (D-539), over all but the last of thirst; and how near, in tiles, a
+    // dwarf minds one that is after somebody.
+    "hunt_want": 900, "fight_want": 1500, "flee_want": 1500, "wary": 9,
+    // The drive to work and the care for others, together, that make one stand
+    // and fight alone.
+    "bold": 600,
+    // A creature's want to go about its cavern (D-538), somewhere else in it
+    // every so many ticks.
+    "prowl_want": 160, "prowl_spell": 450,
+    // A fierce creature catches the scent of whoever is in its cavern in one
+    // spell of so many ticks in so many.
+    "scent_spell": 900, "scent_odds": 3,
     // A bed on the surface weighs `sky_shy` less with a dwarf than one
     // below, while there is one below for it (D-463): it would walk some
     // way, and climb a level or two, to sleep under rock.

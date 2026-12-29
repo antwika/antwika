@@ -82,11 +82,11 @@ def ron(text):
     return value()
 
 
-def content(name):
+def content(name, key=None):
     """A list of the colony's content, from `data/content/{name}.ron`
-    (D-127)."""
+    (D-127), its list `key`, if not of that name."""
     with open(f"packages/games/colony/data/content/{name}.ron") as file:
-        return ron(file.read())[name]
+        return ron(file.read())[key or name]
 
 
 # How unwound each of the colony's five dwarves is to start with, of
@@ -435,6 +435,37 @@ def holds_of(name):
     return creature_of(name)["holds"]
 
 
+MINDS = "packages/games/colony/data/minds"
+
+
+def of_species(name):
+    """Which creature it is, for all but a dwarf (D-538)."""
+    number = vocabulary(MINDS)[0]["species"].index(name)
+    return {"species": number} if number else {}
+
+
+def breeds():
+    """The creatures that may live in a cavern (D-538), each a `Breed` as its
+    file says, with its anatomy and physique; and what grows there."""
+    entities = []
+    for name in vocabulary(MINDS)[0]["species"][1:]:
+        wild = creature_of(name).get("wild")
+        if not wild:
+            continue
+        entities += anatomy_entities(name)
+        entities.append(physique_entity(name))
+        low, deep = wild["levels"]
+        least, most = wild["many"]
+        fields = {"low": low, "deep": deep, "least": least, "most": most} | of_species(name)
+        fields |= {key: wild[key] for key in ("odds", "period", "sloth", "harm", "every", "sees", "charm", "hides")}
+        values = ", ".join(f'"{key}": Int({value})' for key, value in fields.items())
+        entities.append(f'(id: "breed-{name}", components: {{"Breed": {{{values}, "fierce": Bool({str(wild["fierce"]).lower()})}}}})')
+    for flora in content("caverns", "flora"):
+        entities.append(f'(id: "flora-{flora["kind"]}", components: {{"Flora": {{"kind": Int({NUMBER[flora["kind"]]}), "odds": Int({flora["odds"]}), '
+                        f'"tall": Bool({str("glow" in flora).lower()}), "glow": Int({flora.get("glow", 0)})}}}})')
+    return entities
+
+
 def physique_entity(name):
     """What a creature's body holds as a `Physique` entity, for the
     colony to make newcomers by (D-158)."""
@@ -449,7 +480,7 @@ def physique_entity(name):
         "part_water": part["water"][0], "part_most_water": part["water"][1],
         "burn": part["burn"], "part_sweat": part["sweat"],
         "stomach": holds["stomach"], "fat": holds["fat"][0], "most_fat": holds["fat"][1],
-    }
+    } | of_species(name)
     values = ", ".join(f'"{key}": Int({value})' for key, value in fields.items())
     # And the bounds its natures are drawn within, if it says (D-162).
     bounds = creature_of(name).get("nature")
@@ -472,7 +503,7 @@ def anatomy_entities(name):
             "organ": ORGANS.index(piece.get("organ", "none")), "kind": KIND[piece["kind"]] if "kind" in piece else 0,
             "room": piece.get("room", 0), "how": HOLDS.get(piece.get("how"), 0), "water": piece.get("water", 0),
             "thing": piece.get("thing_index", 0), "by": piece.get("by_index", 0),
-        }
+        } | of_species(name)
         values = ", ".join(f'"{key}": Int({value})' for key, value in fields.items())
         entities.append(f'(id: "anatomy-{name}-{piece["name"]}", components: {{"Anatomy": {{{values}}}}})')
     return entities
@@ -728,21 +759,133 @@ ENTRANCE = 5
 PASSAGE_ODDS = 4
 
 
-def passages(levels, width, height, taken, camp=None):
+# The grand caverns (D-537): how many levels lie between one's floor and the
+# next one's roof, at the least and at the most.
+CAVERNS_APART = (3, 16)
+
+
+@functools.lru_cache(maxsize=None)
+def caverns(width, height):
+    """The grand caverns (D-537), each one hollow several levels high: its
+    top level and centre, and for each of its levels the floor to stand on,
+    the air over the level below, the ledges' stairs down, and the lake on
+    its lowest. Wide in its lower half and narrowing to its roof, uneven all
+    round; where the level under it is open too, there is no floor but a
+    ledge along the wall and a spur of rock out to each stair."""
+    found = []
+    z = 4
+    while True:
+        number = len(found)
+        high = 3 + _hash(number, 41) % 4
+        if z + high >= BOTTOM:
+            return found
+        # Wider the deeper, by how wide the map is.
+        most_x, most_y = width // 4, height // 4
+        rx = min(most_x, 7 + _hash(number, 42) % 6 + min(z, 60) // 12)
+        ry = min(most_y, 5 + _hash(number, 43) % 4 + min(z, 60) // 20)
+        cx = rx + 2 + _hash(number, 44) % max(1, width - 2 * rx - 4)
+        cy = ry + 2 + _hash(number, 45) % max(1, height - 2 * ry - 4)
+        if number == 0:
+            # The first beside the way down from the camp, which is in the
+            # middle of the map: whoever digs deep enough comes to it. The
+            # rest lie where they lie.
+            cx = min(width // 2 + 4, width - rx - 2)
+            cy = max(height // 2 - 8, ry + 2)
+
+        def open_at(k):
+            # How wide at level `k` of it, in thousandths.
+            wide = [560, 780, 920, 1000, 960, 880][k * 5 // max(1, high - 1)] if k < high else 0
+            slice_ = set()
+            for y in range(cy - ry - 1, cy + ry + 2):
+                for x in range(cx - rx - 1, cx + rx + 2):
+                    if not (1 <= x < width - 1 and 1 <= y < height - 1):
+                        continue
+                    rough = 880 + _hash(number, x // 2, y // 2, 46) % 240
+                    dx, dy = (x - cx) * 1000 // rx, (y - cy) * 1000 // ry
+                    if dx * dx + dy * dy <= (wide * rough // 1000) ** 2:
+                        slice_.add((x, y))
+            return slice_
+
+        slices = [open_at(k) for k in range(high)]
+        around = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        deep = [{at for at in slice_ if all((at[0] + dx, at[1] + dy) in slice_ for dx, dy in around)}
+                for slice_ in slices]
+        # The air: over what is open below, two tiles in from the wall.
+        air = [set() for _ in range(high)]
+        for k in range(high - 1):
+            inner = {at for at in deep[k] if all((at[0] + dx, at[1] + dy) in deep[k] for dx, dy in around)}
+            air[k] = {at for at in inner if at in slices[k + 1]}
+        stairs = []
+        for k in range(high - 1):
+            # From the ledge down onto the next: the foot joined to its ledge
+            # by a spur of rock, two tiles wide.
+            ledge = sorted(at for at in slices[k] - air[k] if at in slices[k + 1] and at not in stairs[-1:])
+            if not ledge:
+                continue
+            top = ledge[_hash(number, k, 47) % len(ledge)]
+            x, y = top
+            while (x, y) in air[k + 1] or (x, y) == top:
+                for dx, dy in around:
+                    air[k + 1].discard((x + dx, y + dy))
+                # Outward, away from the middle.
+                ax, ay = x - cx, y - cy
+                if abs(ax) * ry >= abs(ay) * rx:
+                    x += 1 if ax >= 0 else -1
+                else:
+                    y += 1 if ay >= 0 else -1
+            stairs.append(top)
+        # A lake on its floor, in two caverns of three, off the last stair.
+        lake = set()
+        if _hash(number, 48) % 3:
+            floor = sorted(deep[-1])
+            lx, ly = floor[_hash(number, 49) % len(floor)]
+            size = 2 + _hash(number, 50) % 3
+            foot = stairs[-1] if stairs else (cx, cy)
+            lake = {(x, y) for x, y in floor
+                    if (x - lx) ** 2 + (y - ly) ** 2 * 2 <= size * size + _hash(number, x, y, 51) % 3
+                    and max(abs(x - foot[0]), abs(y - foot[1])) > 1}
+        found.append({"z": z, "at": (cx, cy), "round": (rx, ry), "slices": slices, "air": air,
+                      "stairs": stairs, "lake": sorted(lake)})
+        low, most = CAVERNS_APART
+        z += high + low + _hash(number, 52) % (most - low + 1)
+
+
+@functools.lru_cache(maxsize=None)
+def lakes(width, height):
+    """Water that lies in the caves (D-537), here and there, wherever the
+    earth has a hollow for it: on one level in five, off the caverns', in the
+    widest open ground of it. Each a level and its tiles."""
+    held = {cavern["z"] + k for cavern in caverns(width, height) for k in range(len(cavern["slices"]))}
+    found = []
+    for z in range(2, BOTTOM + 1):
+        if z in held or _hash(z, 61) % 5:
+            continue
+        rows = depths(width, height, z)
+        clear = sorted((x, y) for y in range(2, height - 2) for x in range(2, width - 2)
+                       if all(rows[y + dy][x + dx] == "." for dx in (-1, 0, 1) for dy in (-1, 0, 1)))
+        if not clear:
+            continue
+        x, y = clear[_hash(z, 62) % len(clear)]
+        found.append((z, sorted({(x + dx, y + dy) for dx in (0, 1) for dy in (0, 1)
+                                 if rows[y + dy][x + dx] == "."})))
+    return found
+
+
+def passages(levels, width, height, taken, camp=None, shut=None):
     """The caves' passages between levels (D-150): a stair from each of
     the first `ENTRANCE` levels to the next, and from one level in
     `PASSAGE_ODDS` below them, so that caves join in systems a few levels
     deep. Each is where a cave of its level lies over one of the next, or,
-    with none, over rock, and opens into a hall carved at its foot, with a
-    spring two tiles a side in a corner of it (D-151). Carves `levels`;
-    the passages, each a level, a tile and its spring's tiles."""
+    with none, over rock, and opens into a small hollow carved at its foot.
+    No water comes with it (D-537): that lies where the earth has it. None on
+    the tiles of `shut`, by level, where there is water or no floor. Carves
+    `levels`; the passages, each a level and a tile."""
     found = []
     foot = None
-    springs_above = set()
+    shut = shut or {}
     for z in range(0, BOTTOM):
         if z >= ENTRANCE and _hash(z, 7) % PASSAGE_ODDS:
             foot = None
-            springs_above = set()
             continue
         upper = [list(row) for row in levels[z]]
         lower = [list(row) for row in levels[z + 1]]
@@ -757,38 +900,31 @@ def passages(levels, width, height, taken, camp=None):
                     if 0 <= nx < width and 0 <= ny < height and upper[ny][nx] == "." and (nx, ny) not in cave:
                         cave.add((nx, ny))
                         edge.append((nx, ny))
-        avoid = taken if z == 0 else springs_above
+        avoid = (taken if z == 0 else set()) | shut.get(z, set())
+        under = shut.get(z + 1, set())
         # The way down from the surface is on the camp's ground (D-455).
         (left, top), (right, bottom) = (2, 2), (width - 2, height - 2)
         if z == 0 and camp:
             left, top = max(left, camp[0] + 2), max(top, camp[1] + 2)
             right, bottom = min(right, camp[0] + CAMP[0] - 2), min(bottom, camp[1] + CAMP[1] - 2)
         inner = [(x, y) for y in range(top, bottom) for x in range(left, right)
-                 if upper[y][x] == "." and (x, y) not in avoid and (x, y) != foot
+                 if upper[y][x] == "." and (x, y) not in avoid and (x, y) not in under and (x, y) != foot
                  and (cave is None or (x, y) in cave)
                  and all((x + dx, y + dy) not in avoid for dx in (-1, 0, 1) for dy in (-1, 0, 1))]
         if not inner:
             foot = None
-            springs_above = set()
             continue
         over = [at for at in inner if lower[at[1]][at[0]] == "."]
         choices = over or inner
         x, y = choices[_hash(z, 8) % len(choices)]
-        # A hall at the stair's foot, and a spring in a corner of it, two
-        # tiles a side, for the dwarves who dig below (D-151).
-        for dy in range(-3, 4):
-            for dx in range(-3, 4):
+        # A small hollow at the stair's foot.
+        for dy in range(-1, 2):
+            for dx in range(-1, 2):
                 if 1 <= x + dx < width - 1 and 1 <= y + dy < height - 1:
                     lower[y + dy][x + dx] = "."
         levels[z + 1] = ["".join(row) for row in lower]
-        corners = [(x + 2, y + 2), (x - 3, y + 2), (x + 2, y - 3), (x - 3, y - 3)]
-        spring = next(((sx, sy) for sx, sy in corners
-                       if 1 <= sx and sx + 1 < width - 1 and 1 <= sy and sy + 1 < height - 1), None)
-        springs = [] if spring is None else [
-            (spring[0] + dx, spring[1] + dy) for dy in (0, 1) for dx in (0, 1)]
-        found.append((z, (x, y), springs))
+        found.append((z, (x, y)))
         foot = (x, y)
-        springs_above = set(springs)
     return found
 
 
@@ -1238,31 +1374,55 @@ def colony(scene=None, crowd=None, size=None):
     # The surface, and the earth under it down to the bottom (D-150),
     # each level its own caves and veins.
     levels = {0: rows} | {z: depths(width, height, z) for z in range(1, BOTTOM + 1)}
+    # The grand caverns through them (D-537), and the water that lies in the
+    # caves; neither in a scene. The air of each level, over what is open
+    # under it.
+    airs, shut = {}, {}
+    grand = [] if scene else caverns(width, height)
+    waters_below = [] if scene else list(lakes(width, height))
+    for cavern in grand:
+        for k, slice_ in enumerate(cavern["slices"]):
+            z = cavern["z"] + k
+            carved = [list(row) for row in levels[z]]
+            for x, y in slice_:
+                carved[y][x] = "."
+            levels[z] = ["".join(row) for row in carved]
+            airs[z] = cavern["air"][k]
+            shut.setdefault(z, set()).update(cavern["air"][k], cavern["stairs"][k:k + 1], cavern["stairs"][max(k - 1, 0):k])
+        if cavern["lake"]:
+            waters_below.append((cavern["z"] + len(cavern["slices"]) - 1, cavern["lake"]))
+    for z, tiles in waters_below:
+        shut.setdefault(z, set()).update(tiles)
     # The caves' passages between levels, stairs worn in the rock: from
-    # the surface down, and here and there deeper (D-150).
+    # the surface down, and here and there deeper (D-150); and those down the
+    # ledges of the caverns.
     taken = set(dwarves + pool + beds + mushrooms + workshops + ([market] if market else []))
-    for z, (x, y), springs in [] if scene else passages(levels, width, height, taken, (ox, oy) if wide else None):
+    ways = [] if scene else passages(levels, width, height, taken, (ox, oy) if wide else None, shut)
+    ways += [(cavern["z"] + k, at) for cavern in grand for k, at in enumerate(cavern["stairs"])]
+    for number, (z, (x, y)) in enumerate(ways):
         entities.append(
-            f'(id: "passage-{z}", at: ({x}, {y}), components: {{"Stair": {{}}, '
+            f'(id: "passage-{number}", at: ({x}, {y}), components: {{"Stair": {{}}, '
             f'"Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}, '
             f'"Position": {{"x": X(0), "y": Y(0), "z": Int({z})}}}})'
         )
+    for z, tiles in waters_below:
         entities += [
-            f'(id: "spring-{z + 1}-{i}", at: ({sx}, {sy}), components: {{"Pool": {{}}, {offer("pools")}, '
+            f'(id: "spring-{z}-{i}", at: ({sx}, {sy}), components: {{"Pool": {{}}, {offer("pools")}, '
             f'"Water": {{"amount": Int(2000), "most": Int(2000)}}, "Seep": {{"rate": Int(3)}}, "Basin": {{}}, "Solid": {{}}, '
-            f'"Tile": {{"x": X(0), "y": Y(0), "z": Int({z + 1})}}, '
-            f'"Position": {{"x": X(0), "y": Y(0), "z": Int({z + 1})}}}})'
-            for i, (sx, sy) in enumerate(springs)
+            f'"Tile": {{"x": X(0), "y": Y(0), "z": Int({z})}}, '
+            f'"Position": {{"x": X(0), "y": Y(0), "z": Int({z})}}}})'
+            for i, (sx, sy) in enumerate(tiles)
         ]
-        # Mushrooms by the spring, grown, the first food below (D-151).
-        rows = levels[z + 1]
-        beside = sorted({(sx + dx, sy + dy) for sx, sy in springs for dx in (-1, 0, 1) for dy in (-1, 0, 1)
-                         if rows[sy + dy][sx + dx] == "." and (sx + dx, sy + dy) not in springs
-                         and (sx + dx, sy + dy) != (x, y)})
-        entities += [
-            thing(f"cave-mushroom-{z + 1}-{i}", (mx, my), "mushroom", None, 0, grown(800, 4), z=z + 1)
-            for i, (mx, my) in enumerate(beside[:3])
-        ]
+    # What the caverns are, for who finds them (D-538).
+    entities += [
+        f'(id: "cavern-{number}", components: {{"Cavern": {{"number": Int({number}), "x": Int({cavern["at"][0]}), "y": Int({cavern["at"][1]}), '
+        f'"z": Int({cavern["z"]}), "rx": Int({cavern["round"][0] + 1}), "ry": Int({cavern["round"][1] + 1}), "high": Int({len(cavern["slices"])})}}}})'
+        for number, cavern in enumerate(grand)
+    ]
+    if scene and scene.get("lair"):
+        # A scene's hall as a cavern of one level, not found yet (D-538).
+        entities.append(f'(id: "cavern-0", components: {{"Cavern": {{"number": Int(0), "x": Int({width // 2}), "y": Int({height // 2}), '
+                        f'"z": Int(0), "rx": Int({width}), "ry": Int({height}), "high": Int(1), "found": Int(0)}}}})')
     if scene:
         levels = {0: rows} | ({1: solid_level([])} if scene.get("below") else {})
 
@@ -1296,7 +1456,11 @@ def colony(scene=None, crowd=None, size=None):
                 # A chunk with no ore has no lode.
                 if ore != nothing or z <= 1 and scene:
                     entities.append(f'(id: "lode-{name}", components: {{"Lode": {{{at}{ore}}}}})')
-                entities.append(f'(id: "air-{name}", components: {{"Air": {{{at}{nothing}}}}})')
+                holes = airs.get(z, set())
+                hollow_air = "".join(
+                    f', "row{row}": Int({bits})' for row in range(16)
+                    if (bits := sum(1 << column for column in range(16) if (cx * 16 + column, cy * 16 + row) in holes)))
+                entities.append(f'(id: "air-{name}", components: {{"Air": {{{at}{hollow_air or nothing}}}}})')
                 # A scene's colony knows its ground, unless it says not
                 # (D-293); the colony itself knows none until it looks.
                 if scene and scene.get("known", True):
@@ -1413,6 +1577,8 @@ def colony(scene=None, crowd=None, size=None):
     # The dwarf's body and belongings, for newcomers (D-157).
     entities += anatomy_entities("dwarf")
     entities.append(physique_entity("dwarf"))
+    if not scene or scene.get("lair"):
+        entities += breeds()
     # What is said of the colony, by which migrants come (D-153).
     entities.append('(id: "renown", components: {"Renown": {}})')
     # The goats (D-157), each a body with a goat's mind and parts.
@@ -1451,6 +1617,9 @@ def appearance():
     path = "packages/games/colony/data/appearance.ron"
     with open(path) as file:
         text = file.read()
+    # What the caverns are called (D-538).
+    called = ", ".join(f'"{name}"' for name in content("caverns", "names"))
+    text = re.sub(r'(component: "Cavern", field: "number", values: \[)[^\]]*\]', lambda found: found.group(1) + called + "]", text)
     # What the dwarves think (D-527), each thought's three ways of putting it.
     said = ", ".join(f'"{says}"' for thought in content("thoughts") for says in thought["says"])
     text = re.sub(r'(component: "Musing", by: "who", fields: \[\(field: "when", clock: 15, then: "  "\), \(field: "what", values: \[)[^\]]*\]',

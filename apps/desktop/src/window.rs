@@ -184,6 +184,7 @@ impl App {
         let target = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
+        gpu.view.passed(elapsed);
         gpu.view.say(self.controls.session.sayings());
         gpu.view.pace(self.controls.session.pace());
         gpu.view.draw(

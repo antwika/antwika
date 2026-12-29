@@ -1,6 +1,7 @@
 //! Loading what the world looks like, and drawing it.
 
 use crate::Framing;
+use crate::broadcast::{Alerts, Director};
 use crate::controls::Input;
 use crate::sheet::{pick_all, pick_drawn};
 use crate::ui::{Open, Ui};
@@ -285,6 +286,19 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         &session,
     );
     carried(&mut overlay, &mut ui, inspect, world, &scene, options.size);
+    // And what a player would have been alerted of of late (D-540).
+    if let Some(eyes) = crate::eyes(world, inspect, position) {
+        let alerts = Alerts::of_late(&eyes);
+        let view = (&camera, size, options.level);
+        alerted(
+            &mut overlay,
+            &eyes,
+            &alerts,
+            view,
+            ui.bar_height(),
+            &|entity| scene.drawn_at(entity, 0.0),
+        );
+    }
     let overlay = darkened(
         overlay,
         world,
@@ -309,6 +323,106 @@ pub fn screenshot(assets: &Assets, world: &World, options: &Framing) -> Result<I
         &camera,
         options.size,
     )
+}
+
+/// Plays `session`'s channel (D-541) without a window for `seconds`, at one
+/// tick a frame, as at its own pace, from where the world is: a picture every
+/// `every` seconds, each given to `picture` with its number, and each thing
+/// shown and what was said of it, a line each, in order.
+///
+/// # Errors
+///
+/// An appearance with no channel, or that does not fit the world, no GPU, or
+/// a tick that fails.
+pub fn televised(
+    assets: &Assets,
+    session: &mut crate::Session,
+    size: (u32, u32),
+    (seconds, every): (f32, f32),
+    mut picture: impl FnMut(usize, &Image) -> Result<(), String>,
+) -> Result<Vec<String>, String> {
+    let inspect = assets.appearance.inspect.as_ref();
+    let position = &assets.appearance.position;
+    let mut scene = Scene::new(session.world(), &assets.appearance, &assets.tileset)
+        .map_err(|error| format!("{error:?}"))?;
+    let screen = (size.0 as f32, size.1 as f32);
+    let none = "the appearance has no channel";
+    let mut director = {
+        let eyes = crate::eyes(session.world(), inspect, position).ok_or(none)?;
+        Director::new(&eyes, Camera::fit(scene.start(), screen), 0)
+    };
+    let clock = inspect
+        .and_then(|inspect| inspect.broadcast.as_ref())
+        .map_or(1, |cast| cast.clock.max(1));
+    let frame = 1.0 / clock as f32;
+    let (mut said, mut pictures) = (Vec::new(), 0_usize);
+    let mut on: Option<(crate::Event, String)> = None;
+    for at in 0..(seconds * clock as f32) as u32 {
+        let from = session.world().tick();
+        session.run(1)?;
+        let world = session.world();
+        let eyes = crate::eyes(world, inspect, position).ok_or(none)?;
+        director.hear(&eyes, &eyes.events(from, world.tick()));
+        let place = |_| None;
+        let Some((camera, level)) = director.step(&eyes, frame, screen, &place) else {
+            continue;
+        };
+        let time = at as f32 * frame;
+        if let Some(shot) = director.shot() {
+            let line = shot.line().0.to_string();
+            let same = on.as_ref().is_some_and(|(event, said)| {
+                (event.of, event.who, event.when)
+                    == (shot.event.of, shot.event.who, shot.event.when)
+                    && *said == line
+            });
+            if !same {
+                let shown = |event: &crate::Event| (event.of, event.who, event.when);
+                let new = on
+                    .as_ref()
+                    .is_none_or(|(event, _)| shown(event) != shown(&shot.event));
+                let head = format!(
+                    "{:>5.1}s L{} [{}] {}",
+                    time, shot.event.level, shot.title, shot.link
+                );
+                said.extend(new.then_some(head));
+                said.push(format!("           {line}"));
+                on = Some((shot.event, line));
+            }
+        }
+        if time < pictures as f32 * every {
+            continue;
+        }
+        scene.show_level(level);
+        scene.update(world);
+        let mut overlay = Overlay::default();
+        aired(&mut overlay, &eyes, &director, screen);
+        let overlay = darkened(
+            overlay,
+            world,
+            inspect,
+            position,
+            &camera,
+            size,
+            level,
+            |entity| scene.drawn_at(entity, 1.0),
+        );
+        let image = render_offscreen(
+            &assets.tileset,
+            &assets.atlas,
+            assets.appearance.background,
+            scene.bounds(),
+            Layers {
+                keys: scene.layers(),
+                sprites: scene.sprites(),
+                overlay: &overlay,
+            },
+            &camera,
+            size,
+        )?;
+        picture(pictures, &image)?;
+        pictures += 1;
+    }
+    Ok(said)
 }
 
 /// What the key `key` opens: help, or the board it names.
@@ -346,6 +460,15 @@ pub struct View {
     /// The world, by its lineage and tick, and the level the scene was
     /// last drawn for (D-455).
     drawn_for: Option<(u64, u64, i32)>,
+    /// The alerts of what has happened (D-540), up to which tick they have
+    /// heard of it, and where their boxes were last drawn.
+    alerts: Alerts,
+    heard: Option<(u64, u64)>,
+    alert_boxes: Vec<(antwika_gui::Rect, Entity)>,
+    /// The channel, while it is on (D-541).
+    director: Option<Director>,
+    /// The seconds since the last frame, as [`Self::passed`] was told.
+    since: f32,
 }
 
 impl View {
@@ -392,6 +515,11 @@ impl View {
             said: Vec::new(),
             blend: 0.0,
             drawn_for: None,
+            alerts: Alerts::default(),
+            heard: None,
+            alert_boxes: Vec::new(),
+            director: None,
+            since: 0.0,
         })
     }
 
@@ -506,6 +634,9 @@ impl View {
         keys.extend(graphs.map(|inspect| inspect.graphs.clone()));
         keys.extend(self.ui.pacing.then(|| "F3".into()));
         keys.extend(self.ui.follow.then(|| "f".into()));
+        let cast = inspect.and_then(|inspect| inspect.broadcast.as_ref());
+        let cast = cast.filter(|_| self.director.is_some());
+        keys.extend(cast.map(|cast| cast.key.clone()));
         keys
     }
 
@@ -621,6 +752,132 @@ impl View {
         self.said = said;
     }
 
+    /// Tells it that `passed` went by since the last frame, for what moves
+    /// by the clock on the wall and not the world's (D-541).
+    pub fn passed(&mut self, passed: std::time::Duration) {
+        self.since += passed.as_secs_f32();
+    }
+
+    /// Whether the channel is on (D-541).
+    #[must_use]
+    pub fn on_air(&self) -> bool {
+        self.director.is_some()
+    }
+
+    /// The channel's director, while it is on.
+    #[must_use]
+    pub fn director(&self) -> Option<&Director> {
+        self.director.as_ref()
+    }
+
+    /// The channel turned on, or off again, the view staying where it was
+    /// (D-541): nothing, if the appearance has none.
+    pub fn toggle_channel(&mut self, world: &World) {
+        if self.off_air() {
+            return;
+        }
+        let eyes = crate::eyes(world, self.inspect.as_ref(), &self.position);
+        self.director = eyes.map(|eyes| Director::new(&eyes, self.shown, self.level()));
+        if self.director.is_some() {
+            while self.ui.close() {}
+        }
+    }
+
+    /// Turns the channel off, if it is on: whether it was. The view stays
+    /// where it was, the player's own again.
+    pub fn off_air(&mut self) -> bool {
+        let was = self.director.take().is_some();
+        if was {
+            self.camera = self.shown;
+        }
+        was
+    }
+
+    /// Brings the channel's camera closer by `factor`, or less than one,
+    /// farther: whether it is on.
+    pub fn closer(&mut self, factor: f32) -> bool {
+        let Some(director) = self.director.as_mut() else {
+            return false;
+        };
+        director.close = (director.close * factor).clamp(0.4, 4.0);
+        true
+    }
+
+    /// The boxes of the alerts as last drawn, the newest first, each with whom
+    /// it is of (D-540).
+    #[must_use]
+    pub fn alert_boxes(&self) -> &[(antwika_gui::Rect, Entity)] {
+        &self.alert_boxes
+    }
+
+    /// Whether `key` is one of the broadcast's, and what it does if so: the
+    /// channel's turns it on or off, the alerts' goes to the latest.
+    pub fn broadcast_key(&mut self, world: &World, key: &str) -> bool {
+        let Some(cast) = self.inspect.as_ref().and_then(|it| it.broadcast.as_ref()) else {
+            return false;
+        };
+        if cast.key == key {
+            self.toggle_channel(world);
+            return true;
+        }
+        if cast.alerts != key {
+            return false;
+        }
+        self.off_air();
+        if let Some(alert) = self.alerts.visit() {
+            let (who, at, level) = (alert.event.who, alert.event.at, alert.event.level);
+            self.visit(who, at, level);
+        }
+        true
+    }
+
+    /// Looks at `who`, last seen at `at` on `level`, and goes there.
+    fn visit(&mut self, who: Entity, at: (f32, f32), level: i32) {
+        self.scene.show_level(level);
+        self.camera.center = (at.0 + 0.5, at.1 + 0.5);
+        self.ui.go(who);
+        self.ui.jump = true;
+    }
+
+    /// Goes to the alert whose box is under the pixel `at`, if one is.
+    pub fn visit_alert(&mut self, at: (f32, f32)) -> bool {
+        let boxed = self.alert_boxes.iter().find(|(rect, _)| rect.contains(at));
+        let Some(&(_, who)) = boxed else {
+            return false;
+        };
+        let event = self.alerts.shown().map(|alert| alert.event);
+        let event = event.into_iter().find(|event| event.who == who);
+        if let Some(event) = event {
+            self.visit(who, event.at, event.level);
+        }
+        true
+    }
+
+    /// What has happened in `world` since it last looked, told to the
+    /// alerts and to the channel (D-540, D-541).
+    fn hear(&mut self, world: &World) {
+        let now = (world.lineage(), world.tick());
+        let before = self.heard.replace(now);
+        if before == Some(now) {
+            return;
+        }
+        let Some((_, from)) = before.filter(|&(_, tick)| tick <= now.1) else {
+            // Another world, or an earlier moment of it: nothing told of
+            // the one is of the other.
+            self.alerts.clear();
+            self.off_air();
+            return;
+        };
+        let Some(eyes) = crate::eyes(world, self.inspect.as_ref(), &self.position) else {
+            return;
+        };
+        let events = eyes.events(from, now.1);
+        self.alerts.hear(&eyes, &events);
+        if let Some(director) = self.director.as_mut() {
+            director.hear(&eyes, &events);
+        }
+    }
+
     /// Shows the whole world again.
     pub fn fit(&mut self, screen: (u32, u32)) {
         self.camera = Camera::fit(self.scene.bounds(), (screen.0 as f32, screen.1 as f32));
@@ -647,6 +904,22 @@ impl View {
         blend: f32,
         status: &str,
     ) {
+        self.hear(world);
+        let passed = std::mem::take(&mut self.since);
+        self.alerts.wait(passed);
+        let size = (screen.0 as f32, screen.1 as f32);
+        // The channel's camera, while it is on (D-541).
+        let shot = {
+            let scene = &self.scene;
+            let drawn = |entity: Entity| scene.drawn_at(entity, blend);
+            crate::eyes(world, self.inspect.as_ref(), &self.position)
+                .zip(self.director.as_mut())
+                .and_then(|(eyes, director)| director.step(&eyes, passed, size, &drawn))
+        };
+        if let Some((camera, level)) = shot {
+            self.scene.show_level(level);
+            (self.camera, self.shown) = (camera, camera);
+        }
         // Following what is picked, or going to it once, the camera
         // looks at it, on its level (D-146).
         let looked = self.ui.target(world, self.inspect.as_ref(), &self.position);
@@ -748,6 +1021,7 @@ impl View {
             &self.scene,
             screen,
         );
+        let overlay = self.told(world, overlay, size, blend);
         let scene = &self.scene;
         let overlay = darkened(
             overlay,
@@ -768,6 +1042,73 @@ impl View {
             &overlay,
         );
     }
+}
+
+impl View {
+    /// `overlay` with the alerts over it (D-540), or, while the channel is
+    /// on, what that shows in its place (D-541).
+    fn told(
+        &mut self,
+        world: &World,
+        mut overlay: Overlay,
+        size: (f32, f32),
+        blend: f32,
+    ) -> Overlay {
+        self.alert_boxes.clear();
+        let Some(eyes) = crate::eyes(world, self.inspect.as_ref(), &self.position) else {
+            return overlay;
+        };
+        if let Some(director) = &self.director {
+            let mut screen = Overlay::default();
+            aired(&mut screen, &eyes, director, size);
+            return screen;
+        }
+        let scene = &self.scene;
+        self.alert_boxes = alerted(
+            &mut overlay,
+            &eyes,
+            &self.alerts,
+            (&self.shown, size, scene.shown_level()),
+            self.ui.bar_height(),
+            &|entity| scene.drawn_at(entity, blend),
+        );
+        overlay
+    }
+}
+
+/// `alerts` over the world as a camera shows it on a screen of so many
+/// pixels at a level (D-540): each in its box from `top` down, and a mark
+/// where it is; the boxes, each with whom it is of.
+fn alerted(
+    overlay: &mut Overlay,
+    eyes: &crate::Eyes<'_>,
+    alerts: &Alerts,
+    (camera, size, shown_level): (&Camera, (f32, f32), i32),
+    top: f32,
+    drawn: &dyn Fn(Entity) -> Option<(f32, f32)>,
+) -> Vec<(antwika_gui::Rect, Entity)> {
+    let shown: Vec<&crate::broadcast::Alert> = alerts.shown().collect();
+    for alert in &shown {
+        let event = alert.event;
+        let found = crate::sheet::locate(eyes.world, eyes.inspect, eyes.position, event.who);
+        let (at, level) = found.map_or((event.at, event.level), |(holder, (at, level))| {
+            (drawn(holder).unwrap_or(at), level)
+        });
+        if level == shown_level {
+            crate::screen::mark(overlay, alert, at, camera, size);
+        }
+    }
+    let boxes = crate::screen::alerts(overlay, &shown, size, top, &eyes.cast.alerts);
+    let whom = shown.iter().map(|alert| alert.event.who);
+    boxes.into_iter().zip(whom).collect()
+}
+
+/// What the channel shows over the world: its words, and the world's clock.
+fn aired(overlay: &mut Overlay, eyes: &crate::Eyes<'_>, director: &Director, size: (f32, f32)) {
+    let seconds = eyes.world.tick() / u64::from(eyes.cast.clock.max(1));
+    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+    let place = director.where_(eyes);
+    crate::screen::channel(overlay, director, size, &eyes.cast.channel, &clock, &place);
 }
 
 /// How far a shown camera goes toward where it should look, a frame

@@ -60,6 +60,7 @@ impl CpuKernel for Feel {
         let (blow_share, mourn_share): (u32, u32) =
             (tuned(kernel, "blow_share")?, tuned(kernel, "mourn_share")?);
         let mourn_every = tuned::<u64>(kernel, "mourn_every")?.max(1);
+        let fright: i32 = tuned(kernel, "fright")?;
         let (pain, pain_every): (i32, u64) = (
             tuned(kernel, "pain")?,
             tuned::<u64>(kernel, "pain_every")?.max(1),
@@ -204,6 +205,17 @@ impl CpuKernel for Feel {
         // The dead, the fallen, and every dwarf as it is.
         let alive = Living::shared(kernel.frame(), &links, healths, vitals);
         let living = |slot: u32| alive.lives(slot);
+        // The creatures of the caverns alive (D-538): where, how each gladdens
+        // who sees it, and whether it is fierce.
+        let beasts: Vec<(Spot, i32, bool)> = entries(reading.beast)
+            .filter(|&(slot, _)| alive.lives(slot))
+            .filter_map(|(slot, words)| {
+                let beast = Beast::read(words);
+                let walker = Walker::read(walkers.get(slot)?);
+                let charm = i32::try_from(beast.charm).unwrap_or(0);
+                Some(((walker.x, walker.y, walker.z), charm, beast.fierce))
+            })
+            .collect();
         let where_lies = |slot: u32| {
             let walker = Walker::read(walkers.get(slot)?);
             Some((slot, (walker.x, walker.y, walker.z)))
@@ -530,15 +542,22 @@ impl CpuKernel for Feel {
             if fallen.iter().any(|&(other, at)| other != slot && sees(at)) {
                 feeling = feeling.saturating_add(felt.distress);
             }
-            // Seeing one dead, it grieves, the more for a friend.
+            // Seeing one dead, it grieves, the more for a friend; a goat, or
+            // what lives in the caverns, for nobody.
             for &(other, _) in dead
                 .iter()
-                .filter(|&&(other, at)| other != slot && sees(at))
+                .filter(|&&(other, at)| species.get(slot).is_none() && other != slot && sees(at))
             {
                 noted.extend(news(slot, chronicle::GRIEVED, thing(other)));
                 let friend = i32::from(warmth(slot, other) >= fond);
                 feeling =
                     feeling.saturating_add(felt.grief.saturating_mul(friend.saturating_add(1)));
+            }
+            // A fierce creature in sight frightens it, and a gentle one does
+            // it good (D-538).
+            let seen = beasts.iter().filter(|(at, ..)| sees(*at));
+            for (_, charm, fierce) in seen.filter(|_| species.get(slot).is_none()) {
+                feeling = feeling.saturating_add(if *fierce { fright } else { *charm });
             }
             // The deaths it knows of, and those it misses (D-532): a blow on
             // the day it learns of one, and a weight for as long as it grieves.

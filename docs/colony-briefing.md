@@ -163,6 +163,17 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   of `wake_lasts`; grief wears off only after. **Old age** (D-536): `Stiff`,
   `Brawn` and `Temper` change on birthdays past fifty (`body/src/aging.rs`),
   and ailments are wounds of kinds 5 and 6 (`body/src/injury.rs`).
+- **Caverns** (D-537 to D-539): `caverns` in `scripts/worlds.py` carves them,
+  the first beside the way down (levels 4 to 9); `delve` (land) finds one,
+  `arrive` (body) lets out who lives there, `fray` (body) lands blows, and
+  `tasks` offers `prey`, `foes`, `havens` and `haunts`. A snapshot keeps its own
+  earth: caverns are seen only from tick 0. The scene `lair` is one small
+  cavern nobody has found. Beasts have a `Mind`: whatever goes through all
+  minds must ask for no `Species` where it means dwarves.
+- **Alerts and the channel** (D-540, D-541): `packages/shell/src/broadcast.rs`
+  picks, `screen.rs` draws; all words and weights are `broadcast` in
+  `appearance.ron`. Tasks are there by number: a task put in before another
+  moves them.
 - Dwarves stood, hopped or built at 100% without end for many small causes, all
   found by watching a snapshot for 300 ticks and listing who neither moves
   nor works, whose pauses are many, and whose job is past its needs (D-496).

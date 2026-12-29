@@ -194,6 +194,7 @@ antwika_abi::reads! {
         attached: crate::Attached,
         buried: crate::Buried,
         loss: crate::Loss,
+        beast: crate::Beast,
         mouth: crate::Mouth,
         hand: crate::Hand,
         health: crate::Health,

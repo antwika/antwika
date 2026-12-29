@@ -10,7 +10,8 @@
 // energy it burns, `burn`, and of water it sweats, `part_sweat`; the
 // most a `stomach` holds of what it eats; and the energy its `fat`
 // stores.
-(name: "Physique", version: 1, fields: [
+// Of the creature numbered `species`, 0 a dwarf (D-538).
+(name: "Physique", version: 2, fields: [
     (name: "energy", kind: U32), (name: "most_energy", kind: U32),
     (name: "water", kind: U32), (name: "most_water", kind: U32),
     (name: "rest", kind: U32), (name: "most_rest", kind: U32), (name: "sweat", kind: U32),
@@ -18,5 +19,5 @@
     (name: "part_energy", kind: U32), (name: "part_most_energy", kind: U32),
     (name: "part_water", kind: U32), (name: "part_most_water", kind: U32),
     (name: "burn", kind: U32), (name: "part_sweat", kind: U32),
-    (name: "stomach", kind: U32), (name: "fat", kind: U32), (name: "most_fat", kind: U32),
+    (name: "stomach", kind: U32), (name: "fat", kind: U32), (name: "most_fat", kind: U32), (name: "species", kind: U32),
 ])
