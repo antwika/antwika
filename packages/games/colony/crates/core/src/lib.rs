@@ -75,6 +75,8 @@
     clippy::arithmetic_side_effects
 )]
 
+/// How dwarves grow old (D-523).
+pub mod aging;
 /// Taking things apart (D-163).
 pub mod apart;
 /// How desirable each place is to be at (D-499).
@@ -108,6 +110,8 @@ pub mod maps;
 pub mod market;
 /// A dwarf's inner life: its temper and mood (D-82).
 pub mod mind;
+/// What the dwarves think (D-527).
+pub mod muse;
 pub mod nature;
 /// The colony's plan, drafted by its architect (D-125).
 pub mod plan;
@@ -220,14 +224,15 @@ pub use common_components::{
     Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
 };
 pub use components::{
-    Account, Anatomy, Appeal, Arrival, Barter, Bears, Bed, Blood, Blueprint, Branch, Calling,
-    Chatter, Cheer, Coffer, Colony, Crafting, Crime, Decor, Digs, District, Doing, Door, Draft,
-    Draught, Edible, Errand, Face, Fits, Fitted, Fond, Footfall, Garb, Habit, Holds, Hollow,
-    Hospital, Intent, Kept, Kin, Known, Lease, Leisure, Light, Load, Lode, Mark, Market, Mind,
-    Mood, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner, Pastime, Physique, Piece,
-    Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule, Sense, Sex, Skill, Smell,
-    Soaks, Soil, Sort, Species, Sprouts, Stored, Stows, Strain, Stratum, Temper, Thought, Timber,
-    Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear, Wears, Workshop, Worth, Wound, Youth,
+    Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Bed, Begun, Blood, Blueprint, Branch,
+    Buried, Calling, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Decor, Dent, Digs, District,
+    Doing, Door, Draft, Draught, Edible, Errand, Face, Fits, Fitted, Fond, Footfall, Garb, Grave,
+    Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known, Lease, Leisure, Light, Load, Lode,
+    Mark, Market, Mind, Mood, Musing, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner,
+    Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule,
+    Sense, Sex, Skill, Smell, Soaks, Soil, Sort, Species, Sprouts, Stored, Stows, Strain, Stratum,
+    Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear, Wears, Workshop,
+    Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -275,6 +280,8 @@ pub const STORE: u32 = words::tasks::STORE;
 pub const STEAL: u32 = words::tasks::STEAL;
 /// Fitting itself out with what it lacks (D-516).
 pub const OUTFIT: u32 = words::tasks::OUTFIT;
+/// Laying one of the dead to rest (D-524).
+pub const BURY: u32 = words::tasks::BURY;
 pub const TRY: u32 = words::tasks::TRY;
 /// What an axe is the tool for: felling, as if a workshop (D-153).
 pub const FELLING: u32 = content::workshops::FELLING;
@@ -357,6 +364,7 @@ pub fn to_build_at(kind: u32) -> bool {
         || kind == DRAIN_MARK
         || PARTS_ON.contains(&kind)
         || kind == PLOT_MARK
+        || kind == GRAVE_MARK
         || kind == BED_MARK
         || kind == WELL_MARK
         || kind == DOOR_MARK
@@ -451,6 +459,9 @@ pub const PUMP_MARK: u32 = 21;
 /// kind (D-504).
 /// Not tuning: a number that names it (D-390).
 pub const PLOT_MARK: u32 = 22;
+/// Where one of the dead is laid to rest, a cairn over it (D-524).
+/// Not tuning: a number that names it (D-390).
+pub const GRAVE_MARK: u32 = 23;
 /// The marks whose thing is made up of parts brought to the place itself, not
 /// laid down beside it: what furnishes, and the pipes and what drives them.
 /// Not tuning: numbers that name them (D-390).
@@ -528,9 +539,15 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 110] = [
+pub static SCHEMAS: [SchemaEntry; 116] = [
     District::SCHEMA,
     Venture::SCHEMA,
+    Age::SCHEMA,
+    Grave::SCHEMA,
+    Buried::SCHEMA,
+    Begun::SCHEMA,
+    Musing::SCHEMA,
+    Dent::SCHEMA,
     Smell::SCHEMA,
     Strain::SCHEMA,
     Soil::SCHEMA,

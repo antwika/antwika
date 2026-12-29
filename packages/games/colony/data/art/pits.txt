@@ -81,3 +81,6 @@ soil 3 4
   tags: ground
 midden 4 4
   tags: ground
+# A cairn over one of the dead (D-524).
+cairn 0 5
+  tags: furniture

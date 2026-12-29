@@ -5,6 +5,7 @@
     clippy::arithmetic_side_effects
 )]
 
+mod aging;
 mod arrive;
 mod burn;
 mod injury;
@@ -64,6 +65,17 @@ pub const WEAR_SYSTEM: SystemEntry = SystemEntry {
     cpu: run_kernel::<Wearing>,
 };
 
+/// The `aging` system.
+pub const AGING_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("aging"),
+    reads: FfiSlice::new(&colony_core::aging::AgingReads::NAMES),
+    writes: FfiSlice::new(&colony_core::aging::AgingWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::aging::AgingWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<aging::Aging>,
+};
+
 /// The `burn` system.
 pub const BURN_SYSTEM: SystemEntry = SystemEntry {
     name: FfiStr::new("burn"),
@@ -79,12 +91,13 @@ pub const BURN_SYSTEM: SystemEntry = SystemEntry {
 #[cfg(test)]
 fn descriptor() -> &'static antwika_abi::descriptor::PluginDescriptor {
     use antwika_abi::descriptor::{FfiSlice, FfiStr, PluginDescriptor, SystemEntry};
-    static SYSTEMS: [SystemEntry; 5] = [
+    static SYSTEMS: [SystemEntry; 6] = [
         ARRIVE_SYSTEM,
         INJURY_SYSTEM,
         SLIP_SYSTEM,
         WEAR_SYSTEM,
         BURN_SYSTEM,
+        AGING_SYSTEM,
     ];
     static DESCRIPTOR: PluginDescriptor = PluginDescriptor {
         abi_version: antwika_abi::ABI_VERSION,

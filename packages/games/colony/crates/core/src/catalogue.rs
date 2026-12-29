@@ -5,6 +5,7 @@
 //! rest it asks what a kind does.
 
 use super::*;
+use crate::content::carriers;
 use common_components::kinds::Kinds;
 
 /// The kinds the colony's code names, by their names in
@@ -14,6 +15,13 @@ pub use crate::content::kinds::{
     COIN, KEY, LOG, MASH, MEAL, MUSHROOM, ORE, PURSE, ROUGH_GEM, STONE, STONE_BLOCK, STOOL,
     WATERSKIN,
 };
+
+/// Whether a thing of `kind` is worn to carry things in (D-525).
+pub fn carries(kind: u32) -> bool {
+    [carriers::PACKS, carriers::BELTS, carriers::POCKETS]
+        .iter()
+        .any(|kinds| kinds.contains(&kind))
+}
 
 /// Whether a dwarf carries its water in a thing of `kind` (D-516).
 pub fn is_skin(kind: u32) -> bool {
@@ -56,11 +64,27 @@ impl<'a> Catalogue<'a> {
     }
 
     /// Whether `item` is a belt to hang a hand tool from (D-151), of
-    /// leather or of bark (D-516): it holds things, but is no pack.
+    /// whatever it is made (D-516): it holds things, but is no pack.
     pub fn is_belt(&self, item: u32) -> bool {
-        use crate::content::kinds::{BARK_BELT, LEATHER_BELT};
         self.kind(item)
-            .is_some_and(|kind| [LEATHER_BELT, BARK_BELT].contains(&kind))
+            .is_some_and(|kind| carriers::BELTS.contains(&kind))
+    }
+
+    /// Whether `item` has pockets, for small things alone (D-526).
+    pub fn has_pockets(&self, item: u32) -> bool {
+        self.kind(item)
+            .is_some_and(|kind| carriers::POCKETS.contains(&kind))
+    }
+
+    /// Whether `item`, worn, is a pack to put anything in.
+    pub fn is_pack(&self, item: u32) -> bool {
+        !self.is_belt(item) && !self.has_pockets(item)
+    }
+
+    /// Whether `item` is worn to carry things in, on the back, at the belt
+    /// or in its pockets (D-525).
+    pub fn carries(&self, item: u32) -> bool {
+        self.kind(item).is_some_and(carries)
     }
 
     /// Whether `item` is what a dwarf carries its water in (D-112), a

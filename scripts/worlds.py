@@ -907,10 +907,9 @@ def colony(scene=None, crowd=None, size=None):
     balances = [0] * len(dwarves)
     if wide:
         # The founders bring no gear (D-516): what they make first they fit
-        # themselves out with. With no pack to keep them in, their coins
-        # are in the coffer, the colony owing each its own.
-        balances = [k["coins"] for k in kit]
-        gold = sum(balances)
+        # themselves out with. Nor is there a coin, a coffer or a bed
+        # (D-521): they build what they need, and mint when they have ore.
+        coffer, treasurer, beds = None, None, []
         kit = [dict(coins=0, pick=None, skin=None, pastime=None) for _ in kit]
     if scene:
         # A scene's places are its map's, in reading order, and each of
@@ -956,10 +955,11 @@ def colony(scene=None, crowd=None, size=None):
     # only what it tests sets them apart.
     natures = [None] * len(dwarves) if scene else [nature_of(i, roles[i]) for i in range(len(dwarves))]
     # A female and a male in turn, as the names take turns (D-469); a
-    # scene's as it says.
+    # scene's as it says, else of one sex, so that none courts another
+    # (D-528).
     sexes = [1 - i % 2 for i in range(len(dwarves))]
     if scene:
-        sexes = [{"male": 0, "female": 1}.get(d.get("sex"), sexes[i]) for i, d in enumerate(said)]
+        sexes = [{"male": 0, "female": 1}.get(d.get("sex"), 0) for i, d in enumerate(said)]
     for tile, places in [("d", dwarves), ("w", pool), ("b", beds), ("m", mushrooms), ("M", [market] if market else []), ("W", workshops), ("C", [coffer] if coffer else []), ("D", doors), ("X", walls)]:
         for x, y in places:
             assert grid[y][x] == ".", (x, y)
@@ -1086,6 +1086,15 @@ def colony(scene=None, crowd=None, size=None):
 
     entities += [kind_entity(*kind) for kind in KINDS[:OLDEST_KINDS]]
     entities += [f'(id: "number-{i}", components: {{"Number": {{"source": Int({i})}}}})' for i in range(4)]
+    # How old each is (D-523): the founders grown and young, to live as
+    # long as drawn; a scene's nobody dies of age in.
+    def age_of(i):
+        year = TUNING["year"]
+        years = 20 + _hash(i, 3, 36) % 9
+        lives = TUNING["life_least"] + _hash(i, 5, 37) % (TUNING["life_most"] - TUNING["life_least"] + 1)
+        dies = (lives - years) * year if wide else 2**31
+        return f'"Age": {{"born": Int({-years * year}), "years": Int({years}), "dies": Int({dies})}}'
+
     # What a dwarf's body holds at most (D-158), less what it needs.
     body = holds_of("dwarf")["body"]
     (_, most_water), (_, most_energy), (_, most_rest) = body["water"], body["energy"], body["rest"]
@@ -1099,7 +1108,7 @@ def colony(scene=None, crowd=None, size=None):
             f'"Temper": {{"work": Int({tempers[i][0]}), "care": Int({tempers[i][1]}), "thrift": Int({tempers[i][2]}), '
             f'"sloth": Int({tempers[i][3]}), "talk": Int({tempers[i][4] if len(tempers[i]) > 4 else 1000})}}, {nature_component(natures[i])}"Sex": {{"number": Int({sexes[i]})}}, "Mood": {{}}, "Light": {{"radius": Int({TUNING["lamp_light"]}), "fuel": Int({TUNING["lamp_fuel"]}), "most": Int({TUNING["lamp_fuel"]})}}, {'' if scene else '"Skill": {}, '}'
             f'"Energy": {{"amount": Int({most_energy - h}), "most": Int({most_energy})}}, '
-            f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
+            f'"Exertion": {{}}, "Toil": {{}}, "Crafting": {{}}, "Errand": {{}}, "Intent": {{}}, "Account": {{"balance": Int({balances[i]})}}, "Role": {{"held": Int({held(roles[i])}), "whom": Signal(None)}}, "Shove": {{}}, "Barter": {{}}, {age_of(i)}, "Name": {{"index": Int({i})}}, "Chatter": {{"company": Int(1000), "most": Int(1000), "last": Signal(None)}}, '
             f'"Walker": {{"x": X(0), "y": Y(0), "period": Int(4)}}, "Destination": {{}}, {POSITION}}})'
         )
         entities += anatomy(dwarf, True, strength=(natures[i] or {}).get("strength", 100))
@@ -1137,6 +1146,11 @@ def colony(scene=None, crowd=None, size=None):
         )
         if kit[i]["pastime"]:
             entities.append(thing(f"pastime-{i}", (x, y), kit[i]["pastime"], f"backpack-{i}", 3, mine))
+    # The founders set out together (D-522): each thinks well of the others.
+    entities += [
+        f'(id: "regard-{i}-{j}", components: {{"Regard": {{"who": {ref(f"dwarf-{i}")}, "whom": {ref(f"dwarf-{j}")}, "warmth": Int(150)}}}})'
+        for i in range(len(dwarves)) for j in range(len(dwarves)) if wide and i != j
+    ]
     entities += [f'(id: "pool-{i}", at: ({x}, {y}), components: {{"Pool": {{}}, {offer("pools")}, "Water": {{"amount": Int(2000), "most": Int(2000)}}, '
                  f'"Seep": {{"rate": Int(3)}}, "Basin": {{}}, "Solid": {{}}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(pool)]
     entities += [f'(id: "bed-{i}", at: ({x}, {y}), components: {{"Bed": {{}}, {offer("beds")}, {TILE}, {POSITION}}})' for i, (x, y) in enumerate(beds)]
@@ -1335,7 +1349,7 @@ def colony(scene=None, crowd=None, size=None):
     # it asks for `catalogue: "all"` (D-137).
     first = bool(scene) and scene.get("catalogue") != "all"
     marks = {"bed": 1, "site": 2, "well": 4, "door": 5, "wall": 6, "floor": 10, "torch": 12, "hospital": 13, "coffer": 14, "smooth": 15, "cistern": 17, "drain": 18,
-             "pipe": 19, "valve": 20, "pump": 21, "plot": 22}
+             "pipe": 19, "valve": 20, "pump": 21, "plot": 22, "grave": 23}
     for number, workshop in enumerate(WORKSHOPS[:FIRST_WORKSHOPS] if first else WORKSHOPS):
         if first:
             # A scene with the first catalogue keeps the first blueprints,
@@ -1434,6 +1448,10 @@ def appearance():
     path = "packages/games/colony/data/appearance.ron"
     with open(path) as file:
         text = file.read()
+    # What the dwarves think (D-527), each thought's three ways of putting it.
+    said = ", ".join(f'"{says}"' for thought in content("thoughts") for says in thought["says"])
+    text = re.sub(r'(component: "Musing", by: "who", fields: \[\(field: "when", clock: 15, then: "  "\), \(field: "what", values: \[)[^\]]*\]',
+                  lambda found: found.group(1) + said + "]", text)
     kinds = content("kinds")
 
     def listed(names, indent):

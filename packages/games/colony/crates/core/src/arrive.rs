@@ -277,6 +277,8 @@ antwika_abi::reads! {
         sex: crate::Sex,
         temper: crate::Temper,
         pastime: crate::Pastime,
+        age: crate::Age,
+        kin: crate::Kin,
     }
 }
 
@@ -348,6 +350,7 @@ antwika_abi::writes! {
         note: crate::Note,
         owner: crate::Owner,
         account: crate::Account,
+        age: crate::Age,
     }
 }
 
@@ -370,6 +373,56 @@ pub struct Newcomer {
     /// How far the lamp it carries lights (D-427), and the fuel it holds,
     /// full (D-428).
     pub lamp: (u32, u32),
+    /// How old it is, and how long it is to live (D-523).
+    pub age: Age,
+}
+
+/// Whether two are kin too near to have a child (D-523): parent and child,
+/// or with a parent in common; `kin` each parent and child.
+pub fn near_kin(kin: &[(u32, u32)], a: u32, b: u32) -> bool {
+    let parents = |of: u32| -> BTreeSet<u32> {
+        let its = kin.iter().filter(|&&(_, child)| child == of);
+        its.map(|&(parent, _)| parent).collect()
+    };
+    let (of_a, of_b) = (parents(a), parents(b));
+    of_a.contains(&b) || of_b.contains(&a) || !of_a.is_disjoint(&of_b)
+}
+
+/// Whom each might have a child with (D-528): one of the other sex, of no
+/// near kin, neither with a child by another who lives. `kin` is each
+/// parent and child, `grown` the sex of each grown one alive.
+pub fn matches(kin: &[(u32, u32)], grown: &BTreeMap<u32, Sex>) -> BTreeMap<u32, BTreeSet<u32>> {
+    let mut parents: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    for &(parent, child) in kin {
+        parents.entry(child).or_default().insert(parent);
+    }
+    // Who each has a child by, of those who live.
+    let mut mates: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
+    for both in parents.values() {
+        for &one in both {
+            let others = both.iter().copied();
+            let others = others.filter(|other| *other != one && grown.contains_key(other));
+            mates.entry(one).or_default().extend(others);
+        }
+    }
+    let none = BTreeSet::new();
+    let of = |one: &u32| parents.get(one).unwrap_or(&none);
+    let taken = |one: &u32, by: &u32| {
+        let its = mates.get(one).unwrap_or(&none);
+        !its.is_empty() && !its.contains(by)
+    };
+    let fits = |a: &u32, b: &u32| {
+        nature::mother_first((grown.get(a).copied(), grown.get(b).copied())).is_some()
+            && !of(a).contains(b)
+            && !of(b).contains(a)
+            && of(a).is_disjoint(of(b))
+            && !taken(a, b)
+            && !taken(b, a)
+    };
+    grown
+        .keys()
+        .map(|a| (*a, grown.keys().copied().filter(|b| fits(a, b)).collect()))
+        .collect()
 }
 
 /// The components of a newcomer's body, as it comes, empty of energy and
@@ -378,6 +431,7 @@ pub struct Newcomer {
 pub fn body(newcomer: &Newcomer, physique: &Physique, (body_fill, _): Fills) -> Parts {
     let (x, y, z) = newcomer.at;
     let mut parts = vec![
+        (ArriveWrites::age, newcomer.age.to_words()),
         (
             ArriveWrites::dwarf,
             Mind {

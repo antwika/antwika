@@ -12,7 +12,7 @@
         "recipes", "buyer", "bed_spots", "harvest", "sites", "drafting", "loads", "counter",
         "wares", "deals", "charges", "trees", "payees", "accused", "mason", "unload",
         "puddles", "provisions", "helpees", "wounded", "blood",
-        "outfits",
+        "outfits", "dead",
     ],
     places: [
         "nowhere", "pools", "stall", "mushrooms", "beds", "fallen", "friend", "recipes", "stores",
@@ -48,6 +48,8 @@
         // What it lacks of a pack, a belt, a flask and a pick, in a
         // workshop's store (D-516).
         "outfits",
+        // One of the dead with a grave marked for it on its level (D-524).
+        "dead",
     ],
     // What `tasks` senses of a dwarf; what it makes of them, its minds file
     // says, in senses of its own. Each is told of above it, as the wiki
@@ -275,6 +277,9 @@
         "pack_full",
         // Whether it carries its food to a seat, to eat it there (D-498).
         "to_seat",
+        // Whether it wears an old pack, belt or trousers with a better on
+        // (D-525).
+        "repacking",
     ],
     // What it senses of each place it weighs a task at.
     place_sensors: [
@@ -334,6 +339,9 @@
         "own",
         // Whether it calls this dwarf to talk (D-513).
         "calls",
+        // Whether it might have a child with this dwarf and is not yet
+        // fond enough of it (D-528).
+        "courts",
         // What bringing the thing to a supply spares the miners at work
         // there (D-235): how many they are, by how short the supply is of
         // it, in thousandths, by the climb each would make for it otherwise.
@@ -365,6 +373,8 @@
         "strangers",
         // How many it is fond of sleep close by it (D-502).
         "dear",
+        // Whether work there was begun and left half done (D-520).
+        "begun",
     ],
     // Where `tasks` finds the simple sets of places `places.ron` declares
     // (D-159): what offers to be one of the set (D-161), and the food a
@@ -392,6 +402,8 @@
         "own_want",
         // How much one calling it draws a dwarf to answer (D-513).
         "answer_want",
+        // How much one that courts another would seek it out (D-528).
+        "court_want",
         // How much more it would haul than idle (D-128).
         "haul_eager",
         // How much thirst weighs at its most (D-132): the tuning's `thirst`.
@@ -490,6 +502,11 @@
         // How much it would fetch a pack, a belt, a flask or a pick it has
         // none of, once one is made (D-516).
         "outfit_want",
+        // And how much more for each place it has to carry things in (D-525).
+        "room_want",
+        // How much work begun and left half done draws it, to be finished
+        // (D-520).
+        "begun_want",
         // How much a badly wounded dwarf wants a hospital bed (D-428).
         "convalesce_want",
         // How much its care weighs blood on the floor to scrub up, in
@@ -522,6 +539,8 @@
         "wrists", "fingers", "feet",
         // Its pack, and the belt its tool hangs from (D-516).
         "back", "belt",
+        // And its trousers (D-526).
+        "legs",
     ],
     // The kinds of creature with a mind, each with its own in
     // `data/minds/<species>.ron` (D-157).
@@ -593,6 +612,9 @@
         "given_back",
         // What it fits itself out with (D-516).
         "outfit",
+        // A pack, a belt or trousers with something better put on, empty
+        // and to be taken off (D-525).
+        "old_gear",
     ],
     // To pour out what it holds (D-219), and, of the body, to step round
     // floor wetter than its `count` (D-220).
@@ -621,6 +643,9 @@
         "pump_spring",
         // What it fits itself out with, in a workshop's store (D-516).
         "outfit",
+        // What is left in an old pack or belt, or that itself, empty
+        // (D-525).
+        "old_gear",
     ],
     ops: [
         "number", "sensor", "place", "setting", "add", "sub", "mul", "div", "min", "max",

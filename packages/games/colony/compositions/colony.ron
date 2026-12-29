@@ -53,6 +53,10 @@
         // out.
         (name: "feel", config: {
             "fade": 600, "regards": 12,
+            // An ill regard fades ten times as fast (D-522): five founders
+            // who quarrelled in their first hard hour hated each other for
+            // good, talked to nobody and had no children.
+            "forgive": 60,
             // The ticks within which what goes on, grief, a loss, being
             // fed, is noted only once (D-102). How the places it is at move
             // its mood is in the tuning, as `appeal` tells of it too
@@ -78,7 +82,7 @@
             // times what they were when friends talked every turn, as they
             // now talk every third (D-408).
             "distress": -1, "grief": -3, "chatted": 60, "warm_chat": 15,
-            "hearsay": 3, "worked_beside": 1, "fed_me": 400, "wronged": -150,
+            "hearsay": 3, "worked_beside": 1, "fed_me": 400, "wronged": -100,
             "lash_every": 120, "unwinding": 2, "music": 1, "played_with": 2,
             // The food a dwarf relishes, and the food it loathes (D-162).
             "relished": 150, "loathed": -150,
@@ -110,12 +114,12 @@
             // miserable one caring less than `callous` strikes the one it
             // shoves, harming it by `blow`, and with none beside it breaks
             // a thing lying by it (D-423).
-            "argued": -40, "argue_cold": -150, "blow": 8, "callous": 300,
+            "argued": -40, "argue_cold": -80, "blow": 8, "callous": 300,
             // Two dwarves a trait of whose tempers lies farther apart than
             // `clash_apart` thousandths of how far it runs among dwarves
             // clash: working beside each other cools each to the other, a
             // tick, and a word from the other cools too (D-425).
-            "clash_apart": 750, "clashed": -2, "clash_chat": -20,
+            "clash_apart": 750, "clashed": -1, "clash_chat": -5,
             // The cold past which one dwarf hates another, noted when it is
             // crossed, as a friendship is at `fond` (D-424).
             "hated": -400,
@@ -124,6 +128,11 @@
         // dwarf's mood, a chunk of known ground a tick, by turns, a point of
         // it every `appeal_ticks` ticks counted as one.
         (name: "appeal", config: {"appeal_ticks": 20}),
+        // What the dwarves think (D-527), a thought each half minute or so,
+        // the last forty kept: of a need below `low` hundredths, of what
+        // happened in the last `fresh` ticks, of who is within `near` tiles,
+        // and, past `old` years, of their age.
+        (name: "muse", config: {"muse_every": 450, "muse_keep": 40, "low": 35, "fresh": 2700, "near": 4, "old": 60, "hated": -400}),
         // How each place smells (D-512), a chunk a tick by turns.
         (name: "smell"),
         // How hard the roof presses on each tile dug (D-518), a chunk a tick
@@ -178,8 +187,19 @@
             // larger the better the colony is spoken of: one more for each
             // `group_renown` (D-424), so that it grows to sixty and more
             // in two hours (D-426).
-            "look_every": 4500, "odds": 1, "food": 1500, "mood": 100, "bond": 200,
-            "group_renown": 100,
+            "look_every": 4500, "odds": 1, "food": 1500, "mood": 100,
+            // One at a time (D-523): a colony so well spoken of that two
+            // come is not to be had.
+            "group_renown": 2000,
+            // And only one look in twenty may bring one, an hour and more
+            // of play apart; the colony lives on in its children, whose
+            // mothers bear another once the last is `nursing` ticks old.
+            "migrant_odds": 20, "nursing": 13500,
+            // But one in four while no two of those there could have a
+            // child, kin all of them or of one sex (D-528).
+            "widow_odds": 4,
+            // How old those are who come grown, in years.
+            "comes_from": 18, "comes_to": 40,
             // Up to a hundred and twenty, as the colony grows (D-426).
             "grow_up": 36000, "most": 120, "gate_x": 20, "gate_y": 15,
             // How fast a newcomer's body fills from the earth, a tick, and
@@ -193,6 +213,8 @@
             "standing_mood_share": 2, "standing_fed": 200, "standing_bedded": 100,
             "standing_stocked": 100, "standing_loss": 300, "word_carries": 4,
         }),
+        // Dwarves grow old (D-523), a year at a time.
+        (name: "aging"),
         // The colony's treasury keeps each dwarf's account, and pays
         // wages for work at each payday, a minute of play apart (D-164).
         // It votes each term, ten minutes, and looks for rooms, floor

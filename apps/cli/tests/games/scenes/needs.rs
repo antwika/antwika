@@ -365,7 +365,10 @@ fn a_hungry_dwarf_eats_a_roast_from_the_hearths_store_and_keeps_its_coins() {
     // B: none: it buys a meal at the stall.
     assert_eq!(ate(&scene), (false, 3));
     // C: the roast, but no coins to pay for it: it leaves it.
-    let penniless = roast.without("coin-0");
+    // There is money in the world still (D-521), in the hearth's store.
+    let penniless = roast
+        .without("coin-0")
+        .work_stack("lost", "coin", 1, "workshop-3");
     assert!(ate(&penniless).0, "left");
     // D: no coins in hand, but its account in credit, wages the
     // treasurer has not brought it: the account pays (D-392).
@@ -442,6 +445,15 @@ fn food_taken_from_a_store_to_eat_is_charged_to_the_eater_or_a_childs_parent() {
     );
     let child = Scene(child.0.replacen(&line, &young, 1));
     assert_eq!(balances(&child), (0, mason));
+    // Hungry, and with not a coin, it goes for a meal all the same, which
+    // its parent pays for (D-392).
+    let hungry = child
+        .without("coin-0")
+        .with("dwarf-0", "Energy", "amount", "Int(200)")
+        .with("dwarf-0", "Mind", "task", "Int(0)");
+    let dwarf = hungry.slot("dwarf-0");
+    let eats = |world: &World| value(world, "Mind", dwarf).unwrap()[0] == word("tasks", "eat");
+    assert!(hungry.play_until(60, eats).1);
 }
 
 #[test]
@@ -725,6 +737,8 @@ fn a_dwarf_draws_from_a_well_only_with_the_coins_for_a_draught() {
     // draught; with none, it leaves the well be (D-325).
     let scene = Scene::new("needs-fill")
         .with("dwarf-0", "Water", "amount", "Int(600)")
+        // A coin in the well's box: there is money in the world (D-521).
+        .work_stack("boxed", "coin", 1, "pool-0")
         .priced_wells();
     let drinks = |scene: &Scene| {
         value(&scene.play(5), "Mind", scene.slot("dwarf-0")).unwrap()[0] == word("tasks", "drink")

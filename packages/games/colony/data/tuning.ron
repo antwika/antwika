@@ -232,9 +232,29 @@
     // `pay_want` more with a dwarf, and paying those who came for theirs
     // as much more with the one who pays (D-458).
     "pay_want": 300,
+    // A dwarf's year, in ticks, three minutes and a third of play, and how
+    // many it lives, the shortest lived and the longest (D-523): a child is
+    // grown at twelve, and one that founds a colony at twenty sees some
+    // three hours of it.
+    "year": 3000, "life_least": 65, "life_most": 95,
     // How much more than its other work a dwarf would fetch the pack, belt,
     // flask or pick it lacks, once one is made (D-516).
     "outfit_want": 300,
+    // And how much more a pack or belt draws it for each place it has.
+    "room_want": 10,
+    // How much work left half done draws whoever comes by, more than work
+    // not begun (D-520).
+    "begun_want": 150,
+    // The most a thing weighs, in grams, that goes in a pocket (D-526).
+    "pocket_most": 250,
+    // The ill regard past which a lonely dwarf will not talk even so with
+    // one it dislikes (D-522).
+    "put_up_with": -400,
+    // How fond two must be of each other to have a child (D-145), and till
+    // when each courts the other (D-528).
+    "bond": 200, "court_want": 450,
+    // The ticks it takes to draw one of the dead a tile (D-524).
+    "drag_every": 6,
     // A bed on the surface weighs `sky_shy` less with a dwarf than one
     // below, while there is one below for it (D-463): it would walk some
     // way, and climb a level or two, to sleep under rock.

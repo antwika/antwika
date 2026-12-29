@@ -1,0 +1,3 @@
+// A cairn raised over one of the colony's dead (D-524), and who lies under
+// it.
+(name: "Grave", version: 1, fields: [(name: "of", kind: Entity)])

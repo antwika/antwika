@@ -28,6 +28,7 @@ use super::*;
 /// Furniture put where it serves (D-498).
 pub mod farm;
 pub mod furnish;
+pub mod graves;
 pub mod props;
 pub mod waterworks;
 pub mod whim;
@@ -2149,6 +2150,21 @@ impl Survey {
     /// a paymaster, and its treasurer carries it the pay owed on its
     /// level.
     fn coffer(&self, _: Spot) -> Vec<Offer> {
+        // The colony's first (D-521), once it lives below and has a bed for
+        // each: a must-have, as with none nobody is paid nor pays. By the
+        // drafting table, where its business is.
+        if self.coffers.is_empty() {
+            let settled = self.table.2 > 0
+                && u32::try_from(self.beds.len()).unwrap_or(u32::MAX) >= self.dwarves;
+            let by = self
+                .nearest(self.table)
+                .filter(|_| settled)
+                .find(|&at| self.free(at) && !self.avenue(at) && self.keeps_joined(at));
+            return by
+                .map(|at| Self::offer(vec![(COFFER_MARK, 0, at)], 0, true))
+                .into_iter()
+                .collect();
+        }
         let kept: BTreeSet<i32> = self.coffers.iter().map(|at| at.2).collect();
         let without = |spots: &[Spot]| -> Vec<Spot> {
             let first = spots.iter().find(|at| !kept.contains(&at.2));
@@ -2924,7 +2940,7 @@ impl Survey {
 
     /// Each kind of option the architect has (D-332), in the order it
     /// looks whether it has one.
-    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 22] = [
+    const KINDS: [fn(&Self, Spot) -> Vec<Offer>; 23] = [
         Self::bed,
         Self::pile,
         Self::well,
@@ -2950,6 +2966,7 @@ impl Survey {
         Self::cistern,
         Self::farm,
         Self::propped,
+        Self::grave,
     ];
 
     /// Where the plan is drawn from: the first bed on the drafting

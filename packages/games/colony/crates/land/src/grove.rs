@@ -78,9 +78,17 @@ impl CpuKernel for Grove {
             fitted: reading.fitted,
             mark: reading.mark,
         });
+        // Nor where a thing lies, a crop most often (D-519): one grew on in
+        // the crown of the tree that took root on it.
+        let strewn: BTreeSet<(i32, i32)> = entries(reading.stack)
+            .filter_map(|(thing, _)| reading.tile.get(thing).map(Tile::read))
+            .filter(|tile| tile.z == 0)
+            .map(|tile| (tile.x, tile.y))
+            .collect();
         let open = |at: (i32, i32)| {
             ground.open((at.0, at.1, 0)) && !standing.contains(&at) && space.free((at.0, at.1, 0))
         };
+        let bare = |at: (i32, i32)| open(at) && !strewn.contains(&at);
         let Some(GroveWrites { tree: trees, .. }) = GroveWrites::of(kernel) else {
             return Err(1);
         };
@@ -179,7 +187,7 @@ impl CpuKernel for Grove {
                     .copied()
                     .chain(sown.iter().map(|&(at, _)| at))
                     .collect();
-                fit(at, &open, &all, (&kept, clearing)).then_some(at)
+                fit(at, &bare, &all, (&kept, clearing)).then_some(at)
             });
             // A seed taken root is gone.
             if at >= seeds_at && spot.is_some() {

@@ -141,6 +141,20 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
 - **Roofs** (D-518, `core/src/strain.rs`, key l): past what it bears a roof
   comes down; the frame's squares never strain, halls four tiles from any
   support do, and the architect stands a wall there (`architect/props.rs`).
+- **No money at first** (D-521): coins, coffer and beds are all made. The first
+  coffer is due once dwarves live below with a bed each; nothing is charged
+  before there is money. Money comes between ticks 40,000 and 90,000.
+- **Work begun is kept** (D-520): `Begun` at a bench, site or tree, `Dent` in
+  rock, gone on with by whoever takes it up.
+- **Lives** (D-523, `body/src/aging.rs`): the founders die of old age from
+  tick 105,000 on, and are laid under cairns (D-524). Play to 216,000 to see
+  whether a colony lives on: look for couples of no near kin (`Kin`, `Regard`
+  both ways past `bond`), as they court (D-528).
+- **Packs, belts, trousers** (D-525, D-526) hold from one thing up and wear
+  out. With one place in a pack, whatever a rule does with a full pack
+  happens all the time: watch for dwarves waiting by something.
+- **Thoughts** (D-527, `mood/src/muse.rs`, `data/content/thoughts.ron`): for
+  whoever watches; nothing decides from them.
 - Dwarves stood, hopped or built at 100% without end for many small causes, all
   found by watching a snapshot for 300 ticks and listing who neither moves
   nor works, whose pauses are many, and whose job is past its needs (D-496).

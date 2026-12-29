@@ -1,0 +1,98 @@
+// What a dwarf may think (D-527), each thought by what brings it to mind:
+// how much that weighs with it, `weight`, against whatever else is on its
+// mind, and what it says to itself, `says`, one of three. Some are about
+// somebody or something, told of after the words. The `muse` system picks
+// among them; the sheet's Thoughts tab tells them, which
+// `scripts/worlds.py` writes into the appearance.
+(
+    thoughts: [
+        // Its throat is dry.
+        (name: "thirsty", weight: 60, says: ["I could drink a whole pool dry.", "My tongue is like old leather.", "Water. Just a cup of water."]),
+        // Its belly is empty.
+        (name: "hungry", weight: 60, says: ["My belly is growling louder than the anvil.", "I would eat a raw mushroom, if it came to that.", "When did I last eat a proper meal?"]),
+        // It needs its bed.
+        (name: "tired", weight: 55, says: ["My eyes keep falling shut.", "A bed. Any bed would do.", "I have been on my feet too long."]),
+        // It misses company.
+        (name: "lonely", weight: 50, says: ["I have not had a good talk in ages.", "It is quiet. Too quiet.", "Does anybody even know I am down here?"]),
+        // It has had no fun for long.
+        (name: "bored", weight: 35, says: ["All work and no play. I need a rest.", "I wish somebody would play a tune.", "There must be more to life than hauling stone."]),
+        // It is in the dark below.
+        (name: "dark", weight: 45, says: ["I cannot see my own hand in here.", "Who forgot to light the torches?", "Something moved in the dark. I am sure of it."]),
+        // It stinks where it is.
+        (name: "stench", weight: 40, says: ["What is that smell?", "Somebody should see to the waste heap.", "I will breathe through my mouth, then."]),
+        // It smells good where it is.
+        (name: "fragrance", weight: 20, says: ["Something smells lovely here.", "I could stand here and sniff all day.", "That smell takes me back."]),
+        // It is somewhere pleasant.
+        (name: "beauty", weight: 25, says: ["This is a fine spot. Somebody took care here.", "We are building something worth having.", "I could look at this all day."]),
+        // It is somewhere unpleasant.
+        (name: "ugly", weight: 25, says: ["What a dreary hole this is.", "Would it hurt anybody to tidy up?", "I do not want to stay here a moment longer."]),
+        // It is under the open sky.
+        (name: "outdoors", weight: 25, says: ["All that sky. It is not natural.", "I would rather have rock over my head.", "The wind gets everywhere up here."]),
+        // It has a wound that hurts.
+        (name: "pain", weight: 70, says: ["It hurts. It really hurts.", "I should have somebody look at this.", "I must stop bleeding on everything."]),
+        // It has no pick.
+        (name: "no_pick", weight: 40, says: ["Digging with my bare hands, like a mole.", "My fingers were not made for this rock.", "First thing I need is a pick."]),
+        // What it wears to carry things is nearly through.
+        (name: "worn_out", weight: 30, says: ["This is held together by hope alone.", "One more step and everything falls out.", "I need something new to carry my things in."]),
+        // It wears something fine.
+        (name: "dressed", weight: 18, says: ["I do look rather good today.", "They must be envying what I am wearing.", "Clothes make the dwarf, they say."]),
+        // There is something it wants.
+        (name: "wishes", weight: 30, says: ["What I would not give for a", "One day I will have my own", "I keep thinking about that"]),
+        // A friend is near.
+        (name: "friend", weight: 35, says: ["It does me good to be near", "I would share my last ale with", "This place would be nothing without"]),
+        // One it cannot stand is near.
+        (name: "foe", weight: 40, says: ["Must I really share a cave with", "I will not say a word to", "The very sight of"]),
+        // A friend is nowhere near.
+        (name: "misses", weight: 30, says: ["I wonder what has become of", "I should go and look for", "It has been a while since I saw"]),
+        // It mourned one of the dead.
+        (name: "grief", weight: 90, says: ["I still expect to hear the voice of", "Rest well,", "We will not see the like again of"]),
+        // It has a child.
+        (name: "parent", weight: 80, says: ["I hope I am a good parent to", "Look how fast they grow. My own", "Everything I do is for"]),
+        // A child was born to it.
+        (name: "newborn", weight: 85, says: ["A child of my own! Welcome,", "Such small hands. Sleep well,", "The cave is brighter for"]),
+        // It is a child.
+        (name: "child", weight: 30, says: ["When I am big I will dig the deepest hole of all.", "Why do they never let me hold the pick?", "I found a stone that looks like a goat."]),
+        // It is getting on in years.
+        (name: "old", weight: 30, says: ["My knees tell me when the pools will rise.", "I remember when all this was solid rock.", "Not many years left in these bones. Let me use them well."]),
+        // It argued with somebody.
+        (name: "quarrel", weight: 55, says: ["I should not have said that to", "I was right, and so I will tell", "The nerve of"]),
+        // It made a friend.
+        (name: "new_friend", weight: 60, says: ["I think I have found a friend in", "Who would have thought? I like", "I must talk more with"]),
+        // It slipped and fell.
+        (name: "slipped", weight: 45, says: ["Who leaves things lying where people walk?", "I hope nobody saw that.", "My poor backside."]),
+        // A roof came down on it.
+        (name: "cave_in", weight: 85, says: ["The roof came down. The roof!", "I will never trust that ceiling again.", "We need more walls down here."]),
+        // A tool of its wore through.
+        (name: "wore_out", weight: 40, says: ["That was a good tool. It served me well.", "Broken again. They do not make them as they did.", "Now what am I to work with?"]),
+        // It built a workshop.
+        (name: "built", weight: 50, says: ["I built that. With these two hands.", "That will still stand when I am gone.", "Solid work, if I may say so."]),
+        // Its things were stolen, or it stole.
+        (name: "robbed", weight: 60, says: ["Was it worth it, I wonder.", "Somebody saw me. I am sure somebody saw.", "It is not as if anybody needed it."]),
+        // It is at work it likes.
+        (name: "likes_work", weight: 28, says: ["This is what I was made for.", "I hardly notice the time when I am at this.", "They could not pay me to stop."]),
+        // It is at work it dislikes.
+        (name: "loathes_work", weight: 32, says: ["I hate this job. I hate it, I hate it.", "Anybody else would do this better.", "Just a little more, and then never again."]),
+        // It is digging.
+        (name: "digging", weight: 15, says: ["Let us see what is behind this one.", "Rock, rock and more rock. Good.", "There is ore in here. I can feel it."]),
+        // It is building.
+        (name: "building", weight: 15, says: ["A little to the left. There.", "Measure twice, lay once.", "This will make somebody a fine home."]),
+        // It is making something.
+        (name: "crafting", weight: 15, says: ["Slowly now. No rushing good work.", "It is starting to look like something.", "My best one yet, I should think."]),
+        // It is hauling.
+        (name: "hauling", weight: 15, says: ["Why is it always at the other end of the cave?", "Lift with the legs. Lift with the legs.", "Somebody has to carry it."]),
+        // It is felling a tree.
+        (name: "felling", weight: 15, says: ["Timber! Oh, not yet.", "Sorry, tree.", "Give me a mushroom stalk any day."]),
+        // It is drafting the plan.
+        (name: "drafting", weight: 20, says: ["A hall here, and a room there. Yes.", "If they would only follow the drawings.", "One day this will be a city."]),
+        // It has an idea of its own.
+        (name: "own_idea", weight: 32, says: ["I have an idea, and I will not ask first.", "The architect did not think of this one.", "Wait till they see what I am building."]),
+        // The colony owes it pay.
+        (name: "unpaid", weight: 45, says: ["Where are my coins?", "I do not work for thanks alone.", "The treasurer had better have a good reason."]),
+        // All is well with it.
+        (name: "content", weight: 20, says: ["Life is good, down here.", "I would not be anywhere else.", "A good day. I have had worse."]),
+        // All is ill with it.
+        (name: "miserable", weight: 48, says: ["Nobody would notice if I sat down and never got up.", "I cannot go on like this.", "Why did I ever come here?"]),
+        // Nothing much is on its mind.
+        (name: "idle", weight: 5, says: ["Hm.", "Now, what was I doing?", "I wonder what is for supper."]),
+    ],
+)

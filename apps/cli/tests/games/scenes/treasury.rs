@@ -101,6 +101,15 @@ fn treasury_coins(world: &World, scene: &Scene, id: &str) -> u32 {
         .sum()
 }
 
+/// The coffer's key shut up in the coffer: there is one, so none is cut
+/// anew (D-521), but nobody has it to pay by.
+fn shut_in(scene: &Scene) -> Scene {
+    let key = scene.line("coffer-key").to_string();
+    let inside = key.replacen(r#"Entity("backpack-0")"#, r#"Entity("coffer")"#, 1);
+    assert_ne!(inside, key);
+    Scene(scene.0.replacen(&key, &inside, 1))
+}
+
 /// What the colony owes `dwarf`, below nothing what it owes the colony.
 fn balance(world: &World, scene: &Scene, dwarf: &str) -> i32 {
     value(world, "Account", scene.slot(dwarf)).unwrap()[0] as i32
@@ -114,12 +123,7 @@ fn the_treasurer_pays_a_dwarf_what_the_colony_owes_it_out_of_the_coffer() {
     assert_eq!((coins("backpack-1"), coins("coffer")), (22, 38));
     assert_eq!(balance(&world, &scene, "dwarf-1"), 0, "settled");
     // Its lock opening to no key anybody carries, nobody pays.
-    let none = scene
-        .clone()
-        .with("coffer", "Lock", "key", r#"Signal(Entity("treasure"))"#);
-    let key = none.line("coffer-key").to_string();
-    let uncut = key.replacen(r#", "Opens": {"lock": Signal(Entity("coffer"))}"#, "", 1);
-    let none = Scene(none.0.replacen(&key, &uncut, 1));
+    let none = shut_in(&scene);
     let world = none.play(300);
     assert_eq!(treasury_coins(&world, &none, "coffer"), 50);
     assert_eq!(balance(&world, &none, "dwarf-1"), 12);
@@ -230,12 +234,7 @@ fn a_dwarf_fetches_its_pay_at_the_coffer_and_the_treasurer_carries_none_out() {
     assert!(treasurer[0] as i32 <= 17, "at {}", treasurer[0]);
     // With no paymaster, the coffer's lock opening to no key anybody
     // carries, it stays at its work.
-    let none = scene
-        .clone()
-        .with("coffer", "Lock", "key", r#"Signal(Entity("treasure"))"#);
-    let key = none.line("coffer-key").to_string();
-    let uncut = key.replacen(r#", "Opens": {"lock": Signal(Entity("coffer"))}"#, "", 1);
-    let none = Scene(none.0.replacen(&key, &uncut, 1));
+    let none = shut_in(&scene);
     let world = none.play(300);
     assert_eq!(balance(&world, &none, "dwarf-1"), 12);
 }
@@ -956,4 +955,26 @@ fn a_well_right_by_the_coffer_is_emptied_into_it() {
     let world = scene.play(600);
     let coins = |id| treasury_coins(&world, &scene, id);
     assert_eq!((coins("well"), coins("coffer")), (0, 53));
+}
+
+#[test]
+fn a_dwarf_with_no_room_for_a_coin_is_in_no_arrears_and_does_not_wait_for_its_pay() {
+    // D-525: a pack of one place, its flask in it. Before, it stood by the
+    // coffer for good, the bitterer every payday.
+    let owed = Scene::new("treasury")
+        .treasury_owes("dwarf-1", 5)
+        .without("coin-1");
+    let full = owed
+        .clone()
+        .with("backpack-1", "Container", "capacity", "Int(1)");
+    let after = |scene: &Scene| arrears(&scene.play_with(1801, &["society"]), scene, "dwarf-1");
+    assert_eq!((after(&owed), after(&full)), (1, 0));
+    let collects = |scene: &Scene| {
+        let dwarf = scene.slot("dwarf-1");
+        let task = |world: &World| value(world, "Mind", dwarf).unwrap()[0];
+        scene
+            .play_until(300, |world| task(world) == word("tasks", "collect"))
+            .1
+    };
+    assert!(collects(&owed) && !collects(&full));
 }

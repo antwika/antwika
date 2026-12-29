@@ -6,8 +6,11 @@
 // (D-153). And what the tile it dug at this tick takes in all, `needs`,
 // as `progress` counts it, none while it digs none, for its sheet to show
 // how far along it is (D-477).
-(name: "Toil", version: 4, fields: [
+// And what it does there, `act`, as its Mind has it; gone on to another
+// tile, what it dug is left there, a Dent (D-520).
+(name: "Toil", version: 5, fields: [
     (name: "progress", kind: U32), (name: "x", kind: I32), (name: "y", kind: I32),
     (name: "z", kind: I32), (name: "began", kind: U32), (name: "done", kind: U32),
     (name: "took", kind: U32), (name: "needs", kind: U32),
+    (name: "act", kind: U32),
 ])

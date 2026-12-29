@@ -60,7 +60,9 @@ impl CpuKernel for Smelling {
             let walker = Walker::read(walker);
             let at = (walker.x, walker.y, walker.z);
             if !living.lives(slot) {
-                sources.extend(about(at).then_some((at, smells::CORPSE)));
+                // Not one under a cairn (D-524).
+                let lies = about(at) && reading.buried.get(slot).is_none();
+                sources.extend(lies.then_some((at, smells::CORPSE)));
             } else if Mind::read(words).working {
                 working.insert(at);
             }

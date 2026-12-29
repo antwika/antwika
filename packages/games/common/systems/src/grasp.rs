@@ -46,7 +46,7 @@ use common_components::hold::{
 };
 use common_components::kinds::Kinds;
 use common_components::rules::{entity, value_mut};
-use common_components::terrain::Spot;
+use common_components::terrain::{SIDE, Spot, chunk_of};
 use common_components::{
     Attached, Container, Deed, Grip, Hand, Lock, Position, Stack, Tile, Walker,
 };
@@ -362,6 +362,7 @@ antwika_abi::reads! {
         brawn: crate::Brawn,
         energy: crate::Energy,
         rest: crate::Rest,
+        air: crate::Air,
     }
 }
 
@@ -672,6 +673,40 @@ impl CpuKernel for Grasp {
                 .and_then(|(x, y, z)| Some((value_mut(tiles, item)?, Tile { x, y, z })))
                 .into_iter()
                 .for_each(|(words, tile)| tile.write(words));
+        }
+        // What lies where there is no floor falls to the first there is
+        // (D-519), as a body does: a stone left where a hole was cut hung
+        // over it.
+        let holes: BTreeMap<Spot, &[u32]> = reading
+            .air
+            .slots
+            .iter()
+            .filter_map(|&slot| Some((slot, reading.air.get(slot)?)))
+            .filter(|(_, words)| words.iter().skip(3).any(|&row| row != 0))
+            .map(|(_, words)| {
+                let at = |field: usize| words.get(field).copied().unwrap_or(0).cast_signed();
+                ((at(0), at(1), at(2)), words)
+            })
+            .collect();
+        let hole = |(x, y, z): Spot| {
+            let row = usize::try_from(y.rem_euclid(SIDE)).unwrap_or(0);
+            holes.get(&chunk_of((x, y, z))).is_some_and(|words| {
+                let bits = words.get(row.saturating_add(3)).copied().unwrap_or(0);
+                bits >> x.rem_euclid(SIDE) & 1 == 1
+            })
+        };
+        for (slot, words) in tiles.entries().filter(|_| !holes.is_empty()) {
+            let mut tile = Tile::read(words);
+            let lies = scene.stacks.contains_key(&slot)
+                && scene.links.of(slot).is_none_or(|link| link.how == LOOSE);
+            if !lies || !hole((tile.x, tile.y, tile.z)) {
+                continue;
+            }
+            while hole((tile.x, tile.y, tile.z)) {
+                tile.z = tile.z.saturating_add(1);
+            }
+            tile.write(words);
+            placed.insert(slot, tile);
         }
         let commands = settle(&scene, &placed, &parts, stacks, |slot| {
             entity(generations, slot)

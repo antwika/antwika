@@ -175,7 +175,7 @@
         // when it has the time (D-513).
         // Not while it works off a debt (D-330), as no leisure below.
         (name: "seek a friend", task: "chat", places: "friend",
-            when: "has_mouth && !sentenced", score: "loneliness + calls * (answer_want + warmth / played_warmth_share) - away - climb"),
+            when: "has_mouth && !sentenced", score: "loneliness + calls * (answer_want + warmth / played_warmth_share) + courts * court_want - away - climb"),
         // Crafting is work it would rather do than mine.
         // What it makes to sell, the more it fetches now (D-138); the work
         // it has a knack for sooner, and what it fumbles later (D-162).
@@ -183,7 +183,7 @@
         // the miners there, the sooner the more it would spare them
         // (D-235).
         (name: "craft", task: "craft", places: "recipes",
-            score: "work + eager + suits * role_bonus + liking * role_bonus / liked_role_share + worth + want * care / 1000 - away - climb"),
+            score: "work + eager + suits * role_bonus + liking * role_bonus / liked_role_share + worth + want * care / 1000 + begun * begun_want - away - climb"),
         // Food from a workshop's store, at what the colony asks, charged to
         // its account, and only with coins to pay it (D-318), in hand or
         // in its account (D-392), as dear to it as a meal's price; a
@@ -210,7 +210,7 @@
         // of fetching its blocks too (D-228).
         // One it drew for itself draws it the more (D-504).
         (name: "build", task: "build", places: "sites",
-            score: "work + eager + suits * role_bonus + own * own_want - away - climb - turn"),
+            score: "work + eager + suits * role_bonus + own * own_want + begun * begun_want - away - climb - turn"),
         // The architect's own work, with its role's bonus as any trade's
         // work has: without it, felling and building outweighed drafting,
         // and the plan, which only it drafts, starved the miners (D-444).
@@ -280,7 +280,7 @@
         // the work wants them and too few lie about; a woodcutter sooner
         // (D-153, D-159).
         (name: "fell a tree", task: "chop", places: "trees", when: "free && has_worker && logs_wanted",
-            score: "work + eager + suits * role_bonus - away - climb"),
+            score: "work + eager + suits * role_bonus + begun * begun_want - away - climb"),
         // A lampnut lying on the surface sown where it lies, while the
         // colony wants lamp oil and has few lampnut bushes: a woodcutter
         // sooner (D-454).
@@ -323,11 +323,15 @@
         (name: "store its things", task: "store", places: "chests",
             when: "has_worker && keepsakes > 0",
             score: "work + eager + keepsakes - price * thrift - away - climb"),
+        // One of the dead drawn to its grave (D-524), the sooner the more
+        // it cares, and the fonder it was of it.
+        (name: "lay to rest", task: "bury", places: "dead", when: "has_worker && free",
+            score: "work + eager + care_drive / care_share + warmth / played_warmth_share - away - climb"),
         // A pack, a belt, a flask or a pick it has none of, off the
         // carpenter's bench (D-516): little else can be done without, so
         // before its other work.
         (name: "fit itself out", task: "outfit", places: "outfits", when: "has_worker && free",
-            score: "work + eager + outfit_want - away - climb"),
+            score: "work + eager + outfit_want + room * room_want - away - climb"),
         // Another's thing it wants, lying loose or in a chest not locked
         // against it, taken (D-170): what it would gain, as likely as it is
         // not to be caught, less the fine on the thing's worth, as likely
@@ -426,11 +430,14 @@
     habits: [
         // A thing it stole, that the judge gave back to its owner, set
         // down where it stands, its owner's again, before anything else
-        // (D-394).
+        // (D-394). Its pack full, what it holds goes down too (D-525): one
+        // held its pick to a full pack, what it stole on its belt, till it
+        // died of thirst beside a plum.
         (name: "giving back", when: "giving_back > 0", branches: [
             (holding: "given_back", act: "down"),
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
-            (holding: "any", act: "put", object: "pack"),
+            (holding: "any", when: "pack_full == 0", act: "put", object: "pack"),
+            (holding: "any", act: "down"),
             (holding: "empty", act: "take", object: "given_back"),
         ]),
         // A hand tool, a pick most of all, any habit that would put it
@@ -660,6 +667,15 @@
             (holding: "tool", act: "put", object: "pack"),
             (holding: "empty", act: "take", object: "garb"),
         ]),
+        // A better pack or belt put on, what the old one held moved over,
+        // and the old one taken off and laid down (D-525).
+        (name: "repacking", when: "repacking && task != haul && task != stock && task != eat && task != feed && task != drink && task != pay", branches: [
+            (holding: "old_gear", act: "down"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", when: "pack_full == 0", act: "put", object: "pack"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "old_gear"),
+        ]),
         // At the workshop that made it, what it lacks taken (D-516): a
         // pack or a belt is put on, as any garb is; a flask or a pick goes
         // into its pack.
@@ -676,6 +692,7 @@
         (name: "storing", when: "task == store && arrived", branches: [
             (holding: "keepsake", act: "put", object: "chest"),
             (holding: "pick", when: "belt_room", act: "put", object: "belt"),
+            (holding: "pick", when: "pack_full", act: "down"),
             (holding: "pick", act: "put", object: "pack"),
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "any", act: "down"),

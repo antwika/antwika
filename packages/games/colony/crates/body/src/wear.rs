@@ -3,8 +3,6 @@
 use colony_core::wear::{WearReads, WearWrites};
 #[allow(unused_imports)]
 use colony_core::*;
-#[allow(unused_imports)]
-use colony_core::*;
 
 /// The wear kernel.
 pub struct Wearing;
@@ -12,6 +10,7 @@ pub struct Wearing;
 impl CpuKernel for Wearing {
     fn run(kernel: &mut Kernel<'_>) -> Result<(), u32> {
         let reading = WearReads::of(kernel);
+        let spent_at: u32 = colony_core::tuning::tuned(kernel, "spent_at")?;
         let generations = kernel.generations();
         let tick = kernel.tick();
         let when = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
@@ -70,6 +69,47 @@ impl CpuKernel for Wearing {
             return Err(1);
         };
         let mut commands = Vec::new();
+        // What it carries things in wears as it walks with something in it
+        // (D-525), a step at a time, till its seams go; and one that is, empty,
+        // worn or lying about, is gone.
+        let life = |thing: u32| {
+            let kind = catalogue.entity(catalogue.kind(thing)?)?;
+            Some(Wears::read(reading.wears.get(kind)?).lasts)
+        };
+        let gear: Vec<(u32, u32)> = entries(walkers)
+            .filter(|(_, words)| Walker::read(words).moved)
+            .flat_map(|(body, _)| links.worn(body))
+            .filter(|&thing| catalogue.carries(thing) && !links.inside(thing).is_empty())
+            .filter_map(|thing| Some((thing, life(thing)?)))
+            .collect();
+        for (thing, lasts) in gear {
+            match value_mut(wear, thing) {
+                Some(words) => {
+                    let used = Wear::read(words).used.saturating_add(1).min(lasts);
+                    Wear { used }.write(words);
+                }
+                None => commands.push(PluginCommand::Insert {
+                    entity: entity(generations, thing),
+                    write: WearWrites::wear,
+                    value: Wear { used: 1 }.to_words(),
+                }),
+            }
+        }
+        let gone: Vec<u32> = wear
+            .entries()
+            .filter(|&(thing, _)| catalogue.carries(thing) && links.inside(thing).is_empty())
+            .filter(|(thing, words)| {
+                life(*thing).is_some_and(|lasts| {
+                    let used = Wear::read(words).used;
+                    used.saturating_mul(100) >= lasts.saturating_mul(spent_at)
+                })
+            })
+            .map(|(thing, _)| thing)
+            .collect();
+        commands.extend(
+            gone.into_iter()
+                .map(|thing| PluginCommand::Despawn(entity(generations, thing))),
+        );
         for (worker, thing) in worked {
             // What it is, and how it wears, if it does.
             let worn = catalogue.kind(thing).and_then(|kind| {
@@ -119,7 +159,7 @@ impl CpuKernel for Wearing {
             let pack = links
                 .worn(worker)
                 .into_iter()
-                .find(|&pack| containers.get(pack).is_some() && !catalogue.is_belt(pack));
+                .find(|&pack| containers.get(pack).is_some() && catalogue.is_pack(pack));
             let stands = walkers.get(worker).map(Walker::read);
             let (link, tile, position) = match (pack, stands) {
                 (Some(pack), _) => (

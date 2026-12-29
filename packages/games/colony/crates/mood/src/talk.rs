@@ -216,8 +216,14 @@ impl CpuKernel for Talk {
                 .filter(|&(_, there)| near(there));
             // One it would talk with, in earshot and not talking with it: it
             // calls it, and is not heard to call again at once.
+            // And a buyer, whoever has what it would deal for (D-519).
+            let seller = (dwarf.task == DEAL)
+                .then(|| links.root(dwarf.aid.slot).0)
+                .filter(|&other| other != slot && dwarves.get(other).is_some())
+                .map(|other| entity(generations, other));
             let called = (dwarf.task == TALKING && partner.is_none())
                 .then_some(dwarf.aid)
+                .or(seller)
                 .filter(|aid| listeners().any(|other| other == aid.slot))
                 .filter(|aid| {
                     !heard_of(aid.slot).any(|heard| {
@@ -244,8 +250,10 @@ impl CpuKernel for Talk {
                             || catalogue.is(memory.what.slot, COIN))
                 })
                 .max_by_key(|memory| (memory.told == Entity::NONE, memory.seen, memory.what.slot));
-            let turn = now.checked_div(speaking).unwrap_or(0);
-            let gossip = turn.is_multiple_of(2);
+            // As like as not (D-529). By turns of a clock, one whose talk
+            // fell in with it only ever gossiped, and its partner never
+            // warmed to it, however long they talked.
+            let gossip = random_u32(seed, tick, slot, 5).is_multiple_of(2);
             let me = entity(generations, slot);
             // (topic, about, where, feeling)
             let said = if spent {

@@ -383,3 +383,6 @@ look-roast 4 10
   tags: layer
 look-bin 5 10
   tags: layer
+# Trousers, with a pocket at each hip (D-526).
+look-trousers 6 10
+  tags: layer

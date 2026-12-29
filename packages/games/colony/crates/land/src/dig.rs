@@ -99,6 +99,7 @@ impl CpuKernel for Dig {
             });
         let Some(DigWrites {
             toil: toils,
+            dent: dent_column,
             chunk: chunks,
             lode: lodes,
             colony: colonies,
@@ -170,17 +171,60 @@ impl CpuKernel for Dig {
             fitted: reading.fitted,
             mark: reading.mark,
         });
+        // Tiles dug part way and left (D-520), those gone on with this tick or
+        // whose rock is gone, and those left now.
+        let dents: Vec<(u32, Dent)> = dent_column
+            .entries()
+            .map(|(slot, words)| (slot, Dent::read(words)))
+            .collect();
+        let mut gone_on: BTreeSet<u32> = BTreeSet::new();
+        for &(slot, dent) in dents.iter().filter(|(_, dent)| dent.act == ROCK) {
+            let at = (dent.x, dent.y, dent.z);
+            let dug = chunk_at
+                .get(&chunk_of(at))
+                .and_then(|&chunk| value_mut(chunks, chunk))
+                .is_some_and(|words| !has_bit(words, 4, at));
+            gone_on.extend(dug.then_some(slot));
+        }
+        // Or where the floor is open already, or a stair stands.
+        let stairs: BTreeSet<Spot> = reading
+            .stair
+            .slots
+            .iter()
+            .filter_map(|&stair| tiles.get(stair).map(Tile::read))
+            .map(|at| (at.x, at.y, at.z))
+            .collect();
+        for &(slot, dent) in dents.iter().filter(|(_, dent)| dent.act != ROCK) {
+            let at = (dent.x, dent.y, dent.z);
+            let open = air_of
+                .get(&chunk_of(at))
+                .and_then(|&layer| value_mut(airs, layer))
+                .is_some_and(|words| has_bit(words, 3, at));
+            let done = stairs.contains(&at) || (open && dent.act != STAIRS);
+            gone_on.extend(done.then_some(slot));
+        }
+        let mut lefts: Vec<Dent> = Vec::new();
+        let left_of = |toil: Toil| Dent {
+            x: toil.x,
+            y: toil.y,
+            z: toil.z,
+            act: toil.act,
+            progress: toil.progress,
+        };
         for (slot, value) in toils.entries() {
             let dwarf = dwarves.get(slot).map_or(Mind::default(), Mind::read);
             let target = destinations
                 .get(slot)
                 .map_or(Destination::default(), Destination::read);
             if !(dwarf.working && dwarf.task == MINE && target.set) {
-                Toil {
-                    needs: 0,
-                    ..Toil::read(value)
+                // Gone on to something else, what it dug stays dug (D-520).
+                let mut toil = Toil::read(value);
+                if dwarf.task != MINE && toil.progress > 0 {
+                    lefts.push(left_of(toil));
+                    toil.progress = 0;
                 }
-                .write(value);
+                toil.needs = 0;
+                toil.write(value);
                 continue;
             }
             // The tile it works: its rock, as it heads for it, or the tile
@@ -191,13 +235,20 @@ impl CpuKernel for Dig {
                 (dwarf.wx, dwarf.wy, dwarf.wz)
             };
             let mut toil = Toil::read(value);
-            if (toil.x, toil.y, toil.z) != at {
+            if (toil.x, toil.y, toil.z) != at || toil.act != dwarf.act || toil.progress == 0 {
+                lefts.extend((toil.progress > 0).then(|| left_of(toil)));
+                // As far as whoever was here before got (D-520).
+                let here = |dent: &Dent| ((dent.x, dent.y, dent.z), dent.act) == (at, dwarf.act);
+                let dent = dents.iter().find(|(_, dent)| here(dent));
+                gone_on.extend(dent.map(|&(slot, _)| slot));
+                let moved = (toil.x, toil.y, toil.z) != at || toil.act != dwarf.act;
                 toil = Toil {
-                    progress: 0,
+                    progress: dent.map_or(0, |(_, dent)| dent.progress),
+                    act: dwarf.act,
                     x: at.0,
                     y: at.1,
                     z: at.2,
-                    began: when,
+                    began: if moved { when } else { toil.began },
                     ..toil
                 };
             }
@@ -298,17 +349,23 @@ impl CpuKernel for Dig {
                             kind: STONE_BLOCK,
                             count: held.saturating_sub(stair_blocks),
                         };
+                        let walker = reading.walker.get(slot).map(Walker::read);
                         let inside = Attached {
                             to: entity(generations, pack),
                             how: INSIDE,
                         };
-                        if left.count > 0 {
+                        if left.count > 0 && containers.get(pack).is_some() {
                             commands.push(PluginCommand::Spawn(vec![
                                 (DigWrites::stack, left.to_words()),
                                 (DigWrites::attached, inside.to_words()),
                                 (DigWrites::tile, Tile::default().to_words()),
                                 (DigWrites::position, Position::hidden().to_words()),
                             ]));
+                        } else if left.count > 0 {
+                            // Held, what is over is laid down (D-525).
+                            commands.extend(walker.map(|at| {
+                                fallen_things(STONE_BLOCK, left.count, (at.x, at.y, at.z))
+                            }));
                         }
                         floor(at, false);
                         commands.push(PluginCommand::Spawn(vec![
@@ -572,6 +629,16 @@ impl CpuKernel for Dig {
             );
             number.write(value);
         }
+        commands.extend(
+            gone_on
+                .into_iter()
+                .map(|slot| PluginCommand::Despawn(entity(generations, slot))),
+        );
+        commands.extend(
+            lefts
+                .into_iter()
+                .map(|left| PluginCommand::Spawn(vec![(DigWrites::dent, left.to_words())])),
+        );
         commands.iter().for_each(|command| kernel.command(command));
         Ok(())
     }

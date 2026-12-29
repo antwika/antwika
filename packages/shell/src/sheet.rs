@@ -384,12 +384,18 @@ impl<'a> Reader<'a> {
             .iter()
             .find_map(|naming| {
                 self.value(&naming.component, slot)?;
-                let named = if naming.values.is_empty() {
+                let alike = self.inspect.names.iter();
+                let values = alike
+                    .filter(|other| other.component == naming.like)
+                    .map(|other| &other.values)
+                    .next()
+                    .unwrap_or(&naming.values);
+                let named = if values.is_empty() {
                     naming.name.clone()
                 } else {
                     let field = Field {
                         field: naming.field.clone(),
-                        values: naming.values.clone(),
+                        values: values.clone(),
                         ..Field::default()
                     };
                     self.show(&naming.component, slot, &field)?.0
@@ -1064,16 +1070,24 @@ pub fn making(world: &World, inspect: &Inspect, picked: Entity) -> Option<Making
     let task = reader.word(component, slot, field)?;
     // How far along, by a component's `progress` of its `needs`; none
     // while it needs none.
-    let along = |(component, progress, needs): &(String, String, String)| {
+    let along = |(component, progress, needs): &(String, String, String), of: u32| {
         let needs = reader
-            .word(component, slot, needs)
+            .word(component, of, needs)
             .filter(|&needs| needs > 0)?;
-        let progress = reader.word(component, slot, progress)?.min(needs);
+        let progress = reader.word(component, of, progress)?.min(needs);
         u16::try_from(u64::from(progress) * 1000 / u64::from(needs)).ok()
     };
     // Work with no recipe, while it is at it (D-477).
     if let Some(job) = setting.jobs.iter().find(|job| job.task == task) {
-        return along(&job.progress).map(|done| Making {
+        let at_it = |(component, field, is): &(String, String, u32)| {
+            reader.word(component, slot, field) == Some(*is)
+        };
+        let of = match &job.through {
+            Some((component, field)) => reader.word(component, slot, field)?,
+            None => slot,
+        };
+        job.when.as_ref().is_none_or(at_it).then_some(())?;
+        return along(&job.progress, of).map(|done| Making {
             takes: Vec::new(),
             makes: Vec::new(),
             done: Some(done),
@@ -1107,7 +1121,7 @@ pub fn making(world: &World, inspect: &Inspect, picked: Entity) -> Option<Making
     Some(Making {
         takes: pairs(&setting.takes),
         makes: pairs(&setting.makes),
-        done: setting.progress.as_ref().and_then(along),
+        done: setting.progress.as_ref().and_then(|of| along(of, slot)),
         title: None,
     })
 }
@@ -1808,6 +1822,7 @@ mod tests {
             field: field.into(),
             values: values.iter().map(|value| (*value).into()).collect(),
             name: name.into(),
+            like: String::new(),
         };
         Inspect {
             select: vec!["Dwarf".into()],
@@ -1976,6 +1991,7 @@ mod tests {
             field: field.into(),
             values: values.iter().map(|value| (*value).into()).collect(),
             name: String::new(),
+            like: String::new(),
         };
         let on_mark = |name: &str, values: &[&str], when: &[u32]| Field {
             component: "Mark".into(),
@@ -2259,6 +2275,8 @@ mod tests {
             task: 6,
             title: "digging".into(),
             progress: ("Crafting".into(), "progress".into(), needs.into()),
+            when: None,
+            through: None,
         };
         let mut told = |needs: &str| {
             inspect.making.as_mut().unwrap().jobs = vec![job(needs)];
@@ -2271,6 +2289,19 @@ mod tests {
         );
         assert!(digging.takes.is_empty() && digging.makes.is_empty());
         assert_eq!(told("nope"), None);
+        // Of the thing it works on, as a cask it fills (D-519), and only at
+        // that step of the work.
+        let filler = world.spawn(vec![(mind, vec![6, crafter.slot])]).unwrap();
+        let mut filling = |step: u32| {
+            inspect.making.as_mut().unwrap().jobs = vec![antwika_render_wgpu::appearance::Job {
+                when: Some(("Mind".into(), "make".into(), step)),
+                through: Some(("Mind".into(), "make".into())),
+                ..job("needs")
+            }];
+            making(&world, &inspect, filler).map(|it| it.done)
+        };
+        assert_eq!(filling(crafter.slot), Some(Some(250)));
+        assert_eq!(filling(crafter.slot + 1), None);
     }
 
     #[test]
@@ -2457,6 +2488,7 @@ mod tests {
                 field: "kind".into(),
                 values: vec!["clay".into(), "chalk".into()],
                 name: String::new(),
+                like: String::new(),
             }],
             ground: Some(GroundNaming {
                 bits: vec![("Chunk".into(), "rock".into())],
@@ -3081,6 +3113,7 @@ mod tests {
                 .map(String::from)
                 .to_vec(),
             name: String::new(),
+            like: String::new(),
         });
         by_kind.sheets.push(Sheet {
             select: vec!["Stack".into()],

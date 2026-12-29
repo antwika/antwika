@@ -17,6 +17,7 @@ mod garb;
 mod heirs;
 mod home;
 mod leisure;
+mod lives;
 mod maps;
 mod minds;
 mod nature;

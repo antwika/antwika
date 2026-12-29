@@ -1,0 +1,7 @@
+// A tile dug part way and left (D-520), an entity of its own: where, what
+// was being done there, `act` as a Mind's is, and the `progress` made, as a
+// Toil counts it, for whoever digs on. The `dig` system keeps it.
+(name: "Dent", version: 1, fields: [
+    (name: "x", kind: I32), (name: "y", kind: I32), (name: "z", kind: I32),
+    (name: "act", kind: U32), (name: "progress", kind: U32),
+])

@@ -1,0 +1,6 @@
+// Work left half done (D-520), an entity of its own: on what, `at`, a site
+// of the plan, a tree being felled or a workshop, `what` is made there, the
+// recipe's number, none for the others; and the `progress` made, in ticks
+// of work, for whoever takes it up next. The `craft` system keeps it, till
+// somebody goes on with it or what it was done on is gone.
+(name: "Begun", version: 1, fields: [(name: "at", kind: Entity), (name: "what", kind: U32), (name: "progress", kind: U32)])

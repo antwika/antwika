@@ -10,6 +10,7 @@ mod discover;
 mod faces;
 mod feel;
 mod heed;
+mod muse;
 mod smell;
 mod talk;
 mod unwind;
@@ -90,6 +91,17 @@ pub const DISCOVER_SYSTEM: SystemEntry = SystemEntry {
     wgsl: FfiStr::EMPTY,
     split: false,
     cpu: run_kernel::<Discover>,
+};
+
+/// The `muse` system.
+pub const MUSE_SYSTEM: SystemEntry = SystemEntry {
+    name: FfiStr::new("muse"),
+    reads: FfiSlice::new(&colony_core::muse::MuseReads::NAMES),
+    writes: FfiSlice::new(&colony_core::muse::MuseWrites::NAMES),
+    spawns: FfiSlice::new(&colony_core::muse::MuseWrites::SPAWNS),
+    wgsl: FfiStr::EMPTY,
+    split: false,
+    cpu: run_kernel::<muse::Musings>,
 };
 
 /// The `smell` system.

@@ -192,6 +192,7 @@ antwika_abi::reads! {
         chatter: crate::Chatter,
         stomach: crate::Stomach,
         attached: crate::Attached,
+        buried: crate::Buried,
         mouth: crate::Mouth,
         hand: crate::Hand,
         health: crate::Health,
@@ -264,6 +265,9 @@ pub struct Felt {
 #[derive(Clone, Copy)]
 pub struct Keeping {
     pub fade: u64,
+    /// The same for an ill regard (D-522): grudges are let go of sooner
+    /// than friends are forgotten.
+    pub forgive: u64,
     pub most: usize,
     pub tick: u64,
     /// The warmth past which one is a friend, and the cold past which one
@@ -460,10 +464,19 @@ pub fn regard(
             )])
         }));
     }
-    let fading = keeping.fade > 0 && keeping.tick.is_multiple_of(keeping.fade);
+    let due = |every: u64| every > 0 && keeping.tick.is_multiple_of(every);
+    let (cooling, forgiving) = (due(keeping.fade), due(keeping.forgive));
+    let fading = cooling || forgiving;
     if fading {
         for (slot, words) in regards.entries() {
             let mut regard = Regard::read(words);
+            if !(if regard.warmth < 0 {
+                forgiving
+            } else {
+                cooling
+            }) {
+                continue;
+            }
             regard.warmth = regard.warmth.saturating_sub(regard.warmth.signum());
             regard.write(words);
             if regard.warmth == 0 {
