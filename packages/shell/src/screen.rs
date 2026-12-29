@@ -103,11 +103,12 @@ pub fn channel(
             &shown,
         );
     }
-    let Some(shot) = shot else { return };
-    if let Some((camera, _)) = director.camera().filter(|_| director.dark() <= 0.0) {
-        names(overlay, shot, &camera, (size, k));
-    }
-    words(overlay, shot, (size, bar, k), color(tone));
+    let seen = director.camera().filter(|_| director.dark() <= 0.0);
+    shot.zip(seen)
+        .into_iter()
+        .for_each(|(shot, (camera, _))| names(overlay, shot, &camera, (size, k)));
+    shot.into_iter()
+        .for_each(|shot| words(overlay, shot, (size, bar, k), color(tone)));
 }
 
 /// The names of those `shot` is about, each under its feet, for the first
@@ -259,10 +260,10 @@ pub fn alerts(
             let from = (left + pad * 1.6, y + pad * 0.7 + at as f32 * row);
             overlay.text(from, k, opaque(ink, share), line);
         }
-        if let Some(hint) = hint {
+        hint.map(|hint| {
             let from = (left + w - pad - wide(&hint, k), y + pad * 0.7);
-            overlay.text(from, k, opaque([150, 150, 160], share), &hint);
-        }
+            overlay.text(from, k, opaque([150, 150, 160], share), &hint)
+        });
         boxes.push(Rect { x: left, y, w, h });
         y += h + pad * 0.6;
     }
@@ -321,5 +322,45 @@ pub fn mark(
                 opaque(tint, blink),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::broadcast::Shot;
+
+    #[test]
+    fn each_tone_has_a_colour_of_its_own() {
+        let tones = [
+            Tone::Plain,
+            Tone::Tense,
+            Tone::Sad,
+            Tone::Funny,
+            Tone::Warm,
+            Tone::Grand,
+        ];
+        let colors: std::collections::BTreeSet<[u8; 3]> = tones.map(color).into();
+        assert_eq!(colors.len(), 6);
+    }
+
+    #[test]
+    fn what_one_thinks_is_in_another_colour_than_what_is_told() {
+        let size = (1280.0, 720.0);
+        let inked = |line: &str, ink: [u8; 4]| {
+            let mut overlay = Overlay::default();
+            let director = Director::airing(Shot::of(Tone::Warm, &[line], 2.0));
+            channel(&mut overlay, &director, size, "TV", "1:00", "level 1");
+            overlay.quads().iter().any(|quad| quad.color == ink)
+        };
+        let (thought, told) = ([250, 225, 160, 255], [240, 240, 240, 255]);
+        assert!(inked("\"Hm.\"", thought) && !inked("\"Hm.\"", told));
+        assert!(inked("Hm.", told) && !inked("Hm.", thought));
+        // With nothing on, only the bars and the channel's name.
+        let mut overlay = Overlay::default();
+        let mut director = Director::default();
+        director.age = 5.0;
+        channel(&mut overlay, &director, size, "TV", "1:00", "");
+        assert!(!overlay.quads().is_empty());
     }
 }

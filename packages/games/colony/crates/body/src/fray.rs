@@ -130,11 +130,8 @@ impl CpuKernel for Fighting {
                 }));
                 continue;
             }
-            if now.wrapping_sub(beast.died) < carcass_lasts {
-                continue;
-            }
-            // All of it, with whatever it held, has given what is in it back to
-            // the earth first, as a seed sown does (`tasks`), and then is gone.
+            // It lies a while; and all of it, with whatever it held, has given
+            // what is in it back to the earth, as a seed sown does (`tasks`), and then is gone.
             let whole: Vec<u32> = reading
                 .attached
                 .slots
@@ -148,7 +145,8 @@ impl CpuKernel for Fighting {
                 let water = reading.water.get(part).map(Water::read);
                 energy.is_some_and(|it| it.amount > 0) || water.is_some_and(|it| it.amount > 0)
             };
-            if whole.iter().any(|&part| holds(part)) {
+            let lies = now.wrapping_sub(beast.died) < carcass_lasts;
+            if lies || whole.iter().any(|&part| holds(part)) {
                 continue;
             }
             let lay = reading.walker.get(slot).map(Walker::read);

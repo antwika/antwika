@@ -150,9 +150,15 @@ mod tests {
             "10,20",
             "--density",
             "3",
+            "--load",
+            "d",
+            "--show",
+            "60,10",
         ])
         .unwrap();
         assert_eq!(options.density, 3.0);
+        assert_eq!(options.load.as_deref(), Some("d"));
+        assert_eq!(options.show, Some((60.0, 10.0)));
         assert_eq!((options.level, options.pick), (1, Some((4, 5))));
         assert_eq!(options.open.as_deref(), Some("r"));
         assert_eq!(options.hover, Some((10.0, 20.0)));

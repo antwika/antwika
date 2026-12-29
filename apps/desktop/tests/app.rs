@@ -37,6 +37,49 @@ fn writes_screenshots() {
 }
 
 #[test]
+fn plays_the_channel_on_from_a_save() {
+    // D-541: a colony saved, and three seconds of it told, a picture a second
+    // and a half.
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = antwika_shell::Session::new(
+        Box::new(|| {
+            antwika_runtime::Runtime::linked(antwika_engine::api(), antwika_composition::api())
+        }),
+        COLONY,
+        &antwika_storage_fs::FsData,
+        Box::new(antwika_desktop::built_in()),
+        Box::new(antwika_storage_fs::FsStorage::new(dir.path())),
+    )
+    .unwrap();
+    session.run(3).unwrap();
+    session.act(antwika_shell::Action::Save).unwrap();
+    let out = dir.path().join("tv.png").to_string_lossy().to_string();
+    let saves = dir.path().to_string_lossy().to_string();
+    let show = |load: &str, out: &str| {
+        run(&[
+            "--composition",
+            COLONY,
+            "--load",
+            load,
+            "--screenshot",
+            out,
+            "--size",
+            "64x36",
+            "--show",
+            "3,1.5",
+        ])
+    };
+    show(&saves, &out).unwrap();
+    for picture in ["tv-00.png", "tv-01.png"] {
+        let bytes = std::fs::read(dir.path().join(picture)).unwrap();
+        assert!(bytes.starts_with(b"\x89PNG"), "{picture}");
+    }
+    assert!(show("/nonexistent", &out).is_err(), "no save there");
+    let nowhere = dir.path().join("no/tv.png").to_string_lossy().to_string();
+    assert!(show(&saves, &nowhere).is_err(), "no folder there");
+}
+
+#[test]
 fn refuses_bad_starts() {
     let engine = run(&["--composition", COLONY, "--engine", "/nonexistent"]).unwrap_err();
     assert!(engine.starts_with("NotFound"), "{engine}");
