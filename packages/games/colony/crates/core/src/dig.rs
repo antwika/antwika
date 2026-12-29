@@ -28,6 +28,7 @@ antwika_abi::reads! {
         container: crate::Container,
         stratum: crate::Stratum,
         nature: crate::Nature,
+        age: crate::Age,
         workshop: crate::Workshop,
         stair: crate::Stair,
         bed: crate::Bed,

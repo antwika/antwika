@@ -75,6 +75,7 @@ antwika_abi::reads! {
         mark: crate::Mark,
         limb: crate::Limb,
         hand: crate::Hand,
+        age: crate::Age,
     }
 }
 

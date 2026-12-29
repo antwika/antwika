@@ -8,6 +8,7 @@ instance. Edit the map here, not the world file.
 Run from the repository root: python3 scripts/worlds.py, or
 python3 scripts/worlds.py scene <name> for one of the colony's scenes.
 """
+import functools
 import os
 import re
 import sys
@@ -691,10 +692,12 @@ def surface(width, height, camp=(0, 0), wide=False):
     return grid
 
 
+@functools.lru_cache(maxsize=None)
 def depths(width, height, z):
     """Level `z` under the surface (D-150): rock, with caves carved by a
     cellular automaton, more and wider the deeper, and veins of ore, more
-    the deeper. Its rows, in the colony's letters."""
+    the deeper. Its rows, in the colony's letters. The same for every world
+    of a size, so worked out once: it took all but a second of the run."""
     # How much of the level starts open, in thousandths.
     open_ = 330 + min(z, 64) * 120 // 64
     rock = [[_hash(z, y * width + x, 1) % 1000 >= open_ for x in range(width)] for y in range(height)]

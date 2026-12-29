@@ -34,7 +34,18 @@
 //!                 beside it in FILE.look
 //! load FILE       play on from a snapshot saved with `save`, under the code
 //!                 as it is now
+//! graft FILE      load, and the minds, content and schemas of today put in
+//!                 place of the snapshot's own (D-530): to see a change in
+//!                 data or a new component on an old colony
+//! poke WHO COMPONENT FIELD VALUE   a field of a dwarf, or of the entity in
+//!                 a slot, set by hand; `-` for the field takes the
+//!                 component away
+//! follow NAME [N] play N ticks (600), telling of one dwarf each time what
+//!                 it does, holds or is thinking of changes
 //! quit
+
+#[path = "look/tools.rs"]
+mod tools;
 
 use antwika_composition::compose;
 use antwika_domain::snapshot::{decode, encode};
@@ -2985,6 +2996,55 @@ fn main() {
                 },
                 None => "load FILE\n".to_string(),
             },
+            "graft" => match args
+                .first()
+                .ok_or("graft FILE".to_string())
+                .and_then(|file| {
+                    let (loaded, counts) = load(file)?;
+                    // The minds and content as the files have them now.
+                    let today = std::fs::read(games.join("colony/data/world.ron"))
+                        .map_err(|error| error.to_string())?;
+                    let now = data
+                        .clone()
+                        .with_dir(&games, "games")
+                        .with("games/colony/data/world.ron", today.as_slice());
+                    let fresh = compose(composition_path, &now, &mut antwika_cli::host())
+                        .map_err(|error| format!("{error:?}"))?;
+                    schedule = fresh.schedule;
+                    Ok((tools::graft(&loaded, &fresh.world)?, counts))
+                }) {
+                Ok(((grafted, told), (seen, born, counts, slipped, stock))) => {
+                    world = grafted;
+                    tick = world.tick();
+                    (deepest, founders) = (seen, born);
+                    (mends, slips, stocks) = (counts, slipped, stock);
+                    format!("grafted at tick {tick}: {told}\n")
+                }
+                Err(error) => format!("{error}\n"),
+            },
+            "poke" => tools::poke(&mut world, &words, args),
+            "follow" => {
+                let ticks: u64 = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(600);
+                let who = args.first().copied().unwrap_or_default();
+                let (mut out, mut last) = (String::new(), String::new());
+                for _ in 0..ticks {
+                    let look = Look {
+                        world: &world,
+                        words: &words,
+                    };
+                    let Some((doing, at)) = tools::at_what(&look, who) else {
+                        out.push_str("nobody of that name\n");
+                        break;
+                    };
+                    if doing != last {
+                        out.push_str(&format!("  {} at {at}: {doing}\n", world.tick()));
+                        last = doing;
+                    }
+                    world = run_ticks(world, &schedule, None, 1).expect("the colony runs");
+                }
+                tick = world.tick();
+                out
+            }
             // A setting changed on the colony as it plays, everywhere the
             // composition names it, without a rebuild; `set` alone lists
             // what was changed so far.

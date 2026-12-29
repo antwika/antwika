@@ -11,7 +11,8 @@ use colony_core::*;
 /// hundredths of a need below which it is on its mind; `fresh`, how lately
 /// a thing happened that it still thinks of, in ticks; `near`, how far off
 /// others are near, in tiles; `old`, the years past which it feels its age;
-/// and `fond` and `hated`, as `feel` has them.
+/// `fond` and `hated`, as `feel` has them; and `heavy`, how much a loss
+/// weighs to be on its mind.
 pub struct Musings;
 
 impl CpuKernel for Musings {
@@ -23,6 +24,7 @@ impl CpuKernel for Musings {
         let keep: usize = tuned(kernel, "muse_keep")?;
         let (low, fresh): (u32, u32) = (tuned(kernel, "low")?, tuned(kernel, "fresh")?);
         let (near, old): (u32, u32) = (tuned(kernel, "near")?, tuned(kernel, "old")?);
+        let heavy: u32 = tuned(kernel, "heavy")?;
         let (fond, hated): (i32, i32) = (tuned(kernel, "fond")?, tuned(kernel, "hated")?);
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
@@ -102,6 +104,10 @@ impl CpuKernel for Musings {
                 Wound::read(words).kind >= injury::CUT && links.body(part) == Some(slot)
             });
             on(hurts, thoughts::PAIN);
+            let ails = entries(reading.wound).any(|(part, words)| {
+                injury::chronic(Wound::read(words).kind) && links.body(part) == Some(slot)
+            });
+            on(ails, thoughts::AILING);
             // Where it is.
             spot(slot).into_iter().for_each(|at| {
                 on(dark_at(&torches, at), thoughts::DARK);
@@ -212,6 +218,17 @@ impl CpuKernel for Musings {
             let children =
                 children.filter(|kin| kin.parent.slot == slot && living.lives(kin.child.slot));
             mind.extend(children.map(|kin| (thoughts::PARENT, kin.child)));
+            // Whom it grieves for (D-532).
+            for (_, words) in entries(reading.loss) {
+                let loss = Loss::read(words);
+                let number = match loss.missing {
+                    true => thoughts::MISSING,
+                    false if reading.buried.get(loss.of.slot).is_none() => thoughts::UNBURIED,
+                    false => thoughts::MOURNS,
+                };
+                let grieves = loss.who == me && loss.weight >= heavy;
+                mind.extend(grieves.then_some((number, loss.of)));
+            }
             // What happened to it lately.
             for (_, words) in entries(reading.note) {
                 let note = Note::read(words);

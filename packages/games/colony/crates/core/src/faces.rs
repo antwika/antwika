@@ -6,6 +6,7 @@ antwika_abi::reads! {
         attached: crate::Attached,
         mood: crate::Mood,
         regard: crate::Regard,
+        dead: crate::Dead,
         walker: crate::Walker,
         fond: crate::Fond,
     }

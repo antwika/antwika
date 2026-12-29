@@ -22,7 +22,7 @@ fn a_dwarf_whose_years_are_up_dies_of_old_age_and_is_laid_under_a_cairn() {
     let scene = aged(Scene::new("plan-pair").housed(2), "dwarf-1", 60).work_stack(
         "blocks",
         "stone-block",
-        6,
+        20,
         "workshop-2",
     );
     let old = scene.slot("dwarf-1");
@@ -37,7 +37,7 @@ fn a_dwarf_whose_years_are_up_dies_of_old_age_and_is_laid_under_a_cairn() {
     };
     let world = scene.play(70);
     assert_eq!(died(&world), 1, "of old age, once");
-    let (world, buried) = scene.play_until(4000, |world| value(world, "Buried", old).is_some());
+    let (world, buried) = scene.play_until(7000, |world| value(world, "Buried", old).is_some());
     assert!(buried, "laid to rest");
     let cairn = values(&world, "Grave")
         .into_iter()
@@ -235,4 +235,323 @@ fn a_mother_bears_no_other_child_while_her_last_is_at_the_breast() {
     };
     assert_eq!(born(13500), 1);
     assert!(born(0) > 1);
+}
+
+impl Scene {
+    /// The scene with `dwarf` dead: its heart stopped.
+    fn dead(self, dwarf: &str) -> Self {
+        self.with(&format!("{dwarf}-heart"), "Health", "amount", "Int(0)")
+    }
+
+    /// The scene with `component` of `value` on the entity `id` besides.
+    fn also(self, id: &str, component: &str) -> Self {
+        let line = self.line(id).to_string();
+        let more = line.replacen("components: {", &format!("components: {{{component}, "), 1);
+        assert_ne!(line, more);
+        Self(self.0.replacen(&line, &more, 1))
+    }
+
+    /// The scene with a grave marked at `at`.
+    fn grave(self, at: (i32, i32)) -> Self {
+        self.work_add(&super::room::marked("grave", 23, at))
+    }
+}
+
+/// What `who` has lost by the death of `of`, if it knows of it or misses it.
+fn loss(world: &World, who: u32, of: u32) -> Option<Vec<u32>> {
+    let all = values(world, "Loss").into_iter();
+    let mut its = all.filter(|(_, loss)| loss[0] == who && loss[2] == of);
+    its.next().map(|(_, loss)| loss)
+}
+
+#[test]
+fn one_dead_is_at_nothing_shows_no_heart_and_changes_no_more() {
+    // D-531: it was talking, half asleep and fond of the one beside it.
+    // Before, it stood there talking on, dozing and waking, a heart over it.
+    let scene = Scene::new("minds-pair")
+        .minds_regard("dwarf-0", "dwarf-1", 900)
+        .minds_mood("dwarf-0", 300);
+    let task = format!("Int({})", word("tasks", "chat"));
+    let line = scene.line("dwarf-0").to_string();
+    let doing = line
+        .replacen(
+            r#""Mind": {"#,
+            &format!(r#""Mind": {{"task": {task}, "working": Bool(true), "#),
+            1,
+        )
+        .replacen(r#""Rest": {"#, r#""Rest": {"asleep": Bool(true), "#, 1);
+    let scene = Scene(scene.0.replacen(&line, &doing, 1));
+    let gone = scene.clone().dead("dwarf-0");
+    let (body, heart) = (gone.slot("dwarf-0"), gone.slot("dwarf-0-fond"));
+    let hidden = |scene: &Scene| value(&scene.play(20), "Hide", heart).unwrap()[0] == 1;
+    assert!(hidden(&gone) && !hidden(&scene));
+    let (soon, later) = (gone.play(20), gone.play(400));
+    for world in [&soon, &later] {
+        let mind = value(world, "Mind", body).unwrap();
+        assert_eq!((mind[0], mind[1]), (word("tasks", "dead"), 0));
+        assert_eq!(value(world, "Rest", body).unwrap()[2], 0, "not asleep");
+        assert!(value(world, "Dead", body).is_some());
+    }
+    for still in ["Rest", "Mood", "Walker"] {
+        assert_eq!(
+            value(&soon, still, body),
+            value(&later, still, body),
+            "{still}"
+        );
+    }
+}
+
+#[test]
+fn a_death_is_found_by_who_sees_it_and_told_to_those_who_do_not() {
+    // D-532: one lies dead by the second; the third is out of sight, far
+    // off on the surface. The second learns of it at once and goes to tell.
+    let base = Scene::new("camp")
+        .with("dwarf-2", "Walker", "x", "Int(3)")
+        .dead("dwarf-0");
+    let [body, near, far] = ["dwarf-0", "dwarf-1", "dwarf-2"].map(|id| base.slot(id));
+    let world = base.play(5);
+    let found = loss(&world, near, body).expect("it sees it");
+    assert_eq!(found[8], u32::MAX, "told by nobody");
+    assert!(noted(&world, near, 8, body));
+    assert!(loss(&world, far, body).is_none());
+    let (_, sets_out) = base.play_until(200, |world| {
+        value(world, "Mind", near).unwrap()[0] == word("tasks", "news")
+    });
+    assert!(sets_out, "to tell it");
+    let (world, told) = base.play_until(900, |world| loss(world, far, body).is_some());
+    assert!(told);
+    assert_eq!(loss(&world, far, body).unwrap()[8], near, "by the second");
+}
+
+#[test]
+fn what_the_dead_had_is_taken_off_it_for_its_heir_before_it_is_buried() {
+    // D-534: the mason dead, the architect its child: its pack and pick are
+    // off it before it lies in its grave, and the architect's.
+    let kin = r#"(id: "kin", components: {"Kin": {"parent": Signal(Entity("dwarf-1")), "child": Signal(Entity("dwarf-0"))}}),"#;
+    let scene = Scene::new("plan-pair")
+        .housed(2)
+        .work_add(kin)
+        .grave((24, 12))
+        .dead("dwarf-1");
+    let [body, heir, pack, pick] =
+        ["dwarf-1", "dwarf-0", "backpack-1", "pick-1"].map(|id| scene.slot(id));
+    let root = |world: &World, mut at: u32| {
+        while let Some(link) = value(world, "Attached", at).filter(|link| link[2] != 0) {
+            at = link[0];
+        }
+        at
+    };
+    assert_eq!(root(&scene.play(0), pack), body);
+    let laid = |world: &World| value(world, "Dead", body).is_some_and(|dead| dead[1] > 0);
+    let (world, in_grave) = scene.play_until(1500, laid);
+    assert!(in_grave, "in its grave");
+    for thing in [pack, pick] {
+        assert_ne!(root(&world, thing), body, "off it");
+        assert_eq!(value(&world, "Owner", thing).unwrap()[0], heir);
+    }
+    // And come for: laid down by the grave, it is taken up by its heir.
+    let bare = scene.clone().without("coin-1").without("waterskin-1");
+    let [body, heir, pick] = ["dwarf-1", "dwarf-0", "pick-1"].map(|id| bare.slot(id));
+    let _ = body;
+    let comes = |world: &World| {
+        let mind = value(world, "Mind", heir).unwrap();
+        mind[0] == word("tasks", "outfit") && root(world, pick) == heir
+    };
+    assert!(bare.play_until(4000, comes).1, "the pick, by its heir");
+}
+
+#[test]
+fn what_no_heir_came_for_is_the_colonys_once_the_cairn_stands() {
+    // D-534: a goblet of the second's, taken off the first, lies by its
+    // cairn; another, five tiles off, is the second's still.
+    let goblet = |id: &str, x: i32| {
+        format!(
+            r#"(id: "{id}", at: ({x}, 12), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
+            kind_number("gold-goblet")
+        )
+    };
+    let scene = Scene::new("treasury").dead("dwarf-0");
+    let at = value(&scene.play(0), "Walker", scene.slot("dwarf-0")).unwrap()[0].cast_signed();
+    let scene = scene
+        .also("dwarf-0", r#""Buried": {}"#)
+        .work_add(&goblet("by", at + 1))
+        .work_add(&goblet("off", at + 5));
+    let y = value(&scene.play(0), "Walker", scene.slot("dwarf-0")).unwrap()[1];
+    assert_eq!(y, 12);
+    let world = scene.play_with(1, &["society"]);
+    let owned = |id: &str| value(&world, "Owner", scene.slot(id)).is_some();
+    assert_eq!((owned("by"), owned("off")), (false, true));
+}
+
+#[test]
+fn those_who_cared_come_to_the_funeral_and_say_farewell_and_others_stay_away() {
+    // D-533: one lies in its grave; the second was fond of it, and the third
+    // could not stand it. The cairn is raised only once the funeral is over.
+    let scene = Scene::new("carry-three")
+        .minds_regard("dwarf-1", "dwarf-0", 600)
+        .minds_regard("dwarf-2", "dwarf-0", -600)
+        .dead("dwarf-0");
+    let at = value(&scene.play(0), "Walker", scene.slot("dwarf-0")).unwrap();
+    // Both know of it already: the plan keeps a grave for a death known of.
+    let knows = |who: &str, weight: u32| {
+        format!(
+            r#"(id: "{who}-lost", components: {{"Loss": {{"who": Signal(Entity("{who}")), "of": Signal(Entity("dwarf-0")), "told": Signal(None), "weight": Int({weight})}}}}),"#
+        )
+    };
+    let scene = scene
+        .grave((at[0].cast_signed(), at[1].cast_signed()))
+        .work_add(&knows("dwarf-1", 600))
+        .work_add(&knows("dwarf-2", 0));
+    let [body, friend, foe] = ["dwarf-0", "dwarf-1", "dwarf-2"].map(|id| scene.slot(id));
+    let mourns = |world: &World, who: u32| {
+        value(world, "Mind", who).unwrap()[..2] == [word("tasks", "mourn"), 1]
+    };
+    let (world, there) = scene.play_until(600, |world| mourns(world, friend));
+    assert!(there, "by the grave");
+    assert!(value(&world, "Buried", body).is_none(), "not yet");
+    let foes = std::cell::Cell::new(false);
+    let (world, _) = scene.play_until(1500, |world| {
+        foes.set(foes.get() || value(world, "Mind", foe).unwrap()[0] == word("tasks", "mourn"));
+        false
+    });
+    assert!(!foes.get(), "the third never comes");
+    let (kind, hard) = (loss(&world, friend, body), loss(&world, foe, body));
+    assert_eq!(kind.unwrap()[12], 1, "farewell");
+    assert_eq!((hard.as_ref().unwrap()[10], hard.unwrap()[12]), (0, 0));
+}
+
+#[test]
+fn one_that_never_came_back_is_missed_and_looked_for_and_its_friends_grow_dark() {
+    // D-532: the second's friend dies out of its sight, a level down. Three
+    // minutes on it is missed, a weight on the second that does not wear
+    // off, and looked for, and found.
+    let scene = Scene::new("deal-apart").minds_regard("dwarf-0", "dwarf-1", 800);
+    let scene = scene.work_on_level("dwarf-1", 1).dead("dwarf-1");
+    let (friend, body) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let missed = |world: &World| loss(world, friend, body).is_some_and(|loss| loss[11] == 1);
+    assert!(loss(&scene.play_with(2600, &["mourn"]), friend, body).is_none());
+    let world = scene.play_with(2800, &["mourn"]);
+    assert!(missed(&world));
+    let weight = |world: &World| loss(world, friend, body).unwrap()[10];
+    assert_eq!(weight(&world), weight(&scene.play_with(9000, &["mourn"])));
+    let mood = |scene: &Scene| {
+        let world = scene.play_with(3600, &["mourn", "feel"]);
+        value(&world, "Mood", friend).unwrap()[0].cast_signed()
+    };
+    let alive = Scene::new("deal-apart").work_on_level("dwarf-1", 1);
+    assert!(
+        mood(&scene) < mood(&alive) - 300,
+        "{} {}",
+        mood(&scene),
+        mood(&alive)
+    );
+}
+
+#[test]
+fn a_friend_goes_to_look_for_one_it_misses_and_finds_it() {
+    // D-532: missed, it lies far off across the surface, where it was last
+    // seen: the friend sets out for there, and finds it.
+    let lost = r#"(id: "lost", components: {"Loss": {"who": Signal(Entity("dwarf-1")), "of": Signal(Entity("dwarf-2")), "x": Int(3), "y": Int(15), "told": Signal(None), "weight": Int(900), "missing": Bool(true)}}),"#;
+    let scene = Scene::new("camp")
+        .with("dwarf-2", "Walker", "x", "Int(3)")
+        .dead("dwarf-2")
+        .work_add(lost);
+    let (friend, body) = (scene.slot("dwarf-1"), scene.slot("dwarf-2"));
+    let looks = |world: &World| value(world, "Mind", friend).unwrap()[0] == word("tasks", "search");
+    assert!(scene.play_until(300, looks).1, "it goes to look");
+    let found = |world: &World| loss(world, friend, body).is_some_and(|loss| loss[11] == 0);
+    let (world, found) = scene.play_until(1500, found);
+    assert!(found && !looks(&scene.play(world.tick() + 5)));
+}
+
+#[test]
+fn one_that_grieves_thinks_of_whom_it_lost() {
+    // D-532: of one it misses, of one not buried, and of one that is.
+    let thinks = |missing: bool, buried: bool, of: &str| {
+        let lost = format!(
+            r#"(id: "lost", components: {{"Loss": {{"who": Signal(Entity("dwarf-0")), "of": Signal(Entity("dwarf-1")), "told": Signal(None), "weight": Int(900), "missing": Bool({missing})}}}}),"#
+        );
+        let scene = Scene::new("minds-pair").dead("dwarf-1").work_add(&lost);
+        let scene = if buried {
+            scene.also("dwarf-1", r#""Buried": {}"#)
+        } else {
+            scene
+        };
+        let who = scene.slot("dwarf-0");
+        let world = scene.play_with(2600, &["muse"]);
+        let mut all = values(&world, "Musing").into_iter();
+        assert!(
+            all.any(|(_, musing)| musing[0] == who && musing[2] / 3 == thought(of)),
+            "{of}"
+        );
+    };
+    thinks(true, false, "missing");
+    thinks(false, false, "unburied");
+    thinks(false, true, "mourns");
+}
+
+#[test]
+fn past_its_prime_a_dwarf_stiffens_and_weakens_and_an_organ_fails_till_it_is_eased() {
+    // D-536: seventy, a birthday a tick away.
+    let scene = aged(Scene::new("carry-pair"), "dwarf-0", 900_000)
+        .with("dwarf-0", "Age", "born", "Int(-209999)")
+        .with("dwarf-0", "Age", "years", "Int(69)");
+    let (old, heart) = (scene.slot("dwarf-0"), scene.slot("dwarf-0-heart"));
+    let world = scene.play_with(3, &["aging"]);
+    assert_eq!(value(&world, "Age", old).unwrap()[1], 70);
+    assert_eq!(value(&world, "Stiff", old).unwrap()[0], 40);
+    // A birthday that hits hard: its temper is much changed, and it is told.
+    let hit = scene.play_composed(3, |text| {
+        text.replace(r#""shift_odds": 20"#, r#""shift_odds": 1"#)
+    });
+    assert!(noted(&hit, old, 25, u32::MAX));
+    let temper = |world: &World| value(world, "Temper", old).unwrap();
+    assert_ne!(temper(&hit), temper(&scene.play(0)));
+    let brawn = |world: &World| -> u32 {
+        let parts = values(world, "Brawn").into_iter();
+        parts
+            .filter(|(part, _)| value(world, "Attached", *part).is_some_and(|link| link[0] == old))
+            .map(|(_, brawn)| brawn[0])
+            .sum()
+    };
+    assert!(brawn(&world) < brawn(&scene.play_with(0, &["aging"])));
+    // It takes longer over the same way than one in its prime.
+    let came = |stiff: u32| {
+        let line = scene.line("dwarf-0").to_string();
+        let going = line.replacen(
+            r#""Destination": {}"#,
+            r#""Destination": {"set": Bool(true), "x": Int(21), "y": Int(12)}"#,
+            1,
+        );
+        assert_ne!(line, going);
+        let going = Scene(scene.0.replacen(&line, &going, 1));
+        let going = going.also("dwarf-0", &format!(r#""Stiff": {{"more": Int({stiff})}}"#));
+        let there = |world: &World| value(world, "Walker", old).unwrap()[0] >= 18;
+        (1..60).find(|&ticks| there(&going.play_with(ticks, &["walk"])))
+    };
+    assert!(came(50) > came(0), "{:?} {:?}", came(50), came(0));
+    // Its odds sure, it comes down with one ailment or another within a year.
+    let ill = scene.play_composed(3100, |text| {
+        text.replace(r#""ail_odds": 12"#, r#""ail_odds": 1000"#)
+    });
+    let parts = values(&ill, "Wound").into_iter();
+    assert!(parts.filter(|(_, wound)| wound[0] >= 5).count() >= 1);
+    assert!(noted(&ill, old, 26, u32::MAX));
+    // A heart failing wastes away; eased by a healer, it does not, till the
+    // remedy wears off, and it wants easing again.
+    let failing = |left: u32, tended: bool| {
+        scene.clone().also(
+            "dwarf-0-heart",
+            &format!(
+                r#""Wound": {{"kind": Int(6), "left": Int({left}), "tended": Bool({tended}), "known": Bool(true)}}"#
+            ),
+        )
+    };
+    let health = |scene: &Scene| {
+        let world = scene.play_with(3000, &["injury", "health"]);
+        value(&world, "Health", heart).unwrap()[0]
+    };
+    assert!(health(&failing(9000, false)) < health(&failing(9000, true)));
+    let wound = value(&failing(2, true).play_with(5, &["injury"]), "Wound", heart).unwrap();
+    assert_eq!((wound[0], wound[2], wound[3]), (6, 0, 1), "back, and known");
 }

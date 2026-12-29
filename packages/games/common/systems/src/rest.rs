@@ -6,6 +6,7 @@
 //! is disturbed (D-502), and it wakes when fully rested.
 
 use antwika_abi::kernel::{CpuKernel, Kernel};
+use common_components::hold::{Links, Living};
 use common_components::{Lie, Rest};
 
 /// The rest kernel. Settings: `wear`, `regain` and `fitful`.
@@ -15,6 +16,9 @@ antwika_abi::reads! {
     /// The components `rest` reads.
     pub struct SleepReads {
         lie: crate::Lie,
+        attached: crate::Attached,
+        health: crate::Health,
+        vital: crate::Vital,
     }
 }
 
@@ -38,11 +42,19 @@ impl CpuKernel for Sleep {
             .max(1);
         let wearing = kernel.tick().is_multiple_of(wear_every);
         let lies = reading.lie;
+        // The dead neither tire nor sleep (D-531).
+        let links = Links::shared(kernel.frame(), reading.attached, kernel.generations());
+        let living = Living::shared(kernel.frame(), &links, reading.health, reading.vital);
         let Some(SleepWrites { rest: rests, .. }) = SleepWrites::of(kernel) else {
             return Err(1);
         };
         for (slot, words) in rests.entries() {
             let mut rest = Rest::read(words);
+            if !living.lives(slot) {
+                rest.asleep = false;
+                rest.write(words);
+                continue;
+            }
             let lie = lies.get(slot).map(Lie::read).unwrap_or_default();
             let lying = lie.down;
             if rest.asleep {

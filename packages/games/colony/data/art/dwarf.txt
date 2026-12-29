@@ -213,3 +213,40 @@ dwarf-chat-v4-f
 dwarf-sleep-v4-f
   from: dwarf-sleep-f
   swap: beard=rust tunic=amethyst
+
+# A dwarf dead (D-531): laid on its back, head to the left, grey of skin, its
+# helmet, beard and tunic its own, so that it is known.
+odwarf-lying 2 2
+  tags: layer
+odwarf-lying-f 3 2
+  tags: layer
+dwarf-dead
+  from: odwarf-lying
+  swap: skin=stone
+dwarf-dead-f
+  from: odwarf-lying-f
+  swap: skin=stone
+dwarf-dead-v1
+  from: odwarf-lying
+  swap: skin=stone beard=straw tunic=red
+dwarf-dead-v1-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=straw tunic=red
+dwarf-dead-v2
+  from: odwarf-lying
+  swap: skin=stone beard=coal tunic=green helm=bronze
+dwarf-dead-v2-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=coal tunic=green helm=bronze
+dwarf-dead-v3
+  from: odwarf-lying
+  swap: skin=stone beard=linen tunic=wood
+dwarf-dead-v3-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=linen tunic=wood
+dwarf-dead-v4
+  from: odwarf-lying
+  swap: skin=stone beard=rust tunic=amethyst helm=copper
+dwarf-dead-v4-f
+  from: odwarf-lying-f
+  swap: skin=stone beard=rust tunic=amethyst helm=copper

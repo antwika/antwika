@@ -237,6 +237,10 @@
     // grown at twelve, and one that founds a colony at twenty sees some
     // three hours of it.
     "year": 3000, "life_least": 65, "life_most": 95,
+    // What the years take (D-536): past `frail_from`, 1.2 hundredths a year of
+    // a dwarf's strength and its pace at work, down to half; and each step
+    // takes two hundredths a year longer.
+    "frail_from": 50, "wanes": 12, "frail_least": 50, "stiffens": 2,
     // How much more than its other work a dwarf would fetch the pack, belt,
     // flask or pick it lacks, once one is made (D-516).
     "outfit_want": 300,
@@ -255,6 +259,12 @@
     "bond": 200, "court_want": 450,
     // The ticks it takes to draw one of the dead a tile (D-524).
     "drag_every": 6,
+    // Those who grieve so much come to the funeral, which goes on for so
+    // many ticks, standing within so many tiles of the grave (D-533).
+    "attend_from": 200, "wake_lasts": 2250, "stand_by": 2,
+    // How a death weighs with a dwarf choosing what to do (D-532, D-533),
+    // as `outfit_want` does.
+    "bury_want": 400, "mourn_want": 900, "news_want": 600, "search_want": 500, "grief_share": 5,
     // A bed on the surface weighs `sky_shy` less with a dwarf than one
     // below, while there is one below for it (D-463): it would walk some
     // way, and climb a level or two, to sleep under rock.

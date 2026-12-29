@@ -98,6 +98,7 @@ antwika_abi::reads! {
         decor: colony_core::Decor,
         hospital: colony_core::Hospital,
         wound: colony_core::Wound,
+        loss: colony_core::Loss,
     }
 }
 
@@ -3056,11 +3057,18 @@ impl CpuKernel for Planner {
                 .filter(|dwarf| dwarf.task == BUILD)
                 .map(|dwarf| dwarf.aid.slot)
                 .collect();
-            // The colony's dead, not laid to rest yet (D-524).
+            // The colony's dead, not laid to rest yet (D-524), that anybody
+            // alive knows of (D-532).
+            let deaths: BTreeSet<u32> = entries(reading.loss)
+                .map(|(_, words)| Loss::read(words))
+                .filter(|loss| !loss.missing)
+                .map(|loss| loss.of.slot)
+                .collect();
             let unburied: Vec<Spot> = entries(reading.dwarf)
                 .map(|(slot, _)| slot)
                 .filter(|&slot| reading.species.get(slot).is_none())
                 .filter(|&slot| reading.buried.get(slot).is_none() && !living.contains(&slot))
+                .filter(|slot| deaths.contains(slot))
                 .filter_map(|slot| reading.walker.get(slot).map(Walker::read))
                 .map(|walker| (walker.x, walker.y, walker.z))
                 .collect();
@@ -4108,9 +4116,7 @@ impl CpuKernel for Planner {
                         .slots
                         .iter()
                         .zip(reading.wound.values.chunks(Wound::WORDS))
-                        .filter(|&(_, words)| {
-                            colony_core::injury::needs_tending(Wound::read(words).kind)
-                        })
+                        .filter(|&(_, words)| colony_core::injury::wants_bed(&Wound::read(words)))
                         .filter_map(|(&part, _)| links.body(part))
                         .collect::<BTreeSet<u32>>()
                         .len(),

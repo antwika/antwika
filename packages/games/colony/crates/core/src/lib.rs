@@ -110,6 +110,8 @@ pub mod maps;
 pub mod market;
 /// A dwarf's inner life: its temper and mood (D-82).
 pub mod mind;
+/// Death among the living (D-532).
+pub mod mourn;
 /// What the dwarves think (D-527).
 pub mod muse;
 pub mod nature;
@@ -220,19 +222,19 @@ pub use common_components::{
     Air, Attached, Basin, Brawn, Chunk, Container, Deed, Destination, Drain, Drink, Ear, Earth,
     Energy, Exertion, Eye, Fat, Fill, Film, Foot, Grip, Grow, Hand, Harm, Health, Heard, Heart,
     Hide, Kind, Lame, Leaves, Lie, Lift, Limb, Lock, Mouth, Note, Number, Pipe, Position, Pour,
-    Puddle, Pump, Recall, Rest, Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stomach,
-    Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
+    Puddle, Pump, Recall, Rest, Rots, Seep, Shove, Size, Sole, Solid, Sown, Stack, Stair, Stiff,
+    Stomach, Sweat, Tile, Upkeep, Utterance, Valve, Vital, Vivid, Walker, Wall, Wary, Water,
 };
 pub use components::{
     Account, Age, Anatomy, Appeal, Arrival, Barter, Bears, Bed, Begun, Blood, Blueprint, Branch,
-    Buried, Calling, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Decor, Dent, Digs, District,
-    Doing, Door, Draft, Draught, Edible, Errand, Face, Fits, Fitted, Fond, Footfall, Garb, Grave,
-    Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known, Lease, Leisure, Light, Load, Lode,
-    Mark, Market, Mind, Mood, Musing, Name, Nature, Natures, Offer, Oil, Oils, Op, Opens, Owner,
-    Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard, Renown, Role, Room, Rule,
-    Sense, Sex, Skill, Smell, Soaks, Soil, Sort, Species, Sprouts, Stored, Stows, Strain, Stratum,
-    Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear, Wears, Workshop,
-    Worth, Wound, Youth,
+    Buried, Calling, Chatter, Cheer, Coffer, Colony, Crafting, Crime, Dead, Decor, Dent, Digs,
+    District, Doing, Door, Draft, Draught, Edible, Errand, Face, Fits, Fitted, Fond, Footfall,
+    Garb, Grave, Habit, Holds, Hollow, Hospital, Intent, Kept, Kin, Known, Lease, Leisure, Light,
+    Load, Lode, Loss, Mark, Market, Mind, Mood, Musing, Name, Nature, Natures, Offer, Oil, Oils,
+    Op, Opens, Owner, Pastime, Physique, Piece, Plan, Plants, Polity, Pool, Recipe, Regard, Renown,
+    Role, Room, Rule, Sense, Sex, Skill, Smell, Soaks, Soil, Sort, Species, Sprouts, Stored, Stows,
+    Strain, Stratum, Temper, Thought, Timber, Toil, Tool, Torch, Trader, Tree, Vein, Venture, Wear,
+    Wears, Workshop, Worth, Wound, Youth,
 };
 pub use policy::{PlaceSenses, Policy, Senses, Settings, many, so};
 pub use std::collections::{BTreeMap, BTreeSet};
@@ -282,6 +284,14 @@ pub const STEAL: u32 = words::tasks::STEAL;
 pub const OUTFIT: u32 = words::tasks::OUTFIT;
 /// Laying one of the dead to rest (D-524).
 pub const BURY: u32 = words::tasks::BURY;
+/// Standing by the grave at a funeral (D-533).
+pub const MOURN: u32 = words::tasks::MOURN;
+/// Bearing the news of a death to one that has not heard (D-532).
+pub const NEWS: u32 = words::tasks::NEWS;
+/// Looking for one that never came back (D-532).
+pub const SEARCH: u32 = words::tasks::SEARCH;
+/// What the dead are at: nothing (D-531).
+pub const DEAD: u32 = words::tasks::DEAD;
 pub const TRY: u32 = words::tasks::TRY;
 /// What an axe is the tool for: felling, as if a workshop (D-153).
 pub const FELLING: u32 = content::workshops::FELLING;
@@ -539,7 +549,7 @@ pub const TRADE_TILE: u32 = TradeWrites::tile;
 pub const TRADE_POSITION: u32 = TradeWrites::position;
 
 /// The colony's own component types, for its plugin.
-pub static SCHEMAS: [SchemaEntry; 116] = [
+pub static SCHEMAS: [SchemaEntry; 119] = [
     District::SCHEMA,
     Venture::SCHEMA,
     Age::SCHEMA,
@@ -547,6 +557,8 @@ pub static SCHEMAS: [SchemaEntry; 116] = [
     Buried::SCHEMA,
     Begun::SCHEMA,
     Musing::SCHEMA,
+    Dead::SCHEMA,
+    Loss::SCHEMA,
     Dent::SCHEMA,
     Smell::SCHEMA,
     Strain::SCHEMA,
@@ -570,6 +582,7 @@ pub static SCHEMAS: [SchemaEntry; 116] = [
     Pour::SCHEMA,
     Wary::SCHEMA,
     Lame::SCHEMA,
+    Stiff::SCHEMA,
     Earth::SCHEMA,
     Toil::SCHEMA,
     Wall::SCHEMA,

@@ -98,6 +98,10 @@
             // An open wound, a cut or worse not tended, what it sinks a
             // dwarf every `pain_every` ticks (D-427).
             "pain": -1, "pain_every": 4,
+            // A death learned of sinks a dwarf at once by half of what the
+            // loss weighs, and then every `mourn_every` ticks by a hundredth
+            // of it, for as long as it grieves (D-532).
+            "blow_share": 2, "mourn_every": 10, "mourn_share": 125,
             // In arrears, its pay owed a payday and not come, what a dwarf
             // sinks every `unpaid_every` ticks for each payday it has
             // waited (D-458): over half the dark's drain at the first,
@@ -128,11 +132,19 @@
         // dwarf's mood, a chunk of known ground a tick, by turns, a point of
         // it every `appeal_ticks` ticks counted as one.
         (name: "appeal", config: {"appeal_ticks": 20}),
+        // Who knows of the dead, who misses them, and how grief wears off
+        // (D-531 to D-533): one nothing to a dwarf weighs `stranger` on it,
+        // kin `kin_grief` more. One that never came back is missed after
+        // three minutes, by those it weighs `missed_from` on. Buried, a
+        // point of grief is gone every `eased` ticks for one that said
+        // farewell, some ten minutes in all for the heaviest, and every
+        // `lingers` for one that did not; unburied, never.
+        (name: "mourn", config: {"sight": 6, "stranger": 150, "kin_grief": 500, "missed_after": 2700, "missed_from": 300, "eased": 9, "lingers": 36}),
         // What the dwarves think (D-527), a thought each half minute or so,
         // the last forty kept: of a need below `low` hundredths, of what
         // happened in the last `fresh` ticks, of who is within `near` tiles,
         // and, past `old` years, of their age.
-        (name: "muse", config: {"muse_every": 450, "muse_keep": 40, "low": 35, "fresh": 2700, "near": 4, "old": 60, "hated": -400}),
+        (name: "muse", config: {"muse_every": 450, "muse_keep": 40, "low": 35, "fresh": 2700, "near": 4, "old": 60, "hated": -400, "heavy": 200}),
         // How each place smells (D-512), a chunk a tick by turns.
         (name: "smell"),
         // How hard the roof presses on each tile dug (D-518), a chunk a tick
@@ -170,13 +182,19 @@
         // more, a pool at most `pool_lasts` (D-433).
         (name: "injury", config: {"cut_at": 8, "deep_at": 15, "broken_at": 25,
             "bruise_heal": 1800, "cut_heal": 3600, "deep_heal": 9000, "broken_heal": 18000,
-            "clots": 900, "bleed_every": 90, "drop_lasts": 1200, "blood_lasts": 9000, "pool_lasts": 27000}),
+            "clots": 900,
+            // The ailments of old age (D-536): a chance once a year, of 1.2 in a
+            // hundred for each year past its prime; eased for ten minutes by a
+            // healer; an organ nobody eases fails for good in some twenty.
+            "ail_every": 3000, "ail_odds": 12, "ail_eases": 9000, "fails_every": 19, "bleed_every": 90, "drop_lasts": 1200, "blood_lasts": 9000, "pool_lasts": 27000}),
         // A step onto wet floor, or with wet feet, may slip (D-217): the
         // odds, in millionths, a point of water on the floor and on the
         // feet, and the thousandths more a kilogram carried; boots grip as
         // their kind says. A fall hurts the hips, a hand or the head by
         // `harm`, and `harm_load` thousandths of a point more a kilogram.
-        (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "pile_odds": 1500, "harm": 3, "harm_load": 200}),
+        (name: "slip", config: {"wet_odds": 40, "feet_odds": 20, "load_odds": 50, "pile_odds": 1500, "harm": 3, "harm_load": 200,
+            // And over nothing at all, for each year past its prime (D-536).
+            "age_odds": 8}),
         // Work wears dwarves down, and they unwind (D-143).
         // The pastime a dwarf loves best gives it twice the joy (D-162).
         (name: "unwind", config: {"toil": 1, "toil_every": 3, "talk_joy": 2, "beauty_joy": 2, "favourite": 200}),
@@ -214,7 +232,9 @@
             "standing_stocked": 100, "standing_loss": 300, "word_carries": 4,
         }),
         // Dwarves grow old (D-523), a year at a time.
-        (name: "aging"),
+        // A birthday past its prime shifts its temper one time in three by a
+        // twentieth of a trait, and one in twenty by a third (D-536).
+        (name: "aging", config: {"shift_light": 5, "shift_heavy": 33, "shift_odds": 20}),
         // The colony's treasury keeps each dwarf's account, and pays
         // wages for work at each payday, a minute of play apart (D-164).
         // It votes each term, ten minutes, and looks for rooms, floor

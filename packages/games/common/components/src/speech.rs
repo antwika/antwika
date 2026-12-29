@@ -17,3 +17,7 @@ pub const OFFER: u32 = 5;
 pub const WANT: u32 = 6;
 /// A call to another, `about`, to come and talk (D-513).
 pub const CALL: u32 = 7;
+/// That another, `about`, lies dead at the place (D-532).
+pub const DEATH: u32 = 8;
+/// A farewell to one of the dead, `about`, at its funeral (D-533).
+pub const FAREWELL: u32 = 9;

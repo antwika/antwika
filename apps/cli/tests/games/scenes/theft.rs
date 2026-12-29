@@ -7,7 +7,7 @@ use super::*;
 
 impl Scene {
     /// The scene with the second dwarf's gold goblet lying at `at`.
-    fn theft_goblet(self, (x, y): (i32, i32)) -> Self {
+    pub(super) fn theft_goblet(self, (x, y): (i32, i32)) -> Self {
         self.work_add(&format!(
             r#"(id: "goblet", at: ({x}, {y}), components: {{"Stack": {{"kind": Int({}), "count": Int(1)}}, "Owner": {{"by": Signal(Entity("dwarf-1"))}}, "Attached": {{"to": Signal(None), "how": Int({LOOSE})}}, "Tile": {{"x": X(0), "y": Y(0)}}, "Position": {{"x": X(0), "y": Y(0)}}}}),"#,
             kind_number("gold-goblet")

@@ -1107,6 +1107,28 @@ impl CpuKernel for Society {
             for (&thing, &by) in owned_whole.iter().filter(|&(_, &by)| dead(by)) {
                 left.entry(by.slot).or_default().push(thing);
             }
+            // What lies by a cairn still, taken off the dead and not come for
+            // by its heir while the funeral went on, is the colony's (D-534).
+            let cairns: Vec<Spot> = reading
+                .buried
+                .slots
+                .iter()
+                .filter_map(|&body| reading.walker.get(body).map(Walker::read))
+                .map(|walker| (walker.x, walker.y, walker.z))
+                .collect();
+            for &thing in owned_whole.keys() {
+                let lies = links.of(thing).is_some_and(|link| link.how == LOOSE);
+                let tile = reading.tile.get(thing).filter(|_| lies).map(Tile::read);
+                let by_one = tile.is_some_and(|tile| {
+                    cairns.iter().any(|&(x, y, z)| {
+                        z == tile.z && x.abs_diff(tile.x).max(y.abs_diff(tile.y)) <= 1
+                    })
+                });
+                commands.extend(by_one.then(|| PluginCommand::Remove {
+                    entity: entity(generations, thing),
+                    write: SocietyWrites::owner,
+                }));
+            }
             let gone: BTreeSet<u32> = books
                 .iter()
                 .filter(|(slot, account)| account.balance != 0 && !living.lives(*slot))

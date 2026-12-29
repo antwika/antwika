@@ -429,6 +429,8 @@
         // millstone, its granite not to be had (D-454).
         (at: "apothecary", takes: [("lampnut", 3)], makes: "lamp-oil", work: 100, most: 2, role: "herbalist"),
         (at: "apothecary", takes: [("bitterleaf", 3), ("glass-vial", 1)], makes: "bitter-tonic", work: 80, most: 3, role: "herbalist"),
+        // Kept ready, for the old (D-536).
+        (at: "apothecary", takes: [("puffball", 1), ("glowmoss", 1)], makes: "remedy", yields: 2, work: 80, most: 4, role: "herbalist"),
         (at: "apothecary", takes: [("puffball", 1), ("sweetcap", 1), ("glass-vial", 1)], makes: "sleep-draught", work: 90, most: 2, role: "herbalist"),
         (at: "apothecary", takes: [("bluecap", 2), ("nut-oil", 1), ("tin-sheet", 1)], makes: "soothing-salve", work: 100, keeps: true, role: "herbalist"),
         (at: "apothecary", takes: [("sulfur", 1), ("nut-oil", 1), ("tin-sheet", 1)], makes: "sulfur-salve", work: 100, keeps: true, role: "herbalist"),

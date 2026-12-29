@@ -85,6 +85,14 @@
         (name: "outfit", doing: "fitting itself out", look: "dwarf-mine", work: false, alone: true),
         // One of the dead drawn to its grave (D-524), where a mason raises a
         // cairn over it.
-        (name: "bury", doing: "laying the dead to rest", look: "dwarf-mine", work: true, alone: true),
+        (name: "bury", doing: "laying to rest", look: "dwarf-mine", work: true, urgent: true, alone: true),
+        // By the grave at the funeral of one it cared for (D-533).
+        (name: "mourn", doing: "mourning", look: "dwarf-chat", work: false),
+        // To the nearest that has not heard of a death, to tell it (D-532).
+        (name: "news", doing: "bearing news of a death to", look: "dwarf-chat", work: false),
+        // Where one it misses was last seen (D-532).
+        (name: "search", doing: "looking for", look: "dwarf-mine", work: false),
+        // Dead (D-531): no rule leads here, and nothing out of it.
+        (name: "dead", doing: "dead", look: "dwarf-dead", work: false),
     ],
 )

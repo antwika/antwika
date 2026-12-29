@@ -23,6 +23,7 @@ impl CpuKernel for Faces {
             regard: regards,
             walker: walkers,
             fond: fonds,
+            dead: deads,
             ..
         } = reading;
         let links = Links::shared(kernel.frame(), attached, kernel.generations());
@@ -53,7 +54,7 @@ impl CpuKernel for Faces {
         let mut fond_of: std::collections::BTreeMap<u32, Vec<u32>> =
             std::collections::BTreeMap::new();
         for regard in regards.values.chunks(Regard::WORDS).map(Regard::read) {
-            if regard.warmth >= fond {
+            if regard.warmth >= fond && deads.get(regard.whom.slot).is_none() {
                 fond_of
                     .entry(regard.who.slot)
                     .or_default()
@@ -61,7 +62,10 @@ impl CpuKernel for Faces {
             }
         }
         for (part, words) in hides.entries() {
-            let body = links.body(part).filter(|_| fonds.get(part).is_some());
+            // No heart over one of the dead, nor for one (D-531).
+            let body = links
+                .body(part)
+                .filter(|&body| fonds.get(part).is_some() && deads.get(body).is_none());
             let near_friend = body.is_some_and(|body| {
                 fond_of
                     .get(&body)

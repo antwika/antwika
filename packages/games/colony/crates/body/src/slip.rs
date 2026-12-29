@@ -23,6 +23,8 @@ impl CpuKernel for Slip {
             harm: tuned(kernel, "harm")?,
             harm_load: tuned(kernel, "harm_load")?,
         };
+        let frailty = colony_core::aging::Frailty::of(|key| tuned(kernel, key))?;
+        let age_odds: u64 = tuned(kernel, "age_odds")?;
         let (tick, seed) = (kernel.tick(), kernel.seed());
         let generations = kernel.generations();
         let links = Links::shared(kernel.frame(), reading.attached, generations);
@@ -97,7 +99,15 @@ impl CpuKernel for Slip {
             let grams = links.borne(body, &weight);
             let at = (walker.x, walker.y, walker.z);
             let floor = (lying.get(&at).copied().unwrap_or(0), piled.contains(&at));
-            let odds = footing.odds(floor, feet, grams, grip);
+            // An old one stumbles over nothing at all (D-536).
+            let years = reading
+                .age
+                .get(body)
+                .map_or(0, |words| Age::read(words).years);
+            let stumbles = age_odds.saturating_mul(u64::from(frailty.past(years)));
+            let odds = footing
+                .odds(floor, feet, grams, grip)
+                .saturating_add(stumbles);
             let roll = u64::from(random_u32(seed, tick, body, 11))
                 .checked_rem(SURE)
                 .unwrap_or(0);

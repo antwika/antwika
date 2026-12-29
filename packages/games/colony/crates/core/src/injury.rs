@@ -26,6 +26,12 @@ pub const CUT: u32 = 2;
 pub const DEEP_CUT: u32 = 3;
 /// Not tuning: a number that names it (D-390).
 pub const BROKEN: u32 = 4;
+/// A joint or a limb worn with age (D-536): it aches till a healer eases it,
+/// and then again. Not tuning: a number that names it.
+pub const ACHE: u32 = 5;
+/// An organ failing with age (D-536): it wastes away till a healer eases it,
+/// and then again. Not tuning: a number that names it.
+pub const FAILING: u32 = 6;
 
 /// How a wound comes of harm and heals, as the settings say.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,7 +39,7 @@ pub struct Healing {
     pub cut_at: u32,
     pub deep_at: u32,
     pub broken_at: u32,
-    pub heal: [u32; 4],
+    pub heal: [u32; 6],
 }
 
 impl Healing {
@@ -58,21 +64,48 @@ impl Healing {
 
 /// The role that treats a wound of `kind` (D-428): a broken bone the bone
 /// setter's, a cut the suturer's.
+/// An ailment of age is the herbalist's (D-536).
 pub fn treated_by(kind: u32) -> u32 {
-    if kind == BROKEN {
-        roles::BONESETTER
-    } else {
-        roles::SUTURER
+    match kind {
+        ACHE | FAILING => roles::HERBALIST,
+        BROKEN => roles::BONESETTER,
+        _ => roles::SUTURER,
     }
 }
 
 /// What dresses a wound of `kind` (D-428): a broken bone a splint, a cut
 /// a bandage.
+/// An ailment of age a remedy (D-536).
 pub fn supply_for(kind: u32) -> u32 {
-    if kind == BROKEN {
-        crate::content::kinds::SPLINT
-    } else {
-        crate::content::kinds::BANDAGE
+    match kind {
+        ACHE | FAILING => crate::content::kinds::REMEDY,
+        BROKEN => crate::content::kinds::SPLINT,
+        _ => crate::content::kinds::BANDAGE,
+    }
+}
+
+/// Whether a thing of `kind` dresses a wound or eases an ailment: a hospital
+/// bed's stock.
+pub fn is_dressing(kind: u32) -> bool {
+    [BRUISE, BROKEN, ACHE]
+        .into_iter()
+        .any(|wound| supply_for(wound) == kind)
+}
+
+/// Whether a wound is an ailment of age, which is eased and comes back, and
+/// never heals (D-536).
+pub fn chronic(kind: u32) -> bool {
+    kind >= ACHE
+}
+
+/// Whether one with this wound wants a hospital bed till it is better: a deep
+/// cut or a broken bone till it heals, an organ failing till it is eased; not
+/// for an aching joint.
+pub fn wants_bed(wound: &Wound) -> bool {
+    match wound.kind {
+        ACHE => false,
+        FAILING => !wound.tended,
+        kind => needs_tending(kind),
     }
 }
 
@@ -101,6 +134,14 @@ antwika_abi::reads! {
         foot: crate::Foot,
         hospital: crate::Hospital,
         stack: crate::Stack,
+        age: crate::Age,
+        health: crate::Health,
+        vital: crate::Vital,
+        hand: crate::Hand,
+        limb: crate::Limb,
+        eye: crate::Eye,
+        heart: crate::Heart,
+        stomach: crate::Stomach,
     }
 }
 
@@ -110,9 +151,11 @@ antwika_abi::writes! {
         wound: crate::Wound,
         blood: crate::Blood,
         lame: crate::Lame,
+        harm: crate::Harm,
     }
     spawns {
         tile: crate::Tile,
         position: crate::Position,
+        note: crate::Note,
     }
 }

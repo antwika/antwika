@@ -168,6 +168,11 @@ impl Scene {
 
     /// The scene and its composition, started.
     fn start(&self, keep: Option<&[&str]>) -> (World, antwika_use_cases::wiring::Schedule) {
+        // `DUMP=FILE` writes the scene as a world, to be watched in the
+        // viewer with `WORLD=FILE` (D-530).
+        if let Ok(file) = std::env::var("DUMP") {
+            std::fs::write(file, &self.0).unwrap();
+        }
         let path = "games/colony/compositions/colony.ron";
         let composition = self.composition(keep);
         let data = data()

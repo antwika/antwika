@@ -155,6 +155,14 @@ The full history is in `docs/decisions.md` and `docs/colony-scorecard.md`.
   happens all the time: watch for dwarves waiting by something.
 - **Thoughts** (D-527, `mood/src/muse.rs`, `data/content/thoughts.ron`): for
   whoever watches; nothing decides from them.
+- **See a change in a minute** (D-530): `try.sh SNAPSHOT 'go 900' ...` plays an old
+  colony on under today's code, minds and content (`graft`); keep the last
+  round's `t*.snap`. `follow NAME N` tells what one dwarf does.
+- **Death** (D-531 to D-534, `mood/src/mourn.rs`): `Dead` on the body, `Loss` on
+  each who knows or misses it. Found, told, stripped, buried after a funeral
+  of `wake_lasts`; grief wears off only after. **Old age** (D-536): `Stiff`,
+  `Brawn` and `Temper` change on birthdays past fifty (`body/src/aging.rs`),
+  and ailments are wounds of kinds 5 and 6 (`body/src/injury.rs`).
 - Dwarves stood, hopped or built at 100% without end for many small causes, all
   found by watching a snapshot for 300 ticks and listing who neither moves
   nor works, whose pauses are many, and whose job is past its needs (D-496).

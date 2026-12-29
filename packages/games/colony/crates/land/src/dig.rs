@@ -51,6 +51,7 @@ impl CpuKernel for Dig {
             tuned(kernel, "cave_harm")?,
         );
         // A weak miner digs only now and then (D-142).
+        let frailty = colony_core::aging::Frailty::of(|key| tuned(kernel, key))?;
         let (weak_below, weak_pace): (u32, u64) =
             (tuned(kernel, "weak_below")?, tuned(kernel, "weak_pace")?);
         let (tick, seed, lineage) = (kernel.tick(), kernel.seed(), kernel.lineage());
@@ -273,6 +274,12 @@ impl CpuKernel for Dig {
             // At the pace the miner's nature has it (D-162).
             let nature = reading.nature.get(slot).map(Nature::read);
             let speed = nature::paced(speed, nature::pace(nature, roles::MINER, paces));
+            // And by its years (D-536).
+            let years = reading
+                .age
+                .get(slot)
+                .map_or(0, |words| Age::read(words).years);
+            let speed = nature::paced(speed, frailty.vigour(years));
             // And by its practice at mining (D-428).
             let jobs = colony_core::practice::jobs(reading.skill.get(slot), roles::MINER);
             let speed = colony_core::practice::skilled(speed, jobs, practice);

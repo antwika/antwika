@@ -326,7 +326,18 @@
         // One of the dead drawn to its grave (D-524), the sooner the more
         // it cares, and the fonder it was of it.
         (name: "lay to rest", task: "bury", places: "dead", when: "has_worker && free",
-            score: "work + eager + care_drive / care_share + warmth / played_warmth_share - away - climb"),
+            score: "work + eager + bury_want + care_drive / care_share + warmth / played_warmth_share - away - climb"),
+        // To the funeral of one it cared for, the sooner the more it grieves
+        // (D-533); not those the dead was nothing to.
+        (name: "say farewell", task: "mourn", places: "funerals",
+            score: "mourn_want + grief / grief_share - away - climb"),
+        // A death it knows of told to one that does not (D-532).
+        (name: "bear the news", task: "news", places: "unaware", when: "has_mouth",
+            score: "news_want - away - climb"),
+        // One it cared for and that never came back looked for where it was
+        // last seen (D-532).
+        (name: "look for the missing", task: "search", places: "missing",
+            score: "search_want + grief / grief_share - away - climb"),
         // A pack, a belt, a flask or a pick it has none of, off the
         // carpenter's bench (D-516): little else can be done without, so
         // before its other work.
@@ -666,6 +677,14 @@
             (holding: "tool", when: "belt_room", act: "put", object: "belt"),
             (holding: "tool", act: "put", object: "pack"),
             (holding: "empty", act: "take", object: "garb"),
+        ]),
+        // What one of the dead had on it taken off, thing by thing, and laid
+        // down for its heirs, before it is drawn to its grave (D-534).
+        (name: "stripping the dead", when: "stripping", branches: [
+            (holding: "of_the_dead", act: "down"),
+            (holding: "tool", when: "belt_room", act: "put", object: "belt"),
+            (holding: "any", act: "down"),
+            (holding: "empty", act: "take", object: "dead_thing"),
         ]),
         // A better pack or belt put on, what the old one held moved over,
         // and the old one taken off and laid down (D-525).

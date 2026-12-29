@@ -901,6 +901,10 @@ pub struct Section {
     /// every one (D-291).
     #[serde(default)]
     pub tab: String,
+    /// Not of a thing with any of these components: what the dead need,
+    /// say (D-531).
+    #[serde(default)]
+    pub without: Vec<String>,
     /// What it lists.
     pub rows: Rows,
 }

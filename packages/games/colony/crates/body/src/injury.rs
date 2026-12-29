@@ -1,7 +1,8 @@
 //! The `injury` system.
 
 use colony_core::injury::{
-    BROKEN, Healing, InjuryReads, InjuryWrites, bleeds, needs_tending, supply_for,
+    ACHE, BROKEN, FAILING, Healing, InjuryReads, InjuryWrites, bleeds, chronic, needs_tending,
+    supply_for,
 };
 use colony_core::tuning::tuned;
 #[allow(unused_imports)]
@@ -22,8 +23,18 @@ impl CpuKernel for Injure {
                 tuned(kernel, "cut_heal")?,
                 tuned(kernel, "deep_heal")?,
                 tuned(kernel, "broken_heal")?,
+                tuned(kernel, "ail_eases")?,
+                tuned(kernel, "ail_eases")?,
             ],
         };
+        // Old age (D-536): every `ail_every` ticks each may come down with an
+        // ailment, by odds, in thousandths, of `ail_odds` for each year past
+        // its prime; one organ failing wastes by a point every `fails_every`.
+        let frailty = colony_core::aging::Frailty::of(|key| tuned(kernel, key))?;
+        let ail_every = tuned::<u64>(kernel, "ail_every")?.max(1);
+        let ail_odds: u32 = tuned(kernel, "ail_odds")?;
+        let fails_every = tuned::<u64>(kernel, "fails_every")?.max(1);
+        let seed = kernel.seed();
         // A cut bleeds till it clots, `clots` ticks (D-484).
         let clots: u32 = tuned(kernel, "clots")?;
         let bleed_every = tuned::<u64>(kernel, "bleed_every")?.max(1);
@@ -32,7 +43,7 @@ impl CpuKernel for Injure {
         let blood_lasts: u32 = tuned(kernel, "blood_lasts")?;
         let drop_lasts: u32 = tuned(kernel, "drop_lasts")?;
         let pool_lasts: u32 = tuned(kernel, "pool_lasts")?;
-        let (tick, generations) = (kernel.tick(), kernel.generations());
+        let (tick, generations, frame) = (kernel.tick(), kernel.generations(), kernel.frame());
         let links = Links::shared(kernel.frame(), reading.attached, generations);
         // Where each body stands, and whether it sleeps in a bed.
         let stands = |body: u32| {
@@ -85,6 +96,7 @@ impl CpuKernel for Injure {
             wound: wounds,
             blood: bloods,
             lame: lames,
+            harm: harms,
             ..
         }) = InjuryWrites::of(kernel)
         else {
@@ -182,6 +194,21 @@ impl CpuKernel for Injure {
                     ),
                 ]));
             }
+            // An ailment of age, eased for a while, comes back (D-536); and
+            // an organ that nobody eases wastes away.
+            if wound.left == 0 && chronic(wound.kind) {
+                wound = Wound {
+                    left: healing.time(wound.kind),
+                    tended: false,
+                    dressed: false,
+                    ..wound
+                };
+            }
+            if wound.kind == FAILING && !wound.tended && tick.is_multiple_of(fails_every) {
+                value_mut(harms, part)
+                    .into_iter()
+                    .for_each(|words| Harm { amount: 1 }.write(words));
+            }
             if wound.left == 0 {
                 commands.push(PluginCommand::Remove {
                     entity: entity(generations, part),
@@ -189,7 +216,9 @@ impl CpuKernel for Injure {
                 });
             }
             // A broken foot is lame till it heals (D-428).
-            let lame = wound.kind == BROKEN && wound.left > 0 && reading.foot.get(part).is_some();
+            // And an aching one, till it is eased (D-536).
+            let bad = wound.kind == BROKEN || (wound.kind == ACHE && !wound.tended);
+            let lame = bad && wound.left > 0 && reading.foot.get(part).is_some();
             if lame != lames.slots.binary_search(&part).is_ok() {
                 commands.push(if lame {
                     PluginCommand::Insert {
@@ -205,6 +234,53 @@ impl CpuKernel for Injure {
                 });
             }
             wound.write(words);
+        }
+        // Those that come down with an ailment of age (D-536): a joint, a hand
+        // or a foot, or an organ, one that has no wound.
+        let living = Living::shared(frame, &links, reading.health, reading.vital);
+        let now = u32::try_from(tick & u64::from(u32::MAX)).unwrap_or(0);
+        for (body, words) in entries(reading.age) {
+            let past = frailty.past(Age::read(words).years);
+            let due = tick.wrapping_add(u64::from(body)).is_multiple_of(ail_every);
+            let roll = random_u32(seed, tick, body, 21);
+            let comes = roll.checked_rem(1000) < Some(past.saturating_mul(ail_odds));
+            if !due || !comes || past == 0 || !living.lives(body) {
+                continue;
+            }
+            let organ = |part: u32| {
+                let parts = [reading.heart, reading.stomach, reading.eye];
+                parts.iter().any(|column| column.get(part).is_some())
+            };
+            let joint = |part: u32| {
+                let parts = [reading.hand, reading.foot, reading.limb];
+                parts.iter().any(|column| column.get(part).is_some())
+            };
+            let sound: Vec<u32> = links
+                .parts_of(body)
+                .iter()
+                .copied()
+                .filter(|&part| !wounded.contains(&part) && (organ(part) || joint(part)))
+                .collect();
+            let which = usize::try_from(random_u32(seed, tick, body, 22)).unwrap_or(0);
+            let part = which.checked_rem(sound.len()).and_then(|at| sound.get(at));
+            commands.extend(part.into_iter().flat_map(|&part| {
+                let kind = if organ(part) { FAILING } else { ACHE };
+                let wound = Wound {
+                    kind,
+                    left: healing.time(kind),
+                    ..Wound::default()
+                };
+                let who = entity(generations, body);
+                let told = note(who, chronicle::AILED, Entity::NONE, now, 0);
+                [
+                    PluginCommand::Insert {
+                        entity: entity(generations, part),
+                        write: InjuryWrites::wound,
+                        value: wound.to_words(),
+                    },
+                    PluginCommand::Spawn(vec![(InjuryWrites::note, told.to_words())]),
+                ]
+            }));
         }
         // New harm: a wound of its kind, or a worse one in place of a
         // lesser one; the same again, its healing begun again.
@@ -255,7 +331,7 @@ mod tests {
             cut_at: 8,
             deep_at: 15,
             broken_at: 25,
-            heal: [10, 20, 30, 40],
+            heal: [10, 20, 30, 40, 50, 50],
         };
         assert_eq!(healing.kind(0), 0);
         assert_eq!(healing.kind(3), BRUISE);
@@ -275,5 +351,17 @@ mod tests {
         assert_eq!(treated_by(DEEP_CUT), roles::SUTURER);
         assert_eq!(supply_for(BROKEN), colony_core::content::kinds::SPLINT);
         assert_eq!(supply_for(DEEP_CUT), colony_core::content::kinds::BANDAGE);
+        // D-536: an ailment of age, a remedy, and the herbalist's.
+        assert_eq!(treated_by(FAILING), roles::HERBALIST);
+        assert_eq!(supply_for(ACHE), colony_core::content::kinds::REMEDY);
+        assert!(is_dressing(supply_for(ACHE)) && is_dressing(supply_for(CUT)));
+        assert!(!is_dressing(colony_core::content::kinds::COIN));
+        let with = |kind, tended| Wound {
+            kind,
+            tended,
+            ..Wound::default()
+        };
+        assert!(wants_bed(&with(FAILING, false)) && !wants_bed(&with(FAILING, true)));
+        assert!(!wants_bed(&with(ACHE, false)) && wants_bed(&with(BROKEN, true)));
     }
 }
