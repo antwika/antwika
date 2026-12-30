@@ -367,6 +367,45 @@ fn a_glum_dwarf_argues_with_one_it_dislikes_and_they_cool_to_each_other() {
 }
 
 #[test]
+fn a_quarrel_too_many_turns_a_dislike_into_hate_and_that_is_noted_once() {
+    // D-424: two side by side, the second glum, all but hating the first; a
+    // quarrel cools it past -400.
+    let glum = |warmth: i32| {
+        Scene::new("minds-pair")
+            .minds_regard("dwarf-1", "dwarf-0", warmth)
+            .minds_mood("dwarf-1", -300)
+    };
+    let hated = |warmth: i32| {
+        let scene = glum(warmth);
+        let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+        let world = scene.play(400);
+        let notes = values(&world, "Note").into_iter();
+        let hates = notes.filter(|(_, note)| (note[0], note[2], note[3]) == (second, 19, first));
+        hates.count()
+    };
+    assert_eq!(hated(-390), 1);
+    // One that hates it already comes to nothing new.
+    assert_eq!(hated(-700), 0);
+}
+
+#[test]
+fn one_that_warms_to_another_makes_a_friend_and_that_is_noted_once() {
+    // D-424: two digging side by side, which warms them, the first all but a
+    // friend of the second.
+    let scene = Scene::new("minds-pool").clean_pools();
+    let (first, second) = (scene.slot("dwarf-0"), scene.slot("dwarf-1"));
+    let befriends = |warmth: i32| {
+        let scene = scene.clone().minds_regard("dwarf-0", "dwarf-1", warmth);
+        let notes = values(&scene.play(120), "Note").into_iter();
+        let made = notes.filter(|(_, note)| (note[0], note[2], note[3]) == (first, 18, second));
+        made.count()
+    };
+    assert_eq!(befriends(95), 1);
+    // Friends already, it makes none anew.
+    assert_eq!(befriends(300), 0);
+}
+
+#[test]
 fn a_quarrel_with_one_it_hates_comes_to_blows_that_end_and_leave_marks() {
     // D-562: two side by side, the second glum, hating the first.
     let hating = |warmth: i32| {
