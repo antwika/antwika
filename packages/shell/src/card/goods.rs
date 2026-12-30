@@ -104,9 +104,7 @@ fn boxed(
     let side = size * pop;
     let corner = (x + (size - side) / 2.0, y + (size - side) / 2.0);
     overlay.fill(corner, (side, side), BOX);
-    let tile = faces(look);
-    tile.into_iter()
-        .for_each(|tile| overlay.icon(corner, (side, side), tile));
+    super::pictured(overlay, faces, look, corner, side);
     if count > 1 {
         let told = count.to_string();
         let at = x + size - wide(&told, k) / 2.0 - k;
@@ -486,9 +484,7 @@ pub(super) fn path(
         let framed = (side + rim * 2.0, side + rim * 2.0);
         overlay.fill((corner.0 - rim, corner.1 - rim), framed, lit(step.known));
         overlay.fill(corner, (side, side), BOX);
-        faces(step.look)
-            .into_iter()
-            .for_each(|tile| overlay.icon(corner, (side, side), tile));
+        super::pictured(overlay, faces, step.look, corner, side);
         if !step.known {
             overlay.fill(corner, (side, side), [18, 18, 30, 150]);
         }

@@ -71,7 +71,7 @@ impl Eyes<'_> {
         on.map(|(_, (_, level))| level).collect()
     }
 
-    /// What one of each kind is worth.
+    /// What one of each kind is worth; one that says not, a coin, is worth itself.
     fn worths(&self) -> BTreeMap<u32, i64> {
         let read = self.deeper().zip(self.inspect.kinds.as_ref());
         let read = read.into_iter().flat_map(|(deeper, kinds)| {
@@ -141,7 +141,7 @@ impl Eyes<'_> {
         let (worths, owned, rooms) = (self.worths(), self.owned(), self.rooms());
         let of = |who: u32| {
             let things = owned.get(&who).into_iter().flatten();
-            let things = things.map(|(kind, count)| worths.get(kind).unwrap_or(&0) * count);
+            let things = things.map(|(kind, count)| worths.get(kind).unwrap_or(&1) * count);
             let rooms = rooms.get(&who).into_iter().flatten();
             things.chain(rooms.copied()).sum::<i64>()
         };
@@ -171,7 +171,7 @@ impl Eyes<'_> {
     pub(crate) fn thing(&self, title: String, kind: u32) -> Card {
         let recipes = self.recipes();
         let stock = self.stock().get(&kind).copied().unwrap_or(0);
-        let worth = self.worths().get(&kind).copied().unwrap_or(0);
+        let worth = self.worths().get(&kind).copied().unwrap_or(1);
         let made = recipes.iter().find(|recipe| recipe.makes(kind));
         let mut facts = vec![
             ("there are".to_string(), stock.to_string()),
@@ -256,7 +256,7 @@ pub(crate) fn estate(eyes: &Eyes<'_>, who: Entity, lot: usize) -> Option<Insight
     let rooms = eyes.rooms().remove(&who.slot).unwrap_or_default();
     let mut things: Vec<(u32, i64, i64)> = owned
         .iter()
-        .map(|(&kind, &count)| (kind, count, worths.get(&kind).unwrap_or(&0) * count))
+        .map(|(&kind, &count)| (kind, count, worths.get(&kind).unwrap_or(&1) * count))
         .collect();
     things.sort_by_key(|it| (std::cmp::Reverse(it.2), it.0));
     let roomy = rooms.iter().sum::<i64>();
@@ -547,7 +547,7 @@ pub(crate) fn trivia(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
     let worths = eyes.worths();
     let dearest = stock
         .keys()
-        .max_by_key(|kind| worths.get(kind).copied().unwrap_or(0));
+        .max_by_key(|kind| worths.get(kind).copied().unwrap_or(1));
     let named = |of: &str| {
         let id = eyes.world.component_id(of);
         let set = id.and_then(|id| eyes.world.set(id));
@@ -574,7 +574,7 @@ pub(crate) fn trivia(eyes: &Eyes<'_>, lot: usize) -> Option<Insight> {
         ("fact_common", "of one thing alone", with, many)
     }));
     facts.extend(dearest.map(|&kind| {
-        let worth = worths.get(&kind).copied().unwrap_or(0);
+        let worth = worths.get(&kind).copied().unwrap_or(1);
         let coins = many(worth, "coin");
         let with = vec![("one", one(&eyes.kind(kind))), ("count", coins)];
         ("fact_dear", "coins, for one thing", with, worth)

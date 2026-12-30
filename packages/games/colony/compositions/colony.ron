@@ -260,11 +260,14 @@
         (name: "aging", config: {"shift_light": 5, "shift_heavy": 33, "shift_odds": 20}),
         // The colony's treasury keeps each dwarf's account, and pays
         // wages for work at each payday, a minute of play apart (D-164).
-        // It votes each term, ten minutes, and looks for rooms, floor
+        // It votes each term, ten minutes (D-567: it was twenty), and looks for rooms, floor
         // walled in by rock and doors, each second, a tile of floor
         // worth a coin (D-165, D-168).
         (name: "society", config: {
-            "payday": 1800, "term": 18000, "rooms": 60, "floor": 1,
+            "payday": 1800, "term": 9000, "grace": 18000, "rooms": 60, "floor": 1,
+            // The coins put by at which a dwarf would have the colony save all it
+            // may (D-567).
+            "rich": 30,
             // How far a dwarf sees a theft (D-170).
             "sight": 6,
             // The most interest a thrifty dwarf would have on debt beyond

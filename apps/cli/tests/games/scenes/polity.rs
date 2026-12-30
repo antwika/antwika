@@ -44,7 +44,8 @@ fn the_colony_taxes_as_much_as_the_middle_of_its_dwarves_would_have_it() {
 
 #[test]
 fn each_dwarf_would_have_the_treasury_keep_as_much_as_it_is_thrifty() {
-    // The colony's own: its dwarves' thrift within their bounds.
+    // The colony's own: its dwarves' thrift within their bounds, and as
+    // much what each has put by (D-567), here nothing.
     let scene = Scene::new("treasury");
     let kept = |thrift: [u32; 2]| {
         let scene = scene
@@ -64,9 +65,27 @@ fn each_dwarf_would_have_the_treasury_keep_as_much_as_it_is_thrifty() {
         polity(&scene.play_with(1, &["society"]), "reserve")
     };
     // Its dwarves are thrifty from 6 to 12: the least would have none
-    // kept, the most all, and one between, half.
+    // kept, the most half as it has nothing put by, and one between, a
+    // quarter; and of that never more than half.
     assert_eq!(kept([6, 12]), 0, "the lower of the two");
-    assert_eq!(kept([9, 12]), 500);
+    assert_eq!(kept([9, 12]), 125);
+    assert_eq!(kept([12, 12]), 250);
+    // Both with much put by, as much as is ever kept; one of them waiting
+    // for its pay, nothing.
+    let rich = |arrears: u32| {
+        let scene = ["dwarf-0", "dwarf-1"]
+            .into_iter()
+            .fold(scene.clone(), |scene, dwarf| {
+                scene.with(dwarf, "Temper", "thrift", "Int(12)").with(
+                    dwarf,
+                    "Account",
+                    "balance",
+                    &format!(r#"Int(30), "arrears": Int({arrears})"#),
+                )
+            });
+        polity(&scene.play_with(1, &["society"]), "reserve")
+    };
+    assert_eq!((rich(0), rich(2)), (500, 0));
 }
 
 #[test]

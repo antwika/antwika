@@ -43,6 +43,33 @@ pub fn thrifty(thrift: u32, (least, most): (u32, u32)) -> u32 {
         .unwrap_or(WHOLE)
 }
 
+/// How thrifty a dwarf would have the colony be after what it has been through
+/// (D-567), its temper being `thrifty`: waiting for its pay, not at all, for the
+/// gold is there to pay it; in debt, half as much; else by its temper and by
+/// what it has put by, halfway between, `rich` coins or more being all of it.
+pub fn lived(thrifty: u32, account: &crate::Account, rich: u32) -> u32 {
+    if account.arrears > 0 {
+        return 0;
+    }
+    let Ok(balance) = u32::try_from(account.balance) else {
+        return thrifty / 2;
+    };
+    let put_by = u64::from(balance.min(rich)).saturating_mul(u64::from(WHOLE));
+    let put_by = put_by.checked_div(u64::from(rich)).unwrap_or(0);
+    let put_by = u32::try_from(put_by).unwrap_or(WHOLE);
+    thrifty.midpoint(put_by)
+}
+
+/// The fine a dwarf would have for a theft (D-567), its care for others making
+/// it `cares`: one stolen from of late, all it can be; one that stole, none.
+pub fn fine_wanted(cares: u32, robbed: bool, stole: bool) -> u32 {
+    match (stole, robbed) {
+        (true, _) => 0,
+        (_, true) => WHOLE,
+        _ => cares,
+    }
+}
+
 /// The interest a dwarf would have on debt beyond the limit (D-329): in
 /// debt itself, none; else its `thrifty` share of the `most` any would
 /// have.
@@ -164,6 +191,25 @@ pub fn rent_wanted(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_one_has_been_through_sways_what_it_would_have() {
+        // D-567.
+        let account = |balance: i32, arrears: u32| crate::Account {
+            balance,
+            arrears,
+            ..crate::Account::default()
+        };
+        assert_eq!(lived(1000, &account(40, 2), 40), 0, "it waits for its pay");
+        assert_eq!(lived(1000, &account(-3, 0), 40), 500);
+        assert_eq!(lived(0, &account(0, 0), 40), 0);
+        assert_eq!(lived(0, &account(10, 0), 40), 125);
+        assert_eq!(lived(1000, &account(90, 0), 40), 1000);
+        assert_eq!(lived(600, &account(9, 0), 0), 300);
+        assert_eq!(fine_wanted(300, false, false), 300);
+        assert_eq!(fine_wanted(300, true, false), WHOLE);
+        assert_eq!(fine_wanted(300, true, true), 0);
+    }
 
     #[test]
     fn the_less_thrifty_and_the_homeless_would_build_more() {

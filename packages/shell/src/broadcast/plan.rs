@@ -229,7 +229,7 @@ impl Director {
             if (self.urgent(eyes) || turn) && self.feature(eyes) {
                 return;
             }
-            let other = self.parts.checked_rem(BETWEEN * 3) == Some(1);
+            let other = self.parts.checked_rem(BETWEEN + 1) == Some(1);
             if other && self.parts > 1 && (self.explain(eyes, None) || self.recap(eyes, None)) {
                 return;
             }
@@ -605,6 +605,30 @@ impl Director {
             eyes.fill(&line, &event)
         };
         let mut lines: Vec<String> = self.turn(say, fill).into_iter().collect();
+        // How it has fared since it was last with it (D-568).
+        let now = eyes.world.tick();
+        let fares = eyes.fares(lead.slot).unwrap_or(0);
+        let fortunes = eyes.fortunes();
+        let worth = fortunes.iter().find(|it| it.0 == lead.slot);
+        let worth = worth.map_or(0, |it| it.1);
+        let left = self.left.insert(lead, (now, fares, worth));
+        if let Some((when, was, had)) = left.filter(|_| known) {
+            // By whichever has turned the more, a coin as ten of the other.
+            let mood = (fares - was).abs() >= (worth - had).abs() * 10;
+            let (what, from, to) = if mood {
+                ("mood", was, fares)
+            } else {
+                ("fortune", had, worth)
+            };
+            let ago = super::ago(now, when, eyes.cast.clock);
+            let turned = from != to;
+            let since = if turned { &follow.since[..] } else { &[] };
+            lines.extend(self.turn(since, |line| {
+                let line = line.replace("{what}", what).replace("{ago}", &ago);
+                let line = line.replace("{from}", &from.to_string());
+                eyes.fill(&line.replace("{to}", &to.to_string()), &event)
+            }));
+        }
         // Something of its own, before how it is.
         lines.extend(self.turn(&eyes.cast.details, |line| eyes.fill(line, &event)));
         let lot = self.lot() as usize;

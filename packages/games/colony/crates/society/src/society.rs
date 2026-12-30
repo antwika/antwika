@@ -22,9 +22,15 @@ impl CpuKernel for Society {
         use colony_core::tuning::tuned;
         let every = |key: &str| tuned::<u64>(kernel, key).map(|ticks| ticks.max(1));
         let (payday, term) = (every("payday")?, every("term")?);
+        // How long a dwarf may owe more than the limit before it is accused,
+        // apart from how often they vote (D-567).
+        let grace = every("grace")?;
         let looking = kernel.tick().is_multiple_of(every("rooms")?);
         let floor_worth: u32 = tuned(kernel, "floor")?;
         let water: (u32, u32) = (tuned(kernel, "water_worth")?, tuned(kernel, "draught")?);
+        // What a dwarf that has put by so many coins or more counts as rich
+        // enough to have the colony save as it does (D-567).
+        let rich: u32 = tuned::<u32>(kernel, "rich")?.max(1);
         // The most interest any would have on debt beyond the limit, in
         // thousandths a payday (D-329).
         let interest_most: u32 = tuned(kernel, "interest_most")?;
@@ -593,7 +599,7 @@ impl CpuKernel for Society {
             account.spent = account.spent.saturating_add(more.spent);
             account.sold = account.sold.saturating_add(more.sold);
             // The judge's ruling on its debt; dismissed, it is tried again
-            // a term on, if it still owes past the limit (D-330).
+            // its grace on, if it still owes past the limit (D-330).
             if let Some(&(ruling, until)) = sentenced.get(slot) {
                 account.sentence = ruling;
                 account.until = until;
@@ -628,7 +634,7 @@ impl CpuKernel for Society {
                 let due = treasury::interest_due(account.balance, polity.limit, polity.interest);
                 account.balance = treasury::moved(account.balance, i64::from(due).saturating_neg());
             }
-            // Debt over the limit a whole term is tried (D-330): the tick it
+            // Debt over the limit for all its grace is tried (D-330): the tick it
             // went over kept, and once it is paid off, any sentence ended.
             let now = u32::try_from(tick & u64::from(u32::MAX))
                 .unwrap_or(0)
@@ -654,7 +660,7 @@ impl CpuKernel for Society {
                     account.over = now;
                 }
                 let due = account.over > 0
-                    && u64::from(now.saturating_sub(account.over)) >= term
+                    && u64::from(now.saturating_sub(account.over)) >= grace
                     && account.sentence == 0
                     && !accused.contains(slot)
                     && living.lives(*slot);
@@ -816,6 +822,22 @@ impl CpuKernel for Society {
             let bounds = nature::natures_of(reading.natures)
                 .map(|natures| (natures.thrift_least, natures.thrift_most));
             if voting {
+                // Those stolen from since the last vote, and those who stole
+                // (D-567).
+                let notes = reading.note.values.chunks(Note::WORDS).map(Note::read);
+                let thefts = notes.filter(|note| {
+                    let since = u64::from(stamp.wrapping_sub(note.when));
+                    note.what == chronicle::STOLE && since <= term
+                });
+                let (stole, robbed): (BTreeSet<u32>, BTreeSet<u32>) =
+                    thefts.map(|note| (note.who.slot, note.other.slot)).unzip();
+                let thrift = |account: &Account, temper: Temper| {
+                    let own = vote::thrifty(
+                        temper.thrift,
+                        bounds.unwrap_or((temper.thrift, temper.thrift)),
+                    );
+                    vote::lived(own, account, rich)
+                };
                 let wants = |want: &dyn Fn(&Account, Temper) -> u32| {
                     vote::middle(
                         grown
@@ -900,13 +922,9 @@ impl CpuKernel for Society {
                         .collect(),
                 )
                 .unwrap_or(polity.rent);
-                polity.reserve = wants(&|_, temper| {
-                    vote::thrifty(
-                        temper.thrift,
-                        bounds.unwrap_or((temper.thrift, temper.thrift)),
-                    )
-                })
-                .unwrap_or(polity.reserve);
+                // Never more than half: the rest is there to pay them.
+                polity.reserve = wants(&|account, temper| half(thrift(account, temper)))
+                    .unwrap_or(polity.reserve);
                 // The share of its free gold the plan's work may come to:
                 // the more the less thrifty, and the more for who has no
                 // home (D-334).
@@ -919,11 +937,17 @@ impl CpuKernel for Society {
                                 .get(*slot)
                                 .map(Temper::read)
                                 .unwrap_or_default();
-                            let thrift = vote::thrifty(
-                                temper.thrift,
-                                bounds.unwrap_or((temper.thrift, temper.thrift)),
+                            let account = book_of.get(slot).copied().unwrap_or_default();
+                            let wanted = vote::build_wanted(
+                                thrift(&account, temper),
+                                !housed.contains(slot),
                             );
-                            vote::build_wanted(thrift, !housed.contains(slot))
+                            // Pay first, then halls.
+                            if account.arrears > 0 {
+                                wanted / 2
+                            } else {
+                                wanted
+                            }
                         })
                         .collect(),
                 )
@@ -932,21 +956,32 @@ impl CpuKernel for Society {
                 // more it cares for others (D-170).
                 let cares = nature::natures_of(reading.natures)
                     .map(|natures| (natures.care_least, natures.care_most));
-                polity.fine = wants(&|_, temper| {
-                    vote::thrifty(temper.care, cares.unwrap_or((temper.care, temper.care)))
-                })
+                polity.fine = vote::middle(
+                    grown
+                        .iter()
+                        .map(|slot| {
+                            let temper = reading.temper.get(*slot).map(Temper::read);
+                            let care = temper.unwrap_or_default().care;
+                            let cares = vote::thrifty(care, cares.unwrap_or((care, care)));
+                            vote::fine_wanted(cares, robbed.contains(slot), stole.contains(slot))
+                        })
+                        .collect(),
+                )
                 .unwrap_or(polity.fine);
                 // The debt it lets a dwarf run up: what each one's wages
                 // this term would pay back; and the interest beyond it, of
                 // a debtor none, of the rest by their thrift, at most
                 // `interest_most` (D-329).
-                polity.limit = wants(&|account, _| account.wages).unwrap_or(polity.limit);
+                // As much of its wages as it will have earned till it is
+                // accused.
+                let terms = grace
+                    .checked_div(term)
+                    .and_then(|terms| u32::try_from(terms).ok());
+                let terms = terms.unwrap_or(1).max(1);
+                polity.limit = wants(&|account, _| account.wages.saturating_mul(terms))
+                    .unwrap_or(polity.limit);
                 polity.interest = wants(&|account, temper| {
-                    let thrifty = vote::thrifty(
-                        temper.thrift,
-                        bounds.unwrap_or((temper.thrift, temper.thrift)),
-                    );
-                    vote::interest_wanted(account.balance, thrifty, interest_most)
+                    vote::interest_wanted(account.balance, thrift(account, temper), interest_most)
                 })
                 .unwrap_or(polity.interest);
                 for (_, account) in &mut books {

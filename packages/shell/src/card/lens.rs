@@ -27,9 +27,14 @@ pub(super) fn focus(
     let size = (area.w * 0.34).min(area.h * 0.62).min(72.0 * k);
     // From all of the picture down to it.
     let close = eased_in(age, 0.15, 0.7);
-    let grown = size + (area.w.min(area.h) - size) * (1.0 - close);
+    let most = area.w.min(area.h).max(size);
+    let grown = size + (most - size) * (1.0 - close);
     let middle = (area.x + size * 0.55, area.y + size * 0.55);
-    let corner = (middle.0 - grown / 2.0, middle.1 - grown / 2.0);
+    // Never out of the picture.
+    let corner = (
+        (middle.0 - grown / 2.0).max(area.x),
+        (middle.1 - grown / 2.0).max(area.y),
+    );
     let rim = 2.0 * k;
     overlay.fill(
         (corner.0 - rim, corner.1 - rim),
@@ -37,9 +42,7 @@ pub(super) fn focus(
         [GOLD[0], GOLD[1], GOLD[2], (90.0 + 165.0 * close) as u8],
     );
     overlay.fill(corner, (grown, grown), BOX);
-    faces(look)
-        .into_iter()
-        .for_each(|tile| overlay.icon(corner, (grown, grown), tile));
+    super::pictured(overlay, faces, look, corner, grown);
     let left = area.x + size * 1.1 + 8.0 * k;
     let room = area.x + area.w - left;
     let mut y = area.y;
