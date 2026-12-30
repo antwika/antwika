@@ -35,6 +35,10 @@ colony=0; has '^packages/games/|^scripts/(worlds|scenes)|^apps/cli/tests/games' 
 if has '^packages/games/colony/(data|compositions)'; then
   packages=$(printf '%s\nxtask\nantwika-shell\nantwika-web\n' "$packages" | sort -u)
 fi
+# The apps draw with the shell: a picture too small for it failed in CI alone.
+if grep -qE '^antwika-(shell|render-wgpu|gui)$' <<< "$packages"; then
+  packages=$(printf '%s\nantwika-desktop\nantwika-web\n' "$packages" | sort -u)
+fi
 packages=$(grep -v '^antwika-cli$' <<< "$packages" | sed '/^$/d')
 [ -z "$DISPLAY$WAYLAND_DISPLAY" ] || export ANTWIKA_DISPLAY_TESTS=1
 if [ "$FAST" = 1 ]; then run=(cargo test); else
